@@ -1,0 +1,553 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mxfile host="drawio" modified="2026-08-12T00:00:00.000Z" agent="Codex" version="28.0.6" type="device">
+  <diagram id="voglander-architecture" name="Voglander Architecture">
+    <mxGraphModel dx="2200" dy="3200" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="2200" pageHeight="3220" math="0" shadow="0" background="#F7F9FC">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+        <mxCell id="title-kicker" value="SYSTEM ARCHITECTURE · V1.0.7" style="text;html=1;align=left;verticalAlign=middle;fontFamily=Inter;fontSize=12;fontStyle=1;fontColor=#4F7CAC;strokeColor=none;fillColor=none;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="380" y="4" width="1440" height="18" as="geometry"/>
+        </mxCell>
+        <mxCell id="title" value="Voglander 视频监控平台后端架构图" style="text;html=1;align=left;verticalAlign=middle;fontFamily=PingFang SC;fontSize=34;fontStyle=1;fontColor=#161616;strokeColor=none;fillColor=none;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="380" y="22" width="1440" height="42" as="geometry"/>
+        </mxCell>
+        <mxCell id="frontend" value="前端（vue-vben-admin）&#xa;管理后台 / 监控大屏 / AjaxResult" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=PingFang SC;fontSize=19;fontStyle=1;fontColor=#17324D;fillColor=#FFFFFF;strokeColor=#79B8B2;strokeWidth=1.6;shadow=1;" vertex="1" parent="1">
+          <mxGeometry x="380" y="80" width="1440" height="120" as="geometry"/>
+        </mxCell>
+        <mxCell id="zone-left" value="GB28181 设备接入&#xa;（入站事件链路）" style="swimlane;startSize=52;rounded=1;arcSize=10;html=1;whiteSpace=wrap;fontFamily=PingFang SC;fontSize=18;fontStyle=1;fontColor=#245B86;fillColor=#EAF3FA;swimlaneFillColor=#FFFFFF;strokeColor=#B7D0E4;strokeWidth=1.1;container=1;pointerEvents=0;" vertex="1" parent="1">
+          <mxGeometry x="20" y="300" width="500" height="1900" as="geometry"/>
+        </mxCell>
+        <mxCell id="zone-backend" value="Voglander 后端（Spring Boot 3.5.3 + Java 17）" style="swimlane;startSize=48;rounded=1;arcSize=10;html=1;whiteSpace=wrap;fontFamily=PingFang SC;fontSize=21;fontStyle=1;fontColor=#17324D;fillColor=#E9EFF5;swimlaneFillColor=#FFFFFF;strokeColor=#9DB3C5;strokeWidth=1.6;container=1;pointerEvents=0;" vertex="1" parent="1">
+          <mxGeometry x="540" y="300" width="1320" height="1900" as="geometry"/>
+        </mxCell>
+        <mxCell id="zone-right" value="媒体流代理与 Hook 闭环&#xa;（媒体链路）" style="swimlane;startSize=52;rounded=1;arcSize=10;html=1;whiteSpace=wrap;fontFamily=PingFang SC;fontSize=17;fontStyle=1;fontColor=#23705E;fillColor=#EAF7F2;swimlaneFillColor=#FFFFFF;strokeColor=#A7D5C4;strokeWidth=1.1;container=1;pointerEvents=0;" vertex="1" parent="1">
+          <mxGeometry x="1880" y="300" width="300" height="1900" as="geometry"/>
+        </mxCell>
+        <mxCell id="layer-web" value="1. voglander-web（Web 层）" style="swimlane;startSize=34;rounded=1;arcSize=8;html=1;whiteSpace=wrap;fontFamily=PingFang SC;fontSize=16;fontStyle=1;fontColor=#245B86;fillColor=#E8F1FB;swimlaneFillColor=#FBFCFE;strokeColor=#A9C8E8;strokeWidth=1.2;container=1;pointerEvents=0;" vertex="1" parent="zone-backend">
+          <mxGeometry x="20" y="60" width="1280" height="230" as="geometry"/>
+        </mxCell>
+        <mxCell id="layer-service" value="2. voglander-service（Service 层）" style="swimlane;startSize=34;rounded=1;arcSize=8;html=1;whiteSpace=wrap;fontFamily=PingFang SC;fontSize=16;fontStyle=1;fontColor=#23705E;fillColor=#E5F5F1;swimlaneFillColor=#FBFDFC;strokeColor=#A3D3C9;strokeWidth=1.2;container=1;pointerEvents=0;" vertex="1" parent="zone-backend">
+          <mxGeometry x="20" y="310" width="1280" height="230" as="geometry"/>
+        </mxCell>
+        <mxCell id="layer-integration" value="3. voglander-integration（集成层）" style="swimlane;startSize=34;rounded=1;arcSize=8;html=1;whiteSpace=wrap;fontFamily=PingFang SC;fontSize=16;fontStyle=1;fontColor=#675084;fillColor=#F0EBF8;swimlaneFillColor=#FCFBFD;strokeColor=#C8B8DF;strokeWidth=1.2;container=1;pointerEvents=0;" vertex="1" parent="zone-backend">
+          <mxGeometry x="20" y="560" width="1280" height="480" as="geometry"/>
+        </mxCell>
+        <mxCell id="layer-manager" value="4. voglander-manager（管理编排层）" style="swimlane;startSize=34;rounded=1;arcSize=8;html=1;whiteSpace=wrap;fontFamily=PingFang SC;fontSize=16;fontStyle=1;fontColor=#245B86;fillColor=#E8F1FB;swimlaneFillColor=#FBFCFE;strokeColor=#A9C8E8;strokeWidth=1.2;container=1;pointerEvents=0;" vertex="1" parent="zone-backend">
+          <mxGeometry x="20" y="1060" width="1280" height="420" as="geometry"/>
+        </mxCell>
+        <mxCell id="layer-repository" value="5. voglander-repository（数据访问层）" style="swimlane;startSize=34;rounded=1;arcSize=8;html=1;whiteSpace=wrap;fontFamily=PingFang SC;fontSize=16;fontStyle=1;fontColor=#98504F;fillColor=#FCEEEE;swimlaneFillColor=#FFFCFC;strokeColor=#E8BBBB;strokeWidth=1.2;container=1;pointerEvents=0;" vertex="1" parent="zone-backend">
+          <mxGeometry x="20" y="1500" width="1280" height="150" as="geometry"/>
+        </mxCell>
+        <mxCell id="layer-client" value="6. voglander-client（接口契约层）" style="swimlane;startSize=34;rounded=1;arcSize=8;html=1;whiteSpace=wrap;fontFamily=PingFang SC;fontSize=16;fontStyle=1;fontColor=#9A5A1A;fillColor=#FFF3E7;swimlaneFillColor=#FFFDFC;strokeColor=#E8C49D;strokeWidth=1.2;container=1;pointerEvents=0;" vertex="1" parent="zone-backend">
+          <mxGeometry x="20" y="1670" width="1280" height="100" as="geometry"/>
+        </mxCell>
+        <mxCell id="layer-common" value="7. voglander-common（基础公共层）" style="swimlane;startSize=34;rounded=1;arcSize=8;html=1;whiteSpace=wrap;fontFamily=PingFang SC;fontSize=16;fontStyle=1;fontColor=#566879;fillColor=#EEF1F4;swimlaneFillColor=#FCFCFD;strokeColor=#C4CDD4;strokeWidth=1.2;container=1;pointerEvents=0;" vertex="1" parent="zone-backend">
+          <mxGeometry x="20" y="1790" width="1280" height="90" as="geometry"/>
+        </mxCell>
+        <mxCell id="web-controller" value="Controller&#xa;REST API" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=13;fontColor=#161616;fillColor=#FFFFFF;strokeColor=#78A9FF;strokeWidth=1.1;" vertex="1" parent="layer-web">
+          <mxGeometry x="20" y="55" width="220" height="65" as="geometry"/>
+        </mxCell>
+        <mxCell id="web-filter" value="过滤器&#xa;Filter" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=13;fontColor=#161616;fillColor=#FFFFFF;strokeColor=#78A9FF;strokeWidth=1.1;" vertex="1" parent="layer-web">
+          <mxGeometry x="260" y="55" width="220" height="65" as="geometry"/>
+        </mxCell>
+        <mxCell id="web-auth" value="InternalAuthFilter&#xa;内部认证" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=13;fontColor=#161616;fillColor=#FFFFFF;strokeColor=#78A9FF;strokeWidth=1.1;" vertex="1" parent="layer-web">
+          <mxGeometry x="500" y="55" width="240" height="65" as="geometry"/>
+        </mxCell>
+        <mxCell id="web-command" value="内部命令接口&#xa;/internal/sip/command" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=13;fontColor=#161616;fillColor=#FFFFFF;strokeColor=#78A9FF;strokeWidth=1.1;" vertex="1" parent="layer-web">
+          <mxGeometry x="760" y="55" width="490" height="65" as="geometry"/>
+        </mxCell>
+        <mxCell id="web-json" value="FastJSON2 类型转换（唯一序列化方案）" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=13;fontColor=#161616;fillColor=#FFFFFF;strokeColor=#78A9FF;strokeWidth=1.1;" vertex="1" parent="layer-web">
+          <mxGeometry x="20" y="140" width="1230" height="55" as="geometry"/>
+        </mxCell>
+        <mxCell id="svc-agreement" value="DeviceAgreementService&#xa;出站协议 SPI 路由&#xa;（SPI 装载）" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=13;fontColor=#161616;fillColor=#FFFFFF;strokeColor=#08BDBA;strokeWidth=1.1;" vertex="1" parent="layer-service">
+          <mxGeometry x="20" y="55" width="385" height="135" as="geometry"/>
+        </mxCell>
+        <mxCell id="svc-media-play" value="MediaPlayServiceImpl&#xa;点播 / 回放业务编排&#xa;媒体节点选择" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=13;fontColor=#161616;fillColor=#FFFFFF;strokeColor=#08BDBA;strokeWidth=1.1;" vertex="1" parent="layer-service">
+          <mxGeometry x="425" y="55" width="385" height="135" as="geometry"/>
+        </mxCell>
+        <mxCell id="svc-router" value="MediaProtocolRouter&#xa;媒体协议路由（抽象层）&#xa;GB28181 / ONVIF / RTSP" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=13;fontColor=#161616;fillColor=#FFFFFF;strokeColor=#08BDBA;strokeWidth=1.1;" vertex="1" parent="layer-service">
+          <mxGeometry x="830" y="55" width="420" height="135" as="geometry"/>
+        </mxCell>
+        <mxCell id="int-gb" value="GB28181 集成（Wrapper）" style="swimlane;startSize=34;rounded=1;arcSize=8;html=1;whiteSpace=wrap;fontFamily=PingFang SC;fontSize=16;fontStyle=1;fontColor=#675084;fillColor=#F4F0FA;swimlaneFillColor=#FFFFFF;strokeColor=#D2C4E6;strokeWidth=1;container=1;pointerEvents=0;" vertex="1" parent="layer-integration">
+          <mxGeometry x="20" y="50" width="1230" height="120" as="geometry"/>
+        </mxCell>
+        <mxCell id="int-notifier" value="VoglanderBusinessNotifier&#xa;入站事件翻译" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=13;fontColor=#161616;fillColor=#FFFFFF;strokeColor=#BE95FF;strokeWidth=1.1;" vertex="1" parent="int-gb">
+          <mxGeometry x="15" y="40" width="380" height="60" as="geometry"/>
+        </mxCell>
+        <mxCell id="int-protocol" value="Gb28181ProtocolHandler&#xa;协议处理器" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=13;fontColor=#161616;fillColor=#FFFFFF;strokeColor=#BE95FF;strokeWidth=1.1;" vertex="1" parent="int-gb">
+          <mxGeometry x="410" y="40" width="380" height="60" as="geometry"/>
+        </mxCell>
+        <mxCell id="int-media" value="Gb28181MediaProtocolHandler&#xa;媒体处理（RTP Server / INVITE）" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=13;fontColor=#161616;fillColor=#FFFFFF;strokeColor=#BE95FF;strokeWidth=1.1;" vertex="1" parent="int-gb">
+          <mxGeometry x="805" y="40" width="410" height="60" as="geometry"/>
+        </mxCell>
+        <mxCell id="int-out" value="出站命令通道（Envelope + SPI）" style="swimlane;startSize=34;rounded=1;arcSize=8;html=1;whiteSpace=wrap;fontFamily=PingFang SC;fontSize=16;fontStyle=1;fontColor=#675084;fillColor=#F4F0FA;swimlaneFillColor=#FFFFFF;strokeColor=#D2C4E6;strokeWidth=1;container=1;pointerEvents=0;" vertex="1" parent="layer-integration">
+          <mxGeometry x="20" y="185" width="1230" height="110" as="geometry"/>
+        </mxCell>
+        <mxCell id="int-server-command" value="VoglanderServerCommand&#xa;出站命令 Envelope" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=13;fontColor=#161616;fillColor=#FFFFFF;strokeColor=#BE95FF;strokeWidth=1.1;" vertex="1" parent="int-out">
+          <mxGeometry x="15" y="40" width="585" height="55" as="geometry"/>
+        </mxCell>
+        <mxCell id="int-registry" value="CommandHandlerRegistry&#xa;命令处理器注册中心（SPI 装载）" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=13;fontColor=#161616;fillColor=#FFFFFF;strokeColor=#BE95FF;strokeWidth=1.1;" vertex="1" parent="int-out">
+          <mxGeometry x="620" y="40" width="595" height="55" as="geometry"/>
+        </mxCell>
+        <mxCell id="int-other" value="其他集成（Wrapper）" style="swimlane;startSize=34;rounded=1;arcSize=8;html=1;whiteSpace=wrap;fontFamily=PingFang SC;fontSize=16;fontStyle=1;fontColor=#675084;fillColor=#F4F0FA;swimlaneFillColor=#FFFFFF;strokeColor=#D2C4E6;strokeWidth=1;container=1;pointerEvents=0;" vertex="1" parent="layer-integration">
+          <mxGeometry x="20" y="310" width="1230" height="120" as="geometry"/>
+        </mxCell>
+        <mxCell id="int-zlm-wrapper" value="StreamProxyZlmWrapperService&#xa;ZLM 拉流 / 推流 / 录制" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=13;fontColor=#161616;fillColor=#FFFFFF;strokeColor=#BE95FF;strokeWidth=1.1;" vertex="1" parent="int-other">
+          <mxGeometry x="15" y="40" width="380" height="60" as="geometry"/>
+        </mxCell>
+        <mxCell id="int-sip-tracer" value="SipMessageTracerService&#xa;SIP 消息追踪" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=13;fontColor=#161616;fillColor=#FFFFFF;strokeColor=#BE95FF;strokeWidth=1.1;" vertex="1" parent="int-other">
+          <mxGeometry x="410" y="40" width="380" height="60" as="geometry"/>
+        </mxCell>
+        <mxCell id="int-tools" value="EasyExcelService / IPService&#xa;Excel / IP 工具" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=13;fontColor=#161616;fillColor=#FFFFFF;strokeColor=#BE95FF;strokeWidth=1.1;" vertex="1" parent="int-other">
+          <mxGeometry x="805" y="40" width="410" height="60" as="geometry"/>
+        </mxCell>
+        <mxCell id="mgr-shard" value="ShardDispatcher&#xa;事件分片分发" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=12;fontColor=#161616;fillColor=#FFFFFF;strokeColor=#4589FF;strokeWidth=1.1;" vertex="1" parent="layer-manager">
+          <mxGeometry x="20" y="50" width="280" height="70" as="geometry"/>
+        </mxCell>
+        <mxCell id="mgr-event" value="EventShard&#xa;分片串行队列" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=12;fontColor=#161616;fillColor=#FFFFFF;strokeColor=#4589FF;strokeWidth=1.1;" vertex="1" parent="layer-manager">
+          <mxGeometry x="315" y="50" width="280" height="70" as="geometry"/>
+        </mxCell>
+        <mxCell id="mgr-inbound" value="InboundEventDispatcher&#xa;入站事件路由" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=12;fontColor=#161616;fillColor=#FFFFFF;strokeColor=#4589FF;strokeWidth=1.1;" vertex="1" parent="layer-manager">
+          <mxGeometry x="610" y="50" width="300" height="70" as="geometry"/>
+        </mxCell>
+        <mxCell id="mgr-session" value="MediaSessionManager&#xa;媒体会话管理" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=12;fontColor=#161616;fillColor=#FFFFFF;strokeColor=#4589FF;strokeWidth=1.1;" vertex="1" parent="layer-manager">
+          <mxGeometry x="925" y="50" width="325" height="70" as="geometry"/>
+        </mxCell>
+        <mxCell id="mgr-route" value="DeviceNodeRouteService&#xa;设备节点路由" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=12;fontColor=#161616;fillColor=#FFFFFF;strokeColor=#4589FF;strokeWidth=1.1;" vertex="1" parent="layer-manager">
+          <mxGeometry x="20" y="135" width="280" height="70" as="geometry"/>
+        </mxCell>
+        <mxCell id="mgr-alive" value="NodeAliveService&#xa;节点心跳跟踪" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=12;fontColor=#161616;fillColor=#FFFFFF;strokeColor=#4589FF;strokeWidth=1.1;" vertex="1" parent="layer-manager">
+          <mxGeometry x="315" y="135" width="280" height="70" as="geometry"/>
+        </mxCell>
+        <mxCell id="mgr-forward" value="InternalCommandForwardService&#xa;内部命令转发" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=12;fontColor=#161616;fillColor=#FFFFFF;strokeColor=#4589FF;strokeWidth=1.1;" vertex="1" parent="layer-manager">
+          <mxGeometry x="610" y="135" width="300" height="70" as="geometry"/>
+        </mxCell>
+        <mxCell id="mgr-cache" value="DelayedCacheEviction&#xa;延迟缓存清理" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=12;fontColor=#161616;fillColor=#FFFFFF;strokeColor=#4589FF;strokeWidth=1.1;" vertex="1" parent="layer-manager">
+          <mxGeometry x="925" y="135" width="325" height="70" as="geometry"/>
+        </mxCell>
+        <mxCell id="state-label" value="会话状态机（状态机守卫） Session State Machine" style="text;html=1;align=center;verticalAlign=middle;fontFamily=PingFang SC;fontSize=12;fontColor=#486274;strokeColor=none;fillColor=none;" vertex="1" parent="layer-manager">
+          <mxGeometry x="20" y="225" width="1230" height="30" as="geometry"/>
+        </mxCell>
+        <mxCell id="state-init" value="INIT" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=11;fontStyle=1;fontColor=#1D5C8A;fillColor=#FFFFFF;strokeColor=#4589FF;strokeWidth=1.2;" vertex="1" parent="layer-manager">
+          <mxGeometry x="30" y="270" width="200" height="55" as="geometry"/>
+        </mxCell>
+        <mxCell id="state-established" value="ESTABLISHED" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=11;fontStyle=1;fontColor=#1D5C8A;fillColor=#FFFFFF;strokeColor=#4589FF;strokeWidth=1.2;" vertex="1" parent="layer-manager">
+          <mxGeometry x="270" y="270" width="200" height="55" as="geometry"/>
+        </mxCell>
+        <mxCell id="state-playing" value="PLAYING" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=11;fontStyle=1;fontColor=#1D5C8A;fillColor=#FFFFFF;strokeColor=#4589FF;strokeWidth=1.2;" vertex="1" parent="layer-manager">
+          <mxGeometry x="510" y="270" width="200" height="55" as="geometry"/>
+        </mxCell>
+        <mxCell id="state-teardown" value="TEARDOWN" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=11;fontStyle=1;fontColor=#1D5C8A;fillColor=#FFFFFF;strokeColor=#4589FF;strokeWidth=1.2;" vertex="1" parent="layer-manager">
+          <mxGeometry x="750" y="270" width="200" height="55" as="geometry"/>
+        </mxCell>
+        <mxCell id="state-closed" value="CLOSED" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=11;fontStyle=1;fontColor=#1D5C8A;fillColor=#FFFFFF;strokeColor=#4589FF;strokeWidth=1.2;" vertex="1" parent="layer-manager">
+          <mxGeometry x="990" y="270" width="200" height="55" as="geometry"/>
+        </mxCell>
+        <mxCell id="repo-entity" value="DO / Entity&#xa;数据实体" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=12;fontColor=#161616;fillColor=#FFFFFF;strokeColor=#FF8389;strokeWidth=1.1;" vertex="1" parent="layer-repository">
+          <mxGeometry x="20" y="50" width="220" height="60" as="geometry"/>
+        </mxCell>
+        <mxCell id="repo-mapper" value="Mapper / XML&#xa;MyBatis-Plus" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=12;fontColor=#161616;fillColor=#FFFFFF;strokeColor=#FF8389;strokeWidth=1.1;" vertex="1" parent="layer-repository">
+          <mxGeometry x="260" y="50" width="220" height="60" as="geometry"/>
+        </mxCell>
+        <mxCell id="repo-cache" value="RedisCache&#xa;缓存" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=12;fontColor=#161616;fillColor=#FFFFFF;strokeColor=#FF8389;strokeWidth=1.1;" vertex="1" parent="layer-repository">
+          <mxGeometry x="500" y="50" width="220" height="60" as="geometry"/>
+        </mxCell>
+        <mxCell id="repo-lock" value="RedisLockUtil&#xa;分布式锁" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=12;fontColor=#161616;fillColor=#FFFFFF;strokeColor=#FF8389;strokeWidth=1.1;" vertex="1" parent="layer-repository">
+          <mxGeometry x="740" y="50" width="220" height="60" as="geometry"/>
+        </mxCell>
+        <mxCell id="repo-service" value="Repository Service&#xa;数据访问服务" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=12;fontColor=#161616;fillColor=#FFFFFF;strokeColor=#FF8389;strokeWidth=1.1;" vertex="1" parent="layer-repository">
+          <mxGeometry x="980" y="50" width="270" height="60" as="geometry"/>
+        </mxCell>
+        <mxCell id="client-model" value="DTO / VO / QO&#xa;数据传输对象" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=12;fontColor=#161616;fillColor=#FFFFFF;strokeColor=#FF832B;strokeWidth=1.1;" vertex="1" parent="layer-client">
+          <mxGeometry x="20" y="42" width="360" height="45" as="geometry"/>
+        </mxCell>
+        <mxCell id="client-service" value="Service Interface&#xa;服务接口契约" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=12;fontColor=#161616;fillColor=#FFFFFF;strokeColor=#FF832B;strokeWidth=1.1;" vertex="1" parent="layer-client">
+          <mxGeometry x="460" y="42" width="360" height="45" as="geometry"/>
+        </mxCell>
+        <mxCell id="client-remote" value="Feign / Remote API&#xa;远程服务契约" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=12;fontColor=#161616;fillColor=#FFFFFF;strokeColor=#FF832B;strokeWidth=1.1;" vertex="1" parent="layer-client">
+          <mxGeometry x="900" y="42" width="350" height="45" as="geometry"/>
+        </mxCell>
+        <mxCell id="common-const" value="常量 / 枚举&#xa;Constants / Enum" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=12;fontColor=#161616;fillColor=#FFFFFF;strokeColor=#8D8D8D;strokeWidth=1.1;" vertex="1" parent="layer-common">
+          <mxGeometry x="20" y="40" width="270" height="38" as="geometry"/>
+        </mxCell>
+        <mxCell id="common-result" value="异常 / 结果&#xa;ResultDTO" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=12;fontColor=#161616;fillColor=#FFFFFF;strokeColor=#8D8D8D;strokeWidth=1.1;" vertex="1" parent="layer-common">
+          <mxGeometry x="315" y="40" width="270" height="38" as="geometry"/>
+        </mxCell>
+        <mxCell id="common-utils" value="工具类&#xa;Utils" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=12;fontColor=#161616;fillColor=#FFFFFF;strokeColor=#8D8D8D;strokeWidth=1.1;" vertex="1" parent="layer-common">
+          <mxGeometry x="610" y="40" width="270" height="38" as="geometry"/>
+        </mxCell>
+        <mxCell id="common-aop" value="注解 / AOP&#xa;Annotations" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=12;fontColor=#161616;fillColor=#FFFFFF;strokeColor=#8D8D8D;strokeWidth=1.1;" vertex="1" parent="layer-common">
+          <mxGeometry x="905" y="40" width="345" height="38" as="geometry"/>
+        </mxCell>
+        <mxCell id="left-devices" value="接入设备" style="swimlane;startSize=34;rounded=1;arcSize=10;html=1;whiteSpace=wrap;fontFamily=PingFang SC;fontSize=16;fontStyle=1;fontColor=#145DA0;fillColor=#EAF4FF;swimlaneFillColor=#F8FBFF;strokeColor=#78A9FF;strokeWidth=1.5;container=1;pointerEvents=0;" vertex="1" parent="zone-left">
+          <mxGeometry x="20" y="80" width="140" height="560" as="geometry"/>
+        </mxCell>
+        <mxCell id="dev-ipc" value="📹&#xa;IPC" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=14;fontStyle=1;fontColor=#17446B;fillColor=#FFFFFF;strokeColor=#78A9FF;strokeWidth=1.5;" vertex="1" parent="left-devices">
+          <mxGeometry x="20" y="55" width="100" height="110" as="geometry"/>
+        </mxCell>
+        <mxCell id="dev-nvr" value="▣&#xa;NVR" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=14;fontStyle=1;fontColor=#17446B;fillColor=#FFFFFF;strokeColor=#78A9FF;strokeWidth=1.5;" vertex="1" parent="left-devices">
+          <mxGeometry x="20" y="185" width="100" height="110" as="geometry"/>
+        </mxCell>
+        <mxCell id="dev-sub" value="▤&#xa;下级平台" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=14;fontStyle=1;fontColor=#17446B;fillColor=#FFFFFF;strokeColor=#78A9FF;strokeWidth=1.5;" vertex="1" parent="left-devices">
+          <mxGeometry x="20" y="315" width="100" height="110" as="geometry"/>
+        </mxCell>
+        <mxCell id="sip-notes" value="SIP 报文交互&#xa;&#xa;注册（REGISTER）&#xa;心跳（MESSAGE）&#xa;目录（Catalog）&#xa;INVITE / ACK&#xa;BYE …" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=12;fontColor=#486274;fillColor=#F3F8FC;strokeColor=#9AB9D0;strokeWidth=1;dashed=1;" vertex="1" parent="zone-left">
+          <mxGeometry x="20" y="670" width="140" height="400" as="geometry"/>
+        </mxCell>
+        <mxCell id="left-gateway" value="sip-gateway&#xa;（sip-gateway 1.8.2）" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=13;fontColor=#161616;fillColor=#FFFFFF;strokeColor=#78A9FF;strokeWidth=1.1;" vertex="1" parent="zone-left">
+          <mxGeometry x="190" y="120" width="270" height="120" as="geometry"/>
+        </mxCell>
+        <mxCell id="left-notifier" value="VoglanderBusinessNotifier&#xa;事件翻译器&#xa;SIP → DeviceEvent" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=13;fontColor=#161616;fillColor=#FFFFFF;strokeColor=#78A9FF;strokeWidth=1.1;" vertex="1" parent="zone-left">
+          <mxGeometry x="190" y="270" width="270" height="120" as="geometry"/>
+        </mxCell>
+        <mxCell id="left-shard" value="ShardDispatcher&#xa;分片分发器&#xa;按 deviceId 分片" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=13;fontColor=#161616;fillColor=#FFFFFF;strokeColor=#78A9FF;strokeWidth=1.1;" vertex="1" parent="zone-left">
+          <mxGeometry x="190" y="420" width="270" height="120" as="geometry"/>
+        </mxCell>
+        <mxCell id="left-event" value="EventShard&#xa;事件分片串行队列&#xa;单分片串行处理" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=13;fontColor=#161616;fillColor=#FFFFFF;strokeColor=#78A9FF;strokeWidth=1.1;" vertex="1" parent="zone-left">
+          <mxGeometry x="190" y="570" width="270" height="140" as="geometry"/>
+        </mxCell>
+        <mxCell id="left-inbound" value="InboundEventDispatcher&#xa;入站事件分发器&#xa;按 protocol 路由" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=13;fontColor=#161616;fillColor=#FFFFFF;strokeColor=#78A9FF;strokeWidth=1.1;" vertex="1" parent="zone-left">
+          <mxGeometry x="190" y="740" width="270" height="120" as="geometry"/>
+        </mxCell>
+        <mxCell id="left-handler" value="Gb28181ProtocolHandler&#xa;GB28181 处理器&#xa;设备 / 通道 / 会话处理" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=13;fontColor=#161616;fillColor=#FFFFFF;strokeColor=#78A9FF;strokeWidth=1.1;" vertex="1" parent="zone-left">
+          <mxGeometry x="190" y="890" width="270" height="140" as="geometry"/>
+        </mxCell>
+        <mxCell id="left-device-db" value="设备状态更新" style="shape=cylinder3;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=12;fontColor=#17446B;fillColor=#FFFFFF;strokeColor=#78A9FF;strokeWidth=1.5;" vertex="1" parent="zone-left">
+          <mxGeometry x="20" y="1080" width="130" height="90" as="geometry"/>
+        </mxCell>
+        <mxCell id="left-channel-db" value="通道状态更新" style="shape=cylinder3;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=12;fontColor=#17446B;fillColor=#FFFFFF;strokeColor=#78A9FF;strokeWidth=1.5;" vertex="1" parent="zone-left">
+          <mxGeometry x="185" y="1080" width="130" height="90" as="geometry"/>
+        </mxCell>
+        <mxCell id="left-session-db" value="会话状态更新" style="shape=cylinder3;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=12;fontColor=#17446B;fillColor=#FFFFFF;strokeColor=#78A9FF;strokeWidth=1.5;" vertex="1" parent="zone-left">
+          <mxGeometry x="350" y="1080" width="130" height="90" as="geometry"/>
+        </mxCell>
+        <mxCell id="left-key" value="核心特性&#xa;&#xa;• SIP 事件翻译为统一 DeviceEvent&#xa;• deviceId 分片保持设备内顺序&#xa;• 单分片串行消费&#xa;• 协议处理与状态更新解耦" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=12;fontColor=#486274;fillColor=#F3F8FC;strokeColor=#9AB9D0;strokeWidth=1;dashed=1;" vertex="1" parent="zone-left">
+          <mxGeometry x="20" y="1230" width="440" height="280" as="geometry"/>
+        </mxCell>
+        <mxCell id="right-request" value="前端点播 / 回放请求" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=13;fontColor=#161616;fillColor=#FFFFFF;strokeColor=#08BDBA;strokeWidth=1.1;" vertex="1" parent="zone-right">
+          <mxGeometry x="35" y="90" width="230" height="70" as="geometry"/>
+        </mxCell>
+        <mxCell id="right-play" value="MediaPlayServiceImpl&#xa;点播 / 回放业务" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=13;fontColor=#161616;fillColor=#FFFFFF;strokeColor=#08BDBA;strokeWidth=1.1;" vertex="1" parent="zone-right">
+          <mxGeometry x="35" y="200" width="230" height="100" as="geometry"/>
+        </mxCell>
+        <mxCell id="right-node" value="选择媒体节点&#xa;（ZLMediaKit 节点）" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=13;fontColor=#161616;fillColor=#FFFFFF;strokeColor=#08BDBA;strokeWidth=1.1;" vertex="1" parent="zone-right">
+          <mxGeometry x="35" y="340" width="230" height="90" as="geometry"/>
+        </mxCell>
+        <mxCell id="right-handler" value="Gb28181MediaProtocolHandler&#xa;打开 RTP Server&#xa;并下发 INVITE" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=13;fontColor=#161616;fillColor=#FFFFFF;strokeColor=#08BDBA;strokeWidth=1.1;" vertex="1" parent="zone-right">
+          <mxGeometry x="35" y="470" width="230" height="125" as="geometry"/>
+        </mxCell>
+        <mxCell id="right-device" value="📹  IPC / NVR&#xa;（设备推流）" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=14;fontStyle=1;fontColor=#17446B;fillColor=#FFFFFF;strokeColor=#78A9FF;strokeWidth=1.5;" vertex="1" parent="zone-right">
+          <mxGeometry x="35" y="635" width="230" height="95" as="geometry"/>
+        </mxCell>
+        <mxCell id="right-zlm" value="ZLMediaKit&#xa;（zlm 1.0.11）&#xa;拉流 / 推流 / 录制&#xa;HTTP API / Hook" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=13;fontColor=#161616;fillColor=#FFFFFF;strokeColor=#08BDBA;strokeWidth=1.1;" vertex="1" parent="zone-right">
+          <mxGeometry x="35" y="770" width="230" height="155" as="geometry"/>
+        </mxCell>
+        <mxCell id="right-hook" value="HTTP Hook 回调" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=13;fontColor=#161616;fillColor=#FFFFFF;strokeColor=#08BDBA;strokeWidth=1.1;" vertex="1" parent="zone-right">
+          <mxGeometry x="35" y="970" width="230" height="60" as="geometry"/>
+        </mxCell>
+        <mxCell id="right-wrapper" value="StreamProxyZlmWrapperService&#xa;处理回调&#xa;更新流状态" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=13;fontColor=#161616;fillColor=#FFFFFF;strokeColor=#08BDBA;strokeWidth=1.1;" vertex="1" parent="zone-right">
+          <mxGeometry x="35" y="1070" width="230" height="125" as="geometry"/>
+        </mxCell>
+        <mxCell id="right-key" value="媒体闭环&#xa;&#xa;点播 / 回放请求&#xa;→ 选择节点&#xa;→ 打开 RTP Server&#xa;→ 下发 INVITE&#xa;→ 设备推流&#xa;→ ZLM Hook 更新状态" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=12;fontColor=#486274;fillColor=#F3F8FC;strokeColor=#9AB9D0;strokeWidth=1;dashed=1;" vertex="1" parent="zone-right">
+          <mxGeometry x="35" y="1260" width="230" height="300" as="geometry"/>
+        </mxCell>
+        <mxCell id="zone-multi" value="多节点能力：命令发布和路由（出站命令链路）" style="swimlane;startSize=48;rounded=1;arcSize=10;html=1;whiteSpace=wrap;fontFamily=PingFang SC;fontSize=19;fontStyle=1;fontColor=#9A5A1A;fillColor=#FFF5E8;swimlaneFillColor=#FFFFFF;strokeColor=#E9C08A;strokeWidth=1.1;container=1;pointerEvents=0;" vertex="1" parent="1">
+          <mxGeometry x="20" y="2230" width="2160" height="520" as="geometry"/>
+        </mxCell>
+        <mxCell id="multi-business" value="业务发起出站命令&#xa;PTZ / 点播 / 回放 / 配置" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=12;fontColor=#161616;fillColor=#FFFFFF;strokeColor=#E58B2A;strokeWidth=1.5;" vertex="1" parent="zone-multi">
+          <mxGeometry x="25" y="70" width="260" height="90" as="geometry"/>
+        </mxCell>
+        <mxCell id="multi-agreement" value="DeviceAgreementService&#xa;SPI 选择协议服务" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=12;fontColor=#161616;fillColor=#FFFFFF;strokeColor=#E58B2A;strokeWidth=1.5;" vertex="1" parent="zone-multi">
+          <mxGeometry x="330" y="70" width="260" height="90" as="geometry"/>
+        </mxCell>
+        <mxCell id="multi-envelope" value="VoglanderServerCommand&#xa;构建出站 Envelope&#xa;（FastJSON2 序列化）" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=12;fontColor=#161616;fillColor=#FFFFFF;strokeColor=#E58B2A;strokeWidth=1.5;" vertex="1" parent="zone-multi">
+          <mxGeometry x="635" y="70" width="300" height="90" as="geometry"/>
+        </mxCell>
+        <mxCell id="multi-registry" value="CommandHandlerRegistry&#xa;查找协议处理器&#xa;并执行下发（SPI）" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=12;fontColor=#161616;fillColor=#FFFFFF;strokeColor=#E58B2A;strokeWidth=1.5;" vertex="1" parent="zone-multi">
+          <mxGeometry x="980" y="70" width="300" height="90" as="geometry"/>
+        </mxCell>
+        <mxCell id="multi-execute" value="设备执行&#xa;返回响应 / 状态" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=12;fontColor=#161616;fillColor=#FFFFFF;strokeColor=#E58B2A;strokeWidth=1.5;" vertex="1" parent="zone-multi">
+          <mxGeometry x="1325" y="70" width="240" height="90" as="geometry"/>
+        </mxCell>
+        <mxCell id="multi-target" value="目标节点&#xa;/internal/sip/command&#xa;（InternalAuthFilter 校验）" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=12;fontColor=#161616;fillColor=#FFFFFF;strokeColor=#E58B2A;strokeWidth=1.5;" vertex="1" parent="zone-multi">
+          <mxGeometry x="1810" y="305" width="310" height="115" as="geometry"/>
+        </mxCell>
+        <mxCell id="multi-route" value="DeviceNodeRouteService&#xa;Redis 维护设备 → 节点映射" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=12;fontColor=#161616;fillColor=#FFFFFF;strokeColor=#E58B2A;strokeWidth=1.5;" vertex="1" parent="zone-multi">
+          <mxGeometry x="100" y="300" width="340" height="90" as="geometry"/>
+        </mxCell>
+        <mxCell id="multi-redis" value="Redis&#xa;deviceId → nodeId" style="shape=cylinder3;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=12;fontColor=#9A4D08;fillColor=#FFF8ED;strokeColor=#E58B2A;strokeWidth=1.5;" vertex="1" parent="zone-multi">
+          <mxGeometry x="500" y="300" width="240" height="90" as="geometry"/>
+        </mxCell>
+        <mxCell id="multi-local" value="目标设备&#xa;是否在本节点？" style="rhombus;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=12;fontColor=#161616;fillColor=#FFF8ED;strokeColor=#E58B2A;strokeWidth=1.5;" vertex="1" parent="zone-multi">
+          <mxGeometry x="800" y="285" width="220" height="120" as="geometry"/>
+        </mxCell>
+        <mxCell id="multi-forward" value="InternalCommandForwardService&#xa;内部命令转发（HMAC 签名）&#xa;HTTP 调用目标节点" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=12;fontColor=#161616;fillColor=#FFFFFF;strokeColor=#E58B2A;strokeWidth=1.5;" vertex="1" parent="zone-multi">
+          <mxGeometry x="1080" y="290" width="390" height="110" as="geometry"/>
+        </mxCell>
+        <mxCell id="zone-infra" value="基础设施" style="swimlane;startSize=42;rounded=1;arcSize=10;html=1;whiteSpace=wrap;fontFamily=PingFang SC;fontSize=18;fontStyle=1;fontColor=#566879;fillColor=#F0F3F6;swimlaneFillColor=#FFFFFF;strokeColor=#CAD4DC;strokeWidth=1.1;container=1;pointerEvents=0;" vertex="1" parent="1">
+          <mxGeometry x="20" y="2780" width="2160" height="220" as="geometry"/>
+        </mxCell>
+        <mxCell id="infra-mysql" value="MySQL 8.2.0&#xa;生产" style="shape=cylinder3;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=14;fontStyle=1;fontColor=#334A5E;fillColor=#FFFFFF;strokeColor=#6B8DA4;strokeWidth=1.5;" vertex="1" parent="zone-infra">
+          <mxGeometry x="100" y="70" width="300" height="100" as="geometry"/>
+        </mxCell>
+        <mxCell id="infra-sqlite" value="SQLite&#xa;开发 / 测试" style="shape=cylinder3;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=14;fontStyle=1;fontColor=#334A5E;fillColor=#FFFFFF;strokeColor=#6B8DA4;strokeWidth=1.5;" vertex="1" parent="zone-infra">
+          <mxGeometry x="480" y="70" width="300" height="100" as="geometry"/>
+        </mxCell>
+        <mxCell id="infra-redis" value="Redis 7+&#xa;缓存 / 锁 / 路由" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=12;fontColor=#161616;fillColor=#FFFFFF;strokeColor=#FF8389;strokeWidth=1.1;" vertex="1" parent="zone-infra">
+          <mxGeometry x="860" y="70" width="300" height="100" as="geometry"/>
+        </mxCell>
+        <mxCell id="infra-zlm" value="ZLMediaKit&#xa;媒体服务" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=13;fontColor=#161616;fillColor=#FFFFFF;strokeColor=#08BDBA;strokeWidth=1.1;" vertex="1" parent="zone-infra">
+          <mxGeometry x="1240" y="70" width="300" height="100" as="geometry"/>
+        </mxCell>
+        <mxCell id="infra-sky" value="SkyWalking 9.1.0&#xa;链路追踪 / 监控" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=13;fontColor=#161616;fillColor=#FFFFFF;strokeColor=#78A9FF;strokeWidth=1.1;" vertex="1" parent="zone-infra">
+          <mxGeometry x="1620" y="70" width="360" height="100" as="geometry"/>
+        </mxCell>
+        <mxCell id="zone-legend" value="图例说明" style="swimlane;startSize=38;rounded=1;arcSize=10;html=1;whiteSpace=wrap;fontFamily=PingFang SC;fontSize=17;fontStyle=1;fontColor=#566879;fillColor=#F0F3F6;swimlaneFillColor=#FFFFFF;strokeColor=#CAD4DC;strokeWidth=1.2;container=1;pointerEvents=0;" vertex="1" parent="1">
+          <mxGeometry x="20" y="3030" width="2160" height="170" as="geometry"/>
+        </mxCell>
+        <mxCell id="legend-blue-line" value="" style="rounded=0;html=1;fillColor=#1F6FB2;strokeColor=#1F6FB2;" vertex="1" parent="zone-legend">
+          <mxGeometry x="40" y="58" width="120" height="5" as="geometry"/>
+        </mxCell>
+        <mxCell id="legend-blue-text" value="GB28181 设备入站事件链路" style="text;html=1;align=center;verticalAlign=middle;fontFamily=PingFang SC;fontSize=12;fontColor=#486274;strokeColor=none;fillColor=none;" vertex="1" parent="zone-legend">
+          <mxGeometry x="170" y="40" width="310" height="40" as="geometry"/>
+        </mxCell>
+        <mxCell id="legend-orange-line" value="" style="rounded=0;html=1;fillColor=#E47A16;strokeColor=#E47A16;" vertex="1" parent="zone-legend">
+          <mxGeometry x="500" y="58" width="120" height="5" as="geometry"/>
+        </mxCell>
+        <mxCell id="legend-orange-text" value="GB28181 平台出站命令链路" style="text;html=1;align=center;verticalAlign=middle;fontFamily=PingFang SC;fontSize=12;fontColor=#486274;strokeColor=none;fillColor=none;" vertex="1" parent="zone-legend">
+          <mxGeometry x="630" y="40" width="330" height="40" as="geometry"/>
+        </mxCell>
+        <mxCell id="legend-green-line" value="" style="rounded=0;html=1;fillColor=#209A60;strokeColor=#209A60;" vertex="1" parent="zone-legend">
+          <mxGeometry x="980" y="58" width="120" height="5" as="geometry"/>
+        </mxCell>
+        <mxCell id="legend-green-text" value="媒体流代理与 Hook 闭环" style="text;html=1;align=center;verticalAlign=middle;fontFamily=PingFang SC;fontSize=12;fontColor=#486274;strokeColor=none;fillColor=none;" vertex="1" parent="zone-legend">
+          <mxGeometry x="1110" y="40" width="300" height="40" as="geometry"/>
+        </mxCell>
+        <mxCell id="legend-spi" value="SPI 装载" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=13;fontColor=#161616;fillColor=#FFFFFF;strokeColor=#08BDBA;strokeWidth=1.1;" vertex="1" parent="zone-legend">
+          <mxGeometry x="1460" y="42" width="120" height="38" as="geometry"/>
+        </mxCell>
+        <mxCell id="legend-shard" value="事件分片串行" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=13;fontColor=#161616;fillColor=#FFFFFF;strokeColor=#BE95FF;strokeWidth=1.1;" vertex="1" parent="zone-legend">
+          <mxGeometry x="1590" y="42" width="140" height="38" as="geometry"/>
+        </mxCell>
+        <mxCell id="legend-state" value="状态机守卫" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=12;fontColor=#161616;fillColor=#FFFFFF;strokeColor=#4589FF;strokeWidth=1.1;" vertex="1" parent="zone-legend">
+          <mxGeometry x="1740" y="42" width="120" height="38" as="geometry"/>
+        </mxCell>
+        <mxCell id="legend-wrapper" value="Wrapper 外部集成" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=13;fontColor=#161616;fillColor=#FFFFFF;strokeColor=#78A9FF;strokeWidth=1.1;" vertex="1" parent="zone-legend">
+          <mxGeometry x="1870" y="42" width="180" height="38" as="geometry"/>
+        </mxCell>
+        <mxCell id="legend-json" value="FastJSON2 类型转换" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=PingFang SC;fontSize=12;fontColor=#161616;fillColor=#FFFFFF;strokeColor=#FF832B;strokeWidth=1.1;" vertex="1" parent="zone-legend">
+          <mxGeometry x="1460" y="95" width="220" height="38" as="geometry"/>
+        </mxCell>
+        <mxCell id="e-front-web" value="HTTP / REST（JSON）" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#678195;strokeWidth=1.7;startArrow=blockThin;startFill=1;endArrow=blockThin;endFill=1;fontFamily=PingFang SC;fontSize=11;fontColor=#486274;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="frontend" target="layer-web">
+          <mxGeometry relative="1" as="geometry">
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e-layer-0" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#678195;strokeWidth=1.7;startArrow=blockThin;startFill=1;endArrow=blockThin;endFill=1;fontFamily=PingFang SC;fontSize=11;fontColor=#486274;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="layer-web" target="layer-service">
+          <mxGeometry relative="1" as="geometry">
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e-layer-1" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#678195;strokeWidth=1.7;startArrow=blockThin;startFill=1;endArrow=blockThin;endFill=1;fontFamily=PingFang SC;fontSize=11;fontColor=#486274;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="layer-service" target="layer-integration">
+          <mxGeometry relative="1" as="geometry">
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e-layer-2" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#678195;strokeWidth=1.7;startArrow=blockThin;startFill=1;endArrow=blockThin;endFill=1;fontFamily=PingFang SC;fontSize=11;fontColor=#486274;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="layer-integration" target="layer-manager">
+          <mxGeometry relative="1" as="geometry">
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e-layer-3" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#678195;strokeWidth=1.7;startArrow=blockThin;startFill=1;endArrow=blockThin;endFill=1;fontFamily=PingFang SC;fontSize=11;fontColor=#486274;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="layer-manager" target="layer-repository">
+          <mxGeometry relative="1" as="geometry">
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e-layer-4" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#678195;strokeWidth=1.7;startArrow=blockThin;startFill=1;endArrow=blockThin;endFill=1;fontFamily=PingFang SC;fontSize=11;fontColor=#486274;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="layer-repository" target="layer-client">
+          <mxGeometry relative="1" as="geometry">
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e-layer-5" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#678195;strokeWidth=1.7;startArrow=blockThin;startFill=1;endArrow=blockThin;endFill=1;fontFamily=PingFang SC;fontSize=11;fontColor=#486274;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="layer-client" target="layer-common">
+          <mxGeometry relative="1" as="geometry">
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e-dev-gw" value="SIP / UDP / TCP / TLS" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#1F6FB2;strokeWidth=2.5;endArrow=blockThin;endFill=1;fontFamily=PingFang SC;fontSize=12;fontColor=#145DA0;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.3;entryX=0;entryY=0.5;" edge="1" parent="1" source="left-devices" target="left-gateway">
+          <mxGeometry relative="1" as="geometry">
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e-left-0" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#1F6FB2;strokeWidth=2.5;endArrow=blockThin;endFill=1;fontFamily=PingFang SC;fontSize=12;fontColor=#145DA0;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="left-gateway" target="left-notifier">
+          <mxGeometry relative="1" as="geometry">
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e-left-1" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#1F6FB2;strokeWidth=2.5;endArrow=blockThin;endFill=1;fontFamily=PingFang SC;fontSize=12;fontColor=#145DA0;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="left-notifier" target="left-shard">
+          <mxGeometry relative="1" as="geometry">
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e-left-2" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#1F6FB2;strokeWidth=2.5;endArrow=blockThin;endFill=1;fontFamily=PingFang SC;fontSize=12;fontColor=#145DA0;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="left-shard" target="left-event">
+          <mxGeometry relative="1" as="geometry">
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e-left-3" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#1F6FB2;strokeWidth=2.5;endArrow=blockThin;endFill=1;fontFamily=PingFang SC;fontSize=12;fontColor=#145DA0;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="left-event" target="left-inbound">
+          <mxGeometry relative="1" as="geometry">
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e-left-4" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#1F6FB2;strokeWidth=2.5;endArrow=blockThin;endFill=1;fontFamily=PingFang SC;fontSize=12;fontColor=#145DA0;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="left-inbound" target="left-handler">
+          <mxGeometry relative="1" as="geometry">
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e-left-db-0" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#1F6FB2;strokeWidth=2.5;endArrow=blockThin;endFill=1;fontFamily=PingFang SC;fontSize=12;fontColor=#145DA0;labelBackgroundColor=#FFFFFF;exitX=0.2;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="left-handler" target="left-device-db">
+          <mxGeometry relative="1" as="geometry">
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e-left-db-1" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#1F6FB2;strokeWidth=2.5;endArrow=blockThin;endFill=1;fontFamily=PingFang SC;fontSize=12;fontColor=#145DA0;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="left-handler" target="left-channel-db">
+          <mxGeometry relative="1" as="geometry">
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e-left-db-2" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#1F6FB2;strokeWidth=2.5;endArrow=blockThin;endFill=1;fontFamily=PingFang SC;fontSize=12;fontColor=#145DA0;labelBackgroundColor=#FFFFFF;exitX=0.8;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="left-handler" target="left-session-db">
+          <mxGeometry relative="1" as="geometry">
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e-left-to-int" value="DeviceEvent" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#1F6FB2;strokeWidth=2.5;endArrow=blockThin;endFill=1;fontFamily=PingFang SC;fontSize=12;fontColor=#145DA0;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.45;entryX=0;entryY=0.35;" edge="1" parent="1" source="left-notifier" target="int-notifier">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="520" y="690"/>
+              <mxPoint x="540" y="690"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e-left-to-mgr" value="分片 / 路由" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#1F6FB2;strokeWidth=2.5;endArrow=blockThin;endFill=1;fontFamily=PingFang SC;fontSize=12;fontColor=#145DA0;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.55;entryX=0;entryY=0.3;" edge="1" parent="1" source="left-shard" target="mgr-shard">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="520" y="820"/>
+              <mxPoint x="540" y="820"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e-right-0" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#209A60;strokeWidth=2.5;endArrow=blockThin;endFill=1;fontFamily=PingFang SC;fontSize=12;fontColor=#14734A;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="right-request" target="right-play">
+          <mxGeometry relative="1" as="geometry">
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e-right-1" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#209A60;strokeWidth=2.5;endArrow=blockThin;endFill=1;fontFamily=PingFang SC;fontSize=12;fontColor=#14734A;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="right-play" target="right-node">
+          <mxGeometry relative="1" as="geometry">
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e-right-2" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#209A60;strokeWidth=2.5;endArrow=blockThin;endFill=1;fontFamily=PingFang SC;fontSize=12;fontColor=#14734A;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="right-node" target="right-handler">
+          <mxGeometry relative="1" as="geometry">
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e-right-3" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#209A60;strokeWidth=2.5;endArrow=blockThin;endFill=1;fontFamily=PingFang SC;fontSize=12;fontColor=#14734A;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="right-handler" target="right-device">
+          <mxGeometry relative="1" as="geometry">
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e-right-4" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#209A60;strokeWidth=2.5;endArrow=blockThin;endFill=1;fontFamily=PingFang SC;fontSize=12;fontColor=#14734A;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="right-device" target="right-zlm">
+          <mxGeometry relative="1" as="geometry">
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e-right-5" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#209A60;strokeWidth=2.5;endArrow=blockThin;endFill=1;fontFamily=PingFang SC;fontSize=12;fontColor=#14734A;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="right-zlm" target="right-hook">
+          <mxGeometry relative="1" as="geometry">
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e-right-6" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#209A60;strokeWidth=2.5;endArrow=blockThin;endFill=1;fontFamily=PingFang SC;fontSize=12;fontColor=#14734A;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="right-hook" target="right-wrapper">
+          <mxGeometry relative="1" as="geometry">
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e-svc-right" value="点播 / 回放" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#209A60;strokeWidth=2.5;endArrow=blockThin;endFill=1;fontFamily=PingFang SC;fontSize=12;fontColor=#14734A;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=0;entryX=0;entryY=0.5;" edge="1" parent="1" source="svc-media-play" target="right-play">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1195" y="600"/>
+              <mxPoint x="1870" y="600"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e-int-right" value="RTP Server / INVITE" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#209A60;strokeWidth=2.5;endArrow=blockThin;endFill=1;fontFamily=PingFang SC;fontSize=12;fontColor=#14734A;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" edge="1" parent="1" source="int-media" target="right-handler">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1860" y="940"/>
+              <mxPoint x="1880" y="940"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e-wrapper-int" value="Hook 状态更新" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#209A60;strokeWidth=2.5;endArrow=blockThin;endFill=1;fontFamily=PingFang SC;fontSize=12;fontColor=#14734A;labelBackgroundColor=#FFFFFF;exitX=0;exitY=0.5;entryX=0.5;entryY=1;" edge="1" parent="1" source="right-wrapper" target="int-zlm-wrapper">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1870" y="1350"/>
+              <mxPoint x="785" y="1350"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e-right-mgr" value="节点 / 会话状态" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#209A60;strokeWidth=2.5;endArrow=blockThin;endFill=1;fontFamily=PingFang SC;fontSize=12;fontColor=#14734A;labelBackgroundColor=#FFFFFF;exitX=0;exitY=0.75;entryX=1;entryY=0.5;" edge="1" parent="1" source="right-wrapper" target="mgr-session">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1875" y="1505"/>
+              <mxPoint x="1875" y="1525"/>
+              <mxPoint x="1860" y="1525"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e-state-0" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#678195;strokeWidth=1.6;endArrow=blockThin;endFill=1;fontFamily=PingFang SC;fontSize=11;fontColor=#486274;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" edge="1" parent="1" source="state-init" target="state-established">
+          <mxGeometry relative="1" as="geometry">
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e-state-1" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#678195;strokeWidth=1.6;endArrow=blockThin;endFill=1;fontFamily=PingFang SC;fontSize=11;fontColor=#486274;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" edge="1" parent="1" source="state-established" target="state-playing">
+          <mxGeometry relative="1" as="geometry">
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e-state-2" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#678195;strokeWidth=1.6;endArrow=blockThin;endFill=1;fontFamily=PingFang SC;fontSize=11;fontColor=#486274;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" edge="1" parent="1" source="state-playing" target="state-teardown">
+          <mxGeometry relative="1" as="geometry">
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e-state-3" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#678195;strokeWidth=1.6;endArrow=blockThin;endFill=1;fontFamily=PingFang SC;fontSize=11;fontColor=#486274;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" edge="1" parent="1" source="state-teardown" target="state-closed">
+          <mxGeometry relative="1" as="geometry">
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e-bottom-main-0" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#E47A16;strokeWidth=2.5;endArrow=blockThin;endFill=1;fontFamily=PingFang SC;fontSize=12;fontColor=#9A4D08;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" edge="1" parent="1" source="multi-business" target="multi-agreement">
+          <mxGeometry relative="1" as="geometry">
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e-bottom-main-1" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#E47A16;strokeWidth=2.5;endArrow=blockThin;endFill=1;fontFamily=PingFang SC;fontSize=12;fontColor=#9A4D08;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" edge="1" parent="1" source="multi-agreement" target="multi-envelope">
+          <mxGeometry relative="1" as="geometry">
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e-bottom-main-2" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#E47A16;strokeWidth=2.5;endArrow=blockThin;endFill=1;fontFamily=PingFang SC;fontSize=12;fontColor=#9A4D08;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" edge="1" parent="1" source="multi-envelope" target="multi-registry">
+          <mxGeometry relative="1" as="geometry">
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e-bottom-main-3" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#E47A16;strokeWidth=2.5;endArrow=blockThin;endFill=1;fontFamily=PingFang SC;fontSize=12;fontColor=#9A4D08;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" edge="1" parent="1" source="multi-registry" target="multi-execute">
+          <mxGeometry relative="1" as="geometry">
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e-business-route" value="维护路由" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#E47A16;strokeWidth=2.5;endArrow=blockThin;endFill=1;fontFamily=PingFang SC;fontSize=12;fontColor=#9A4D08;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="multi-agreement" target="multi-route">
+          <mxGeometry relative="1" as="geometry">
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e-route-redis" value="deviceId → nodeId" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#E47A16;strokeWidth=2;dashed=1;dashPattern=8 4;endArrow=blockThin;endFill=1;fontFamily=PingFang SC;fontSize=11;fontColor=#9A4D08;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" edge="1" parent="1" source="multi-route" target="multi-redis">
+          <mxGeometry relative="1" as="geometry">
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e-redis-local" value="查询映射" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#E47A16;strokeWidth=2;dashed=1;dashPattern=8 4;endArrow=blockThin;endFill=1;fontFamily=PingFang SC;fontSize=11;fontColor=#9A4D08;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" edge="1" parent="1" source="multi-redis" target="multi-local">
+          <mxGeometry relative="1" as="geometry">
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e-envelope-local" value="路由判断" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#E47A16;strokeWidth=2.5;endArrow=blockThin;endFill=1;fontFamily=PingFang SC;fontSize=12;fontColor=#9A4D08;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="multi-envelope" target="multi-local">
+          <mxGeometry relative="1" as="geometry">
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e-local-registry" value="是" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#E47A16;strokeWidth=2.5;endArrow=blockThin;endFill=1;fontFamily=PingFang SC;fontSize=12;fontColor=#9A4D08;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=0;entryX=0.5;entryY=1;" edge="1" parent="1" source="multi-local" target="multi-registry">
+          <mxGeometry relative="1" as="geometry">
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e-local-forward" value="否" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#E47A16;strokeWidth=2.5;endArrow=blockThin;endFill=1;fontFamily=PingFang SC;fontSize=12;fontColor=#9A4D08;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" edge="1" parent="1" source="multi-local" target="multi-forward">
+          <mxGeometry relative="1" as="geometry">
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e-forward-target" value="HTTP" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#E47A16;strokeWidth=2;dashed=1;dashPattern=8 4;endArrow=blockThin;endFill=1;fontFamily=PingFang SC;fontSize=11;fontColor=#9A4D08;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" edge="1" parent="1" source="multi-forward" target="multi-target">
+          <mxGeometry relative="1" as="geometry">
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e-execute-target" value="响应 / 状态" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#E47A16;strokeWidth=2.5;endArrow=blockThin;endFill=1;fontFamily=PingFang SC;fontSize=12;fontColor=#9A4D08;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.5;entryX=0.5;entryY=0;" edge="1" parent="1" source="multi-execute" target="multi-target">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1700" y="2380"/>
+              <mxPoint x="1700" y="2535"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
