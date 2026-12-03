@@ -1,11 +1,25 @@
 services:
+  media:
+    environment:
+      VOG_ZLM_THREADS: "4"
   backend:
     environment:
       VOGLANDER_VISION_ENABLED: "true"
+      VOGLANDER_VISION_INTERNAL_TOKEN: "${VOG_VISION_INTERNAL_TOKEN:?set VOG_VISION_INTERNAL_TOKEN}"
+      VOGLANDER_IMAGE_STORAGE_PROVIDER: "${VOGLANDER_IMAGE_STORAGE_PROVIDER:-LOCAL}"
+      VOGLANDER_IMAGE_STORAGE_MINIO_ENDPOINT: "${VOGLANDER_IMAGE_STORAGE_MINIO_ENDPOINT:-}"
+      VOGLANDER_IMAGE_STORAGE_MINIO_BUCKET: "${VOGLANDER_IMAGE_STORAGE_MINIO_BUCKET:-}"
+      VOGLANDER_IMAGE_STORAGE_MINIO_ACCESSKEY: "${VOGLANDER_IMAGE_STORAGE_MINIO_ACCESSKEY:-}"
+      VOGLANDER_IMAGE_STORAGE_MINIO_SECRETKEY: "${VOGLANDER_IMAGE_STORAGE_MINIO_SECRETKEY:-}"
   vision:
     build: ../../plugins/synthetic-vision
     network_mode: service:media
-    depends_on: [media]
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      VOG_ZLM_SECRET: "${VOG_ZLM_SECRET:?set VOG_ZLM_SECRET}"
+      VOG_VISION_INTERNAL_TOKEN: "${VOG_VISION_INTERNAL_TOKEN:?set VOG_VISION_INTERNAL_TOKEN}"
     volumes:
       - vision-data:/data
     security_opt: [no-new-privileges:true]

@@ -106,15 +106,20 @@ public class MenuController {
         // 转换为前端路由格式
         List<MenuVO> menuVOList = MenuWebAssembler.toVOList(menuTree);
         if (visionEnabled && VisionController.canManage(visionAuth, "Bearer " + token)) {
-            var meta = new MenuVO.Meta();
-            meta.setTitle("合成视频检索");
-            meta.setIcon("mdi:video-marker-outline");
-            meta.setOrder(9994);
             menuVOList = new ArrayList<>(menuVOList);
-            menuVOList.add(new MenuVO("/synthetic-vision", "SyntheticVision",
-                "/vision/synthetic/index", null, meta, null));
+            menuVOList.add(visionMenu("VisionPlugins", "/synthetic-vision/plugins", "插件管理", "mdi:puzzle-outline", "plugins", 9993));
+            menuVOList.add(visionMenu("VisionOnline", "/synthetic-vision/online", "在线检索", "mdi:map-marker-radius-outline", "online", 9994));
+            menuVOList.add(visionMenu("VisionOffline", "/synthetic-vision/offline", "离线检索", "mdi:folder-search-outline", "offline", 9995));
         }
         return AjaxResult.success(menuVOList);
+    }
+
+    private MenuVO visionMenu(String name, String route, String title, String icon, String page, int order) {
+        var meta = new MenuVO.Meta();
+        meta.setTitle(title);
+        meta.setIcon(icon);
+        meta.setOrder(order);
+        return new MenuVO(route, name, "/vision/synthetic/" + page, null, meta, null);
     }
 
     /**

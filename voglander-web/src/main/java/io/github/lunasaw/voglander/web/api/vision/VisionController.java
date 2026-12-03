@@ -5,7 +5,6 @@ import io.github.lunasaw.voglander.common.domain.AjaxResult;
 import io.github.lunasaw.voglander.manager.service.AuthService;
 import java.io.IOException;
 import java.net.URI;
-import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -13,8 +12,6 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Map;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.http.CacheControl;
-import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
@@ -26,10 +23,15 @@ import org.springframework.http.HttpStatus;
 public class VisionController {
     private static final String WORKER = "http://127.0.0.1:18889";
     private final AuthService auth;
+    private final VisionEvidence evidence;
+    private final io.github.lunasaw.voglander.intergration.wrapper.image.config.ImageProperties image;
     private final HttpClient worker = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
 
-    public VisionController(AuthService auth) {
+    public VisionController(AuthService auth, VisionEvidence evidence,
+                            io.github.lunasaw.voglander.intergration.wrapper.image.config.ImageProperties image) {
         this.auth = auth;
+        this.evidence = evidence;
+        this.image = image;
     }
 
     public static boolean canManage(AuthService auth, String bearer) {
@@ -50,14 +52,6 @@ public class VisionController {
         return json("/status", null);
     }
 
-    @GetMapping("/results")
-    public AjaxResult<Object> results(@RequestHeader(value = "Authorization", required = false) String bearer,
-                               @RequestParam("q") String q) {
-        requireAdmin(bearer);
-        if (q.length() > 40) return AjaxResult.error(400, "检索词过长");
-        return json("/results?q=" + URLEncoder.encode(q, StandardCharsets.UTF_8), null);
-    }
-
     @PostMapping("/setting")
     public AjaxResult<Object> setting(@RequestHeader(value = "Authorization", required = false) String bearer,
                                @RequestBody Setting body) {
@@ -66,27 +60,50 @@ public class VisionController {
         return json("/setting", Map.of("enabled", body.enabled()));
     }
 
-    @PostMapping("/run")
-    public AjaxResult<Object> start(@RequestHeader(value = "Authorization", required = false) String bearer,
-                             @RequestBody Start body) {
+    @GetMapping("/workspace")
+    public AjaxResult<Object> workspace(@RequestHeader(value = "Authorization", required = false) String bearer) {
         requireAdmin(bearer);
-        if (body.source() == null || !body.source().matches("north|studio|south")) {
-            return AjaxResult.error(400, "仅支持内置合成源");
+        var response = json("/workspace", null);
+        if (response.getData() instanceof com.alibaba.fastjson2.JSONObject output) {
+            output.put("storage", image.getStorage().getProvider());
         }
-        return json("/run", Map.of("source", body.source()));
+        return response;
     }
 
-    @GetMapping(value = "/media/{id}", produces = "video/mp4")
-    public ResponseEntity<byte[]> media(@RequestHeader(value = "Authorization", required = false) String bearer,
-                                 @PathVariable("id") String id) {
+    @PostMapping("/{mode:online|offline}")
+    public AjaxResult<Object> search(@RequestHeader(value = "Authorization", required = false) String bearer,
+                                     @PathVariable("mode") String mode, @RequestBody Search body) {
         requireAdmin(bearer);
-        if (!id.matches("[a-f0-9]{32}")) return ResponseEntity.notFound().build();
-        var response = call("/media/" + id, null);
-        if (response.statusCode() == 404) return ResponseEntity.notFound().build();
-        if (response.statusCode() != 200) throw new ResponseStatusException(HttpStatus.BAD_GATEWAY);
-        return ResponseEntity.ok().contentType(MediaType.valueOf("video/mp4"))
-            .cacheControl(CacheControl.noStore()).body(response.body());
+        if (body.role() == null || body.role().length() > 40) return AjaxResult.error(400, "角色无效");
+        var value = new java.util.HashMap<String, Object>();
+        value.put("role", body.role());
+        value.put("begin", body.begin());
+        value.put("end", body.end());
+        return json("/" + mode, value);
     }
+
+    @GetMapping("/{mode:online|offline}")
+    public AjaxResult<Object> searches(@RequestHeader(value = "Authorization", required = false) String bearer,
+                                       @PathVariable("mode") String mode) {
+        requireAdmin(bearer);
+        return json("/" + mode, null);
+    }
+
+    @GetMapping("/{mode:online|offline}/{id:[a-f0-9]{32}}")
+    public AjaxResult<Object> searchStatus(@RequestHeader(value = "Authorization", required = false) String bearer,
+                                           @PathVariable("mode") String mode, @PathVariable("id") String id) {
+        requireAdmin(bearer);
+        return json("/" + mode + "/" + id, null);
+    }
+
+    @GetMapping("/evidence/{id:.+}")
+    public ResponseEntity<byte[]> archive(@RequestHeader(value = "Authorization", required = false) String bearer,
+                                          @PathVariable("id") String id) throws IOException {
+        requireAdmin(bearer);
+        return evidence.fetch(id);
+    }
+
+    public record Search(String role, Double begin, Double end) {}
 
     private AjaxResult<Object> json(String path, Map<String, ?> data) {
         var response = call(path, data);
@@ -113,5 +130,4 @@ public class VisionController {
     }
 
     public record Setting(Boolean enabled) {}
-    public record Start(String source) {}
 }
