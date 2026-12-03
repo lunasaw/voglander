@@ -4,6 +4,8 @@ import java.util.HashMap;
 import java.util.Map;
 
 import io.github.lunasaw.gb28181.common.entity.control.*;
+import io.github.lunasaw.gb28181.common.entity.control.instruction.PTZInstructionFormat;
+import io.github.lunasaw.gb28181.common.entity.control.instruction.enums.PresetControlEnum;
 import io.github.lunasaw.gbproxy.client.api.ControlListener;
 import io.github.lunasaw.voglander.common.event.SseRelayEvent;
 import lombok.RequiredArgsConstructor;
@@ -24,6 +26,8 @@ public class LabControlListener implements ControlListener {
 
     private final ApplicationEventPublisher eventPublisher;
     private final LabCommandState commandState;
+    private final LabChannelHolder channels;
+    private final io.github.lunasaw.voglander.intergration.wrapper.gb28181.config.properties.VoglanderSipClientProperties client;
 
     @Override
     public void onPtzControl(String platformId, DeviceControlPtz cmd) {
@@ -32,6 +36,20 @@ public class LabControlListener implements ControlListener {
         data.put("channelId", cmd.getDeviceId() != null ? cmd.getDeviceId() : "");
         String hex = cmd.getPtzCmd() != null ? cmd.getPtzCmd() : "";
         data.put("ptzCmd", hex);
+        if (hex.matches("[a-fA-F0-9]{16}")) {
+            PTZInstructionFormat instruction = PTZInstructionFormat.fromHexString(hex);
+            PresetControlEnum operation = PresetControlEnum.getByCode(instruction.getInstructionCode());
+            if (operation != null) {
+                int preset = Byte.toUnsignedInt(instruction.getData2());
+                if (instruction.isValid() && PresetControlEnum.isValidPresetNumber(preset)
+                    && channels.ownsChannel(client.getClientId(), cmd.getDeviceId())) {
+                    data.put("ts", System.currentTimeMillis());
+                    eventPublisher.publishEvent(new SseRelayEvent("clientcmd.preset",
+                        commandState.applyPreset(cmd.getDeviceId(), operation, preset, data)));
+                }
+                return;
+            }
+        }
         Map<String, Object> parsed = PtzCmdParser.parse(hex);
         data.put("parsed", parsed);
         data.put("moving", parsed.containsKey("direction") && !"STOP".equals(parsed.get("direction")));

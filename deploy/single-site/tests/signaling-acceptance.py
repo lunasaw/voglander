@@ -277,13 +277,20 @@ def run(log, output, bye_timeout, expect_refresh):
     else:
         results.append({"item": "回放 INFO / BYE", "status": "blocked", "evidence": "回放会话未建立"})
 
-    # Keep unsupported and missing coverage explicit even when all runnable checks pass.
-    results.extend([
-        {"item": "预置位设置 / 调用 / 删除", "status": "unsupported",
-         "evidence": "预置位查询已测；PtzController 对预置位控制返回暂不支持"},
-        {"item": "Control.Guard 布防 / 撤防", "status": "unverified",
-         "evidence": "底层和设备回调存在，当前常规 HTTP 指令入口未暴露该操作"},
-    ])
+    # Device control acceptance also runs in separate JVMs (preset-guard-independent.py).
+    for action in ("SET", "GOTO", "DEL"):
+        run_case("下行预置位 " + action, lambda: observed_control(
+            "/api/v1/ptz/preset", {**channel, "action": action, "presetId": 7}, "preset",
+            lambda v: v.get("action") == action and v.get("channelId") == CHANNEL
+            and v.get("presetId") == 7 and v.get("applied") is True
+            and (7 in v.get("presetIds", [])) == (action != "DEL")
+            and (v.get("activePreset") == 7) == (action == "GOTO")),
+            "设备模拟器确实应用通道预置位")
+    for armed in (True, False):
+        run_case("下行布防" if armed else "下行撤防", lambda: observed_control(
+            COMMAND + "guard", {**device, "armed": armed}, "guard",
+            lambda v: v.get("armed") is armed and v.get("channelId") == DEVICE),
+            "设备模拟器收到布撤防并报告对应状态")
 
     def observe_lifecycle(action, expires, online):
         offset = log_offset()

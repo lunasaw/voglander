@@ -25,6 +25,8 @@ import io.github.lunasaw.voglander.intergration.wrapper.gb28181.server.command.p
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.server.command.record.VoglanderServerRecordCommand;
 import io.github.lunasaw.voglander.manager.domaon.dto.MediaSessionDTO;
 import io.github.lunasaw.voglander.manager.manager.MediaSessionManager;
+import io.github.lunasaw.voglander.manager.manager.DeviceChannelManager;
+import io.github.lunasaw.voglander.intergration.wrapper.gb28181.server.command.guard.VoglanderServerGuardCommand;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -62,6 +64,10 @@ public class GbDeviceCommandService implements Gb28181DeviceCommandService {
     private VoglanderServerRecordCommand recordCommand;
     @Autowired
     private MediaSessionManager          mediaSessionManager;
+    @Autowired
+    private DeviceChannelManager deviceChannelManager;
+    @Autowired
+    private VoglanderServerGuardCommand guardCommand;
 
     /**
      * 前端 PTZ 词表 → {@link PTZControlEnum} 规范枚举映射（门面层翻译）。
@@ -240,6 +246,27 @@ public class GbDeviceCommandService implements Gb28181DeviceCommandService {
     @Override
     public ResultDTO<Void> queryDeviceStatus(String deviceId) {
         return deviceCommand.queryDeviceStatus(deviceId);
+    }
+
+    @Override
+    public ResultDTO<Void> controlPreset(String deviceId, String channelId, String action, Integer presetId) {
+        if (deviceId == null || !deviceId.matches("[0-9]{20}") || channelId == null || !channelId.matches("[0-9]{20}")
+            || action == null || !Set.of("SET", "GOTO", "DEL").contains(action)
+            || presetId == null || presetId < 1 || presetId > 255) {
+            return ResultDTOUtils.failure(ServiceExceptionEnum.PARAM_ERROR.getCode(), "预置位命令参数无效");
+        }
+        if (deviceChannelManager.getDtoByDeviceId(deviceId, channelId) == null) {
+            return ResultDTOUtils.failure(ServiceExceptionEnum.PARAM_ERROR.getCode(), "设备下不存在该通道");
+        }
+        return ptzCommand.controlChannelPreset(deviceId, channelId, action, presetId);
+    }
+
+    @Override
+    public ResultDTO<Void> controlGuard(String deviceId, boolean armed) {
+        if (deviceId == null || !deviceId.matches("[0-9]{20}")) {
+            return ResultDTOUtils.failure(ServiceExceptionEnum.PARAM_ERROR.getCode(), "国标设备 ID 无效");
+        }
+        return armed ? guardCommand.setGuard(deviceId) : guardCommand.resetGuard(deviceId);
     }
 
     @Override

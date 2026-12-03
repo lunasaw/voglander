@@ -46,6 +46,12 @@ public interface Gb28181DeviceCommandService extends DeviceCommandService {
      */
     ResultDTO<Void> queryPreset(String deviceId);
 
+    /** Dispatch a preset operation for a catalog channel on a registered GB28181 device. */
+    ResultDTO<Void> controlPreset(String deviceId, String channelId, String action, Integer presetId);
+
+    /** Dispatch a device-level Guard command; the return indicates dispatch, not hardware confirmation. */
+    ResultDTO<Void> controlGuard(String deviceId, boolean armed);
+
     /**
      * 查询移动位置订阅（Query.MobilePosition）
      *

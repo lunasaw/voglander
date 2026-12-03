@@ -74,3 +74,30 @@ The confirmations were correlated by exact Call-ID on both JVMs.
 | Catalog | 10917–10920 | 10921 | 6 |
 | Alarm | 16090–16093 | 16094 | 6 |
 | MobilePosition | 4815–4818 | 4819 | 6 |
+
+## Channel presets and device guard
+
+Build the runnable backend jar, then set `VOG_TEST_JAR` to its absolute path and run
+`deploy/single-site/tests/run-preset-guard-independent.sh`. The script uses
+two independent loopback JVMs, temporary databases and Redis instances,
+and a registered Lab device. For the command checks no video stream is required.
+The Java regressions were 55 passing tests (53 simulator/SIP/controller
+regressions and 2 permission cases).
+
+| Platform entry | Verified result in the separate device process |
+| --- | --- |
+| `POST /api/v1/ptz/preset` (SET) | Stored preset 7 on the requested catalog channel |
+| `POST /api/v1/ptz/preset` (GOTO) | Selected preset 7 on that channel |
+| `POST /api/v1/ptz/preset` (DEL) | Removed preset 7 and cleared the active preset |
+| `POST /api/v1/device-cmd/guard` (armed) | Applied SetGuard |
+| `POST /api/v1/device-cmd/guard` (disarmed) | Applied ResetGuard |
+
+For every row the platform trace showed a SIP MESSAGE and the platform wire
+log contained the corresponding Call-ID in a 200 OK. The device-side assertions
+checked increasing state sequence and the applied state, not just HTTP success.
+An anonymous request, an unknown catalog channel, an invalid action, and an
+invalid preset number were rejected. The role tests require Device:Cmd:Ptz or
+Device:Cmd:Alarm respectively. The preset's SIP destination is the registered
+parent device; the XML DeviceID is the validated catalog channel.
+This is simulated state acceptance through production REST routes, not
+proof of physical PTZ motion, a hardware alarm, or a new console control.

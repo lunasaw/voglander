@@ -28,14 +28,28 @@ public class JwtAuthInterceptor implements HandlerInterceptor {
             return false;
         }
         String path = req.getServletPath();
-        if ((path.startsWith("/api/v1/live/") || path.startsWith("/api/v1/playback/") || path.startsWith("/api/v1/cloud-recordings/"))
-            && (user.getPermissions() == null || !user.getPermissions().contains("Device:Cmd:Live"))) {
+        String permission = requiredPermission(path);
+        if (permission != null && (user.getPermissions() == null || !user.getPermissions().contains(permission))) {
             resp.setStatus(HttpServletResponse.SC_FORBIDDEN);
             resp.setContentType("application/json;charset=UTF-8");
-            resp.getWriter().write(JSON.toJSONString(AjaxResult.error(403, "无设备点播权限")));
+            resp.getWriter().write(JSON.toJSONString(AjaxResult.error(403, "无权限执行此设备操作")));
             return false;
         }
         return true;
+    }
+
+    private String requiredPermission(String path) {
+        if (path.startsWith("/api/v1/live/") || path.startsWith("/api/v1/playback/")
+            || path.startsWith("/api/v1/cloud-recordings/")) {
+            return "Device:Cmd:Live";
+        }
+        if (path.equals("/api/v1/ptz/preset")) {
+            return "Device:Cmd:Ptz";
+        }
+        if (path.equals("/api/v1/device-cmd/guard")) {
+            return "Device:Cmd:Alarm";
+        }
+        return null;
     }
 
     private String extractToken(HttpServletRequest req) {
