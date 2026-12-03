@@ -4,6 +4,7 @@ import importlib.util
 import json
 import os
 import time
+import subprocess
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request
@@ -70,6 +71,8 @@ for n, point in zip(range(81,86),points,strict=True):
     time.sleep(.4)
 print('Five REGISTER, Catalog, and MobilePosition exchanges acknowledged',flush=True)
 assert call(ROUTE)['total'] == 0, 'Use an isolated new database, never production'
+registered = call(ROUTE+'/channels')
+assert len(registered)==5, registered
 assert call(ROUTE+'/fixture',{})['running']
 def ready():
     try: return plan()
@@ -94,7 +97,12 @@ assert chosen and all(x['taskId']==single and x.get('position') and x.get('clip'
 
 continuous=call(ROUTE,{'template':'CONTINUOUS_LIVE','detector':'SYNTHETIC_FACE','subject':'amber',
                      'scheduledStart':at(time.time()+2),'durationSeconds':70,'periodSeconds':5},key=uuid4().hex)['id']
+browser = None
+if os.getenv('VOG_LIVE_SMOKE_PATH'):
+    browser = subprocess.Popen(['node', os.environ['VOG_LIVE_SMOKE_PATH']], env=dict(os.environ,VOG_LIVE_JOB=continuous))
 job=wait(lambda:call(f'{ROUTE}/{continuous}'),lambda x:(x.get('successful') or 0)>=3,50)
+if browser:
+    assert browser.wait(timeout=100)==0, 'Live browser acceptance did not pass'
 print('Continuous:',job,flush=True)
 for i in range(10):
     try:
@@ -124,3 +132,11 @@ archive_events=call(f'{ROUTE}/{archive}/events')
 assert len({x['deviceId'] for x in archive_events})==5,archive_events
 assert all(x['taskId']==archive and x.get('clip') for x in archive_events)
 print('PASS: five positioned archive hits with original clips and offsets',flush=True)
+scope={'template':'ARCHIVE','detector':'PERSON','begin':window['begin'],'end':window['end'],
+       'channelIds':['34020000001310000081']}
+person=call(ROUTE,scope,key=uuid4().hex)['id']
+person_result=wait(lambda:call(f'{ROUTE}/{person}'),lambda x:x['state'] in terminal,60)
+assert person_result['state']=='COMPLETED' and person_result['result']['processed']==1, person_result
+detected=call(f'{ROUTE}/{person}/events')
+assert detected and all(x['channelId']=='34020000001310000081' for x in detected),detected
+print('PASS: independent YOLO task scoped to one registered fixture channel',flush=True)

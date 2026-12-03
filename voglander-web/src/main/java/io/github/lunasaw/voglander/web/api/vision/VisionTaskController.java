@@ -36,6 +36,12 @@ public class VisionTaskController {
         return "1";
     }
 
+    @GetMapping("/channels")
+    public AjaxResult<List<JSONObject>> channels(@RequestHeader(value = "Authorization", required = false) String bearer) {
+        owner(bearer);
+        return AjaxResult.success(tasks.channels());
+    }
+
     @PostMapping("/fixture")
     public AjaxResult<JSONObject> provision(@RequestHeader(value = "Authorization", required = false) String bearer) {
         owner(bearer);

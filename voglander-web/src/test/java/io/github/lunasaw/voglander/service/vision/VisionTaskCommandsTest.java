@@ -22,6 +22,16 @@ class VisionTaskCommandsTest {
         assertEquals("CONTINUOUS_LIVE", first.payload().getString("template"));
     }
 
+    @Test void storesACanonicalChannelSubsetWithoutAcceptingSourceUrls() {
+        var request = new VisionTaskCommands.Request(VisionTaskTemplate.SINGLE_LIVE, "PERSON", null, null,
+            null, null, null, null, java.util.List.of("34020000001310000082", "34020000001310000081", "34020000001310000082"));
+        var command = VisionTaskCommands.create(request, "42", "subset", now, ZoneOffset.UTC);
+        assertEquals(java.util.List.of("34020000001310000081", "34020000001310000082"), command.payload().getJSONArray("channelIds"));
+        var invalid = new VisionTaskCommands.Request(VisionTaskTemplate.SINGLE_LIVE, "PERSON", null, null,
+            null, null, null, null, java.util.List.of("rtsp://example.org/camera"));
+        assertThrows(RuntimeException.class, () -> VisionTaskCommands.create(invalid, "42", "invalid", now, ZoneOffset.UTC));
+    }
+
     @Test void archiveIsOneShotAndCannotLinkToLiveSchedule() {
         var request = new VisionTaskCommands.Request(VisionTaskTemplate.ARCHIVE, "SYNTHETIC_FACE", "amber", null,
             now.minusSeconds(120), now.minusSeconds(60), null, null);

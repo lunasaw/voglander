@@ -29,7 +29,7 @@ import io.github.lunasaw.voglander.common.exception.ServiceExceptionEnum;
 public class VisionTaskHandler implements LongTaskHandler {
     public static final String TYPE = "SYNTHETIC_VISION";
     private static final Set<String> ALLOWED_FIELDS = Set.of("template", "detector", "subject", "periodSeconds",
-        "begin", "end", "payloadVersion");
+        "begin", "end", "payloadVersion", "channelIds");
     private static final int MAX_UNITS = 512;
     private static final int MAX_SAMPLES_PER_UNIT = 512;
     private static final int MAX_HITS_PER_BATCH = 8192;
@@ -52,6 +52,7 @@ public class VisionTaskHandler implements LongTaskHandler {
             throw new ServiceException(ServiceExceptionEnum.TASK_PERMISSION_DENIED);
         }
         parse(payload);
+        scope(payload);
     }
 
     static VisionTaskTemplate.Plan parse(JSONObject payload) {
@@ -68,6 +69,13 @@ public class VisionTaskHandler implements LongTaskHandler {
         }
     }
 
+    private static List<String> scope(JSONObject payload) {
+        Object channels = payload.get("channelIds");
+        if (channels == null) return List.of();
+        if (!(channels instanceof List<?> array)) throw new ServiceException(ServiceExceptionEnum.TASK_PAYLOAD_INVALID);
+        return VisionTaskCommands.normalizedChannels(array);
+    }
+
     private static Instant instant(JSONObject payload, String field) {
         String value = payload.getString(field);
         return value == null ? null : Instant.parse(value);
@@ -77,7 +85,8 @@ public class VisionTaskHandler implements LongTaskHandler {
     public TaskExecutionResult execute(LongTaskContext context, JSONObject payload) throws Exception {
         var plan = parse(payload);
         ensureClaim(context);
-        var work = List.copyOf(input.plan(plan));
+        var scope = Set.copyOf(scope(payload));
+        var work = input.plan(plan).stream().filter(unit -> scope.isEmpty() || scope.contains(unit.channelId())).toList();
         if (work.size() > MAX_UNITS) throw new IllegalArgumentException("Too many fixture work units");
         ensureClaim(context);
         context.reportProgress(0, work.size(), "已选取演练数据");
@@ -86,6 +95,8 @@ public class VisionTaskHandler implements LongTaskHandler {
         var units = new HashSet<String>();
         var liveChannels = new HashSet<List<String>>();
         int errors = 0;
+        int priorityResamples = 0;
+        long roundStarted = System.nanoTime();
         for (var unit : work) {
             if (!units.add(unit.unitId()) || plan.template() != VisionTaskTemplate.ARCHIVE
                 && !liveChannels.add(List.of(unit.deviceId(), unit.channelId()))) {
@@ -99,6 +110,21 @@ public class VisionTaskHandler implements LongTaskHandler {
                 if (samples.size() > MAX_SAMPLES_PER_UNIT
                     || plan.template() != VisionTaskTemplate.ARCHIVE && samples.size() != 1) {
                     throw new IOException("Invalid fixture sample count");
+                }
+                if (plan.template() == VisionTaskTemplate.CONTINUOUS_LIVE && priorityResamples == 0
+                    && samples.get(0).verdict() == VisionObservation.Verdict.HIT
+                    && System.nanoTime() - roundStarted < java.util.concurrent.TimeUnit.SECONDS.toNanos(plan.periodSeconds() - 1)) {
+                    // One best-effort follow-up on the hit channel. No extra scheduler and no retry loop.
+                    priorityResamples++;
+                    try {
+                        var follow = List.copyOf(input.inspect(plan, unit));
+                        if (follow.size() == 1 && follow.get(0).verdict() == VisionObservation.Verdict.HIT) {
+                            samples = List.of(samples.get(0), follow.get(0));
+                        }
+                    } catch (IOException transientFollowFailure) {
+                        // The original valid observation is still authoritative for this round.
+                    }
+                    ensureClaim(context);
                 }
                 verdict = VisionObservation.Verdict.MISS;
                 for (var sample : samples) {
@@ -129,10 +155,11 @@ public class VisionTaskHandler implements LongTaskHandler {
         }
         ensureClaim(context);
         var summary = JSONObject.of("hits", observations.size(), "errors", errors, "processed", results.size(),
-            "template", plan.template().name(), "detector", plan.detector().name(), "at", Instant.now().toEpochMilli(),
+            "priorityResamples", priorityResamples, "template", plan.template().name(), "detector", plan.detector().name(), "at", Instant.now().toEpochMilli(),
             "outcome", work.isEmpty() ? "NO_INPUT" : errors == 0 ? "COMPLETE" : errors == work.size() ? "FAILED" : "PARTIAL");
-        var data = JSONObject.of("results", results, "observations",
-            JSON.parseArray(JSON.toJSONString(observations.values())), "summary", summary);
+        var eventRows = JSON.parseArray(JSON.toJSONString(observations.values()));
+        for (Object value : eventRows) ((JSONObject) value).put("detector", plan.detector().name());
+        var data = JSONObject.of("results", results, "observations", eventRows, "summary", summary);
         return new TaskExecutionResult(new TaskResultReference("VISION_BATCH", context.executionId()), summary, data, null);
     }
 

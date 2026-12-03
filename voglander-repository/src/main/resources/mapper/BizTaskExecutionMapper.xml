@@ -86,8 +86,8 @@
         FROM tb_biz_task_execution
         WHERE state IN ('PENDING','RETRY_WAIT')
           AND (next_attempt_time IS NULL OR next_attempt_time &lt;= #{now})
-          AND EXISTS (SELECT 1 FROM tb_biz_task t WHERE t.task_id=tb_biz_task_execution.task_id
-                      AND t.state='RUNNING')
+          AND NOT EXISTS (SELECT 1 FROM tb_biz_task t WHERE t.task_id=tb_biz_task_execution.task_id
+                      AND t.state &lt;&gt; 'RUNNING')
         ORDER BY next_attempt_time ASC,planned_at ASC,execution_id ASC
         LIMIT #{limit}
     </select>
@@ -203,8 +203,8 @@
             update_time=#{now},version=version+1
         WHERE execution_id=#{executionId} AND version=#{version} AND state IN ('PENDING','RETRY_WAIT')
           AND (next_attempt_time IS NULL OR next_attempt_time &lt;= #{now})
-          AND EXISTS (SELECT 1 FROM tb_biz_task t WHERE t.task_id=tb_biz_task_execution.task_id
-                      AND t.state='RUNNING')
+          AND NOT EXISTS (SELECT 1 FROM tb_biz_task t WHERE t.task_id=tb_biz_task_execution.task_id
+                      AND t.state &lt;&gt; 'RUNNING')
     </update>
 
     <update id="heartbeat">

@@ -43,6 +43,17 @@ final class LoopbackVisionTaskInput implements VisionTaskInput {
         gcj02 = "GCJ02".equalsIgnoreCase(coordinateSystem);
     }
 
+    List<JSONObject> options() {
+        var result = new ArrayList<JSONObject>();
+        for (var binding : bindings.cameras()) {
+            var device = devices.getDtoByDeviceId(binding.device());
+            var channel = channels.getDtoByDeviceId(binding.device(), binding.channel());
+            if (device == null || channel == null) continue;
+            result.add(JSONObject.of("deviceId", binding.device(), "channelId", binding.channel(), "name", channel.getName()));
+        }
+        return List.copyOf(result);
+    }
+
     JSONObject provision() throws IOException, InterruptedException {
         return request("provision", new JSONObject(), Duration.ofSeconds(5));
     }

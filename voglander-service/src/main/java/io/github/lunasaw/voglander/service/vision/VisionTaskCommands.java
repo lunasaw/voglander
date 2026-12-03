@@ -3,6 +3,8 @@ package io.github.lunasaw.voglander.service.vision;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.List;
+import java.util.TreeSet;
 
 import com.alibaba.fastjson2.JSONObject;
 import io.github.lunasaw.voglander.client.domain.task.TaskCreateCommand;
@@ -15,7 +17,23 @@ public final class VisionTaskCommands {
     private VisionTaskCommands() {}
 
     public record Request(VisionTaskTemplate template, String detector, String subject, Long periodSeconds,
-        Instant begin, Instant end, Instant scheduledStart, Long durationSeconds) {}
+        Instant begin, Instant end, Instant scheduledStart, Long durationSeconds, List<String> channelIds) {
+        public Request(VisionTaskTemplate template, String detector, String subject, Long periodSeconds,
+            Instant begin, Instant end, Instant scheduledStart, Long durationSeconds) {
+            this(template, detector, subject, periodSeconds, begin, end, scheduledStart, durationSeconds, null);
+        }
+    }
+
+    static List<String> normalizedChannels(List<?> ids) {
+        if (ids == null || ids.isEmpty()) return List.of();
+        if (ids.size() > 128) throw invalid();
+        var normalized = new TreeSet<String>();
+        for (Object id : ids) {
+            if (!(id instanceof String channel) || !channel.matches("[0-9]{20}")) throw invalid();
+            normalized.add(channel);
+        }
+        return List.copyOf(normalized);
+    }
 
     public static TaskCreateCommand create(Request request, String owner, String idempotencyKey, Instant now,
         ZoneId taskZone) {
@@ -30,6 +48,8 @@ public final class VisionTaskCommands {
         if (request.periodSeconds() != null) payload.put("periodSeconds", request.periodSeconds());
         if (request.begin() != null) payload.put("begin", request.begin().toString());
         if (request.end() != null) payload.put("end", request.end().toString());
+        List<String> ids = normalizedChannels(request.channelIds());
+        if (!ids.isEmpty()) payload.put("channelIds", ids);
         VisionTaskTemplate.Plan plan;
         try {
             plan = request.template().plan(request.detector(), request.subject(), request.periodSeconds(),

@@ -39,8 +39,18 @@ public class VisionTaskApplicationService {
 
     public JSONObject provision() throws IOException, InterruptedException { return input.provision(); }
 
+    public List<JSONObject> channels() { return input.options(); }
+
     public String create(String owner, String key, VisionTaskCommands.Request request) {
-        return creator.create(VisionTaskCommands.create(request, owner, key, Instant.now(), ZoneId.systemDefault())).getTaskId();
+        var command = VisionTaskCommands.create(request, owner, key, Instant.now(), ZoneId.systemDefault());
+        var accepted = creator.findAcceptedReplay(command);
+        if (accepted != null) return accepted.getTaskId();
+        var selected = VisionTaskCommands.normalizedChannels(request.channelIds());
+        if (!selected.isEmpty()) {
+            var registered = channels().stream().map(row -> row.getString("channelId")).collect(java.util.stream.Collectors.toSet());
+            if (!registered.containsAll(selected)) throw new ServiceException(ServiceExceptionEnum.TASK_PAYLOAD_INVALID);
+        }
+        return creator.create(command).getTaskId();
     }
 
     public record Page(long total, List<Summary> items) {}

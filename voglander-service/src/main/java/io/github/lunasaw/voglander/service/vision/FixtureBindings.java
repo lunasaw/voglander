@@ -15,7 +15,7 @@ public final class FixtureBindings {
     }
 
     public record Source(String alias, String unitId) {}
-    private record Camera(String device, String channel) {}
+    public record Camera(String device, String channel) {}
 
     public static FixtureBindings parse(String configured) {
         var entries = new HashMap<String, Camera>();
@@ -33,6 +33,10 @@ public final class FixtureBindings {
             }
         }
         return new FixtureBindings(entries);
+    }
+
+    public List<Camera> cameras() {
+        return bindings.values().stream().sorted(java.util.Comparator.comparing(Camera::channel)).toList();
     }
 
     public List<VisionTaskInput.Work> allowed(List<Source> sources, BiPredicate<String, String> registered) {

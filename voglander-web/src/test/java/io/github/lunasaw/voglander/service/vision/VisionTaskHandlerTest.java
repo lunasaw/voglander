@@ -33,6 +33,27 @@ class VisionTaskHandlerTest {
         assertEquals(116.4, events.getJSONObject(0).getJSONObject("position").getDoubleValue("longitude"));
     }
 
+    @Test void continuousMatchResamplesOnlyTheHitChannelWithinTheRound() throws Exception {
+        var inspected = new ArrayList<String>();
+        var port = new FixturePort() {
+            @Override public List<VisionObservation.Sample> inspect(VisionTaskTemplate.Plan plan, Work work) {
+                inspected.add(work.unitId());
+                if (!work.unitId().equals("a")) return List.of(new VisionObservation.Sample(
+                    VisionObservation.Verdict.MISS, TIME, null, null, null, 0, null));
+                return List.of(new VisionObservation.Sample(HIT.verdict(), TIME.plusMillis(inspected.size() * 750),
+                    HIT.box(), HIT.still(), null, 0, HIT.score()));
+            }
+        };
+        var handler = new VisionTaskHandler(port, (ctx, data) -> {});
+        var payload = request();
+        payload.put("template", "CONTINUOUS_LIVE");
+        var result = handler.execute(new Context(), payload);
+        assertEquals(List.of("a", "a", "b"), inspected);
+        assertEquals(2, result.resultSummary().getIntValue("hits"));
+        assertEquals(1, result.resultSummary().getIntValue("priorityResamples"));
+        assertEquals(2, result.completionData().getJSONArray("results").size());
+    }
+
     @Test void cancelDuringCaptureNeverReturnsAnAdmissibleBatch() {
         var context = new Context();
         var port = new FixturePort() {

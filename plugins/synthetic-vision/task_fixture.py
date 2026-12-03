@@ -3,6 +3,7 @@ from contextlib import closing
 from datetime import datetime, timezone
 from math import ceil, isfinite
 from pathlib import Path
+import hashlib
 import logging
 import re
 import sqlite3
@@ -179,7 +180,10 @@ class FixtureCapture:
             for offset, photo in archive_frames(blob, item['begin'], window[0], min(window[1], item['end'])):
                 detected = self.detect(photo, detector, subject)
                 if detected and not previous_match:
-                    hits.append(self.hit(detected, item['begin'] + offset/1000, None, item['id'], offset))
+                    identity = f"{item['id']}:{offset}:{detector}:{subject}".encode()
+                    still = hashlib.sha256(identity).hexdigest()[:32] + '.jpg'
+                    self.face.evidence('PUT', self.face.token, still, photo)
+                    hits.append(self.hit(detected, item['begin'] + offset/1000, still, item['id'], offset))
                 previous_match = bool(detected)
             return hits
 
