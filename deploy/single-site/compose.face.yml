@@ -1,0 +1,11 @@
+# Combine with compose.yml, compose.vision.yml and compose.map.yml.
+services:
+  backend:
+    environment:
+      VOG_FACE_ROUTE_ENABLED: "true"
+  vision:
+    build:
+      args:
+        ENABLE_FACE_ROUTE: "true"
+    environment:
+      VOG_FACE_ROUTE_ENABLED: "true"

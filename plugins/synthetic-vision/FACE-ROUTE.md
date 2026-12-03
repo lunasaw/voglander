@@ -1,0 +1,31 @@
+# 天眼演练：合成双机位人脸检索
+这是隔离演练，不是任意真人搜脸。页面只能按代号或样本卡选择根目录中两位虚构角色，无照片上传、无任意 RTSP 地址、无全网接入。图像是为演练生成的虚构角色画面；左右两路 FFmpeg 用相同虚构人物的不同光照、角度和场景合成运动。不要将验收结果外推到独立实拍或真实身份。
+
+## 部署
+前后端切到 `feat/synthetic-face-route`。按单站点说明配置随机秘密和本地 / MinIO 存储。配置高德 Web JSAPI Key、授权域名和私有安全代理（见 [设备地图](../../doc/GB28181-MAP-ACCEPTANCE.md)）。然后从 `deploy/single-site` 启动：
+
+```sh
+docker compose -f compose.yml -f compose.vision.yml -f compose.map.yml -f compose.face.yml \
+  up --build -d --wait
+```
+
+`compose.face.yml` 使镜像下载 OpenCV Zoo 的两个固定 ONNX 权重并验证 SHA-256，不带入用户素材。保留对 YOLO 演练的兼容，但新页面不使用 YOLO 行人结果来猜身份。许可证随模型下载；使用前检查 [YuNet](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet) 和 [SFace](https://github.com/opencv/opencv_zoo/tree/main/models/face_recognition_sface) 的授权。
+
+两处演练区域用 `VOG_DEVICE_MAP_BINDINGS` 把内部来源 `north` 和 `studio` 绑定到两台国标设备。运行 [模拟两台国标设备](../../deploy/single-site/tests/map-position-e2e.py)（独立回环站点、启用测试 SIP 密码、先导出管理员口令和 `VOG_TEST_SIP_PASSWORD`）触发真实的位置上报。区域的边界是演练显示框，不是实际摄像机覆盖多边形。坐标基准要与设备一致。没有历史坐标即保留画面但不在地图伪造点位。
+
+## 操作和持久化
+1. 站点主管理员打开左侧「天眼演练」，点击「登记合成样本」，选中有参考人脸的角色后开始搜索。
+2. FFmpeg 播放两路不同背景的模拟视频至 ZLM；平台每 5 秒并行调用 ZLM `getSnap`。YuNet 找到人脸及关键点，SFace 对齐后做短向量比对；另一位内置角色是负例。可确认的相似度是模型分数，不是“身份正确的概率”。
+3. 两轮有效抓拍都没找到已锁定目标时进入「丢失」。抓拍失败单独记录，不假装看过该机位。B 拍到符合门槛的脸后写「重新命中」。地图只标事件发生时的历史摄像头位置，不画盲区，也不把摄像头坐标当成行人 GPS。
+4. 点击时间线里的 A/B 命中或地图标记，看当轮截图和匹配框；「打开原始截图」显示原始 JPEG，而不是生成一张新的参考图。
+
+`face-route.sqlite` 中：`face_subject` 保存固定合成角色花名、参考图存储键、模型版本和样本向量；`face_run` 保存任务；`face_event` 完整记录每轮两机位判定、关键状态、时间、分数、检测框和证据键；`face_proof` 跟踪证据清理。样本向量不会由 API 返回。任务和演练证据约一小时清理，固定合成样本保留在管理员专有的学习环境。切换证据后端不会自动迁移已有证据；初始化新站点时使用新的数据卷。鉴权沿用 Voglander 站点主管理员。
+
+## 端到端验收
+先运行位置模拟与高德真图部署，然后在前端仓库执行：
+
+```sh
+VOG_BASE_URL=http://localhost:8080 node apps/web-antd/tests/face-route-smoke.mjs
+```
+
+提供 `VOG_ADMIN_PASSWORD`，可选 `CHROMIUM_EXECUTABLE`。验证浏览器、真实高德瓦片、SIP 设备位置、真实 FFmpeg/ZLM 抓拍、模型比对、数据库持久化和证据鉴权。测试截图按步骤剪成 PR 的 GIF，不用手画效果图。实体摄像头兼容性与真人跨镜头准确率不在本演练的验收范围。
