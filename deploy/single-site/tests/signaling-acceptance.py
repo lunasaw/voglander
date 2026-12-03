@@ -246,6 +246,15 @@ def run(log, output, bye_timeout, expect_refresh):
                 "/api/v1/playback/control", {"streamId": sessions["playback"], "action": action},
                 "playback", lambda v: v.get("method") == method),
                 "模拟端解析 MANSRTSP INFO；本项不主张验证帧级暂停")
+        playback_payload = {"streamId": sessions["playback"]}
+        run_case("下行回放 INFO 跳转", lambda: observed_control(
+            "/api/v1/playback/control", {**playback_payload, "action": "PLAY_RANGE", "param": "10"},
+            "playback", lambda v: v.get("method") == "PLAY" and bool(re.search(r"(^|[= ])10(?:[. ]|[-]|$)", str(v.get("range", ""))))),
+            "模拟端解析到 MANSRTSP Range")
+        run_case("下行回放 INFO 倍速", lambda: observed_control(
+            "/api/v1/playback/control", {**playback_payload, "action": "PLAY_SPEED", "param": "2"},
+            "playback", lambda v: v.get("method") == "PLAY" and str(v.get("scale", "")) in ("2", "2.0", "2.00", "2.000000")),
+            "模拟端解析到 MANSRTSP Scale 2")
         offset = log_offset()
         run_case("停止设备录像回放 API", lambda: request(
             "/api/v1/playback/stop", {"streamId": sessions["playback"]}),
@@ -270,8 +279,6 @@ def run(log, output, bye_timeout, expect_refresh):
 
     # Keep unsupported and missing coverage explicit even when all runnable checks pass.
     results.extend([
-        {"item": "指定秒下跳 / 倍速回放", "status": "unsupported",
-         "evidence": "平台 Web 回放服务当前显式拒绝 PLAY_RANGE / PLAY_SPEED"},
         {"item": "预置位设置 / 调用 / 删除", "status": "unsupported",
          "evidence": "预置位查询已测；PtzController 对预置位控制返回暂不支持"},
         {"item": "Control.Guard 布防 / 撤防", "status": "unverified",

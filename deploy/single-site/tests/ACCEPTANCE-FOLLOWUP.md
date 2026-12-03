@@ -14,3 +14,6 @@
 ## 重跑
 - 后端：`python3 deploy/single-site/tests/signaling-acceptance.py --log /path/to/backend.log --output /path/to/signaling.json`，只在独立模拟单站点运行。非零退出状态区分失败和未覆盖。
 - 前端：`node apps/web-antd/tests/gb28181-cloud-recording-smoke.mjs` 和 `node apps/web-antd/tests/media-preview-smoke.mjs`。先按单站点文档启动并 seed 模拟设备；两份测试只验证有自动录像的部署。
+
+## 回放信令追加复验
+加入回放跳转/倍速的类型化参数及录像会话校验。原生同进程矩阵升级为 34 项通过；独立模拟设备确实解析了跳转到 10 秒的 MANSRTSP Range 和 2 倍速的 Scale。该结论仅指真实报文与参数到达模拟器，不宣称所有实体设备实现帧级跳转和倍速显示。
