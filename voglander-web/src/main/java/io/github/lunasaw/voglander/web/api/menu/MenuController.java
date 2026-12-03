@@ -1,6 +1,11 @@
 package io.github.lunasaw.voglander.web.api.menu;
 
+import java.util.ArrayList;
 import java.util.List;
+
+import io.github.lunasaw.voglander.manager.service.AuthService;
+import io.github.lunasaw.voglander.web.api.vision.VisionController;
+import org.springframework.beans.factory.annotation.Value;
 
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -38,6 +43,11 @@ public class MenuController {
 
     @Autowired
     private MenuWebAssembler menuWebAssembler;
+
+    @Autowired private AuthService visionAuth;
+
+    @Value("${voglander.vision.enabled:false}")
+    private boolean visionEnabled;
 
     /**
      * 获取用户所有菜单
@@ -95,6 +105,15 @@ public class MenuController {
 
         // 转换为前端路由格式
         List<MenuVO> menuVOList = MenuWebAssembler.toVOList(menuTree);
+        if (visionEnabled && VisionController.canManage(visionAuth, "Bearer " + token)) {
+            var meta = new MenuVO.Meta();
+            meta.setTitle("合成视频检索");
+            meta.setIcon("mdi:video-marker-outline");
+            meta.setOrder(9994);
+            menuVOList = new ArrayList<>(menuVOList);
+            menuVOList.add(new MenuVO("/synthetic-vision", "SyntheticVision",
+                "/vision/synthetic/index", null, meta, null));
+        }
         return AjaxResult.success(menuVOList);
     }
 

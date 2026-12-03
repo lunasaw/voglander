@@ -1,0 +1,13 @@
+FROM python:3.12-slim-bookworm
+ENV PYTHONUNBUFFERED=1 YOLO_CONFIG_DIR=/tmp/ultralytics OMP_NUM_THREADS=2 MKL_NUM_THREADS=2
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg libgl1 libglib2.0-0 \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd -g 1820 vision && useradd -u 1820 -g vision -M vision \
+    && install -d -o vision -g vision /data
+RUN pip install --no-cache-dir --extra-index-url https://download.pytorch.org/whl/cpu \
+    torch==2.6.0+cpu torchvision==0.21.0+cpu ultralytics==8.3.200
+WORKDIR /app
+COPY fixtures.py model.yaml train.py vision.py LICENSE ./
+RUN --network=none python train.py
+USER vision
+CMD ["python", "vision.py"]

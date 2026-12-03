@@ -1,0 +1,22 @@
+services:
+  backend:
+    environment:
+      VOGLANDER_VISION_ENABLED: "true"
+  vision:
+    build: ../../plugins/synthetic-vision
+    network_mode: service:media
+    depends_on: [media]
+    volumes:
+      - vision-data:/data
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs: [/tmp]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:18889/status', timeout=2).read()"]
+      interval: 10s
+      timeout: 4s
+      retries: 5
+volumes:
+  vision-data:
