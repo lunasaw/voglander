@@ -31,12 +31,12 @@ import org.mockito.junit.jupiter.MockitoExtension;
 /**
  * D4 红线：回放 {@code /control} 必须真正下发（而非占位 {@code return true}）。
  * <p>
- * L1（本次）：pause/resume —— {@code PLAY_NOW}/{@code PLAY_RESUME} 无需 param，经 streamId 反查 deviceId 后
+ * 暂停/继续 —— {@code PLAY_NOW}/{@code PLAY_RESUME} 无需 param，经 streamId 反查 deviceId 后
  * 调 {@code controlPlayBack} 真实下发；会话不存在返回失败；{@code PLAY_RANGE}/{@code PLAY_SPEED} 显式不支持。
  *
  * @author luna
  */
-@DisplayName("D4 — 回放 control 接通(L1 pause/resume)")
+@DisplayName("GB28181 回放控制")
 @ExtendWith(MockitoExtension.class)
 class GbDeviceCommandServicePlaybackTest {
 
@@ -62,6 +62,7 @@ class GbDeviceCommandServicePlaybackTest {
         MediaSessionDTO dto = new MediaSessionDTO();
         dto.setStreamId(streamId);
         dto.setDeviceId(deviceId);
+        dto.setSessionType("PLAYBACK");
         return dto;
     }
 
@@ -103,22 +104,30 @@ class GbDeviceCommandServicePlaybackTest {
     }
 
     @Test
-    @DisplayName("PLAY_RANGE(seek) → 显式不支持，不假成功、不下发")
-    void controlPlayback_playRange_unsupported() {
-        // 动作先于会话校验：seek 不支持，提前返回，无需 stub getByStreamId
-        ResultDTO<Void> r = service.controlPlayback("s1", "PLAY_RANGE", "100");
-
-        assertFalse(r.isSuccess(), "seek 本次不支持，必须返回失败");
-        verify(mediaCommand, never()).controlPlayBack(any(), any());
+    void seekDispatchesValidatedLongOffset() {
+        when(mediaSessionManager.getByStreamId("s1")).thenReturn(session("s1", "dev1"));
+        when(mediaCommand.controlPlayBack("dev1", PlayActionEnums.PLAY_RANGE, 100L)).thenReturn(ResultDTOUtils.success());
+        assertTrue(service.controlPlayback("s1", "PLAY_RANGE", "100").isSuccess());
+        verify(mediaCommand).controlPlayBack("dev1", PlayActionEnums.PLAY_RANGE, 100L);
     }
 
     @Test
-    @DisplayName("PLAY_SPEED(倍速) → 显式不支持")
-    void controlPlayback_playSpeed_unsupported() {
-        ResultDTO<Void> r = service.controlPlayback("s1", "PLAY_SPEED", "2.0");
+    void speedDispatchesValidatedDouble() {
+        when(mediaSessionManager.getByStreamId("s1")).thenReturn(session("s1", "dev1"));
+        when(mediaCommand.controlPlayBack("dev1", PlayActionEnums.PLAY_SPEED, 2.0)).thenReturn(ResultDTOUtils.success());
+        assertTrue(service.controlPlayback("s1", "PLAY_SPEED", "2.0").isSuccess());
+        verify(mediaCommand).controlPlayBack("dev1", PlayActionEnums.PLAY_SPEED, 2.0);
+    }
 
-        assertFalse(r.isSuccess());
-        verify(mediaCommand, never()).controlPlayBack(any(), any());
+    @Test
+    void refusesInvalidTimingAndNonPlaybackSession() {
+        assertFalse(service.controlPlayback("s1", "PLAY_RANGE", "-1").isSuccess());
+        assertFalse(service.controlPlayback("s1", "PLAY_SPEED", "NaN").isSuccess());
+        var live = session("s1", "dev1");
+        live.setSessionType("PLAY");
+        when(mediaSessionManager.getByStreamId("s1")).thenReturn(live);
+        assertFalse(service.controlPlayback("s1", "PLAY_SPEED", "2").isSuccess());
+        verify(mediaCommand, never()).controlPlayBack(any(), any(), any());
     }
 
     @Test

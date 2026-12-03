@@ -14,6 +14,7 @@ import io.github.lunasaw.voglander.client.domain.device.qo.DeviceQueryReq;
 import io.github.lunasaw.voglander.client.domain.device.qo.DeviceRecordQueryReq;
 import io.github.lunasaw.voglander.client.service.device.Gb28181DeviceCommandService;
 import io.github.lunasaw.voglander.common.enums.DeviceProtocolEnum;
+import io.github.lunasaw.voglander.common.constant.media.MediaSessionConstant;
 import io.github.lunasaw.voglander.common.exception.ServiceException;
 import io.github.lunasaw.voglander.common.exception.ServiceExceptionEnum;
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.server.command.alarm.VoglanderServerAlarmCommand;
@@ -24,12 +25,13 @@ import io.github.lunasaw.voglander.intergration.wrapper.gb28181.server.command.p
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.server.command.record.VoglanderServerRecordCommand;
 import io.github.lunasaw.voglander.manager.domaon.dto.MediaSessionDTO;
 import io.github.lunasaw.voglander.manager.manager.MediaSessionManager;
+import io.github.lunasaw.voglander.manager.manager.DeviceChannelManager;
+import io.github.lunasaw.voglander.intergration.wrapper.gb28181.server.command.guard.VoglanderServerGuardCommand;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.util.Date;
-import java.util.EnumSet;
 import java.util.Map;
 import java.util.Set;
 
@@ -62,13 +64,10 @@ public class GbDeviceCommandService implements Gb28181DeviceCommandService {
     private VoglanderServerRecordCommand recordCommand;
     @Autowired
     private MediaSessionManager          mediaSessionManager;
-
-    /**
-     * L1 本次支持的回放控制动作（暂停/继续，envelope payload 仅含 action，无需 param）。
-     * {@code PLAY_RANGE}(seek)/{@code PLAY_SPEED}(倍速) 不在此集，显式不支持。
-     */
-    private static final Set<PlayActionEnums> PLAYBACK_L1_SUPPORTED =
-        EnumSet.of(PlayActionEnums.PLAY_NOW, PlayActionEnums.PLAY_RESUME);
+    @Autowired
+    private DeviceChannelManager deviceChannelManager;
+    @Autowired
+    private VoglanderServerGuardCommand guardCommand;
 
     /**
      * 前端 PTZ 词表 → {@link PTZControlEnum} 规范枚举映射（门面层翻译）。
@@ -183,27 +182,50 @@ public class GbDeviceCommandService implements Gb28181DeviceCommandService {
         if (streamId == null || streamId.trim().isEmpty()) {
             return ResultDTOUtils.failure(ServiceExceptionEnum.PARAM_ERROR.getCode(), "streamId 不能为空");
         }
-        // 解析动作（L1 仅支持 PLAY_NOW/PLAY_RESUME）
-        PlayActionEnums playAction;
+        final PlayActionEnums playAction;
+        final Object data;
         try {
-            playAction = PlayActionEnums.valueOf(action == null ? "" : action.trim().toUpperCase());
+            playAction = PlayActionEnums.valueOf(action == null ? "" : action.trim().toUpperCase(java.util.Locale.ROOT));
+            data = playbackParameter(playAction, param);
         } catch (IllegalArgumentException e) {
             return ResultDTOUtils.failure(ServiceExceptionEnum.PLAYBACK_CONTROL_FAILED.getCode(),
-                "未知回放控制动作: " + action);
+                "无效的回放动作或参数：跳转支持 0–86400 秒，倍速支持 0.25–8。");
         }
-        if (!PLAYBACK_L1_SUPPORTED.contains(playAction)) {
-            // PLAY_RANGE(seek)/PLAY_SPEED(倍速)：envelope payload 当前仅含 action，无法透传 param，本次显式不支持
-            return ResultDTOUtils.failure(ServiceExceptionEnum.PLAYBACK_CONTROL_FAILED.getCode(),
-                "回放 " + playAction.name() + " 暂不支持（seek/倍速待后续排期）");
-        }
-        // streamId 反查会话得 deviceId
         MediaSessionDTO session = mediaSessionManager.getByStreamId(streamId);
-        if (session == null || session.getDeviceId() == null) {
+        if (session == null || session.getDeviceId() == null
+            || !MediaSessionConstant.Type.PLAYBACK.equals(session.getSessionType())) {
             return ResultDTOUtils.failure(ServiceExceptionEnum.LIVE_STREAM_NOT_FOUND.getCode(),
-                ServiceExceptionEnum.LIVE_STREAM_NOT_FOUND.getMessage());
+                "指定的设备录像回放会话不存在");
         }
-        return mediaCommand.controlPlayBack(session.getDeviceId(), playAction);
+        return data == null ? mediaCommand.controlPlayBack(session.getDeviceId(), playAction)
+            : mediaCommand.controlPlayBack(session.getDeviceId(), playAction, data);
     }
+
+    private static Object playbackParameter(PlayActionEnums action, String param) {
+        String value = param == null ? "" : param.strip();
+        switch (action) {
+            case PLAY_RESUME:
+            case PLAY_NOW:
+                if (value.isEmpty()) return null;
+                break;
+            case PLAY_RANGE:
+                if (value.matches("[0-9]{1,5}")) {
+                    long offset = Long.parseLong(value);
+                    if (offset <= 86_400) return offset;
+                }
+                break;
+            case PLAY_SPEED:
+                if (value.matches("[0-9]{1,2}(?:[.][0-9]{1,3})?")) {
+                    double speed = Double.parseDouble(value);
+                    if (speed >= 0.25 && speed <= 8) return speed;
+                }
+                break;
+            default:
+                break;
+        }
+        throw new IllegalArgumentException("unsupported playback command");
+    }
+
 
     private StreamModeEnum toStreamMode(String mode) {
         if (mode == null) {
@@ -224,6 +246,27 @@ public class GbDeviceCommandService implements Gb28181DeviceCommandService {
     @Override
     public ResultDTO<Void> queryDeviceStatus(String deviceId) {
         return deviceCommand.queryDeviceStatus(deviceId);
+    }
+
+    @Override
+    public ResultDTO<Void> controlPreset(String deviceId, String channelId, String action, Integer presetId) {
+        if (deviceId == null || !deviceId.matches("[0-9]{20}") || channelId == null || !channelId.matches("[0-9]{20}")
+            || action == null || !Set.of("SET", "GOTO", "DEL").contains(action)
+            || presetId == null || presetId < 1 || presetId > 255) {
+            return ResultDTOUtils.failure(ServiceExceptionEnum.PARAM_ERROR.getCode(), "预置位命令参数无效");
+        }
+        if (deviceChannelManager.getDtoByDeviceId(deviceId, channelId) == null) {
+            return ResultDTOUtils.failure(ServiceExceptionEnum.PARAM_ERROR.getCode(), "设备下不存在该通道");
+        }
+        return ptzCommand.controlChannelPreset(deviceId, channelId, action, presetId);
+    }
+
+    @Override
+    public ResultDTO<Void> controlGuard(String deviceId, boolean armed) {
+        if (deviceId == null || !deviceId.matches("[0-9]{20}")) {
+            return ResultDTOUtils.failure(ServiceExceptionEnum.PARAM_ERROR.getCode(), "国标设备 ID 无效");
+        }
+        return armed ? guardCommand.setGuard(deviceId) : guardCommand.resetGuard(deviceId);
     }
 
     @Override

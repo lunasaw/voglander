@@ -19,6 +19,7 @@ import io.github.lunasaw.voglander.common.exception.ServiceExceptionEnum;
 import io.github.lunasaw.voglander.manager.domaon.dto.MediaSessionDTO;
 import io.github.lunasaw.voglander.manager.manager.MediaSessionManager;
 import io.github.lunasaw.voglander.repository.cache.redis.RedisLockUtil;
+import io.github.lunasaw.voglander.service.live.CloudRecordingService;
 import io.github.lunasaw.voglander.service.live.LiveSessionInfo;
 import io.github.lunasaw.voglander.service.live.LiveStreamRegistry;
 import io.github.lunasaw.voglander.service.live.MediaPlayService;
@@ -82,6 +83,9 @@ public class MediaPlayServiceImpl implements MediaPlayService {
     private static final String  CLOSE_LOCK_PREFIX   = "live:close:";
     /** 关流锁持有时间（秒）：覆盖单次 closeRtpServer + sendBye + forceClose 全流程。 */
     private static final int     CLOSE_LOCK_HOLD_SEC = 10;
+
+    @Autowired(required = false)
+    private CloudRecordingService cloudRecordingService;
 
     @Autowired
     private NodeService                 nodeService;
@@ -150,6 +154,8 @@ public class MediaPlayServiceImpl implements MediaPlayService {
             LiveSessionInfo session = liveStreamRegistry.getSession(streamId);
             if (session != null && isActive(session.getStatus())) {
                 liveStreamRegistry.incRef(streamId);
+                keepAlive(streamId);
+                reconcileRecording(session.getNodeServerId(), streamId);
                 return buildDTO(streamId, session);
             }
             throw new ServiceException(ServiceExceptionEnum.LIVE_INVITE_TIMEOUT);
@@ -164,7 +170,8 @@ public class MediaPlayServiceImpl implements MediaPlayService {
                     liveStreamRegistry.remove(streamId);
                 } else {
                     liveStreamRegistry.incRef(streamId);
-                    liveStreamRegistry.keepAlive(streamId, KEEPALIVE_SEC);
+                    keepAlive(streamId);
+                    reconcileRecording(existing.getNodeServerId(), streamId);
                     return buildDTO(streamId, existing);
                 }
             }
@@ -254,6 +261,7 @@ public class MediaPlayServiceImpl implements MediaPlayService {
             liveStreamRegistry.incRef(streamId);
             liveStreamRegistry.keepAlive(streamId, KEEPALIVE_SEC);
 
+            reconcileRecording(node.getServerId(), streamId);
             log.info("直播首播建立成功, streamId={}, node={}, rtpPort={}", streamId, node.getServerId(),
                 establishResult.getRtpPort());
             return buildDTO(streamId, info);
@@ -309,6 +317,8 @@ public class MediaPlayServiceImpl implements MediaPlayService {
             liveStreamRegistry.keepAlive(streamId, KEEPALIVE_SEC);
             return true;
         }
+        LiveSessionInfo ending = liveStreamRegistry.getSession(streamId);
+        if (ending != null) reconcileRecording(ending.getNodeServerId(), streamId);
         // 归零：标记延迟回收，真正 BYE 由 GC drainPendingClose 执行
         stringRedisTemplate.opsForValue().set(
             PENDING_CLOSE_PREFIX + streamId, "1", PENDING_CLOSE_SEC, TimeUnit.SECONDS);
@@ -371,6 +381,7 @@ public class MediaPlayServiceImpl implements MediaPlayService {
         // 1. 协议特定收尾：关收流端 + 终止协议会话（GB28181: closeRtpServer + sendBye）。
         //    按设备协议解析 handler；解析失败（设备已删等）跳过协议收尾，不阻断后续幂等清理。
         if (session != null) {
+            if (cloudRecordingService != null) cloudRecordingService.stop(session.getNodeServerId(), streamId);
             MediaProtocolHandler handler = mediaProtocolRouter.resolveForDevice(session.getDeviceId());
             if (handler != null) {
                 ZlmNode node = null;
@@ -417,6 +428,12 @@ public class MediaPlayServiceImpl implements MediaPlayService {
     // ================================
     // 私有辅助
     // ================================
+
+    private void reconcileRecording(String node, String streamId) {
+        if (cloudRecordingService != null) {
+            cloudRecordingService.reconcile(node, streamId, () -> liveStreamRegistry.getRef(streamId) > 0);
+        }
+    }
 
     private String buildLiveStreamId(String deviceId, String channelId) {
         return "gb_live_" + deviceId + "_" + channelId;
@@ -530,8 +547,10 @@ public class MediaPlayServiceImpl implements MediaPlayService {
             MediaReq req = new MediaReq();
             req.setApp(ZLM_APP);
             req.setStream(streamId);
+            req.setSchema("rtsp");
+            req.setVhost("__defaultVhost__");
             MediaOnlineStatus st = ZlmRestService.isMediaOnline(node.getHost(), node.getSecret(), req);
-            return st != null && Boolean.TRUE.equals(st.getOnline());
+            return st == null || !Boolean.FALSE.equals(st.getOnline());
         } catch (Exception e) {
             log.warn("[reuse] 探活异常，保守复用, streamId={}: {}", streamId, e.getMessage());
             return true;

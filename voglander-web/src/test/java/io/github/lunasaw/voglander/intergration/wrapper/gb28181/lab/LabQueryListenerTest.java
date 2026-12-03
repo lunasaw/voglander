@@ -14,6 +14,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
 
 import io.github.lunasaw.gb28181.common.entity.query.DeviceQuery;
+import io.github.lunasaw.gb28181.common.entity.query.DeviceConfigDownload;
+import io.github.lunasaw.gb28181.common.entity.response.DeviceConfigResponse;
 import io.github.lunasaw.gb28181.common.entity.response.DeviceResponse;
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.config.properties.VoglanderSipClientProperties;
 
@@ -77,5 +79,19 @@ class LabQueryListenerTest {
         assertThat(resp.getDeviceItemList().get(7).getName()).isEqualTo("Cam8");
         // deviceId = channelIdOf(clientId, 1) = clientId.substring(0,18) + "01"（GB28181 20 位编码）
         assertThat(resp.getDeviceItemList().get(0).getDeviceId()).isEqualTo(CLIENT_ID.substring(0, 18) + "01");
+    }
+    @Test
+    @DisplayName("配置下载应答保留请求 SN、设备 ID 和结果")
+    void configDownloadPreservesCorrelationFields() {
+        when(clientProps.getClientId()).thenReturn(CLIENT_ID);
+        DeviceConfigDownload q = new DeviceConfigDownload();
+        q.setSn("529314");
+        q.setDeviceId(CLIENT_ID);
+
+        DeviceConfigResponse resp = listener.onConfigDownloadQuery("platform-1", q);
+
+        assertThat(resp.getSn()).isEqualTo(q.getSn());
+        assertThat(resp.getDeviceId()).isEqualTo(CLIENT_ID);
+        assertThat(resp.getResult()).isEqualTo("OK");
     }
 }

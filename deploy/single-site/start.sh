@@ -9,6 +9,8 @@ data=${VOG_DATA_DIR:-/data}
 jar=${VOG_JAR_PATH:-/opt/voglander/voglander.jar}
 fixtures=${VOG_FIXTURES_DIR:-/sim}
 args=(
+  "--voglander.cloud-recordings.enabled=${VOG_CLOUD_RECORDINGS_ENABLED:-false}"
+  "--voglander.cloud-recordings.path=${VOG_CLOUD_RECORDINGS_PATH:-/recordings}"
   --spring.profiles.active=prod,repo,inte --server.port=18181
   --spring.data.redis.host=127.0.0.1 --spring.data.redis.port=16379
   --local.gateway.gb28181.store.type=memory

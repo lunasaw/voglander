@@ -22,6 +22,7 @@ import org.springframework.stereotype.Component;
 public class LabNotifyListener implements NotifyListener {
 
     private final ApplicationEventPublisher eventPublisher;
+    private final LabCommandState commandState;
 
     @Override
     public void onBroadcastNotify(String platformId, DeviceBroadcastNotify notify) {
@@ -30,6 +31,6 @@ public class LabNotifyListener implements NotifyListener {
         d.put("deviceId", notify.getDeviceId() != null ? notify.getDeviceId() : "");
         d.put("ts", System.currentTimeMillis());
         log.debug("Lab 收到广播通知, platformId={}", platformId);
-        eventPublisher.publishEvent(new SseRelayEvent("clientcmd.broadcast", d));
+        eventPublisher.publishEvent(new SseRelayEvent("clientcmd.broadcast", commandState.record("broadcast", d)));
     }
 }
