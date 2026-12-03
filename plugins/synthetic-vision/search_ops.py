@@ -2,6 +2,7 @@
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import closing
 import csv
+import hmac
 import io
 import json
 import logging
@@ -194,6 +195,12 @@ class Workspace(Club):
             from face_route import FaceRoute
             self.face_route = FaceRoute(root, Path(os.getenv('VOG_FACE_ASSETS_DIR', str(ROOT/'face_assets'))),
                                         token, secret, evidence, zlm)
+        self.task_fixture = None
+        if self.face_route and os.getenv('VOG_VISION_TASK_FIXTURES') == 'true':
+            from task_fixture import FixtureCapture, FixtureIndex
+            weights = os.getenv('VOG_VISION_PERSON_WEIGHTS')
+            self.task_fixture = FixtureCapture(self.face_route, FixtureIndex(root/'task-fixtures.sqlite'),
+                                               Path(weights) if weights else None)
         self.online_thread = Thread(target=self.consume, args=('online',), daemon=True)
         self.archive_thread = Thread(target=self.consume, args=('offline',), daemon=True)
         self.online_thread.start()
@@ -486,6 +493,8 @@ def api(app):
             return self.json({'message': '不存在'}, 404)
 
         def do_POST(self):
+            if self.path in ('/task-fixture/plan', '/task-fixture/inspect', '/task-fixture/provision'):
+                return self.fixture_request()
             if self.path == '/setting':
                 return super().do_POST()
             live = re.fullmatch(r'/face/([a-f0-9]{32})/live/(north|studio|west|plaza|east)', self.path)
@@ -528,6 +537,41 @@ def api(app):
             except Exception:
                 LOG.exception('Worker request failed')
                 self.json({'message':'插件或证据存储不可用'},503)
+        def fixture_request(self):
+            fixture = getattr(app, 'task_fixture', None)
+            if fixture is None:
+                return self.json({'message': '合成演练源未启用'}, 404)
+            supplied = self.headers.get('X-Vision-Token', '')
+            if not hmac.compare_digest(supplied.encode(), app.token.encode()):
+                return self.json({'message': '无权访问'}, 403)
+            from task_fixture import request_window
+            try:
+                size = int(self.headers.get('Content-Length', 0))
+                if not 0 < size <= 1024:
+                    raise ValueError()
+                data = json.loads(self.rfile.read(size))
+                if not isinstance(data, dict):
+                    raise ValueError()
+                if self.path == '/task-fixture/provision':
+                    if data:
+                        raise ValueError()
+                    return self.json(fixture.provision(), 202)
+                interval = request_window(data)
+                if self.path == '/task-fixture/plan':
+                    if set(data) - {'begin', 'end'}:
+                        raise ValueError()
+                    return self.json({'units': fixture.units(interval)})
+                unit = data.get('unitId')
+                if (set(data) - {'begin', 'end', 'unitId', 'detector', 'subject'}
+                        or not isinstance(unit, str) or not re.fullmatch(r'(task_fixture_)?[a-f0-9]{32}', unit)):
+                    raise ValueError()
+                samples = fixture.inspect(data.get('detector'), data.get('subject'), unit, interval)
+                return self.json({'samples': samples})
+            except ValueError:
+                return self.json({'message': '合成演练请求或素材无效'}, 422)
+            except Exception:
+                LOG.exception('Fixture media operation failed')
+                return self.json({'message': '合成演练媒体不可用'}, 503)
     return Search
 
 

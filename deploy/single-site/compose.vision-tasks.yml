@@ -1,0 +1,12 @@
+# Additional opt-in overlay on compose.yml + compose.vision.yml + compose.map.yml + compose.face.yml.
+services:
+  backend:
+    environment:
+      VOG_VISION_TASK_FIXTURES: "true"
+      VOG_VISION_FIXTURE_BINDINGS: "${VOG_VISION_FIXTURE_BINDINGS:?bind generated aliases to registered simulator device:channel IDs}"
+  vision:
+    environment:
+      VOG_VISION_TASK_FIXTURES: "true"
+      VOG_VISION_PERSON_WEIGHTS: "/fixture-model/yolo11n.pt"
+    volumes:
+      - "${VOG_VISION_PERSON_WEIGHTS_FILE:?set path to trusted local YOLO11n weights}:/fixture-model/yolo11n.pt:ro"

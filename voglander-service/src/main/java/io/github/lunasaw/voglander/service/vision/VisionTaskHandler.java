@@ -129,6 +129,7 @@ public class VisionTaskHandler implements LongTaskHandler {
         }
         ensureClaim(context);
         var summary = JSONObject.of("hits", observations.size(), "errors", errors, "processed", results.size(),
+            "template", plan.template().name(), "detector", plan.detector().name(),
             "outcome", work.isEmpty() ? "NO_INPUT" : errors == 0 ? "COMPLETE" : errors == work.size() ? "FAILED" : "PARTIAL");
         var data = JSONObject.of("results", results, "observations",
             JSON.parseArray(JSON.toJSONString(observations.values())), "summary", summary);

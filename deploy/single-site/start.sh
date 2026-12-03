@@ -30,6 +30,10 @@ if [[ ${VOG_DEVICE_MAP_ENABLED:-false} == true ]]; then
     "--voglander.device-map.coordinate-system=${VOG_DEVICE_MAP_DATUM:-UNKNOWN}"
     "--voglander.device-map.evidence-bindings=${VOG_DEVICE_MAP_BINDINGS:-}")
 fi
+if [[ ${VOG_VISION_TASK_FIXTURES:-false} == true ]]; then
+  args+=(--voglander.vision.fixture-tasks-enabled=true --voglander.task.runtime-enabled=true
+    "--voglander.vision.fixture-bindings=${VOG_VISION_FIXTURE_BINDINGS:-}")
+fi
 if [[ ${VOG_FACE_ROUTE_ENABLED:-false} == true ]]; then
   args+=(--voglander.vision.face-route.enabled=true)
 fi
