@@ -158,6 +158,28 @@ public class VoglanderServerPtzCommandEnvelopeTest {
     }
 
     @Test
+    @DisplayName("Web 停止请求的零速度合法；STOP 不应携带移动速度")
+    public void stopViaEnumSendsZeroSpeed() {
+        assertTrue(command.controlDevicePtz(DEVICE_ID, PTZControlEnum.STOP, 0).isSuccess());
+        assertTrue(command.controlDevicePtz(DEVICE_ID, PTZControlEnum.STOP, 128).isSuccess());
+
+        ArgumentCaptor<GatewayCommand> captor = ArgumentCaptor.forClass(GatewayCommand.class);
+        verify(handler, org.mockito.Mockito.times(2)).handle(captor.capture());
+        for (GatewayCommand envelope : captor.getAllValues()) {
+            assertEquals("STOP", envelope.payload().get("cmd"));
+            assertEquals(0, envelope.payload().get("speed"));
+        }
+    }
+
+    @Test
+    @DisplayName("移动指令仍拒绝零速度")
+    public void zeroMovementSpeedRejected() {
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+            () -> command.controlDevicePtz(DEVICE_ID, PTZControlEnum.PAN_LEFT, 0));
+        verify(handler, never()).handle(any());
+    }
+
+    @Test
     @DisplayName("registry/handler 抛异常 → 返回失败 ResultDTO，不直接调 sender")
     public void exceptionInHandlerReturnsFailure() {
         when(handler.handle(any())).thenThrow(new RuntimeException("envelope dispatch fail"));

@@ -1,8 +1,8 @@
 package io.github.lunasaw.voglander.intergration.wrapper.gb28181.lab;
 
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 
@@ -35,14 +35,20 @@ public class LabSubscribePushService {
 
     private final LabSipClient             labSipClient;
 
-    /** 订阅类型 → 周期推送任务。 */
-    private final ConcurrentHashMap<String, ScheduledFuture<?>> tasks = new ConcurrentHashMap<>();
+    private final Map<String, Lease> leases = new HashMap<>();
+    private record Lease(Object generation, ScheduledFuture<?> push, ScheduledFuture<?> expires) {}
 
-    private final ScheduledExecutorService executor = Executors.newSingleThreadScheduledExecutor(r -> {
-        Thread t = new Thread(r, "lab-subscribe-push");
-        t.setDaemon(true);
-        return t;
-    });
+    private final ScheduledThreadPoolExecutor executor = newExecutor();
+
+    private static ScheduledThreadPoolExecutor newExecutor() {
+        ScheduledThreadPoolExecutor result = new ScheduledThreadPoolExecutor(1, r -> {
+            Thread t = new Thread(r, "lab-subscribe-push");
+            t.setDaemon(true);
+            return t;
+        });
+        result.setRemoveOnCancelPolicy(true);
+        return result;
+    }
 
     /**
      * 位置订阅：按 interval 周期推送模拟 GPS，expires 后停推。
@@ -58,7 +64,7 @@ public class LabSubscribePushService {
             return;
         }
         int sec = interval != null && interval > 0 ? interval : DEFAULT_POSITION_INTERVAL_SEC;
-        scheduleRepeating("MOBILE_POSITION", sec, expires, () -> labSipClient.pushMobilePosition());
+        schedule("MOBILE_POSITION", sec, expires, () -> labSipClient.pushMobilePosition());
         log.info("Lab 位置订阅推送已登记, platformId={}, intervalSec={}, expires={}", platformId, sec, expires);
     }
 
@@ -70,9 +76,11 @@ public class LabSubscribePushService {
      */
     public void startCatalogPush(String platformId, Integer expires) {
         if (isUnsubscribe(expires)) {
+            cancel("CATALOG");
             log.info("Lab 收到目录退订(expires<=0)，跳过推送, platformId={}", platformId);
             return;
         }
+        schedule("CATALOG", 0, expires, null);
         try {
             labSipClient.pushCatalogChange("UPDATE");
         } catch (Exception e) {
@@ -89,9 +97,11 @@ public class LabSubscribePushService {
      */
     public void startAlarmPush(String platformId, Integer expires) {
         if (isUnsubscribe(expires)) {
+            cancel("ALARM");
             log.info("Lab 收到告警退订(expires<=0), platformId={}", platformId);
             return;
         }
+        schedule("ALARM", 0, expires, null);
         log.info("Lab 告警订阅已登记（手动触发推送）, platformId={}, expires={}", platformId, expires);
     }
 
@@ -109,28 +119,35 @@ public class LabSubscribePushService {
         return labSipClient.pushAlarm(2, 1, null);
     }
 
-    private synchronized void scheduleRepeating(String key, int intervalSec, Integer expires, Runnable push) {
+    private synchronized void schedule(String key, int intervalSec, Integer expires, Runnable push) {
         cancel(key);
-        // 防御：expires<=0 不应重排（入口已拦退订，此处兜底，避免永不停止的周期任务）
-        if (isUnsubscribe(expires)) {
-            return;
-        }
-        ScheduledFuture<?> task = executor.scheduleWithFixedDelay(() -> {
+        if (isUnsubscribe(expires)) return;
+        Object generation = new Object();
+        ScheduledFuture<?> pushTask = push != null ? executor.scheduleWithFixedDelay(() -> {
+            synchronized (this) {
+                Lease lease = leases.get(key);
+                if (lease == null || lease.generation() != generation) return;
+            }
             try {
                 push.run();
             } catch (Exception e) {
                 log.warn("Lab 订阅推送异常, key={}: {}", key, e.getMessage());
             }
-        }, 0L, intervalSec, TimeUnit.SECONDS);
-        tasks.put(key, task);
-        // expires 到期停推
-        executor.schedule(() -> cancel(key), expires, TimeUnit.SECONDS);
+        }, 0L, intervalSec, TimeUnit.SECONDS) : null;
+        ScheduledFuture<?> expiry = executor.schedule(() -> {
+            synchronized (this) {
+                Lease current = leases.get(key);
+                if (current != null && current.generation() == generation) cancel(key);
+            }
+        }, expires, TimeUnit.SECONDS);
+        leases.put(key, new Lease(generation, pushTask, expiry));
     }
 
     private synchronized void cancel(String key) {
-        ScheduledFuture<?> old = tasks.remove(key);
+        Lease old = leases.remove(key);
         if (old != null) {
-            old.cancel(false);
+            if (old.push() != null) old.push().cancel(false);
+            old.expires().cancel(false);
         }
     }
 

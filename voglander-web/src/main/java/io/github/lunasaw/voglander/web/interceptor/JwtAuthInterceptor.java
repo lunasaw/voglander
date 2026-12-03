@@ -28,7 +28,7 @@ public class JwtAuthInterceptor implements HandlerInterceptor {
             return false;
         }
         String path = req.getServletPath();
-        if ((path.startsWith("/api/v1/live/") || path.startsWith("/api/v1/playback/"))
+        if ((path.startsWith("/api/v1/live/") || path.startsWith("/api/v1/playback/") || path.startsWith("/api/v1/cloud-recordings/"))
             && (user.getPermissions() == null || !user.getPermissions().contains("Device:Cmd:Live"))) {
             resp.setStatus(HttpServletResponse.SC_FORBIDDEN);
             resp.setContentType("application/json;charset=UTF-8");

@@ -1,5 +1,7 @@
 package io.github.lunasaw.voglander.intergration.wrapper.gb28181.lab;
 
+import java.util.Map;
+
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
@@ -31,11 +33,13 @@ import lombok.extern.slf4j.Slf4j;
 public class LabSubscribeListener implements SubscribeListener {
 
     private final LabSubscribePushService labSubscribePushService;
+    private final LabCommandState commandState;
 
     @Override
     public void onCatalogSubscribe(String platformId, Integer expires, DeviceQuery query) {
         log.info("Lab 收到目录订阅, platformId={}, expires={}", platformId, expires);
         labSubscribePushService.startCatalogPush(platformId, expires);
+        received("CATALOG", platformId, expires);
     }
 
     @Override
@@ -43,12 +47,20 @@ public class LabSubscribeListener implements SubscribeListener {
         Integer interval = parseInterval(query);
         log.info("Lab 收到位置订阅, platformId={}, expires={}, interval={}", platformId, expires, interval);
         labSubscribePushService.startPositionPush(platformId, expires, interval);
+        received("MOBILE_POSITION", platformId, expires);
     }
 
     @Override
     public void onAlarmSubscribe(String platformId, Integer expires, DeviceAlarmQuery query) {
         log.info("Lab 收到告警订阅, platformId={}, expires={}", platformId, expires);
         labSubscribePushService.startAlarmPush(platformId, expires);
+        received("ALARM", platformId, expires);
+    }
+
+    private void received(String type, String platformId, Integer expires) {
+        commandState.record("subscription." + type, Map.of(
+            "platformId", platformId == null ? "" : platformId,
+            "expires", expires == null ? 0 : expires));
     }
 
     private Integer parseInterval(DeviceMobileQuery query) {

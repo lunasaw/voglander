@@ -39,9 +39,11 @@ public class DeviceSubscriptionController {
         } catch (IllegalArgumentException e) {
             return AjaxResult.error("非法订阅类型: " + req.getType());
         }
-        boolean ok = Boolean.TRUE.equals(req.getEnabled())
-            ? subscriptionService.enable(req.getDeviceId(), type)
-            : subscriptionService.disable(req.getDeviceId(), type);
-        return AjaxResult.success(ok);
+        if (Boolean.TRUE.equals(req.getEnabled())) {
+            return subscriptionService.enable(req.getDeviceId(), type)
+                ? AjaxResult.success(true) : AjaxResult.error("订阅意图已保存，但设备侧订阅下发失败");
+        }
+        return subscriptionService.disable(req.getDeviceId(), type)
+            ? AjaxResult.success(true) : AjaxResult.error("订阅意图已关闭，但设备侧退订下发失败");
     }
 }

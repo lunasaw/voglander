@@ -5,6 +5,7 @@ import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -28,6 +29,21 @@ class LabSubscribePushServiceTest {
 
     @InjectMocks
     LabSubscribePushService   service;
+
+    @AfterEach
+    void shutdown() {
+        service.destroy();
+    }
+
+    @Test
+    @DisplayName("续订替换旧过期计时，旧到期点不能取消新订阅")
+    void oldExpiryDoesNotCancelRefreshedSubscription() throws Exception {
+        service.startPositionPush("platform-1", 1, 1);
+        verify(labSipClient, timeout(500).atLeastOnce()).pushMobilePosition();
+        service.startPositionPush("platform-1", 8, 1);
+        Thread.sleep(1_300);
+        verify(labSipClient, times(3)).pushMobilePosition();
+    }
 
     // ── 退订语义（核心修复） ──────────────────────────────────────────────
 

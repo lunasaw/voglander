@@ -58,6 +58,10 @@ public class VoglanderServerPtzCommand extends AbstractVoglanderServerCommand {
         validateDeviceId(deviceId, "控制设备云台时设备ID不能为空");
         validateNotNull(control, "云台控制枚举不能为空");
 
+        // STOP does not carry a movement speed; route both HTTP and direct enum callers here.
+        if (control == PTZControlEnum.STOP) {
+            return stopDevicePtz(deviceId);
+        }
         if (speed != null && (speed < 1 || speed > 255)) {
             throw new IllegalArgumentException("云台控制速度必须在1-255之间");
         }

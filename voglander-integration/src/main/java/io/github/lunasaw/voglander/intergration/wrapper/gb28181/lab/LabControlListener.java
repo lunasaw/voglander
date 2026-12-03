@@ -23,6 +23,7 @@ import org.springframework.stereotype.Component;
 public class LabControlListener implements ControlListener {
 
     private final ApplicationEventPublisher eventPublisher;
+    private final LabCommandState commandState;
 
     @Override
     public void onPtzControl(String platformId, DeviceControlPtz cmd) {
@@ -31,7 +32,9 @@ public class LabControlListener implements ControlListener {
         data.put("channelId", cmd.getDeviceId() != null ? cmd.getDeviceId() : "");
         String hex = cmd.getPtzCmd() != null ? cmd.getPtzCmd() : "";
         data.put("ptzCmd", hex);
-        data.put("parsed", PtzCmdParser.parse(hex));
+        Map<String, Object> parsed = PtzCmdParser.parse(hex);
+        data.put("parsed", parsed);
+        data.put("moving", parsed.containsKey("direction") && !"STOP".equals(parsed.get("direction")));
         data.put("ts", System.currentTimeMillis());
         publish("clientcmd.ptz", data);
     }
@@ -44,13 +47,19 @@ public class LabControlListener implements ControlListener {
     @Override
     public void onRecord(String platformId, DeviceControlRecordCmd cmd) {
         Map<String, Object> data = simple(platformId, cmd.getDeviceId());
-        data.put("recordCmd", cmd.getRecordCmd());
+        String command = cmd.getRecordCmd() != null ? cmd.getRecordCmd() : "";
+        data.put("recordCmd", command);
+        data.put("recording", "Record".equalsIgnoreCase(command));
         publish("clientcmd.record", data);
     }
 
     @Override
     public void onGuard(String platformId, DeviceControlGuard cmd) {
-        publish("clientcmd.guard", simple(platformId, cmd.getDeviceId()));
+        Map<String, Object> data = simple(platformId, cmd.getDeviceId());
+        String command = cmd.getGuardCmd() != null ? cmd.getGuardCmd() : "";
+        data.put("guardCmd", command);
+        data.put("armed", "SetGuard".equalsIgnoreCase(command));
+        publish("clientcmd.guard", data);
     }
 
     @Override
@@ -73,6 +82,7 @@ public class LabControlListener implements ControlListener {
 
     private void publish(String topic, Map<String, Object> data) {
         log.debug("Lab 收到控制指令, topic={}", topic);
-        eventPublisher.publishEvent(new SseRelayEvent(topic, data));
+        Map<String, Object> state = commandState.record(topic.substring("clientcmd.".length()), data);
+        eventPublisher.publishEvent(new SseRelayEvent(topic, state));
     }
 }

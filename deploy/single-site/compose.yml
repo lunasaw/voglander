@@ -4,9 +4,11 @@ services:
     image: zlmediakit/zlmediakit@sha256:ed337b74d493cd618362327bf0ecbdfa4f6431a2d389b433fe3ee0fcc8fcee12
     entrypoint: ["/bin/sh", "/product/zlm-entrypoint.sh"]
     environment:
+      TZ: "${VOG_TZ:-Asia/Shanghai}"
       VOG_MEDIA_IP: "${VOG_MEDIA_IP:?set VOG_MEDIA_IP}"
       VOG_ZLM_SECRET: "${VOG_ZLM_SECRET:?set VOG_ZLM_SECRET}"
     volumes:
+      - cloud-recordings:/recordings
       - ./zlm.ini:/product/zlm.ini:ro
       - ./zlm-entrypoint.sh:/product/zlm-entrypoint.sh:ro
     ports:
@@ -43,8 +45,10 @@ services:
       VOG_ADMIN_PASSWORD: "${VOG_ADMIN_PASSWORD:?set VOG_ADMIN_PASSWORD}"
       VOG_JWT_SECRET: "${VOG_JWT_SECRET:?set VOG_JWT_SECRET}"
       VOG_ZLM_SECRET: "${VOG_ZLM_SECRET:?set VOG_ZLM_SECRET}"
+      VOG_CLOUD_RECORDINGS_ENABLED: "${VOG_CLOUD_RECORDINGS_ENABLED:-true}"
     volumes:
       - app-data:/data
+      - cloud-recordings:/recordings:ro
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:18181/api/v1/health"]
       interval: 5s
@@ -65,3 +69,4 @@ services:
 volumes:
   app-data:
   redis-data:
+  cloud-recordings:

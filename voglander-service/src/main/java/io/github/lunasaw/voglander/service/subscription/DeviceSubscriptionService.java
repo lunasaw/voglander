@@ -71,22 +71,28 @@ public class DeviceSubscriptionService {
     }
 
     /**
-     * 关闭订阅：尽力撤销 dialog（失败不阻断）+ 关闭意图 + 标 INACTIVE。
-     * <p>
-     * 只要存在 callId 即下发 unsubscribe（不再限定 ACTIVE）：PENDING/FAILED 等非终态下，设备侧 dialog
-     * 可能仍存活并持续推送，限定 ACTIVE 会漏发退订，表现为"关了还在推"。
-     * </p>
+     * 关闭本地订阅意图；设备侧退订失败时返回 false，并保留会话 ID 供重试。
+     * PENDING / FAILED 记录也可能仍有设备侧对话，不能只按 ACTIVE 判断。
      */
     public boolean disable(String deviceId, SubscriptionConstant.Type type) {
+        subscriptionManager.upsertIntent(deviceId, type, false);
         DeviceSubscriptionDTO sub = subscriptionManager.getByDeviceAndType(deviceId, type);
         if (sub != null && sub.getCallId() != null) {
             try {
-                subscribeCommand.unsubscribe(sub.getCallId());
+                ResultDTO<Void> result = subscribeCommand.unsubscribe(sub.getCallId());
+                if (result == null || !result.isSuccess()) {
+                    log.warn("设备侧撤销订阅未下发，保留本地关闭意图和对话, deviceId={}, type={}, msg={}",
+                        deviceId, type, result != null ? result.getMessage() : "无响应");
+                    subscriptionManager.markFailed(deviceId, type);
+                    return false;
+                }
             } catch (Exception e) {
-                log.warn("撤销订阅下发失败（忽略，继续关闭意图）, deviceId={}, type={}, 错误={}", deviceId, type, e.getMessage());
+                log.warn("设备侧撤销订阅下发异常，保留本地关闭意图和对话, deviceId={}, type={}, error={}",
+                    deviceId, type, e.getMessage());
+                subscriptionManager.markFailed(deviceId, type);
+                return false;
             }
         }
-        subscriptionManager.upsertIntent(deviceId, type, false);
         subscriptionManager.markInactive(deviceId, type);
         return true;
     }

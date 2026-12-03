@@ -64,6 +64,7 @@ public class ResourcesConfig implements WebMvcConfigurer
                 "/api/v1/auth/refresh",
                 "/api/v1/health",
                 "/api/v1/stream/events",
+                "/api/v1/cloud-recordings/file/*",
                 "/swagger-ui/**",
                 "/v3/api-docs/**"
             );

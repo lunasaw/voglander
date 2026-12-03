@@ -6,6 +6,7 @@ import java.util.Map;
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.config.properties.VoglanderSipClientProperties;
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.config.properties.VoglanderSipServerProperties;
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.lab.LabChannelHolder;
+import io.github.lunasaw.voglander.intergration.wrapper.gb28181.lab.LabCommandState;
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.lab.LabMediaPushService;
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.lab.LabPushProperties;
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.lab.LabSessionHolder;
@@ -43,6 +44,7 @@ public class LabClientController {
     @Autowired private LabKeepaliveScheduler     labKeepaliveScheduler;
     @Autowired private LabSessionHolder          labSessionHolder;
     @Autowired private LabChannelHolder          labChannelHolder;
+    @Autowired private LabCommandState           commandState;
     @Autowired private LabMediaPushService       labMediaPushService;
     @Autowired private LabPushProperties         pushProps;
     @Autowired private VoglanderSipClientProperties clientProps;
@@ -166,6 +168,12 @@ public class LabClientController {
     @Operation(summary = "查询当前模拟推流状态")
     public AjaxResult<Object> pushStatus() {
         return AjaxResult.success(labMediaPushService.status());
+    }
+
+    @GetMapping("/commands/status")
+    @Operation(summary = "读取设备模拟器实际收到的控制指令和应用状态")
+    public AjaxResult<Map<String, Map<String, Object>>> commandStatus() {
+        return AjaxResult.success(commandState.snapshot());
     }
 
     @GetMapping("/config")

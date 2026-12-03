@@ -182,6 +182,23 @@ public class DeviceSubscriptionServiceTest {
     }
 
     @Test
+    @DisplayName("设备侧退订失败：保留关闭意图和失败状态，不伪装成已退订")
+    public void disableFailedUnsubscribePreservesIntentWithoutClaimingSuccess() {
+        DeviceSubscriptionDTO sub = new DeviceSubscriptionDTO();
+        sub.setCallId("call-unconfirmed");
+        when(subscriptionManager.getByDeviceAndType(DEVICE_ID, SubscriptionConstant.Type.CATALOG)).thenReturn(sub);
+        when(subscribeCommand.unsubscribe("call-unconfirmed"))
+            .thenReturn(ResultDTOUtils.failure(500, "退订对话未确认", null));
+
+        boolean ok = service.disable(DEVICE_ID, SubscriptionConstant.Type.CATALOG);
+
+        assertFalse(ok);
+        verify(subscriptionManager).upsertIntent(DEVICE_ID, SubscriptionConstant.Type.CATALOG, false);
+        verify(subscriptionManager).markFailed(DEVICE_ID, SubscriptionConstant.Type.CATALOG);
+        verify(subscriptionManager, never()).markInactive(DEVICE_ID, SubscriptionConstant.Type.CATALOG);
+    }
+
+    @Test
     @DisplayName("resubscribeOnRegister 遍历意图开启的订阅逐类重订阅")
     public void resubscribeOnRegisterIteratesEnabled() {
         DeviceSubscriptionDTO cat = new DeviceSubscriptionDTO();

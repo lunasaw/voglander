@@ -166,9 +166,9 @@ public class LabQueryListener implements QueryListener {
         }
 
         publish("clientcmd.query.configdownload", platformId, query.getSn());
+        // The GB library constructor is (sn, deviceId, result), unlike other query beans.
         DeviceConfigResponse resp =
-            new DeviceConfigResponse(CmdTypeEnum.CONFIG_DOWNLOAD.getType(), query.getSn(), clientProps.getClientId());
-        resp.setResult("OK");
+            new DeviceConfigResponse(query.getSn(), clientProps.getClientId(), "OK");
         return resp;
     }
 
