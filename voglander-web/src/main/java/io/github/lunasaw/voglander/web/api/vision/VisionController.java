@@ -89,6 +89,19 @@ public class VisionController {
         return json("/face/search", Map.of("subject", body.subject()));
     }
 
+    @PostMapping("/face/{id:[a-f0-9]{32}}/live/{camera:north|studio|west|plaza|east}")
+    public AjaxResult<Object> faceLive(@RequestHeader(value = "Authorization", required = false) String bearer,
+                                      @PathVariable("id") String id, @PathVariable("camera") String camera,
+                                      @RequestBody FaceOffer offer) {
+        requireAdmin(bearer);
+        if (offer.sdp() == null || offer.sdp().length() > 32768 || !offer.sdp().startsWith("v=0")) {
+            return AjaxResult.error(400, "视频协商请求无效");
+        }
+        return json("/face/" + id + "/live/" + camera, Map.of("sdp", offer.sdp()));
+    }
+
+    public record FaceOffer(String sdp) {}
+
     public record FaceRequest(String subject) {}
 
     @GetMapping("/events")
