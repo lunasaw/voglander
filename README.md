@@ -301,3 +301,7 @@ mvn test -Dtest=MediaNodeCacheIntegrationTest
 
 **如果这个项目对您有帮助，请给我们一个 ⭐ Star！这是对开源最好的支持。**
 
+
+## 单站点部署
+
+使用正式控制台接入 GB28181 设备、WebRTC 点播及录像回放，参见 [单站点部署和验收](deploy/single-site/README.md)。

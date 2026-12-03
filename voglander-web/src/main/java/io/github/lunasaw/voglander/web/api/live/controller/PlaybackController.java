@@ -1,14 +1,17 @@
 package io.github.lunasaw.voglander.web.api.live.controller;
 
-import java.util.Map;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
 import com.luna.common.dto.ResultDTO;
 
-import io.github.lunasaw.voglander.client.domain.device.qo.DevicePlaybackReq;
-import io.github.lunasaw.voglander.client.domain.device.qo.DeviceQueryReq;
+import java.util.List;
+import io.github.lunasaw.voglander.service.live.DeviceRecordingService;
+import io.github.lunasaw.voglander.service.live.MediaPlayService;
+import io.github.lunasaw.voglander.service.live.dto.LiveStartDTO;
+import io.github.lunasaw.voglander.web.api.live.assembler.LiveWebAssembler;
+import io.github.lunasaw.voglander.web.api.live.domain.LivePlayVO;
 import io.github.lunasaw.voglander.client.service.device.DeviceCommandService;
 import io.github.lunasaw.voglander.common.constant.ApiConstant;
 import io.github.lunasaw.voglander.common.domain.AjaxResult;
@@ -26,24 +29,22 @@ import lombok.extern.slf4j.Slf4j;
 public class PlaybackController {
 
     @Autowired private DeviceCommandService deviceCommandService;
+    @Autowired private DeviceRecordingService recordings;
+    @Autowired private MediaPlayService mediaPlay;
+    @Autowired private LiveWebAssembler liveAssembler;
 
-    @PostMapping("/start")
-    public AjaxResult<?> start(@Valid @RequestBody PlaybackStartReq req) {
-        DevicePlaybackReq pbReq = new DevicePlaybackReq();
-        pbReq.setDeviceId(req.getDeviceId());
-        pbReq.setStartTime(req.getStartTime());
-        pbReq.setEndTime(req.getEndTime());
-        pbReq.setStreamMode(req.getStreamMode());
-        ResultDTO<String> r = deviceCommandService.startPlayback(pbReq);
-        if (r.isSuccess()) return AjaxResult.success(r.getData());
-        return AjaxResult.error(r.getMessage());
+    @PostMapping({"/start", "/session"})
+    public AjaxResult<LivePlayVO> session(@Valid @RequestBody PlaybackStartReq req) {
+        LiveStartDTO dto = new LiveStartDTO();
+        dto.setDeviceId(req.getDeviceId());
+        dto.setChannelId(req.getChannelId());
+        dto.setStreamMode(req.getStreamMode());
+        return AjaxResult.success(liveAssembler.dtoToVo(mediaPlay.startPlayback(dto, req.getStartTime(), req.getEndTime())));
     }
 
     @PostMapping("/stop")
-    public AjaxResult<?> stop(@RequestBody Map<String, String> body) {
-        ResultDTO<Void> r = deviceCommandService.stopPlay(body.get("streamId"));
-        if (r.isSuccess()) return AjaxResult.success(true);
-        return AjaxResult.error(r.getMessage());
+    public AjaxResult<Boolean> stop(@Valid @RequestBody io.github.lunasaw.voglander.web.api.live.domain.LiveStopReq req) {
+        return AjaxResult.success(mediaPlay.stopLive(req.getStreamId()));
     }
 
     @PostMapping("/control")
@@ -55,10 +56,7 @@ public class PlaybackController {
     }
 
     @PostMapping("/records")
-    public AjaxResult<Void> queryRecords(@Valid @RequestBody RecordQueryReq req) {
-        DeviceQueryReq qReq = new DeviceQueryReq();
-        qReq.setDeviceId(req.getDeviceId());
-        deviceCommandService.queryDevice(qReq);
-        return AjaxResult.success(null);
+    public AjaxResult<List<DeviceRecordingService.Recording>> queryRecords(@Valid @RequestBody RecordQueryReq req) {
+        return AjaxResult.success(recordings.query(req.getDeviceId(), req.getChannelId(), req.getStartTime(), req.getEndTime()));
     }
 }

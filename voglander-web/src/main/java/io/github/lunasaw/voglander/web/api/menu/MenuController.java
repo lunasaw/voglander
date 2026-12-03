@@ -1,6 +1,11 @@
 package io.github.lunasaw.voglander.web.api.menu;
 
+import java.util.ArrayList;
 import java.util.List;
+
+import io.github.lunasaw.voglander.manager.service.AuthService;
+import io.github.lunasaw.voglander.web.api.vision.VisionController;
+import org.springframework.beans.factory.annotation.Value;
 
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -38,6 +43,17 @@ public class MenuController {
 
     @Autowired
     private MenuWebAssembler menuWebAssembler;
+
+    @Autowired private AuthService visionAuth;
+
+    @Value("${voglander.vision.enabled:false}")
+    private boolean visionEnabled;
+
+    @Value("${voglander.device-map.enabled:false}")
+    private boolean deviceMapEnabled;
+
+    @Value("${voglander.vision.face-route.enabled:false}")
+    private boolean faceRouteEnabled;
 
     /**
      * 获取用户所有菜单
@@ -95,7 +111,34 @@ public class MenuController {
 
         // 转换为前端路由格式
         List<MenuVO> menuVOList = MenuWebAssembler.toVOList(menuTree);
+        if (visionEnabled && VisionController.canManage(visionAuth, "Bearer " + token)) {
+            menuVOList = new ArrayList<>(menuVOList);
+            menuVOList.add(visionMenu("VisionPlugins", "/synthetic-vision/plugins", "插件管理", "mdi:puzzle-outline", "plugins", 9993));
+            menuVOList.add(visionMenu("VisionOnline", "/synthetic-vision/online", "在线检索", "mdi:map-marker-radius-outline", "online", 9994));
+            menuVOList.add(visionMenu("VisionOffline", "/synthetic-vision/offline", "离线检索", "mdi:folder-search-outline", "offline", 9995));
+        }
+        if (deviceMapEnabled && VisionController.canManage(visionAuth, "Bearer " + token)) {
+            var meta = new MenuVO.Meta();
+            meta.setTitle("设备地图");
+            meta.setIcon("mdi:map-outline");
+            meta.setOrder(9992);
+            menuVOList = new ArrayList<>(menuVOList);
+            menuVOList.add(new MenuVO("/device-map", "NationalDeviceMap", "/device/map/index", null, meta, null));
+        }
+        if (visionEnabled && faceRouteEnabled && VisionController.canManage(visionAuth, "Bearer " + token)) {
+            menuVOList = new ArrayList<>(menuVOList);
+            menuVOList.add(visionMenu("SyntheticFaceRoute", "/synthetic-vision/face-route", "天眼演练",
+                "mdi:crosshairs-gps", "face-route", 9991));
+        }
         return AjaxResult.success(menuVOList);
+    }
+
+    private MenuVO visionMenu(String name, String route, String title, String icon, String page, int order) {
+        var meta = new MenuVO.Meta();
+        meta.setTitle(title);
+        meta.setIcon(icon);
+        meta.setOrder(order);
+        return new MenuVO(route, name, "/vision/synthetic/" + page, null, meta, null);
     }
 
     /**

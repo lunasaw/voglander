@@ -1,0 +1,62 @@
+# Voglander 单站点部署：国标点播与录像回放
+
+安装后使用原有的 Voglander 登录与设备管理控制台，不需要打开协议验证台。支持通过通道操作发起实时点播、查询设备录像、选择录像片段回放及结束播放。录像来源是前端设备的 RecordInfo，不等于平台代替摄像头全天录像。
+
+## 部署
+
+准备 Linux Docker Engine、Compose v2、curl、openssl。在同一父目录下签出前后端匹配分支：
+
+```sh
+git clone -b feat/gb28181-operator https://github.com/lunasaw/voglander.git backend
+git clone -b feat/gb28181-operator https://github.com/lunasaw/voglander-vben-frontend.git frontend
+cd backend/deploy/single-site
+umask 077
+cp .env.example .env
+```
+
+在 `.env` 填入三个独立安全随机值。例如 JWT/API 用 `openssl rand -hex 32`；管理员口令用 `openssl rand -hex 20`。这些值不要写入 Git、截图或工单。然后执行：
+
+```sh
+docker compose up --build -d --wait
+docker compose ps
+```
+
+从宿主机打开 `http://127.0.0.1:8080`，用户名 `admin`，密码是 `.env` 中的 `VOG_ADMIN_PASSWORD`。该密码只执行首次初始化（也替换历史默认密码），不会覆盖用户已经修改的密码。不要把 HTTP 端口直接暴露到互联网。给局域网用户部署 HTTPS 反向代理，并保持 Redis、ZLM HTTP/RTMP、应用 HTTP 和 Hook 不暴露到主机。限流会影响经过同一代理 IP 的登录流量，请由站点管理员按部署调整。
+
+用真机时：
+
+1. 把 `VOG_MEDIA_IP` 改为设备与浏览器都可达的宿主机 IPv4；`VOG_DEVICE_BIND` 设置为同一 LAN 接口。
+2. 防火墙将 UDP 5060、UDP/TCP 31000–31063 限制在设备 VLAN；UDP/TCP 18000 限制在许可播放器网段。不要把这些端口映射到公网。
+3. 将设备 SIP 平台设为宿主机地址、UDP 5060、平台 ID `34020000002000000001`；按所用设备注册模式预置设备凭证。设备状态与目录在设备列表出现后，点击通道数进入通道列表。WebRTC 先验收 H.264；不能从模拟验证推断 H.265、厂家私有协议、NAT 穿透或跨门店可用。
+4. 点击「实时点播」。切到「录像回放」，按设备当地时间选择不超过 24 小时的范围。页面区分无录像、媒体未就绪、WebRTC 协商失败和未收到首帧。该版本不包含倍速、拖拽定位或多画面值守。
+
+## FFmpeg 验收（独立实例）
+
+保留 `.env` 的回环地址，避免和生产同时占用端口：
+
+```sh
+docker compose -p voglander-acceptance -f compose.yml -f compose.simulator.yml up --build -d --wait
+docker compose -p voglander-acceptance -f compose.yml -f compose.simulator.yml \
+  exec -T backend bash /opt/voglander/seed-simulator.sh
+```
+
+模拟端走真实 SIP 注册、目录、录像查询、点播/回放 INVITE；FFmpeg 的两段 H.264 样片通过实际 RTP/PS 送进媒体服务。正式 UI 使用 ZLM WebRTC，不读取样片文件。录像在设备本地时间 `2026-01-01 09:00:00 – 09:00:30`，实时为动态图，录像为独立彩条。默认生产配置不启用模拟设备，Nginx 不转发任何 Lab API。
+
+浏览器自动验收（在前端仓库中执行，使用支持 H.264 的 Chromium）：
+
+```sh
+pnpm install --frozen-lockfile
+pnpm exec playwright install chromium
+# 将验收实例的密码放入 VOG_ADMIN_PASSWORD；不要在命令行或日志中明文输入。
+VOG_BASE_URL=http://127.0.0.1:8080 node apps/web-antd/tests/gb28181-product-smoke.mjs
+```
+
+报告与截图在 `test-results/gb28181-product/`。可用 `CHROMIUM_EXECUTABLE` 指定所安装浏览器。
+
+## 运维
+
+- `docker compose logs --tail=200 backend media` 查看 SIP 和媒体阶段。生产日志中的地址、设备号、会话信息不要直接公开。
+- `app-data` 持久化 SQLite 及应用数据，`redis-data` 持久化 Redis。备份前先停止前端与 backend，再停止 Redis 并备份两个命名卷。SQLite 必须连同可能存在的 WAL/SHM 一起归档，不能热拷贝单个 DB 文件。恢复时保留原属主与权限，准备同版本镜像及原密钥。不要用 `down -v` 停服。
+- 升级前记录两仓库提交 SHA，保留旧镜像和卷备份。问题发生时停止新版本，恢复备份并按已记录的 SHA 重建；不要用老程序直接打开可能已迁移的数据库。
+- ZLM 密钥首次部署写入本地节点记录。不要只改 `.env` 单边轮换；应停服、从可信管理端同步节点记录与运行配置后再启动。JWT 密钥更换会使旧登录失效。
+- 单节点/受信 LAN 是本交付的部署边界。真实摄像头、远程跨 NAT、集群故障转移需在目标网络另做验收。

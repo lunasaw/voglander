@@ -1,0 +1,67 @@
+name: voglander
+services:
+  media:
+    image: zlmediakit/zlmediakit@sha256:ed337b74d493cd618362327bf0ecbdfa4f6431a2d389b433fe3ee0fcc8fcee12
+    entrypoint: ["/bin/sh", "/product/zlm-entrypoint.sh"]
+    environment:
+      VOG_MEDIA_IP: "${VOG_MEDIA_IP:?set VOG_MEDIA_IP}"
+      VOG_ZLM_SECRET: "${VOG_ZLM_SECRET:?set VOG_ZLM_SECRET}"
+    volumes:
+      - ./zlm.ini:/product/zlm.ini:ro
+      - ./zlm-entrypoint.sh:/product/zlm-entrypoint.sh:ro
+    ports:
+      - "${VOG_DEVICE_BIND:-127.0.0.1}:5060:5060/udp"
+      - "${VOG_DEVICE_BIND:-127.0.0.1}:18000:18000/udp"
+      - "${VOG_DEVICE_BIND:-127.0.0.1}:18000:18000/tcp"
+      - "${VOG_DEVICE_BIND:-127.0.0.1}:31000-31063:31000-31063/udp"
+      - "${VOG_DEVICE_BIND:-127.0.0.1}:31000-31063:31000-31063/tcp"
+    restart: unless-stopped
+  redis:
+    image: redis:7.2.11-alpine
+    network_mode: service:media
+    depends_on: [media]
+    command: ["redis-server", "--bind", "127.0.0.1", "--port", "16379", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "-p", "16379", "ping"]
+      interval: 3s
+      timeout: 2s
+      retries: 15
+    restart: unless-stopped
+  backend:
+    build:
+      context: ../..
+      dockerfile: deploy/single-site/Dockerfile
+    network_mode: service:media
+    depends_on:
+      redis:
+        condition: service_healthy
+    environment:
+      TZ: "${VOG_TZ:-Asia/Shanghai}"
+      VOG_MEDIA_IP: "${VOG_MEDIA_IP:?set VOG_MEDIA_IP}"
+      VOG_ADMIN_PASSWORD: "${VOG_ADMIN_PASSWORD:?set VOG_ADMIN_PASSWORD}"
+      VOG_JWT_SECRET: "${VOG_JWT_SECRET:?set VOG_JWT_SECRET}"
+      VOG_ZLM_SECRET: "${VOG_ZLM_SECRET:?set VOG_ZLM_SECRET}"
+    volumes:
+      - app-data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:18181/api/v1/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+      start_period: 30s
+    restart: unless-stopped
+  frontend:
+    build:
+      context: "${VOG_FRONTEND_DIR:-../../../frontend}"
+      dockerfile: scripts/deploy/Dockerfile.single-site
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${VOG_EDGE_BIND:-127.0.0.1}:${VOG_EDGE_PORT:-8080}:8080"
+    restart: unless-stopped
+volumes:
+  app-data:
+  redis-data:

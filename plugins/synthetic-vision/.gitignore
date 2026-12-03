@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+
+.venv/
+weights.pt
+
+face_assets/*.onnx

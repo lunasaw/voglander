@@ -41,6 +41,11 @@ public class Gb28181MediaProtocolHandler implements MediaProtocolHandler {
     @Autowired
     private VoglanderServerMediaCommand voglanderServerMediaCommand;
     @Autowired
+    private io.github.lunasaw.voglander.intergration.wrapper.gb28181.server.command.ChannelArchiveCommand archive;
+    @org.springframework.beans.factory.annotation.Value("${voglander.media.sdp-ip:}")
+    private String advertisedMediaIp;
+
+    @Autowired
     private MediaNodeManager            mediaNodeManager;
 
     @Override
@@ -66,6 +71,12 @@ public class Gb28181MediaProtocolHandler implements MediaProtocolHandler {
             return MediaEstablishResult.failure("openRtpServer 失败");
         }
         int rtpPort = Integer.parseInt(rtpResult.getPort());
+
+        if (ctx.isPlayback()) {
+            String callId = archive.invite(ctx.getDeviceId(), ctx.getChannelId(), sdpIp, rtpPort,
+                toStreamModeEnum(ctx.getStreamMode()), ctx.getPlaybackStart(), ctx.getPlaybackEnd());
+            return MediaEstablishResult.success(callId, sdpIp, rtpPort);
+        }
 
         // 3. 发 INVITE（GB28181 标准：寻址到通道；同步返回真实 SIP Call-ID）
         ResultDTO<String> inviteResult = voglanderServerMediaCommand.inviteRealTimePlayWithCallId(
@@ -117,6 +128,9 @@ public class Gb28181MediaProtocolHandler implements MediaProtocolHandler {
      * 解析下发给设备的媒体 IP：优先 tb_media_node.extend.mediaIp（NAT 覆盖），否则由节点 host 提取 IP。
      */
     private String resolveMediaIp(ZlmNode node) {
+        if (advertisedMediaIp != null && !advertisedMediaIp.isBlank()) {
+            return advertisedMediaIp;
+        }
         MediaNodeDTO mediaNode = null;
         try {
             mediaNode = mediaNodeManager.getDTOByServerId(node.getServerId());

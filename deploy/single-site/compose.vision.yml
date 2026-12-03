@@ -1,0 +1,36 @@
+services:
+  media:
+    environment:
+      VOG_ZLM_THREADS: "4"
+  backend:
+    environment:
+      VOGLANDER_VISION_ENABLED: "true"
+      VOGLANDER_VISION_INTERNAL_TOKEN: "${VOG_VISION_INTERNAL_TOKEN:?set VOG_VISION_INTERNAL_TOKEN}"
+      VOGLANDER_IMAGE_STORAGE_PROVIDER: "${VOGLANDER_IMAGE_STORAGE_PROVIDER:-LOCAL}"
+      VOGLANDER_IMAGE_STORAGE_MINIO_ENDPOINT: "${VOGLANDER_IMAGE_STORAGE_MINIO_ENDPOINT:-}"
+      VOGLANDER_IMAGE_STORAGE_MINIO_BUCKET: "${VOGLANDER_IMAGE_STORAGE_MINIO_BUCKET:-}"
+      VOGLANDER_IMAGE_STORAGE_MINIO_ACCESSKEY: "${VOGLANDER_IMAGE_STORAGE_MINIO_ACCESSKEY:-}"
+      VOGLANDER_IMAGE_STORAGE_MINIO_SECRETKEY: "${VOGLANDER_IMAGE_STORAGE_MINIO_SECRETKEY:-}"
+  vision:
+    build: ../../plugins/synthetic-vision
+    network_mode: service:media
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      VOG_ZLM_SECRET: "${VOG_ZLM_SECRET:?set VOG_ZLM_SECRET}"
+      VOG_VISION_INTERNAL_TOKEN: "${VOG_VISION_INTERNAL_TOKEN:?set VOG_VISION_INTERNAL_TOKEN}"
+    volumes:
+      - vision-data:/data
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs: [/tmp]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:18889/status', timeout=2).read()"]
+      interval: 10s
+      timeout: 4s
+      retries: 5
+volumes:
+  vision-data:

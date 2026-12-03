@@ -1,0 +1,5 @@
+# Test instance only. Keep VOG_EDGE_BIND and VOG_DEVICE_BIND at 127.0.0.1.
+services:
+  backend:
+    environment:
+      VOG_SIMULATOR: "true"

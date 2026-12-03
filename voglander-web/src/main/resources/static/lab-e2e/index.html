@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Voglander · GB28181 点播验收</title>
+<style>
+body{color:#e2e8f0;background:#0f172a;font:16px system-ui;margin:40px auto;padding:0 20px;max-width:820px}
+h1{font-size:28px} input,button{font:inherit;padding:.55rem;border-radius:6px}
+section{margin:1rem 0} video{width:100%;max-height:420px;background:#020617;border-radius:8px}
+pre{white-space:pre-wrap;background:#1e293b;border-radius:8px;padding:1rem;min-height:100px}
+</style>
+<h1>GB28181 → WebRTC 首帧验收</h1>
+<p>仅供隔离的本机 Lab 使用。测试流由 FFmpeg 生成，不需要摄像头。</p>
+<form id="run">
+<label>用户名 <input id="username" value="admin" autocomplete="username" required></label>
+<label>密码 <input id="password" type="password" autocomplete="current-password" required></label>
+<button id="start">开始验收</button>
+<button id="stop" type="button">停止 / 清理</button>
+</form>
+<section><output id="result" aria-live="polite">待开始</output></section>
+<video id="video" autoplay muted playsinline controls></video>
+<pre id="trace" aria-live="polite"></pre>
+<script type="module" src="./run.mjs"></script>
+</html>

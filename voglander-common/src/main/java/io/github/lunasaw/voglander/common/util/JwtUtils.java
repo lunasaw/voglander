@@ -25,7 +25,19 @@ public class JwtUtils {
     /**
      * JWT签名密钥
      */
-    private static final String SECRET_KEY          = "voglander-jwt-secret-key-2024-very-long-secret-key-for-security";
+    private static final String SECRET_KEY = signingSecret();
+
+    private static String signingSecret() {
+        String configured = System.getenv("VOG_JWT_SECRET");
+        if (configured == null) {
+            // Legacy local installs remain compatible. The product launcher requires a secret.
+            return "voglander-jwt-secret-key-2024-very-long-secret-key-for-security";
+        }
+        if (configured.getBytes(StandardCharsets.UTF_8).length < 32) {
+            throw new IllegalStateException("VOG_JWT_SECRET 至少需要 32 字节");
+        }
+        return configured;
+    }
 
     /**
      * JWT过期时间（小时）

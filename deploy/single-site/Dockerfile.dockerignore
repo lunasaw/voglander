@@ -1,0 +1,6 @@
+.git
+**/target
+**/*.db
+**/*.db-*
+**/logs
+**/.env

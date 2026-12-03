@@ -65,6 +65,7 @@ public class ImageStorageReconciliationService {
         }
         int unregistered = 0;
         for (String key : storage.listFinalKeys()) {
+            if (key.startsWith("images/vision/")) continue; // Retained by the synthetic vision worker.
             if (!registered.contains(key)) {
                 unregistered++;
                 if (!properties.getStorage().isReconciliationReportOnly()) {

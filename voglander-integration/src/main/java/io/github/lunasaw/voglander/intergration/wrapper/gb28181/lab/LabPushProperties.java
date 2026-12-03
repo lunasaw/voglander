@@ -29,6 +29,9 @@ public class LabPushProperties {
      */
     private String  mediaFile;
 
+    /** Optional distinct 30-second archive asset for the acceptance simulator. */
+    private String archiveFile;
+
     /**
      * 收到 INVITE 是否自动起 ffmpeg。
      * <p>

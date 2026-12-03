@@ -34,6 +34,16 @@ class LivePlayControllerTest {
     }
 
     @Test
+    void webRtcRoutesOfferOnlyForRequestedSession() throws Exception {
+        when(mediaPlayService.negotiateWebRtc("gb_live_1", "v=0\r\n")).thenReturn("answer");
+        mvc.perform(post("/api/v1/live/gb_live_1/webrtc")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"sdp\":\"v=0\\r\\n\"}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data").value("answer"));
+    }
+
+    @Test
     void start_validReq_returns200() throws Exception {
         when(mediaPlayService.startLive(any())).thenReturn(new LivePlayDTO());
         when(liveWebAssembler.startReqToDto(any())).thenCallRealMethod();

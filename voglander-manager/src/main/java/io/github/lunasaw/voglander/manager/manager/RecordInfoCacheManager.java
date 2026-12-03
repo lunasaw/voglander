@@ -1,6 +1,10 @@
 package io.github.lunasaw.voglander.manager.manager;
 
 import java.util.concurrent.TimeUnit;
+import java.util.LinkedHashSet;
+import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONObject;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -46,12 +50,14 @@ public class RecordInfoCacheManager {
      * @param sn         查询序列号（入站事件 correlationId）
      * @param recordJson 录像结果的 FastJSON 字符串
      */
-    public void put(String deviceId, String sn, String recordJson) {
+    public synchronized void put(String deviceId, String sn, String recordJson) {
         if (deviceId == null || recordJson == null) {
             return;
         }
         String key = buildKey(deviceId, sn);
-        redisCache.setCacheObject(key, recordJson, TTL_MINUTES, TimeUnit.MINUTES);
+        String previous = sn == null ? null : redisCache.getCacheObject(key);
+        String combined = previous == null ? recordJson : mergeRecords(previous, recordJson);
+        redisCache.setCacheObject(key, combined, TTL_MINUTES, TimeUnit.MINUTES);
         log.info("录像结果缓存写入, deviceId={}, sn={}", deviceId, sn);
     }
 
@@ -67,6 +73,26 @@ public class RecordInfoCacheManager {
             return null;
         }
         return redisCache.getCacheObject(buildKey(deviceId, sn));
+    }
+
+    // Device responses for the same parent+SN are sharded to one JVM. Collect split lists
+    // and ignore exact SIP retransmissions without mistaking a partial directory for a complete one.
+    static String mergeRecords(String previous, String incoming) {
+        JSONObject before = JSON.parseObject(previous);
+        JSONObject after = JSON.parseObject(incoming);
+        var rows = new LinkedHashSet<>();
+        for (JSONObject batch : java.util.List.of(before, after)) {
+            JSONArray items = batch.getJSONArray("recordList");
+            if (items != null) {
+                for (Object item : items) {
+                    if (rows.size() == 10_000) break;
+                    if (item != null) rows.add(item);
+                }
+            }
+        }
+        after.put("recordList", new JSONArray(rows));
+        after.put("sumNum", Math.max(before.getIntValue("sumNum"), after.getIntValue("sumNum")));
+        return after.toJSONString();
     }
 
     private String buildKey(String deviceId, String sn) {
