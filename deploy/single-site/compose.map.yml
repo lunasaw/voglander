@@ -1,0 +1,7 @@
+services:
+  backend:
+    environment:
+      VOG_DEVICE_MAP_ENABLED: "true"
+      VOG_AMAP_JS_KEY: "${VOG_AMAP_JS_KEY:-}"
+      VOG_DEVICE_MAP_DATUM: "${VOG_DEVICE_MAP_DATUM:-UNKNOWN}"
+      VOG_DEVICE_MAP_BINDINGS: "${VOG_DEVICE_MAP_BINDINGS:-}"

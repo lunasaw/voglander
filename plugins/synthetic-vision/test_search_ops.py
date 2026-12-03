@@ -32,8 +32,9 @@ class SearchContract(unittest.TestCase):
                                         {'id': 'studio', 'online': True},
                                         {'id': 'south', 'online': False, 'unknown': False}])
         app.progress = Mock()
-        app.snap = Mock(side_effect=lambda cam, _: cam | {'state': 'hit' if cam['id'] == 'north' else 'failed'})
-        app.online({'id': 'job', 'role': 'atlas'})
+        app.record_event = Mock()
+        app.snap = Mock(side_effect=lambda cam, _: cam | {'state': 'hit' if cam['id'] == 'north' else 'failed', 'at': 25})
+        app.online({'id': 'job', 'role': 'atlas', 'created': 20})
         last_update = app.progress.call_args_list[-2].kwargs
         self.assertEqual(['hit', 'failed', 'offline'], [cam['state'] for cam in last_update['rows']])
         self.assertEqual(2, last_update['done'])
@@ -51,3 +52,22 @@ class SearchContract(unittest.TestCase):
                 result = app.snap({'id': 'north'}, 'atlas')
         self.assertEqual('failed', result['state'])
         store.assert_not_called()
+
+    def test_event_rows_are_recoverable_and_idempotent(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        from search_ops import Workspace
+        job = {'id': 'frozen-job', 'mode': 'online', 'role': 'atlas'}
+        with TemporaryDirectory() as tmp, patch('search_ops.Thread.start'):
+            app = Workspace(Path(tmp), 'isolated', 'isolated')
+            app.record_event(job, 'north', 'hit', 123., 'fixture.jpg',
+                             score=.91, box=[.1,.2,.6,.7])
+            app.record_event(job, 'north', 'hit', 123., 'fixture.jpg')
+            app.record_event(job, 'studio', 'failed', 124.)
+            again = Workspace(Path(tmp), 'isolated', 'isolated')
+            events = again.evidence_events(999999)
+            self.assertEqual(['failed','hit'], [e['verdict'] for e in events])
+            self.assertEqual('fixture.jpg', events[1]['evidence'])
+            self.assertEqual([.1,.2,.6,.7], events[1]['box'])
+            self.assertEqual([events[1]], again.evidence_events(events[0]['id']))

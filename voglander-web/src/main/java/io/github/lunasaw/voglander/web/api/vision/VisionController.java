@@ -60,6 +60,14 @@ public class VisionController {
         return json("/setting", Map.of("enabled", body.enabled()));
     }
 
+    @GetMapping("/events")
+    public AjaxResult<Object> events(@RequestHeader(value = "Authorization", required = false) String bearer,
+                                     @RequestParam(value = "before", defaultValue = "9223372036854775807") long before) {
+        requireAdmin(bearer);
+        if (before <= 0) return AjaxResult.error(400, "事件游标无效");
+        return json("/events?before=" + before, null);
+    }
+
     @GetMapping("/workspace")
     public AjaxResult<Object> workspace(@RequestHeader(value = "Authorization", required = false) String bearer) {
         requireAdmin(bearer);

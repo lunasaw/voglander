@@ -22,6 +22,12 @@ args=(
   --voglander.bootstrap.local-media=true --springdoc.api-docs.enabled=false --springdoc.swagger-ui.enabled=false
   --logging.level.javax.sip=INFO --logging.level.io.github.lunasaw.gbproxy=INFO
 )
+if [[ ${VOG_DEVICE_MAP_ENABLED:-false} == true ]]; then
+  args+=(--voglander.device-map.enabled=true
+    "--voglander.device-map.amap-web-key=${VOG_AMAP_JS_KEY:-}"
+    "--voglander.device-map.coordinate-system=${VOG_DEVICE_MAP_DATUM:-UNKNOWN}"
+    "--voglander.device-map.evidence-bindings=${VOG_DEVICE_MAP_BINDINGS:-}")
+fi
 # Bind secrets via environment, not the process argument list.
 if [[ "$sim" == true ]]; then
   [[ "$VOG_MEDIA_IP" == 127.0.0.1 ]] || { echo '验收模拟器只支持回环模式' >&2; exit 2; }

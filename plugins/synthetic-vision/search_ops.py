@@ -180,6 +180,14 @@ class Workspace(Club):
                 UPDATE search_job SET state='failed',error='服务重启，请重新抓拍'
                     WHERE mode='online' AND state IN ('queued','running');
                 CREATE TABLE IF NOT EXISTS search_photo(id TEXT PRIMARY KEY, created REAL NOT NULL);
+                CREATE TABLE IF NOT EXISTS recognition_event (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, job TEXT NOT NULL, mode TEXT NOT NULL,
+                    source TEXT NOT NULL, role TEXT NOT NULL, verdict TEXT NOT NULL, at REAL NOT NULL,
+                    evidence TEXT NOT NULL DEFAULT '', offset REAL NOT NULL DEFAULT 0,
+                    score REAL, box TEXT NOT NULL DEFAULT '[]', model TEXT NOT NULL,
+                    UNIQUE(job, source, verdict, at, evidence)
+                );
+                CREATE INDEX IF NOT EXISTS recognition_event_time ON recognition_event(at, id);
                 """)
         self.online_thread = Thread(target=self.consume, args=('online',), daemon=True)
         self.archive_thread = Thread(target=self.consume, args=('offline',), daemon=True)
@@ -290,6 +298,7 @@ class Workspace(Club):
                     ids = [(row['id'], 'history') for row in db.execute('SELECT id FROM history WHERE end<?', (cutoff,))]
                     ids += [(row['id'], 'search_photo') for row in db.execute('SELECT id FROM search_photo WHERE created<?', (cutoff,))]
                     db.execute("DELETE FROM search_job WHERE created<? AND state NOT IN ('queued','running')", (cutoff,))
+                    db.execute("DELETE FROM recognition_event WHERE at<?", (cutoff,))
                 for identifier, table in ids:
                     evidence('DELETE', self.token, identifier)
                     with closing(self.connect()) as db, db:
@@ -331,6 +340,18 @@ class Workspace(Club):
         with closing(self.connect()) as db, db:
             db.execute('UPDATE search_job SET ' + ','.join(f'{k}=?' for k in changes) + ' WHERE id=?',
                        (*values, identifier))
+
+    def record_event(self, job, source, verdict, at, proof='', offset=0, score=None, box=None):
+        with closing(self.connect()) as db, db:
+            db.execute("""INSERT OR IGNORE INTO recognition_event
+                (job,mode,source,role,verdict,at,evidence,offset,score,box,model)
+                VALUES(?,?,?,?,?,?,?,?,?,?,?)""", (job['id'],job['mode'],source,job['role'],
+                verdict,at,proof,offset,score,json.dumps(box or []),self.plugin.version))
+
+    def evidence_events(self, before):
+        with closing(self.connect()) as db:
+            return [dict(row) | {'box': json.loads(row['box'])} for row in db.execute(
+                'SELECT * FROM recognition_event WHERE id<? ORDER BY id DESC LIMIT 100', (before,))]
 
     def consume(self, mode):
         while not self.shutdown.is_set():
@@ -384,11 +405,16 @@ class Workspace(Club):
                 for c in cameras}
         self.progress(job['id'], planned=len(active), rows=list(rows.values()))
         failures = 0
+        for camera in cameras:
+            if not camera['online']:
+                self.record_event(job, camera['id'], rows[camera['id']]['state'], job['created'])
         with ThreadPoolExecutor(max_workers=3) as pool:
             tasks = [pool.submit(self.snap, camera, job['role']) for camera in active]
             for done, task in enumerate(as_completed(tasks), 1):
                 result = task.result()
                 rows[result['id']] = result
+                self.record_event(job, result['id'], result['state'], result['at'], result.get('photo',''),
+                                  score=result.get('score'), box=result.get('box'))
                 failures += result['state'] == 'failed'
                 self.progress(job['id'], done=done, failed=failures, rows=list(rows.values()))
         self.progress(job['id'], state='partial' if failures else 'complete')
@@ -408,9 +434,17 @@ class Workspace(Club):
         failures = 0
         for i, clip in enumerate(clips, 1):
             try:
-                rows.extend(archive_hits(evidence('GET', self.token, clip['id']), clip, a, b, job['role']))
+                observed = archive_hits(evidence('GET', self.token, clip['id']), clip, a, b, job['role'])
+                rows.extend(observed)
+                if not observed:
+                    self.record_event(job, clip['camera'], 'miss', max(a,clip['begin']), clip['id'],
+                                      offset=max(0,a-clip['begin']))
+                for hit in observed:
+                    self.record_event(job, clip['camera'], 'hit', hit['at'], clip['id'], hit['offset'],
+                                      hit['score'], hit['box'])
             except Exception:
                 LOG.exception('Reading existing archive failed for %s', clip['camera'])
+                self.record_event(job, clip['camera'], 'failed', max(a,clip['begin']), clip['id'])
                 failures += 1
             self.progress(job['id'], done=i, failed=failures, rows=merge_hits(rows)[:500])
         self.progress(job['id'], state='partial' if failures or gaps else 'complete')
@@ -422,6 +456,15 @@ def api(app):
             path = urlsplit(self.path).path
             if path == '/workspace':
                 return self.json(app.status())
+            if path == '/events':
+                from urllib.parse import parse_qs
+                try:
+                    before = int(parse_qs(urlsplit(self.path).query).get('before',['9223372036854775807'])[0])
+                    if not 0 < before <= 9223372036854775807:
+                        raise ValueError()
+                    return self.json(app.evidence_events(before))
+                except ValueError:
+                    return self.json({'message':'事件游标无效'},400)
             if match := re.fullmatch(r'/(online|offline)(?:/([a-f0-9]{32}))?', path):
                 data = app.tasks(*match.groups())
                 return self.json(data if data is not None else {'message': '任务不存在'}, 200 if data is not None else 404)

@@ -49,6 +49,9 @@ public class MenuController {
     @Value("${voglander.vision.enabled:false}")
     private boolean visionEnabled;
 
+    @Value("${voglander.device-map.enabled:false}")
+    private boolean deviceMapEnabled;
+
     /**
      * 获取用户所有菜单
      * 复杂业务场景：需要多表查询和树形构建，调用Manager层
@@ -110,6 +113,14 @@ public class MenuController {
             menuVOList.add(visionMenu("VisionPlugins", "/synthetic-vision/plugins", "插件管理", "mdi:puzzle-outline", "plugins", 9993));
             menuVOList.add(visionMenu("VisionOnline", "/synthetic-vision/online", "在线检索", "mdi:map-marker-radius-outline", "online", 9994));
             menuVOList.add(visionMenu("VisionOffline", "/synthetic-vision/offline", "离线检索", "mdi:folder-search-outline", "offline", 9995));
+        }
+        if (deviceMapEnabled && VisionController.canManage(visionAuth, "Bearer " + token)) {
+            var meta = new MenuVO.Meta();
+            meta.setTitle("设备地图");
+            meta.setIcon("mdi:map-outline");
+            meta.setOrder(9992);
+            menuVOList = new ArrayList<>(menuVOList);
+            menuVOList.add(new MenuVO("/device-map", "NationalDeviceMap", "/device/map/index", null, meta, null));
         }
         return AjaxResult.success(menuVOList);
     }
