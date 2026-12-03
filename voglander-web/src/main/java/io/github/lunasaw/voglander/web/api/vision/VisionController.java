@@ -89,7 +89,7 @@ public class VisionController {
         return json("/face/search", Map.of("subject", body.subject()));
     }
 
-    @PostMapping("/face/{id:[a-f0-9]{32}}/live/{camera:north|studio}")
+    @PostMapping("/face/{id:[a-f0-9]{32}}/live/{camera:north|studio|west|plaza|east}")
     public AjaxResult<Object> faceLive(@RequestHeader(value = "Authorization", required = false) String bearer,
                                       @PathVariable("id") String id, @PathVariable("camera") String camera,
                                       @RequestBody FaceOffer offer) {

@@ -488,7 +488,7 @@ def api(app):
         def do_POST(self):
             if self.path == '/setting':
                 return super().do_POST()
-            live = re.fullmatch(r'/face/([a-f0-9]{32})/live/(north|studio)', self.path)
+            live = re.fullmatch(r'/face/([a-f0-9]{32})/live/(north|studio|west|plaza|east)', self.path)
             if (live or self.path in ('/face/prepare','/face/search')) and app.face_route is None:
                 return self.json({'message':'人脸演练未启用'},404)
             if not live and self.path not in ('/online', '/offline','/face/prepare','/face/search'):

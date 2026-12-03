@@ -1,4 +1,4 @@
-"""Opt-in, closed-roster face matching for two internally generated streams."""
+"""Opt-in, closed-roster face matching for five internally generated streams."""
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from pathlib import Path
@@ -17,10 +17,17 @@ from vision import ROOT, UUID, ffmpeg
 
 LOG = logging.getLogger(__name__)
 ACTORS = {"amber": "橙衣角色 A", "navy": "蓝衣角色 B"}
-CAMERAS = ("north", "studio")
+SCENES = {
+    "north": ("CAM A - NORTH", 0, 11, "#a8a6a0", 1.0, 0),
+    "studio": ("CAM B - STUDIO", 20, 35, "#899e9a", .87, -4),
+    "west": ("CAM C - WEST WALK", 40, 52, "#a19c81", .95, 3),
+    "plaza": ("CAM D - PLAZA", 57, 70, "#8a9da8", .91, -2),
+    "east": ("CAM E - EAST GATE", 76, 89, "#9a8d91", .9, 4),
+}
+CAMERAS = tuple(SCENES)
 INTERVAL = 5
 LOCKED_INTERVAL = 1
-SECONDS = 37
+SECONDS = 93
 WIDTH, HEIGHT = 640, 360
 VERSION = "yunet-2023mar+sface-2021dec"
 THRESHOLD = .48
@@ -41,6 +48,9 @@ CREATE TABLE IF NOT EXISTS face_event (
     evidence TEXT, box TEXT, score REAL, model TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS face_event_run ON face_event(run_id, id);
+CREATE TABLE IF NOT EXISTS face_run_clock (
+    run_id TEXT PRIMARY KEY REFERENCES face_run(id) ON DELETE CASCADE, origin REAL NOT NULL
+);
 CREATE TABLE IF NOT EXISTS face_recording (
     run_id TEXT NOT NULL REFERENCES face_run(id) ON DELETE CASCADE,
     camera TEXT NOT NULL, evidence TEXT NOT NULL, PRIMARY KEY(run_id,camera)
@@ -73,7 +83,12 @@ class SampleCadence:
         self.due = dict.fromkeys(CAMERAS, 3)
         self.locked = None
 
-    def next(self):
+    def next(self, now=None):
+        # One round can block on decoder startup. Never queue obsolete ticks.
+        if now is not None:
+            for camera in CAMERAS:
+                if self.due[camera] < now-1:
+                    self.due[camera] = now
         at = min(self.due.values())
         return at, tuple(camera for camera in CAMERAS if self.due[camera] == at)
 
@@ -174,10 +189,16 @@ class FaceStore:
             row = db.execute("SELECT * FROM face_run WHERE id=?", (key,)).fetchone()
             if row is None:
                 return None
-            events = [dict(r) | {"box": json.loads(r["box"])} for r in
-                      db.execute("SELECT * FROM face_event WHERE run_id=? ORDER BY id", (key,))]
+            clock = db.execute("SELECT origin FROM face_run_clock WHERE run_id=?", (key,)).fetchone()
+            events = [dict(r) | {"box": json.loads(r["box"]), "mediaOffset":
+                       round(max(0,r["at"]-clock["origin"]),3) if clock else None}
+                      for r in db.execute("SELECT * FROM face_event WHERE run_id=? ORDER BY id", (key,))]
             recordings = dict(db.execute("SELECT camera,evidence FROM face_recording WHERE run_id=?", (key,)))
             return dict(row) | {"events": events, "recordings": recordings}
+
+    def mark_stream_origin(self, run, origin):
+        with self.db() as db, db:
+            db.execute("INSERT INTO face_run_clock VALUES(?,?)", (run,origin))
 
     def recording(self, run, camera, evidence):
         with self.db() as db, db:
@@ -248,41 +269,50 @@ class Matcher:
         return result,[round(min(1,max(0,n)),5) for n in bbox],round(score,4)
 
 
+def fixture_role(camera, target, second):
+    _, first, last, *_ = SCENES[camera]
+    if first <= second < last:
+        return target, first
+    if camera == "studio" and 0 <= second < 11:
+        return ("navy" if target == "amber" else "amber"), 0
+    return None, 0
+
+
 def frame_series(actors, camera, target):
     from PIL import Image, ImageDraw, ImageEnhance
+    label, _, _, color, light, angle = SCENES[camera]
+    reverse = CAMERAS.index(camera)%2 != 0
     scene = Image.new("RGB",(WIDTH,HEIGHT), "#73828a" if camera=="north" else "#627273")
     draw = ImageDraw.Draw(scene)
     draw.rectangle((0,211,WIDTH,HEIGHT),fill="#474d51")
-    draw.rectangle((0,0,WIDTH,211),fill="#a8a6a0" if camera=="north" else "#899e9a")
+    draw.rectangle((0,0,WIDTH,211),fill=color)
     for x in range(0,WIDTH,115):
         draw.line((x,0,x,210),fill="#697877",width=3)
     draw.rectangle((WIDTH-130,36,WIDTH-22,209),fill="#36464d",outline="#dce2e1",width=3)
     draw.line((0,287,WIDTH,287),fill="#b8b29f",width=3)
     draw.rectangle((16,14,192,44),fill="#223045")
-    draw.text((26,23), "CAM A - NORTH" if camera=="north" else "CAM B - STUDIO",fill="#eef5fc")
-    other = "navy" if target=="amber" else "amber"
+    draw.text((26,23), label,fill="#eef5fc")
     from math import sin
     for i in range(SECONDS*6):
         second=i/6
         canvas=scene.copy()
-        actor = ((target if camera=="north" else other) if 0<=second<11 else
-                   (target if camera=="studio" and 20<=second<36 else None))
+        actor, first = fixture_role(camera,target,second)
         if actor:
             sprite=actors[actor]
             cropped_bottom=int(sprite.height*.82)
             sprite=sprite.crop((0,0,sprite.width,cropped_bottom))
-            speed = (second if second<11 else second-20)/12
+            speed = (second-first)/12
             height=306 + int(min(1,speed)*45)
             width=max(1,int(sprite.width*height/sprite.height))
             sprite=sprite.resize((width,height))
-            if camera=="studio":
+            if angle:
                 # A second exposure and viewing angle; template pixels are not copied as an unchanged crop.
                 alpha=sprite.getchannel("A")
-                sprite=ImageEnhance.Brightness(sprite.convert("RGB")).enhance(.87+sin(second)*.04).convert("RGBA")
+                sprite=ImageEnhance.Brightness(sprite.convert("RGB")).enhance(light+sin(second)*.04).convert("RGBA")
                 sprite.putalpha(alpha)
-                sprite=sprite.rotate(-4, resample=Image.Resampling.BICUBIC, expand=True)
+                sprite=sprite.rotate(angle, resample=Image.Resampling.BICUBIC, expand=True)
                 width=sprite.width
-            x=int((85 if camera=="north" else 420)+(270 if camera=="north" else -245)*min(1,speed))
+            x=int((420 if reverse else 85)+(-245 if reverse else 270)*min(1,speed))
             y=33+int(sin(second*9)*3)
             canvas.paste(sprite,(int(x-width/2),y),sprite)
         d=ImageDraw.Draw(canvas)
@@ -390,6 +420,7 @@ class FaceRoute:
         try:
             photo=self.zlm("getSnap",self.secret, url=f"rtsp://127.0.0.1:18554/vision/{stream}",
                            timeout_sec=4,expire_sec=0)
+            captured_at=time.time()
             if not photo.startswith(b"\xff\xd8"):
                 raise ValueError("未返回 JPEG")
             ref=np.frombuffer(self.store.template(subject),"<f4")
@@ -400,7 +431,7 @@ class FaceRoute:
                 proof=uuid4().hex+".jpg"
                 self.store.attach(run,proof)
                 self.evidence("PUT",self.token,proof,photo)
-            return verdict,proof,box,score,time.time()
+            return verdict,proof,box,score,captured_at
         except Exception:
             LOG.exception("Face fixture snapshot failed")
             return "failed",None,None,None,time.time()
@@ -434,6 +465,7 @@ class FaceRoute:
                         LOG.exception("Fixture recording unavailable; continuing live observations")
                 names={camera:f"face_{camera}_{uuid4().hex}" for camera in CAMERAS}
                 self.preview.open(run,names)
+                self.store.mark_stream_origin(run,time.time())
                 origin=time.monotonic()
                 for camera in CAMERAS:
                     processes.append(subprocess.Popen(ffmpeg("-re","-i",clips[camera],"-c:v","copy","-f","flv",
@@ -443,9 +475,9 @@ class FaceRoute:
                 misses=0
                 seen=False
                 cadence=SampleCadence()
-                with ThreadPoolExecutor(max_workers=2) as pool:
+                with ThreadPoolExecutor(max_workers=len(CAMERAS)) as pool:
                     while True:
-                        at,sampled=cadence.next()
+                        at,sampled=cadence.next(int(time.monotonic()-origin))
                         if at >= SECONDS-2:
                             break
                         remain=origin+at-time.monotonic()

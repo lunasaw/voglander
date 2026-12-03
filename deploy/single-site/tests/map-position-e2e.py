@@ -5,6 +5,7 @@ import json
 import os
 import re
 import socket
+import sys
 import time
 from urllib.request import Request, build_opener, ProxyHandler
 from uuid import uuid4
@@ -105,7 +106,11 @@ if __name__ == '__main__':
     token = http('/auth/login', body={'username':'admin','password':os.environ['VOG_ADMIN_PASSWORD']})['accessToken']
     assert '/device-map' in [row['path'] for row in http('/system/menu/permissions',token)]
     points = [(116.3971283,39.9165274),(116.3968011,39.9169062)]
-    units = [UA(identifier) for identifier in IDS]
+    identifiers = IDS[:]
+    if '--five' in sys.argv:
+        identifiers.extend(f'340200000013200000{idx}' for idx in (83,84,85))
+        points.extend(((116.3945,39.9181),(116.3928,39.9174),(116.3906,39.9156)))
+    units = [UA(identifier) for identifier in identifiers]
     def pins():
         v = http('/api/v1/device-map',token)
         return v, {row['deviceId']:row for row in v['devices']}
@@ -135,5 +140,8 @@ if __name__ == '__main__':
     assert view['coordinateSystem'] == 'WGS84'
     previous = http(f'/api/v1/device-map/position-at?source=north&millis={first_at}',token)
     assert previous['raw'] == list(points[0]), previous
+    for source, point in zip(('north','studio','west','plaza','east'), points, strict=False):
+        coord = http(f'/api/v1/device-map/position-at?source={source}&millis={int(time.time()*1000)}',token)
+        assert coord and coord['raw'] == [point[0]+.000018,point[1]], (source,coord)
     for unit in units: unit.sock.close()
-    print('PASS: two isolated UAs registered and reported repeated raw positions; historical binding matched')
+    print(f'PASS: {len(units)} isolated UAs registered and reported repeated raw positions; historical bindings matched')
