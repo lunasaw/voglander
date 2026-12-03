@@ -189,6 +189,11 @@ class Workspace(Club):
                 );
                 CREATE INDEX IF NOT EXISTS recognition_event_time ON recognition_event(at, id);
                 """)
+        self.face_route = None
+        if os.getenv('VOG_FACE_ROUTE_ENABLED') == 'true':
+            from face_route import FaceRoute
+            self.face_route = FaceRoute(root, Path(os.getenv('VOG_FACE_ASSETS_DIR', str(ROOT/'face_assets'))),
+                                        token, secret, evidence, zlm)
         self.online_thread = Thread(target=self.consume, args=('online',), daemon=True)
         self.archive_thread = Thread(target=self.consume, args=('offline',), daemon=True)
         self.online_thread.start()
@@ -294,6 +299,8 @@ class Workspace(Club):
         while not self.shutdown.wait(30):
             cutoff = time.time() - RETENTION
             try:
+                if self.face_route is not None:
+                    self.face_route.cleanup()
                 with closing(self.connect()) as db, db:
                     ids = [(row['id'], 'history') for row in db.execute('SELECT id FROM history WHERE end<?', (cutoff,))]
                     ids += [(row['id'], 'search_photo') for row in db.execute('SELECT id FROM search_photo WHERE created<?', (cutoff,))]
@@ -456,6 +463,12 @@ def api(app):
             path = urlsplit(self.path).path
             if path == '/workspace':
                 return self.json(app.status())
+            if app.face_route is not None:
+                if path == '/face':
+                    return self.json(app.face_route.index())
+                if match := re.fullmatch(r'/face/([a-f0-9]{32})', path):
+                    data = app.face_route.store.get(match.group(1))
+                    return self.json(data if data else {'message':'演练不存在或已过期'},200 if data else 404)
             if path == '/events':
                 from urllib.parse import parse_qs
                 try:
@@ -475,7 +488,9 @@ def api(app):
         def do_POST(self):
             if self.path == '/setting':
                 return super().do_POST()
-            if self.path not in ('/online', '/offline'):
+            if self.path in ('/face/prepare','/face/search') and app.face_route is None:
+                return self.json({'message':'人脸演练未启用'},404)
+            if self.path not in ('/online', '/offline','/face/prepare','/face/search'):
                 return self.json({'message': '不存在'}, 404)
             try:
                 length = int(self.headers.get('Content-Length', 0))
@@ -484,9 +499,19 @@ def api(app):
                 payload = json.loads(self.rfile.read(length))
                 if not isinstance(payload, dict):
                     raise ValueError('请求无效')
-                self.json(app.create(self.path[1:], payload), 202)
+                if self.path == '/face/prepare':
+                    self.json(app.face_route.preflight())
+                elif self.path == '/face/search':
+                    if set(payload) != {'subject'} or not isinstance(payload['subject'],str):
+                        raise ValueError('只允许选择固定合成角色')
+                    self.json(app.face_route.begin(payload['subject']),202)
+                else:
+                    self.json(app.create(self.path[1:], payload), 202)
             except ValueError as problem:
                 self.json({'message': str(problem)}, 400)
+            except Exception:
+                LOG.exception('Worker request failed')
+                self.json({'message':'插件或证据存储不可用'},503)
     return Search
 
 

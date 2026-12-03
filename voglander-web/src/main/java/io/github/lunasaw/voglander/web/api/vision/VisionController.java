@@ -60,6 +60,37 @@ public class VisionController {
         return json("/setting", Map.of("enabled", body.enabled()));
     }
 
+    @GetMapping("/face")
+    public AjaxResult<Object> face(@RequestHeader(value = "Authorization", required = false) String bearer) {
+        requireAdmin(bearer);
+        return json("/face", null);
+    }
+
+    @GetMapping("/face/{id:[a-f0-9]{32}}")
+    public AjaxResult<Object> faceRun(@RequestHeader(value = "Authorization", required = false) String bearer,
+                                     @PathVariable("id") String id) {
+        requireAdmin(bearer);
+        return json("/face/" + id, null);
+    }
+
+    @PostMapping("/face/prepare")
+    public AjaxResult<Object> prepareFace(@RequestHeader(value = "Authorization", required = false) String bearer) {
+        requireAdmin(bearer);
+        return json("/face/prepare", Map.of());
+    }
+
+    @PostMapping("/face/search")
+    public AjaxResult<Object> searchFace(@RequestHeader(value = "Authorization", required = false) String bearer,
+                                         @RequestBody FaceRequest body) {
+        requireAdmin(bearer);
+        if (!"amber".equals(body.subject()) && !"navy".equals(body.subject())) {
+            return AjaxResult.error(400, "只能检索预登记的合成角色");
+        }
+        return json("/face/search", Map.of("subject", body.subject()));
+    }
+
+    public record FaceRequest(String subject) {}
+
     @GetMapping("/events")
     public AjaxResult<Object> events(@RequestHeader(value = "Authorization", required = false) String bearer,
                                      @RequestParam(value = "before", defaultValue = "9223372036854775807") long before) {

@@ -28,6 +28,9 @@ if [[ ${VOG_DEVICE_MAP_ENABLED:-false} == true ]]; then
     "--voglander.device-map.coordinate-system=${VOG_DEVICE_MAP_DATUM:-UNKNOWN}"
     "--voglander.device-map.evidence-bindings=${VOG_DEVICE_MAP_BINDINGS:-}")
 fi
+if [[ ${VOG_FACE_ROUTE_ENABLED:-false} == true ]]; then
+  args+=(--voglander.vision.face-route.enabled=true)
+fi
 # Bind secrets via environment, not the process argument list.
 if [[ "$sim" == true ]]; then
   [[ "$VOG_MEDIA_IP" == 127.0.0.1 ]] || { echo '验收模拟器只支持回环模式' >&2; exit 2; }

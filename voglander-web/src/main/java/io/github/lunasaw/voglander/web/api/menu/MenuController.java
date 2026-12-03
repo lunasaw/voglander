@@ -52,6 +52,9 @@ public class MenuController {
     @Value("${voglander.device-map.enabled:false}")
     private boolean deviceMapEnabled;
 
+    @Value("${voglander.vision.face-route.enabled:false}")
+    private boolean faceRouteEnabled;
+
     /**
      * 获取用户所有菜单
      * 复杂业务场景：需要多表查询和树形构建，调用Manager层
@@ -121,6 +124,11 @@ public class MenuController {
             meta.setOrder(9992);
             menuVOList = new ArrayList<>(menuVOList);
             menuVOList.add(new MenuVO("/device-map", "NationalDeviceMap", "/device/map/index", null, meta, null));
+        }
+        if (visionEnabled && faceRouteEnabled && VisionController.canManage(visionAuth, "Bearer " + token)) {
+            menuVOList = new ArrayList<>(menuVOList);
+            menuVOList.add(visionMenu("SyntheticFaceRoute", "/synthetic-vision/face-route", "天眼演练",
+                "mdi:crosshairs-gps", "face-route", 9991));
         }
         return AjaxResult.success(menuVOList);
     }
