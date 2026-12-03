@@ -34,9 +34,11 @@ public class LabSubscribeListener implements SubscribeListener {
 
     private final LabSubscribePushService labSubscribePushService;
     private final LabCommandState commandState;
+    private final LabSubscriptionDialogs dialogs;
 
     @Override
     public void onCatalogSubscribe(String platformId, Integer expires, DeviceQuery query) {
+        dialogs.rememberInitial(LabSubscriptionDialogs.Kind.CATALOG, platformId, expires, null);
         log.info("Lab 收到目录订阅, platformId={}, expires={}", platformId, expires);
         labSubscribePushService.startCatalogPush(platformId, expires);
         received("CATALOG", platformId, expires);
@@ -45,6 +47,7 @@ public class LabSubscribeListener implements SubscribeListener {
     @Override
     public void onMobilePositionSubscribe(String platformId, Integer expires, DeviceMobileQuery query) {
         Integer interval = parseInterval(query);
+        dialogs.rememberInitial(LabSubscriptionDialogs.Kind.MOBILE_POSITION, platformId, expires, interval);
         log.info("Lab 收到位置订阅, platformId={}, expires={}, interval={}", platformId, expires, interval);
         labSubscribePushService.startPositionPush(platformId, expires, interval);
         received("MOBILE_POSITION", platformId, expires);
@@ -52,9 +55,33 @@ public class LabSubscribeListener implements SubscribeListener {
 
     @Override
     public void onAlarmSubscribe(String platformId, Integer expires, DeviceAlarmQuery query) {
+        dialogs.rememberInitial(LabSubscriptionDialogs.Kind.ALARM, platformId, expires, null);
         log.info("Lab 收到告警订阅, platformId={}, expires={}", platformId, expires);
         labSubscribePushService.startAlarmPush(platformId, expires);
         received("ALARM", platformId, expires);
+    }
+
+    void applyDialog(LabSubscriptionDialogs.Update update) {
+        var kind = update.kind();
+        var platformId = update.platformId();
+        int expires = update.expires();
+        switch (kind) {
+            case CATALOG -> {
+                log.info("Lab 收到目录订阅, platformId={}, expires={}", platformId, expires);
+                labSubscribePushService.startCatalogPush(platformId, expires);
+                received(kind.name(), platformId, expires);
+            }
+            case ALARM -> {
+                log.info("Lab 收到告警订阅, platformId={}, expires={}", platformId, expires);
+                labSubscribePushService.startAlarmPush(platformId, expires);
+                received(kind.name(), platformId, expires);
+            }
+            case MOBILE_POSITION -> {
+                log.info("Lab 收到位置订阅, platformId={}, expires={}, interval={}", platformId, expires, update.interval());
+                labSubscribePushService.startPositionPush(platformId, expires, update.interval());
+                received(kind.name(), platformId, expires);
+            }
+        }
     }
 
     private void received(String type, String platformId, Integer expires) {

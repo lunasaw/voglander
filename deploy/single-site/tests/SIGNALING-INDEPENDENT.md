@@ -39,7 +39,7 @@ Do not enable the simulator, test subscription tick, or hook fan-out in producti
 | Check | Independent device result |
 | --- | --- |
 | Location subscription establishment | Passed: device recorded the initial request, then the platform received SIP 200 with its Call-ID. |
-| Location subscription renewal and cancellation | Wire dispatch passed: the platform sent same-dialog SUBSCRIBE and the separate device received it at increasing CSeq. Application did **not** pass: Sip-Proxy's device request processor dropped bodyless in-dialog SUBSCRIBE; the simulated lease remained at its original sequence and expiry. The platform's accepted dispatch should not be interpreted as a device-side confirmation. |
+| Location subscription renewal and cancellation (unmodified SDK fixture baseline) | Wire dispatch passed: the platform sent same-dialog SUBSCRIBE and the separate device received it at increasing CSeq. Application did **not** pass: Sip-Proxy's device request processor dropped bodyless in-dialog SUBSCRIBE; the simulated lease remained at its original sequence and expiry. The platform's accepted dispatch should not be interpreted as a device-side confirmation. |
 | INVITE, ACK and rollback BYE | Passed on wire: device received ACK and BYE for the established INVITE Call-ID; platform received BYE 200. This run used the timeout rollback, because the relay hook reached only the platform and not the device. |
 | Ordinary stop after successful RTP setup | Passed: with the isolated hook delivered to both JVMs, device RTP publish succeeded and live start returned ready. Platform stop made the reference count zero; scheduled cleanup sent BYE on the original dialog, the device stopped its fixture stream, and the platform received BYE 200. |
 
@@ -47,3 +47,30 @@ The second run's relative order was INVITE/confirmed ACK, RTP ready about
 0.7 seconds later, stop about 5 seconds after ACK, then same-dialog BYE/200 about
 44 seconds after stop on the scheduled cleanup tick. Stop is a reference release,
 not an immediate SIP teardown while another viewer may still reuse the stream.
+
+## Lab fixture follow-up
+
+The optional Lab-only processor leaves initial subscriptions with Sip-Proxy.
+For a bodyless request it requires the package and original sequence observed
+on the initial SIP request, the matching validated device callback, the configured
+Lab recipient and peer, and an established server dialog with matching Call-ID
+and tags. Requests outside those bounds are not handled by the Lab processor.
+A retransmission of an already applied request does not rerun the lease action.
+
+For `MOBILE_POSITION`, the independent rerun received successive SIP 200s
+for same-Call-ID refreshes. The device's sequence advanced to 6, then to 7
+with Expires:0 on unsubscribe, stopped position pushing, and returned another
+200 observed by the sending platform. This validates the Lab device fixture
+under two JVMs, not the stock same-process SDK dialog registry or third-party
+hardware behavior.
+
+A second independent run checked all three subscription types. Each produced
+one initial 200, four same-dialog renewal 200s, and one same-dialog Expires:0
+200. Device state ended at Expires:0 for Catalog, Alarm and MobilePosition.
+The confirmations were correlated by exact Call-ID on both JVMs.
+
+| Package | Renewal CSeq range | Cancellation CSeq | Matched 200s |
+| --- | --- | --- | --- |
+| Catalog | 10917–10920 | 10921 | 6 |
+| Alarm | 16090–16093 | 16094 | 6 |
+| MobilePosition | 4815–4818 | 4819 | 6 |
