@@ -47,6 +47,10 @@ final class LoopbackVisionTaskInput implements VisionTaskInput {
         return request("provision", new JSONObject(), Duration.ofSeconds(5));
     }
 
+    JSONObject preview(String unit, String sdp) throws IOException, InterruptedException {
+        return request("preview", JSONObject.of("unitId", unit, "sdp", sdp), Duration.ofSeconds(9));
+    }
+
     @Override public List<Work> plan(VisionTaskTemplate.Plan plan) throws IOException, InterruptedException {
         var response = request("plan", window(plan), Duration.ofSeconds(10));
         var sources = new ArrayList<FixtureBindings.Source>();

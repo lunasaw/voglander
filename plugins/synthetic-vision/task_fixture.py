@@ -159,6 +159,11 @@ class FixtureCapture:
         online = {entry['stream'] for entry in listing.get('data', []) or []}
         return [{'camera': s['camera'], 'unitId': s['stream']} for s in running if s['stream'] in online]
 
+    def online_stream(self, unit):
+        with self.lock:
+            source = self.live.get(unit)
+            return source['stream'] if source and source['process'].poll() is None else None
+
     def inspect(self, detector, subject, unit, window=None):
         if detector not in ('PERSON', 'SYNTHETIC_FACE') or (detector == 'SYNTHETIC_FACE' and subject not in ACTORS):
             raise ValueError('Unknown synthetic detector')

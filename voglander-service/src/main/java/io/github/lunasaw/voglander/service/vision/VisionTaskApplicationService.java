@@ -60,9 +60,34 @@ public class VisionTaskApplicationService {
             .orElseThrow(() -> new ServiceException(ServiceExceptionEnum.TASK_NOT_FOUND));
     }
 
+    public List<JSONObject> rounds(String owner, String taskId, int size) {
+        require(owner, taskId);
+        return observations.history(taskId, size).stream().map(row -> {
+            var batch = JSON.parseObject(row.resultJson());
+            var summary = batch.getJSONObject("summary");
+            summary.put("id", row.executionId());
+            summary.put("tested", batch.getJSONArray("results").stream().map(value -> (JSONObject) value)
+                .filter(unit -> "MISS".equals(unit.getString("verdict")) || "HIT".equals(unit.getString("verdict")))
+                .map(unit -> unit.getString("deviceId") + ":" + unit.getString("channelId")).distinct().toList());
+            return summary;
+        }).toList();
+    }
+
     public List<JSONObject> events(String owner, String taskId, long offset, int size) {
         require(owner, taskId);
         return observations.events(taskId, offset, size).stream().map(row -> JSON.parseObject(row.eventJson())).toList();
+    }
+
+    public JSONObject preview(String owner, String taskId, String eventId, String sdp)
+        throws IOException, InterruptedException {
+        require(owner, taskId);
+        var event = observations.event(taskId, eventId).map(JSON::parseObject)
+            .orElseThrow(() -> new ServiceException(ServiceExceptionEnum.TASK_NOT_FOUND));
+        var batch = observations.batch(taskId, event.getString("executionId")).map(JSON::parseObject)
+            .orElseThrow(() -> new ServiceException(ServiceExceptionEnum.TASK_NOT_FOUND));
+        String unit = VisionPreviewSource.match(event, batch);
+        if (unit == null) throw new ServiceException(ServiceExceptionEnum.TASK_NOT_FOUND);
+        return input.preview(unit, sdp);
     }
 
     public Summary stop(String owner, String taskId) {

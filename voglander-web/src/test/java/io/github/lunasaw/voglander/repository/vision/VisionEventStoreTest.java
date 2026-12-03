@@ -33,6 +33,9 @@ class VisionEventStoreTest {
         assertTrue(reopened.events("unrelated", 0, 50).isEmpty());
         assertEquals("{\"hits\":2}", reopened.batch("task1", "run1").orElseThrow());
         assertTrue(reopened.batch("task2", "run1").isEmpty());
+        new JdbcTemplate(source).execute("CREATE TABLE tb_biz_task_execution (task_id VARCHAR(64), execution_id VARCHAR(64), planned_at TEXT)");
+        new JdbcTemplate(source).update("INSERT INTO tb_biz_task_execution VALUES ('task1','run1','2026-12-03T09:00:00'),('task2','run2','2026-12-03T09:01:00')");
+        assertEquals(List.of(new VisionEventStore.BatchRow("run1", "{\"hits\":2}")), reopened.history("task1", 50));
     }
 
     @Test void eventsAndSummaryRollbackTogether() {

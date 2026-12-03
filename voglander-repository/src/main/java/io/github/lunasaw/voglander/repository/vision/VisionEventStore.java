@@ -39,6 +39,22 @@ public class VisionEventStore {
             (rs, index) -> rs.getString(1), taskId, executionId).stream().findFirst();
     }
 
+    public Optional<String> event(String taskId, String eventId) {
+        return db.query("SELECT event_json FROM tb_vision_observation WHERE task_id=? AND event_id=?",
+            (rs, index) -> rs.getString(1), taskId, eventId).stream().findFirst();
+    }
+
+    public record BatchRow(String executionId, String resultJson) {}
+
+    public List<BatchRow> history(String taskId, int limit) {
+        if (limit < 1 || limit > 200) throw new IllegalArgumentException("Invalid page");
+        return db.query("""
+            SELECT b.execution_id,b.result_json FROM tb_vision_task_batch b
+            JOIN tb_biz_task_execution e ON e.task_id=b.task_id AND e.execution_id=b.execution_id
+            WHERE b.task_id=? ORDER BY e.planned_at DESC,b.execution_id DESC LIMIT ?
+            """, (row, idx) -> new BatchRow(row.getString(1), row.getString(2)), taskId, limit);
+    }
+
     public List<Row> events(String taskId, long offset, int limit) {
         if (offset < 0 || limit < 1 || limit > 200) throw new IllegalArgumentException("Invalid page");
         return db.query("""

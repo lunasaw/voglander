@@ -79,6 +79,34 @@ public class VisionTaskController {
         return AjaxResult.success(tasks.batch(owner(bearer), id, execution));
     }
 
+    public record PreviewOffer(String sdp) {}
+
+    @PostMapping("/{id}/events/{event:[a-f0-9]{64}}/preview")
+    public AjaxResult<JSONObject> preview(
+        @RequestHeader(value = "Authorization", required = false) String bearer,
+        @PathVariable("id") String id, @PathVariable("event") String event, @RequestBody PreviewOffer offer) {
+        String user = owner(bearer);
+        if (offer.sdp() == null || offer.sdp().length() > 32768 || !offer.sdp().startsWith("v=0")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "直播协商参数无效");
+        }
+        try {
+            return AjaxResult.success(tasks.preview(user, id, event, offer.sdp()));
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "机位直播已中断");
+        } catch (IOException unavailable) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "机位直播暂不可用");
+        }
+    }
+
+    @GetMapping("/{id}/rounds")
+    public AjaxResult<List<JSONObject>> rounds(@RequestHeader(value = "Authorization", required = false) String bearer,
+        @PathVariable("id") String id, @RequestParam(name = "size", defaultValue = "100") int size) {
+        String user = owner(bearer);
+        if (size < 1 || size > 200) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "轮次分页无效");
+        return AjaxResult.success(tasks.rounds(user, id, size));
+    }
+
     @GetMapping("/{id}/events")
     public AjaxResult<List<JSONObject>> events(@RequestHeader(value = "Authorization", required = false) String bearer,
         @PathVariable("id") String id, @RequestParam(name = "offset", defaultValue = "0") long offset,

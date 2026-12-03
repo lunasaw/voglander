@@ -493,7 +493,7 @@ def api(app):
             return self.json({'message': '不存在'}, 404)
 
         def do_POST(self):
-            if self.path in ('/task-fixture/plan', '/task-fixture/inspect', '/task-fixture/provision'):
+            if self.path in ('/task-fixture/plan', '/task-fixture/inspect', '/task-fixture/provision', '/task-fixture/preview'):
                 return self.fixture_request()
             if self.path == '/setting':
                 return super().do_POST()
@@ -547,7 +547,7 @@ def api(app):
             from task_fixture import request_window
             try:
                 size = int(self.headers.get('Content-Length', 0))
-                if not 0 < size <= 1024:
+                if not 0 < size <= (65536 if self.path.endswith('/preview') else 1024):
                     raise ValueError()
                 data = json.loads(self.rfile.read(size))
                 if not isinstance(data, dict):
@@ -556,6 +556,22 @@ def api(app):
                     if data:
                         raise ValueError()
                     return self.json(fixture.provision(), 202)
+                if self.path == '/task-fixture/preview':
+                    unit, sdp = data.get('unitId'), data.get('sdp')
+                    if (set(data) != {'unitId','sdp'} or not isinstance(unit, str)
+                            or not re.fullmatch(r'task_fixture_[a-f0-9]{32}', unit)
+                            or not isinstance(sdp, str) or not sdp.startswith('v=0') or len(sdp) > 32768):
+                        raise ValueError()
+                    stream = fixture.online_stream(unit)
+                    if stream is None:
+                        return self.json({'message': '机位直播已结束'}, 404)
+                    request = Request(ZLM+'whep?'+urlencode({'app':'vision','stream':stream}),
+                                      data=sdp.encode(), method='POST', headers={'Content-Type':'application/sdp'})
+                    with NET.open(request,timeout=6) as response:
+                        answer = response.read(32769).decode()
+                        if response.status != 201 or len(answer) > 32768 or not answer.startswith('v=0'):
+                            raise ValueError()
+                    return self.json({'sdp':answer})
                 interval = request_window(data)
                 if self.path == '/task-fixture/plan':
                     if set(data) - {'begin', 'end'}:

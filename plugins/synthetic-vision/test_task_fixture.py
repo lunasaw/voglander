@@ -42,7 +42,8 @@ class FixtureProtocolTest(unittest.TestCase):
         from urllib.error import HTTPError
         from search_ops import api
 
-        adapter = SimpleNamespace(units=lambda window: [{'camera': 'north', 'unitId': 'source-a'}])
+        adapter = SimpleNamespace(units=lambda window: [{'camera': 'north', 'unitId': 'source-a'}],
+                                  online_stream=lambda unit: None)
         app = SimpleNamespace(face_route=None, task_fixture=adapter, token='test-secret')
         with ThreadingHTTPServer(('127.0.0.1', 0), api(app)) as server:
             runner = Thread(target=server.serve_forever, daemon=True)
@@ -54,6 +55,11 @@ class FixtureProtocolTest(unittest.TestCase):
                 self.assertEqual(403, denied.exception.code)
                 with urlopen(Request(url, method='POST', data=b'{}', headers={'X-Vision-Token':'test-secret'})) as response:
                     self.assertEqual({'units': [{'camera': 'north', 'unitId': 'source-a'}]}, json.load(response))
+                with self.assertRaises(HTTPError) as forbidden_stream:
+                    urlopen(Request(url.rsplit('/',1)[0]+'/preview', method='POST',
+                                    data=json.dumps({'unitId':'anything','sdp':'v=0\r\n'}).encode(),
+                                    headers={'X-Vision-Token':'test-secret'}))
+                self.assertEqual(422, forbidden_stream.exception.code)
             finally:
                 server.shutdown()
                 runner.join()
