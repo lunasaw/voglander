@@ -23,6 +23,10 @@ public interface MediaPlayService {
      */
     LivePlayDTO startLive(LiveStartDTO dto);
 
+    LivePlayDTO startPlayback(LiveStartDTO dto, String startTime, String endTime);
+
+    String negotiateWebRtc(String streamId, String sdp);
+
     /**
      * 停止直播（引用计数 -1；归零后延迟回收）。
      *

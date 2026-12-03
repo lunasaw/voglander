@@ -33,6 +33,15 @@ public class LivePlayController {
             mediaPlayService.startLive(liveWebAssembler.startReqToDto(req))));
     }
 
+    public record WebRtcOffer(@jakarta.validation.constraints.NotBlank
+                              @jakarta.validation.constraints.Size(max = 32768) String sdp) {}
+
+    @PostMapping("/{streamId}/webrtc")
+    @Operation(summary = "已建立会话的 WebRTC 协商")
+    public AjaxResult<String> webRtc(@PathVariable String streamId, @Valid @RequestBody WebRtcOffer offer) {
+        return AjaxResult.success((String) null, mediaPlayService.negotiateWebRtc(streamId, offer.sdp()));
+    }
+
     @PostMapping("/stop")
     @Operation(summary = "停止直播（引用计数）")
     public AjaxResult<Boolean> stop(@Valid @RequestBody LiveStopReq req) {

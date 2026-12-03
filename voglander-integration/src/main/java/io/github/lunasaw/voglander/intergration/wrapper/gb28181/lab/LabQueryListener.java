@@ -43,6 +43,8 @@ public class LabQueryListener implements QueryListener {
     private final ApplicationEventPublisher       eventPublisher;
     private final VoglanderSipClientProperties    clientProps;
     private final LabChannelHolder                labChannelHolder;
+    @org.springframework.beans.factory.annotation.Value("${voglander.protocol-lab.push.archive-file:}")
+    private String archiveFile;
 
     @Override
     public DeviceResponse onCatalogQuery(String platformId, DeviceQuery query) {
@@ -126,10 +128,24 @@ public class LabQueryListener implements QueryListener {
         String clientId = clientProps.getClientId();
         DeviceRecord record = new DeviceRecord(CmdTypeEnum.RECORD_INFO.getType(), query.getSn(), clientId);
         DeviceRecord.RecordItem item = new DeviceRecord.RecordItem();
-        item.setDeviceId(labChannelHolder.channelIdOf(clientId, 1));
+        item.setDeviceId(labChannelHolder.ownsChannel(clientId, query.getDeviceId())
+            ? query.getDeviceId() : labChannelHolder.channelIdOf(clientId, 1));
         item.setName("Lab-Record-1");
-        item.setStartTime(query.getStartTime());
-        item.setEndTime(query.getEndTime());
+        if (archiveFile != null && !archiveFile.isBlank()) {
+            String from = "2026-01-01T09:00:00";
+            String to = "2026-01-01T09:00:30";
+            if (query.getStartTime().compareTo(to) >= 0 || query.getEndTime().compareTo(from) <= 0) {
+                record.setSumNum(0);
+                record.setRecordList(java.util.List.of());
+                return record;
+            }
+            item.setName("FFmpeg Archive");
+            item.setStartTime(from);
+            item.setEndTime(to);
+        } else {
+            item.setStartTime(query.getStartTime());
+            item.setEndTime(query.getEndTime());
+        }
         item.setType("time");
         item.setSecrecy("0");
         item.setFileSize("1024");

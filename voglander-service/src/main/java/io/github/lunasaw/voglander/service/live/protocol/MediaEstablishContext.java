@@ -46,4 +46,10 @@ public class MediaEstablishContext {
      * 流传输模式（UDP / TCP_ACTIVE / TCP_PASSIVE）。
      */
     private String  streamMode;
+    private String  playbackStart;
+    private String  playbackEnd;
+
+    public boolean isPlayback() {
+        return playbackStart != null;
+    }
 }

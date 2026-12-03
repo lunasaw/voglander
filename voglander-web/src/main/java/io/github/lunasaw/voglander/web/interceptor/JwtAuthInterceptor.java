@@ -20,10 +20,19 @@ public class JwtAuthInterceptor implements HandlerInterceptor {
     @Override
     public boolean preHandle(HttpServletRequest req, HttpServletResponse resp, Object handler) throws Exception {
         String token = extractToken(req);
-        if (token == null || authService.getUserByToken(token) == null) {
+        var user = token == null ? null : authService.getUserByToken(token);
+        if (user == null) {
             resp.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
             resp.setContentType("application/json;charset=UTF-8");
             resp.getWriter().write(JSON.toJSONString(AjaxResult.error(401, "未登录或 token 已过期")));
+            return false;
+        }
+        String path = req.getServletPath();
+        if ((path.startsWith("/api/v1/live/") || path.startsWith("/api/v1/playback/"))
+            && (user.getPermissions() == null || !user.getPermissions().contains("Device:Cmd:Live"))) {
+            resp.setStatus(HttpServletResponse.SC_FORBIDDEN);
+            resp.setContentType("application/json;charset=UTF-8");
+            resp.getWriter().write(JSON.toJSONString(AjaxResult.error(403, "无设备点播权限")));
             return false;
         }
         return true;

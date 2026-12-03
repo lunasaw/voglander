@@ -32,6 +32,25 @@ class RecordInfoCacheManagerTest {
     RedisCache             redisCache;
 
     @Test
+    void mergesSplitResponsesAndDeduplicatesRetransmissions() {
+        when(redisCache.getCacheObject("device:record:result:d1:7")).thenReturn(
+            "{\"sumNum\":2,\"recordList\":[{\"startTime\":\"a\"}]}");
+        manager.put("d1", "7", "{\"sumNum\":2,\"recordList\":[{\"startTime\":\"a\"},{\"startTime\":\"b\"}]}");
+        ArgumentCaptor<String> data = ArgumentCaptor.forClass(String.class);
+        verify(redisCache).setCacheObject(eq("device:record:result:d1:7"), data.capture(), eq(10), eq(TimeUnit.MINUTES));
+        assertEquals(2, com.alibaba.fastjson2.JSON.parseObject(data.getValue()).getJSONArray("recordList").size());
+    }
+    @Test
+    void keepsPreviousBatchWhenNewBatchContainsOnlyNewItems() {
+        when(redisCache.getCacheObject("device:record:result:d1:7")).thenReturn(
+            "{\"sumNum\":3,\"recordList\":[{\"startTime\":\"a\"},{\"startTime\":\"b\"}]}");
+        manager.put("d1", "7", "{\"sumNum\":3,\"recordList\":[{\"startTime\":\"c\"}]}");
+        ArgumentCaptor<String> data = ArgumentCaptor.forClass(String.class);
+        verify(redisCache).setCacheObject(eq("device:record:result:d1:7"), data.capture(), eq(10), eq(TimeUnit.MINUTES));
+        assertEquals(3, com.alibaba.fastjson2.JSON.parseObject(data.getValue()).getJSONArray("recordList").size());
+    }
+
+    @Test
     @DisplayName("put 以 deviceId+sn 组键，带 10 分钟 TTL")
     void put_buildsKeyWithTtl() {
         manager.put("d1", "sn1", "{\"sumNum\":3}");

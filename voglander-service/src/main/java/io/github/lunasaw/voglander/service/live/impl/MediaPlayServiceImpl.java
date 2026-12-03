@@ -40,6 +40,12 @@ import io.github.lunasaw.zlm.entity.req.MediaReq;
 import io.github.lunasaw.zlm.node.NodeSupplier;
 import io.github.lunasaw.zlm.node.service.NodeService;
 import lombok.extern.slf4j.Slf4j;
+import io.github.lunasaw.voglander.service.live.RecordRange;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.net.URI;
+import java.time.Duration;
 
 /**
  * 媒体播放编排服务实现（直播）。
@@ -109,6 +115,16 @@ public class MediaPlayServiceImpl implements MediaPlayService {
 
     @Override
     public LivePlayDTO startLive(LiveStartDTO dto) {
+        return establish(dto, null, null);
+    }
+
+    @Override
+    public LivePlayDTO startPlayback(LiveStartDTO dto, String startTime, String endTime) {
+        RecordRange.parse(startTime, endTime);
+        return establish(dto, startTime, endTime);
+    }
+
+    private LivePlayDTO establish(LiveStartDTO dto, String startTime, String endTime) {
         Assert.notNull(dto, "直播请求不能为空");
         Assert.hasText(dto.getDeviceId(), "deviceId不能为空");
         Assert.hasText(dto.getChannelId(), "channelId不能为空");
@@ -121,7 +137,10 @@ public class MediaPlayServiceImpl implements MediaPlayService {
                 "通道不存在: deviceId=" + dto.getDeviceId() + ", channelId=" + dto.getChannelId());
         }
 
-        String streamId = buildLiveStreamId(dto.getDeviceId(), dto.getChannelId());
+        boolean playback = startTime != null;
+        String type = playback ? MediaSessionConstant.Type.PLAYBACK : MediaSessionConstant.Type.PLAY;
+        String streamId = playback ? "gb_back_" + java.util.UUID.randomUUID().toString().replace("-", "")
+            : buildLiveStreamId(dto.getDeviceId(), dto.getChannelId());
         String lockKey = LOCK_PREFIX + streamId;
         String lockValue = redisLockUtil.generateLockValue();
 
@@ -162,8 +181,12 @@ public class MediaPlayServiceImpl implements MediaPlayService {
                 throw new ServiceException(ServiceExceptionEnum.PARAM_ERROR, "设备无对应媒体协议处理器: " + dto.getDeviceId());
             }
 
+            if (playback && !(handler instanceof io.github.lunasaw.voglander.service.live.protocol.impl.Gb28181MediaProtocolHandler)) {
+                throw new ServiceException(ServiceExceptionEnum.PARAM_ERROR, "当前只支持 GB28181 录像回放");
+            }
+
             // 4. 预写 INVITING 占位会话（callId 暂用 streamId，建流成功后回填真实 callId）
-            writePlaceholder(streamId, dto, node.getServerId());
+            writePlaceholder(streamId, dto, node.getServerId(), type);
 
             // 5. 注册首播等待 future（先注册，避免 onStreamChanged 先到找不到 future）
             CompletableFuture<Void> future = new CompletableFuture<>();
@@ -176,11 +199,20 @@ public class MediaPlayServiceImpl implements MediaPlayService {
                 .deviceId(dto.getDeviceId())
                 .channelId(dto.getChannelId())
                 .streamMode(dto.getStreamMode())
+                .playbackStart(startTime)
+                .playbackEnd(endTime)
                 .build();
-            MediaEstablishResult establishResult = handler.establish(establishCtx);
+            MediaEstablishResult establishResult;
+            try {
+                establishResult = handler.establish(establishCtx);
+            } catch (RuntimeException e) {
+                cleanupFailed(streamId, node, handler);
+                throw e;
+            }
             if (establishResult == null || !establishResult.isSuccess()) {
                 cleanupFailed(streamId, node, handler);
-                throw new ServiceException(ServiceExceptionEnum.LIVE_INVITE_TIMEOUT);
+                throw new ServiceException(ServiceExceptionEnum.LIVE_INVITE_TIMEOUT.getCode(),
+                    establishResult == null ? "建流失败" : establishResult.getFailReason());
             }
             // 6.1 即刻把占位行 callId 回填为真实会话标识（关流据此终止，不依赖异步 InviteOk）
             String realCallId = establishResult.getCallId();
@@ -199,7 +231,7 @@ public class MediaPlayServiceImpl implements MediaPlayService {
                 cleanupFailed(streamId, node, handler);
                 sseEventBus.publish(new SseEvent("live.failed",
                     java.util.Map.of("streamId", streamId, "reason", "timeout")));
-                throw new ServiceException(ServiceExceptionEnum.LIVE_INVITE_TIMEOUT);
+                throw new ServiceException(ServiceExceptionEnum.LIVE_INVITE_TIMEOUT.getCode(), "等待 RTP 媒体超时（15 秒）");
             } catch (Exception e) {
                 cleanupFailed(streamId, node, handler);
                 throw new ServiceException(ServiceExceptionEnum.STREAM_NOT_READY, e.getMessage());
@@ -214,7 +246,8 @@ public class MediaPlayServiceImpl implements MediaPlayService {
             info.setSdpIp(establishResult.getSdpIp());
             info.setRtpPort(establishResult.getRtpPort() == null ? 0 : establishResult.getRtpPort());
             info.setStatus(MediaSessionConstant.Status.ACTIVE);
-            info.setSessionType(MediaSessionConstant.Type.PLAY);
+            info.setSessionType(type);
+            info.setCallId(realCallId);
             info.setCreateMs(System.currentTimeMillis());
             info.setPlayUrlsJson(playUrl == null ? null : JSON.toJSONString(playUrl));
             liveStreamRegistry.putSession(streamId, info);
@@ -227,6 +260,44 @@ public class MediaPlayServiceImpl implements MediaPlayService {
         } finally {
             redisLockUtil.unLock(lockKey, lockValue);
         }
+    }
+
+    private static final HttpClient WHEP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
+
+    @Override
+    public String negotiateWebRtc(String streamId, String sdp) {
+        if (!streamId.matches("[A-Za-z0-9_-]{1,160}") || sdp.length() > 32768 || !sdp.startsWith("v=0")) {
+            throw new ServiceException(ServiceExceptionEnum.PARAM_ERROR, "无效的 WebRTC 请求");
+        }
+        LiveSessionInfo session = liveStreamRegistry.getSession(streamId);
+        if (session == null || !isActive(session.getStatus())) {
+            throw new ServiceException(ServiceExceptionEnum.LIVE_STREAM_NOT_FOUND);
+        }
+        ZlmNode node = nodeService.getAvailableNode(session.getNodeServerId());
+        if (node == null) {
+            node = nodeSupplier.getNode(session.getNodeServerId());
+        }
+        if (node == null || !node.isEnabled()) {
+            throw new ServiceException(ServiceExceptionEnum.LIVE_NODE_UNAVAILABLE);
+        }
+        try {
+            String host = node.getHost().replaceAll("/+$", "");
+            var req = HttpRequest.newBuilder(URI.create(host + "/index/api/whep?app=" + ZLM_APP + "&stream=" + streamId))
+                .header("Content-Type", "application/sdp")
+                .timeout(Duration.ofSeconds(8))
+                .POST(HttpRequest.BodyPublishers.ofString(sdp))
+                .build();
+            var response = WHEP.send(req, HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() == 201 && response.body().startsWith("v=0")) {
+                return response.body();
+            }
+            log.warn("ZLM 拒绝 WebRTC, streamId={}, http={}", streamId, response.statusCode());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (Exception e) {
+            log.warn("WebRTC 信令失败, streamId={}, reason={}", streamId, e.getClass().getSimpleName());
+        }
+        throw new ServiceException(ServiceExceptionEnum.STREAM_NOT_READY, "媒体节点未能建立 WebRTC 会话");
     }
 
     @Override
@@ -405,7 +476,7 @@ public class MediaPlayServiceImpl implements MediaPlayService {
             .orElse(null);
     }
 
-    private void writePlaceholder(String streamId, LiveStartDTO dto, String nodeServerId) {
+    private void writePlaceholder(String streamId, LiveStartDTO dto, String nodeServerId, String type) {
         // 清理可能残留的同 streamId 旧行（Redis 会话已过期但 DB 行未清），避免 UNIQUE 冲突
         MediaSessionDTO old = mediaSessionManager.getByStreamId(streamId);
         if (old != null) {
@@ -420,7 +491,7 @@ public class MediaPlayServiceImpl implements MediaPlayService {
         placeholder.setChannelId(dto.getChannelId());
         placeholder.setNodeServerId(nodeServerId);
         placeholder.setStatus(MediaSessionConstant.Status.INVITING);
-        placeholder.setSessionType(MediaSessionConstant.Type.PLAY);
+        placeholder.setSessionType(type);
         placeholder.setRefCount(0);
         mediaSessionManager.add(placeholder);
     }

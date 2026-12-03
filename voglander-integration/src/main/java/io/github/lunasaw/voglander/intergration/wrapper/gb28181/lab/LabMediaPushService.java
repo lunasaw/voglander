@@ -220,13 +220,14 @@ public class LabMediaPushService {
         }
 
         String ffmpeg = StringUtils.firstNonBlank(ffmpegOverride, props.getFfmpegPath());
-        String file = StringUtils.firstNonBlank(fileOverride, props.getMediaFile());
+        boolean archive = "Playback".equalsIgnoreCase(t.getSessionType()) && StringUtils.isNotBlank(props.getArchiveFile());
+        String file = StringUtils.firstNonBlank(fileOverride, archive ? props.getArchiveFile() : props.getMediaFile());
         validateFile(file);
 
         stopInternal();
         boolean useZlm = zlmModeOverride != null ? zlmModeOverride : zlmModeRuntime.get();
         if (useZlm) {
-            return startPushViaZlm(t, ffmpeg, file);
+            return startPushViaZlm(t, ffmpeg, file, archive);
         }
         String[] cmd = buildCmd(ffmpeg, file, t);
         try {
@@ -248,8 +249,8 @@ public class LabMediaPushService {
     /**
      * ZLM 中继推流：ffmpeg → 本地ZLM RTMP，再由 ZLM {@code startSendRtp} 推 RTP/PS 到平台。
      */
-    private PushStatus startPushViaZlm(LabInviteTarget t, String ffmpeg, String file) {
-        String[] cmd = buildRtmpCmd(ffmpeg, file);
+    private PushStatus startPushViaZlm(LabInviteTarget t, String ffmpeg, String file, boolean archive) {
+        String[] cmd = buildRtmpCmd(ffmpeg, file, props.isLoop() && !archive);
         try {
             closeReservedZlmStream();
             Process p = new ProcessBuilder(cmd).redirectErrorStream(true).start();
@@ -390,10 +391,14 @@ public class LabMediaPushService {
      * 格式：{@code ffmpeg -re [-stream_loop -1] -i file -an -c:v [copy|libx264] -f flv rtmp://zlmIp:rtmpPort/app/stream}
      */
     String[] buildRtmpCmd(String ffmpeg, String file) {
+        return buildRtmpCmd(ffmpeg, file, props.isLoop());
+    }
+
+    private String[] buildRtmpCmd(String ffmpeg, String file, boolean loop) {
         List<String> c = new ArrayList<>();
         c.add(ffmpeg);
         c.add("-re");
-        if (props.isLoop()) {
+        if (loop) {
             c.add("-stream_loop");
             c.add("-1");
         }

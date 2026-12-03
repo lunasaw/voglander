@@ -21,6 +21,9 @@ import java.time.LocalDateTime;
 @Component
 public class UserInitializer implements CommandLineRunner {
 
+    @org.springframework.beans.factory.annotation.Value("${voglander.bootstrap.admin-password:}")
+    private String initialPassword;
+
     @Autowired
     private UserMapper userMapper;
 
@@ -39,7 +42,18 @@ public class UserInitializer implements CommandLineRunner {
             queryWrapper.eq(UserDO::getUsername, "admin");
             UserDO existingAdmin = userMapper.selectOne(queryWrapper);
 
+            if (initialPassword != null && !initialPassword.isEmpty()
+                && (initialPassword.length() < 16 || "admin123".equals(initialPassword))) {
+                throw new IllegalStateException("首次部署管理员密码至少 16 个字符");
+            }
             if (existingAdmin != null) {
+                if (initialPassword != null && !initialPassword.isEmpty()
+                    && PasswordUtils.matches("admin123", existingAdmin.getPassword())) {
+                    existingAdmin.setPassword(PasswordUtils.encode(initialPassword));
+                    if (userMapper.updateById(existingAdmin) != 1) {
+                        throw new IllegalStateException("初始化管理员密码失败");
+                    }
+                }
                 log.info("管理员账户已存在，无需创建");
                 return;
             }
@@ -47,7 +61,7 @@ public class UserInitializer implements CommandLineRunner {
             // 创建默认管理员账户
             UserDO adminUser = new UserDO();
             adminUser.setUsername("admin");
-            adminUser.setPassword(PasswordUtils.encode("admin123"));
+            adminUser.setPassword(PasswordUtils.encode(initialPassword == null || initialPassword.isEmpty() ? "admin123" : initialPassword));
             adminUser.setNickname("系统管理员");
             adminUser.setEmail("admin@voglander.com");
             adminUser.setStatus(1);
@@ -56,11 +70,14 @@ public class UserInitializer implements CommandLineRunner {
 
             int result = userMapper.insert(adminUser);
             if (result > 0) {
-                log.info("默认管理员账户创建成功 - 用户名: admin, 密码: admin123");
+                log.info("默认管理员账户创建成功 - 用户名: admin");
             } else {
                 log.error("默认管理员账户创建失败");
             }
         } catch (Exception e) {
+            if (initialPassword != null && !initialPassword.isEmpty()) {
+                throw new IllegalStateException("无法初始化管理员账户", e);
+            }
             log.error("初始化默认管理员账户时发生错误", e);
         }
     }
