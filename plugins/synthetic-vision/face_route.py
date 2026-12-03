@@ -19,6 +19,7 @@ LOG = logging.getLogger(__name__)
 ACTORS = {"amber": "橙衣角色 A", "navy": "蓝衣角色 B"}
 CAMERAS = ("north", "studio")
 INTERVAL = 5
+LOCKED_INTERVAL = 1
 SECONDS = 37
 WIDTH, HEIGHT = 640, 360
 VERSION = "yunet-2023mar+sface-2021dec"
@@ -40,6 +41,10 @@ CREATE TABLE IF NOT EXISTS face_event (
     evidence TEXT, box TEXT, score REAL, model TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS face_event_run ON face_event(run_id, id);
+CREATE TABLE IF NOT EXISTS face_recording (
+    run_id TEXT NOT NULL REFERENCES face_run(id) ON DELETE CASCADE,
+    camera TEXT NOT NULL, evidence TEXT NOT NULL, PRIMARY KEY(run_id,camera)
+);
 CREATE TABLE IF NOT EXISTS face_proof (id TEXT PRIMARY KEY, run_id TEXT NOT NULL, created REAL NOT NULL);
 """
 
@@ -56,11 +61,55 @@ def advance(camera, misses, verdicts, seen=False):
         return new, 0, "reacquired" if seen else "locked"
     if "failed" in verdicts.values():
         return camera, misses, "unavailable"
-    if camera:
+    if camera and camera in verdicts:
         misses += 1
         if misses >= 2:
             return None, 0, "lost"
     return camera, misses, None
+
+
+class SampleCadence:
+    def __init__(self):
+        self.due = dict.fromkeys(CAMERAS, 3)
+        self.locked = None
+
+    def next(self):
+        at = min(self.due.values())
+        return at, tuple(camera for camera in CAMERAS if self.due[camera] == at)
+
+    def advance(self, at, sampled, locked):
+        for camera in sampled:
+            self.due[camera] = at + (LOCKED_INTERVAL if camera == locked else INTERVAL)
+        if self.locked != locked:
+            if self.locked is not None:
+                self.due[self.locked] = at + INTERVAL
+            if locked is not None:
+                self.due[locked] = at + LOCKED_INTERVAL
+        self.locked = locked
+
+
+class FacePreview:
+    def __init__(self):
+        self.lock = Lock()
+        self.active = {}
+
+    def open(self, run, streams):
+        with self.lock:
+            self.active[run] = (streams.copy(), set())
+
+    def seen(self, run, camera):
+        with self.lock:
+            if run in self.active:
+                self.active[run][1].add(camera)
+
+    def get(self, run, camera):
+        with self.lock:
+            session = self.active.get(run)
+            return session[0].get(camera) if session and camera in session[1] else None
+
+    def close(self, run):
+        with self.lock:
+            self.active.pop(run, None)
 
 
 class FaceStore:
@@ -127,7 +176,12 @@ class FaceStore:
                 return None
             events = [dict(r) | {"box": json.loads(r["box"])} for r in
                       db.execute("SELECT * FROM face_event WHERE run_id=? ORDER BY id", (key,))]
-            return dict(row) | {"events": events}
+            recordings = dict(db.execute("SELECT camera,evidence FROM face_recording WHERE run_id=?", (key,)))
+            return dict(row) | {"events": events, "recordings": recordings}
+
+    def recording(self, run, camera, evidence):
+        with self.db() as db, db:
+            db.execute("INSERT INTO face_recording VALUES(?,?,?)", (run,camera,evidence))
 
     def attach(self, run, identifier):
         with self.db() as db, db:
@@ -267,6 +321,7 @@ class FaceRoute:
         self.zlm=zlm
         self.token=token
         self.secret=secret
+        self.preview=FacePreview()
         self.matcher=None
         self.mutex=Lock()
 
@@ -274,7 +329,7 @@ class FaceRoute:
         return all((self.assets/f).is_file() for f in ("actors.jpg","yunet.onnx","sface.onnx"))
 
     def index(self):
-        return {"model": VERSION,"actors": self.store.roster(), "ready": self.enabled(), "period":INTERVAL,
+        return {"model": VERSION,"actors": self.store.roster(), "ready": self.enabled(), "period":INTERVAL, "lockedPeriod":LOCKED_INTERVAL,
                 "runs":self.store.list()}
 
     def register(self, actors):
@@ -369,7 +424,16 @@ class FaceRoute:
                             if encoder.wait(timeout=20)!=0: raise RuntimeError("Fixture encoding failed")
                         finally:
                             if encoder.poll() is None: encoder.kill()
+                for camera, clip in clips.items():
+                    key=uuid4().hex+".mp4"
+                    try:
+                        self.store.attach(run,key)
+                        self.evidence("PUT",self.token,key,clip.read_bytes())
+                        self.store.recording(run,camera,key)
+                    except Exception:
+                        LOG.exception("Fixture recording unavailable; continuing live observations")
                 names={camera:f"face_{camera}_{uuid4().hex}" for camera in CAMERAS}
+                self.preview.open(run,names)
                 origin=time.monotonic()
                 for camera in CAMERAS:
                     processes.append(subprocess.Popen(ffmpeg("-re","-i",clips[camera],"-c:v","copy","-f","flv",
@@ -378,15 +442,22 @@ class FaceRoute:
                 camera=None
                 misses=0
                 seen=False
+                cadence=SampleCadence()
                 with ThreadPoolExecutor(max_workers=2) as pool:
-                    for at in (3,8,13,18,23,28,33):
+                    while True:
+                        at,sampled=cadence.next()
+                        if at >= SECONDS-2:
+                            break
                         remain=origin+at-time.monotonic()
                         if remain>0: time.sleep(remain)
-                        observations=dict(zip(CAMERAS,pool.map(lambda key:self.acquire(names[key],subject,run),CAMERAS)))
+                        observations=dict(zip(sampled,pool.map(lambda key:self.acquire(names[key],subject,run),sampled)))
                         verdicts={key:val[0] for key,val in observations.items()}
                         for key,(decision,proof,box,score,wall) in observations.items():
+                            if proof:
+                                self.preview.seen(run,key)
                             self.store.record(run,at,wall,key,decision,proof,box,score,VERSION)
                         camera,misses,event=advance(camera,misses,verdicts,seen)
+                        cadence.advance(at,sampled,camera)
                         if event and event!="confirmed":
                             proof=box=score=where=None
                             wall=max(r[4] for r in observations.values())
@@ -400,6 +471,7 @@ class FaceRoute:
             LOG.exception("Synthetic face route failed")
             self.store.finish(run,"failed","合成演练未完成，请查看插件运行日志")
         finally:
+            self.preview.close(run)
             for process in processes:
                 if process.poll() is None:
                     process.terminate()

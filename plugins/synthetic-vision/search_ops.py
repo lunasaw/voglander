@@ -488,18 +488,34 @@ def api(app):
         def do_POST(self):
             if self.path == '/setting':
                 return super().do_POST()
-            if self.path in ('/face/prepare','/face/search') and app.face_route is None:
+            live = re.fullmatch(r'/face/([a-f0-9]{32})/live/(north|studio)', self.path)
+            if (live or self.path in ('/face/prepare','/face/search')) and app.face_route is None:
                 return self.json({'message':'人脸演练未启用'},404)
-            if self.path not in ('/online', '/offline','/face/prepare','/face/search'):
+            if not live and self.path not in ('/online', '/offline','/face/prepare','/face/search'):
                 return self.json({'message': '不存在'}, 404)
             try:
                 length = int(self.headers.get('Content-Length', 0))
-                if not 0 < length <= 1024:
+                if not 0 < length <= (65536 if live else 1024):
                     raise ValueError('请求无效')
                 payload = json.loads(self.rfile.read(length))
                 if not isinstance(payload, dict):
                     raise ValueError('请求无效')
-                if self.path == '/face/prepare':
+                if live:
+                    offer = payload.get('sdp')
+                    if not isinstance(offer,str) or not offer.startswith('v=0') or len(offer)>32768:
+                        raise ValueError('视频协商请求无效')
+                    stream = app.face_route.preview.get(*live.groups())
+                    if stream is None:
+                        return self.json({'message':'机位直播未开启或已结束'},404)
+                    request = Request(ZLM+'whep?'+urlencode({'app':'vision','stream':stream}),
+                                      data=offer.encode(), method='POST',
+                                      headers={'Content-Type':'application/sdp'})
+                    with NET.open(request,timeout=6) as response:
+                        answer=response.read(32769).decode()
+                        if response.status!=201 or len(answer)>32768 or not answer.startswith('v=0'):
+                            raise ValueError('媒体服务没有返回有效信令')
+                    self.json({'sdp':answer})
+                elif self.path == '/face/prepare':
                     self.json(app.face_route.preflight())
                 elif self.path == '/face/search':
                     if set(payload) != {'subject'} or not isinstance(payload['subject'],str):
