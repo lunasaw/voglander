@@ -46,17 +46,17 @@ class VisionEventStoreTest {
             .mapToObj(i -> new VisionEventStore.Row(String.format("%064x", i), i / 2, "{}")).toList();
         tx.executeWithoutResult(s -> store.complete("task1", "run1", "{}", initial));
         var recent = store.recentEvents("task1", null, 200);
-        assertEquals(initial.getLast(), recent.getFirst());
-        assertEquals(initial.get(5), recent.getLast());
+        assertEquals(initial.get(initial.size() - 1), recent.get(0));
+        assertEquals(initial.get(5), recent.get(recent.size() - 1));
         var fresh = new VisionEventStore.Row("fresh", 999, "{}");
         tx.executeWithoutResult(s -> store.complete("task1", "run2", "{}", List.of(fresh)));
         tx.executeWithoutResult(s -> store.complete("task2", "run3", "{}", List.of(fresh)));
-        assertEquals(fresh, store.recentEvents("task1", null, 200).getFirst());
-        var older = store.recentEvents("task1", recent.getLast().eventId(), 200);
+        assertEquals(fresh, store.recentEvents("task1", null, 200).get(0));
+        var older = store.recentEvents("task1", recent.get(recent.size() - 1).eventId(), 200);
         assertEquals(5, older.size());
-        assertEquals(initial.get(4), older.getFirst());
-        assertEquals(initial.getFirst(), older.getLast());
-        assertTrue(store.recentEvents("task2", recent.getLast().eventId(), 200).isEmpty());
+        assertEquals(initial.get(4), older.get(0));
+        assertEquals(initial.get(0), older.getLast());
+        assertTrue(store.recentEvents("task2", recent.get(recent.size() - 1).eventId(), 200).isEmpty());
     }
 
     @Test void eventsAndSummaryRollbackTogether() {
