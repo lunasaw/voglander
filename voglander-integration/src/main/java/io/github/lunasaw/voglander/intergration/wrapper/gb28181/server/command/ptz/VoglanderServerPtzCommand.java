@@ -58,6 +58,10 @@ public class VoglanderServerPtzCommand extends AbstractVoglanderServerCommand {
         validateDeviceId(deviceId, "控制设备云台时设备ID不能为空");
         validateNotNull(control, "云台控制枚举不能为空");
 
+        // STOP does not carry a movement speed; route both HTTP and direct enum callers here.
+        if (control == PTZControlEnum.STOP) {
+            return stopDevicePtz(deviceId);
+        }
         if (speed != null && (speed < 1 || speed > 255)) {
             throw new IllegalArgumentException("云台控制速度必须在1-255之间");
         }
@@ -67,6 +71,11 @@ public class VoglanderServerPtzCommand extends AbstractVoglanderServerCommand {
         payload.put("cmd", control.name());
         payload.put("speed", finalSpeed);
         return dispatchEnvelope(Gb28181CommandType.CONTROL_PTZ.type(), deviceId, payload);
+    }
+
+    public ResultDTO<Void> controlChannelPreset(String deviceId, String channelId, String action, int presetId) {
+        return dispatchEnvelope(ChannelPresetSipAdapter.TYPE, deviceId,
+            Map.of("channelId", channelId, "action", action, "presetId", presetId));
     }
 
     // ==================== 方向控制指令 ====================

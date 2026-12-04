@@ -1,0 +1,226 @@
+package io.github.lunasaw.voglander.service.live;
+
+import com.alibaba.fastjson2.JSON;
+import java.io.IOException;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Pattern;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.stereotype.Service;
+
+/** Single-site archive of finalized recordings produced by the local ZLM node. */
+@Slf4j
+@Service
+@ConditionalOnProperty(name = "voglander.cloud-recordings.enabled", havingValue = "true")
+public final class CloudRecordingService {
+    private static final Pattern LIVE = Pattern.compile("gb_live_[0-9]{20}_[0-9]{20}");
+    private static final Pattern FILE = Pattern.compile("[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{2}-[0-9]{2}-[0-9]{2}-[0-9]{1,10}\\.mp4");
+    private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("uuuu-MM-dd-HH-mm-ss");
+    private static final HttpClient HTTP = HttpClient.newBuilder()
+        .version(HttpClient.Version.HTTP_1_1).connectTimeout(Duration.ofSeconds(2)).build();
+    private static final Base64.Encoder B64 = Base64.getUrlEncoder().withoutPadding();
+    private final Path root;
+    private final ZoneId zone;
+    private final byte[] signingKey;
+    private final int segmentSeconds;
+    private final String mediaSecret;
+    private final int port;
+    private final Object[] locks = new Object[64];
+
+    @Autowired
+    public CloudRecordingService(@Value("${voglander.cloud-recordings.path:/recordings}") String path,
+                                 @Value("${VOG_JWT_SECRET}") String signingKey,
+                                 @Value("${voglander.cloud-recordings.segment-seconds:60}") int segmentSeconds,
+                                 @Value("${VOG_ZLM_SECRET:${local.zlm.secret}}") String mediaSecret,
+                                 @Value("${local.zlm.port:18082}") int port) {
+        this(Path.of(path), ZoneId.systemDefault(), signingKey, segmentSeconds, mediaSecret, port);
+    }
+
+    CloudRecordingService(Path root, ZoneId zone, String signingKey, int segmentSeconds) {
+        this(root, zone, signingKey, segmentSeconds, "", 18082);
+    }
+
+    private CloudRecordingService(Path root, ZoneId zone, String signingKey, int segmentSeconds, String mediaSecret, int port) {
+        if (signingKey.length() < 32 || segmentSeconds < 15 || segmentSeconds > 600 || port < 1 || port > 65535) {
+            throw new IllegalArgumentException("云录像配置无效");
+        }
+        this.root = root.toAbsolutePath().normalize();
+        this.zone = zone;
+        this.signingKey = signingKey.getBytes(StandardCharsets.UTF_8);
+        this.segmentSeconds = segmentSeconds;
+        this.mediaSecret = mediaSecret;
+        this.port = port;
+        java.util.Arrays.setAll(locks, i -> new Object());
+    }
+
+    public void stop(String node, String stream) {
+        reconcile(node, stream, () -> false);
+    }
+
+    /** Read the current lease inside the recorder lock, not from a stale start/stop response. */
+    public void reconcile(String node, String stream, java.util.function.BooleanSupplier hasViewers) {
+        if (!"zlm-product".equals(node) || stream == null || !LIVE.matcher(stream).matches()) return;
+        synchronized (locks[Math.floorMod(stream.hashCode(), locks.length)]) {
+            try {
+                boolean start = hasViewers.getAsBoolean();
+                try {
+                    if (call("isRecording", stream).getBooleanValue("status") == start) return;
+                } catch (IOException check) {
+                    // ZLM builds differ on how they report a recorder that does not yet exist.
+                    if (!start) throw check;
+                }
+                var result = call(start ? "startRecord" : "stopRecord", stream);
+                if (!result.getBooleanValue("result")) {
+                    log.warn("云录像操作未成功，stream={}, start={}", stream, start);
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            } catch (IOException e) {
+                // Log only local operation/status; never an exception containing a URL with a secret.
+                log.warn("云录像操作失败，stream={}, detail={}", stream,
+                    e.getMessage() != null && e.getMessage().matches("ZLM [a-zA-Z]+ (HTTP|code) -?[0-9]+")
+                        ? e.getMessage() : e.getClass().getSimpleName());
+            } catch (RuntimeException e) {
+                // Recording is separate from live video: never fail a confirmed media session.
+                log.warn("云录像操作失败，stream={}, kind={}", stream, e.getClass().getSimpleName());
+            }
+        }
+    }
+
+    private com.alibaba.fastjson2.JSONObject call(String command, String stream) throws IOException, InterruptedException {
+        Map<String, String> args = new HashMap<>(Map.of("secret", mediaSecret, "type", "1", "vhost", "__defaultVhost__",
+            "app", "rtp", "stream", stream));
+        if ("startRecord".equals(command)) {
+            args.put("customized_path", root.toString());
+            args.put("max_second", Integer.toString(segmentSeconds));
+        }
+        String query = args.entrySet().stream().map(kv -> kv.getKey() + "=" + URLEncoder.encode(kv.getValue(), StandardCharsets.UTF_8))
+            .collect(java.util.stream.Collectors.joining("&"));
+        HttpRequest request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/index/api/" + command))
+            .header("Content-Type", "application/x-www-form-urlencoded")
+            .timeout(Duration.ofSeconds(2)).POST(HttpRequest.BodyPublishers.ofString(query)).build();
+        var response = HTTP.send(request, HttpResponse.BodyHandlers.ofString());
+        if (response.statusCode() != 200) throw new IOException("ZLM " + command + " HTTP " + response.statusCode());
+        var result = JSON.parseObject(response.body());
+        if (result.getIntValue("code") != 0) throw new IOException("ZLM " + command + " code " + result.getIntValue("code"));
+        return result;
+    }
+
+    public List<Clip> list(String device, String channel, Instant from, Instant to) throws IOException {
+        String stream = stream(device, channel);
+        if (from == null || to == null || !from.isBefore(to) || Duration.between(from, to).compareTo(Duration.ofDays(7)) > 0) {
+            throw new IllegalArgumentException("请选择不超过 7 天的有效时间段");
+        }
+        var clips = new ArrayList<Clip>();
+        LocalDate first = from.atZone(zone).toLocalDate().minusDays(1);
+        for (LocalDate day = to.atZone(zone).toLocalDate(); !day.isBefore(first); day = day.minusDays(1)) {
+            String date = day.toString();
+            Path directory = root.resolve("record/rtp").resolve(stream).resolve(date);
+            if (!Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) continue;
+            try (var files = Files.list(directory)) {
+                for (Path entry : files.toList()) {
+                    String name = entry.getFileName().toString();
+                    if (!name.startsWith(date + "-") || !FILE.matcher(name).matches()) continue;
+                    try {
+                        String key = key(stream, date, name);
+                        Path file = file(parse(key));
+                        Instant started = LocalDateTime.parse(name.substring(0, 19), DATE).atZone(zone).toInstant();
+                        Instant closed = Files.getLastModifiedTime(file).toInstant();
+                        if (!closed.isAfter(started)) closed = started.plusSeconds(1);
+                        if (started.isBefore(to) && closed.isAfter(from)) clips.add(new Clip(key, started, closed, Files.size(file)));
+                    } catch (IllegalArgumentException | java.time.DateTimeException | IOException ignored) {
+                        // Invalid, unfinished or concurrently removed file.
+                    }
+                }
+            }
+        }
+        return clips.stream().sorted(Comparator.comparing(Clip::startedAt).reversed().thenComparing(Clip::key)).limit(201).toList();
+    }
+
+    public String grant(String device, String channel, String key) throws IOException {
+        var parts = parse(key);
+        if (!stream(device, channel).equals(parts[0])) throw new IllegalArgumentException("录像不属于该通道");
+        file(parts);
+        long expiry = Instant.now().plusSeconds(900).getEpochSecond();
+        return expiry + "." + B64.encodeToString(sign(key, expiry));
+    }
+
+    public Path redeem(String key, String ticket) throws IOException {
+        var parts = parse(key);
+        if (ticket == null || !ticket.matches("[0-9]{1,12}\\.[A-Za-z0-9_-]{43}")) {
+            throw new IllegalArgumentException("播放凭证无效");
+        }
+        String[] t = ticket.split("\\.", 2);
+        long expiry = Long.parseLong(t[0]);
+        if (Instant.now().getEpochSecond() >= expiry || !MessageDigest.isEqual(sign(key, expiry), Base64.getUrlDecoder().decode(t[1]))) {
+            throw new IllegalArgumentException("播放凭证无效或已过期");
+        }
+        return file(parts);
+    }
+
+    private byte[] sign(String key, long expiry) {
+        try {
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(signingKey, "HmacSHA256"));
+            return mac.doFinal(("cloud-recording:" + key + ":" + expiry).getBytes(StandardCharsets.UTF_8));
+        } catch (java.security.GeneralSecurityException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private Path file(String[] parts) throws IOException {
+        Path candidate = root.resolve("record/rtp").resolve(parts[0]).resolve(parts[1]).resolve(parts[2]);
+        if (!Files.isRegularFile(candidate, LinkOption.NOFOLLOW_LINKS)) throw new IllegalArgumentException("没有已完成的录像");
+        Path actual = candidate.toRealPath();
+        if (!actual.startsWith(root.toRealPath()) || Files.size(actual) == 0) throw new IllegalArgumentException("录像不可用");
+        return actual;
+    }
+
+    private static String[] parse(String key) {
+        if (key == null || !key.matches("[A-Za-z0-9_-]{1,160}")) throw new IllegalArgumentException("无效录像标识");
+        String[] parts = new String(Base64.getUrlDecoder().decode(key), StandardCharsets.UTF_8).split("/", -1);
+        if (parts.length != 3 || !LIVE.matcher(parts[0]).matches() || !parts[1].matches("[0-9]{4}-[0-9]{2}-[0-9]{2}")
+            || !FILE.matcher(parts[2]).matches() || !parts[2].startsWith(parts[1] + "-")) {
+            throw new IllegalArgumentException("无效录像标识");
+        }
+        return parts;
+    }
+
+    private static String key(String stream, String day, String file) {
+        return B64.encodeToString((stream + "/" + day + "/" + file).getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static String stream(String device, String channel) {
+        if (device == null || channel == null || !device.matches("[0-9]{20}") || !channel.matches("[0-9]{20}")) {
+            throw new IllegalArgumentException("无效国标设备或通道");
+        }
+        return "gb_live_" + device + "_" + channel;
+    }
+
+    public record Clip(String key, Instant startedAt, Instant closedAt, long bytes) {}
+}

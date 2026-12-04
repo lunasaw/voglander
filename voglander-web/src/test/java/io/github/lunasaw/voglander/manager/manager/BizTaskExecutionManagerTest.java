@@ -176,6 +176,25 @@ class BizTaskExecutionManagerTest extends BaseTest {
     }
 
     @Test
+    void stoppedParentBlocksScanAndNewClaim() {
+        String suffix = suffix();
+        LocalDateTime now = LocalDateTime.now().withNano(0);
+        String taskId = "btask_stopping_" + suffix;
+        String executionId = "bexec_stopping_" + suffix;
+        BizTaskDTO stopping = task(taskId, "OWNER_STOP_" + suffix);
+        stopping.setState("CANCELLING");
+        saveTask(stopping);
+        BizTaskExecutionDTO pending = execution(executionId, taskId, now, "PENDING");
+        bizTaskExecutionService.save(bizTaskExecutionAssembler.dtoToDo(pending));
+        assertFalse(bizTaskExecutionManager.findRunnable(now, 1000).stream()
+            .anyMatch(x -> executionId.equals(x.getExecutionId())));
+        BizTaskExecutionDTO claim = command(executionId, 0, "must-not-claim", now);
+        claim.setWorkerNode("node-a");
+        claim.setLeaseUntil(now.plusMinutes(1));
+        assertNull(bizTaskExecutionManager.claim(claim));
+    }
+
+    @Test
     @DisplayName("ONCE/AT_TIME 执行进度应原子镜像到任务级进度")
     void updateProgress_shouldMirrorSingleExecutionTaskModes() {
         String suffix = suffix();

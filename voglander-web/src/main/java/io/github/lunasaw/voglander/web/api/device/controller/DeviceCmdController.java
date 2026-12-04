@@ -13,6 +13,7 @@ import io.github.lunasaw.voglander.common.domain.AjaxResult;
 import io.github.lunasaw.voglander.web.api.device.req.DeviceBroadcastReq;
 import io.github.lunasaw.voglander.web.api.device.req.DeviceConfigDownloadReq;
 import io.github.lunasaw.voglander.web.api.device.req.DeviceMobilePositionReq;
+import io.github.lunasaw.voglander.web.api.device.req.DeviceGuardReq;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
@@ -105,6 +106,13 @@ public class DeviceCmdController {
     public AjaxResult<Boolean> queryPreset(@Valid @RequestBody DeviceQueryReq req) {
         ResultDTO<Void> r = gbCommandService.queryPreset(req.getDeviceId());
         return r.isSuccess() ? AjaxResult.success(true) : AjaxResult.error(r.getMessage());
+    }
+
+    @PostMapping("/guard")
+    @Operation(summary = "下发设备布防或撤防指令")
+    public AjaxResult<Boolean> guard(@Valid @RequestBody DeviceGuardReq req) {
+        ResultDTO<Void> result = gbCommandService.controlGuard(req.deviceId(), req.armed());
+        return result.isSuccess() ? AjaxResult.success(true) : AjaxResult.error(result.getMessage());
     }
 
     @PostMapping("/query-mobile-position")

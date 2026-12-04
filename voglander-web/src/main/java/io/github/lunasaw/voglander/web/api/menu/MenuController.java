@@ -52,6 +52,9 @@ public class MenuController {
     @Value("${voglander.device-map.enabled:false}")
     private boolean deviceMapEnabled;
 
+    @Value("${voglander.vision.fixture-tasks-enabled:false}")
+    private boolean visionTasksEnabled;
+
     @Value("${voglander.vision.face-route.enabled:false}")
     private boolean faceRouteEnabled;
 
@@ -113,6 +116,9 @@ public class MenuController {
         List<MenuVO> menuVOList = MenuWebAssembler.toVOList(menuTree);
         if (visionEnabled && VisionController.canManage(visionAuth, "Bearer " + token)) {
             menuVOList = new ArrayList<>(menuVOList);
+            if (visionTasksEnabled) {
+                menuVOList.add(visionMenu("VisionTasks", "/synthetic-vision/tasks", "视觉任务", "mdi:clipboard-play-outline", "tasks", 9990));
+            }
             menuVOList.add(visionMenu("VisionPlugins", "/synthetic-vision/plugins", "插件管理", "mdi:puzzle-outline", "plugins", 9993));
             menuVOList.add(visionMenu("VisionOnline", "/synthetic-vision/online", "在线检索", "mdi:map-marker-radius-outline", "online", 9994));
             menuVOList.add(visionMenu("VisionOffline", "/synthetic-vision/offline", "离线检索", "mdi:folder-search-outline", "offline", 9995));

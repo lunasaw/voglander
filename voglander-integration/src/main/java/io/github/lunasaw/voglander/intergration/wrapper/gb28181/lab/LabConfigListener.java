@@ -22,6 +22,7 @@ import org.springframework.stereotype.Component;
 public class LabConfigListener implements ConfigListener {
 
     private final ApplicationEventPublisher eventPublisher;
+    private final LabCommandState commandState;
 
     @Override
     public void onBasicParamConfig(String platformId, DeviceConfigControl cfg) {
@@ -29,7 +30,16 @@ public class LabConfigListener implements ConfigListener {
         d.put("platformId", platformId != null ? platformId : "");
         d.put("deviceId", cfg.getDeviceId() != null ? cfg.getDeviceId() : "");
         d.put("ts", System.currentTimeMillis());
+        DeviceConfigControl.BasicParam supplied = cfg.getBasicParam();
+        if (supplied != null) {
+            Map<String, Object> basic = new HashMap<>();
+            if (supplied.getName() != null) basic.put("name", supplied.getName());
+            if (supplied.getExpiration() != null) basic.put("expiration", supplied.getExpiration());
+            if (supplied.getHeartBeatInterval() != null) basic.put("heartBeatInterval", supplied.getHeartBeatInterval());
+            if (supplied.getHeartBeatCount() != null) basic.put("heartBeatCount", supplied.getHeartBeatCount());
+            d.put("basicParam", Map.copyOf(basic));
+        }
         log.debug("Lab 收到基础参数配置, platformId={}", platformId);
-        eventPublisher.publishEvent(new SseRelayEvent("clientcmd.config.basicparam", d));
+        eventPublisher.publishEvent(new SseRelayEvent("clientcmd.config.basicparam", commandState.record("config", d)));
     }
 }
