@@ -19,7 +19,12 @@ public class JwtAuthInterceptor implements HandlerInterceptor {
 
     @Override
     public boolean preHandle(HttpServletRequest req, HttpServletResponse resp, Object handler) throws Exception {
-        String token = extractToken(req);
+        String path = req.getServletPath();
+        boolean onvif = path.equals("/api/v1/onvif") || path.startsWith("/api/v1/onvif/");
+        String header = req.getHeader("Authorization");
+        String token = onvif
+            ? (header != null && header.startsWith("Bearer ") ? header.substring(7) : null)
+            : extractToken(req);
         var user = token == null ? null : authService.getUserByToken(token);
         if (user == null) {
             resp.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
@@ -27,16 +32,19 @@ public class JwtAuthInterceptor implements HandlerInterceptor {
             resp.getWriter().write(JSON.toJSONString(AjaxResult.error(401, "未登录或 token 已过期")));
             return false;
         }
-        String path = req.getServletPath();
         String permission = requiredPermission(path);
         boolean proxyPlayback = path.startsWith("/api/v1/proxy-playback/");
-        if ((permission != null && (user.getPermissions() == null || !user.getPermissions().contains(permission)))
+        boolean onvifDenied = onvif && (user.getId() == null || user.getPermissions() == null
+            || !user.getPermissions().contains("Media:Onvif:List")
+            || (!"GET".equals(req.getMethod()) && !user.getPermissions().contains("Media:Onvif:Operate")));
+        if (onvifDenied || (permission != null && (user.getPermissions() == null || !user.getPermissions().contains(permission)))
             || (proxyPlayback && (user.getPermissions() == null || !user.getPermissions().contains("Media:StreamProxy:Play")))) {
             resp.setStatus(HttpServletResponse.SC_FORBIDDEN);
             resp.setContentType("application/json;charset=UTF-8");
             resp.getWriter().write(JSON.toJSONString(AjaxResult.error(403, "无权限执行此操作")));
             return false;
         }
+        if (onvif) req.setAttribute("onvifActor", user.getId().toString());
         return true;
     }
 

@@ -1,0 +1,176 @@
+package io.github.lunasaw.voglander.web.api.onvif;
+
+import com.alibaba.fastjson2.JSON;
+import io.github.lunasaw.voglander.service.sse.SseEvent;
+import io.github.lunasaw.voglander.service.sse.SseEventBus;
+import jakarta.annotation.PreDestroy;
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Component;
+import org.springframework.web.server.ResponseStatusException;
+
+@Component
+public class OnvifLab {
+    private static final Set<String> SERVER_OPERATIONS = Set.of(
+        "GetDeviceInformation", "GetServices", "GetProfiles", "GetStreamUri", "ProbeMatches");
+    private final OnvifNetwork network;
+    private final OnvifSoap soap;
+    private final SseEventBus sse;
+    private final String script;
+    private final String main;
+    private final String sub;
+    private final ExecutorService reader = Executors.newSingleThreadExecutor();
+    private final AtomicLong ids = new AtomicLong();
+    private Process process;
+    private String owner;
+    private String endpoint;
+
+    record ServerState(boolean configured, boolean running, boolean owned, String endpoint) {}
+    record ClientResult(String model, int profiles, String selected, boolean streamResolved) {}
+
+    OnvifLab(OnvifNetwork network, OnvifSoap soap, SseEventBus sse,
+        @Value("${voglander.onvif.lab-server-script:}") String script,
+        @Value("${voglander.onvif.lab-main-rtsp:}") String main,
+        @Value("${voglander.onvif.lab-sub-rtsp:}") String sub) {
+        this.network = network;
+        this.soap = soap;
+        this.sse = sse;
+        this.script = script;
+        this.main = main;
+        this.sub = sub;
+    }
+
+    private boolean configured() {
+        return !script.isBlank() && Path.of(script).isAbsolute() && Files.isRegularFile(Path.of(script))
+            && main.startsWith("rtsp://127.0.0.1:") && sub.startsWith("rtsp://127.0.0.1:");
+    }
+
+    synchronized ServerState state(String actor) {
+        boolean running = process != null && process.isAlive();
+        boolean owned = running && actor.equals(owner);
+        return new ServerState(configured(), running, owned, owned ? endpoint : null);
+    }
+
+    synchronized ServerState start(String actor) {
+        if (!configured()) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "ONVIF Lab Server 未配置");
+        if (process != null && process.isAlive()) {
+            if (!actor.equals(owner)) throw new ResponseStatusException(HttpStatus.CONFLICT, "另一个用户正在使用模拟 Server");
+            return state(actor);
+        }
+        String run = UUID.randomUUID().toString();
+        var ready = new CompletableFuture<String>();
+        Process child = null;
+        try {
+            // Only a deployment-configured executable and loopback test sources. Never execute input from the UI.
+            var command = new ProcessBuilder(List.of("/usr/bin/python3", script, "--bind", "127.0.0.1", "--http-port", "0",
+                "--discovery-port", "0", "--main-rtsp", main, "--sub-rtsp", sub)).redirectErrorStream(true);
+            var env = command.environment();
+            env.clear();
+            env.put("PATH", "/usr/local/bin:/usr/bin:/bin");
+            env.put("PYTHONUNBUFFERED", "1");
+            child = command.start();
+            Process running = child;
+            reader.execute(() -> consume(running, actor, run, ready));
+            endpoint = ready.get(5, TimeUnit.SECONDS);
+            owner = actor;
+            process = child;
+            event(actor, run, "server", "Start", true);
+            return state(actor);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            if (child != null) child.destroyForcibly();
+            event(actor, run, "server", "Start", false);
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "无法启动模拟 Server");
+        } catch (Exception e) {
+            org.slf4j.LoggerFactory.getLogger(OnvifLab.class).warn("ONVIF simulator launch failed: {}", e.getClass().getSimpleName());
+            if (child != null) child.destroyForcibly();
+            event(actor, run, "server", "Start", false);
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "无法启动模拟 Server");
+        }
+    }
+
+    private void consume(Process child, String actor, String run, CompletableFuture<String> ready) {
+        try (var input = new BufferedReader(new InputStreamReader(child.getInputStream(), StandardCharsets.UTF_8))) {
+            for (String line; (line = input.readLine()) != null;) {
+                if (line.length() > 4096) continue;
+                if (!line.startsWith("{")) continue;
+                var obj = JSON.parseObject(line);
+                if ("ready".equals(obj.getString("event"))) {
+                    String url = obj.getString("endpoint");
+                    if (url != null && url.matches("http://127\\.0\\.0\\.1:[0-9]{1,5}/onvif/device_service")) ready.complete(url);
+                } else if ("soap".equals(obj.getString("event")) || "discovery".equals(obj.getString("event"))) {
+                    String op = obj.getString("operation");
+                    if (SERVER_OPERATIONS.contains(op)) event(actor, run, "server", op, obj.getBooleanValue("success"));
+                }
+            }
+        } catch (IOException | RuntimeException ignored) {
+            // Do not forward child log text. Only the protocol allowlist goes to SSE.
+        } finally {
+            ready.completeExceptionally(new IllegalStateException("simulator exited"));
+        }
+    }
+
+    synchronized void stop(String actor) {
+        if (process == null || !process.isAlive()) return;
+        if (!actor.equals(owner)) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "只能停止自己启动的模拟 Server");
+        closeProcess();
+        event(actor, UUID.randomUUID().toString(), "server", "Stop", true);
+    }
+
+    ClientResult run(String actor, String endpoint, OnvifSoap.Credentials credentials) {
+        String run = UUID.randomUUID().toString();
+        var target = network.device(endpoint);
+        event(actor, run, "client", "Connect", true);
+        try {
+            var information = soap.inspect(target, credentials);
+            event(actor, run, "client", "GetDeviceInformation", true);
+            event(actor, run, "client", "GetProfiles", !information.profiles().isEmpty());
+            if (information.profiles().isEmpty()) return new ClientResult(information.model(), 0, "", false);
+            var profile = information.profiles().get(0);
+            soap.stream(target, profile.token(), credentials);
+            event(actor, run, "client", "GetStreamUri", true);
+            return new ClientResult(information.model(), information.profiles().size(), profile.name(), true);
+        } catch (ResponseStatusException error) {
+            event(actor, run, "client", "ProtocolCheck", false);
+            throw error;
+        }
+    }
+
+    private void event(String actor, String run, String role, String step, boolean succeeded) {
+        var data = new HashMap<String, Object>(Map.of(
+            "actorId", actor, "taskId", run, "role", role, "step", step, "success", succeeded,
+            "ts", System.currentTimeMillis(), "sn", ids.incrementAndGet()));
+        sse.publish(new SseEvent("onviflab.trace", data));
+    }
+
+    @PreDestroy
+    synchronized void shutdown() {
+        closeProcess();
+        reader.shutdownNow();
+    }
+
+    private void closeProcess() {
+        if (process != null) {
+            process.destroy();
+            process = null;
+            endpoint = null;
+            owner = null;
+        }
+    }
+}
