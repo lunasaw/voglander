@@ -1,6 +1,6 @@
 # GB28181 → ZLMediaKit → 浏览器 WebRTC 实验室
 
-在隔离的本机上，用已有的 **Voglander Lab / Sip-Proxy 1.8.7** 模拟设备做真实 UDP SIP 注册和点播；不需要物理设备和私有视频。ZLM Starter 保留项目原有的 1.0.11。
+在隔离的本机上，用已有的 **Voglander Lab / 项目锁定的 Sip-Proxy** 模拟设备做真实 UDP SIP 注册和点播；不需要物理设备和私有视频。ZLM Starter 使用 Maven Central 正式版 1.0.12，不需要先编译或安装 Starter 源码。
 
 ## 启动
 
@@ -48,6 +48,10 @@ LAB_AUTO_PUSH=false docker compose -f scripts/lab-e2e/compose.yml up -d
 | `FIRST_FRAME` | 同一次点播的 SIP、RTP、ZLM Hook 和浏览器呈现均有证据 |
 
 ## 自动验收
+
+[Starter 集成 CI](../../.github/workflows/zlm-starter-e2e.yml) 从 Maven Central 下载正式 JAR，
+与容器内 Spring Boot 包嵌入的依赖逐字节比较，再在隔离的合成视频环境验证正常首帧及无 RTP 两种情况。
+此检查不代替 ONVIF 真机、生产 TURN 或上游 API 全量测试。
 
 自动化浏览器使用本机 loopback ICE；可通过 `LAB_SCREENSHOT=/绝对路径/frame.png` 保存通过时的画面。Node.js 22+，另需支持 H.264 的 Chrome/Chromium。默认进程沙箱保持开启；仅在已隔离的 CI 环境且无其他办法时，才可显式传 `CHROME_NO_SANDBOX=1`。
 

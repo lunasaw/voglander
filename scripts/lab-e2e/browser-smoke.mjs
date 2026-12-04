@@ -12,20 +12,23 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const dir = await mkdtemp(join(tmpdir(),'voglander-chrome-'));
 const chrome = spawn(process.env.CHROME || 'chromium', ['--headless','--no-first-run','--no-proxy-server',
   '--allow-loopback-in-peer-connection','--autoplay-policy=no-user-gesture-required','--remote-debugging-port=0','--remote-debugging-address=127.0.0.1',
-  '--disable-dev-shm-usage','--user-data-dir='+dir,
+  '--disable-dev-shm-usage','--disable-gpu','--user-data-dir='+dir,
   '--force-webrtc-ip-handling-policy=' + (process.env.CHROME_IP_POLICY || 'default_public_and_private_interfaces'),
-  ...(process.env.CHROME_NO_SANDBOX === '1' ? ['--no-sandbox'] : []), 'about:blank'], {stdio:'ignore'});
+  ...(process.env.CHROME_NO_SANDBOX === '1' ? ['--no-sandbox'] : []), 'about:blank'], {stdio:['ignore','ignore','pipe']});
 let spawnError;
+let chromeLog = '';
+chrome.stderr.setEncoding('utf8').on('data', chunk => { chromeLog = (chromeLog + chunk).slice(-2000); });
 chrome.on('error', e => { spawnError = e; });
 let ws;
 try {
   let port;
-  for (let i=0;i<60 && !port;i++) {
+  for (let i=0;i<120 && !port;i++) {
     if (spawnError || chrome.exitCode !== null) throw spawnError || new Error('Chromium exited '+chrome.exitCode);
     try { port = Number((await readFile(join(dir,'DevToolsActivePort'),'utf8')).split('\n')[0]); } catch {}
-    if (!port) await sleep(100);
+    if (!port) port = Number(/DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)\//.exec(chromeLog)?.[1]);
+    if (!port) await sleep(250);
   }
-  assert.ok(port,'CDP port');
+  assert.ok(port, 'CDP port unavailable: ' + chromeLog);
   const targets = await (await fetch('http://127.0.0.1:'+port+'/json/list')).json();
   ws = new WebSocket(targets.find(t => t.type === 'page').webSocketDebuggerUrl);
   await new Promise((resolve,reject) => {
