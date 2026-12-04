@@ -67,3 +67,12 @@ VOG_BASE_URL=http://127.0.0.1:8080 node apps/web-antd/tests/gb28181-product-smok
 - 设置 `VOG_CLOUD_RECORDINGS_ENABLED=false` 可停用新录像及播放接口。云录像落在独立的 `cloud-recordings` 命名卷，媒体节点可写，Voglander 服务只读；需要为该卷预留空间并按站点政策监控、备份和清理。停用开关不会删除已有录像。
 - 通道点播窗口的「录像回放」仍查询设备侧 RecordInfo。「云端录像」查询同一设备通道在平台录制的文件，使用单文件限时凭证与 HTTP Range 播放。不要把录像卷或 ZLM 管理端口对外暴露。
 - 在已有模拟验收环境运行前端 `node apps/web-antd/tests/gb28181-cloud-recording-smoke.mjs`，验证自动录制、平台列表、浏览器出画、HTTP 206 和非法凭证拒绝。
+
+
+### 高德事件地图
+
+使用 `compose.map.yml` 同时配置 `VOG_AMAP_JS_KEY`（高德 Web 端 JS API Key）和
+`VOG_AMAP_JS_SECRET`（同一 Key 的安全密钥）；仅把它们放在部署环境的私密配置中。
+单站点前端将浏览器的 `/_AMapService/` 转到后端的限定路径代理，不需要复制示例 Nginx
+配置。自定义反向代理需将该前缀保留给后端，避免 SPA 将路径回退成 HTML。
+配置部署域名和相应高德服务权限；卫星瓦片由官方 SDK 直接加载。步行规划不可用时不合成直线。

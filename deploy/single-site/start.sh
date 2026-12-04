@@ -27,6 +27,7 @@ args=(
 if [[ ${VOG_DEVICE_MAP_ENABLED:-false} == true ]]; then
   args+=(--voglander.device-map.enabled=true
     "--voglander.device-map.amap-web-key=${VOG_AMAP_JS_KEY:-}"
+    '--voglander.device-map.amap-security-code=${VOG_AMAP_JS_SECRET:}'
     "--voglander.device-map.coordinate-system=${VOG_DEVICE_MAP_DATUM:-UNKNOWN}"
     "--voglander.device-map.evidence-bindings=${VOG_DEVICE_MAP_BINDINGS:-}")
 fi
