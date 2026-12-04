@@ -15,36 +15,15 @@ voglander 工作区是 **一个集成应用（voglander）+ 三个上游依赖�
 
 ## 第 0 步（最关键认知）：先建基线，再谈"有没有问题"
 
-⚠️ **本工作区的 error 日志天然有数千行 ERROR——这是既有噪音，不是回归。**
-
-实测：`mvn clean test` 跑完，`~/logs/voglander-test/voglander-test-error.log` 在**未改动任何代码的 baseline** 下就有 **~6566 行 ERROR**，绝大部分来自真实‑SIP 测试基架故意走的失败路径：
-
-| 主要噪音 logger | 行数量级 | 性质 |
-|---|---|---|
-| `i.g.l.g.c.t.r.m.ClientMessageRequestProcessor`（处理 MESSAGE 异常） | 数千 | 真实‑SIP 跨设备 MESSAGE 失败路径，**既有噪音** |
-| `i.g.l.g.s.t.r.r.ServerRegisterRequestProcessor`（发送认证挑战失败/处理 REGISTER 异常） | 数千 | 注册挑战‑应答的中间态，**既有噪音** |
-| `i.g.l.v.s.l.DeviceRegisterServiceImpl`（设备操作失败） | 数百 | 测试负路径（故意触发失败），**既有噪音** |
-| `i.g.l.v.m.manager.DeviceManager`（新增/更新设备失败） | 数百 | 同上，**既有噪音** |
-| `Transaction exists -- cannot send response statelessly` | **136 → 6001 不等** | 与传输无关、**逐次运行剧烈波动**的 SIP 重传噪音，**纯红鲱鱼，别追** |
-
-**∴ 看到"几千行 ERROR"先别慌**。正确动作是**做差集**，只看相对基线**新增的 / 来自当前实例的 / 非已知噪音 logger 的**那几条。
+先确定当前只读日志文件与时间窗口，再用相同配置、夹具、版本、时间窗口各跑 baseline 和当前版本。过去某次回归有数千条预期失败路径日志，不是当前机器的通用阈值。
 
 ```bash
-# 1) 总量（先有数量级感觉，但数量本身不说明问题）
-grep -c " ERROR " ~/logs/voglander-test/voglander-test-error.log
-
-# 2) 按 logger 聚类——立刻看出是不是全是已知噪音
-grep " ERROR " ~/logs/<dir>/<app>-error.log \
-  | sed -E 's/.* ERROR +([^ ]+) +-.*/\1/' | sort | uniq -c | sort -rn | head -15
-
-# 3) 差集：排除已知噪音 logger，剩下的才值得查
-grep " ERROR " ~/logs/<dir>/<app>-error.log \
-  | grep -vE "ClientMessageRequestProcessor|ServerRegisterRequestProcessor|ServerMessageRequestProcessor|RedisInviteContextStore|CascadeClientScheduler|CascadeMediaInviteListener|DeviceRegisterServiceImpl|DeviceManager|VoglanderServerDeviceSupplier|AbstractVoglanderServerCommand|EventShard|RedisLockUtil|SqliteSchemaInitializer" \
-  | head
-#   ↑ 这条返回空 = 没有新错误，日志"干净"（按既有噪音口径）。返回内容 = 真正要查的。
+: "${VOG_RUN_LOG:?point to the current isolated run log}"
+grep -c " ERROR " "$VOG_RUN_LOG" || true
+grep " ERROR " "$VOG_RUN_LOG" | sed -E 's/.* ERROR +([^ ]+) +-.*/\1/' | sort | uniq -c | sort -rn | head -15
 ```
 
-> 想知道"某条 ERROR 是不是我刚引入的"？**stash 改动、重跑、数同口径**，差集即归因。本工作区曾靠这招证明 4639 条 `Transaction exists` 是既有的而非新增（baseline 6001 反而更多）。
+按归一化异常类型、会话标识、触发条件和可见结果对照。已知 logger 也可能产生新回归，不作整类过滤或用差集为空判通过。基线用独立 checkout/worktree，不 stash、更改或清空用户工作树。
 
 ---
 
@@ -89,13 +68,13 @@ grep " ERROR " ~/logs/<dir>/<app>-error.log \
 #  i.g.l.v 多 → voglander 业务；i.g.l.g / i.g.l.s 多 → SIP 框架链路（转 debug-sip-comm）
 ```
 
-⚠️ **"出处 ≠ 根因"**：`i.g.l.g.*`（sip-proxy 框架）报的异常，根因常在 voglander 喂给它的参数 / supplier 返回 null / 配置没绑上。框架行为存疑时务必 `javap` 反编译**实际加载的 jar 版本**（见 [[debug-sip-comm]] 第 3 步），别信本地 sip-proxy 源码（pom 钉 1.8.0，可能不同步）。
+⚠️ **"出处 ≠ 根因"**：`i.g.l.g.*`（sip-proxy 框架）报的异常，根因常在 voglander 喂给它的参数 / supplier 返回 null / 配置没绑上。框架行为存疑时务必 `javap` 反编译**实际加载的 jar 版本**（见 [[debug-sip-comm]] 第 3 步），别信本地 sip-proxy 源码（读取当前构建 pin 和包内依赖，不使用旧版本号）。
 
 ---
 
 ## 第 1 步：建时间线，锁定"当前实例"的错误
 
-本工作区头号假象是"改了代码但运行/日志没变"——因为 **voglander-web 运行时从 `~/.m2` jar 加载兄弟模块**，跑的可能是旧字节码。
+本工作区头号假象是"改了代码但运行/日志没变"——因为 单模块可能从本地仓库加载兄弟模块，IDE 实际 classpath 和 fat jar 又不同；核对运行实例后再选择重建方式。
 
 ```bash
 # active profile（决定哪些 application-*.yml 生效，配置类问题第一线索）
@@ -166,8 +145,8 @@ SIP 设备/对端  →(报文)→  voglander-sip.log  →  gbproxy 框架(jar)  
 
 ```
 "日志一堆 ERROR / 报错排查"
-├─ 还没建基线？ → 第 0 步：grep -c + 按 logger 聚类 + 差集排除已知噪音
-│                  剩 0 条 = 干净(既有噪音口径)，别再追数量
+├─ 还没建基线？ → 第 0 步：grep -c + 按 logger 聚类 + 比较相关异常和实际业务行为
+│                  没发现新增日志不代表功能已通过。
 ├─ 页面/API/上传报错 → 链路 A + references/fullstack-request.md
 │   ├─ 后端无同刻日志 → baseURL/代理/CORS/错误实例/旧前端产物
 │   ├─ 绑定前异常或 400/415 → 对照 Controller 与实际 method/path/header/body/Content-Type
@@ -201,7 +180,7 @@ SIP 设备/对端  →(报文)→  voglander-sip.log  →  gbproxy 框架(jar)  
 ## 常见坑
 
 - **被 ERROR 总量吓到**：baseline 就有 ~6.5k 行，全是真实‑SIP 测试噪音。先差集，再判断。
-- **追 `Transaction exists` 红鲱鱼**：与传输无关、逐次运行 136~6001 剧烈波动的既有噪音，不是 bug，别追。
+- **机械忽略 `Transaction exists`**：同样文本可能来自重传或真实会话故障，比较 Call-ID/CSeq、状态与业务影响再分类。
 - **把"出处 logger"当"根因应用"**：`i.g.l.g.*` 报错根因常在 voglander 喂的参数/supplier 返回 null/配置没绑上。
 - **error.log 里混着 WARN**：error appender 收 WARN 级以上，别把 WARN（设备不存在/鉴权失败）一律当致命错误。
 - **`spring.application.name_IS_UNDEFINED` 目录**：它存在本身=某次启动没绑上 app name（profile/配置漏加载），是症状不是正常日志。

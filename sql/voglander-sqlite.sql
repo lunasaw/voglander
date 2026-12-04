@@ -668,7 +668,7 @@ REPLACE
 INTO tb_role_menu (role_id, menu_id)
 SELECT 1, id
 FROM tb_menu
-WHERE id IN (304, 30401, 30402, 30403, 30404, 30405);
+WHERE id IN (304, 30401, 30402, 30403, 30404, 30405, 30406);
 
 -- ----------------------------
 -- 插入推流代理管理菜单

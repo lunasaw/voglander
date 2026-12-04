@@ -38,8 +38,8 @@
         <mybatis-plush-dymaic.version>4.3.1</mybatis-plush-dymaic.version>
         <mysql-version>8.2.0</mysql-version>
         <postgresql.version>42.7.3</postgresql.version>
-        <gb28181-proxy.version>1.8.8</gb28181-proxy.version>
-        <sip-gateway.version>1.8.8</sip-gateway.version>
+        <gb28181-proxy.version>1.8.9</gb28181-proxy.version>
+        <sip-gateway.version>1.8.9</sip-gateway.version>
         <zlm.version>1.0.11</zlm.version>
         <skywalking.version>9.1.0</skywalking.version>
         <httpclient-5.version>5.3.1</httpclient-5.version>
