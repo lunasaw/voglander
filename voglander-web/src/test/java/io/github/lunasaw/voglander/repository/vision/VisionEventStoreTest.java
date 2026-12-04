@@ -38,6 +38,27 @@ class VisionEventStoreTest {
         assertEquals(List.of(new VisionEventStore.BatchRow("run1", "{\"hits\":2}")), reopened.history("task1", 50));
     }
 
+    @Test void newestPageDoesNotFreezeAtFirst200AndCursorSurvivesNewEventsAndTimestampTies() {
+        SQLiteDataSource source = dataSource();
+        var tx = new TransactionTemplate(new DataSourceTransactionManager(source));
+        var store = new VisionEventStore(new JdbcTemplate(source));
+        var initial = java.util.stream.IntStream.rangeClosed(1, 205)
+            .mapToObj(i -> new VisionEventStore.Row(String.format("%064x", i), i / 2, "{}")).toList();
+        tx.executeWithoutResult(s -> store.complete("task1", "run1", "{}", initial));
+        var recent = store.recentEvents("task1", null, 200);
+        assertEquals(initial.getLast(), recent.getFirst());
+        assertEquals(initial.get(5), recent.getLast());
+        var fresh = new VisionEventStore.Row("fresh", 999, "{}");
+        tx.executeWithoutResult(s -> store.complete("task1", "run2", "{}", List.of(fresh)));
+        tx.executeWithoutResult(s -> store.complete("task2", "run3", "{}", List.of(fresh)));
+        assertEquals(fresh, store.recentEvents("task1", null, 200).getFirst());
+        var older = store.recentEvents("task1", recent.getLast().eventId(), 200);
+        assertEquals(5, older.size());
+        assertEquals(initial.get(4), older.getFirst());
+        assertEquals(initial.getFirst(), older.getLast());
+        assertTrue(store.recentEvents("task2", recent.getLast().eventId(), 200).isEmpty());
+    }
+
     @Test void eventsAndSummaryRollbackTogether() {
         SQLiteDataSource source = dataSource();
         var store = new VisionEventStore(new JdbcTemplate(source));

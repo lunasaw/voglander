@@ -113,6 +113,18 @@ public class VisionTaskController {
         return AjaxResult.success(tasks.rounds(user, id, size));
     }
 
+    @GetMapping("/{id}/event-page")
+    public AjaxResult<VisionTaskApplicationService.EventPage> eventPage(
+        @RequestHeader(value = "Authorization", required = false) String bearer, @PathVariable("id") String id,
+        @RequestParam(name = "before", required = false) String before,
+        @RequestParam(name = "size", defaultValue = "100") int size) {
+        String user = owner(bearer);
+        if (size < 1 || size > 200 || (before != null && !before.matches("[a-f0-9]{64}"))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "事件分页无效");
+        }
+        return AjaxResult.success(tasks.eventPage(user, id, before, size));
+    }
+
     @GetMapping("/{id}/events")
     public AjaxResult<List<JSONObject>> events(@RequestHeader(value = "Authorization", required = false) String bearer,
         @PathVariable("id") String id, @RequestParam(name = "offset", defaultValue = "0") long offset,
