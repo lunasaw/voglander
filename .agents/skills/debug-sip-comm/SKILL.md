@@ -13,7 +13,7 @@ voglander 的 SIP 链路跨 **运行实例 + ~/.m2 框架 jar + 多 profile 配�
 
 ## 第 0 步（最易被忽略，最先查）：运行的到底是哪份代码？
 
-⚠️ **voglander-web 运行时从 `~/.m2` 的 jar 加载兄弟模块（repository/manager/service/integration…），不是从它们的 `target/classes`。**
+**先确认进程如何启动。** 单模块 Spring Boot 启动可能加载本地 Maven 仓库的兄弟模块；IDE/reactor 可直接加载 `target/classes`；fat jar 使用它的 `BOOT-INF/lib`。以当前进程和实际产物为准。
 
 后果：你改了 `voglander-integration` 的源码、`mvn compile` 甚至看到 `target/classes` 已更新，但**运行实例仍是旧行为** —— 因为它吃的是 m2 里的旧 jar。这会让你误判"修复没生效 / 根因没找对"，浪费整轮排查。
 
@@ -22,20 +22,20 @@ voglander 的 SIP 链路跨 **运行实例 + ~/.m2 框架 jar + 多 profile 配�
 ps aux | grep ApplicationWeb | grep -v grep | tr ':' '\n' | grep "voglander-"
 
 # 2) m2 jar 是否含你的修复？(以 application-repo.yml 或某个类为例)
-unzip -p ~/.m2/repository/io/github/lunasaw/voglander-repository/*/voglander-repository-*.jar application-repo.yml | grep -A1 cache
-unzip -p ~/.m2/repository/io/github/lunasaw/voglander-integration/*/voglander-integration-*.jar \
+unzip -p "${MAVEN_REPO_LOCAL:-$HOME/.m2/repository}"/io/github/lunasaw/voglander-repository/*/voglander-repository-*.jar application-repo.yml | grep -A1 cache
+unzip -p "${MAVEN_REPO_LOCAL:-$HOME/.m2/repository}"/io/github/lunasaw/voglander-integration/*/voglander-integration-*.jar \
   'io/.../YourClass.class' > /tmp/c.class && javap -p /tmp/c.class | grep yourNewMethod
 
 # 3) jar 重建时间 vs 进程启动时间 —— 进程启动早于 jar 重建 = 跑的是旧 jar
-stat -f "%Sm %N" ~/.m2/repository/io/github/lunasaw/voglander-integration/*/voglander-integration-*.jar
+ls -lt "${MAVEN_REPO_LOCAL:-$HOME/.m2/repository}"/io/github/lunasaw/voglander-integration/*/voglander-integration-*.jar
 ps -o lstart= -p <PID>
 ```
 
-**改了非 web 模块（repository/manager/service/integration/common），必须 `mvn -pl <module> -am install` 重装 jar 后重启**。光编译/光重启 IDE 无效。详见 [[voglander-cache-manager-hijack]] 的 build-order gotcha。
+优先使用 `mvn -pl voglander-web -am -DskipTests package` 重新打包后启动本次 JAR；单模块依赖本地仓库时才需先 install 对应 reactor。在日志结论中记录后端提交和依赖版本。
 
 ---
 
-## 第 1 ���：读日志，建时间线
+## 第 1 步：读日志，建时间线
 
 voglander 日志在 `~/logs/voglander/`：
 
@@ -62,7 +62,7 @@ grep -n "ERROR\|Exception\|Caused by" ~/logs/voglander/voglander-error.log | hea
 
 ## 第 2 步：SIP 注册握手走到哪一步？（看 sip.log 原始报文）
 
-GB28181 注册是 **挑战-应答** 两轮，缺任何一环 server 都不会上线：
+启用 Digest 时，GB28181 注册按以下挑战-应答分析；以当前部署的鉴权策略与观察到的报文为准：
 
 ```
 Client → REGISTER (无 Authorization)           ← 第 1 轮
@@ -85,22 +85,23 @@ grep -nE "REGISTER sip|SIP/2.0 401|SIP/2.0 200|WWW-Authenticate|Authorization" ~
 - 有第 2 轮但无 200 → 服务端鉴权/校验拒绝（看 error.log 的 `鉴权失败`/`设备不存在`）。
 - 完全没有 REGISTER → 客户端没发出（端口未绑定/`@EnableSipServer` 缺失/未触发注册）。
 
-> "server 端看不到推送/消息"几乎都是握手没到 200 → 设备没上线 → 后续 keepalive/catalog MESSAGE 被 `checkDevice` 以"设备不存在���未注册"挡掉。**先修注册，下游自然通。**
+> "server 端看不到推送/消息"几乎都是握手没到 200 → 设备没上线 → 后续 keepalive/catalog MESSAGE 被 `checkDevice` 以"设备不存在或未注册"挡掉。**先修注册，下游自然通。**
 
 ---
 
 ## 第 3 步：核实框架真实行为（反编译，别信源码）
 
-GB28181 框架（`gb28181-client/server`、`sip-common`）以 **jar** 形式从 ~/.m2 引入，**本地 sip-proxy 源码可能与 jar 版本不同步**（pom 钉 1.8.0）。要确认框架到底调了你哪个回调、传了什么参数，**反编译实际加载的 jar**：
+GB28181 框架（`gb28181-client/server`、`sip-common`）以 **jar** 形式从 ~/.m2 引入，**本地 sip-proxy 源码可能与 jar 版本不同步**（以当前构建为准）。要确认框架到底调了你哪个回调、传了什么参数，**反编译实际加载的 jar**：
 
 ```bash
 # 定位实际版本(pom 钉的，classpath 里那个)
-ls ~/.m2/repository/io/github/lunasaw/gb28181-client/
+ls "${MAVEN_REPO_LOCAL:-$HOME/.m2/repository}"/io/github/lunasaw/gb28181-client/
 
 # 解出类并反编译(javap)，看调用链/参数来源/默认实现
 cd /tmp
-JAR=~/.m2/repository/io/github/lunasaw/gb28181-client/1.8.0/gb28181-client-1.8.0.jar
-unzip -o -q $JAR 'io/.../XxxProcessor.class' -d dec
+: "${SIP_RUNTIME_JAR:?set the verified actual runtime JAR path}"
+JAR="$SIP_RUNTIME_JAR"
+unzip -o -q "$JAR" 'io/.../XxxProcessor.class' -d dec
 javap -p -c -l dec/io/.../XxxProcessor.class | grep -iE "invoke|getfield|line [0-9]+|getDevice|authenticate|ireturn"
 ```
 
@@ -117,13 +118,13 @@ voglander 用 `VoglanderClientDeviceSupplier` / `VoglanderServerDeviceSupplier`�
 
 ```bash
 # 确认哪份 app.db 是活动库(工作目录通常是 voglander-web)
-find . -name "app.db" -not -path "*/target/*"
-sqlite3 voglander-web/app.db "SELECT device_id,name,status,ip,port FROM tb_device;"
+printf 'Test database: %s\n' "${VOG_TEST_DB:?set isolated database path}"
+sqlite3 -readonly "${VOG_TEST_DB:?set isolated database path}" "SELECT device_id,name,status,ip,port FROM tb_device;"
 ```
 
 **关键区分（本次 lab 自环踩坑点）**：
 - 框架重发鉴权查的是**注册目标 = 平台自身 serverId**。**平台不会注册自己 → DB 永远没这条 → getDevice 返回 null → toDevice=null → 重发构造不出来 → 握手断**。
-- 解法：supplier 在 DB miss 且 `deviceId == serverProperties.serverId` 时，从 `VoglanderSipServerProperties` 构造目标 ToDevice 兜底（镜像 `LabSipClient.buildTo()`），仅命中"目标=平台自身"，普通设备查不到仍返回 null（不污染常规路径）��
+- 解法：supplier 在 DB miss 且 `deviceId == serverProperties.serverId` 时，从 `VoglanderSipServerProperties` 构造目标 ToDevice 兜底（镜像 `LabSipClient.buildTo()`），仅命中"目标=平台自身"，普通设备查不到仍返回 null（不污染常规路径）。
 - 对照：被注册的**设备** ID 注册成功后才写 DB —— 那是握手成功的**结果**，不是前提。别用"种设备到 DB"去解平台自身解析问题。
 
 ---
@@ -151,7 +152,7 @@ grep -n "local.sip\|password\|realm" voglander-integration/src/main/resources/ap
 
 ## 启动配置必查项（缺一即静默关闭信令管线）
 
-见 voglander/AGENTS.md「GB28181 集成架构」，最常见致命缺失：
+见根目录 AGENTS.md 链接的当前架构文档，最常见致命缺失：
 
 - `ApplicationWeb` 必须 `@EnableSipServer`（`@Import` 了 `CommandStrategyFactory`/`ServerCommandSender`/`ClientCommandSender` 等；缺则 `Gb28181GatewayAutoConfiguration` 因 `@ConditionalOnBean(ServerCommandSender)` 静默关闭整条事件管线）。
 - `VoglanderBusinessNotifier.notify` 必须 `@Async("sipNotifierExecutor")`（同步会致设备超时重传）；**不要**继承 `AbstractProtocolBusinessNotifier`（其 `notify()` 为 final、内部自调用，`@Async` 代理失效）。
@@ -194,8 +195,10 @@ grep -n "local.sip\|password\|realm" voglander-integration/src/main/resources/ap
 ## 常见坑
 
 - **修复看起来没生效**：跑的是 m2 旧 jar。这是本类问题头号时间黑洞，永远先查第 0 步。
-- **在凭证上空耗**：服务端 `authenticate()` 默认 `return true`，密码/realm 不影响握手；先 javap 确认再决定要不要碰凭证。
+- **不能用框架默认认证推断当前安全策略**：确认实际注入的 supplier 与运行版本，分别测有效与无效凭证；不要为了测试关闭鉴权。
 - **把"注册目标"当成"被注册设备"**：平台自身 serverId 不在 DB 是正常的，别去种 DB；要的是 supplier 兜底解析。
-- **本地 sip-proxy 源码 ≠ 运行的 jar**：pom 钉 1.8.0，反编译 jar 才是真相，读 sip-proxy/ 源码可能误导。
+- **本地 sip-proxy 源码 ≠ 运行的 jar**：应核对当前 pom、fat jar 和实际运行依赖，反编译对应 JAR，读 sip-proxy/ 源码可能误导。
 - **profile 没全开**：lab 自环少了 `lab` profile，或缓存少了 `repo` profile，配置类条件不命中而静默降级。
 - **被旧实例关闭噪音误导**：error.log 里 `LettuceConnectionFactory STOPPING/STOPPED` 多为上一个实例关闭过程，按时间线排除。
+
+真实上下行、独立模拟设备和播放器验收标准见同目录 `voglander-e2e` 技能。

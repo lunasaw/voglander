@@ -1,6 +1,6 @@
 ---
 name: add-menu-page
-description: 在 voglander 新增一个前端页面时，配套完成「后端菜单记录 + 权限码 + 两份初始化 SQL 维护 + 现有 app.db 即时生效」的全流程。当用户说「新增页面/菜单」「加一个 XX 管理页」「页面进不去/菜单不显示」「补菜单权限」时使用本 skill。
+description: 在 voglander 新增一个前端页面时，配套完成「后端菜单记录 + 权限码 + 三种数据库初始化 SQL + 已有实例的安全升级」的全流程。当用户说「新增页面/菜单」「加一个 XX 管理页」「页面进不去/菜单不显示」「补菜单权限」时使用本 skill。
 ---
 
 # 新增页面 → 菜单 / 权限 / SQL 维护
@@ -17,10 +17,10 @@ voglander 前端 `vue-vben-admin/apps/web-antd` 运行在 **`accessMode: 'backen
 
 新增一个前端页面（`apps/web-antd/src/views/<area>/<page>.vue`）时，除了写组件，还要：
 
-1. 在两份初始化 SQL 各加菜单记录（目录可选 + 页面必需）。
+1. 在MySQL、SQLite、PostgreSQL 初始化 SQL 各加菜单记录（目录可选 + 页面必需）。
 2. 给页面挂权限码（沿用约定，可空）。
 3. 把记录授权给角色（插在 admin 自动授权语句**之前**即自动获权）。
-4. **对现有 `app.db` 手动执行 INSERT**（否则改 seed 文件对已存在的库零效果）。
+4. 已有实例不会重播 seed；按目标数据库做可审阅、可重复执行的增量迁移，不扫描或直接修改未知 app.db。
 
 ---
 
@@ -31,7 +31,7 @@ voglander 前端 `vue-vben-admin/apps/web-antd` 运行在 **`accessMode: 'backen
 | `tb_menu` 列 | 前端字段 | 说明 |
 |---|---|---|
 | `menu_code` | （管理后台用）| `uk_menu_code` 唯一，**全表不可重复** |
-| `menu_name` | `name` + `meta.title` | 填 **i18n key**（如 `protocolLab.menu`），不是中文字面�� |
+| `menu_name` | `name` + `meta.title` | 填 **i18n key**（如 `protocolLab.menu`），不是中文字面值 |
 | `permission` | `authCode` | 前端权限码；目录留空，页面/按钮填 `Area:Entity:Action` |
 | `path` | `path` | 路由路径，与前端路由文件一致 |
 | `component` | `component` | 见下方「component 解析规则」 |
@@ -49,24 +49,20 @@ voglander 前端 `vue-vben-admin/apps/web-antd` 运行在 **`accessMode: 'backen
 
 ---
 
-## 两份必须同步维护的 SQL（单一事实源）
+## 三份初始化 SQL 要保持语义一致
 
 | 文件 | 数据库 | meta 写法 | 备注 |
 |---|---|---|---|
 | `sql/voglander.sql` | MySQL（生产） | `JSON_OBJECT('title', 'x.y', ...)` | DBA 手动执行；DROP TABLE 破坏性 |
 | `sql/voglander-sqlite.sql` | SQLite（开发/测试） | JSON 字符串 `'{"title":"x.y"}'` | **构建期由 `voglander-repository/pom.xml` 拷进 classpath `db/`** |
 
-> 两文件**内容必须等价**，只是 meta 语法不同。`menu_code` 全表唯一。
+| `sql/voglander-postgresql.sql` | PostgreSQL | 按文件现有 `::json` 写法 | 新库 seed，已有实例另用迁移 |
+
+> 三文件的菜单、权限码及角色授权**语义一致**，适配各自 SQL 方言。`menu_code` 全表唯一。
 
 ### 插入位置（关键）
 
-两文件末尾都有一句把 **所有 `status=1` 菜单自动授权给 admin 角色**：
-
-- MySQL：`INSERT INTO tb_role_menu (role_id, menu_id) SELECT 1, id FROM tb_menu WHERE status=1 ...`
-- SQLite：`INSERT OR IGNORE INTO tb_role_menu ... SELECT r.id, m.id FROM tb_role r, tb_menu m WHERE r.role_name='系统管理员' AND m.status=1;`
-
-**只要把新菜单 INSERT 放在这句之前，admin 自动获权，无需手写 `tb_role_menu`。** 放之后则要补授权语句。
-现有约定：新菜单块插在「Media 子菜单」与「Project 子菜单」之间。
+核对目标数据库的真实授权语句及执行顺序。种子可能按角色、ID 列表或状态过滤；不能假定把记录放在某一段之前就一定获权。特别是按钮权限与页面权限需要分别核对。默认只给明确应有权限的角色。
 
 ### id 取值
 
@@ -82,7 +78,7 @@ voglander 前端 `vue-vben-admin/apps/web-antd` 运行在 **`accessMode: 'backen
 - i18n：`apps/web-antd/src/locales/langs/{zh-CN,en-US}/<ns>.json`（`import.meta.glob` 自动加载，零注册）
 - `menu_name` 用的 i18n key 必须在上面 json 里存在。
 
-### 2. 编辑两份 SQL（插在 admin 授权语句之前）
+### 2. 编辑三份 SQL 并核对授权
 
 MySQL（`sql/voglander.sql`）：
 ```sql
@@ -105,29 +101,18 @@ VALUES
 ```
 > 单页面也可不建目录，直接一条 menu_type=2、parent_id=0、path 指页面、component 指 vue（参考 About 菜单 id=10）。
 
-### 3. ⚠️ 对现有 app.db 即时生效（改 seed 文件对它们无效）
+PostgreSQL 以目标文件现有的 `JSON` / `::json` 和冲突处理方式为准；同样补明确角色授予。
 
-`SqliteSchemaInitializer` 只在**空库**（sentinel 表 `tb_cascade_channel` 缺失）时执行建表+种子。
-现有 `app.db` / `voglander-web/app.db` 已建库 → 改 seed 文件对它们**零效果**。两种生效方式：
+### 3. 已有实例走增量迁移
 
-**A. 手动 INSERT（推荐，不丢数据）**
-```bash
-cd voglander
-APPLY="
-INSERT OR IGNORE INTO tb_menu (id,parent_id,menu_code,menu_name,menu_type,path,component,icon,sort_order,status,permission,meta) VALUES
-(500,0,'<Area>','<ns>.title',1,'/<area>','','<icon>',<order>,1,'','{\"icon\":\"<icon>\",\"order\":<order>,\"title\":\"<ns>.title\",\"hideInMenu\":false}'),
-(501,500,'<Area><Page>','<ns>.menu',2,'/<area>/<page>','/<area>/<page>','<icon>',1,1,'<Area>:<Entity>:Query','{\"icon\":\"<icon>\",\"title\":\"<ns>.menu\",\"hideInMenu\":false}');
-INSERT OR IGNORE INTO tb_role_menu (role_id,menu_id) SELECT r.id,m.id FROM tb_role r,tb_menu m WHERE r.role_name='系统管理员' AND m.id IN (500,501);
-"
-for db in app.db voglander-web/app.db; do [ -f "$db" ] && sqlite3 "$db" "$APPLY"; done
-```
-
-**B. 删库重建（会丢业务数据，仅本地可用）**：删 `app.db*` `voglander-web/app.db*`，重启应用，`SqliteSchemaInitializer` 重新跑 seed。
+`SqliteSchemaInitializer` 只给空库建表并播种。给已有库新增菜单，请在 `sql/migration/{mysql,sqlite,postgresql}/` 按本次发布范围维护增量脚本，对目标菜单及角色做幂等迁移；先在新建库和隔离的已升级备份各运行一次。不要执行带 DROP TABLE 的初始化脚本，也不要删除、遍历或就地更改来历不明的数据库。
 
 ### 4. 验证
+
+将 `VOG_TEST_DB` 指向本次隔离 SQLite 数据库的绝对路径。下面 ID 按本轮实际记录替换。
 ```bash
-sqlite3 -header -column app.db "SELECT id,parent_id,menu_code,menu_name,menu_type,path,component,permission FROM tb_menu WHERE id IN (500,501);"
-sqlite3 app.db "SELECT count(*) FROM tb_role_menu WHERE menu_id IN (500,501) AND role_id=1;"  -- 应=2
+sqlite3 -readonly -header -column "$VOG_TEST_DB" "SELECT id,parent_id,menu_code,menu_name,menu_type,path,component,permission FROM tb_menu WHERE id IN (500,501);"
+sqlite3 -readonly "$VOG_TEST_DB" "SELECT count(*) FROM tb_role_menu WHERE menu_id IN (500,501) AND role_id=1;"  -- 应=2
 ```
 前端：重新登录（菜单在登录时拉取）→ 左侧出现新菜单 → 点进不报 `route component is invalid`。
 
@@ -136,18 +121,18 @@ sqlite3 app.db "SELECT count(*) FROM tb_role_menu WHERE menu_id IN (500,501) AND
 ## 检查清单
 
 - [ ] Vue 组件 + 两份 i18n json 已就位，`menu_name` 的 i18n key 存在
-- [ ] `sql/voglander.sql` 与 `sql/voglander-sqlite.sql` 都加了记录（meta 语法各自正确）
-- [ ] 记录插在 admin 自动授权语句**之前**（否则补 `tb_role_menu`）
+- [ ] MySQL、SQLite、PostgreSQL 都有对应记录与授权
+- [ ] 角色授权语句覆盖新页面与按钮权限，并用无权限账号验证拒绝
 - [ ] `menu_code` 全表唯一、id 不冲突
 - [ ] `component` = vue 路径去 `/views` 去 `.vue`；目录 component 为空
-- [ ] 已对现有 `app.db` / `voglander-web/app.db` 执行 INSERT（或删库重建）
+- [ ] 新库与目标已有库的隔离副本均验过；旧库通过增量迁移
 - [ ] sqlite 验证：菜单 2 行、role_menu role_id=1 命中
 - [ ] 重新登录后菜单可见、页面可进
 
 ## 常见坑
 
 - **菜单不显示**：backend 模式必须落 `tb_menu` + 授权；只改前端路由文件无效。
-- **改了 seed 但本地还是没有**：现有 app.db 不重新播种 → 走第 3 步手动 INSERT。
+- **改了 seed 但本地还是没有**：已有实例不重播 seed，走第 3 步增量迁移。
 - **页面白屏 / not-found**：`component` 路径写错（带了 `.vue`/`views`，或 vue 文件名不匹配 glob）。看浏览器 console `route component is invalid`。
 - **menu_name 显示成 `protocolLab.menu` 原文**：i18n key 不存在或 json 未加载。
-- **两份 SQL 不同步**：MySQL 用 `JSON_OBJECT`，SQLite 用 JSON 字符串；漏改一份会导致换库后菜单缺失。
+- **三种数据库不一致**：用各自方言、核对权限关系，不以 SQLite 结果代替 PostgreSQL/MySQL。
