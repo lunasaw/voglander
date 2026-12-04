@@ -88,6 +88,15 @@ public class VisionTaskApplicationService {
         return observations.events(taskId, offset, size).stream().map(row -> JSON.parseObject(row.eventJson())).toList();
     }
 
+    public record EventPage(List<JSONObject> items, String before) {}
+
+    public EventPage eventPage(String owner, String taskId, String before, int size) {
+        require(owner, taskId);
+        var rows = observations.recentEvents(taskId, before, size + 1);
+        var items = rows.stream().limit(size).map(row -> JSON.parseObject(row.eventJson())).toList();
+        return new EventPage(items, rows.size() > size ? rows.get(size - 1).eventId() : null);
+    }
+
     public JSONObject preview(String owner, String taskId, String eventId, String sdp)
         throws IOException, InterruptedException {
         require(owner, taskId);
