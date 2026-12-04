@@ -1,5 +1,6 @@
 package io.github.lunasaw.voglander.service.sse;
 
+import java.util.Map;
 import java.util.Set;
 
 import org.springframework.stereotype.Component;
@@ -9,7 +10,11 @@ import org.springframework.stereotype.Component;
 public class SseDeliveryAuthorizer {
 
     public boolean allow(SseSubscriptionContext context, SseEvent event) {
-        return context != null && event != null && matches(context.getTopics(), event.getTopic());
+        if (context == null || event == null || !matches(context.getTopics(), event.getTopic())) return false;
+        if ("onviflab".equals(event.getTopic()) || event.getTopic().startsWith("onviflab.")) {
+            return event.getData() instanceof Map<?, ?> payload && context.getUserId().equals(payload.get("actorId"));
+        }
+        return true;
     }
 
     private boolean matches(Set<String> subscribed, String topic) {

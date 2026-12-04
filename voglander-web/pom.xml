@@ -24,8 +24,14 @@
        <skipTests>false</skipTests>
        <!-- 可运行主应用(Spring Boot 可执行 jar),非库,不发布到 Maven Central/GitHub Packages。 -->
        <skipPublishing>true</skipPublishing>
+       <onvif-sdk.version>0.1.0</onvif-sdk.version>
     </properties>
     <dependencies>
+        <dependency>
+            <groupId>io.github.lunasaw</groupId>
+            <artifactId>onvif-client</artifactId>
+            <version>${onvif-sdk.version}</version>
+        </dependency>
         <dependency>
             <groupId>io.github.lunasaw</groupId>
             <artifactId>voglander-service</artifactId>
@@ -264,6 +270,40 @@
     </reporting>
 
     <profiles>
+        <!-- The executable test camera is a separate artifact, never a runtime dependency. -->
+        <profile>
+            <id>onvif-lab</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-dependency-plugin</artifactId>
+                        <version>3.8.1</version>
+                        <executions>
+                            <execution>
+                                <id>stage-onvif-lab-server</id>
+                                <phase>package</phase>
+                                <goals>
+                                    <goal>copy</goal>
+                                </goals>
+                                <configuration>
+                                    <artifactItems>
+                                        <artifactItem>
+                                            <groupId>io.github.lunasaw</groupId>
+                                            <artifactId>onvif-server</artifactId>
+                                            <version>${onvif-sdk.version}</version>
+                                            <outputDirectory>${project.build.directory}</outputDirectory>
+                                            <destFileName>onvif-server.jar</destFileName>
+                                            <overWrite>true</overWrite>
+                                        </artifactItem>
+                                    </artifactItems>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
         <!--
             集成测试 Profile：继承父 POM 的 integration-tests profile 配置。
             用于显式运行需要外部服务（Redis、PostgreSQL）的集成测试。

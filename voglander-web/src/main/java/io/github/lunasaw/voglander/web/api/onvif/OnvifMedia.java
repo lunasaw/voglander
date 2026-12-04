@@ -1,0 +1,190 @@
+package io.github.lunasaw.voglander.web.api.onvif;
+
+import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONObject;
+import io.github.lunasaw.voglander.manager.domaon.dto.MediaNodeDTO;
+import io.github.lunasaw.voglander.manager.manager.MediaNodeManager;
+import io.github.lunasaw.zlm.api.ZlmRestService;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Semaphore;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+import org.springframework.web.server.ResponseStatusException;
+
+@Component
+public class OnvifMedia {
+    static final String APP = "onvif-preview";
+    static final String VHOST = "__defaultVhost__";
+    private static final long LEASE_MS = 300_000;
+    private static final int MAX_PREVIEWS = 24;
+
+    record NodeOption(String id, String name) {}
+    record Discovery(String name, String address, String hardware) {}
+    record Preview(String stream, String node, String vhost, String app, long expiresAt) {}
+    private record Lease(String camera, String node, long expiresAt, String owner) {}
+
+    private final MediaNodeManager nodes;
+    private final OnvifNetwork network;
+    private final boolean discoveryEnabled;
+    private final boolean nativeUriEnabled;
+    private final Clock clock = Clock.systemUTC();
+    private final Semaphore discoverySlots = new Semaphore(1);
+    private final Semaphore previewSlots = new Semaphore(MAX_PREVIEWS);
+    private final Map<String, Lease> leases = new ConcurrentHashMap<>();
+
+    OnvifMedia(MediaNodeManager nodes, OnvifNetwork network,
+        @Value("${voglander.onvif.discovery-enabled:false}") boolean discoveryEnabled,
+        @Value("${voglander.onvif.native-uri-enabled:false}") boolean nativeUriEnabled) {
+        this.nodes = nodes;
+        this.network = network;
+        this.discoveryEnabled = discoveryEnabled;
+        this.nativeUriEnabled = nativeUriEnabled;
+    }
+
+    MediaNodeDTO node(String key) {
+        if (key == null || !key.matches("[A-Za-z0-9_.:-]{1,128}")) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请选择媒体节点");
+        var node = nodes.getDTOByServerId(key);
+        if (node == null || !Boolean.TRUE.equals(node.getEnabled())) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "媒体节点不存在或未启用");
+        }
+        return node;
+    }
+
+    List<NodeOption> options() {
+        return nodes.getEnabledNodes().stream().filter(n -> Boolean.TRUE.equals(n.getEnabled()))
+            .map(n -> new NodeOption(n.getServerId(), label(n.getName(), n.getServerId()))).toList();
+    }
+
+    boolean canDiscover() { return network.enabled() && discoveryEnabled; }
+
+    List<Discovery> discover(String key) {
+        if (!canDiscover()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "尚未配置允许网段或启用局域网发现");
+        MediaNodeDTO node = node(key);
+        if (!discoverySlots.tryAcquire()) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "已有发现任务在运行");
+        try {
+            // Multicast only; do not accept a caller-controlled subnet scan.
+            JSONObject result = zlm(node, "searchOnvifDevice", Map.of("timeout_ms", 2500));
+            var rows = result.getJSONArray("data");
+            if (rows == null) return List.of();
+            Map<String, Discovery> devices = new LinkedHashMap<>();
+            for (Object value : rows) {
+                if (!(value instanceof JSONObject row)) continue;
+                try {
+                    URI addr = network.device(row.getString("onvif_url"));
+                    devices.putIfAbsent(addr.toString(), new Discovery(label(row.getString("name"), addr.getHost()),
+                        addr.toString(), label(row.getString("hardware"), "")));
+                    if (devices.size() == 100) break;
+                } catch (ResponseStatusException ignored) {
+                    // Ignore devices advertising addresses outside the operator's configured networks.
+                }
+            }
+            return new ArrayList<>(devices.values());
+        } finally {
+            discoverySlots.release();
+        }
+    }
+
+    URI defaultUri(OnvifRegistry.Camera camera, URI endpoint, OnvifSoap.Credentials auth) {
+        if (!nativeUriEnabled) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "该媒体节点未启用 ZLM 默认码流查询");
+        }
+        Map<String, Object> parameters = new LinkedHashMap<>();
+        parameters.put("onvif_url", endpoint.toString());
+        if (auth != null && auth.username() != null && !auth.username().isBlank()) {
+            parameters.put("user_name", auth.username());
+            parameters.put("passwd", auth.password() == null ? "" : auth.password());
+        }
+        String raw = zlm(node(camera.node()), "getStreamUrl", parameters).getString("url");
+        // The ZLM resolver can include configured RTSP userinfo. Discard it and use in-memory credentials separately.
+        if (raw == null) throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "媒体节点未返回播放地址");
+        URI uri;
+        try { uri = URI.create(raw); }
+        catch (IllegalArgumentException ex) { throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "媒体节点返回了无效地址"); }
+        if (uri.getRawUserInfo() != null && uri.getRawAuthority() != null) {
+            raw = raw.replace(uri.getRawAuthority(), uri.getRawAuthority().substring(uri.getRawAuthority().lastIndexOf('@') + 1));
+        }
+        return network.rtsp(endpoint, raw);
+    }
+
+    boolean nativeUriEnabled() { return nativeUriEnabled; }
+
+    Preview start(OnvifRegistry.Camera camera, URI rtsp, OnvifSoap.Credentials auth, String owner) {
+        MediaNodeDTO node = node(camera.node());
+        if (!previewSlots.tryAcquire()) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "预览连接已满");
+        String stream = UUID.randomUUID().toString().replace("-", "");
+        long expires = clock.millis() + LEASE_MS;
+        try {
+            zlm(node, "addStreamProxy", Map.of("vhost", VHOST, "app", APP, "stream", stream,
+                "url", playbackUrl(rtsp, auth), "retry_count", 1, "timeout_sec", 5,
+                "auto_close", 1, "enable_mp4", 0, "enable_hls", 0));
+            leases.put(stream, new Lease(camera.id(), camera.node(), expires, owner));
+            return new Preview(stream, camera.node(), VHOST, APP, expires);
+        } catch (RuntimeException ex) {
+            previewSlots.release();
+            throw ex;
+        }
+    }
+
+    void stop(String camera, String stream, String owner) {
+        Lease lease = leases.get(stream);
+        if (lease == null) return;
+        if (!lease.camera().equals(camera) || !lease.owner().equals(owner)) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "预览不存在");
+        close(stream, lease);
+    }
+
+    @Scheduled(fixedDelay = 30000)
+    public void expire() {
+        long now = clock.millis();
+        leases.forEach((stream, lease) -> {
+            if (lease.expiresAt() <= now) {
+                try { close(stream, lease); }
+                catch (ResponseStatusException ignored) {
+                    // Once the lease has expired, the node's auto_close remains the fallback.
+                    if (leases.remove(stream, lease)) previewSlots.release();
+                }
+            }
+        });
+    }
+
+    private void close(String stream, Lease lease) {
+        zlm(node(lease.node()), "delStreamProxy", Map.of("key", VHOST + "/" + APP + "/" + stream));
+        if (leases.remove(stream, lease)) previewSlots.release();
+    }
+
+    private static JSONObject zlm(MediaNodeDTO node, String operation, Map<String, ?> params) {
+        try {
+            var response = JSON.parseObject(ZlmRestService.doApiJson(node.getHost(), node.getSecret(), "/index/api/" + operation,
+                JSON.toJSONString(params)));
+            if (response != null && Integer.valueOf(0).equals(response.getInteger("code"))) return response;
+        } catch (RuntimeException ignored) {
+            // Transport failures may include ZLM's secret or camera credentials; never expose those upstream details.
+        }
+        throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "媒体节点不支持该操作或未能完成请求");
+    }
+
+    private static String playbackUrl(URI target, OnvifSoap.Credentials auth) {
+        if (auth == null || auth.username() == null || auth.username().isBlank()) return target.toASCIIString();
+        return "rtsp://" + encode(auth.username()) + ":" + encode(auth.password() == null ? "" : auth.password()) + "@"
+            + target.toASCIIString().substring("rtsp://".length());
+    }
+
+    private static String encode(String text) {
+        return URLEncoder.encode(text, StandardCharsets.UTF_8).replace("+", "%20");
+    }
+
+    private static String label(String value, String fallback) {
+        if (value == null || value.isBlank()) return fallback;
+        return value.substring(0, Math.min(value.length(), 80));
+    }
+}

@@ -201,6 +201,7 @@ public class DeviceController {
     public AjaxResult insert(@RequestBody DeviceCreateReq createReq) {
         // Req -> DTO (使用 Web 层转换器)
         DeviceDTO deviceDTO = deviceWebAssembler.toDeviceDTO(createReq);
+        if (managedOnvif(deviceDTO)) return AjaxResult.error(409, "请在 ONVIF 设备页管理该设备");
 
         // 通过 Manager 层处理业务逻辑
         Long deviceId = deviceManager.createDevice(deviceDTO);
@@ -213,6 +214,7 @@ public class DeviceController {
     public AjaxResult insertBatch(@RequestBody List<DeviceCreateReq> createReqList) {
         // 批量 Req -> DTO (使用 Web 层转换器)
         List<DeviceDTO> deviceDTOList = deviceWebAssembler.toDeviceDTOList(createReqList);
+        if (deviceDTOList.stream().anyMatch(this::managedOnvif)) return AjaxResult.error(409, "请在 ONVIF 设备页管理该设备");
 
         // 通过 Manager 层处理批量业务逻辑
         int successCount = deviceManager.batchCreateDevice(deviceDTOList);
@@ -225,6 +227,7 @@ public class DeviceController {
     public AjaxResult update(@RequestBody DeviceUpdateReq updateReq) {
         // Req -> DTO (使用 Web 层转换器)
         DeviceDTO deviceDTO = deviceWebAssembler.toDeviceDTO(updateReq);
+        if (managedOnvif(deviceDTO)) return AjaxResult.error(409, "请在 ONVIF 设备页管理该设备");
 
         Long updated = deviceManager.updateDevice(deviceDTO);
 
@@ -236,6 +239,7 @@ public class DeviceController {
     public AjaxResult updateBatch(@RequestBody List<DeviceUpdateReq> updateReqList) {
         // 批量 Req -> DTO (使用 Web 层转换器)
         List<DeviceDTO> deviceDTOList = deviceWebAssembler.toUpdateDeviceDTOList(updateReqList);
+        if (deviceDTOList.stream().anyMatch(this::managedOnvif)) return AjaxResult.error(409, "请在 ONVIF 设备页管理该设备");
 
         // 通过 Manager 层处理批量业务逻辑
         int successCount = deviceManager.batchUpdateDevice(deviceDTOList);
@@ -246,12 +250,16 @@ public class DeviceController {
     @DeleteMapping("/delete/{id}")
     @Operation(summary = "删除设备", description = "根据ID删除设备")
     public AjaxResult deleteOne(@Parameter(description = "设备ID") @PathVariable(value = "id") Long id) {
+        if (managedOnvifId(deviceManager.getDeviceDTOById(id))) return AjaxResult.error(409, "请在 ONVIF 设备页移除该设备");
         return AjaxResult.success(deviceService.removeById(id));
     }
 
     @DeleteMapping("/deleteIds")
     @Operation(summary = "批量删除设备", description = "根据ID列表批量删除设备")
     public AjaxResult deleteBatch(@RequestBody List<Long> ids) {
+        if (ids.stream().map(deviceManager::getDeviceDTOById).anyMatch(DeviceController::managedOnvifId)) {
+            return AjaxResult.error(409, "批次含 ONVIF 设备，请在 ONVIF 设备页移除");
+        }
         return AjaxResult.success(deviceService.removeBatchByIds(ids));
     }
 
@@ -266,5 +274,14 @@ public class DeviceController {
     public AjaxResult getAccountByEntity(DeviceDO device) {
         QueryWrapper<DeviceDO> query = Wrappers.query(device);
         return AjaxResult.success(deviceService.count(query));
+    }
+    private boolean managedOnvif(DeviceDTO dto) {
+        if (dto == null) return false;
+        if (dto.getDeviceId() != null && dto.getDeviceId().startsWith("onvif-")) return true;
+        return dto.getId() != null && managedOnvifId(deviceManager.getDeviceDTOById(dto.getId()));
+    }
+
+    private static boolean managedOnvifId(DeviceDTO dto) {
+        return dto != null && dto.getDeviceId() != null && dto.getDeviceId().startsWith("onvif-");
     }
 }
