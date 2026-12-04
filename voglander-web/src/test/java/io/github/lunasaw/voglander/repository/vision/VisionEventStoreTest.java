@@ -55,7 +55,7 @@ class VisionEventStoreTest {
         var older = store.recentEvents("task1", recent.get(recent.size() - 1).eventId(), 200);
         assertEquals(5, older.size());
         assertEquals(initial.get(4), older.get(0));
-        assertEquals(initial.get(0), older.getLast());
+        assertEquals(initial.get(0), older.get(older.size() - 1));
         assertTrue(store.recentEvents("task2", recent.get(recent.size() - 1).eventId(), 200).isEmpty());
     }
 
