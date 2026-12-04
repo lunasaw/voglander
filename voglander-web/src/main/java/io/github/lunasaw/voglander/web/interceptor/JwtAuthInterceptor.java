@@ -32,13 +32,16 @@ public class JwtAuthInterceptor implements HandlerInterceptor {
         if (permission != null && (user.getPermissions() == null || !user.getPermissions().contains(permission))) {
             resp.setStatus(HttpServletResponse.SC_FORBIDDEN);
             resp.setContentType("application/json;charset=UTF-8");
-            resp.getWriter().write(JSON.toJSONString(AjaxResult.error(403, "无权限执行此设备操作")));
+            resp.getWriter().write(JSON.toJSONString(AjaxResult.error(403, "无权限执行此操作")));
             return false;
         }
         return true;
     }
 
     private String requiredPermission(String path) {
+        if (path.startsWith("/api/v1/media-node-capabilities/")) {
+            return "Media:Node:List";
+        }
         if (path.startsWith("/api/v1/live/") || path.startsWith("/api/v1/playback/")
             || path.startsWith("/api/v1/cloud-recordings/")) {
             return "Device:Cmd:Live";
