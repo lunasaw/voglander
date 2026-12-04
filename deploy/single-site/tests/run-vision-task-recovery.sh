@@ -3,7 +3,6 @@
 # fixtures must already run on the isolated loopback lab.
 set -Eeuo pipefail
 cd "$(dirname "$0")/../../.."
-root=$PWD
 : "${VOG_DATA_DIR:?Set the disposable lab data directory}"
 : "${VOG_ADMIN_PASSWORD:?Set the lab admin password}"
 : "${VOG_TEST_SIP_PASSWORD:?Set the lab SIP password}"
@@ -12,6 +11,7 @@ root=$PWD
   printf '%s\n' 'Use an isolated 127.0.0.1 deployment with a seeded vision-recovery-lab-* data directory' >&2
   exit 2
 }
+export SERVER_ADDRESS=127.0.0.1 LOCAL_SIP_SERVER_LISTEN_IP=127.0.0.1
 export VOG_SOAK_CONTROL
 VOG_SOAK_CONTROL=$(mktemp -d)
 backend=
