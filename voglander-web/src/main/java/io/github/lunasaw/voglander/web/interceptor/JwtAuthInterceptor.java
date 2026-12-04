@@ -29,7 +29,9 @@ public class JwtAuthInterceptor implements HandlerInterceptor {
         }
         String path = req.getServletPath();
         String permission = requiredPermission(path);
-        if (permission != null && (user.getPermissions() == null || !user.getPermissions().contains(permission))) {
+        boolean proxyPlayback = path.startsWith("/api/v1/proxy-playback/");
+        if ((permission != null && (user.getPermissions() == null || !user.getPermissions().contains(permission)))
+            || (proxyPlayback && (user.getPermissions() == null || !user.getPermissions().contains("Media:StreamProxy:Play")))) {
             resp.setStatus(HttpServletResponse.SC_FORBIDDEN);
             resp.setContentType("application/json;charset=UTF-8");
             resp.getWriter().write(JSON.toJSONString(AjaxResult.error(403, "无权限执行此操作")));
@@ -39,6 +41,9 @@ public class JwtAuthInterceptor implements HandlerInterceptor {
     }
 
     private String requiredPermission(String path) {
+        if (path.startsWith("/api/v1/proxy-playback/")) {
+            return "Media:StreamProxy:Edit";
+        }
         if (path.startsWith("/api/v1/media-node-capabilities/")) {
             return "Media:Node:List";
         }

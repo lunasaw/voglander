@@ -769,7 +769,7 @@ VALUES
 INSERT INTO tb_role_menu (role_id, menu_id)
 SELECT 1, id
 FROM tb_menu
-WHERE id IN (304, 30401, 30402, 30403, 30404, 30405);
+WHERE id IN (304, 30401, 30402, 30403, 30404, 30405, 30406);
 
 -- ----------------------------
 -- 插入推流代理管理菜单
@@ -818,7 +818,7 @@ SELECT m.id,
        m.permission,
        JSON_EXTRACT(m.meta, '$.title') as meta_title
 FROM tb_menu m
-WHERE m.id IN (304, 30401, 30402, 30403, 30404, 30405)
+WHERE m.id IN (304, 30401, 30402, 30403, 30404, 30405, 30406)
 ORDER BY m.id;
 
 -- ----------------------------
@@ -830,7 +830,7 @@ SELECT rm.role_id,
        m.permission
 FROM tb_role_menu rm
          JOIN tb_menu m ON rm.menu_id = m.id
-WHERE rm.menu_id IN (304, 30401, 30402, 30403, 30404, 30405)
+WHERE rm.menu_id IN (304, 30401, 30402, 30403, 30404, 30405, 30406)
 ORDER BY rm.menu_id;
 
 -- 1.0.9 通用业务任务内核
