@@ -34,6 +34,17 @@ jobs:
             "https://repo.maven.apache.org/maven2/io/github/lunasaw/zlm-spring-boot-starter/$version/$jar" \
             -o "$RUNNER_TEMP/$jar"
           echo "STARTER_JAR=$jar" >> "$GITHUB_ENV"
+      - name: Install standalone Chrome for Testing headless shell
+        shell: bash
+        run: |
+          manifest=https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions-with-downloads.json
+          url=$(curl -fsSL --retry 3 --max-time 30 "$manifest" | jq -er '.channels.Stable.downloads["chrome-headless-shell"][] | select(.platform=="linux64") | .url')
+          [[ "$url" == https://storage.googleapis.com/chrome-for-testing-public/*/linux64/chrome-headless-shell-linux64.zip ]]
+          curl -fsSL --retry 3 --max-time 90 "$url" -o "$RUNNER_TEMP/chrome-headless-shell.zip"
+          unzip -q "$RUNNER_TEMP/chrome-headless-shell.zip" -d "$RUNNER_TEMP"
+          browser="$RUNNER_TEMP/chrome-headless-shell-linux64/chrome-headless-shell"
+          "$browser" --version
+          echo "CHROME=$browser" >> "$GITHUB_ENV"
       - name: Confirm browser playback and embedded Starter
         shell: bash
         run: |
@@ -52,7 +63,7 @@ jobs:
             sleep 2
           done
           curl -fsS --max-time 5 http://127.0.0.1:18181/lab-e2e/index.html >/dev/null
-          CHROME="$(command -v google-chrome || command -v chromium)" LAB_SCREENSHOT="$PWD/acceptance/first-frame.png" \
+          LAB_SCREENSHOT="$PWD/acceptance/first-frame.png" \
             node scripts/lab-e2e/browser-smoke.mjs FIRST_FRAME | tee acceptance/first-frame.log
       - name: Distinguish SIP success from missing media
         shell: bash
@@ -69,7 +80,7 @@ jobs:
             sleep 2
           done
           curl -fsS --max-time 5 http://127.0.0.1:18181/lab-e2e/index.html >/dev/null
-          CHROME="$(command -v google-chrome || command -v chromium)" LAB_SCREENSHOT="$PWD/acceptance/no-rtp.png" \
+          LAB_SCREENSHOT="$PWD/acceptance/no-rtp.png" \
             node scripts/lab-e2e/browser-smoke.mjs NO_RTP | tee acceptance/no-rtp.log
       - name: Report Lab startup diagnostics
         if: failure()
