@@ -38,11 +38,20 @@ jobs:
         shell: bash
         run: |
           docker compose up --build -d
-          curl -fsS --retry 45 --retry-all-errors --retry-delay 2 --max-time 5 \
-            http://127.0.0.1:18181/lab-e2e/index.html >/dev/null
           docker compose cp voglander:/app/voglander.jar "$RUNNER_TEMP/voglander.jar"
           unzip -p "$RUNNER_TEMP/voglander.jar" "BOOT-INF/lib/$STARTER_JAR" > "$RUNNER_TEMP/embedded-starter.jar"
           cmp "$RUNNER_TEMP/$STARTER_JAR" "$RUNNER_TEMP/embedded-starter.jar"
+          echo "The embedded Starter matches the public Central JAR"
+          for attempt in {1..60}; do
+            if curl -fsS --max-time 3 http://127.0.0.1:18181/lab-e2e/index.html >/dev/null 2>&1; then break; fi
+            container="$(docker compose ps -aq voglander)"
+            if [[ -z "$container" ]] || [[ "$(docker inspect --format '{{.State.Running}}' "$container")" != true ]]; then
+              echo "::error::Voglander Lab exited before becoming ready"
+              exit 1
+            fi
+            sleep 2
+          done
+          curl -fsS --max-time 5 http://127.0.0.1:18181/lab-e2e/index.html >/dev/null
           CHROME="$(command -v google-chrome || command -v chromium)" LAB_SCREENSHOT="$PWD/acceptance/first-frame.png" \
             node scripts/lab-e2e/browser-smoke.mjs FIRST_FRAME | tee acceptance/first-frame.log
       - name: Distinguish SIP success from missing media
@@ -50,10 +59,23 @@ jobs:
         run: |
           docker compose down --volumes
           LAB_AUTO_PUSH=false docker compose up -d
-          curl -fsS --retry 45 --retry-all-errors --retry-delay 2 --max-time 5 \
-            http://127.0.0.1:18181/lab-e2e/index.html >/dev/null
+          for attempt in {1..60}; do
+            if curl -fsS --max-time 3 http://127.0.0.1:18181/lab-e2e/index.html >/dev/null 2>&1; then break; fi
+            container="$(docker compose ps -aq voglander)"
+            if [[ -z "$container" ]] || [[ "$(docker inspect --format '{{.State.Running}}' "$container")" != true ]]; then
+              echo "::error::Voglander Lab exited before becoming ready"
+              exit 1
+            fi
+            sleep 2
+          done
+          curl -fsS --max-time 5 http://127.0.0.1:18181/lab-e2e/index.html >/dev/null
           CHROME="$(command -v google-chrome || command -v chromium)" LAB_SCREENSHOT="$PWD/acceptance/no-rtp.png" \
             node scripts/lab-e2e/browser-smoke.mjs NO_RTP | tee acceptance/no-rtp.log
+      - name: Report Lab startup diagnostics
+        if: failure()
+        run: |
+          docker compose ps -a
+          docker compose logs --no-color --tail=150 | tee acceptance/container-diagnostics.log
       - name: Archive Lab evidence
         if: always()
         uses: actions/upload-artifact@v4
