@@ -31,7 +31,7 @@ class UA:
         self.port = self.sock.getsockname()[1]
         self.sequence = 0
 
-    def request(self, method, body='', authorization=''):
+    def request(self, method, body='', authorization='', expires=300):
         self.sequence += 1
         cseq = self.sequence
         call = uuid4().hex
@@ -43,7 +43,7 @@ class UA:
             f'CSeq: {cseq} {method}', f'Contact: <{local}>', 'Max-Forwards: 70',
         ]
         if method == 'REGISTER':
-            headers.append('Expires: 300')
+            headers.append(f'Expires: {expires}')
         if authorization:
             headers.append('Authorization: Digest '+authorization)
         payload = body.encode('utf-8')
@@ -64,8 +64,8 @@ class UA:
                 continue
         raise RuntimeError('No SIP response in isolated acceptance')
 
-    def register(self):
-        code, response, uri = self.request('REGISTER')
+    def register(self, expires=300):
+        code, response, uri = self.request('REGISTER', expires=expires)
         if code == 401:
             line = next(line for line in response.splitlines() if line.lower().startswith('www-authenticate:'))
             attrs = {m[0].lower():m[1] for m in re.findall(r'(\w+)="([^"]*)"',line)}
@@ -79,7 +79,7 @@ class UA:
                 prefix += f',qop=auth,nc=00000001,cnonce="{cnonce}"'
             else:
                 result = h(f'{first}:{nonce}:{second}')
-            code, _, _ = self.request('REGISTER', authorization=f'{prefix},response="{result}",algorithm=MD5')
+            code, _, _ = self.request('REGISTER', authorization=f'{prefix},response="{result}",algorithm=MD5', expires=expires)
         assert code == 200, f'{self.id} registration returned {code}'
 
     def location(self, lon, lat):
