@@ -21,6 +21,12 @@ class AmapProxyControllerTest {
         assertTrue(query.endsWith("jscode="+SECRET));
     }
 
+    @Test void onlySdkInitMayReturnProviderBinary() {
+        assertTrue(AmapProxyController.allowedMedia("v3/log/init", "application/octet-stream"));
+        assertFalse(AmapProxyController.allowedMedia("v3/direction/walking", "application/octet-stream"));
+        assertFalse(AmapProxyController.allowedMedia("v3/log/init", "text/html"));
+    }
+
     @Test void rejectsWrongKeyPrivateCodeOverrideAndUnrelatedProviderPaths() {
         for(String query : new String[]{"key=not_our_key", "key=fixture_public123&%6ascode=bad",
                                         "key=fixture_public123&key=other", "key=fixture_public123&callback=x%3Balert()",

@@ -14,6 +14,8 @@ import java.util.Locale;
 import java.util.Map;
 
 import jakarta.servlet.http.HttpServletRequest;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.CacheControl;
@@ -27,6 +29,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @ConditionalOnProperty(name = "voglander.device-map.enabled", havingValue = "true")
 public class AmapProxyController {
+    private static final Logger LOG = LoggerFactory.getLogger(AmapProxyController.class);
     private static final String PREFIX = "/_AMapService/";
     private static final int MAX_BODY = 2_097_152;
     private static final Map<String, String> PROVIDER_HOST = Map.of(
@@ -63,8 +66,8 @@ public class AmapProxyController {
                 String kind = type.toLowerCase(Locale.ROOT).split(";", 2)[0].strip();
                 byte[] bytes = input.readNBytes(MAX_BODY + 1);
                 if (upstream.statusCode() != 200 || bytes.length > MAX_BODY
-                    || !java.util.Set.of("application/javascript", "text/javascript", "application/json",
-                        "application/x-javascript", "text/plain").contains(kind)) {
+                    || !allowedMedia(path, kind)) {
+                    LOG.warn("AMap provider rejected response: endpoint={}, HTTP={}, media={}", path, upstream.statusCode(), kind);
                     return ResponseEntity.status(HttpStatus.BAD_GATEWAY).build();
                 }
                 // JavaScript SDK supports JSONP. Relaying only the provider's JSON/JS prevents rendering HTML errors.
@@ -77,8 +80,15 @@ public class AmapProxyController {
             Thread.currentThread().interrupt();
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
         } catch (IOException failure) {
+            LOG.warn("AMap provider network failure: {}", failure.getClass().getSimpleName());
             return ResponseEntity.status(HttpStatus.BAD_GATEWAY).build();
         }
+    }
+
+    static boolean allowedMedia(String path, String kind) {
+        return java.util.Set.of("application/javascript", "text/javascript", "application/json",
+            "application/x-javascript", "text/plain").contains(kind)
+            || ("v3/log/init".equals(path) && "application/octet-stream".equals(kind));
     }
 
     private static void copyBrowserOrigin(HttpServletRequest request, HttpRequest.Builder outbound) {
