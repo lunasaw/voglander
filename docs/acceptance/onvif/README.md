@@ -6,7 +6,8 @@ The shared device list continues to use `tb_device`. An enrollment creates a sta
 
 ## Installation
 
-- Run `bash scripts/onvif-lab/install-sdk.sh` before your first build. It imports the exact [Onvif-Proxy 0.1.0 Release](https://github.com/lunasaw/Onvif-Proxy/releases/tag/v0.1.0) Client into the local Maven repository and installs the separately runnable simulator at `scripts/onvif-lab/target/onvif-server.jar`. Both assets are checksum-pinned; CI and Docker use these already-published JARs, not an SDK source build or a snapshot. Packages are also available in GitHub Packages. Maven Central was not enabled for this release.
+- A normal Maven build resolves `io.github.lunasaw:onvif-client:0.1.0` from [Maven Central](https://repo.maven.apache.org/maven2/io/github/lunasaw/onvif-client/0.1.0/), without a script or GitHub Packages credentials.
+- To stage the separate Lab simulator, run `mvn -B -Ponvif-lab -pl voglander-web -am -DskipTests package`. The simulator is resolved from Maven Central and copied to `voglander-web/target/onvif-server.jar`; it is not embedded in the Spring Boot application. The two Docker builds use this same profile.
 
 - The SQLite startup migration is idempotent. Existing MySQL/PostgreSQL deployments run their respective non-destructive `sql/migration/<dialect>/1.0.12-onvif-devices.sql` before using the pages. Sign out/in after changing permissions or installing the menu.
 - For manual enrollment and ONVIF requests, set `voglander.onvif.allowed-subnets` to the operator-approved IPv4 camera CIDRs (empty by default). Device, media and RTSP targets are constrained; configure egress rules for both the application and the ZLM node as defense in depth.

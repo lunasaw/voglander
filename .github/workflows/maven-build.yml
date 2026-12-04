@@ -13,10 +13,8 @@ jobs:
         uses: actions/setup-java@v1
         with:
           java-version: 17
-      - name: Install pinned ONVIF SDK
-        run: bash scripts/onvif-lab/install-sdk.sh
       - name: Verify ONVIF adapter, network and SSE boundaries
         run: mvn -B -pl voglander-web -am -Djacoco.skip=true -Dsurefire.failIfNoSpecifiedTests=false
           -Dtest=OnvifSdkAdapterTest,OnvifNetworkTest,OnvifLabSseIsolationTest test
       - name: Build with Maven
-        run: mvn clean package -DskipTests=true -Dmaven.javadoc.skip=true -B -V
+        run: mvn -Ponvif-lab clean package -DskipTests=true -Dmaven.javadoc.skip=true -B -V
