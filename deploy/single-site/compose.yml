@@ -46,6 +46,7 @@ services:
       VOG_JWT_SECRET: "${VOG_JWT_SECRET:?set VOG_JWT_SECRET}"
       VOG_ZLM_SECRET: "${VOG_ZLM_SECRET:?set VOG_ZLM_SECRET}"
       VOG_CLOUD_RECORDINGS_ENABLED: "${VOG_CLOUD_RECORDINGS_ENABLED:-true}"
+      VOG_SQLITE_TRANSACTION_MODE: "${VOG_SQLITE_TRANSACTION_MODE:-IMMEDIATE}"
     volumes:
       - app-data:/data
       - cloud-recordings:/recordings:ro

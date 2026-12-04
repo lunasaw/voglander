@@ -8,13 +8,20 @@ sim=${VOG_SIMULATOR:-false}
 data=${VOG_DATA_DIR:-/data}
 jar=${VOG_JAR_PATH:-/opt/voglander/voglander.jar}
 fixtures=${VOG_FIXTURES_DIR:-/sim}
+# A deferred SQLite transaction can fail when upgrading a stale read snapshot to a writer.
+# Serialize writer admission at BEGIN; retain the previous mode as an operational rollback.
+sqlite_tx_mode=${VOG_SQLITE_TRANSACTION_MODE:-IMMEDIATE}
+case "$sqlite_tx_mode" in
+  IMMEDIATE|DEFERRED) ;;
+  *) echo 'VOG_SQLITE_TRANSACTION_MODE must be IMMEDIATE or DEFERRED' >&2; exit 2 ;;
+esac
 args=(
   "--voglander.cloud-recordings.enabled=${VOG_CLOUD_RECORDINGS_ENABLED:-false}"
   "--voglander.cloud-recordings.path=${VOG_CLOUD_RECORDINGS_PATH:-/recordings}"
   --spring.profiles.active=prod,repo,inte --server.port=18181
   --spring.data.redis.host=127.0.0.1 --spring.data.redis.port=16379
   --local.gateway.gb28181.store.type=memory
-  "--spring.datasource.dynamic.datasource.master.url=jdbc:sqlite:$data/app.db?journal_mode=WAL&busy_timeout=5000"
+  "--spring.datasource.dynamic.datasource.master.url=jdbc:sqlite:$data/app.db?journal_mode=WAL&busy_timeout=5000&transaction_mode=$sqlite_tx_mode"
   --local.sip.enable=true --local.sip.enable-log=false --local.sip.server.enabled=true
   "--local.sip.server.ip=${VOG_MEDIA_IP}" "--local.sip.client.enabled=${sim}"
   --local.zlm.host=127.0.0.1 --local.zlm.port=18082 --local.zlm.server-id=zlm-product
