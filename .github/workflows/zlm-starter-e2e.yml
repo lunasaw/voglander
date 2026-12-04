@@ -1,0 +1,66 @@
+name: ZLM Starter integration
+on:
+  pull_request:
+    paths:
+      - pom.xml
+      - 'scripts/lab-e2e/**'
+      - '.github/workflows/zlm-starter-e2e.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  media:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      COMPOSE_FILE: scripts/lab-e2e/compose.yml
+      LAB_PASSWORD: admin123
+      CHROME_NO_SANDBOX: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify Lab trace assertions
+        run: node --test scripts/lab-e2e/trace.test.mjs
+      - name: Download the exact public Starter dependency
+        shell: bash
+        run: |
+          version=$(sed -n 's/.*<zlm.version>\([^<]*\)<\/zlm.version>.*/\1/p' pom.xml)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          jar="zlm-spring-boot-starter-$version.jar"
+          mkdir -p acceptance
+          curl -fSL --retry 3 --max-time 60 \
+            "https://repo.maven.apache.org/maven2/io/github/lunasaw/zlm-spring-boot-starter/$version/$jar" \
+            -o "$RUNNER_TEMP/$jar"
+          echo "STARTER_JAR=$jar" >> "$GITHUB_ENV"
+      - name: Confirm browser playback and embedded Starter
+        shell: bash
+        run: |
+          docker compose up --build -d
+          curl -fsS --retry 45 --retry-all-errors --retry-delay 2 --max-time 5 \
+            http://127.0.0.1:18181/lab-e2e/index.html >/dev/null
+          docker compose cp voglander:/app/voglander.jar "$RUNNER_TEMP/voglander.jar"
+          unzip -p "$RUNNER_TEMP/voglander.jar" "BOOT-INF/lib/$STARTER_JAR" > "$RUNNER_TEMP/embedded-starter.jar"
+          cmp "$RUNNER_TEMP/$STARTER_JAR" "$RUNNER_TEMP/embedded-starter.jar"
+          CHROME="$(command -v google-chrome || command -v chromium)" LAB_SCREENSHOT="$PWD/acceptance/first-frame.png" \
+            node scripts/lab-e2e/browser-smoke.mjs FIRST_FRAME | tee acceptance/first-frame.log
+      - name: Distinguish SIP success from missing media
+        shell: bash
+        run: |
+          docker compose down --volumes
+          LAB_AUTO_PUSH=false docker compose up -d
+          curl -fsS --retry 45 --retry-all-errors --retry-delay 2 --max-time 5 \
+            http://127.0.0.1:18181/lab-e2e/index.html >/dev/null
+          CHROME="$(command -v google-chrome || command -v chromium)" LAB_SCREENSHOT="$PWD/acceptance/no-rtp.png" \
+            node scripts/lab-e2e/browser-smoke.mjs NO_RTP | tee acceptance/no-rtp.log
+      - name: Archive Lab evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zlm-starter-lab
+          path: acceptance/
+          if-no-files-found: ignore
+      - name: Clean up
+        if: always()
+        run: docker compose down --volumes
