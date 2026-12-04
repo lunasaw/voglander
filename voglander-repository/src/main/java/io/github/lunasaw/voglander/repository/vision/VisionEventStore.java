@@ -62,4 +62,24 @@ public class VisionEventStore {
             WHERE task_id=? ORDER BY occurred_ms,event_id LIMIT ? OFFSET ?
             """, (rs, index) -> new Row(rs.getString(1), rs.getLong(2), rs.getString(3)), taskId, limit, offset);
     }
+
+    /** Stable backwards pagination, even while later observations are being inserted. */
+    public List<Row> recentEvents(String taskId, String beforeEventId, int limit) {
+        if (limit < 1 || limit > 201) throw new IllegalArgumentException("Invalid page");
+        org.springframework.jdbc.core.RowMapper<Row> read =
+            (rs, index) -> new Row(rs.getString(1), rs.getLong(2), rs.getString(3));
+        if (beforeEventId == null) {
+            return db.query("""
+                SELECT event_id, occurred_ms, event_json FROM tb_vision_observation
+                WHERE task_id=? ORDER BY occurred_ms DESC,event_id DESC LIMIT ?
+                """, read, taskId, limit);
+        }
+        return db.query("""
+            SELECT event_id, occurred_ms, event_json FROM tb_vision_observation
+            WHERE task_id=? AND (occurred_ms,event_id) < (
+                SELECT occurred_ms,event_id FROM tb_vision_observation WHERE task_id=? AND event_id=?
+            )
+            ORDER BY occurred_ms DESC,event_id DESC LIMIT ?
+            """, read, taskId, taskId, beforeEventId, limit);
+    }
 }
