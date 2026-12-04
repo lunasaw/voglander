@@ -13,6 +13,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg \
 COPY --from=build /source/voglander-web/target/voglander.jar /app/voglander.jar
 COPY --from=build /source/voglander-web/target/onvif-server.jar /app/onvif-server.jar
 COPY scripts/lab-e2e/run-java.sh /app/scripts/lab-e2e/run-java.sh
+RUN install -d -m 0750 -o 10001 /app/logs
 USER 10001
 ENV VOG_JAR=/app/voglander.jar
 ENTRYPOINT ["/app/scripts/lab-e2e/run-java.sh"]
