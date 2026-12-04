@@ -28,11 +28,16 @@ import org.springframework.web.server.ResponseStatusException;
 @Component
 public class OnvifLab {
     private static final Set<String> SERVER_OPERATIONS = Set.of(
-        "GetDeviceInformation", "GetServices", "GetProfiles", "GetStreamUri", "ProbeMatches");
+        "GetDeviceInformation", "GetServices", "GetProfiles", "GetStreamUri", "ProbeMatches",
+        "GetCapabilities", "GetSystemDateAndTime", "GetServiceCapabilities", "GetConfigurations",
+        "GetConfiguration", "GetConfigurationOptions", "GetNodes", "GetNode", "GetStatus",
+        "AbsoluteMove", "RelativeMove", "ContinuousMove", "Stop", "GetPresets", "SetPreset", "GotoPreset",
+        "RemovePreset", "GetEventProperties", "CreatePullPointSubscription", "PullMessages", "Renew", "Unsubscribe",
+        "SetSynchronizationPoint", "GetRecordings", "GetRecordingConfiguration", "GetReplayUri");
     private final OnvifNetwork network;
     private final OnvifSoap soap;
     private final SseEventBus sse;
-    private final String script;
+    private final String simulatorJar;
     private final String main;
     private final String sub;
     private final ExecutorService reader = Executors.newSingleThreadExecutor();
@@ -45,19 +50,19 @@ public class OnvifLab {
     record ClientResult(String model, int profiles, String selected, boolean streamResolved) {}
 
     OnvifLab(OnvifNetwork network, OnvifSoap soap, SseEventBus sse,
-        @Value("${voglander.onvif.lab-server-script:}") String script,
+        @Value("${voglander.onvif.lab-server-jar:}") String simulatorJar,
         @Value("${voglander.onvif.lab-main-rtsp:}") String main,
         @Value("${voglander.onvif.lab-sub-rtsp:}") String sub) {
         this.network = network;
         this.soap = soap;
         this.sse = sse;
-        this.script = script;
+        this.simulatorJar = simulatorJar;
         this.main = main;
         this.sub = sub;
     }
 
     private boolean configured() {
-        return !script.isBlank() && Path.of(script).isAbsolute() && Files.isRegularFile(Path.of(script))
+        return !simulatorJar.isBlank() && Path.of(simulatorJar).isAbsolute() && Files.isRegularFile(Path.of(simulatorJar))
             && main.startsWith("rtsp://127.0.0.1:") && sub.startsWith("rtsp://127.0.0.1:");
     }
 
@@ -78,12 +83,14 @@ public class OnvifLab {
         Process child = null;
         try {
             // Only a deployment-configured executable and loopback test sources. Never execute input from the UI.
-            var command = new ProcessBuilder(List.of("/usr/bin/python3", script, "--bind", "127.0.0.1", "--http-port", "0",
+            var command = new ProcessBuilder(List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                "-Xms16m", "-Xmx128m", "-XX:ActiveProcessorCount=2", "-Dsun.net.httpserver.nodelay=true",
+                "-jar", simulatorJar,
+                "--name", "ONVIF synthetic test camera", "--bind", "127.0.0.1", "--http-port", "0",
                 "--discovery-port", "0", "--main-rtsp", main, "--sub-rtsp", sub)).redirectErrorStream(true);
             var env = command.environment();
             env.clear();
             env.put("PATH", "/usr/local/bin:/usr/bin:/bin");
-            env.put("PYTHONUNBUFFERED", "1");
             child = command.start();
             Process running = child;
             reader.execute(() -> consume(running, actor, run, ready));
@@ -136,6 +143,14 @@ public class OnvifLab {
     ClientResult run(String actor, String endpoint, OnvifSoap.Credentials credentials) {
         String run = UUID.randomUUID().toString();
         var target = network.device(endpoint);
+        synchronized (this) {
+            if (process != null && process.isAlive() && !actor.equals(owner)) {
+                var simulator = java.net.URI.create(this.endpoint);
+                if (target.getHost().equals(simulator.getHost()) && target.getPort() == simulator.getPort()) {
+                    throw new ResponseStatusException(HttpStatus.NOT_FOUND, "找不到对应的 Lab Server");
+                }
+            }
+        }
         event(actor, run, "client", "Connect", true);
         try {
             var information = soap.inspect(target, credentials);
@@ -168,6 +183,12 @@ public class OnvifLab {
     private void closeProcess() {
         if (process != null) {
             process.destroy();
+            try {
+                if (!process.waitFor(2, TimeUnit.SECONDS)) process.destroyForcibly();
+            } catch (InterruptedException ex) {
+                process.destroyForcibly();
+                Thread.currentThread().interrupt();
+            }
             process = null;
             endpoint = null;
             owner = null;

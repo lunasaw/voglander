@@ -28,6 +28,11 @@
     <dependencies>
         <dependency>
             <groupId>io.github.lunasaw</groupId>
+            <artifactId>onvif-client</artifactId>
+            <version>0.1.0</version>
+        </dependency>
+        <dependency>
+            <groupId>io.github.lunasaw</groupId>
             <artifactId>voglander-service</artifactId>
         </dependency>
 

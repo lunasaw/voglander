@@ -1,0 +1,28 @@
+{
+  "sdk": "0.1.0",
+  "release": "https://github.com/lunasaw/Onvif-Proxy/releases/tag/v0.1.0",
+  "zlmCommit": "a962dde",
+  "officialReleaseBinariesVerified": true,
+  "voglanderSdkBinaryIdentical": true,
+  "junitPass": 14,
+  "browser": {
+    "anonymous": 401,
+    "sse": "real",
+    "main_preview": "decoded_640",
+    "webrtc_decoded": true,
+    "sub_preview": "decoded_320",
+    "profile_change_stops_previous": true,
+    "profile_count": 2,
+    "catalog_device_type": 3,
+    "duplicate": 409,
+    "unsafe_address": 400,
+    "deletion": "both tables"
+  },
+  "standaloneDecodedFrames": {
+    "main": 12,
+    "sub": 12,
+    "recordedReplay": 12
+  },
+  "warmUriHttpRequestsPerOperation": 1,
+  "scope": "synthetic isolated-device lab; no vendor hardware or production networking"
+}

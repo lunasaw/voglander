@@ -63,6 +63,8 @@ jobs:
           </settings>
           EOF
 
+      - name: Install pinned ONVIF SDK
+        run: bash scripts/onvif-lab/install-sdk.sh
       - name: Publish SNAPSHOT to Maven Central
         run: mvn -B -DskipTests -P ossrh deploy
         env:
@@ -104,6 +106,8 @@ jobs:
           </settings>
           EOF
 
+      - name: Install pinned ONVIF SDK
+        run: bash scripts/onvif-lab/install-sdk.sh
       - name: Publish to GitHub Packages
         run: mvn -B -DskipTests -P github_auth deploy
         env:
