@@ -46,3 +46,5 @@ Test topology: independent Java camera simulator, FFmpeg synthetic encoded video
 The playback test uses H.264 Baseline synthetic streams. Chromium's loopback ICE option is a test-lab setting, not a deployment requirement; production media nodes must advertise a reachable candidate. Vendor cameras, cross-subnet multicast and public-network TURN were not in this run. PTZ and PullPoint were validated at the SDK boundary, not added as Voglander device-page controls by this PR.
 
 [Machine-readable result](evidence/result-0.1.0.json).
+
+- “设备管理 → ONVIF 设备”使用原有 URL 与权限。SQLite 启动自动调整；已有 MySQL/PostgreSQL 使用对应方言的 `1.0.15-onvif-menu-placement.sql`。ONVIF Lab 仍归“协议实验室”。

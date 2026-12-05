@@ -1,0 +1,23 @@
+# ONVIF 异机复跑与验收
+
+用同一对前后端 Git SHA、Java 17、项目锁定的 Node/pnpm、支持 H.264 的 Chromium，以及固定摘要 ZLMediaKit 和已发布的 Onvif-Proxy Client/Server。仅隔离回环环境、合成素材和专用临时凭据，不复用已有数据库或在线摄像头。
+
+## 运行
+
+1. 首选从目标后端提交运行 `.github/workflows/onvif-release-e2e.yml`，按该提交的 `VOG_FRONTEND_SHA` 构建配对前端。前端变更需同时更新该固定 SHA。运行产物名 `onvif-paired-release-evidence`；记录 run、两端 SHA、媒体固定制品、SDK 坐标及浏览器版本。不要用 PR 合并预览的 SHA 冒充被点验的分支。
+2. 异机以该工作流的装配顺序为准：前端用 `pnpm install --frozen-lockfile` 和 `pnpm --filter @vben/web-antd build`；Linux Docker Compose 使用 `scripts/lab-e2e/compose.yml:scripts/onvif-lab/release-compose.yml` 与工作流的一次性凭据／归档覆盖文件。配置相同 TZ 和共同录像目录、独立临时 DB、回环通信及凭据规则测试摄像头。确认 Noto Sans CJK（`fc-match -f '%{family}\n' 'sans-serif:lang=zh-cn'`），然后用工作流给出的 `CHROME`、`VOG_PLAYWRIGHT`、`VOG_FRONTEND_DIST`、`VOG_EVIDENCE` 调用 `node scripts/onvif-lab/release-smoke.mjs`。不得指向生产栈。
+3. 人形场景另按工作流执行 `scripts/onvif-lab/person-browser-fixture.sh`，取受校验的 YOLO11n 权重及合成角色图，准备主路有角色/辅路纯色。该脚本面向 CI（需要 `RUNNER_TEMP`、`GITHUB_ENV` 和上一阶段的 Compose 覆盖配置）。独立 API 快速验收可在同样的本地隔离栈设置专用 `VOG_ONVIF_LAB_TOKEN` 后运行 `node scripts/onvif-lab/person-smoke.mjs`；它拒绝远端地址和已在运行的模拟器。且 API 通过不代表浏览器通过。
+
+## 不可合并的验收范围
+
+| 范围 | 必须观察 |
+|---|---|
+| 导航和权限 | 默认 admin 登录，后端真实菜单树里的“设备管理 → ONVIF 设备”无重复且浏览器点击成功；旧 `/media/onvif` 链接和操作权限仍可用；Lab 还在“协议实验室”。验证旧库与只拥有 ONVIF 权限的角色没被新增其他设备操作权。 |
+| 正式详情 / Lab | 正式详情从纳管的设备进入；Lab 仅操作者自己的独立 Server，不新建正式设备或任务。FLV/WebRTC 用实际解码帧与尺寸判定，停止后检查租约。Lab 控制和正式详情的截图分别记录。 |
+| PTZ 和事件 | PTZ 用设备位置读回证明移动/停止，验证预置位保存、调用、删除；PullPoint 验真实通知、续订、退订。只返回 SOAP 200、API 200 或事件订阅 ID 不算完整通过。 |
+| 云端录像 | 用真实媒体源及 ZLM 写新 MP4，停止后查询新片段，确认浏览器解码、Range 与签名权限。Lab 和正式云录归档隔离，不把一个页面的结果算到另一个。停录成功但查询空，先核对 ZLM 与后端 TZ/卷路径及封片延迟。 |
+| 设备原生录像 | 独立确认设备录制任务、UTC 时间窗、回放 URI 和解码；必须用 Maven Central 正式 SDK 重跑详情/Lab 才能记为正式产品通过。源码候选或独立 SDK 通过不替代平台。只打开匹配片段不等于支持帧级 seek、倍速或完整 Profile G。 |
+| 人形检测 | 真实 ONVIF→ZLM 抓拍→模型，合成正例命中、空场景不报。正式详情检查任务入库与原图显示；Lab 只测临时检测，无正式任务和持久证据，不识别人脸身份。 |
+| 真机 / 压测 | 多厂商、组播、生产 TURN、长时间负载单列；不能由回环合成视频推断。 |
+
+产物按场景保存：`result.json`、`person-result.json`、对应 smoke 日志、中文正常的截图。明确“模拟器／正式浏览器／真机”层级，写清“失败／阻塞／未覆盖／不适用”。通过需要用户入口的真实行为，不能用数据桩、旧报告或仅构建成功代替。原始日志或截图发布前去掉设备口令、凭证和可重放 URL。

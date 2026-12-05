@@ -178,6 +178,20 @@ try {
   const menus = await api('/system/menu/permissions');
   const flatten = (items) => items.flatMap(menu => [menu, ...flatten(menu.children ?? [])]);
   const indexed = new Map(flatten(menus).map(menu => [menu.path, menu]));
+  assert.ok(menus.find(menu => menu.path === '/device')?.children?.some(item => item.path === '/media/onvif'),
+    'ONVIF Devices belongs to Device Management');
+  assert.ok(!menus.find(menu => menu.path === '/media')?.children?.some(item => item.path === '/media/onvif'),
+    'ONVIF Devices must not be duplicated under Media');
+  assert.ok(menus.find(menu => menu.path === '/protocol-lab')?.children?.some(item => item.path === '/protocol-lab/onvif'),
+    'ONVIF Lab stays under Protocol Lab');
+  const sidebarEntry = page.getByText('ONVIF 设备', { exact: true }).first();
+  if (!(await sidebarEntry.isVisible())) await page.getByText('设备管理', { exact: true }).first().click();
+  await sidebarEntry.click();
+  await page.waitForURL(url => url.hash === '#/media/onvif');
+  await page.getByRole('tab', { name: /^待确认/ }).waitFor();
+  await page.screenshot({ path: join(output, 'onvif-device-management-menu.png') });
+  record('onvifDevicesUnderDeviceManagement');
+
   for (const [route, title] of [
     ['/device-map', '设备地图'],
     ['/synthetic-vision/plugins', '插件管理'],
