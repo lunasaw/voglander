@@ -22,7 +22,21 @@ cleanup() { kill "${pids[@]}" 2>/dev/null || true; wait "${pids[@]}" 2>/dev/null
 trap cleanup EXIT
 "$REDIS_BIN" --bind 127.0.0.1 --port 16379 --save '' --appendonly no --dir "$root" > "$root/redis.log" 2>&1 & pids+=("$!")
 sed 's#^allow_origins=.*#allow_origins=http://127.0.0.1:18181,http://127.0.0.1:18182#' scripts/lab-e2e/zlm.ini > "$root/zlm.ini"
-"$ZLM_BIN" -c "$root/zlm.ini" -t 2 --affinity=0 > "$root/zlm.log" 2>&1 & pids+=("$!")
+if [[ "${GB_TALK_API_ONLY:-}" != true ]]; then
+  "$ZLM_BIN" -c "$root/zlm.ini" -t 2 --affinity=0 > "$root/zlm.log" 2>&1 &
+  zlm_pid=$!; pids+=("$zlm_pid")
+  ready=false
+  for i in {1..40}; do
+    if ! kill -0 "$zlm_pid" 2>/dev/null; then break; fi
+    if curl --noproxy '*' -sS --max-time 1 http://127.0.0.1:18082/ >/dev/null 2>&1; then ready=true; break; fi
+    sleep 0.25
+  done
+  if [[ "$ready" != true ]]; then
+    printf 'ZLMediaKit failed to start before browser testing. Startup log:\n' >&2
+    tail -n 40 "$root/zlm.log" >&2
+    exit 1
+  fi
+fi
 bash scripts/lab-e2e/run-java.sh --local.sip.server.password="$GB_TALK_FIXTURE_PASSWORD" --local.sip.client.enabled=false \
   --voglander.gb-talk.channels=34020000001320000091/34020000001320000092 --voglander.gb-talk.bind-ip=127.0.0.1 \
   --voglander.gb-talk.media-ip=127.0.0.1 > "$root/voglander.log" 2>&1 & pids+=("$!")
