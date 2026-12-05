@@ -31,6 +31,27 @@ public class OnvifSoap {
 
     OnvifSoap(OnvifNetwork network) { this.network = network; }
 
+    OnvifClient.DeviceInfo identity(URI input, Credentials credentials) {
+        URI device = network.device(input.toString());
+        try {
+            return client.deviceInformation(device, sdkCredentials(credentials));
+        } catch (OnvifClient.OnvifException ex) {
+            if (ex.status() == 401 || ex.status() == 403 || "Camera authentication denied".equals(ex.getMessage())) {
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "设备拒绝认证");
+            }
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "设备返回了无效的 ONVIF 响应");
+        } catch (java.net.ConnectException | HttpTimeoutException ex) {
+            throw new ResponseStatusException(HttpStatus.GATEWAY_TIMEOUT, "ONVIF 设备无法连接");
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "ONVIF 操作已中断");
+        } catch (IOException ex) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "ONVIF 连接未返回有效响应");
+        } catch (IllegalArgumentException ex) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "设备请求参数无效");
+        }
+    }
+
     Information inspect(URI input, Credentials credentials) {
         URI device = network.device(input.toString());
         return invoke(() -> {

@@ -13,8 +13,17 @@ jobs:
         uses: actions/setup-java@v1
         with:
           java-version: 17
-      - name: Verify ONVIF adapter, network and SSE boundaries
+      - name: Fetch the released ONVIF simulator for protocol tests
+        shell: bash
+        run: |
+          jar="$RUNNER_TEMP/onvif-server-0.1.0.jar"
+          curl -fsSL --retry 3 --max-time 60 \
+            https://repo.maven.apache.org/maven2/io/github/lunasaw/onvif-server/0.1.0/onvif-server-0.1.0.jar -o "$jar"
+          echo "3fe3d0aeac830d7c0cedebdca3c97a383c94810294dbfd3ad478a71952c256f6  $jar" | sha256sum -c
+          echo "ONVIF_EVENT_TEST_SERVER_JAR=$jar" >> "$GITHUB_ENV"
+      - name: Verify ONVIF adapter, lifecycle, PTZ and PullPoint
         run: mvn -B -pl voglander-web -am -Djacoco.skip=true -Dsurefire.failIfNoSpecifiedTests=false
-          -Dtest=OnvifSdkAdapterTest,OnvifNetworkTest,OnvifLabSseIsolationTest,OnvifCredentialPolicyTest,OnvifCredentialDiscoveryTest,OnvifCredentialBookTest test
+          -Donvif.ptz.simulator.jar="$ONVIF_EVENT_TEST_SERVER_JAR"
+          -Dtest=OnvifSdkAdapterTest,OnvifNetworkTest,OnvifLabSseIsolationTest,OnvifCredentialPolicyTest,OnvifCredentialDiscoveryTest,OnvifCredentialBookTest,OnvifPresenceTest,OnvifPtzTest,OnvifEventServiceTest test
       - name: Build with Maven
         run: mvn -Ponvif-lab clean package -DskipTests=true -Dmaven.javadoc.skip=true -B -V

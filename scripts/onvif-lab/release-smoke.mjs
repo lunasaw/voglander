@@ -168,6 +168,90 @@ try {
   const profiles = page.locator('.ant-select').filter({ hasText: /Main.*640/ }).last();
   await profiles.waitFor();
   record('enrolledAndOpenedFromUnifiedDevices');
+  const [checked] = await Promise.all([
+    response(page, '/presence/probe', 'POST'),
+    page.getByText('检测连通性', { exact: true }).click(),
+  ]);
+  assert.equal(checked.status(), 200);
+  const presence = (await checked.json()).data;
+  assert.equal(presence.state, 'online');
+  assert.ok(presence.lastSeenAt);
+  record('onvifDeviceInformationProbe', presence.state);
+  const ptzPanel = page.locator('section').filter({ has: page.getByRole('heading', { name: '云台与预置点' }) }).last();
+  const ptzApi = apiPath + '/devices/' + deviceId + '/ptz';
+  const [ptzCheck] = await Promise.all([
+    response(page, ptzApi + '/status', 'POST'),
+    ptzPanel.getByRole('button', { name: '检查云台能力' }).click(),
+  ]);
+  assert.equal(ptzCheck.status(), 200);
+  const initial = (await ptzCheck.json()).data;
+  assert.ok(initial?.position);
+  const profile = ptzCheck.request().postDataJSON().profile;
+  const ptzBody = { profile, credentials: {} };
+  const presetName = 'Release acceptance preset';
+  await ptzPanel.getByPlaceholder('新预置点名称').fill(presetName);
+  const [saved] = await Promise.all([
+    response(page, ptzApi + '/presets/set', 'POST'),
+    ptzPanel.getByRole('button', { name: '保存当前位置' }).click(),
+  ]);
+  assert.equal(saved.status(), 200);
+  assert.ok((await saved.json()).data?.token);
+  const preset = ptzPanel.locator('li').filter({ hasText: presetName });
+  await preset.waitFor();
+  const [moving] = await Promise.all([
+    response(page, ptzApi + '/move', 'POST'),
+    ptzPanel.getByRole('button', { name: '右', exact: true }).click(),
+  ]);
+  assert.equal(moving.status(), 200);
+  const [stopped] = await Promise.all([
+    response(page, ptzApi + '/stop', 'POST'),
+    ptzPanel.getByRole('button', { name: /^停\s*止$/ }).click(),
+  ]);
+  assert.equal(stopped.status(), 200);
+  const afterStop = await api(ptzApi + '/status', 'POST', ptzBody);
+  assert.equal(afterStop.panTiltState, 'IDLE');
+  assert.ok(afterStop.position.pan > initial.position.pan, 'verified camera moved to the right');
+  const [recalled] = await Promise.all([
+    response(page, ptzApi + '/presets/goto', 'POST'),
+    preset.getByRole('button', { name: /^调\s*用$/ }).click(),
+  ]);
+  assert.equal(recalled.status(), 200);
+  const afterRecall = await api(ptzApi + '/status', 'POST', ptzBody);
+  assert.equal(afterRecall.position.pan, initial.position.pan);
+  await preset.getByRole('button', { name: /^删\s*除$/ }).click();
+  const [deletedPreset] = await Promise.all([
+    response(page, ptzApi + '/presets/remove', 'POST'),
+    page.locator('.ant-popconfirm:visible').getByRole('button').last().click(),
+  ]);
+  assert.equal(deletedPreset.status(), 200);
+  await preset.waitFor({ state: 'detached' });
+  record('ptzMovementStopAndPresetLifecycle', true);
+  await page.screenshot({ path: join(output, 'onvif-ptz.png') });
+
+  const eventsPanel = page.locator('.ant-card').filter({ hasText: 'ONVIF 设备事件' }).last();
+  const eventApi = apiPath + '/devices/' + deviceId + '/events';
+  for (const [operation, label, expected] of [
+    ['subscribe', /^订\s*阅$/, 'ACTIVE'],
+    ['pull', /^接收事件$/, 'ACTIVE'],
+    ['renew', /^续\s*订$/, 'ACTIVE'],
+    ['unsubscribe', /^退\s*订$/, 'CLOSED'],
+  ]) {
+    const [observed] = await Promise.all([
+      response(page, eventApi + '/' + operation, 'POST'),
+      eventsPanel.getByRole('button', { name: label }).click(),
+    ]);
+    assert.equal(observed.status(), 200);
+    const value = (await observed.json()).data;
+    assert.equal(value?.status, expected);
+    if (operation === 'pull') {
+      assert.ok(value.notices?.some(n => n.data?.IsMotion === 'true'));
+      await eventsPanel.getByText('IsMotion：', { exact: true }).first().waitFor();
+      await page.screenshot({ path: join(output, 'onvif-pullpoint.png') });
+    }
+  }
+  record('pullPointWithActualNotificationsAndRelease');
+
+
   const mainStart = response(page, '/preview', 'POST');
   await page.getByText('开始预览', { exact: true }).click();
   const main = (await (await mainStart).json()).data;

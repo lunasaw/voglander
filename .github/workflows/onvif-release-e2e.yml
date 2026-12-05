@@ -17,7 +17,7 @@ jobs:
     env:
       COMPOSE_FILE: scripts/lab-e2e/compose.yml:scripts/onvif-lab/release-compose.yml
       LAB_PASSWORD: admin123
-      VOG_FRONTEND_SHA: 2899adccca2a0a010da338a23936455a81c0c039
+      VOG_FRONTEND_SHA: 1ed7e8118cafecf42c5fcdff146bdd64210e4f35
     steps:
       - uses: actions/checkout@v4
         with:
