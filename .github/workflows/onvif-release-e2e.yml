@@ -48,14 +48,12 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends fonts-noto-cjk
           fc-match -f '%{family}\n' 'sans-serif:lang=zh-cn' | grep -F 'Noto Sans CJK'
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-          cache: maven
       - name: Package the exact backend with released Maven dependencies
         shell: bash
         run: |
+          export JAVA_HOME="${JAVA_HOME_17_X64:?GitHub-hosted runner must provide Java 17}"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          java -version
           mvn -B --no-transfer-progress -Ponvif-lab -Dmaven.javadoc.skip=true -DskipTests -pl voglander-web -am package
           runtime="$RUNNER_TEMP/onvif-paired-runtime"
           mkdir -p "$runtime"

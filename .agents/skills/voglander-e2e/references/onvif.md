@@ -29,4 +29,4 @@
 - 打开 `ONVIF_E2E_NATIVE_ARCHIVE=true`，分别从已纳管设备详情和 ONVIF Lab 起停预置录像任务。确认未封片不能查询、UTC 重叠命中而相接不命中、浏览器真解码 320×180 HTTP-FLV、停止成功、匿名停止拒绝，Lab 不增加正式设备记录。工作流内正式详情使用独立回环模拟器，不借用 Lab 的录像流。
 - 录像浏览器证据为 `onvif-device-recording.png` 和 `onvif-lab-device-recording.png`。真机 RTSP 时钟定位、回放倍速、完整 Profile G、厂商兼容不由此证明。
 
-浏览器回归优先在 runner 用 Java 17 和 Maven 缓存构建，再用 `scripts/onvif-lab/runtime.Dockerfile` 启动刚构建的 JAR；运行镜像不重复向 Central 拉取构建依赖。Central 429 发生在环境准备时，不能记为产品失败或通过。
+浏览器回归优先在 runner 用预装 Java 17 和 Maven 构建，再用 `scripts/onvif-lab/runtime.Dockerfile` 启动刚构建的 JAR；运行镜像不重复向 Central 拉取构建依赖。Central 429 发生在环境准备时，不能记为产品失败或通过。
