@@ -31,6 +31,7 @@ class OnvifCredentialDiscovery {
     private final OnvifSoap soap;
     private final Semaphore active = new Semaphore(1);
     private final Map<String, Long> recent = new LinkedHashMap<>();
+    private final Map<String, String> lastProbe = new LinkedHashMap<>();
     private static final long REVIEW_WINDOW_MS = Duration.ofMinutes(10).toMillis();
 
     private synchronized void remember(String node, String endpoint) {
@@ -92,7 +93,15 @@ class OnvifCredentialDiscovery {
         try {
             List<Candidate> rows = new ArrayList<>();
             int remaining = 2; // Bound synchronous probes; remaining devices stay visible without a password attempt.
-            for (var hit : media.discover(node).stream().limit(64).toList()) {
+            List<OnvifMedia.Discovery> hits = media.discover(node).stream()
+                .sorted(java.util.Comparator.comparing(OnvifMedia.Discovery::address)).limit(64).toList();
+            int start = 0;
+            String cursor = lastProbe.get(node);
+            if (cursor != null && !hits.isEmpty()) {
+                while (start < hits.size() && hits.get(start).address().compareTo(cursor) <= 0) start++;
+            }
+            for (int i = 0; i < hits.size(); i++) {
+                var hit = hits.get((start + i) % hits.size());
                 var endpoint = network.device(hit.address());
                 remember(node, endpoint.toString());
                 var camera = registry.find(node, endpoint.toString());
@@ -104,6 +113,8 @@ class OnvifCredentialDiscovery {
                     continue;
                 }
                 remaining--;
+                lastProbe.put(node, hit.address());
+                while (lastProbe.size() > 128) lastProbe.remove(lastProbe.keySet().iterator().next());
                 try {
                     var info = soap.inspect(endpoint, book.credentials(rule.id(), node, endpoint, trusted.manufacturer()));
                     if (!trusted.manufacturer().equals(OnvifCredentialPolicy.vendor(info.manufacturer()))
