@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import { createServer, request } from 'node:http';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+const exec = promisify(execFile);
 import { createReadStream, statSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -66,9 +69,10 @@ const deviceArchive = async (page, apiRoot, screenshot, credentials, prepareRepl
   const button = name => panel.getByRole('button', { name, exact: true });
   const command = async (suffix, method, name) => {
     const [reply] = await Promise.all([response(page, apiRoot + suffix, method), button(name).click()]);
-    assert.equal(reply.status(), 200);
-    const payload = await reply.json();
-    assert.equal(payload.code, 0);
+    const payload = await reply.json().catch(() => null);
+    // Server messages here are fixed safe status text, not upstream URI, credentials or XML.
+    assert.equal(reply.status(), 200, suffix + ' ' + (payload?.msg ?? ''));
+    assert.equal(payload?.code, 0, suffix);
     return payload.data;
   };
   assert.deepEqual(await command('/capabilities', 'POST', '检查设备能力'),
@@ -616,12 +620,19 @@ try {
     await drawer.getByText('读取设备与媒体配置', { exact: true }).click();
     record('productNativeDeviceArchive', await deviceArchive(page, apiPath + '/devices/' + deviceId + '/recordings',
       'onvif-device-recording.png', credentials, async () => {
-        const url = new URL('http://127.0.0.1:18082/index/api/loadMP4File');
-        url.search = new URLSearchParams({ secret: 'voglander-local-lab', vhost: '__defaultVhost__',
-          app: 'onvif-device-fixture', stream: 'archive', file_repeat: '1',
-          file_path: '/onvif-native-archive/product-fixture/onvif-device-archive.mp4' });
-        const reply = await fetch(url, { signal: AbortSignal.timeout(5000) });
-        assert.equal((await reply.json()).code, 0);
+        await exec('docker', ['compose', 'exec', '-T', '-d', 'voglander', 'ffmpeg', '-nostdin', '-v', 'error',
+          '-re', '-stream_loop', '-1', '-i', '/onvif-native-archive/product-fixture/onvif-device-archive.mp4',
+          '-an', '-c:v', 'copy', '-f', 'flv', 'rtmp://127.0.0.1:11935/onvif-device-fixture/archive']);
+        const url = new URL('http://127.0.0.1:18082/index/api/isMediaOnline');
+        url.search = new URLSearchParams({ secret: 'voglander-local-lab', schema: 'rtsp', vhost: '__defaultVhost__',
+          app: 'onvif-device-fixture', stream: 'archive' });
+        let online = false;
+        for (let attempt = 0; attempt < 20 && !online; attempt++) {
+          const reply = await fetch(url, { signal: AbortSignal.timeout(5000) });
+          online = (await reply.json()).online === true;
+          if (!online) await new Promise(resolve => setTimeout(resolve, 250));
+        }
+        assert.ok(online, 'independent device archive RTSP registered from the finalized file');
       }));
     await api(apiPath + '/devices/' + deviceId, 'DELETE');
     deviceId = null;

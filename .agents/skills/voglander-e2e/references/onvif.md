@@ -25,7 +25,7 @@
 ## 设备原生录像复测（ONVIF SDK 0.1.2）
 
 - 使用 Maven Central 的 `io.github.lunasaw:onvif-client:0.1.2`、`onvif-server:0.1.2`；先核对下载和校验和。设备录像与云端录像分别验收。
-- 按 paired workflow 创建独立临时归档根目录：Voglander 可写，回环 ZLM 仅可读并使用相同绝对路径。不要指向生产或共享录像目录。配好 `voglander.onvif.lab-device-archive-directory`，默认不启动合成录像；在 ONVIF Lab 拥有运行中的 Server 后点击「检查设备能力」才启动独立录像模拟进程。配置仅用于与 ZLM 共用网络的隔离实验室。
+- 按 paired workflow 创建独立临时归档根目录：Voglander 可写；回环 ZLM 不挂载设备侧文件，由隔离的 FFmpeg 只发布已完成的合成归档。不要指向生产或共享录像目录。配好 `voglander.onvif.lab-device-archive-directory`，默认不启动合成录像；在 ONVIF Lab 拥有运行中的 Server 后点击「检查设备能力」才启动独立录像模拟进程。配置仅用于与 ZLM 共用网络的隔离实验室。
 - 打开 `ONVIF_E2E_NATIVE_ARCHIVE=true`，分别从已纳管设备详情和 ONVIF Lab 起停预置录像任务。确认未封片不能查询、UTC 重叠命中而相接不命中、浏览器真解码 320×180 HTTP-FLV、停止成功、匿名停止拒绝，Lab 不增加正式设备记录。工作流内正式详情使用独立回环模拟器，不借用 Lab 的录像流。
 - 录像浏览器证据为 `onvif-device-recording.png` 和 `onvif-lab-device-recording.png`。真机 RTSP 时钟定位、回放倍速、完整 Profile G、厂商兼容不由此证明。
 

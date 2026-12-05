@@ -162,9 +162,9 @@ public class OnvifMedia {
         if (leases.remove(stream, lease)) previewSlots.release();
     }
 
-    void loadLabArchive(String nodeId, String app, String stream, java.nio.file.Path file) {
-        zlm(node(nodeId), "loadMP4File", Map.of("vhost", VHOST, "app", app, "stream", stream,
-            "file_path", file.toString(), "file_repeat", 1, "enable_mp4", 0, "enable_hls", 0));
+    boolean labArchiveOnline(String nodeId, String app, String stream) {
+        return Boolean.TRUE.equals(zlm(node(nodeId), "isMediaOnline",
+            Map.of("schema", "rtsp", "vhost", VHOST, "app", app, "stream", stream)).getBoolean("online"));
     }
 
     void closeLabArchive(String nodeId, String app, String stream) {

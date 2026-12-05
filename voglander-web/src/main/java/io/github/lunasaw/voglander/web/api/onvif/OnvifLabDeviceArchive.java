@@ -33,6 +33,8 @@ class OnvifLabDeviceArchive {
     private final String node;
     private final String directory;
     private final int rtspPort;
+    private final int rtmpPort;
+    private Process publisher;
     private Fixture fixture;
     private String playback;
     private long expires;
@@ -44,7 +46,8 @@ class OnvifLabDeviceArchive {
         @Value("${voglander.onvif.lab-server-jar:}") String jar,
         @Value("${voglander.onvif.lab-media-node:zlm-product}") String node,
         @Value("${voglander.onvif.lab-device-archive-directory:}") String directory,
-        @Value("${voglander.onvif.lab-device-archive-rtsp-port:18554}") int rtspPort) {
+        @Value("${voglander.onvif.lab-device-archive-rtsp-port:18554}") int rtspPort,
+        @Value("${voglander.onvif.lab-device-archive-rtmp-port:11935}") int rtmpPort) {
         this.lab = lab;
         this.recording = recording;
         this.media = media;
@@ -52,6 +55,7 @@ class OnvifLabDeviceArchive {
         this.node = node;
         this.directory = directory;
         this.rtspPort = rtspPort;
+        this.rtmpPort = rtmpPort;
     }
 
     @PostMapping("/capabilities")
@@ -91,7 +95,7 @@ class OnvifLabDeviceArchive {
         try {
             preview = recording.play(f.camera(),
                 new OnvifDeviceRecording.Playback(f.auth(), request.from(), request.to(), request.recordingToken()),
-                actor, f.replay(), () -> media.loadLabArchive(node, APP, f.token(), f.directory().resolve("onvif-device-archive.mp4")));
+                actor, f.replay(), () -> publishArchive(f));
         } catch (RuntimeException failure) {
             closeArchive(f);
             throw failure;
@@ -129,7 +133,7 @@ class OnvifLabDeviceArchive {
     }
 
     private Fixture launch(String actor, String session) {
-        if (directory.isBlank() || jar.isBlank() || rtspPort < 1 || rtspPort > 65535)
+        if (directory.isBlank() || jar.isBlank() || rtspPort < 1 || rtspPort > 65535 || rtmpPort < 1 || rtmpPort > 65535)
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Lab 尚未配置设备录像共享目录");
         var root = Path.of(directory);
         if (!root.isAbsolute() || !Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS) || !Files.isWritable(root))
@@ -192,9 +196,37 @@ class OnvifLabDeviceArchive {
         closeArchive(fixture);
     }
 
+    private void publishArchive(Fixture f) {
+        Path file = f.directory().resolve("onvif-device-archive.mp4");
+        if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS))
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Lab 设备归档文件未完成");
+        try {
+            var command = new ProcessBuilder("ffmpeg", "-nostdin", "-v", "error", "-re", "-stream_loop", "-1",
+                "-i", file.toString(), "-an", "-c:v", "copy", "-f", "flv",
+                "rtmp://127.0.0.1:" + rtmpPort + "/" + APP + "/" + f.token());
+            command.environment().clear();
+            command.environment().put("PATH", "/usr/local/bin:/usr/bin:/bin");
+            command.redirectOutput(ProcessBuilder.Redirect.DISCARD);
+            command.redirectError(ProcessBuilder.Redirect.DISCARD);
+            publisher = command.start();
+            for (int attempt = 0; attempt < 30 && publisher.isAlive(); attempt++) {
+                if (media.labArchiveOnline(node, APP, f.token())) return;
+                Thread.sleep(150);
+            }
+        } catch (IOException failure) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "无法启动 Lab 归档回放进程");
+        } catch (InterruptedException failure) {
+            Thread.currentThread().interrupt();
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Lab 归档回放已中断");
+        }
+        throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Lab 归档源未注册到回环媒体节点");
+    }
+
     private void closeArchive(Fixture f) {
+        kill(publisher);
+        publisher = null;
         try { media.closeLabArchive(node, APP, f.token()); }
-        catch (RuntimeException ignored) { /* The archive has built-in idle close. */ }
+        catch (RuntimeException ignored) { /* The fixture publisher has already been stopped. */ }
     }
 
     @Scheduled(fixedDelay = 15_000)

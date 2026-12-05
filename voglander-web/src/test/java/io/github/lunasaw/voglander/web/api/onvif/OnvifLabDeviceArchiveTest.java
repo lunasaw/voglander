@@ -14,7 +14,7 @@ class OnvifLabDeviceArchiveTest {
     private final OnvifLab lab = mock(OnvifLab.class);
     private final OnvifDeviceRecording recording = mock(OnvifDeviceRecording.class);
     private final OnvifMedia media = mock(OnvifMedia.class);
-    private final OnvifLabDeviceArchive archive = new OnvifLabDeviceArchive(lab, recording, media, "", "zlm-lab", "", 18554);
+    private final OnvifLabDeviceArchive archive = new OnvifLabDeviceArchive(lab, recording, media, "", "zlm-lab", "", 18554, 11935);
 
     @Test
     void callerWithoutOwnedLabCannotOperateTheFixture() {

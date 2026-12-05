@@ -89,7 +89,7 @@ jobs:
           credential_override="$RUNNER_TEMP/onvif-credentials-compose.json"
           jq -n --arg key "$credential_key" --arg jwt "$fixture_jwt" --arg archive "$archive_dir" --arg native "$native_dir" '{
             services: {
-              zlm: { volumes: [($archive + ":/onvif-cloud-archive"), ($native + ":/onvif-native-archive:ro")], environment: {TZ:"Etc/UTC"} },
+              zlm: { volumes: [($archive + ":/onvif-cloud-archive")], environment: {TZ:"Etc/UTC"} },
               voglander: {
                 image: "voglander/onvif-paired-local:acceptance",
                 volumes: [($archive + ":/onvif-cloud-archive"), ($native + ":/onvif-native-archive")],
