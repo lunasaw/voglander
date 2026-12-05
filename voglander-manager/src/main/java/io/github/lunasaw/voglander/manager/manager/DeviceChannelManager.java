@@ -172,12 +172,20 @@ public class DeviceChannelManager {
                 .collect(Collectors.toList());
     }
 
+    /** Ignore the synthetic device-self catalog row. */
+    public boolean hasListedChannel(String deviceId) {
+        if (deviceId == null || deviceId.isBlank()) return false;
+        return deviceChannelService.count(new LambdaQueryWrapper<DeviceChannelDO>()
+            .eq(DeviceChannelDO::getDeviceId, deviceId)
+            .ne(DeviceChannelDO::getChannelId, deviceId)) > 0;
+    }
+
     /**
      * 统计指定设备下的通道数（S1 设备列表 channelCount）。
      *
      * <p>
      * 用 IService 基础 count + 带 condition 的 LambdaQueryWrapper，禁止自定义 SQL。
-     * 设备列表页内逐设备调用（页大小通常 ≤20，轻量可接受）。
+     * 单设备详情使用；列表分页使用批量聚合，避免逐设备查连接池。
      * </p>
      *
      * @param deviceId 设备国标 ID
@@ -190,6 +198,23 @@ public class DeviceChannelManager {
         LambdaQueryWrapper<DeviceChannelDO> qw = new LambdaQueryWrapper<>();
         qw.eq(DeviceChannelDO::getDeviceId, deviceId);
         return deviceChannelService.count(qw);
+    }
+
+    /** Aggregate channel counts in bounded chunks while preserving the single-device count semantics. */
+    public Map<String, Long> countByDeviceIds(Collection<String> deviceIds) {
+        if (deviceIds == null || deviceIds.isEmpty()) return Map.of();
+        List<String> distinctIds = deviceIds.stream().filter(id -> id != null && !id.isEmpty()).distinct().toList();
+        Map<String, Long> counts = new HashMap<>();
+        final int batchSize = 500;
+        for (int offset = 0; offset < distinctIds.size(); offset += batchSize) {
+            List<String> batch = distinctIds.subList(offset, Math.min(distinctIds.size(), offset + batchSize));
+            QueryWrapper<DeviceChannelDO> query = new QueryWrapper<DeviceChannelDO>()
+                .select("device_id", "COUNT(*) AS channel_count").in("device_id", batch).groupBy("device_id");
+            for (Map<String, Object> row : deviceChannelService.listMaps(query)) {
+                counts.put((String) row.get("device_id"), ((Number) row.get("channel_count")).longValue());
+            }
+        }
+        return counts;
     }
 
     /**
