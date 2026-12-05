@@ -17,7 +17,7 @@ jobs:
     env:
       COMPOSE_FILE: scripts/lab-e2e/compose.yml:scripts/onvif-lab/release-compose.yml
       LAB_PASSWORD: admin123
-      VOG_FRONTEND_SHA: a95c353912cdf9f5b870d07aee12ee31993b6e1b
+      VOG_FRONTEND_SHA: 2899adccca2a0a010da338a23936455a81c0c039
     steps:
       - uses: actions/checkout@v4
         with:
@@ -59,6 +59,24 @@ jobs:
           echo "CHROME=$RUNNER_TEMP/chrome-headless-shell-linux64/chrome-headless-shell" >> "$GITHUB_ENV"
           echo "VOG_PLAYWRIGHT=$RUNNER_TEMP/vog-playwright" >> "$GITHUB_ENV"
           echo "VOG_BACKEND_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+          credential_key=$(openssl rand -base64 32)
+          fixture_password=$(openssl rand -hex 20)
+          echo "::add-mask::$credential_key"
+          echo "::add-mask::$fixture_password"
+          echo "ONVIF_E2E_PASSWORD=$fixture_password" >> "$GITHUB_ENV"
+          credential_override="$RUNNER_TEMP/onvif-credentials-compose.json"
+          jq -n --arg key "$credential_key" '{
+            services: {voglander: {environment: {SPRING_APPLICATION_JSON: ({
+              voglander: { onvif: {
+                "allowed-subnets":"127.0.0.1/32", "discovery-enabled":true,
+                "lab-server-jar":"/app/onvif-server.jar",
+                "lab-main-rtsp":"rtsp://127.0.0.1:18554/live/onvif-main",
+                "lab-sub-rtsp":"rtsp://127.0.0.1:18554/live/onvif-sub", "credential-key":$key
+              }}
+            } | tojson)}}}
+          }' > "$credential_override"
+          export COMPOSE_FILE="$COMPOSE_FILE:$credential_override"
+          echo "COMPOSE_FILE=$COMPOSE_FILE" >> "$GITHUB_ENV"
           docker compose up --build -d
           curl -fsS --retry 45 --retry-all-errors --retry-delay 2 --max-time 5 \
             http://127.0.0.1:18181/lab-e2e/index.html >/dev/null
@@ -68,6 +86,14 @@ jobs:
           docker compose exec -T -d voglander ffmpeg -nostdin -loglevel error -re \
             -f lavfi -i testsrc2=size=320x180:rate=15 -c:v libx264 -threads 1 -g 15 -bf 0 \
             -profile:v baseline -pix_fmt yuv420p -tune zerolatency -f flv rtmp://127.0.0.1:11935/live/onvif-sub
+          docker compose exec -T -d -e "ONVIF_LAB_PASSWORD=$fixture_password" voglander \
+            java -jar /app/onvif-server.jar --username synthetic-rule-user --bind 127.0.0.1 \
+            --http-port 38091 --discovery-port 0 --name 'Credential acceptance camera' \
+            --main-rtsp rtsp://127.0.0.1:18554/live/onvif-main --sub-rtsp rtsp://127.0.0.1:18554/live/onvif-sub
+          docker run --rm -d --name vog-onvif-discovery-fixture \
+            --network "container:$(docker compose ps -q zlm)" \
+            -v "$PWD/scripts/onvif-lab/discovery-credential-fixture.py:/fixture.py:ro" \
+            python:3.12-alpine python /fixture.py
           for lane in main sub; do
             for attempt in {1..15}; do
               if curl -fsS --max-time 5 "http://127.0.0.1:18082/index/api/getMediaList?secret=voglander-local-lab&app=live&stream=onvif-$lane" \
@@ -96,4 +122,6 @@ jobs:
           if-no-files-found: ignore
       - name: Clean up lab
         if: always()
-        run: docker compose down --volumes
+        run: |
+          docker rm -f vog-onvif-discovery-fixture 2>/dev/null || true
+          docker compose down --volumes

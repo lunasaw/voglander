@@ -236,6 +236,76 @@ try {
   await api(apiPath + '/lab/server', 'DELETE');
   assert.equal((await api(apiPath + '/lab/server')).running, false);
   record('enrollmentAndSimulatorCleaned');
+  if (process.env.ONVIF_E2E_PASSWORD) {
+    const credentialRoot = apiPath + '/credential-discovery';
+    const candidateName = 'Credential acceptance camera';
+    await api('/api/v1/mediaNode/insert', 'POST', {
+      serverId: 'credential-fixture', name: 'Credential discovery fixture',
+      host: 'http://127.0.0.1:38092', secret: 'local-credential-discovery', enabled: true, hookEnabled: false, weight: 1,
+    });
+    await page.goto(site + '/#/media/onvif');
+    await page.getByText('发现凭据规则', { exact: true }).first().click();
+    await page.getByText('新增规则', { exact: true }).click();
+    const ruleForm = page.getByRole('dialog').filter({ hasText: '规则名称' }).last();
+    const field = (panel, label, selector = 'input') =>
+      panel.locator('.ant-form-item').filter({ hasText: label }).locator(selector).last();
+    await field(ruleForm, '规则名称').fill('Loopback camera credentials');
+    await field(ruleForm, '媒体节点', '.ant-select').click();
+    await page.getByText('Credential discovery fixture', { exact: true }).last().click();
+    await field(ruleForm, 'IPv4 网段').fill('127.0.0.1/32');
+    await field(ruleForm, '设备账号').fill('synthetic-rule-user');
+    await field(ruleForm, '设备密码').fill(process.env.ONVIF_E2E_PASSWORD);
+    const [savedRule] = await Promise.all([
+      response(page, credentialRoot + '/rules', 'POST'),
+      ruleForm.locator('.ant-modal-footer .ant-btn-primary').click(),
+    ]);
+    assert.equal(savedRule.status(), 200);
+    const storedRule = (await savedRule.json()).data;
+    assert.ok(storedRule?.id);
+    const ruleView = JSON.stringify(await api(credentialRoot + '/rules'));
+    assert.ok(!ruleView.includes(process.env.ONVIF_E2E_PASSWORD) && !ruleView.includes('synthetic-rule-user'));
+    const ruleModal = page.getByRole('dialog').filter({ hasText: 'Loopback camera credentials' });
+    await ruleModal.locator('.ant-modal-close').click();
+    await page.getByRole('tab', { name: /^待确认/ }).click();
+    const drawer = page.locator('.ant-card').filter({ hasText: '扫描并验证已确认设备' }).last();
+    await drawer.locator('.ant-select').first().click();
+    await page.getByText('Credential discovery fixture', { exact: true }).last().click();
+    const [firstScan] = await Promise.all([
+      response(page, credentialRoot + '/scan', 'POST'),
+      drawer.getByText('扫描并验证已确认设备', { exact: true }).click(),
+    ]);
+    const firstCandidate = (await firstScan.json()).data?.find(row => row.name === candidateName);
+    assert.equal(firstCandidate?.state, 'pending');
+    assert.equal(firstCandidate?.info, null);
+    assert.deepEqual(await api(apiPath + '/devices'), []);
+    const pending = page.getByRole('row').filter({ hasText: candidateName });
+    await pending.getByText('确认设备并验证', { exact: true }).click();
+    const confirmation = page.getByRole('dialog').filter({ hasText: '本操作仅使用这条规则验证一次' });
+    await field(confirmation, '发现凭据规则', '.ant-select').click();
+    await page.getByText(/Loopback camera credentials/).last().click();
+    const [accepted] = await Promise.all([
+      response(page, credentialRoot + '/confirm', 'POST'),
+      confirmation.locator('.ant-modal-footer .ant-btn-primary').click(),
+    ]);
+    assert.equal(accepted.status(), 200);
+    const found = (await accepted.json()).data;
+    assert.equal(found?.info?.profiles?.length, 2);
+    deviceId = found?.camera?.id;
+    assert.ok(deviceId);
+    const [rescan] = await Promise.all([
+      response(page, credentialRoot + '/scan', 'POST'),
+      drawer.getByText('扫描并验证已确认设备', { exact: true }).click(),
+    ]);
+    const verified = (await rescan.json()).data?.find(row => row.name === candidateName);
+    assert.equal(verified?.state, 'verified');
+    assert.equal(verified?.info?.serial, found.info.serial);
+    await pending.getByText('已验证', { exact: true }).waitFor();
+    await page.screenshot({ path: join(output, 'onvif-credentials-verified.png') });
+    record('credentialRuleAcceptance', { initial: 'pending', afterApproval: 'verified', profiles: verified.info.profiles.length });
+    await api(apiPath + '/devices/' + deviceId, 'DELETE');
+    deviceId = null;
+    await api(credentialRoot + '/rules/' + storedRule.id, 'DELETE');
+  }
   await writeFile(join(output, 'result.json'), JSON.stringify({
     backend: process.env.VOG_BACKEND_SHA, frontend: process.env.VOG_FRONTEND_SHA, checks,
   }, null, 2));

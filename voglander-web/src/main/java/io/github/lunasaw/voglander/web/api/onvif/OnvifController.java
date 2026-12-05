@@ -11,7 +11,7 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @RequestMapping("/api/v1/onvif")
 public class OnvifController {
-    record State(boolean enabled, boolean discovery, boolean nativeUri) {}
+    record State(boolean enabled, boolean discovery, boolean nativeUri, boolean credentialManagement) {}
     record Target(String name, String node, String address) {}
     record UriView(String address, boolean parametersHidden) {}
     record LabRequest(String address, OnvifSoap.Credentials credentials) {}
@@ -34,7 +34,9 @@ public class OnvifController {
     }
 
     @GetMapping("/state")
-    public AjaxResult<State> state() { return AjaxResult.success(new State(network.enabled(), media.canDiscover(), media.nativeUriEnabled())); }
+    public AjaxResult<State> state(@RequestAttribute("onvifActor") String actor) {
+        return AjaxResult.success(new State(network.enabled(), media.canDiscover(), media.nativeUriEnabled(), "1".equals(actor)));
+    }
 
     @GetMapping("/nodes")
     public AjaxResult<List<OnvifMedia.NodeOption>> nodes() { return AjaxResult.success(media.options()); }
