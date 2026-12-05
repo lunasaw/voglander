@@ -65,7 +65,7 @@ public class CascadeMediaInviteListener {
     @Autowired private DeviceManager devices;
     @Autowired private VoglanderSipClientProperties sipClient;
     @Autowired private List<CascadeLiveSource> liveSources = List.of();
-    @Autowired private List<CascadeArchiveSource> archiveSources = List.of();
+    @Autowired(required = false) private List<CascadeArchiveSource> archiveSources = List.of();
     private final ConcurrentHashMap<String, CascadeLiveSource.Stream> incoming = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, Long> archiveExpiry = new ConcurrentHashMap<>();
 
