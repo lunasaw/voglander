@@ -101,7 +101,13 @@ try {
   }
   for (const path of ['/api/v1/device-map', '/api/v1/synthetic-vision/status']) {
     const disabled = await fetch(direct + path, { headers: { Authorization: 'Bearer ' + token } });
-    assert.equal(disabled.status, 404, path + ' should remain disabled');
+    const contentType = disabled.headers.get('content-type') ?? '';
+    const envelope = contentType.includes('application/json') ? await disabled.json() : null;
+    // Spring's global exception advice can wrap an unregistered route in a nonzero AjaxResult.
+    assert.ok(disabled.status === 404 || (disabled.status === 200 &&
+      typeof envelope?.code === 'number' && envelope.code !== 0 && envelope.data == null),
+      path + ' must not return an enabled service response');
+    record('disabledService', { path, status: disabled.status, code: envelope?.code });
   }
   await page.screenshot({ path: join(output, 'fresh-admin-menu.png') });
   record('freshAdminSeesOptionalMenusWithoutEnablingServices');
