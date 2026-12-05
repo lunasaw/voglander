@@ -41,6 +41,12 @@ jobs:
           test "$(git rev-parse HEAD)" = "$VOG_FRONTEND_SHA"
           pnpm install --frozen-lockfile
           pnpm --filter @vben/web-antd build
+      - name: Install Simplified Chinese screenshot fonts
+        shell: bash
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends fonts-noto-cjk
+          fc-match -f '%{family}\n' 'sans-serif:lang=zh-cn' | grep -F 'Noto Sans CJK'
       - name: Set up isolated ONVIF lab and browser
         run: |
           mkdir -p acceptance "$RUNNER_TEMP/vog-playwright"

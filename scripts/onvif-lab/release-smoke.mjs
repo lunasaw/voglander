@@ -104,6 +104,23 @@ try {
   assert.equal(clientResult?.streamResolved, true);
   await page.getByText('GetStreamUri', { exact: true }).first().waitFor();
   assert.deepEqual(await api(apiPath + '/devices'), []);
+  const title = page.getByText('Server · 模拟摄像头', { exact: true });
+  await title.evaluate(node => node.setAttribute('data-e2e-font-sample', ''));
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  const cdp = await page.context().newCDPSession(page);
+  try {
+    await cdp.send('DOM.enable');
+    await cdp.send('CSS.enable');
+    const { root: document } = await cdp.send('DOM.getDocument');
+    const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: document.nodeId, selector: '[data-e2e-font-sample]' });
+    assert.ok(nodeId, 'visible CJK sample');
+    const { fonts } = await cdp.send('CSS.getPlatformFontsForNode', { nodeId });
+    assert.ok(fonts.some(font => /Noto Sans CJK/.test(font.familyName) && font.glyphCount >= 5),
+      'Chromium must render the five CJK glyphs with a real CJK font');
+    record('cjkScreenshotFont', fonts.map(({ familyName, glyphCount }) => ({ familyName, glyphCount })));
+  } finally {
+    await cdp.detach();
+  }
   await page.screenshot({ path: join(output, 'onvif-lab.png') });
   record('labSseAndIsolation');
   await page.goto(site + '/#/media/onvif');
