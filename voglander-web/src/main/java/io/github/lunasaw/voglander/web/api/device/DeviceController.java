@@ -1,6 +1,7 @@
 package io.github.lunasaw.voglander.web.api.device;
 
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 import io.github.lunasaw.voglander.common.constant.ApiConstant;
@@ -72,9 +73,12 @@ public class DeviceController {
         DeviceQueryDTO query = deviceWebAssembler.pageReqToQueryDto(pageReq);
         Page<DeviceDTO> dtoPage = deviceManager.getPage(query, page, size);
 
-        List<DeviceVO> items = dtoPage.getRecords().stream()
+        List<DeviceDTO> records = dtoPage.getRecords();
+        Map<String, Long> counts = records.isEmpty() ? Map.of() :
+            deviceChannelManager.countByDeviceIds(records.stream().map(DeviceDTO::getDeviceId).toList());
+        List<DeviceVO> items = records.stream()
             .map(DeviceVO::convertVO)
-            .peek(vo -> vo.setChannelCount((int) deviceChannelManager.countByDeviceId(vo.getDeviceId())))
+            .peek(vo -> vo.setChannelCount(counts.getOrDefault(vo.getDeviceId(), 0L).intValue()))
             .collect(Collectors.toList());
 
         // 批量回填三类订阅意图状态（避免 N+1）
