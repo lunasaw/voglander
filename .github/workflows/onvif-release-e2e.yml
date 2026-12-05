@@ -48,6 +48,22 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends fonts-noto-cjk
           fc-match -f '%{family}\n' 'sans-serif:lang=zh-cn' | grep -F 'Noto Sans CJK'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+      - name: Package the exact backend with released Maven dependencies
+        shell: bash
+        run: |
+          mvn -B --no-transfer-progress -Ponvif-lab -Dmaven.javadoc.skip=true -DskipTests -pl voglander-web -am package
+          runtime="$RUNNER_TEMP/onvif-paired-runtime"
+          mkdir -p "$runtime"
+          cp voglander-web/target/{voglander.jar,onvif-server.jar} "$runtime/"
+          echo "df7ca14226c71e1f47d6b5e86a950cdf86228f053800d426cf125e1a3b47bad1  $runtime/onvif-server.jar" | sha256sum -c
+          cp scripts/lab-e2e/run-java.sh "$runtime/"
+          cp scripts/onvif-lab/runtime.Dockerfile "$runtime/Dockerfile"
+          docker build -t voglander/onvif-paired-local:acceptance "$runtime"
       - name: Set up isolated ONVIF lab and browser
         run: |
           mkdir -p acceptance "$RUNNER_TEMP/vog-playwright"
@@ -77,6 +93,7 @@ jobs:
             services: {
               zlm: { volumes: [($archive + ":/onvif-cloud-archive"), ($native + ":/onvif-native-archive:ro")], environment: {TZ:"Etc/UTC"} },
               voglander: {
+                image: "voglander/onvif-paired-local:acceptance",
                 volumes: [($archive + ":/onvif-cloud-archive"), ($native + ":/onvif-native-archive")],
                 environment: {
                   TZ: "Etc/UTC",
@@ -99,7 +116,7 @@ jobs:
           }' > "$credential_override"
           export COMPOSE_FILE="$COMPOSE_FILE:$credential_override"
           echo "COMPOSE_FILE=$COMPOSE_FILE" >> "$GITHUB_ENV"
-          docker compose up --build -d
+          docker compose up --no-build -d
           curl -fsS --retry 45 --retry-all-errors --retry-delay 2 --max-time 5 \
             http://127.0.0.1:18181/lab-e2e/index.html >/dev/null
           docker compose exec -T -d voglander ffmpeg -nostdin -loglevel error -re \
