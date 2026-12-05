@@ -71,16 +71,28 @@ jobs:
           docker cp "$cid:/opt/media/bin/MediaServer" "$tools/MediaServer"
           docker cp "$cid:/opt/media/bin/default.pem" "$tools/default.pem"
           docker cp -L "$cid:/usr/lib/x86_64-linux-gnu/libpython3.12.so.1.0" "$tools/libpython3.12.so.1.0"
+          # MediaServer embeds Python 3.12; ubuntu-latest may ship a different stdlib.
+          mkdir -p "$tools/python/lib/python3.12"
+          docker cp "$cid:/usr/lib/python3.12/." "$tools/python/lib/python3.12/"
+          test -r "$tools/python/lib/python3.12/encodings/__init__.py"
+          cat > "$tools/run-media-server" <<'ZLM'
+          #!/usr/bin/env bash
+          set -eu
+          dir="$(cd "$(dirname "$0")" && pwd)"
+          export PYTHONHOME="$dir/python"
+          export LD_LIBRARY_PATH="$dir${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+          exec "$dir/MediaServer" "$@"
+          ZLM
+          chmod +x "$tools/run-media-server"
           manifest='https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions-with-downloads.json'
           url=$(curl -fsSL --retry 3 --max-time 25 "$manifest" | jq -er '.channels.Stable.downloads["chrome-headless-shell"][] | select(.platform=="linux64") | .url')
           [[ "$url" == https://storage.googleapis.com/chrome-for-testing-public/*/linux64/chrome-headless-shell-linux64.zip ]]
           curl -fsSL --retry 3 --max-time 90 "$url" -o "$tools/chrome.zip"
           unzip -q "$tools/chrome.zip" -d "$tools"
           echo "CHROME=$tools/chrome-headless-shell-linux64/chrome-headless-shell" >> "$GITHUB_ENV"
-          echo "ZLM_BIN=$tools/MediaServer" >> "$GITHUB_ENV"
-          echo "LD_LIBRARY_PATH=$tools" >> "$GITHUB_ENV"
+          echo "ZLM_BIN=$tools/run-media-server" >> "$GITHUB_ENV"
           echo "REDIS_BIN=$(command -v redis-server)" >> "$GITHUB_ENV"
-      - name: Verify RTP and real browser microphone to independent SIP device
+      - name: Verify same-call two-way audio with real browser and independent SIP device
         run: |
           set -o pipefail
           mkdir -p ptt-evidence
@@ -92,6 +104,11 @@ jobs:
           GB_TALK_API_ONLY=true bash scripts/gb-talk/run-local.sh
           export GB_TALK_EVIDENCE="$PWD/ptt-evidence/browser"
           bash scripts/gb-talk/run-local.sh
+          jq -e '.sameDialogFullDuplex |
+            .concurrent == true and .stopped == true and
+            .deviceDecoded.toneHz == 1000 and .browserPlayed.toneHz == 700' \
+            "$GB_TALK_EVIDENCE/result.json" >/dev/null
+          jq -c '.sameDialogFullDuplex' "$GB_TALK_EVIDENCE/result.json"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
