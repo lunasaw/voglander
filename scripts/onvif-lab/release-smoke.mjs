@@ -184,14 +184,6 @@ try {
     'ONVIF Devices must not be duplicated under Media');
   assert.ok(menus.find(menu => menu.path === '/protocol-lab')?.children?.some(item => item.path === '/protocol-lab/onvif'),
     'ONVIF Lab stays under Protocol Lab');
-  const sidebarEntry = page.getByText('ONVIF 设备', { exact: true }).first();
-  if (!(await sidebarEntry.isVisible())) await page.getByText('设备管理', { exact: true }).first().click();
-  await sidebarEntry.click();
-  await page.waitForURL(url => url.hash === '#/media/onvif');
-  await page.getByRole('tab', { name: /^待确认/ }).waitFor();
-  await page.screenshot({ path: join(output, 'onvif-device-management-menu.png') });
-  record('onvifDevicesUnderDeviceManagement');
-
   for (const [route, title] of [
     ['/device-map', '设备地图'],
     ['/synthetic-vision/plugins', '插件管理'],
@@ -220,6 +212,17 @@ try {
     serverId: 'zlm-lab', name: '本机闭环验收', host: 'http://127.0.0.1:18082',
     secret: 'voglander-local-lab', enabled: true, hookEnabled: true, weight: 1,
   });
+  const sidebarEntry = page.getByText('ONVIF 设备', { exact: true }).first();
+  if (!(await sidebarEntry.isVisible())) await page.getByText('设备管理', { exact: true }).first().click();
+  await sidebarEntry.click();
+  await page.waitForURL(url => url.hash === '#/media/onvif');
+  await page.getByRole('tab', { name: /^待确认/ }).waitFor();
+  await page.getByRole('button', { name: '手动添加', exact: true }).waitFor();
+  await page.getByText(/加载菜单中/).waitFor({ state: 'hidden' });
+  await page.getByText('登录成功', { exact: true }).waitFor({ state: 'hidden' });
+  await page.screenshot({ path: join(output, 'onvif-device-management-menu.png') });
+  record('onvifDevicesUnderDeviceManagement');
+
   await go(site + '/#/protocol-lab/onvif');
   await page.getByText('Server · 模拟摄像头', { exact: true }).waitFor();
   const started = response(page, apiPath + '/lab/server', 'POST');

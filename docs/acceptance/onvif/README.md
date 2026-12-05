@@ -47,4 +47,4 @@ The playback test uses H.264 Baseline synthetic streams. Chromium's loopback ICE
 
 [Machine-readable result](evidence/result-0.1.0.json).
 
-- “设备管理 → ONVIF 设备”使用原有 URL 与权限。SQLite 启动自动调整；已有 MySQL/PostgreSQL 使用对应方言的 `1.0.15-onvif-menu-placement.sql`。ONVIF Lab 仍归“协议实验室”。
+- “设备管理 → ONVIF 设备”使用原有 URL 与权限。SQLite 启动自动调整；已有 MySQL/PostgreSQL 使用对应方言的 `1.0.15-onvif-menu-placement.sql`。ONVIF Lab 仍归“协议验证 → ONVIF Lab”。
