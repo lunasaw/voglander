@@ -21,6 +21,9 @@ class OnvifLabDeviceArchiveTest {
         when(lab.ownedFixtureSession("other")).thenThrow(new ResponseStatusException(HttpStatus.NOT_FOUND));
         assertEquals(HttpStatus.NOT_FOUND,
             assertThrows(ResponseStatusException.class, () -> archive.capabilities("other")).getStatusCode());
+        assertEquals(HttpStatus.NOT_FOUND,
+            assertThrows(ResponseStatusException.class, () -> archive.state("other",
+                new OnvifDeviceRecording.JobQuery(null, "job"))).getStatusCode());
         verifyNoInteractions(recording, media);
     }
 
