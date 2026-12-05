@@ -40,6 +40,7 @@ public class OnvifLab {
     private final OnvifPtz ptz;
     private final OnvifEventService deviceEvents;
     private final OnvifMedia media;
+    private final OnvifLabCloudRecorder cloudRecorder;
     private final String mediaNode;
     private final Map<String, Long> previews = new HashMap<>();
     private final String simulatorJar;
@@ -55,7 +56,7 @@ public class OnvifLab {
     record ServerState(boolean configured, boolean running, boolean owned, String endpoint) {}
     record ClientResult(String model, int profiles, String selected, boolean streamResolved) {}
 
-    OnvifLab(OnvifNetwork network, OnvifSoap soap, SseEventBus sse, OnvifPtz ptz, OnvifEventService deviceEvents, OnvifMedia media,
+    OnvifLab(OnvifNetwork network, OnvifSoap soap, SseEventBus sse, OnvifPtz ptz, OnvifEventService deviceEvents, OnvifMedia media, OnvifLabCloudRecorder cloudRecorder,
         @Value("${voglander.onvif.lab-media-node:zlm-product}") String mediaNode,
         @Value("${voglander.onvif.lab-server-jar:}") String simulatorJar,
         @Value("${voglander.onvif.lab-main-rtsp:}") String main,
@@ -66,6 +67,7 @@ public class OnvifLab {
         this.ptz = ptz;
         this.deviceEvents = deviceEvents;
         this.media = media;
+        this.cloudRecorder = cloudRecorder;
         this.mediaNode = mediaNode;
         this.simulatorJar = simulatorJar;
         this.main = main;
@@ -304,6 +306,7 @@ public class OnvifLab {
 
     private void closeProcess() {
         if (process != null) {
+            if (cloudRecorder != null) cloudRecorder.stopSession(owner, labCameraId);
             for (String stream : previews.keySet()) {
                 try { media.stop(labCameraId, stream, owner); }
                 catch (RuntimeException ignored) { /* The media lease still has a hard expiry. */ }

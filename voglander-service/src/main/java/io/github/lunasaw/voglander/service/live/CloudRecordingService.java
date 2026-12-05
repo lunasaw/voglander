@@ -40,7 +40,10 @@ import org.springframework.stereotype.Service;
 public final class CloudRecordingService {
     private static final Pattern LIVE = Pattern.compile("gb_live_[0-9]{20}_[0-9]{20}");
     private static final Pattern ONVIF = Pattern.compile("onvif_cloud_[0-9a-f]{32}");
+    private static final Pattern ONVIF_LAB = Pattern.compile("onvif_lab_[0-9a-f]{32}");
     private static final String ONVIF_APP = "onvif-cloud";
+    private static final String ONVIF_LAB_APP = "onvif-cloud-lab";
+    private static final String VHOST = "__defaultVhost__";
     private static final Pattern FILE = Pattern.compile("[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{2}-[0-9]{2}-[0-9]{2}-[0-9]{1,10}\\.mp4");
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("uuuu-MM-dd-HH-mm-ss");
     private static final HttpClient HTTP = HttpClient.newBuilder()
@@ -130,14 +133,14 @@ public final class CloudRecordingService {
                 if (onvifIsRecording(stream)) return;
                 // Recover an incomplete previous start, but never touch another application or stream.
                 removeOnvifProxy(stream);
-                var rows = onvifSources("");
+                var rows = onvifSources(onvifApp(stream), "");
                 if (rows != null && rows.size() >= 24) throw new IOException("云端录像连接已满");
                 try {
-                    call("addStreamProxy", Map.of("vhost", "__defaultVhost__", "app", ONVIF_APP, "stream", stream,
+                    call("addStreamProxy", Map.of("vhost", VHOST, "app", onvifApp(stream), "stream", stream,
                         "url", source, "retry_count", "0", "timeout_sec", "5", "auto_close", "0",
                         "enable_mp4", "0", "enable_hls", "0", "enable_rtsp", "1"), 7);
                     for (int attempt = 0; attempt < 10 && onvifSource(stream) == null; attempt++) Thread.sleep(150);
-                    if (!recorderCall("startRecord", ONVIF_APP, stream).getBooleanValue("result") || !onvifIsRecording(stream)) {
+                    if (!recorderCall("startRecord", onvifApp(stream), stream).getBooleanValue("result") || !onvifIsRecording(stream)) {
                         throw new IOException("ZLM 未确认录像启动");
                     }
                 } catch (IOException | InterruptedException | RuntimeException error) {
@@ -158,7 +161,7 @@ public final class CloudRecordingService {
     public void stopOnvif(String stream) throws IOException, InterruptedException {
         requireOnvifStream(stream);
         synchronized (locks[Math.floorMod(stream.hashCode(), locks.length)]) {
-            if (onvifIsRecording(stream) && !recorderCall("stopRecord", ONVIF_APP, stream).getBooleanValue("result")
+            if (onvifIsRecording(stream) && !recorderCall("stopRecord", onvifApp(stream), stream).getBooleanValue("result")
                 && onvifIsRecording(stream)) {
                 throw new IOException("ZLM 未确认录像停止");
             }
@@ -167,23 +170,31 @@ public final class CloudRecordingService {
         }
     }
 
-    private com.alibaba.fastjson2.JSONArray onvifSources(String stream) throws IOException, InterruptedException {
-        return call("getMediaList", Map.of("vhost", "__defaultVhost__", "app", ONVIF_APP, "schema", "rtsp", "stream", stream), 2)
+    private com.alibaba.fastjson2.JSONArray onvifSources(String app, String stream) throws IOException, InterruptedException {
+        return call("getMediaList", Map.of("vhost", VHOST, "app", app, "schema", "rtsp", "stream", stream), 2)
             .getJSONArray("data");
     }
 
     private com.alibaba.fastjson2.JSONObject onvifSource(String stream) throws IOException, InterruptedException {
-        var rows = onvifSources(stream);
+        var rows = onvifSources(onvifApp(stream), stream);
         return rows == null || rows.isEmpty() ? null : rows.getJSONObject(0);
     }
 
     private void removeOnvifProxy(String stream) throws IOException, InterruptedException {
         // ZLM returns code=0/flag=false when the proxy is already absent.
-        call("delStreamProxy", Map.of("key", "__defaultVhost__/" + ONVIF_APP + "/" + stream), 2);
+        call("delStreamProxy", Map.of("key", VHOST + "/" + onvifApp(stream) + "/" + stream), 2);
     }
 
     private static void requireOnvifStream(String stream) {
-        if (stream == null || !ONVIF.matcher(stream).matches()) throw new IllegalArgumentException("无效的 ONVIF 录像标识");
+        if (stream == null || !isOnvifStream(stream)) throw new IllegalArgumentException("无效的 ONVIF 录像标识");
+    }
+
+    private static boolean isOnvifStream(String stream) {
+        return ONVIF.matcher(stream).matches() || ONVIF_LAB.matcher(stream).matches();
+    }
+
+    private static String onvifApp(String stream) {
+        return ONVIF_LAB.matcher(stream).matches() ? ONVIF_LAB_APP : ONVIF_APP;
     }
 
     private com.alibaba.fastjson2.JSONObject recorderCall(String command, String app, String stream) throws IOException, InterruptedException {
@@ -290,7 +301,7 @@ public final class CloudRecordingService {
     }
 
     private Path archive(String stream) {
-        return root.resolve("record").resolve(ONVIF.matcher(stream).matches() ? ONVIF_APP : "rtp").resolve(stream);
+        return root.resolve("record").resolve(isOnvifStream(stream) ? onvifApp(stream) : "rtp").resolve(stream);
     }
 
     private Path file(String[] parts) throws IOException {
@@ -304,7 +315,7 @@ public final class CloudRecordingService {
     private static String[] parse(String key) {
         if (key == null || !key.matches("[A-Za-z0-9_-]{1,160}")) throw new IllegalArgumentException("无效录像标识");
         String[] parts = new String(Base64.getUrlDecoder().decode(key), StandardCharsets.UTF_8).split("/", -1);
-        if (parts.length != 3 || (!LIVE.matcher(parts[0]).matches() && !ONVIF.matcher(parts[0]).matches()) || !parts[1].matches("[0-9]{4}-[0-9]{2}-[0-9]{2}")
+        if (parts.length != 3 || (!LIVE.matcher(parts[0]).matches() && !isOnvifStream(parts[0])) || !parts[1].matches("[0-9]{4}-[0-9]{2}-[0-9]{2}")
             || !FILE.matcher(parts[2]).matches() || !parts[2].startsWith(parts[1] + "-")) {
             throw new IllegalArgumentException("无效录像标识");
         }

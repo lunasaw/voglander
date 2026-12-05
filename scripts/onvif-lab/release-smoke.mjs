@@ -136,6 +136,34 @@ try {
       await api(apiPath + '/devices/' + deviceId, 'DELETE');
       deviceId = null;
     }
+    if (process.env.ONVIF_E2E_LAB_PERSON === 'true') {
+      const labPath = apiPath + '/lab/person';
+      assert.equal((await api(labPath)).owned, false);
+      const runs = await api(root);
+      await page.goto('about:blank');
+      await page.goto(site + '/#/protocol-lab/onvif');
+      await page.getByRole('button', { name: '启动模拟设备' }).click();
+      const panel = page.getByRole('region', { name: '模拟人形检测' });
+      for (const [label, expect] of [['检测模拟主码流', 'HIT'], ['检测模拟辅码流', 'MISS']]) {
+        const [scanned] = await Promise.all([
+          response(page, labPath, 'POST'),
+          panel.getByRole('button', { name: label }).click(),
+        ]);
+        const parsed = (await scanned.json()).data;
+        assert.equal(scanned.status(), 200);
+        assert.equal(parsed?.verdict, expect);
+        assert.equal(parsed.still, undefined);
+        if (expect === 'HIT') {
+          assert.ok(parsed.box?.width > 0 && parsed.score >= 0.4);
+          await panel.getByText('检测到人形', { exact: true }).waitFor();
+          await page.screenshot({ path: join(output, 'onvif-lab-person.png') });
+        }
+      }
+      await api(apiPath + '/lab/server', 'DELETE');
+      assert.deepEqual(await api(apiPath + '/devices'), []);
+      assert.equal((await api(root)).total, runs.total, 'Lab must not write business tasks');
+      record('labPersonParityWithoutBusinessTasks', true);
+    }
     await writeFile(join(output, 'person-result.json'), JSON.stringify({
       backend: process.env.VOG_BACKEND_SHA, frontend: process.env.VOG_FRONTEND_SHA, checks,
     }, null, 2));
@@ -208,6 +236,32 @@ try {
   await labPreview.locator('video').waitFor({ state: 'detached' });
   assert.deepEqual(await api(apiPath + '/devices'), []);
   record('labPreviewParityWithoutEnrollment', { main: '640x360 FLV/WebRTC', sub: '320x180 WebRTC' });
+  if (process.env.ONVIF_E2E_LAB_CLOUD === 'true') {
+    const recording = page.getByRole('region', { name: '验收云端录制和回放' });
+    const path = apiPath + '/lab/cloud-recording';
+    const [started] = await Promise.all([
+      response(page, path + '/start', 'POST'),
+      recording.getByRole('button', { name: '开始云端录制' }).click(),
+    ]);
+    assert.equal((await started.json()).data?.recording, true);
+    await new Promise(resolve => setTimeout(resolve, 4500));
+    const [stopped] = await Promise.all([
+      response(page, path + '/stop', 'POST'),
+      recording.getByRole('button', { name: '停止云端录制' }).click(),
+    ]);
+    assert.equal((await stopped.json()).data?.recording, false);
+    const canPlay = recording.getByRole('button', { name: /^播\s*放$/ }).first();
+    for (let i = 0; i < 10 && !(await canPlay.isVisible()); i++) {
+      await recording.getByRole('button', { name: '查询云录像' }).click();
+      await new Promise(resolve => setTimeout(resolve, 500));
+    }
+    await canPlay.click();
+    await video(page, 640, 360, false);
+    await page.screenshot({ path: join(output, 'onvif-lab-cloud-recording.png') });
+    assert.deepEqual(await api(apiPath + '/devices'), []);
+    record('labCloudRecordAndDecodeWithoutEnrollment', '640x360');
+  }
+
 
   const title = page.getByText('Server · 模拟摄像头', { exact: true });
   await title.evaluate(node => node.setAttribute('data-e2e-font-sample', ''));

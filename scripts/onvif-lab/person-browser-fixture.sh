@@ -23,7 +23,9 @@ override="$fixture/compose.json"
 jq --arg token "$token" '
  .services.voglander.environment.SPRING_APPLICATION_JSON |= (
    fromjson | .voglander.vision = {enabled:true,"fixture-tasks-enabled":true,"onvif-person-enabled":true,"internal-token":$token} |
-   .voglander.task = {"runtime-enabled":true} | .voglander.image = {storage:{"local-root":"/tmp/onvif-person-evidence"}} | tojson
+   .voglander.task = {"runtime-enabled":true} | .voglander.image = {storage:{"local-root":"/tmp/onvif-person-evidence"}} |
+   .voglander.onvif["lab-main-rtsp"] = "rtsp://127.0.0.1:18554/live/person-positive" |
+   .voglander.onvif["lab-sub-rtsp"] = "rtsp://127.0.0.1:18554/live/person-empty" | tojson
  )
 ' "$credentials" > "$override"
 export COMPOSE_FILE="$COMPOSE_FILE:$override"

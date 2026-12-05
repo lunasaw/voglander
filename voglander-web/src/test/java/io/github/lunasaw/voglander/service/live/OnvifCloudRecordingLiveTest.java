@@ -22,15 +22,26 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 class OnvifCloudRecordingLiveTest {
     @Test
     void zlmFinalizesIncomingRtspAndSignedPlaybackCanDecodeIt() throws Exception {
+        recordAndDecode(System.getenv("VOG_TEST_ONVIF_RTSP"), "onvif_cloud_", "onvif-cloud");
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "VOG_TEST_ONVIF_SUB_RTSP", matches = "rtsp://.+")
+    void zlmRecordsAndDecodesBothSyntheticLabLanesInDedicatedArchive() throws Exception {
+        recordAndDecode(System.getenv("VOG_TEST_ONVIF_RTSP"), "onvif_lab_", "onvif-cloud-lab");
+        recordAndDecode(System.getenv("VOG_TEST_ONVIF_SUB_RTSP"), "onvif_lab_", "onvif-cloud-lab");
+    }
+
+    private void recordAndDecode(String source, String prefix, String app) throws Exception {
         var root = Path.of(System.getenv("VOG_TEST_RECORDINGS_DIR")).toAbsolutePath();
         var service = new CloudRecordingService(root, ZoneId.systemDefault(),
             "lab-only-key-123456789012345678901234567890", 15,
             System.getenv("VOG_TEST_ZLM_SECRET"), Integer.parseInt(System.getenv("VOG_TEST_ZLM_PORT")));
-        String stream = "onvif_cloud_" + UUID.randomUUID().toString().replace("-", "");
+        String stream = prefix + UUID.randomUUID().toString().replace("-", "");
         Instant from = Instant.now().minusSeconds(3);
         try {
             assertFalse(service.onvifIsRecording(stream));
-            service.startOnvif(stream, System.getenv("VOG_TEST_ONVIF_RTSP"));
+            service.startOnvif(stream, source);
             assertTrue(service.onvifIsRecording(stream));
             assertTrue(service.listOnvif(stream, from, Instant.now()).isEmpty(), "unfinished file must be hidden");
             Thread.sleep(4500);
@@ -46,8 +57,11 @@ class OnvifCloudRecordingLiveTest {
         assertEquals(1, clips.size());
         var clip = clips.get(0);
         String ticket = service.grantOnvif(stream, clip.key());
+        assertTrue(service.redeem(clip.key(), ticket).startsWith(root.resolve("record").resolve(app).resolve(stream)));
         var mvc = MockMvcBuilders.standaloneSetup(new CloudRecordingController(service)).build();
         String path = "/api/v1/cloud-recordings/file/" + clip.key();
+        assertThrows(IllegalArgumentException.class, () -> service.grantOnvif(
+            (prefix.equals("onvif_lab_") ? "onvif_cloud_" : "onvif_lab_") + stream.substring(prefix.length()), clip.key()));
         mvc.perform(get(path)).andExpect(status().isNotFound());
         mvc.perform(get(path).param("ticket", ticket).header("Range", "bytes=0-31"))
             .andExpect(status().isPartialContent()).andExpect(header().string("Content-Range", "bytes 0-31/" + clip.bytes()));

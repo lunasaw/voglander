@@ -17,7 +17,7 @@ jobs:
     env:
       COMPOSE_FILE: scripts/lab-e2e/compose.yml:scripts/onvif-lab/release-compose.yml
       LAB_PASSWORD: admin123
-      VOG_FRONTEND_SHA: 277ab893a0b5b7cfd550f54fb9b5dafa49deacbd
+      VOG_FRONTEND_SHA: ff51ec0d20c3f63ac25e3e8398e6954cd435e148
     steps:
       - uses: actions/checkout@v4
         with:
@@ -124,6 +124,7 @@ jobs:
         env:
           VOG_FRONTEND_DIST: frontend-candidate/apps/web-antd/dist
           VOG_EVIDENCE: acceptance
+          ONVIF_E2E_LAB_CLOUD: "true"
         shell: bash
         run: |
           set -o pipefail
@@ -134,6 +135,7 @@ jobs:
           VOG_FRONTEND_DIST: frontend-candidate/apps/web-antd/dist
           VOG_EVIDENCE: acceptance
           ONVIF_E2E_PERSON: "true"
+          ONVIF_E2E_LAB_PERSON: "true"
         shell: bash
         run: |
           set -o pipefail

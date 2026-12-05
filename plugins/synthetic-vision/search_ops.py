@@ -495,7 +495,7 @@ def api(app):
             return self.json({'message': '不存在'}, 404)
 
         def do_POST(self):
-            if self.path == '/task-fixture/onvif-person':
+            if self.path in ('/task-fixture/onvif-person', '/task-fixture/onvif-lab-person'):
                 return self.onvif_person_request()
             if self.path in ('/task-fixture/plan', '/task-fixture/inspect', '/task-fixture/provision', '/task-fixture/preview'):
                 return self.fixture_request()
@@ -555,6 +555,9 @@ def api(app):
                 jpeg = self.rfile.read(size)
                 if len(jpeg) != size:
                     raise ValueError()
+                if self.path == '/task-fixture/onvif-lab-person':
+                    from onvif_lab_person import inspect_lab_person
+                    return self.json(inspect_lab_person(app.onvif_person, jpeg, captured_at))
                 data = app.onvif_person.inspect(jpeg, captured_at,
                                                 lambda key, b: evidence('PUT', app.token, key, b))
                 return self.json(data)

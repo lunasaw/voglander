@@ -42,6 +42,8 @@ class MediaPreviewControllerTest {
         authorized();
         mvc.perform(get(PREFIX + "flv" + STREAM.replace("app=rtp", "app=onvif-cloud"))
             .header("Authorization", "Bearer valid")).andExpect(status().isNotFound());
+        mvc.perform(get(PREFIX + "flv" + STREAM.replace("app=rtp", "app=onvif-cloud-lab"))
+            .header("Authorization", "Bearer valid")).andExpect(status().isNotFound());
         mvc.perform(get(PREFIX + "flv" + STREAM.replace("stream=gb_live_1", "stream=../etc"))
             .header("Authorization", "Bearer valid")).andExpect(status().isBadRequest());
         verifyNoInteractions(nodes);
