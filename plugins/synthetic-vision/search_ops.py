@@ -195,6 +195,8 @@ class Workspace(Club):
             from face_route import FaceRoute
             self.face_route = FaceRoute(root, Path(os.getenv('VOG_FACE_ASSETS_DIR', str(ROOT/'face_assets'))),
                                         token, secret, evidence, zlm)
+        from person_frame import PersonFrameDetector
+        self.onvif_person = PersonFrameDetector(os.getenv('VOG_VISION_PERSON_WEIGHTS'))
         self.task_fixture = None
         if self.face_route and os.getenv('VOG_VISION_TASK_FIXTURES') == 'true':
             from task_fixture import FixtureCapture, FixtureIndex
@@ -493,6 +495,8 @@ def api(app):
             return self.json({'message': '不存在'}, 404)
 
         def do_POST(self):
+            if self.path == '/task-fixture/onvif-person':
+                return self.onvif_person_request()
             if self.path in ('/task-fixture/plan', '/task-fixture/inspect', '/task-fixture/provision', '/task-fixture/preview'):
                 return self.fixture_request()
             if self.path == '/setting':
@@ -537,6 +541,28 @@ def api(app):
             except Exception:
                 LOG.exception('Worker request failed')
                 self.json({'message':'插件或证据存储不可用'},503)
+        def onvif_person_request(self):
+            from person_frame import MAX_BYTES
+            supplied = self.headers.get('X-Vision-Token', '')
+            if not hmac.compare_digest(supplied.encode(), app.token.encode()):
+                return self.json({'message': '无权访问'}, 403)
+            try:
+                size = int(self.headers.get('Content-Length', '0'))
+                captured_at = self.headers.get('X-Captured-At', '')
+                if not (0 < size <= MAX_BYTES and len(captured_at) <= 40
+                        and self.headers.get('Content-Type') == 'image/jpeg'):
+                    raise ValueError()
+                jpeg = self.rfile.read(size)
+                if len(jpeg) != size:
+                    raise ValueError()
+                data = app.onvif_person.inspect(jpeg, captured_at,
+                                                lambda key, b: evidence('PUT', app.token, key, b))
+                return self.json(data)
+            except ValueError:
+                return self.json({'message': 'ONVIF 抓图无效'}, 422)
+            except Exception:
+                return self.json({'message': 'ONVIF 人形分析或证据服务暂不可用'}, 503)
+
         def fixture_request(self):
             fixture = getattr(app, 'task_fixture', None)
             if fixture is None:

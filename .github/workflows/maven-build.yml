@@ -24,6 +24,6 @@ jobs:
       - name: Verify ONVIF adapter, lifecycle, PTZ and PullPoint
         run: mvn -B -pl voglander-web -am -Djacoco.skip=true -Dsurefire.failIfNoSpecifiedTests=false
           -Donvif.ptz.simulator.jar="$ONVIF_EVENT_TEST_SERVER_JAR"
-          -Dtest=OnvifSdkAdapterTest,OnvifNetworkTest,OnvifLabSseIsolationTest,OnvifCredentialPolicyTest,OnvifCredentialDiscoveryTest,OnvifCredentialBookTest,OnvifPresenceTest,OnvifPtzTest,OnvifEventServiceTest test
+          -Dtest=OnvifSdkAdapterTest,OnvifNetworkTest,OnvifLabSseIsolationTest,OnvifCredentialPolicyTest,OnvifCredentialDiscoveryTest,OnvifCredentialBookTest,OnvifPresenceTest,OnvifPtzTest,OnvifEventServiceTest,OnvifPersonEventTest,OnvifPersonRequestTest,CloudRecordingServiceTest,MediaPreviewControllerTest test
       - name: Build with Maven
         run: mvn -Ponvif-lab clean package -DskipTests=true -Dmaven.javadoc.skip=true -B -V

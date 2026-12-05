@@ -3,6 +3,7 @@ services:
   backend:
     environment:
       VOG_VISION_TASK_FIXTURES: "true"
+      VOG_VISION_ONVIF_PERSON_ENABLED: "${VOG_VISION_ONVIF_PERSON_ENABLED:-false}"
       VOG_VISION_FIXTURE_BINDINGS: "${VOG_VISION_FIXTURE_BINDINGS:?bind generated aliases to registered simulator device:channel IDs}"
   vision:
     environment:

@@ -390,6 +390,53 @@ try {
     deviceId = null;
     await api(credentialRoot + '/rules/' + storedRule.id, 'DELETE');
   }
+  if (process.env.ONVIF_E2E_CLOUD_RECORDING === 'true') {
+    await api('/api/v1/mediaNode/insert', 'POST', {
+      serverId: 'zlm-product', name: 'ONVIF archive verification',
+      host: 'http://127.0.0.1:18082', secret: 'voglander-local-lab', enabled: true, hookEnabled: true, weight: 1,
+    });
+    const recordedCamera = 'Synthetic cloud recording camera';
+    const camera = await api(apiPath + '/devices', 'POST', {
+      address: 'http://127.0.0.1:38091/onvif/device_service', node: 'zlm-product', name: recordedCamera,
+    });
+    deviceId = camera.id;
+    await page.goto('about:blank');
+    await page.goto(site + '/#/device/list');
+    await page.getByRole('row').filter({ hasText: recordedCamera }).getByText('选择媒体配置', { exact: true }).click();
+    const detail = page.locator('.ant-drawer-content:visible');
+    await detail.locator('input:not([type=password])').first().fill('synthetic-rule-user');
+    await detail.locator('input[type=password]').fill(process.env.ONVIF_E2E_PASSWORD);
+    await detail.getByText('读取设备与媒体配置', { exact: true }).click();
+    const panel = page.getByRole('region', { name: '云端录像' });
+    const path = apiPath + '/devices/' + deviceId + '/cloud-recording';
+    const [started] = await Promise.all([
+      response(page, path + '/start', 'POST'),
+      panel.getByRole('button', { name: '开始云端录制' }).click(),
+    ]);
+    assert.equal(started.status(), 200);
+    assert.equal((await started.json()).data?.recording, true);
+    await panel.getByText('录制中', { exact: true }).waitFor();
+    await new Promise(resolve => setTimeout(resolve, 4500));
+    const [stopped] = await Promise.all([
+      response(page, path + '/stop', 'POST'),
+      panel.getByRole('button', { name: '停止云端录制' }).click(),
+    ]);
+    assert.equal(stopped.status(), 200);
+    assert.equal((await stopped.json()).data?.recording, false);
+    const [listed] = await Promise.all([
+      response(page, path + '/clips', 'GET'),
+      panel.getByRole('button', { name: '查询云录像' }).click(),
+    ]);
+    assert.equal(listed.status(), 200);
+    const actualClips = (await listed.json()).data;
+    assert.ok(actualClips?.length, 'ZLM finalized at least one fresh clip');
+    await panel.getByRole('button', { name: /^播\s*放$/ }).first().click();
+    await video(page, 640, 360, false);
+    await page.screenshot({ path: join(output, 'onvif-cloud-recording.png') });
+    record('onvifCloudRecordStartStopQueryAndDecode', { clips: actualClips.length, decoded: '640x360' });
+    await api(apiPath + '/devices/' + deviceId, 'DELETE');
+    deviceId = null;
+  }
   await writeFile(join(output, 'result.json'), JSON.stringify({
     backend: process.env.VOG_BACKEND_SHA, frontend: process.env.VOG_FRONTEND_SHA, checks,
   }, null, 2));

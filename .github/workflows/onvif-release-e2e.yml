@@ -17,7 +17,7 @@ jobs:
     env:
       COMPOSE_FILE: scripts/lab-e2e/compose.yml:scripts/onvif-lab/release-compose.yml
       LAB_PASSWORD: admin123
-      VOG_FRONTEND_SHA: 1ed7e8118cafecf42c5fcdff146bdd64210e4f35
+      VOG_FRONTEND_SHA: f3928b116156dfe3c22d52581f1832a449337115
     steps:
       - uses: actions/checkout@v4
         with:
@@ -61,19 +61,36 @@ jobs:
           echo "VOG_BACKEND_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
           credential_key=$(openssl rand -base64 32)
           fixture_password=$(openssl rand -hex 20)
+          fixture_jwt=$(openssl rand -hex 32)
+          archive_dir="$RUNNER_TEMP/onvif-cloud-archive"
+          install -d -m 0777 "$archive_dir"
           echo "::add-mask::$credential_key"
           echo "::add-mask::$fixture_password"
+          echo "::add-mask::$fixture_jwt"
+          echo "ONVIF_E2E_CLOUD_RECORDING=true" >> "$GITHUB_ENV"
           echo "ONVIF_E2E_PASSWORD=$fixture_password" >> "$GITHUB_ENV"
           credential_override="$RUNNER_TEMP/onvif-credentials-compose.json"
-          jq -n --arg key "$credential_key" '{
-            services: {voglander: {environment: {SPRING_APPLICATION_JSON: ({
-              voglander: { onvif: {
-                "allowed-subnets":"127.0.0.1/32", "discovery-enabled":true,
-                "lab-server-jar":"/app/onvif-server.jar",
-                "lab-main-rtsp":"rtsp://127.0.0.1:18554/live/onvif-main",
-                "lab-sub-rtsp":"rtsp://127.0.0.1:18554/live/onvif-sub", "credential-key":$key
-              }}
-            } | tojson)}}}
+          jq -n --arg key "$credential_key" --arg jwt "$fixture_jwt" --arg archive "$archive_dir" '{
+            services: {
+              zlm: { volumes: [($archive + ":/onvif-cloud-archive")] },
+              voglander: {
+                volumes: [($archive + ":/onvif-cloud-archive")],
+                environment: {
+                  VOG_JWT_SECRET: $jwt,
+                  SPRING_APPLICATION_JSON: ({
+                    voglander: {
+                      "cloud-recordings": {enabled:true, path:"/onvif-cloud-archive", "segment-seconds":15},
+                      onvif: {
+                        "allowed-subnets":"127.0.0.1/32", "discovery-enabled":true,
+                        "lab-server-jar":"/app/onvif-server.jar",
+                        "lab-main-rtsp":"rtsp://127.0.0.1:18554/live/onvif-main",
+                        "lab-sub-rtsp":"rtsp://127.0.0.1:18554/live/onvif-sub", "credential-key":$key
+                      }
+                    }
+                  } | tojson)
+                }
+              }
+            }
           }' > "$credential_override"
           export COMPOSE_FILE="$COMPOSE_FILE:$credential_override"
           echo "COMPOSE_FILE=$COMPOSE_FILE" >> "$GITHUB_ENV"

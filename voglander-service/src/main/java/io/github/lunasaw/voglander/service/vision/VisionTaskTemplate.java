@@ -69,5 +69,10 @@ public enum VisionTaskTemplate {
     }
 
     public record Plan(VisionTaskTemplate template, TaskModeEnum runMode, Detector detector, String subject,
-        Long periodSeconds, Instant begin, Instant end) {}
+        Long periodSeconds, Instant begin, Instant end, String onvifDeviceId) {
+        public Plan(VisionTaskTemplate template, TaskModeEnum runMode, Detector detector, String subject,
+            Long periodSeconds, Instant begin, Instant end) {
+            this(template, runMode, detector, subject, periodSeconds, begin, end, null);
+        }
+    }
 }
