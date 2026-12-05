@@ -3,7 +3,7 @@ package io.github.lunasaw.voglander.manager.cache;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-import java.util.Set;
+import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -15,6 +15,7 @@ import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ZSetOperations;
+import org.springframework.data.redis.core.script.RedisScript;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -44,13 +45,13 @@ class DelayedCacheEvictionTest {
 
     @BeforeEach
     void setUp() {
-        when(redisTemplate.opsForZSet()).thenReturn(zsetOps);
         eviction = new DelayedCacheEviction(redisTemplate, cacheManager);
     }
 
     @Test
     void testScheduleEvictEnqueuesKeyToRedisZSet() {
         // 调用 scheduleEvict 后，应将 "cacheName:key" 放入 Redis ZSet
+        when(redisTemplate.opsForZSet()).thenReturn(zsetOps);
         eviction.scheduleEvict("device", "deviceId:123");
 
         ArgumentCaptor<String> memberCaptor = ArgumentCaptor.forClass(String.class);
@@ -71,43 +72,45 @@ class DelayedCacheEvictionTest {
     }
 
     @Test
-    void testDrainDueEvictsFromCache() {
-        // 模拟 ZSet 中有到期的 entry
+    void testDrainDueEvictsClaimedEntries() {
         long nowMs = System.currentTimeMillis();
-        Set<String> dueMembers = Set.of("device::deviceId:123", "device::id:456");
-        when(zsetOps.rangeByScore(DelayedCacheEviction.EVICT_QUEUE_KEY, 0, nowMs)).thenReturn(dueMembers);
-        when(zsetOps.remove(eq(DelayedCacheEviction.EVICT_QUEUE_KEY), any())).thenReturn(1L);
+        when(redisTemplate.execute(any(RedisScript.class), eq(List.of(DelayedCacheEviction.EVICT_QUEUE_KEY)),
+            eq(Long.toString(nowMs)), eq("128"))).thenReturn(List.of("device::deviceId:123", "device::id:456"));
         when(cacheManager.getCache("device")).thenReturn(cache);
 
         eviction.drainDue(nowMs);
 
-        // 验证每个到期 entry 都 evict 了对应缓存
-        verify(cache, times(2)).evict(any());
-        log.info("drainDue 正确 evict {} 个缓存条目", dueMembers.size());
+        verify(cache).evict("deviceId:123");
+        verify(cache).evict("id:456");
+        verifyNoInteractions(zsetOps);
     }
 
     @Test
-    void testDrainDueSkipsIfAlreadyConsumedByOtherNode() {
-        // ZREM 返回 0 表示已被其他节点消费，不应再 evict
-        long nowMs = System.currentTimeMillis();
-        Set<String> dueMembers = Set.of("device::deviceId:999");
-        when(zsetOps.rangeByScore(DelayedCacheEviction.EVICT_QUEUE_KEY, 0, nowMs)).thenReturn(dueMembers);
-        when(zsetOps.remove(eq(DelayedCacheEviction.EVICT_QUEUE_KEY), any())).thenReturn(0L);
+    void testDrainDueSkipsIfNothingClaimed() {
+        when(redisTemplate.execute(any(RedisScript.class), anyList(), anyString(), anyString()))
+            .thenReturn(List.of());
+        eviction.drainDue(System.currentTimeMillis());
+        verifyNoInteractions(cacheManager);
+    }
 
-        eviction.drainDue(nowMs);
+    @Test
+    void testDrainDueRetriesFailedEntryWithoutDroppingOthers() {
+        when(redisTemplate.opsForZSet()).thenReturn(zsetOps);
+        when(redisTemplate.execute(any(RedisScript.class), anyList(), anyString(), anyString()))
+            .thenReturn(List.of("device::bad", "device::good"));
+        when(cacheManager.getCache("device")).thenReturn(cache);
+        doThrow(new IllegalStateException("temporarily unavailable")).when(cache).evict("bad");
 
-        // ZREM 返回 0 → 不 evict
-        verify(cacheManager, never()).getCache(any());
-        log.info("ZREM=0 时不重复 evict（幂等保护）");
+        eviction.drainDue(System.currentTimeMillis());
+
+        verify(zsetOps).addIfAbsent(eq(DelayedCacheEviction.EVICT_QUEUE_KEY), eq("device::bad"), anyDouble());
+        verify(cache).evict("good");
     }
 
     @Test
     void testDrainDueSilentlyHandlesRedisFail() {
-        long nowMs = System.currentTimeMillis();
-        when(zsetOps.rangeByScore(any(), anyDouble(), anyDouble())).thenThrow(new RuntimeException("redis down"));
-
-        // 不抛异常
-        assertDoesNotThrow(() -> eviction.drainDue(nowMs));
-        log.info("drainDue Redis 故障时静默降级");
+        when(redisTemplate.execute(any(RedisScript.class), anyList(), anyString(), anyString()))
+            .thenThrow(new RuntimeException("redis down"));
+        assertDoesNotThrow(() -> eviction.drainDue(System.currentTimeMillis()));
     }
 }

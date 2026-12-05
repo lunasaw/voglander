@@ -1,10 +1,11 @@
 package io.github.lunasaw.voglander.manager.cache;
 
-import java.util.Set;
+import java.util.List;
 
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -26,6 +27,17 @@ public class DelayedCacheEviction {
     private static final long  DELAY_MS        = 500L;
 
     private static final String SEPARATOR = "::";
+    private static final int CLAIM_BATCH = 128;
+    private static final int MAX_BATCHES_PER_TICK = 8;
+
+    // Claim only entries that are still due at execution time. No per-member round trip,
+    // no race with another JVM claiming the same batch or a writer postponing a member.
+    @SuppressWarnings("rawtypes")
+    private static final DefaultRedisScript<List> CLAIM_DUE = new DefaultRedisScript<>("""
+        local due = redis.call('ZRANGEBYSCORE', KEYS[1], 0, ARGV[1], 'LIMIT', 0, ARGV[2])
+        if #due > 0 then redis.call('ZREM', KEYS[1], unpack(due)) end
+        return due
+        """, List.class);
 
     private final StringRedisTemplate redisTemplate;
     private final CacheManager        cacheManager;
@@ -48,25 +60,36 @@ public class DelayedCacheEviction {
         }
     }
 
-    /**
-     * 取出 score ≤ nowMs 的到期条目并 evict，原子 ZREM 保证多节点幂等。
-     */
+    /** 按有界小批次原子领取到期条目，避免定时线程被一批积压任务长时间占用。 */
+    @SuppressWarnings("unchecked")
     public void drainDue(long nowMs) {
         try {
-            Set<String> due = redisTemplate.opsForZSet().rangeByScore(EVICT_QUEUE_KEY, 0, nowMs);
-            if (due == null || due.isEmpty()) {
-                return;
-            }
-            for (String member : due) {
-                // ZREM 原子取出：返回 1 才执行 evict，防止他节点重复执行
-                Long removed = redisTemplate.opsForZSet().remove(EVICT_QUEUE_KEY, member);
-                if (removed != null && removed > 0) {
-                    evictMember(member);
+            for (int batch = 0; batch < MAX_BATCHES_PER_TICK; batch++) {
+                List<String> due = redisTemplate.execute(CLAIM_DUE, List.of(EVICT_QUEUE_KEY),
+                    Long.toString(nowMs), Integer.toString(CLAIM_BATCH));
+                if (due == null || due.isEmpty()) return;
+                for (String member : due) {
+                    try {
+                        evictMember(member);
+                    } catch (RuntimeException e) {
+                        retryEvict(member, e);
+                    }
                 }
+                if (due.size() < CLAIM_BATCH) return;
             }
         } catch (Exception e) {
             log.warn("drainDue Redis 故障，跳过本轮延迟 evict", e);
         }
+    }
+
+    private void retryEvict(String member, RuntimeException error) {
+        try {
+            // Do not replace a newer request for the same member.
+            redisTemplate.opsForZSet().addIfAbsent(EVICT_QUEUE_KEY, member, System.currentTimeMillis() + DELAY_MS);
+        } catch (RuntimeException retryError) {
+            error.addSuppressed(retryError);
+        }
+        log.warn("二次缓存失效失败: member={}", member, error);
     }
 
     private void evictMember(String member) {
