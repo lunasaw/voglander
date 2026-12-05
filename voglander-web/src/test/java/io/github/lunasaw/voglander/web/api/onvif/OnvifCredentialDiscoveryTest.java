@@ -53,4 +53,31 @@ class OnvifCredentialDiscoveryTest {
         verifyNoMoreInteractions(soap);
         verifyNoInteractions(enrollment);
     }
+    @Test
+    void confirmationEnrollsOnceAndNextScanReadsVerifiedInformation() {
+        URI endpoint = URI.create(address);
+        var camera = new OnvifRegistry.Camera("camera", "synthetic", "lab", address);
+        var trust = new OnvifCredentialBook.Trust("camera", "lab", address, "vendor", "serial");
+        var rule = new OnvifCredentialBook.RuleView("rule", "rule label", "lab", "192.168.1.0/24", "vendor");
+        var auth = new OnvifSoap.Credentials("synthetic", java.util.UUID.randomUUID().toString());
+        var info = new OnvifSoap.Information("Vendor", "model", "", "serial", List.of());
+        when(media.discover("lab")).thenReturn(List.of(new OnvifMedia.Discovery("synthetic", address, "broadcast")));
+        when(registry.find("lab", address)).thenReturn(null, null, camera);
+        when(enrollment.save(null, "synthetic", "lab", address)).thenReturn(camera);
+        when(book.trust(camera)).thenReturn(trust);
+        when(book.match(trust, endpoint)).thenReturn(Optional.of(rule));
+        when(book.credentials("rule", "lab", endpoint, "vendor")).thenReturn(auth);
+        when(soap.inspect(endpoint, auth)).thenReturn(info);
+        assertEquals("pending", controller.scan("1", "lab").getData().get(0).state());
+        verifyNoInteractions(soap);
+        assertEquals(camera, controller.confirm("1", new OnvifCredentialDiscovery.Approval("lab", address, "synthetic", "Vendor", "rule"))
+            .getData().camera());
+        verify(book).trust(camera, info);
+        var verified = controller.scan("1", "lab").getData().get(0);
+        assertEquals("verified", verified.state());
+        assertEquals(info, verified.info());
+        verify(soap, times(2)).inspect(endpoint, auth);
+        verify(enrollment).save(null, "synthetic", "lab", address);
+    }
+
 }
