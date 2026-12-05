@@ -180,6 +180,22 @@ public class OnvifLab {
         }
     }
 
+    synchronized String ownedFixtureSession(String actor) {
+        return ownedCamera(actor).id();
+    }
+
+    synchronized java.net.URI ownedFixtureStream(String actor, boolean substream) {
+        var camera = ownedCamera(actor);
+        var target = network.device(camera.address());
+        String lane = substream ? "sub" : "main";
+        var resolved = soap.stream(target, lane, null);
+        var expected = java.net.URI.create(substream ? sub : main);
+        if (!expected.equals(resolved)) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "模拟器返回的码流与配置不一致");
+        }
+        return resolved;
+    }
+
     synchronized OnvifMedia.Preview startPreview(String actor, String lane) {
         var camera = ownedCamera(actor);
         if (!"main".equals(lane) && !"sub".equals(lane)) {
@@ -189,8 +205,7 @@ public class OnvifLab {
         if (previews.size() >= 2) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "请先停止已有 Lab 预览");
         }
-        var address = network.device(camera.address());
-        var resolved = soap.stream(address, lane, null);
+        var resolved = ownedFixtureStream(actor, "sub".equals(lane));
         var active = media.start(camera, resolved, null, actor);
         previews.put(active.stream(), active.expiresAt());
         event(actor, UUID.randomUUID().toString(), "client", "LabPreviewStarted", true);

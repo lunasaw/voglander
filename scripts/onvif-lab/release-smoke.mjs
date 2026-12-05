@@ -199,7 +199,7 @@ try {
   await labPreview.getByRole('button', { name: '预览模拟主码流' }).click();
   await video(page, 640, 360, false);
   await labPreview.locator('.ant-select').click();
-  await page.getByRole('option', { name: 'WebRTC', exact: true }).click();
+  await page.getByText('WebRTC', { exact: true }).last().click();
   await video(page, 640, 360, true);
   await labPreview.getByRole('button', { name: '预览模拟辅码流' }).click();
   await video(page, 320, 180, true);
