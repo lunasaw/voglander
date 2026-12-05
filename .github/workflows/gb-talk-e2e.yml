@@ -73,7 +73,10 @@ jobs:
           docker cp -L "$cid:/usr/lib/x86_64-linux-gnu/libpython3.12.so.1.0" "$tools/libpython3.12.so.1.0"
           # MediaServer embeds Python 3.12; ubuntu-latest may ship a different stdlib.
           mkdir -p "$tools/python/lib/python3.12"
-          docker cp "$cid:/usr/lib/python3.12/." "$tools/python/lib/python3.12/"
+          # Omit the image's development links; only the runtime modules are needed.
+          docker run --rm --entrypoint tar "$new_image" \
+            -C /usr/lib/python3.12 --exclude='./config-*' -cf - . |
+            tar -xf - -C "$tools/python/lib/python3.12"
           test -r "$tools/python/lib/python3.12/encodings/__init__.py"
           cat > "$tools/run-media-server" <<'ZLM'
           #!/usr/bin/env bash
