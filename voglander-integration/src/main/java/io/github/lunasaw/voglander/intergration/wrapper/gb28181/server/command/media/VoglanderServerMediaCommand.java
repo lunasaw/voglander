@@ -196,6 +196,14 @@ public class VoglanderServerMediaCommand extends AbstractVoglanderServerCommand 
         return dispatchEnvelope(Gb28181CommandType.DEVICE_BROADCAST.type(), deviceId, Collections.emptyMap());
     }
 
+    /** Starts a channel-addressed GB28181-2022 send-only PCMA dialog. */
+    public ResultDTO<String> inviteTalk(String deviceId, String channelId, String ip, int port, String ssrc) {
+        var payload = buildMediaPayload(ip, port, StreamModeEnum.UDP);
+        payload.put("channelId", channelId);
+        payload.put("ssrc", ssrc);
+        return dispatchEnvelopeWithCallId("gb28181.Invite.Talk", deviceId, payload);
+    }
+
     // ==================== 回放控制便捷方法 ====================
 
     public ResultDTO<Void> playBack(String deviceId) {

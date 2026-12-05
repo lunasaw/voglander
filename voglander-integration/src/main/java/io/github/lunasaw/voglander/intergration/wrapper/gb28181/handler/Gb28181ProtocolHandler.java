@@ -46,6 +46,7 @@ import io.github.lunasaw.voglander.manager.domaon.dto.MediaSessionDTO;
 import io.github.lunasaw.voglander.manager.routing.DeviceNodeRouteService;
 import io.github.lunasaw.voglander.common.event.SseRelayEvent;
 import org.springframework.context.ApplicationEventPublisher;
+import io.github.lunasaw.voglander.intergration.wrapper.gb28181.talk.GbTalkService;
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -94,6 +95,9 @@ public class Gb28181ProtocolHandler implements ProtocolEventHandler {
     @Autowired
     private ApplicationEventPublisher eventPublisher;
 
+    @Autowired(required = false)
+    private GbTalkService talk;
+
     /** 心跳 SSE 节流：deviceId → 上次推送的毫秒时间戳（≥5s 才推） */
     private final ConcurrentHashMap<String, Long> keepaliveLastSseMs = new ConcurrentHashMap<>();
     private static final long KEEPALIVE_SSE_THROTTLE_MS = 5_000L;
@@ -122,6 +126,7 @@ public class Gb28181ProtocolHandler implements ProtocolEventHandler {
                 publishVisual("device.online", event.deviceId(), null, null);
                 break;
             case "Lifecycle.Offline":
+                if (talk != null) talk.deviceOffline(event.deviceId());
                 deviceRegisterService.offline(event.deviceId());
                 // 🔴 Stage 2（1.0.4）：级联通道下线
                 deviceChannelManager.cascadeOffline(event.deviceId());
@@ -197,6 +202,8 @@ public class Gb28181ProtocolHandler implements ProtocolEventHandler {
                 // 标准通道寻址下 event.deviceId() 被 To 头回显污染为 channelId，不可信；
                 // 改以 callId 关联会话（startLive 已回填真实 callId 到占位行），从会话表取权威 deviceId/channelId。
                 String okCallId = event.correlationId();
+                if (talk != null && talk.inviteOk(okCallId, event.deviceId(),
+                    event.payload() != null && event.payload().get("talkAnswerSdp") instanceof String sdp ? sdp : null)) break;
                 mediaSessionManager.onInviteOk(okCallId);
                 MediaSessionDTO okSession = mediaSessionManager.getByCallId(okCallId);
                 if (okSession != null && okSession.getDeviceId() != null && okSession.getChannelId() != null) {
@@ -214,12 +221,14 @@ public class Gb28181ProtocolHandler implements ProtocolEventHandler {
                     okSession != null ? okSession.getDeviceId() : null, "callId", okCallId);
                 break;
             case "Session.InviteFailure":
+                if (talk != null && talk.ended(event.correlationId(), event.deviceId())) break;
                 mediaSessionManager.onInviteFailure(event.correlationId(), intFromPayload(event, "statusCode"));
                 break;
             case "Session.Ack":
                 mediaSessionManager.onAck(event.correlationId());
                 break;
             case "Session.Bye":
+                if (talk != null && talk.ended(event.correlationId(), event.deviceId())) break;
                 if (event.deviceId() != null) {
                     mediaSessionManager.onBye(event.deviceId());
                 }

@@ -1,0 +1,100 @@
+name: GB28181 voice PTT acceptance
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/gb-talk-e2e.yml'
+      - 'scripts/gb-talk/**'
+      - 'voglander-integration/src/**/*Talk*'
+      - 'voglander-web/src/**/*Talk*'
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  simulated-device:
+    runs-on: ubuntu-latest
+    timeout-minutes: 24
+    env:
+      SCRIPT_FRONTCOMMIT: a0accaab6ee7ce61e5d79fdadc0cd105cfe771c1
+      SCRIPT_SIPCOMMIT: 3a6b98f1c790d49c76b9117b6f14da9a3900bfe7
+      SDK_CANDIDATE_VERSION: "1.8.8"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: lunasaw/Sip-Proxy
+          ref: ${{ env.SCRIPT_SIPCOMMIT }}
+          path: paired-sdk
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: lunasaw/voglander-vben-frontend
+          ref: ${{ env.SCRIPT_FRONTCOMMIT }}
+          path: paired-ui
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: paired-ui/.node-version
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: paired-ui/package.json
+      - name: Build paired web application and check types
+        working-directory: paired-ui
+        run: |
+          test "$(git rev-parse HEAD)" = "$SCRIPT_FRONTCOMMIT"
+          pnpm install --frozen-lockfile
+          pnpm --filter @vben/web-antd typecheck
+          pnpm --filter @vben/web-antd build
+      - name: Compile isolated SDK candidate and product
+        run: |
+          set -eu
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          echo "$JAVA_HOME/bin" >> "$GITHUB_PATH"
+          test "$(git -C paired-sdk rev-parse HEAD)" = "$SCRIPT_SIPCOMMIT"
+          local_repo="$RUNNER_TEMP/ptt-maven"
+          mvn -B -Dmaven.repo.local="$local_repo" -Dgpg.skip=true -Dmaven.javadoc.skip=true             -Djacoco.skip=true -pl sip-gateway/sip-gateway-spring-boot-starter,sip-gateway/sip-gateway-bom -am             -Dtest=TalkInviteResponseTest -Dsurefire.failIfNoSpecifiedTests=false -f paired-sdk/pom.xml install
+          mvn -B -Dmaven.repo.local="$local_repo" -Dsip-gateway.version="$SDK_CANDIDATE_VERSION"             -Dgpg.skip=true -Dmaven.javadoc.skip=true -Djacoco.skip=true -pl voglander-web -am             -Dtest=GbTalkLeaseTest -Dsurefire.failIfNoSpecifiedTests=false package
+      - name: Prepare isolated media, redis, and browser
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends redis-server ffmpeg fonts-noto-cjk
+          tools="$RUNNER_TEMP/ptt-tools"
+          mkdir -p "$tools"
+          new_image='zlmediakit/zlmediakit@sha256:ed337b74d493cd618362327bf0ecbdfa4f6431a2d389b433fe3ee0fcc8fcee12'
+          cid=$(docker create "$new_image")
+          trap 'docker rm "$cid" >/dev/null' EXIT
+          docker cp "$cid:/opt/media/bin/MediaServer" "$tools/MediaServer"
+          docker cp "$cid:/opt/media/bin/default.pem" "$tools/default.pem"
+          docker cp -L "$cid:/usr/lib/x86_64-linux-gnu/libpython3.12.so.1.0" "$tools/libpython3.12.so.1.0"
+          manifest='https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions-with-downloads.json'
+          url=$(curl -fsSL --retry 3 --max-time 25 "$manifest" | jq -er '.channels.Stable.downloads["chrome-headless-shell"][] | select(.platform=="linux64") | .url')
+          [[ "$url" == https://storage.googleapis.com/chrome-for-testing-public/*/linux64/chrome-headless-shell-linux64.zip ]]
+          curl -fsSL --retry 3 --max-time 90 "$url" -o "$tools/chrome.zip"
+          unzip -q "$tools/chrome.zip" -d "$tools"
+          echo "CHROME=$tools/chrome-headless-shell-linux64/chrome-headless-shell" >> "$GITHUB_ENV"
+          echo "ZLM_BIN=$tools/MediaServer" >> "$GITHUB_ENV"
+          echo "LD_LIBRARY_PATH=$tools" >> "$GITHUB_ENV"
+          echo "REDIS_BIN=$(command -v redis-server)" >> "$GITHUB_ENV"
+      - name: Verify RTP and real browser microphone to independent SIP device
+        run: |
+          set -o pipefail
+          mkdir -p ptt-evidence
+          export VOG_JAR="$PWD/voglander-web/target/voglander.jar"
+          export VOG_FRONTEND_DIST="$PWD/paired-ui/apps/web-antd/dist"
+          export VOG_PLAYWRIGHT="$PWD/paired-ui"
+          bash scripts/gb-talk/verify-rtp.sh | tee ptt-evidence/rtp-result.json
+          export GB_TALK_EVIDENCE="$PWD/ptt-evidence/api"
+          GB_TALK_API_ONLY=true bash scripts/gb-talk/run-local.sh
+          export GB_TALK_EVIDENCE="$PWD/ptt-evidence/browser"
+          bash scripts/gb-talk/run-local.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gb28181-talk-evidence
+          path: ptt-evidence/
+          if-no-files-found: ignore
