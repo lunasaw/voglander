@@ -1,0 +1,248 @@
+import assert from 'node:assert/strict';
+import { createServer, request } from 'node:http';
+import { createReadStream, statSync } from 'node:fs';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { extname, join, resolve, sep } from 'node:path';
+
+const root = resolve(process.env.VOG_FRONTEND_DIST);
+const output = resolve(process.env.VOG_EVIDENCE);
+const { chromium } = createRequire(join(process.env.VOG_PLAYWRIGHT, 'package.json'))('playwright-core');
+const direct = 'http://127.0.0.1:18181';
+const mime = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json', '.woff2': 'font/woff2' };
+await mkdir(output, { recursive: true });
+const server = createServer((req, res) => {
+  const url = new URL(req.url, 'http://127.0.0.1');
+  if (url.pathname.startsWith('/api/')) {
+    const upstream = request(direct + url.pathname.slice(4) + url.search, {
+      method: req.method, headers: { ...req.headers, host: '127.0.0.1:18181' },
+    }, (reply) => {
+      res.writeHead(reply.statusCode, reply.headers);
+      reply.pipe(res);
+    });
+    upstream.on('error', () => { if (!res.headersSent) res.writeHead(502); res.end(); });
+    res.on('close', () => upstream.destroy());
+    req.pipe(upstream);
+    return;
+  }
+  let file = resolve(root, '.' + decodeURIComponent(url.pathname));
+  if (file !== root && !file.startsWith(root + sep)) { res.writeHead(404).end(); return; }
+  try { if (!statSync(file).isFile()) file = join(root, 'index.html'); }
+  catch { file = join(root, 'index.html'); }
+  res.setHeader('Content-Type', mime[extname(file)] ?? 'application/octet-stream');
+  createReadStream(file).on('error', () => res.destroy()).pipe(res);
+});
+await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+const site = 'http://127.0.0.1:' + server.address().port;
+let browser;
+let token;
+let deviceId;
+const apiPath = '/api/v1/onvif';
+const camera = 'ONVIF release candidate camera';
+const checks = {};
+const api = async (path, method = 'GET', body, status = 200) => {
+  const r = await fetch(direct + path, {
+    method, headers: { ...(token ? { Authorization: 'Bearer ' + token } : {}),
+      ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    signal: AbortSignal.timeout(20_000),
+  });
+  assert.equal(r.status, status, method + ' ' + path);
+  const j = await r.json();
+  if (status === 200) assert.equal(j.code, 0, method + ' ' + path);
+  return j.data;
+};
+const record = (key, value = true) => { checks[key] = value; console.log(key, JSON.stringify(value)); };
+const response = (page, suffix, method) => page.waitForResponse(r =>
+  new URL(r.url()).pathname.endsWith(suffix) && r.request().method() === method);
+const video = async (page, width, height, rtc) => {
+  await page.waitForFunction(({ width, height, rtc }) => [...document.querySelectorAll('video')].some(v =>
+    v.videoWidth === width && v.videoHeight === height && v.getVideoPlaybackQuality().totalVideoFrames > 0 &&
+    (v.srcObject instanceof MediaStream) === rtc
+  ), { width, height, rtc }, { timeout: 35_000 });
+};
+try {
+  const anonymous = await fetch(direct + apiPath + '/devices');
+  assert.equal(anonymous.status, 401);
+  record('anonymousRejected', 401);
+  browser = await chromium.launch({ executablePath: process.env.CHROME, args: [
+    '--no-sandbox', '--allow-loopback-in-peer-connection',
+    '--force-webrtc-ip-handling-policy=default_public_and_private_interfaces',
+  ] });
+  const page = await browser.newPage({ viewport: { width: 1440, height: 980 }, locale: 'zh-CN' });
+  page.setDefaultTimeout(30_000);
+  page.on('pageerror', error => console.log('browser exception', error.name));
+  page.on('response', res => { if (res.status() >= 400 && res.url().startsWith(site + '/api/')) console.log('api error', res.status(), new URL(res.url()).pathname); });
+  await page.goto(site + '/#/auth/login');
+  await page.locator('input').first().fill('admin');
+  await page.locator('input[type=password]').fill(process.env.LAB_PASSWORD);
+  const [login] = await Promise.all([
+    response(page, '/auth/login', 'POST'),
+    page.locator('input[type=password]').press('Enter'),
+  ]);
+  const result = await login.json();
+  token = result.data?.accessToken;
+  assert.ok(token, 'authenticated real app session');
+  record('authenticated');
+  await page.waitForURL(url => !url.hash.includes('/auth/login'));
+  const menus = await api('/system/menu/permissions');
+  const flatten = (items) => items.flatMap(menu => [menu, ...flatten(menu.children ?? [])]);
+  const indexed = new Map(flatten(menus).map(menu => [menu.path, menu]));
+  for (const [route, title] of [
+    ['/device-map', '设备地图'],
+    ['/synthetic-vision/plugins', '插件管理'],
+    ['/synthetic-vision/online', '在线检索'],
+    ['/synthetic-vision/offline', '离线检索'],
+    ['/synthetic-vision/tasks', '视觉任务'],
+    ['/synthetic-vision/face-route', '天眼演练'],
+  ]) {
+    assert.equal(indexed.get(route)?.meta?.badge, '未启用', route);
+    await page.getByText(title, { exact: true }).first().waitFor({ state: 'visible' });
+  }
+  for (const path of ['/api/v1/device-map', '/api/v1/synthetic-vision/status']) {
+    const disabled = await fetch(direct + path, { headers: { Authorization: 'Bearer ' + token } });
+    const contentType = disabled.headers.get('content-type') ?? '';
+    const envelope = contentType.includes('application/json') ? await disabled.json() : null;
+    // Spring's global exception advice can wrap an unregistered route in a nonzero AjaxResult.
+    assert.ok(disabled.status === 404 || (disabled.status === 200 &&
+      typeof envelope?.code === 'number' && envelope.code !== 0 && envelope.data == null),
+      path + ' must not return an enabled service response');
+    record('disabledService', { path, status: disabled.status, code: envelope?.code });
+  }
+  await page.screenshot({ path: join(output, 'fresh-admin-menu.png') });
+  record('freshAdminSeesOptionalMenusWithoutEnablingServices');
+  const nodes = await api('/api/v1/mediaNode/listEnabled');
+  if (!nodes.length) await api('/api/v1/mediaNode/insert', 'POST', {
+    serverId: 'zlm-lab', name: '本机闭环验收', host: 'http://127.0.0.1:18082',
+    secret: 'voglander-local-lab', enabled: true, hookEnabled: true, weight: 1,
+  });
+  await page.goto(site + '/#/protocol-lab/onvif');
+  await page.getByText('Server · 模拟摄像头', { exact: true }).waitFor();
+  const started = response(page, apiPath + '/lab/server', 'POST');
+  await page.getByText('启动模拟设备', { exact: true }).click();
+  const simulator = (await (await started).json()).data;
+  assert.ok(simulator?.running && simulator?.owned);
+  await page.getByText('使用模拟设备地址', { exact: true }).click();
+  const client = response(page, apiPath + '/lab/client', 'POST');
+  await page.getByText('运行 Client 验证', { exact: true }).click();
+  const clientResult = (await (await client).json()).data;
+  assert.equal(clientResult?.profiles, 2);
+  assert.equal(clientResult?.streamResolved, true);
+  await page.getByText('GetStreamUri', { exact: true }).first().waitFor();
+  assert.deepEqual(await api(apiPath + '/devices'), []);
+  const title = page.getByText('Server · 模拟摄像头', { exact: true });
+  await title.evaluate(node => node.setAttribute('data-e2e-font-sample', ''));
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  const cdp = await page.context().newCDPSession(page);
+  try {
+    await cdp.send('DOM.enable');
+    await cdp.send('CSS.enable');
+    const { root: document } = await cdp.send('DOM.getDocument');
+    const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: document.nodeId, selector: '[data-e2e-font-sample]' });
+    assert.ok(nodeId, 'visible CJK sample');
+    const { fonts } = await cdp.send('CSS.getPlatformFontsForNode', { nodeId });
+    assert.ok(fonts.some(font => /Noto Sans CJK/.test(font.familyName) && font.glyphCount >= 5),
+      'Chromium must render the five CJK glyphs with a real CJK font');
+    record('cjkScreenshotFont', fonts.map(({ familyName, glyphCount }) => ({ familyName, glyphCount })));
+  } finally {
+    await cdp.detach();
+  }
+  await page.screenshot({ path: join(output, 'onvif-lab.png') });
+  record('labSseAndIsolation');
+  await page.goto(site + '/#/media/onvif');
+  await page.getByRole('button', { name: '手动添加', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.locator('input:not([role=combobox])').nth(0).fill(camera);
+  await dialog.getByPlaceholder('http://192.168.20.10/onvif/device_service').fill(simulator.endpoint);
+  const add = response(page, apiPath + '/devices', 'POST');
+  await dialog.locator('.ant-modal-footer .ant-btn-primary').click();
+  const added = (await (await add).json()).data;
+  deviceId = added?.id;
+  assert.ok(deviceId, 'camera added through the form');
+  await api(apiPath + '/devices', 'POST', { address: simulator.endpoint, node: 'zlm-lab', name: 'Duplicate' }, 409);
+  await page.goto(site + '/#/device/list');
+  const row = page.getByRole('row').filter({ hasText: camera });
+  await row.waitFor();
+  await row.getByText('选择媒体配置', { exact: true }).click();
+  await page.getByText('读取设备与媒体配置', { exact: true }).click();
+  const profiles = page.locator('.ant-select').filter({ hasText: /Main.*640/ }).last();
+  await profiles.waitFor();
+  record('enrolledAndOpenedFromUnifiedDevices');
+  const mainStart = response(page, '/preview', 'POST');
+  await page.getByText('开始预览', { exact: true }).click();
+  const main = (await (await mainStart).json()).data;
+  assert.equal(main?.app, 'onvif-preview');
+  await video(page, 640, 360, false);
+  await page.screenshot({ path: join(output, 'onvif-main-flv.png') });
+  record('mainFlv', '640x360');
+  await page.locator('.ant-select').filter({ hasText: 'HTTP-FLV' }).last().click();
+  await page.getByText('WebRTC', { exact: true }).last().click();
+  await video(page, 640, 360, true);
+  await page.screenshot({ path: join(output, 'onvif-main-webrtc.png') });
+  record('mainWebrtc', '640x360');
+  const oldRelease = response(page, '/preview/' + main.stream, 'DELETE');
+  await profiles.click();
+  await page.getByText(/Sub.*320/).last().click();
+  assert.equal((await oldRelease).status(), 200);
+  const subStart = response(page, '/preview', 'POST');
+  await page.getByText('开始预览', { exact: true }).click();
+  const sub = (await (await subStart).json()).data;
+  assert.ok(sub?.stream && sub.stream !== main.stream);
+  await page.locator('.ant-select').filter({ hasText: 'WebRTC' }).last().click();
+  await page.getByText('HTTP-FLV', { exact: true }).last().click();
+  await video(page, 320, 180, false);
+  await page.screenshot({ path: join(output, 'onvif-sub-flv.png') });
+  record('subFlv', '320x180');
+  const [subRelease] = await Promise.all([
+    response(page, '/preview/' + sub.stream, 'DELETE'),
+    page.locator('.ant-drawer-close:visible').last().click(),
+  ]);
+  assert.equal(subRelease.status(), 200);
+  await page.locator('.ant-drawer-mask:visible').waitFor({ state: 'hidden' });
+  const mediaUrl = (stream) => 'http://127.0.0.1:18082/index/api/getMediaList?' + new URLSearchParams({
+    secret: 'voglander-local-lab', app: 'onvif-preview', stream,
+  });
+  for (const stream of [main.stream, sub.stream]) {
+    for (let i = 0; i < 30; i++) {
+      const j = await (await fetch(mediaUrl(stream), { signal: AbortSignal.timeout(3000) })).json();
+      assert.equal(j.code, 0);
+      if (!j.data?.length) break;
+      assert.ok(i < 29, 'ZLM still holds the released preview');
+      await new Promise(resolve => setTimeout(resolve, 300));
+    }
+  }
+  record('bothMediaLeasesReleased');
+  // Delete through the product management page, not behind an already-open grid.
+  await page.goto(site + '/#/media/onvif');
+  const listed = page.getByRole('row').filter({ hasText: camera });
+  await listed.getByText('删除', { exact: true }).click();
+  await page.getByText('从平台移除此设备？不会修改摄像头配置。', { exact: true }).waitFor();
+  const [deleted] = await Promise.all([
+    response(page, apiPath + '/devices/' + deviceId, 'DELETE'),
+    page.locator('.ant-popconfirm').getByRole('button').last().click(),
+  ]);
+  assert.equal(deleted.status(), 200);
+  deviceId = null;
+  assert.deepEqual(await api(apiPath + '/devices'), []);
+  await listed.waitFor({ state: 'detached' });
+  await page.goto('about:blank');
+  const [freshCatalog] = await Promise.all([
+    response(page, '/api/v1/device/getPage', 'POST'),
+    page.goto(site + '/#/device/list'),
+  ]);
+  assert.equal(freshCatalog.status(), 200);
+  assert.equal(JSON.stringify((await freshCatalog.json()).data).includes(camera), false);
+  await page.getByRole('row').filter({ hasText: camera }).waitFor({ state: 'hidden' });
+  await api(apiPath + '/lab/server', 'DELETE');
+  assert.equal((await api(apiPath + '/lab/server')).running, false);
+  record('enrollmentAndSimulatorCleaned');
+  await writeFile(join(output, 'result.json'), JSON.stringify({
+    backend: process.env.VOG_BACKEND_SHA, frontend: process.env.VOG_FRONTEND_SHA, checks,
+  }, null, 2));
+} finally {
+  if (deviceId) await api(apiPath + '/devices/' + deviceId, 'DELETE').catch(() => {});
+  if (token) await api(apiPath + '/lab/server', 'DELETE').catch(() => {});
+  await browser?.close();
+  server.closeAllConnections();
+  await new Promise(resolve => server.close(resolve));
+}

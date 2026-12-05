@@ -114,37 +114,37 @@ public class MenuController {
 
         // 转换为前端路由格式
         List<MenuVO> menuVOList = MenuWebAssembler.toVOList(menuTree);
-        if (visionEnabled && VisionController.canManage(visionAuth, "Bearer " + token)) {
+        if (VisionController.canManage(visionAuth, "Bearer " + token)) {
             menuVOList = new ArrayList<>(menuVOList);
-            if (visionTasksEnabled) {
-                menuVOList.add(visionMenu("VisionTasks", "/synthetic-vision/tasks", "视觉任务", "mdi:clipboard-play-outline", "tasks", 9990));
-            }
-            menuVOList.add(visionMenu("VisionPlugins", "/synthetic-vision/plugins", "插件管理", "mdi:puzzle-outline", "plugins", 9993));
-            menuVOList.add(visionMenu("VisionOnline", "/synthetic-vision/online", "在线检索", "mdi:map-marker-radius-outline", "online", 9994));
-            menuVOList.add(visionMenu("VisionOffline", "/synthetic-vision/offline", "离线检索", "mdi:folder-search-outline", "offline", 9995));
-        }
-        if (deviceMapEnabled && VisionController.canManage(visionAuth, "Bearer " + token)) {
-            var meta = new MenuVO.Meta();
-            meta.setTitle("设备地图");
-            meta.setIcon("mdi:map-outline");
-            meta.setOrder(9992);
-            menuVOList = new ArrayList<>(menuVOList);
-            menuVOList.add(new MenuVO("/device-map", "NationalDeviceMap", "/device/map/index", null, meta, null));
-        }
-        if (visionEnabled && faceRouteEnabled && VisionController.canManage(visionAuth, "Bearer " + token)) {
-            menuVOList = new ArrayList<>(menuVOList);
-            menuVOList.add(visionMenu("SyntheticFaceRoute", "/synthetic-vision/face-route", "天眼演练",
-                "mdi:crosshairs-gps", "face-route", 9991));
+            // Navigation is available to the default site admin even before optional services are configured.
+            // These badges are informational; the feature switches and service authorization stay unchanged.
+            menuVOList.add(adminModule("VisionTasks", "/synthetic-vision/tasks", "视觉任务",
+                "mdi:clipboard-play-outline", "/vision/synthetic/tasks", 9990, visionEnabled && visionTasksEnabled));
+            menuVOList.add(adminModule("SyntheticFaceRoute", "/synthetic-vision/face-route", "天眼演练",
+                "mdi:crosshairs-gps", "/vision/synthetic/face-route", 9991, visionEnabled && faceRouteEnabled));
+            menuVOList.add(adminModule("NationalDeviceMap", "/device-map", "设备地图",
+                "mdi:map-outline", "/device/map/index", 9992, deviceMapEnabled));
+            menuVOList.add(adminModule("VisionPlugins", "/synthetic-vision/plugins", "插件管理",
+                "mdi:puzzle-outline", "/vision/synthetic/plugins", 9993, visionEnabled));
+            menuVOList.add(adminModule("VisionOnline", "/synthetic-vision/online", "在线检索",
+                "mdi:map-marker-radius-outline", "/vision/synthetic/online", 9994, visionEnabled));
+            menuVOList.add(adminModule("VisionOffline", "/synthetic-vision/offline", "离线检索",
+                "mdi:folder-search-outline", "/vision/synthetic/offline", 9995, visionEnabled));
         }
         return AjaxResult.success(menuVOList);
     }
 
-    private MenuVO visionMenu(String name, String route, String title, String icon, String page, int order) {
+    private MenuVO adminModule(String name, String route, String title, String icon, String component, int order, boolean enabled) {
         var meta = new MenuVO.Meta();
         meta.setTitle(title);
         meta.setIcon(icon);
         meta.setOrder(order);
-        return new MenuVO(route, name, "/vision/synthetic/" + page, null, meta, null);
+        if (!enabled) {
+            meta.setBadge("未启用");
+            meta.setBadgeType("normal");
+            meta.setBadgeVariants("warning");
+        }
+        return new MenuVO(route, name, component, null, meta, null);
     }
 
     /**

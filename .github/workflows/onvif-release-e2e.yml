@@ -1,0 +1,99 @@
+name: ONVIF paired release acceptance
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/onvif-release-e2e.yml'
+      - 'scripts/onvif-lab/**'
+      - 'scripts/lab-e2e/**'
+      - 'voglander-web/src/main/java/**/onvif/**'
+      - pom.xml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 24
+    env:
+      COMPOSE_FILE: scripts/lab-e2e/compose.yml:scripts/onvif-lab/release-compose.yml
+      LAB_PASSWORD: admin123
+      VOG_FRONTEND_SHA: a95c353912cdf9f5b870d07aee12ee31993b6e1b
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: lunasaw/voglander-vben-frontend
+          ref: ${{ env.VOG_FRONTEND_SHA }}
+          path: frontend-candidate
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: frontend-candidate/.node-version
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: frontend-candidate/package.json
+      - name: Build the exact frontend candidate
+        working-directory: frontend-candidate
+        run: |
+          test "$(git rev-parse HEAD)" = "$VOG_FRONTEND_SHA"
+          pnpm install --frozen-lockfile
+          pnpm --filter @vben/web-antd build
+      - name: Install Simplified Chinese screenshot fonts
+        shell: bash
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends fonts-noto-cjk
+          fc-match -f '%{family}\n' 'sans-serif:lang=zh-cn' | grep -F 'Noto Sans CJK'
+      - name: Set up isolated ONVIF lab and browser
+        run: |
+          mkdir -p acceptance "$RUNNER_TEMP/vog-playwright"
+          npm install --prefix "$RUNNER_TEMP/vog-playwright" --no-audit --no-fund playwright-core@1.56.1
+          manifest=https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions-with-downloads.json
+          url=$(curl -fsSL --retry 3 --max-time 30 "$manifest" | jq -er '.channels.Stable.downloads["chrome-headless-shell"][] | select(.platform=="linux64") | .url')
+          [[ "$url" == https://storage.googleapis.com/chrome-for-testing-public/*/linux64/chrome-headless-shell-linux64.zip ]]
+          curl -fsSL --retry 3 --max-time 90 "$url" -o "$RUNNER_TEMP/chrome-headless-shell.zip"
+          unzip -q "$RUNNER_TEMP/chrome-headless-shell.zip" -d "$RUNNER_TEMP"
+          echo "CHROME=$RUNNER_TEMP/chrome-headless-shell-linux64/chrome-headless-shell" >> "$GITHUB_ENV"
+          echo "VOG_PLAYWRIGHT=$RUNNER_TEMP/vog-playwright" >> "$GITHUB_ENV"
+          echo "VOG_BACKEND_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+          docker compose up --build -d
+          curl -fsS --retry 45 --retry-all-errors --retry-delay 2 --max-time 5 \
+            http://127.0.0.1:18181/lab-e2e/index.html >/dev/null
+          docker compose exec -T -d voglander ffmpeg -nostdin -loglevel error -re \
+            -f lavfi -i testsrc2=size=640x360:rate=15 -c:v libx264 -threads 1 -g 15 -bf 0 \
+            -profile:v baseline -pix_fmt yuv420p -tune zerolatency -f flv rtmp://127.0.0.1:11935/live/onvif-main
+          docker compose exec -T -d voglander ffmpeg -nostdin -loglevel error -re \
+            -f lavfi -i testsrc2=size=320x180:rate=15 -c:v libx264 -threads 1 -g 15 -bf 0 \
+            -profile:v baseline -pix_fmt yuv420p -tune zerolatency -f flv rtmp://127.0.0.1:11935/live/onvif-sub
+          for lane in main sub; do
+            for attempt in {1..15}; do
+              if curl -fsS --max-time 5 "http://127.0.0.1:18082/index/api/getMediaList?secret=voglander-local-lab&app=live&stream=onvif-$lane" \
+                | jq -e '.code==0 and (.data | length > 0)' >/dev/null; then break; fi
+              [[ "$attempt" -lt 15 ]] || exit 1
+              sleep 2
+            done
+          done
+      - name: Test real browser, ONVIF device and both streams
+        env:
+          VOG_FRONTEND_DIST: frontend-candidate/apps/web-antd/dist
+          VOG_EVIDENCE: acceptance
+        shell: bash
+        run: |
+          set -o pipefail
+          node scripts/onvif-lab/release-smoke.mjs | tee acceptance/smoke.log
+          test -s acceptance/result.json
+      - name: Capture isolated Lab startup details on failure
+        if: failure()
+        run: docker compose logs --no-color --tail=70
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: onvif-paired-release-evidence
+          path: acceptance/
+          if-no-files-found: ignore
+      - name: Clean up lab
+        if: always()
+        run: docker compose down --volumes

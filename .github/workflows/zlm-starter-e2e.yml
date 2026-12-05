@@ -34,6 +34,12 @@ jobs:
             "https://repo.maven.apache.org/maven2/io/github/lunasaw/zlm-spring-boot-starter/$version/$jar" \
             -o "$RUNNER_TEMP/$jar"
           echo "STARTER_JAR=$jar" >> "$GITHUB_ENV"
+      - name: Install Simplified Chinese screenshot fonts
+        shell: bash
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends fonts-noto-cjk
+          fc-match -f '%{family}\n' 'sans-serif:lang=zh-cn' | grep -F 'Noto Sans CJK'
       - name: Install standalone Chrome for Testing headless shell
         shell: bash
         run: |
