@@ -23,7 +23,7 @@ public class GbTalkController {
         this.auth = auth;
     }
 
-    public record Target(String deviceId, String channelId) {}
+    public record Target(String deviceId, String channelId, boolean duplex) {}
 
     @GetMapping("/capability")
     public AjaxResult<Boolean> capability(@RequestHeader("Authorization") String authorization,
@@ -33,12 +33,20 @@ public class GbTalkController {
 
     @PostMapping
     public AjaxResult<GbTalkService.State> start(@RequestHeader("Authorization") String authorization, @RequestBody Target target) {
-        return AjaxResult.success(talk.start(target.deviceId(), target.channelId(), operator(authorization)));
+        return AjaxResult.success(talk.start(target.deviceId(), target.channelId(), operator(authorization), target.duplex()));
     }
 
     @GetMapping("/{id}")
     public AjaxResult<GbTalkService.State> status(@RequestHeader("Authorization") String authorization, @PathVariable String id) {
         return AjaxResult.success(talk.status(id, operator(authorization)));
+    }
+
+    @GetMapping("/{id}/audio")
+    public ResponseEntity<byte[]> downlink(@RequestHeader("Authorization") String authorization, @PathVariable String id) {
+        byte[] pcm = talk.downlink(id, operator(authorization));
+        if (pcm.length == 0) return ResponseEntity.noContent().build();
+        return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore())
+            .contentType(MediaType.APPLICATION_OCTET_STREAM).body(pcm);
     }
 
     @PostMapping(path = "/{id}/audio", consumes = MediaType.APPLICATION_OCTET_STREAM_VALUE)

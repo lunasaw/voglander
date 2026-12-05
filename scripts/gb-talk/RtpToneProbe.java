@@ -14,6 +14,13 @@ public class RtpToneProbe {
             String sdp = "v=0\r\nc=IN IP4 127.0.0.1\r\nm=audio " + device.getLocalPort()
                 + " RTP/AVP 8\r\na=recvonly\r\na=rtpmap:8 PCMA/8000\r\n";
             var dest = GbTalkRtp.answer(sdp, localhost);
+            try {
+                GbTalkRtp.answer(sdp, localhost, true);
+                throw new AssertionError("Receive-only answers cannot pass as duplex");
+            } catch (IllegalArgumentException expected) { /* expected */ }
+            if (!dest.equals(GbTalkRtp.answer(sdp.replace("a=recvonly", "a=sendrecv"), localhost, true)))
+                throw new AssertionError("Duplex answer changed the negotiated destination");
+
             for (String invalid : new String[]{
                 sdp.replace("127.0.0.1", "127.0.0.2"), sdp.replace("a=recvonly", "a=sendonly"),
                 sdp.replace("RTP/AVP 8", "RTP/AVP 0"), sdp.replace("PCMA/8000", "PCMA/16000")}) {

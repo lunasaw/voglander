@@ -6,6 +6,7 @@ import java.net.DatagramSocket;
 import java.net.Inet4Address;
 import java.net.InetSocketAddress;
 import java.nio.ByteBuffer;
+import java.nio.channels.DatagramChannel;
 import java.security.SecureRandom;
 import java.util.regex.Pattern;
 
@@ -16,16 +17,23 @@ public final class GbTalkRtp {
     private static final Pattern SPACE = Pattern.compile("\\s+");
     private static final SecureRandom RANDOM = new SecureRandom();
 
-    private final DatagramSocket socket;
-    private final InetSocketAddress destination;
+    @FunctionalInterface private interface UdpSend { void send(ByteBuffer packet) throws IOException; }
+    private final UdpSend transport;
     private final int ssrc;
     private int sequence = RANDOM.nextInt(1 << 16);
     private int timestamp = RANDOM.nextInt();
     private boolean first = true;
 
     public GbTalkRtp(DatagramSocket socket, InetSocketAddress destination, int ssrc) {
-        this.socket = socket;
-        this.destination = destination;
+        this(packet -> socket.send(new DatagramPacket(packet.array(), packet.remaining(), destination)), ssrc);
+    }
+
+    public GbTalkRtp(DatagramChannel channel, InetSocketAddress destination, int ssrc) {
+        this(packet -> channel.send(packet, destination), ssrc);
+    }
+
+    private GbTalkRtp(UdpSend transport, int ssrc) {
+        this.transport = transport;
         this.ssrc = ssrc;
     }
 
@@ -34,6 +42,10 @@ public final class GbTalkRtp {
      * host names, or send audio to an unsolicited third-party SDP address.
      */
     public static InetSocketAddress answer(String sdp, Inet4Address registeredAddress) {
+        return answer(sdp, registeredAddress, false);
+    }
+
+    public static InetSocketAddress answer(String sdp, Inet4Address registeredAddress, boolean duplex) {
         if (sdp == null || sdp.length() > 8192) throw rejected();
         String sessionHost = null;
         String audioHost = null;
@@ -84,7 +96,8 @@ public final class GbTalkRtp {
         String ip = audioHost == null ? sessionHost : audioHost;
         String direction = audioDirection == null ? sessionDirection : audioDirection;
         if (!seenAudio || !registeredAddress.getHostAddress().equals(ip)
-            || ("sendonly".equals(direction) || "inactive".equals(direction))) throw rejected();
+            || ("sendonly".equals(direction) || "inactive".equals(direction))
+            || (duplex && "recvonly".equals(direction))) throw rejected();
         return new InetSocketAddress(registeredAddress, port);
     }
 
@@ -99,7 +112,7 @@ public final class GbTalkRtp {
             short sample = (short) ((pcm[i] & 255) | (pcm[i + 1] << 8));
             packet.put(encode(sample));
         }
-        socket.send(new DatagramPacket(packet.array(), packet.capacity(), destination));
+        transport.send(packet.flip());
     }
 
     static byte encode(short input) {
@@ -111,6 +124,59 @@ public final class GbTalkRtp {
         if (segment == 8) return (byte) (0x7f ^ mask);
         int quantized = (magnitude >> (segment < 2 ? 1 : segment)) & 15;
         return (byte) (((segment << 4) | quantized) ^ mask);
+    }
+
+
+    /** Connected media partner only; strict RTP/AVP PCMA with independent peer SSRC. */
+    public static final class Receiver {
+        private final InetSocketAddress expected;
+        private final ByteBuffer datagram = ByteBuffer.allocate(1500);
+        private Integer source;
+        private int sequence;
+
+        public Receiver(InetSocketAddress expected) { this.expected = expected; }
+
+        public byte[] receive(DatagramChannel channel) throws IOException {
+            datagram.clear();
+            var address = channel.receive(datagram);
+            if (address == null) return null;
+            int size = datagram.position();
+            datagram.flip();
+            if (!expected.equals(address) || size < 13) return new byte[0];
+            int flags = datagram.get() & 255, type = datagram.get() & 127;
+            if (flags >>> 6 != 2 || type != 8) return new byte[0];
+            int incomingSeq = Short.toUnsignedInt(datagram.getShort());
+            datagram.getInt();
+            int ssrc = datagram.getInt();
+            int delta = (incomingSeq - sequence) & 0xffff;
+            if (source != null && (source != ssrc || delta == 0 || delta > 0x7fff)) return new byte[0];
+            int start = 12 + (flags & 15) * 4;
+            if ((flags & 16) != 0) {
+                if (start + 4 > size) return new byte[0];
+                start += 4 + 4 * Short.toUnsignedInt(datagram.getShort(start + 2));
+            }
+            int padding = (flags & 32) != 0 ? Byte.toUnsignedInt(datagram.get(size - 1)) : 0;
+            if ((flags & 32) != 0 && padding == 0) return new byte[0];
+            int count = size - start - padding;
+            if (count < 1 || count > 480) return new byte[0]; // 60-ms per-packet ceiling
+            source = ssrc;
+            sequence = incomingSeq;
+            var pcm = new byte[count * 2];
+            for (int i = 0; i < count; i++) {
+                short sample = decode(datagram.get(start + i));
+                pcm[i * 2] = (byte) sample;
+                pcm[i * 2 + 1] = (byte) (sample >> 8);
+            }
+            return pcm;
+        }
+    }
+
+    static short decode(byte value) {
+        int a = Byte.toUnsignedInt(value) ^ 0x55;
+        int magnitude = (a & 15) << 4;
+        int segment = (a & 0x70) >> 4;
+        magnitude = segment == 0 ? magnitude + 8 : (magnitude + 0x108) << (segment - 1);
+        return (short) ((a & 128) != 0 ? magnitude : -magnitude);
     }
 
     private static IllegalArgumentException rejected() {

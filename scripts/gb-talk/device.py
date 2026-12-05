@@ -50,6 +50,17 @@ def pcma(a):
     return x if a & 0x80 else -x
 
 
+def alaw(sample):
+    magnitude = sample >> 3
+    mask = 0x55 if magnitude < 0 else 0xd5
+    if magnitude < 0:
+        magnitude = -magnitude - 1
+    segment = next((i for i in range(8) if magnitude < (32 << i)), 8)
+    if segment == 8:
+        return 0x7f ^ mask
+    return ((segment << 4) | ((magnitude >> (1 if segment < 2 else segment)) & 15)) ^ mask
+
+
 def meter(samples):
     rms = math.sqrt(sum(x * x for x in samples) / len(samples))
     window = samples[-min(8000, len(samples)):]
@@ -80,6 +91,10 @@ def run(a):
         dialog = None
         live_calls = {}
         offered_ssrc = None
+        return_target = None
+        return_seq = 0
+        return_at = 0
+        return_index = 0
         samples = []
         packets = 0
         last_audio = 0
@@ -143,7 +158,7 @@ def run(a):
             sel.register(signaling, selectors.EVENT_READ, "sip")
             sel.register(audio, selectors.EVENT_READ, "rtp")
             while time.monotonic() < started + a.duration:
-                for item, _ in sel.select(.2):
+                for item, _ in sel.select(.005 if return_target and acked else .2):
                     raw, sender = item.fileobj.recvfrom(20_000)
                     if sender[0] != host: continue
                     if item.data == "rtp":
@@ -188,7 +203,9 @@ def run(a):
                                         f"a=rtpmap:{media[2]} PS/90000\r\ny={match[1]}\r\n").encode()
                                 respond(headers, sender, "200 OK", live)
                                 continue
-                        if not registered or "s=Talk\r\n" not in offer or "a=sendonly" not in offer or not match:
+                        duplex = "a=sendrecv\r\n" in offer
+                        audio_port = re.search(r"(?m)^m=audio (\d{1,5}) RTP/AVP 8", offer)
+                        if not registered or "s=Talk\r\n" not in offer or not match or not audio_port or (not duplex and "a=sendonly" not in offer):
                             respond(headers, sender, "488 Not Acceptable Here")
                             continue
                         dialog = headers["call-id"][0]
@@ -196,9 +213,14 @@ def run(a):
                         samples.clear()
                         packets = 0
                         acked = False
-                        log("invite", addressed_to_channel=f"sip:{a.channel}@" in line)
+                        return_target = (host, int(audio_port[1])) if duplex and "c=IN IP4 127.0.0.1" in offer \
+                            and 1024 <= int(audio_port[1]) <= 65535 else None
+                        return_seq = return_index = 0
+                        return_at = time.monotonic()
+                        direction = "sendrecv" if return_target else "recvonly"
+                        log("invite", addressed_to_channel=f"sip:{a.channel}@" in line, duplex=bool(return_target))
                         response = (f"v=0\r\no={a.channel} 0 0 IN IP4 {host}\r\ns=Talk\r\nc=IN IP4 {host}\r\n"
-                                    f"t=0 0\r\nm=audio {media_port} RTP/AVP 8\r\na=recvonly\r\na=rtpmap:8 PCMA/8000\r\n").encode()
+                                    f"t=0 0\r\nm=audio {media_port} RTP/AVP 8\r\na={direction}\r\na=rtpmap:8 PCMA/8000\r\n").encode()
                         respond(headers, sender, "200 OK", response)
                     elif method == "ACK" and headers["call-id"][0] in live_calls and a.zlm_port:
                         ssrc, port = live_calls[headers["call-id"][0]]
@@ -219,6 +241,16 @@ def run(a):
                         if headers["call-id"] == [dialog]:
                             log("bye", packets=packets, millis_since_audio=round((time.monotonic()-last_audio)*1000) if packets else None)
                             dialog = None
+                            return_target = None
+                if return_target and dialog and acked and time.monotonic() >= return_at:
+                    header = struct.pack("!BBHII", 0x80, 8, return_seq & 65535, return_index & 0xffffffff, 0x76543210)
+                    tone = bytes(alaw(round(8200 * math.sin(2 * math.pi * 700 * (return_index + i) / 8000))) for i in range(160))
+                    audio.sendto(header + tone, return_target)
+                    return_seq += 1
+                    return_index += 160
+                    return_at = time.monotonic() + .020
+                    if return_seq in (10, 20, 30):
+                        log("return_media", packets=return_seq, tone_hz=700)
                 if not registered and time.monotonic() > next_registration:
                     register()
                     next_registration = time.monotonic() + 4

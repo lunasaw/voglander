@@ -41,6 +41,15 @@ const browser = await chromium.launch({ executablePath: env.CHROME, args: [
   `--use-file-for-fake-audio-capture=${path.resolve(env.GB_TALK_WAV)}`,
 ] });
 const context = await browser.newContext({ locale: 'zh-CN', viewport: { width: 1440, height: 1000 }, permissions: ['microphone'] });
+await context.addInitScript(() => {
+  const original = AudioContext.prototype.createAnalyser;
+  window.__talkAnalyzers = [];
+  AudioContext.prototype.createAnalyser = function () {
+    const analyser = original.call(this);
+    window.__talkAnalyzers.push({ analyser, sampleRate: this.sampleRate });
+    return analyser;
+  };
+});
 const page = await context.newPage();
 const checks = {};
 let token;
@@ -146,6 +155,40 @@ try {
   await page.mouse.up();
   await context.setOffline(false);
   checks.disconnectLeaseCloses = { elapsedAfterAudioMs: expired.millis_since_audio };
+  const duplex = (await trace()).length;
+  await page.getByRole('button', { name: '开始双向对讲' }).click();
+  await page.getByRole('button', { name: '结束双向对讲' }).waitFor();
+  await page.getByText('麦克风已开 · 收到设备声音').waitFor();
+  const heard = await page.waitForFunction(() => {
+    for (const { analyser, sampleRate } of window.__talkAnalyzers ?? []) {
+      const data = new Float32Array(analyser.fftSize);
+      analyser.getFloatTimeDomainData(data);
+      const rms = Math.sqrt(data.reduce((s,x) => s + x*x, 0) / data.length);
+      const power = (hz) => {
+        let co = 0, si = 0;
+        for (let i = 0; i < data.length; i++) {
+          const step = 2 * Math.PI * hz * i / sampleRate;
+          co += data[i] * Math.cos(step);
+          si += data[i] * Math.sin(step);
+        }
+        return co * co + si * si;
+      };
+      if (rms > 0.015 && power(700) > 3 * Math.max(power(500), power(1000)))
+        return { toneHz: 700, rms: Number(rms.toFixed(3)) };
+    }
+  }, undefined, { timeout: 6000 });
+  const browserAudio = await heard.jsonValue();
+  const deviceAudio = await until(async () => (await trace()).slice(duplex)
+    .find(x => x.event === 'media' && x.packets >= 20 && x.rms > 50 && x.tone_hz === 1000));
+  const combined = (await trace()).slice(duplex);
+  assert.equal(combined.filter(x => x.event === 'invite' && x.duplex && x.addressed_to_channel).length, 1);
+  assert.ok(combined.some(x => x.event === 'return_media' && x.tone_hz === 700));
+  assert.ok(!combined.some(x => x.event === 'bye'), 'both independent tones decoded before the same dialog ends');
+  await page.screenshot({ path: path.join(output, 'gb28181-duplex-active.png') });
+  await page.getByRole('button', { name: '结束双向对讲' }).click();
+  await until(async () => (await trace()).slice(duplex).find(x => x.event === 'bye'));
+  checks.sameDialogFullDuplex = { deviceDecoded: { toneHz: deviceAudio.tone_hz, packets: deviceAudio.packets }, browserPlayed: browserAudio,
+    concurrent: true, stopped: true };
   await writeFile(path.join(output, 'result.json'), JSON.stringify(checks, null, 2));
 } catch (error) {
   if (!page.url().includes('/auth/login')) {

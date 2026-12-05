@@ -197,10 +197,11 @@ public class VoglanderServerMediaCommand extends AbstractVoglanderServerCommand 
     }
 
     /** Starts a channel-addressed GB28181-2022 send-only PCMA dialog. */
-    public ResultDTO<String> inviteTalk(String deviceId, String channelId, String ip, int port, String ssrc) {
+    public ResultDTO<String> inviteTalk(String deviceId, String channelId, String ip, int port, String ssrc, boolean duplex) {
         var payload = buildMediaPayload(ip, port, StreamModeEnum.UDP);
         payload.put("channelId", channelId);
         payload.put("ssrc", ssrc);
+        payload.put("duplex", duplex);
         return dispatchEnvelopeWithCallId("gb28181.Invite.Talk", deviceId, payload);
     }
 

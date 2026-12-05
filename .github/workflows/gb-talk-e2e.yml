@@ -16,8 +16,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 24
     env:
-      SCRIPT_FRONTCOMMIT: a0accaab6ee7ce61e5d79fdadc0cd105cfe771c1
-      SCRIPT_SIPCOMMIT: 3a6b98f1c790d49c76b9117b6f14da9a3900bfe7
+      SCRIPT_FRONTCOMMIT: da3a68b27ade5575d54c3765840c9104c599b515
+      SCRIPT_SIPCOMMIT: f22ff80373c523b30b6a36d72b73161a532180a8
       SDK_CANDIDATE_VERSION: "1.8.8"
     steps:
       - uses: actions/checkout@v4
