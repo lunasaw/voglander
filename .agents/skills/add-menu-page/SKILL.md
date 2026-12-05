@@ -72,8 +72,8 @@ voglander 前端 `vue-vben-admin/apps/web-antd` 运行在 **`accessMode: 'backen
 
 ### id 取值
 
-避免与现有冲突。已用区段：`1/2/9/10`(顶级)、`101/102`(dashboard)、`2xx`(system)、`3xx`(media)、`4xx`(protocol-lab)、`9xx`(project)、`2xxxx/3xxxx`(按钮)。
-新顶级目录取下一个空闲百位段（如 `500`），其页面 `501/502…`，按钮 `50101…`。
+避免与现有冲突。已用区段：`1/2/9/10`(顶级)、`101/102`(dashboard)、`2xx`(system)、`3xx`(media)、`4xx`(protocol-lab)、`5xx`(device)、`9xx`(project)、`2xxxx/3xxxx`(按钮)。
+新顶级目录取实际空闲的百位段。先在三份 seed 和已有迁移里核对 ID、菜单编码和权限码；已有页面改分组保留原 ID，不重新分配。
 
 ---
 
@@ -90,9 +90,9 @@ MySQL（`sql/voglander.sql`）：
 ```sql
 INSERT INTO tb_menu (id, parent_id, menu_code, menu_name, menu_type, path, component, icon, sort_order, status, permission, meta)
 VALUES
-(500, 0, '<Area>', '<ns>.title', 1, '/<area>', '', '<icon>', <order>, 1, '',
+(<DirectoryId>, 0, '<Area>', '<ns>.title', 1, '/<area>', '', '<icon>', <order>, 1, '',
  JSON_OBJECT('icon', '<icon>', 'order', <order>, 'title', '<ns>.title', 'hideInMenu', false)),
-(501, 500, '<Area><Page>', '<ns>.menu', 2, '/<area>/<page>', '/<area>/<page>', '<icon>', 1, 1, '<Area>:<Entity>:Query',
+(<PageId>, <DirectoryId>, '<Area><Page>', '<ns>.menu', 2, '/<area>/<page>', '/<area>/<page>', '<icon>', 1, 1, '<Area>:<Entity>:Query',
  JSON_OBJECT('icon', '<icon>', 'title', '<ns>.menu', 'hideInMenu', false));
 ```
 
@@ -100,9 +100,9 @@ SQLite（`sql/voglander-sqlite.sql`，同记录、JSON 字符串、`INSERT OR IG
 ```sql
 INSERT OR IGNORE INTO tb_menu (id, parent_id, menu_code, menu_name, menu_type, path, component, icon, sort_order, status, permission, meta)
 VALUES
-(500, 0, '<Area>', '<ns>.title', 1, '/<area>', '', '<icon>', <order>, 1, '',
+(<DirectoryId>, 0, '<Area>', '<ns>.title', 1, '/<area>', '', '<icon>', <order>, 1, '',
  '{"icon": "<icon>", "order": <order>, "title": "<ns>.title", "hideInMenu": false}'),
-(501, 500, '<Area><Page>', '<ns>.menu', 2, '/<area>/<page>', '/<area>/<page>', '<icon>', 1, 1, '<Area>:<Entity>:Query',
+(<PageId>, <DirectoryId>, '<Area><Page>', '<ns>.menu', 2, '/<area>/<page>', '/<area>/<page>', '<icon>', 1, 1, '<Area>:<Entity>:Query',
  '{"icon": "<icon>", "title": "<ns>.menu", "hideInMenu": false}');
 ```
 > 单页面也可不建目录，直接一条 menu_type=2、parent_id=0、path 指页面、component 指 vue（参考 About 菜单 id=10）。
