@@ -37,6 +37,8 @@ public class OnvifLab {
     private final OnvifNetwork network;
     private final OnvifSoap soap;
     private final SseEventBus sse;
+    private final OnvifPtz ptz;
+    private final OnvifEventService deviceEvents;
     private final String simulatorJar;
     private final String main;
     private final String sub;
@@ -45,17 +47,20 @@ public class OnvifLab {
     private Process process;
     private String owner;
     private String endpoint;
+    private String labCameraId;
 
     record ServerState(boolean configured, boolean running, boolean owned, String endpoint) {}
     record ClientResult(String model, int profiles, String selected, boolean streamResolved) {}
 
-    OnvifLab(OnvifNetwork network, OnvifSoap soap, SseEventBus sse,
+    OnvifLab(OnvifNetwork network, OnvifSoap soap, SseEventBus sse, OnvifPtz ptz, OnvifEventService deviceEvents,
         @Value("${voglander.onvif.lab-server-jar:}") String simulatorJar,
         @Value("${voglander.onvif.lab-main-rtsp:}") String main,
         @Value("${voglander.onvif.lab-sub-rtsp:}") String sub) {
         this.network = network;
         this.soap = soap;
         this.sse = sse;
+        this.ptz = ptz;
+        this.deviceEvents = deviceEvents;
         this.simulatorJar = simulatorJar;
         this.main = main;
         this.sub = sub;
@@ -96,6 +101,7 @@ public class OnvifLab {
             reader.execute(() -> consume(running, actor, run, ready));
             endpoint = ready.get(5, TimeUnit.SECONDS);
             owner = actor;
+            labCameraId = "lab-" + run;
             process = child;
             event(actor, run, "server", "Start", true);
             return state(actor);
@@ -167,6 +173,68 @@ public class OnvifLab {
         }
     }
 
+    /** Physical state assertions run only against the caller-owned loopback simulator, never a URL from UI. */
+    synchronized Map<String, Boolean> verifyControls(String actor) {
+        if (process == null || !process.isAlive() || !actor.equals(owner)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "请先启动自己的 ONVIF Lab Server");
+        }
+        String run = UUID.randomUUID().toString();
+        String target = endpoint;
+        var labCamera = new OnvifRegistry.Camera(labCameraId, "ONVIF Lab", "onvif-lab", target);
+        Map<String, Boolean> result = new java.util.LinkedHashMap<>();
+        String profile = soap.inspect(network.device(target), null).profiles().stream().findFirst()
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_GATEWAY, "模拟 Server 未返回媒体配置")).token();
+        String preset = null;
+        try {
+            var original = ptz.status(target, profile, null).position();
+            preset = ptz.setPreset(target, profile, null, "Lab acceptance", null);
+            final String saved = preset;
+            boolean listed = ptz.presets(target, profile, null).stream().anyMatch(item -> saved.equals(item.token()));
+            double movedPan = original.pan() >= 0 ? original.pan() - .2 : original.pan() + .2;
+            ptz.move(target, profile, null, "absolute", movedPan, original.tilt(), original.zoom());
+            ptz.stop(target, profile, null);
+            var stopped = ptz.status(target, profile, null);
+            boolean changed = Math.abs(stopped.position().pan() - movedPan) < .001;
+            boolean idle = "IDLE".equals(stopped.panTiltState()) && "IDLE".equals(stopped.zoomState());
+            ptz.gotoPreset(target, profile, null, preset);
+            boolean restored = Math.abs(ptz.status(target, profile, null).position().pan() - original.pan()) < .001;
+            ptz.deletePreset(target, profile, null, preset);
+            preset = null;
+            boolean removed = ptz.presets(target, profile, null).stream().noneMatch(item -> saved.equals(item.token()));
+            result.put("ptzMovementAndStop", changed && idle);
+            result.put("presetLifecycle", listed && restored && removed);
+        } catch (ResponseStatusException failed) {
+            result.put("ptzMovementAndStop", false);
+            result.put("presetLifecycle", false);
+        } finally {
+            if (preset != null) {
+                try { ptz.gotoPreset(target, profile, null, preset); }
+                catch (ResponseStatusException ignored) { /* Continue cleanup. */ }
+                try { ptz.deletePreset(target, profile, null, preset); }
+                catch (ResponseStatusException ignored) { /* Lab process teardown releases all resources. */ }
+            }
+        }
+        boolean subscribed = false;
+        try {
+            subscribed = "ACTIVE".equals(deviceEvents.subscribe(labCamera, actor, null).status());
+            var notices = deviceEvents.pull(labCamera, actor, null).notices();
+            boolean notification = notices.stream().anyMatch(notice -> notice.data().containsKey("IsMotion"));
+            boolean renewed = "ACTIVE".equals(deviceEvents.renew(labCamera, actor, null).status());
+            boolean closed = "CLOSED".equals(deviceEvents.unsubscribe(labCamera, actor, null).status());
+            subscribed = !closed;
+            result.put("pullPointLifecycle", notification && renewed && closed);
+        } catch (ResponseStatusException failed) {
+            result.put("pullPointLifecycle", false);
+        } finally {
+            if (subscribed) {
+                try { deviceEvents.unsubscribe(labCamera, actor, null); }
+                catch (ResponseStatusException ignored) { /* Bounded device-side lease remains the fallback. */ }
+            }
+        }
+        result.forEach((step, pass) -> event(actor, run, "client", step, pass));
+        return Map.copyOf(result);
+    }
+
     private void event(String actor, String run, String role, String step, boolean succeeded) {
         var data = new HashMap<String, Object>(Map.of(
             "actorId", actor, "taskId", run, "role", role, "step", step, "success", succeeded,
@@ -191,6 +259,7 @@ public class OnvifLab {
             }
             process = null;
             endpoint = null;
+            labCameraId = null;
             owner = null;
         }
     }

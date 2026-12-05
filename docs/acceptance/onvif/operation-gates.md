@@ -1,19 +1,28 @@
-# ONVIF device-operation release gates
+# ONVIF 与国标对照验收
 
-This is a checklist, not a certification. Test an enrolled device from the unified device list, with separately controlled camera credentials and transport. Use synthetic media only. Test conditions and errors must not be reported as success. The same ONVIF camera may have multiple profiles; use the concrete profile token to select its media and controls.
+基线：设备管理从空库启动，默认管理员从统一设备列表进入详情；ONVIF 和 GB28181 依协议各自管理。下表是证据矩阵，不是 ONVIF 认证。所有设备和素材均为隔离实验室合成数据。
 
-| Operation | Pass requires | Do not count |
+| 操作 | 验收层级 | 结果与边界 |
 | --- | --- | --- |
-| Discover, enroll, reconnect | Unknown candidate needs review; one scoped rule after approval; confirmed first probe, authentication failure without offline, interrupted network and recovery | Broadcast response alone or a SIP heartbeat |
-| Live media | RTSP resolves from the selected profile; HTTP-FLV and WebRTC decode; switching and closing destroy the old preview | An API URL without decoded frames |
-| PTZ | Current position/status, finite movement and explicit stop; read back actual position; create, list, call and delete a preset | A generic ACK with no state change |
-| PullPoint events | Advertised service, create, actual simulated event, retrieve, renew and unsubscribe; no events accepted for released session | Human detection presented as camera motion alert, or acknowledging a request without an event |
-| Device recording | Device capability; recording lifecycle when supported, time-window results on that device, decoded replay and stop; empty and outside ranges | An unrelated cloud clip or manually picked MP4 |
-| Platform recording | Start ONVIF source egress, record via ZLM, finalize, list by approved camera/profile/range, decode archive and stop | Device Replay response used as evidence of platform recording |
-| Person detection | Explicitly selected ONVIF source; genuine encoded synthetic input, frames delivered to generic person detector, persisted event(s) and visible playback/snapshot, negative empty case | Injected detections, face recognition, or an RTSP stream unrelated to detector input |
-| Device configuration and audio | Test only declared supported services; write and re-read safe mutable fields; authorized fixture if testing reboot or backchannel | Faking vendor commands; changing real hardware |
-| Compatibility scope | Separate local synthetic, same-LAN multicast, and vendor hardware tests | Calling a simulator-only result multi-vendor or ONVIF certified |
+| 发现、待确认、登录、主辅码流 | Voglander 浏览器与独立摄像头进程 | 待确认不直接入库；经批准后实际 SOAP 验证。主流 HTTP-FLV 和 WebRTC 播放 640×360，辅流 HTTP-FLV 320×180，两路播放租约均释放。 |
+| 设备在线与恢复 | Voglander 浏览器 + 单服务回归 | 浏览器读取实际设备信息并显示在线；独立测试覆盖鉴权失败不误判掉线、连续探测失败掉线和设备恢复。 |
+| PTZ 与预置位 | Voglander 浏览器与设备实际状态 | 移动、停止、当前位置读回、预置位创建／查询／调用／删除。 |
+| 设备告警事件 | Voglander 浏览器与设备实际通知 | PullPoint 订阅、收到设备发出的 IsMotion、续订、退订。此项不等同于全平台告警中心集成。 |
+| 云端录像 | 独立真实 ZLM 与生产录像服务 | 开始录制后未完成文件不展示，停止后生成 271,356 字节 MP4。签名回放解码 65 帧；匿名请求被拒绝，合法 Range 返回 206。首轮浏览器查询失败，复验统一后端与 ZLM 的归档时区和文件落盘等待；长期分段、自动云录和远程归档未验证。 |
+| 设备端录像 | 独立 ONVIF SDK 模拟器候选版 | 开始、停止、实存 MP4、UTC 时间窗查找、RTSP 回放解码 12 帧；排斥仅边缘相接的查询。实现是受限模拟录像任务，不是完整 Profile G；Voglander 正式制品与页面端到端另验。 |
+| ONVIF 人形检测 | 真实 ONVIF SOAP → ZLM getSnap → YOLO11n | 两路独立合成码流分别命中／空场景不命中。两张原图均 640×640，命中分数 0.8517，边框 (149,33,302,580)，保存的命中 JPEG 与 ZLM 输出逐字节一致。Java 入库有单独回归，本次未用同一进程贯通平台存储、调度和浏览器。 |
+| 录像定位与拖动 | 分协议验收 | 云端签名文件支持 HTTP Range。设备原生录像会话内精确 UTC 跳转、倍速、远程设备厂商兼容尚未验证，不能用 ZLM 平台录像替代。 |
+| SIP 注册、广播和国标特有信令 | 不适用 | ONVIF 发现和主动探测不模拟 SIP 注册及注销；厂商专有配置、音频对讲、控制扩展按实际公布的设备能力验收。 |
 
-ONVIF does not have a universal one-to-one equivalent for SIP REGISTER/BYE, GB28181 position reports, device-specific arm/disarm or GB audio broadcast. Keep unsupported functions explicit and extensible; do not manufacture matching protocol commands.
+### 复验索引
 
-Presence monitoring, when available, is opt-in via `voglander.onvif.presence-monitoring`. Default operation is a manual probe. A rejected identity/authentication is distinct from an unreachable connection. Probes use registered addresses; automatic probes require the device's explicitly confirmed enrollment and a matching saved rule. Status samples are in-memory; a restart returns them to “not checked” rather than making stale online claims.
+- [统一详情与实流浏览器截图及日志](https://github.com/lunasaw/voglander/actions/runs/47504376697/artifacts/15926560054)
+- [平台 Java 17 回归](https://github.com/lunasaw/voglander/actions/runs/47505351393)；[配对浏览器回归](https://github.com/lunasaw/voglander/actions/runs/47505351353)
+- [独立 SDK 设备端录像候选](https://github.com/lunasaw/Onvif-Proxy/pull/2)；[SDK CI](https://github.com/lunasaw/Onvif-Proxy/actions/runs/47504496346)
+- 模型为官方 YOLO11n，SHA256: `0ebbc80d4a7680d14987a577cd21342b65ecfd94632bd9a8da63ae6417644ee1`。阳性用 FFmpeg 循环播放一帧 Cesium Man © 2017 Cesium（CC BY 4.0；[Khronos glTF 样例](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CesiumMan)，裁帧与缩放）；阴性用纯色生成图。把两路源分别配置为模拟器的主辅流，从 ONVIF GetStreamUri 获取真实 RTSP URL，调用同一个固定构建 ZLM `a962dde` 的 `getSnap`，把原图交给 `PersonFrameDetector.inspect`，断言一条 HIT、另一条 MISS，且仅 HIT 保留字节一致的 JPEG。只检测人形，不关联身份。
+
+### 独立 ONVIF Lab 对齐
+
+- 设备详情走纳管 ID；Lab 的控制验收只使用当前操作者启动的回环模拟 Server。两边共享 PTZ 和 PullPoint 服务。Lab 用读回的物理状态确认移动、停止和预置位生命周期，用收到的真实 SOAP 通知确认事件；不使用业务设备地址、不执行入库，不把 SOAP ACK 当通过。
+- 设备录像在未发布的 SDK 候选和编译后的 Voglander 适配器之间也已实测：新 MP4 → 时间段查找 → ZLM 转发设备 RTSP → HTTP-FLV 解码 12 帧；他人不能关闭，所有者关闭后流返回 404。相关代码正等待新的 Maven Central 制品，未算正式详情或 Lab 浏览器闭环。
+- 云端录像和人形检测需要真实媒体链路作为额外校验。Lab 的独立媒体、录像和算法入口仍未对齐，不能用下面的设备详情验收代替。

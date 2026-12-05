@@ -13,11 +13,11 @@ permissions:
 jobs:
   browser:
     runs-on: ubuntu-latest
-    timeout-minutes: 24
+    timeout-minutes: 32
     env:
       COMPOSE_FILE: scripts/lab-e2e/compose.yml:scripts/onvif-lab/release-compose.yml
       LAB_PASSWORD: admin123
-      VOG_FRONTEND_SHA: f3928b116156dfe3c22d52581f1832a449337115
+      VOG_FRONTEND_SHA: f3eeb4b1e9b5d2ae84164477a30c38c9a85bc371
     steps:
       - uses: actions/checkout@v4
         with:
@@ -72,10 +72,11 @@ jobs:
           credential_override="$RUNNER_TEMP/onvif-credentials-compose.json"
           jq -n --arg key "$credential_key" --arg jwt "$fixture_jwt" --arg archive "$archive_dir" '{
             services: {
-              zlm: { volumes: [($archive + ":/onvif-cloud-archive")] },
+              zlm: { volumes: [($archive + ":/onvif-cloud-archive")], environment: {TZ:"Etc/UTC"} },
               voglander: {
                 volumes: [($archive + ":/onvif-cloud-archive")],
                 environment: {
+                  TZ: "Etc/UTC",
                   VOG_JWT_SECRET: $jwt,
                   SPRING_APPLICATION_JSON: ({
                     voglander: {
@@ -128,6 +129,18 @@ jobs:
           set -o pipefail
           node scripts/onvif-lab/release-smoke.mjs | tee acceptance/smoke.log
           test -s acceptance/result.json
+      - name: Verify the ONVIF person task with real snapshots and YOLO
+        env:
+          VOG_FRONTEND_DIST: frontend-candidate/apps/web-antd/dist
+          VOG_EVIDENCE: acceptance
+          ONVIF_E2E_PERSON: "true"
+        shell: bash
+        run: |
+          set -o pipefail
+          bash scripts/onvif-lab/person-browser-fixture.sh
+          # The fixture writes the Compose override for later cleanup as well.
+          node scripts/onvif-lab/release-smoke.mjs | tee acceptance/person.log
+          test -s acceptance/person-result.json
       - name: Capture isolated Lab startup details on failure
         if: failure()
         run: docker compose logs --no-color --tail=70
@@ -140,5 +153,5 @@ jobs:
       - name: Clean up lab
         if: always()
         run: |
-          docker rm -f vog-onvif-discovery-fixture 2>/dev/null || true
+          docker rm -f vog-onvif-discovery-fixture vog-onvif-person-worker 2>/dev/null || true
           docker compose down --volumes

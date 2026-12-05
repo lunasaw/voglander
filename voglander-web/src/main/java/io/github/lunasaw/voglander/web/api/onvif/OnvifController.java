@@ -132,6 +132,11 @@ public class OnvifController {
         return AjaxResult.success(lab.run(actor, request.address(), request.credentials()));
     }
 
+    @PostMapping("/lab/client/verify-controls")
+    public AjaxResult<java.util.Map<String, Boolean>> labVerifyControls(@RequestAttribute("onvifActor") String actor) {
+        return AjaxResult.success(lab.verifyControls(actor));
+    }
+
     private URI resolve(OnvifRegistry.Camera camera, ProfileRequest request) {
         URI target = network.device(camera.address());
         if (request.profile() == null || request.profile().isEmpty()) {
