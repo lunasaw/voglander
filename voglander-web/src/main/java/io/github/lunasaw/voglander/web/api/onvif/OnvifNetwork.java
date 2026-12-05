@@ -21,6 +21,11 @@ public class OnvifNetwork {
         return !allowed.isEmpty();
     }
 
+    boolean permitsCredentialRange(OnvifCredentialPolicy.Range range) {
+        return allowed.stream().anyMatch(subnet -> (range.base() & subnet.mask()) == subnet.start()
+            && (range.mask() & subnet.mask()) == subnet.mask());
+    }
+
     URI device(String value) {
         URI endpoint = parseUri(value);
         if (!isHttp(endpoint.getScheme()) || !Subnet.isAllowedHost(endpoint.getHost(), allowed)
