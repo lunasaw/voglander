@@ -7,7 +7,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg libgl1 l
 RUN pip install --no-cache-dir --extra-index-url https://download.pytorch.org/whl/cpu \
     torch==2.6.0+cpu torchvision==0.21.0+cpu ultralytics==8.3.200
 WORKDIR /app
-COPY fixtures.py model.yaml train.py vision.py search_ops.py face_route.py task_fixture.py LICENSE ./
+COPY fixtures.py model.yaml train.py vision.py search_ops.py face_route.py task_fixture.py person_frame.py onvif_lab_person.py LICENSE ./
 COPY face_assets ./face_assets
 ARG ENABLE_FACE_ROUTE=false
 RUN if [ "$ENABLE_FACE_ROUTE" = "true" ]; then sh face_assets/download.sh; fi

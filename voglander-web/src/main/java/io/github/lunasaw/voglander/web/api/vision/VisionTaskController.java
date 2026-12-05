@@ -36,6 +36,13 @@ public class VisionTaskController {
         return "1";
     }
 
+    @GetMapping("/onvif-person/state")
+    public AjaxResult<Map<String, Boolean>> onvifState(
+        @RequestHeader(value = "Authorization", required = false) String bearer) {
+        owner(bearer);
+        return AjaxResult.success(Map.of("enabled", tasks.supportsOnvif()));
+    }
+
     @GetMapping("/channels")
     public AjaxResult<List<JSONObject>> channels(@RequestHeader(value = "Authorization", required = false) String bearer) {
         owner(bearer);
@@ -58,7 +65,11 @@ public class VisionTaskController {
     @PostMapping
     public AjaxResult<Map<String, String>> create(@RequestHeader(value = "Authorization", required = false) String bearer,
         @RequestHeader("Idempotency-Key") String key, @RequestBody VisionTaskCommands.Request request) {
-        return AjaxResult.success(Map.of("id", tasks.create(owner(bearer), key, request)));
+        String actor = owner(bearer);
+        if (request != null && request.onvifDeviceId() != null && !tasks.supportsOnvif()) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "尚未启用 ONVIF 人形检测");
+        }
+        return AjaxResult.success(Map.of("id", tasks.create(actor, key, request)));
     }
 
     @GetMapping

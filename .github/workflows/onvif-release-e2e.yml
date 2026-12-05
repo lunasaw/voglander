@@ -1,0 +1,186 @@
+name: ONVIF paired release acceptance
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/onvif-release-e2e.yml'
+      - 'scripts/onvif-lab/**'
+      - 'scripts/lab-e2e/**'
+      - 'voglander-web/src/main/java/**/onvif/**'
+      - pom.xml
+      - voglander-web/pom.xml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 32
+    env:
+      COMPOSE_FILE: scripts/lab-e2e/compose.yml:scripts/onvif-lab/release-compose.yml
+      LAB_PASSWORD: admin123
+      VOG_FRONTEND_SHA: d72ea87ab8e72b3ac0be24f92a8fd153a6ed5513
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: lunasaw/voglander-vben-frontend
+          ref: ${{ env.VOG_FRONTEND_SHA }}
+          path: frontend-candidate
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: frontend-candidate/.node-version
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: frontend-candidate/package.json
+      - name: Build the exact frontend candidate
+        working-directory: frontend-candidate
+        run: |
+          test "$(git rev-parse HEAD)" = "$VOG_FRONTEND_SHA"
+          pnpm install --frozen-lockfile
+          pnpm --filter @vben/web-antd build
+      - name: Install Simplified Chinese screenshot fonts
+        shell: bash
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends fonts-noto-cjk
+          fc-match -f '%{family}\n' 'sans-serif:lang=zh-cn' | grep -F 'Noto Sans CJK'
+      - name: Package the exact backend with released Maven dependencies
+        shell: bash
+        run: |
+          export JAVA_HOME="${JAVA_HOME_17_X64:?GitHub-hosted runner must provide Java 17}"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          java -version
+          mvn -B --no-transfer-progress -Ponvif-lab -Dmaven.javadoc.skip=true -DskipTests -pl voglander-web -am package
+          runtime="$RUNNER_TEMP/onvif-paired-runtime"
+          mkdir -p "$runtime"
+          cp voglander-web/target/{voglander.jar,onvif-server.jar} "$runtime/"
+          echo "df7ca14226c71e1f47d6b5e86a950cdf86228f053800d426cf125e1a3b47bad1  $runtime/onvif-server.jar" | sha256sum -c
+          cp scripts/lab-e2e/run-java.sh "$runtime/"
+          cp scripts/onvif-lab/runtime.Dockerfile "$runtime/Dockerfile"
+          docker build -t voglander/onvif-paired-local:acceptance "$runtime"
+      - name: Set up isolated ONVIF lab and browser
+        run: |
+          mkdir -p acceptance "$RUNNER_TEMP/vog-playwright"
+          npm install --prefix "$RUNNER_TEMP/vog-playwright" --no-audit --no-fund playwright-core@1.56.1
+          manifest=https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions-with-downloads.json
+          url=$(curl -fsSL --retry 3 --max-time 30 "$manifest" | jq -er '.channels.Stable.downloads["chrome-headless-shell"][] | select(.platform=="linux64") | .url')
+          [[ "$url" == https://storage.googleapis.com/chrome-for-testing-public/*/linux64/chrome-headless-shell-linux64.zip ]]
+          curl -fsSL --retry 3 --max-time 90 "$url" -o "$RUNNER_TEMP/chrome-headless-shell.zip"
+          unzip -q "$RUNNER_TEMP/chrome-headless-shell.zip" -d "$RUNNER_TEMP"
+          echo "CHROME=$RUNNER_TEMP/chrome-headless-shell-linux64/chrome-headless-shell" >> "$GITHUB_ENV"
+          echo "VOG_PLAYWRIGHT=$RUNNER_TEMP/vog-playwright" >> "$GITHUB_ENV"
+          echo "VOG_BACKEND_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+          credential_key=$(openssl rand -base64 32)
+          fixture_password=$(openssl rand -hex 20)
+          fixture_jwt=$(openssl rand -hex 32)
+          archive_dir="$RUNNER_TEMP/onvif-cloud-archive"
+          install -d -m 0777 "$archive_dir"
+          native_dir="$RUNNER_TEMP/onvif-native-archive"
+          install -d -m 0777 "$native_dir"
+          echo "::add-mask::$credential_key"
+          echo "::add-mask::$fixture_password"
+          echo "::add-mask::$fixture_jwt"
+          echo "ONVIF_E2E_CLOUD_RECORDING=true" >> "$GITHUB_ENV"
+          echo "ONVIF_E2E_PASSWORD=$fixture_password" >> "$GITHUB_ENV"
+          credential_override="$RUNNER_TEMP/onvif-credentials-compose.json"
+          jq -n --arg key "$credential_key" --arg jwt "$fixture_jwt" --arg archive "$archive_dir" --arg native "$native_dir" '{
+            services: {
+              zlm: { volumes: [($archive + ":/onvif-cloud-archive")], environment: {TZ:"Etc/UTC"} },
+              voglander: {
+                image: "voglander/onvif-paired-local:acceptance",
+                volumes: [($archive + ":/onvif-cloud-archive"), ($native + ":/onvif-native-archive")],
+                environment: {
+                  TZ: "Etc/UTC",
+                  VOG_JWT_SECRET: $jwt,
+                  SPRING_APPLICATION_JSON: ({
+                    voglander: {
+                      "cloud-recordings": {enabled:true, path:"/onvif-cloud-archive", "segment-seconds":15},
+                      onvif: {
+                        "allowed-subnets":"127.0.0.1/32", "discovery-enabled":true,
+                        "lab-server-jar":"/app/onvif-server.jar", "lab-media-node":"zlm-lab",
+                        "lab-device-archive-directory":"/onvif-native-archive",
+                        "lab-main-rtsp":"rtsp://127.0.0.1:18554/live/onvif-main",
+                        "lab-sub-rtsp":"rtsp://127.0.0.1:18554/live/onvif-sub", "credential-key":$key
+                      }
+                    }
+                  } | tojson)
+                }
+              }
+            }
+          }' > "$credential_override"
+          export COMPOSE_FILE="$COMPOSE_FILE:$credential_override"
+          echo "COMPOSE_FILE=$COMPOSE_FILE" >> "$GITHUB_ENV"
+          docker compose up --no-build -d
+          curl -fsS --retry 45 --retry-all-errors --retry-delay 2 --max-time 5 \
+            http://127.0.0.1:18181/lab-e2e/index.html >/dev/null
+          docker compose exec -T -d voglander ffmpeg -nostdin -loglevel error -re \
+            -f lavfi -i testsrc2=size=640x360:rate=15 -c:v libx264 -threads 1 -g 15 -bf 0 \
+            -profile:v baseline -pix_fmt yuv420p -tune zerolatency -f flv rtmp://127.0.0.1:11935/live/onvif-main
+          docker compose exec -T -d voglander ffmpeg -nostdin -loglevel error -re \
+            -f lavfi -i testsrc2=size=320x180:rate=15 -c:v libx264 -threads 1 -g 15 -bf 0 \
+            -profile:v baseline -pix_fmt yuv420p -tune zerolatency -f flv rtmp://127.0.0.1:11935/live/onvif-sub
+          docker compose exec -T -d -e "ONVIF_LAB_PASSWORD=$fixture_password" voglander \
+            java -jar /app/onvif-server.jar --username synthetic-rule-user --bind 127.0.0.1 \
+            --http-port 38091 --discovery-port 0 --name 'Credential acceptance camera' \
+            --main-rtsp rtsp://127.0.0.1:18554/live/onvif-main --sub-rtsp rtsp://127.0.0.1:18554/live/onvif-sub
+          docker compose exec -T voglander mkdir -p /onvif-native-archive/product-fixture
+          docker compose exec -T -d -e "ONVIF_LAB_PASSWORD=$fixture_password" voglander \
+            java -jar /app/onvif-server.jar --username synthetic-rule-user --bind 127.0.0.1 \
+            --http-port 38096 --discovery-port 0 --name 'Native recording acceptance camera' \
+            --main-rtsp rtsp://127.0.0.1:18554/live/onvif-main --sub-rtsp rtsp://127.0.0.1:18554/live/onvif-sub \
+            --replay-rtsp rtsp://127.0.0.1:18554/onvif-device-fixture/archive \
+            --record-directory /onvif-native-archive/product-fixture
+          docker run --rm -d --name vog-onvif-discovery-fixture \
+            --network "container:$(docker compose ps -q zlm)" \
+            -v "$PWD/scripts/onvif-lab/discovery-credential-fixture.py:/fixture.py:ro" \
+            python:3.12-alpine python /fixture.py
+          for lane in main sub; do
+            for attempt in {1..15}; do
+              if curl -fsS --max-time 5 "http://127.0.0.1:18082/index/api/getMediaList?secret=voglander-local-lab&app=live&stream=onvif-$lane" \
+                | jq -e '.code==0 and (.data | length > 0)' >/dev/null; then break; fi
+              [[ "$attempt" -lt 15 ]] || exit 1
+              sleep 2
+            done
+          done
+      - name: Test real browser, ONVIF device and both streams
+        env:
+          VOG_FRONTEND_DIST: frontend-candidate/apps/web-antd/dist
+          VOG_EVIDENCE: acceptance
+          ONVIF_E2E_LAB_CLOUD: "true"
+          ONVIF_E2E_NATIVE_ARCHIVE: "true"
+        shell: bash
+        run: |
+          set -o pipefail
+          node scripts/onvif-lab/release-smoke.mjs | tee acceptance/smoke.log
+          test -s acceptance/result.json
+      - name: Verify the ONVIF person task with real snapshots and YOLO
+        env:
+          VOG_FRONTEND_DIST: frontend-candidate/apps/web-antd/dist
+          VOG_EVIDENCE: acceptance
+          ONVIF_E2E_PERSON: "true"
+          ONVIF_E2E_LAB_PERSON: "true"
+        shell: bash
+        run: |
+          set -o pipefail
+          bash scripts/onvif-lab/person-browser-fixture.sh
+          # The fixture writes the Compose override for later cleanup as well.
+          node scripts/onvif-lab/release-smoke.mjs | tee acceptance/person.log
+          test -s acceptance/person-result.json
+      - name: Capture isolated Lab startup details on failure
+        if: failure()
+        run: docker compose logs --no-color --tail=70
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: onvif-paired-release-evidence
+          path: acceptance/
+          if-no-files-found: ignore
+      - name: Clean up lab
+        if: always()
+        run: |
+          docker rm -f vog-onvif-discovery-fixture vog-onvif-person-worker 2>/dev/null || true
+          docker compose down --volumes

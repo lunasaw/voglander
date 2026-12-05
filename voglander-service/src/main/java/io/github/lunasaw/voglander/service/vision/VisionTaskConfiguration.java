@@ -18,8 +18,9 @@ class VisionTaskConfiguration {
     LoopbackVisionTaskInput fixtureInput(DeviceManager devices, DeviceChannelManager channels, JdbcTemplate jdbc,
         @Value("${voglander.vision.internal-token}") String token,
         @Value("${voglander.vision.fixture-bindings:}") String bindings,
-        @Value("${voglander.device-map.coordinate-system:UNKNOWN}") String coordinateSystem) {
-        return new LoopbackVisionTaskInput(token, devices, channels, jdbc, FixtureBindings.parse(bindings), coordinateSystem);
+        @Value("${voglander.device-map.coordinate-system:UNKNOWN}") String coordinateSystem,
+        org.springframework.beans.factory.ObjectProvider<OnvifPersonSource> onvif) {
+        return new LoopbackVisionTaskInput(token, devices, channels, jdbc, FixtureBindings.parse(bindings), coordinateSystem, onvif.getIfAvailable());
     }
 
     @Bean

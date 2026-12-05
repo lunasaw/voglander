@@ -41,7 +41,7 @@ public class MediaPreviewController {
     public void flv(@RequestHeader(value = "Authorization", required = false) String authorization,
                     @RequestParam String node, @RequestParam String vhost, @RequestParam String app,
                     @RequestParam String stream, HttpServletResponse response) throws IOException {
-        authorize(authorization);
+        authorize(authorization, app);
         URI upstream = upstream(node, vhost, app, stream, false);
         if (!flvSlots.tryAcquire()) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "实时预览连接已满");
@@ -87,7 +87,7 @@ public class MediaPreviewController {
     public AjaxResult<String> webRtc(@RequestHeader(value = "Authorization", required = false) String authorization,
                                     @RequestParam String node, @RequestParam String vhost, @RequestParam String app,
                                     @RequestParam String stream, @RequestBody Offer offer) {
-        authorize(authorization);
+        authorize(authorization, app);
         var bytes = offer.sdp() == null ? new byte[0] : offer.sdp().getBytes(StandardCharsets.UTF_8);
         if (bytes.length == 0 || bytes.length > SDP_LIMIT || !offer.sdp().startsWith("v=0")) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "无效的 WebRTC 请求");
@@ -132,15 +132,20 @@ public class MediaPreviewController {
         return connection;
     }
 
-    private void authorize(String header) {
+    private void authorize(String header, String app) {
         // Deliberately require a bearer header: do not expose tokens through URLs, logs or referrers.
         var user = header != null && header.startsWith("Bearer ") ? auth.getUserByToken(header.substring(7)) : null;
         if (user == null) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "请登录后观看");
         }
+        if ("onvif-cloud".equals(app) || "onvif-cloud-lab".equals(app)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "此流仅用于云端录像");
+        }
         var permissions = user.getPermissions();
-        if (permissions == null || !(permissions.contains("Media:List:Query")
-            || permissions.contains("Media:StreamProxy:Play"))) {
+        boolean allowed = permissions != null && ("onvif-preview".equals(app)
+            ? permissions.contains("Media:Onvif:List") && permissions.contains("Media:Onvif:Operate")
+            : permissions.contains("Media:List:Query") || permissions.contains("Media:StreamProxy:Play"));
+        if (!allowed) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "无媒体预览权限");
         }
     }

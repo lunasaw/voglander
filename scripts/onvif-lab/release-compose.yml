@@ -1,0 +1,8 @@
+services:
+  voglander:
+    environment:
+      SPRING_APPLICATION_JSON: >-
+        {"voglander":{"onvif":{"allowed-subnets":"127.0.0.1/32",
+        "lab-server-jar":"/app/onvif-server.jar",
+        "lab-main-rtsp":"rtsp://127.0.0.1:18554/live/onvif-main",
+        "lab-sub-rtsp":"rtsp://127.0.0.1:18554/live/onvif-sub"}}}

@@ -1,0 +1,105 @@
+name: ZLM Starter integration
+on:
+  pull_request:
+    paths:
+      - pom.xml
+      - 'scripts/lab-e2e/**'
+      - '.github/workflows/zlm-starter-e2e.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  media:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      COMPOSE_FILE: scripts/lab-e2e/compose.yml
+      LAB_PASSWORD: admin123
+      CHROME_NO_SANDBOX: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify Lab trace assertions
+        run: node --test scripts/lab-e2e/trace.test.mjs
+      - name: Download the exact public Starter dependency
+        shell: bash
+        run: |
+          version=$(sed -n 's/.*<zlm.version>\([^<]*\)<\/zlm.version>.*/\1/p' pom.xml)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          jar="zlm-spring-boot-starter-$version.jar"
+          mkdir -p acceptance
+          curl -fSL --retry 3 --max-time 60 \
+            "https://repo.maven.apache.org/maven2/io/github/lunasaw/zlm-spring-boot-starter/$version/$jar" \
+            -o "$RUNNER_TEMP/$jar"
+          echo "STARTER_JAR=$jar" >> "$GITHUB_ENV"
+      - name: Install Simplified Chinese screenshot fonts
+        shell: bash
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends fonts-noto-cjk
+          fc-match -f '%{family}\n' 'sans-serif:lang=zh-cn' | grep -F 'Noto Sans CJK'
+      - name: Install standalone Chrome for Testing headless shell
+        shell: bash
+        run: |
+          manifest=https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions-with-downloads.json
+          url=$(curl -fsSL --retry 3 --max-time 30 "$manifest" | jq -er '.channels.Stable.downloads["chrome-headless-shell"][] | select(.platform=="linux64") | .url')
+          [[ "$url" == https://storage.googleapis.com/chrome-for-testing-public/*/linux64/chrome-headless-shell-linux64.zip ]]
+          curl -fsSL --retry 3 --max-time 90 "$url" -o "$RUNNER_TEMP/chrome-headless-shell.zip"
+          unzip -q "$RUNNER_TEMP/chrome-headless-shell.zip" -d "$RUNNER_TEMP"
+          browser="$RUNNER_TEMP/chrome-headless-shell-linux64/chrome-headless-shell"
+          "$browser" --version
+          echo "CHROME=$browser" >> "$GITHUB_ENV"
+      - name: Confirm browser playback and embedded Starter
+        shell: bash
+        run: |
+          docker compose up --build -d
+          docker compose cp voglander:/app/voglander.jar "$RUNNER_TEMP/voglander.jar"
+          unzip -p "$RUNNER_TEMP/voglander.jar" "BOOT-INF/lib/$STARTER_JAR" > "$RUNNER_TEMP/embedded-starter.jar"
+          cmp "$RUNNER_TEMP/$STARTER_JAR" "$RUNNER_TEMP/embedded-starter.jar"
+          echo "The embedded Starter matches the public Central JAR"
+          for attempt in {1..60}; do
+            if curl -fsS --max-time 3 http://127.0.0.1:18181/lab-e2e/index.html >/dev/null 2>&1; then break; fi
+            container="$(docker compose ps -aq voglander)"
+            if [[ -z "$container" ]] || [[ "$(docker inspect --format '{{.State.Running}}' "$container")" != true ]]; then
+              echo "::error::Voglander Lab exited before becoming ready"
+              exit 1
+            fi
+            sleep 2
+          done
+          curl -fsS --max-time 5 http://127.0.0.1:18181/lab-e2e/index.html >/dev/null
+          LAB_SCREENSHOT="$PWD/acceptance/first-frame.png" \
+            node scripts/lab-e2e/browser-smoke.mjs FIRST_FRAME | tee acceptance/first-frame.log
+      - name: Distinguish SIP success from missing media
+        shell: bash
+        run: |
+          docker compose down --volumes
+          LAB_AUTO_PUSH=false docker compose up -d
+          for attempt in {1..60}; do
+            if curl -fsS --max-time 3 http://127.0.0.1:18181/lab-e2e/index.html >/dev/null 2>&1; then break; fi
+            container="$(docker compose ps -aq voglander)"
+            if [[ -z "$container" ]] || [[ "$(docker inspect --format '{{.State.Running}}' "$container")" != true ]]; then
+              echo "::error::Voglander Lab exited before becoming ready"
+              exit 1
+            fi
+            sleep 2
+          done
+          curl -fsS --max-time 5 http://127.0.0.1:18181/lab-e2e/index.html >/dev/null
+          LAB_SCREENSHOT="$PWD/acceptance/no-rtp.png" \
+            node scripts/lab-e2e/browser-smoke.mjs NO_RTP | tee acceptance/no-rtp.log
+      - name: Report Lab startup diagnostics
+        if: failure()
+        run: |
+          docker compose ps -a
+          docker compose logs --no-color --tail=150 | tee acceptance/container-diagnostics.log
+      - name: Archive Lab evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zlm-starter-lab
+          path: acceptance/
+          if-no-files-found: ignore
+      - name: Clean up
+        if: always()
+        run: docker compose down --volumes

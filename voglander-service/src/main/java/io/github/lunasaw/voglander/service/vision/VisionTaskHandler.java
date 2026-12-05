@@ -29,7 +29,7 @@ import io.github.lunasaw.voglander.common.exception.ServiceExceptionEnum;
 public class VisionTaskHandler implements LongTaskHandler {
     public static final String TYPE = "SYNTHETIC_VISION";
     private static final Set<String> ALLOWED_FIELDS = Set.of("template", "detector", "subject", "periodSeconds",
-        "begin", "end", "payloadVersion", "channelIds");
+        "begin", "end", "payloadVersion", "channelIds", "onvifDeviceId");
     private static final int MAX_UNITS = 512;
     private static final int MAX_SAMPLES_PER_UNIT = 512;
     private static final int MAX_HITS_PER_BATCH = 8192;
@@ -61,9 +61,15 @@ public class VisionTaskHandler implements LongTaskHandler {
                 || payload.getIntValue("payloadVersion") != VisionTaskTemplate.PAYLOAD_VERSION) {
                 throw new IllegalArgumentException("Payload version or fields");
             }
-            return VisionTaskTemplate.valueOf(payload.getString("template")).plan(payload.getString("detector"),
+            var plan = VisionTaskTemplate.valueOf(payload.getString("template")).plan(payload.getString("detector"),
                 payload.getString("subject"), payload.getLong("periodSeconds"), instant(payload, "begin"),
                 instant(payload, "end"), Instant.now());
+            if (!payload.containsKey("onvifDeviceId")) return plan;
+            Object source = payload.get("onvifDeviceId");
+            if (!(source instanceof String id)) throw new IllegalArgumentException("Invalid ONVIF source");
+            VisionTaskCommands.validateOnvifSource(id, plan.template(), plan.detector().name(), scope(payload));
+            return new VisionTaskTemplate.Plan(plan.template(), plan.runMode(), plan.detector(), plan.subject(),
+                plan.periodSeconds(), plan.begin(), plan.end(), id);
         } catch (RuntimeException malformed) {
             throw new ServiceException(ServiceExceptionEnum.TASK_PAYLOAD_INVALID);
         }
@@ -89,7 +95,8 @@ public class VisionTaskHandler implements LongTaskHandler {
         var work = input.plan(plan).stream().filter(unit -> scope.isEmpty() || scope.contains(unit.channelId())).toList();
         if (work.size() > MAX_UNITS) throw new IllegalArgumentException("Too many fixture work units");
         ensureClaim(context);
-        context.reportProgress(0, work.size(), "已选取演练数据");
+        String sourceLabel = plan.onvifDeviceId() == null ? "演练数据" : "ONVIF 设备画面";
+        context.reportProgress(0, work.size(), "已选取" + sourceLabel);
         var observations = new LinkedHashMap<String, VisionObservation.Event>();
         var results = new ArrayList<JSONObject>(work.size());
         var units = new HashSet<String>();
@@ -151,7 +158,7 @@ public class VisionTaskHandler implements LongTaskHandler {
             if (verdict == VisionObservation.Verdict.ERROR) errors++;
             results.add(JSONObject.of("unitId", unit.unitId(), "deviceId", unit.deviceId(), "channelId",
                 unit.channelId(), "verdict", verdict.name()));
-            context.reportProgress(results.size(), work.size(), "正在扫描演练数据");
+            context.reportProgress(results.size(), work.size(), "正在扫描" + sourceLabel);
         }
         ensureClaim(context);
         var summary = JSONObject.of("hits", observations.size(), "errors", errors, "processed", results.size(),

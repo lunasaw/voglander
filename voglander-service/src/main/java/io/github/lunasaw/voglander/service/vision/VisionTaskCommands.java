@@ -17,7 +17,11 @@ public final class VisionTaskCommands {
     private VisionTaskCommands() {}
 
     public record Request(VisionTaskTemplate template, String detector, String subject, Long periodSeconds,
-        Instant begin, Instant end, Instant scheduledStart, Long durationSeconds, List<String> channelIds) {
+        Instant begin, Instant end, Instant scheduledStart, Long durationSeconds, List<String> channelIds, String onvifDeviceId) {
+        public Request(VisionTaskTemplate template, String detector, String subject, Long periodSeconds,
+            Instant begin, Instant end, Instant scheduledStart, Long durationSeconds, List<String> channelIds) {
+            this(template, detector, subject, periodSeconds, begin, end, scheduledStart, durationSeconds, channelIds, null);
+        }
         public Request(VisionTaskTemplate template, String detector, String subject, Long periodSeconds,
             Instant begin, Instant end, Instant scheduledStart, Long durationSeconds) {
             this(template, detector, subject, periodSeconds, begin, end, scheduledStart, durationSeconds, null);
@@ -50,6 +54,10 @@ public final class VisionTaskCommands {
         if (request.end() != null) payload.put("end", request.end().toString());
         List<String> ids = normalizedChannels(request.channelIds());
         if (!ids.isEmpty()) payload.put("channelIds", ids);
+        if (request.onvifDeviceId() != null) {
+            validateOnvifSource(request.onvifDeviceId(), request.template(), request.detector(), ids);
+            payload.put("onvifDeviceId", request.onvifDeviceId());
+        }
         VisionTaskTemplate.Plan plan;
         try {
             plan = request.template().plan(request.detector(), request.subject(), request.periodSeconds(),
@@ -74,9 +82,18 @@ public final class VisionTaskCommands {
             case CONTINUOUS_LIVE -> "演练 · 持续在线检测";
             case ARCHIVE -> "演练 · 录像检测";
         };
+        if (request.onvifDeviceId() != null) {
+            name = plan.template() == VisionTaskTemplate.CONTINUOUS_LIVE
+                ? "ONVIF · 持续人形检测" : "ONVIF · 单次人形检测";
+        }
         return new TaskCreateCommand(VisionTaskHandler.TYPE, name, null, plan.runMode().name(), start, end,
             plan.periodSeconds(), payload, VisionTaskTemplate.PAYLOAD_VERSION, null, null, null,
             "USER", owner, null, idempotencyKey, 2);
+    }
+
+    static void validateOnvifSource(String id, VisionTaskTemplate template, String detector, List<String> channels) {
+        if (!id.matches("[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}")
+            || template == VisionTaskTemplate.ARCHIVE || !"PERSON".equals(detector) || !channels.isEmpty()) throw invalid();
     }
 
     private static ServiceException invalid() {

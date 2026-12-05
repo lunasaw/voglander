@@ -5,9 +5,11 @@ import java.util.HashSet;
 import java.util.Set;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+import org.springframework.web.server.ResponseStatusException;
 
 import io.github.lunasaw.voglander.common.constant.ApiConstant;
 import io.github.lunasaw.voglander.manager.domaon.dto.UserDTO;
@@ -35,11 +37,15 @@ public class SseController {
     @GetMapping(value = "/events", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     @Operation(summary = "订阅实时事件流")
     public SseEmitter subscribe(
-            @Parameter(description = "逗号分隔的事件主题或主题前缀；登录用户可订阅任意非空主题")
+            @Parameter(description = "逗号分隔的已授权事件主题或主题前缀")
             @RequestParam(defaultValue = "device,live,alarm") String topics,
             @RequestParam(required = false) String token) {
         UserDTO actor = authenticatedUserResolver.resolveToken(token);
         Set<String> topicSet = new HashSet<>(Arrays.asList(topics.split(",")));
+        boolean lab = topicSet.stream().map(String::trim).anyMatch(t -> t.equals("onviflab") || t.startsWith("onviflab."));
+        if (lab && (actor.getPermissions() == null || !actor.getPermissions().contains("Media:Onvif:List"))) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "无 ONVIF Lab 访问权限");
+        }
         SseSubscriptionContext context = SseSubscriptionContext.authorized(actor.getId().toString(), topicSet);
         return sseEventBus.register(context);
     }
