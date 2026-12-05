@@ -71,14 +71,19 @@ try {
   ] });
   const page = await browser.newPage({ viewport: { width: 1440, height: 980 }, locale: 'zh-CN' });
   page.setDefaultTimeout(30_000);
+  page.on('pageerror', error => console.log('browser exception', error.name));
+  page.on('response', res => { if (res.status() >= 400 && res.url().startsWith(site + '/api/')) console.log('api error', res.status(), new URL(res.url()).pathname); });
   await page.goto(site + '/#/auth/login');
   await page.locator('input').first().fill('admin');
   await page.locator('input[type=password]').fill(process.env.LAB_PASSWORD);
-  const login = response(page, '/auth/login', 'POST');
-  await page.locator('button[type=submit]').click();
-  const result = await (await login).json();
+  const [login] = await Promise.all([
+    response(page, '/auth/login', 'POST'),
+    page.locator('input[type=password]').press('Enter'),
+  ]);
+  const result = await login.json();
   token = result.data?.accessToken;
   assert.ok(token, 'authenticated real app session');
+  record('authenticated');
   await page.waitForURL(url => !url.hash.includes('/auth/login'));
   const nodes = await api('/api/v1/mediaNode/listEnabled');
   if (!nodes.length) await api('/api/v1/mediaNode/insert', 'POST', {

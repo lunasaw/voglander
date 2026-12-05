@@ -74,7 +74,11 @@ jobs:
         env:
           VOG_FRONTEND_DIST: frontend-candidate/apps/web-antd/dist
           VOG_EVIDENCE: acceptance
-        run: node scripts/onvif-lab/release-smoke.mjs | tee acceptance/smoke.log
+        shell: bash
+        run: |
+          set -o pipefail
+          node scripts/onvif-lab/release-smoke.mjs | tee acceptance/smoke.log
+          test -s acceptance/result.json
       - name: Capture isolated Lab startup details on failure
         if: failure()
         run: docker compose logs --no-color --tail=70
