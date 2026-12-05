@@ -7,6 +7,7 @@ curl -fsSL --retry 3 --max-time 60   https://github.com/ultralytics/assets/relea
 echo "0ebbc80d4a7680d14987a577cd21342b65ecfd94632bd9a8da63ae6417644ee1  $fixture/yolo11n.pt" | sha256sum -c -
 # Cesium Man © 2017 Cesium, CC BY 4.0; cropped, scaled and padded.
 curl -fsSL --retry 3 --max-time 60   https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/CesiumMan/screenshot/screenshot.gif   -o "$fixture/cesium-man.gif"
+echo "b6d76282012e22b320b9ee999b59ef0dfacf376f4f8f91a0fc100a7008d7d2cc  $fixture/cesium-man.gif" | sha256sum -c -
 cat > "$fixture/Dockerfile" <<'DOCKERFILE'
 FROM python:3.12-slim-bookworm
 RUN apt-get update && apt-get install -y --no-install-recommends libgl1 libglib2.0-0 && rm -rf /var/lib/apt/lists/*

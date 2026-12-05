@@ -71,9 +71,16 @@ try {
   ] });
   const page = await browser.newPage({ viewport: { width: 1440, height: 980 }, locale: 'zh-CN' });
   page.setDefaultTimeout(30_000);
+  // This is a local-product acceptance run: external fonts/cover images must not stall navigation.
+  await page.route('**/*', route => {
+    const url = new URL(route.request().url());
+    return (url.protocol === 'http:' || url.protocol === 'https:') && url.origin !== site
+      ? route.abort('blockedbyclient') : route.continue();
+  });
+  const go = url => page.goto(url, { waitUntil: 'domcontentloaded' });
   page.on('pageerror', error => console.log('browser exception', error.name));
   page.on('response', res => { if (res.status() >= 400 && res.url().startsWith(site + '/api/')) console.log('api error', res.status(), new URL(res.url()).pathname); });
-  await page.goto(site + '/#/auth/login');
+  await go(site + '/#/auth/login');
   await page.locator('input').first().fill('admin');
   await page.locator('input[type=password]').fill(process.env.LAB_PASSWORD);
   const [login] = await Promise.all([
@@ -102,8 +109,8 @@ try {
         address: `http://127.0.0.1:${port}/onvif/device_service`, node: 'zlm-lab', name,
       });
       deviceId = added.id;
-      await page.goto('about:blank');
-      await page.goto(site + '/#/device/list');
+      await go('about:blank');
+      await go(site + '/#/device/list');
       await page.getByRole('row').filter({ hasText: name }).getByText('选择媒体配置', { exact: true }).click();
       const panel = page.getByRole('region', { name: 'ONVIF 人形检测' });
       const [created] = await Promise.all([
@@ -140,8 +147,8 @@ try {
       const labPath = apiPath + '/lab/person';
       assert.equal((await api(labPath)).owned, false);
       const runs = await api(root);
-      await page.goto('about:blank');
-      await page.goto(site + '/#/protocol-lab/onvif');
+      await go('about:blank');
+      await go(site + '/#/protocol-lab/onvif');
       await page.getByRole('button', { name: '启动模拟设备' }).click();
       const panel = page.getByRole('region', { name: '模拟人形检测' });
       for (const [label, expect] of [['检测模拟主码流', 'HIT'], ['检测模拟辅码流', 'MISS']]) {
@@ -199,7 +206,7 @@ try {
     serverId: 'zlm-lab', name: '本机闭环验收', host: 'http://127.0.0.1:18082',
     secret: 'voglander-local-lab', enabled: true, hookEnabled: true, weight: 1,
   });
-  await page.goto(site + '/#/protocol-lab/onvif');
+  await go(site + '/#/protocol-lab/onvif');
   await page.getByText('Server · 模拟摄像头', { exact: true }).waitFor();
   const started = response(page, apiPath + '/lab/server', 'POST');
   await page.getByText('启动模拟设备', { exact: true }).click();
@@ -282,7 +289,7 @@ try {
   }
   await page.screenshot({ path: join(output, 'onvif-lab.png') });
   record('labSseAndIsolation');
-  await page.goto(site + '/#/media/onvif');
+  await go(site + '/#/media/onvif');
   await page.getByRole('button', { name: '手动添加', exact: true }).click();
   const dialog = page.getByRole('dialog');
   await dialog.locator('input:not([role=combobox])').nth(0).fill(camera);
@@ -293,7 +300,7 @@ try {
   deviceId = added?.id;
   assert.ok(deviceId, 'camera added through the form');
   await api(apiPath + '/devices', 'POST', { address: simulator.endpoint, node: 'zlm-lab', name: 'Duplicate' }, 409);
-  await page.goto(site + '/#/device/list');
+  await go(site + '/#/device/list');
   const row = page.getByRole('row').filter({ hasText: camera });
   await row.waitFor();
   await row.getByText('选择媒体配置', { exact: true }).click();
@@ -430,7 +437,7 @@ try {
   }
   record('bothMediaLeasesReleased');
   // Delete through the product management page, not behind an already-open grid.
-  await page.goto(site + '/#/media/onvif');
+  await go(site + '/#/media/onvif');
   const listed = page.getByRole('row').filter({ hasText: camera });
   await listed.getByText('删除', { exact: true }).click();
   await page.getByText('从平台移除此设备？不会修改摄像头配置。', { exact: true }).waitFor();
@@ -442,10 +449,10 @@ try {
   deviceId = null;
   assert.deepEqual(await api(apiPath + '/devices'), []);
   await listed.waitFor({ state: 'detached' });
-  await page.goto('about:blank');
+  await go('about:blank');
   const [freshCatalog] = await Promise.all([
     response(page, '/api/v1/device/getPage', 'POST'),
-    page.goto(site + '/#/device/list'),
+    go(site + '/#/device/list'),
   ]);
   assert.equal(freshCatalog.status(), 200);
   assert.equal(JSON.stringify((await freshCatalog.json()).data).includes(camera), false);
@@ -460,7 +467,7 @@ try {
       serverId: 'credential-fixture', name: 'Credential discovery fixture',
       host: 'http://127.0.0.1:38092', secret: 'local-credential-discovery', enabled: true, hookEnabled: false, weight: 1,
     });
-    await page.goto(site + '/#/media/onvif');
+    await go(site + '/#/media/onvif');
     await page.getByText('发现凭据规则', { exact: true }).first().click();
     await page.getByText('新增规则', { exact: true }).click();
     const ruleForm = page.getByRole('dialog').filter({ hasText: '规则名称' }).last();
@@ -533,8 +540,8 @@ try {
       address: 'http://127.0.0.1:38091/onvif/device_service', node: 'zlm-product', name: recordedCamera,
     });
     deviceId = camera.id;
-    await page.goto('about:blank');
-    await page.goto(site + '/#/device/list');
+    await go('about:blank');
+    await go(site + '/#/device/list');
     await page.getByRole('row').filter({ hasText: recordedCamera }).getByText('选择媒体配置', { exact: true }).click();
     const detail = page.locator('.ant-drawer-content:visible');
     await detail.locator('input:not([type=password])').first().fill('synthetic-rule-user');

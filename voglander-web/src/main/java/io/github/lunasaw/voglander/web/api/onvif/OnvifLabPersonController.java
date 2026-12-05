@@ -36,7 +36,7 @@ public class OnvifLabPersonController {
     record State(boolean enabled, boolean owned) {}
 
     OnvifLabPersonController(OnvifLab lab, OnvifMedia media, MediaSnapshotAdapter snapshots,
-        @Value("${voglander.onvif.lab-person-node:${local.zlm.server-id:}}") String node,
+        @Value("${voglander.onvif.lab-person-node:${voglander.onvif.lab-media-node:${local.zlm.server-id:}}}") String node,
         @Value("${voglander.vision.onvif-person-enabled:false}") boolean feature,
         @Value("${voglander.vision.internal-token:}") String token) {
         this.lab = lab;
