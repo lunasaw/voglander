@@ -195,6 +195,20 @@ try {
   await page.screenshot({ path: join(output, 'onvif-lab-control-parity.png') });
   assert.deepEqual(await api(apiPath + '/devices'), []);
   record('labControlParityWithoutEnrollment', true);
+  const labPreview = page.getByRole('region', { name: '模拟码流验收' });
+  await labPreview.getByRole('button', { name: '预览模拟主码流' }).click();
+  await video(page, 640, 360, false);
+  await labPreview.locator('.ant-select').click();
+  await page.getByRole('option', { name: 'WebRTC', exact: true }).click();
+  await video(page, 640, 360, true);
+  await labPreview.getByRole('button', { name: '预览模拟辅码流' }).click();
+  await video(page, 320, 180, true);
+  await page.screenshot({ path: join(output, 'onvif-lab-streams.png') });
+  await labPreview.getByRole('button', { name: '停止模拟预览' }).click();
+  await labPreview.locator('video').waitFor({ state: 'detached' });
+  assert.deepEqual(await api(apiPath + '/devices'), []);
+  record('labPreviewParityWithoutEnrollment', { main: '640x360 FLV/WebRTC', sub: '320x180 WebRTC' });
+
   const title = page.getByText('Server · 模拟摄像头', { exact: true });
   await title.evaluate(node => node.setAttribute('data-e2e-font-sample', ''));
   await page.evaluate(() => document.fonts.ready.then(() => undefined));

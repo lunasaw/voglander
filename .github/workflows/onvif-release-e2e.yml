@@ -17,7 +17,7 @@ jobs:
     env:
       COMPOSE_FILE: scripts/lab-e2e/compose.yml:scripts/onvif-lab/release-compose.yml
       LAB_PASSWORD: admin123
-      VOG_FRONTEND_SHA: f3eeb4b1e9b5d2ae84164477a30c38c9a85bc371
+      VOG_FRONTEND_SHA: 277ab893a0b5b7cfd550f54fb9b5dafa49deacbd
     steps:
       - uses: actions/checkout@v4
         with:
@@ -83,7 +83,7 @@ jobs:
                       "cloud-recordings": {enabled:true, path:"/onvif-cloud-archive", "segment-seconds":15},
                       onvif: {
                         "allowed-subnets":"127.0.0.1/32", "discovery-enabled":true,
-                        "lab-server-jar":"/app/onvif-server.jar",
+                        "lab-server-jar":"/app/onvif-server.jar", "lab-media-node":"zlm-lab",
                         "lab-main-rtsp":"rtsp://127.0.0.1:18554/live/onvif-main",
                         "lab-sub-rtsp":"rtsp://127.0.0.1:18554/live/onvif-sub", "credential-key":$key
                       }

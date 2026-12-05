@@ -39,6 +39,9 @@ public class OnvifLab {
     private final SseEventBus sse;
     private final OnvifPtz ptz;
     private final OnvifEventService deviceEvents;
+    private final OnvifMedia media;
+    private final String mediaNode;
+    private final Map<String, Long> previews = new HashMap<>();
     private final String simulatorJar;
     private final String main;
     private final String sub;
@@ -52,7 +55,8 @@ public class OnvifLab {
     record ServerState(boolean configured, boolean running, boolean owned, String endpoint) {}
     record ClientResult(String model, int profiles, String selected, boolean streamResolved) {}
 
-    OnvifLab(OnvifNetwork network, OnvifSoap soap, SseEventBus sse, OnvifPtz ptz, OnvifEventService deviceEvents,
+    OnvifLab(OnvifNetwork network, OnvifSoap soap, SseEventBus sse, OnvifPtz ptz, OnvifEventService deviceEvents, OnvifMedia media,
+        @Value("${voglander.onvif.lab-media-node:zlm-product}") String mediaNode,
         @Value("${voglander.onvif.lab-server-jar:}") String simulatorJar,
         @Value("${voglander.onvif.lab-main-rtsp:}") String main,
         @Value("${voglander.onvif.lab-sub-rtsp:}") String sub) {
@@ -61,6 +65,8 @@ public class OnvifLab {
         this.sse = sse;
         this.ptz = ptz;
         this.deviceEvents = deviceEvents;
+        this.media = media;
+        this.mediaNode = mediaNode;
         this.simulatorJar = simulatorJar;
         this.main = main;
         this.sub = sub;
@@ -83,6 +89,7 @@ public class OnvifLab {
             if (!actor.equals(owner)) throw new ResponseStatusException(HttpStatus.CONFLICT, "另一个用户正在使用模拟 Server");
             return state(actor);
         }
+        if (process != null) closeProcess();
         String run = UUID.randomUUID().toString();
         var ready = new CompletableFuture<String>();
         Process child = null;
@@ -173,14 +180,46 @@ public class OnvifLab {
         }
     }
 
-    /** Physical state assertions run only against the caller-owned loopback simulator, never a URL from UI. */
-    synchronized Map<String, Boolean> verifyControls(String actor) {
+    synchronized OnvifMedia.Preview startPreview(String actor, String lane) {
+        var camera = ownedCamera(actor);
+        if (!"main".equals(lane) && !"sub".equals(lane)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请选择模拟主码流或辅码流");
+        }
+        previews.values().removeIf(expiresAt -> expiresAt <= System.currentTimeMillis());
+        if (previews.size() >= 2) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "请先停止已有 Lab 预览");
+        }
+        var address = network.device(camera.address());
+        var resolved = soap.stream(address, lane, null);
+        var active = media.start(camera, resolved, null, actor);
+        previews.put(active.stream(), active.expiresAt());
+        event(actor, UUID.randomUUID().toString(), "client", "LabPreviewStarted", true);
+        return active;
+    }
+
+    synchronized void stopPreview(String actor, String stream) {
+        var camera = ownedCamera(actor);
+        if (stream == null || !stream.matches("[0-9a-f]{32}")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "无效的 Lab 预览编号");
+        }
+        if (!previews.containsKey(stream)) return;
+        media.stop(camera.id(), stream, actor);
+        previews.remove(stream);
+        event(actor, UUID.randomUUID().toString(), "client", "LabPreviewStopped", true);
+    }
+
+    private OnvifRegistry.Camera ownedCamera(String actor) {
         if (process == null || !process.isAlive() || !actor.equals(owner)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "请先启动自己的 ONVIF Lab Server");
         }
+        return new OnvifRegistry.Camera(labCameraId, "ONVIF Lab", mediaNode, endpoint);
+    }
+
+    /** Physical state assertions run only against the caller-owned loopback simulator, never a URL from UI. */
+    synchronized Map<String, Boolean> verifyControls(String actor) {
+        var labCamera = ownedCamera(actor);
         String run = UUID.randomUUID().toString();
-        String target = endpoint;
-        var labCamera = new OnvifRegistry.Camera(labCameraId, "ONVIF Lab", "onvif-lab", target);
+        String target = labCamera.address();
         Map<String, Boolean> result = new java.util.LinkedHashMap<>();
         String profile = soap.inspect(network.device(target), null).profiles().stream().findFirst()
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_GATEWAY, "模拟 Server 未返回媒体配置")).token();
@@ -250,6 +289,11 @@ public class OnvifLab {
 
     private void closeProcess() {
         if (process != null) {
+            for (String stream : previews.keySet()) {
+                try { media.stop(labCameraId, stream, owner); }
+                catch (RuntimeException ignored) { /* The media lease still has a hard expiry. */ }
+            }
+            previews.clear();
             process.destroy();
             try {
                 if (!process.waitFor(2, TimeUnit.SECONDS)) process.destroyForcibly();

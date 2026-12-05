@@ -25,7 +25,7 @@ class OnvifLabControlParityTest {
             @Override public void publish(SseEvent event) { published.add(event); }
             @Override public void publishLocal(SseEvent event) { throw new UnsupportedOperationException(); }
         };
-        var lab = new OnvifLab(network, new OnvifSoap(network), bus, new OnvifPtz(network), new OnvifEventService(network),
+        var lab = new OnvifLab(network, new OnvifSoap(network), bus, new OnvifPtz(network), new OnvifEventService(network), null, "zlm-lab",
             System.getProperty("onvif.ptz.simulator.jar"), "rtsp://127.0.0.1:18554/live/test-main", "rtsp://127.0.0.1:18554/live/test-sub");
         try {
             assertTrue(lab.start("owner").owned());
