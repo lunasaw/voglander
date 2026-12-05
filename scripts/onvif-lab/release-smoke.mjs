@@ -85,6 +85,26 @@ try {
   assert.ok(token, 'authenticated real app session');
   record('authenticated');
   await page.waitForURL(url => !url.hash.includes('/auth/login'));
+  const menus = await api('/system/menu/permissions');
+  const flatten = (items) => items.flatMap(menu => [menu, ...flatten(menu.children ?? [])]);
+  const indexed = new Map(flatten(menus).map(menu => [menu.path, menu]));
+  for (const [route, title] of [
+    ['/device-map', '设备地图'],
+    ['/synthetic-vision/plugins', '插件管理'],
+    ['/synthetic-vision/online', '在线检索'],
+    ['/synthetic-vision/offline', '离线检索'],
+    ['/synthetic-vision/tasks', '视觉任务'],
+    ['/synthetic-vision/face-route', '天眼演练'],
+  ]) {
+    assert.equal(indexed.get(route)?.meta?.badge, '未启用', route);
+    await page.getByText(title, { exact: true }).first().waitFor({ state: 'visible' });
+  }
+  for (const path of ['/api/v1/device-map', '/api/v1/synthetic-vision/status']) {
+    const disabled = await fetch(direct + path, { headers: { Authorization: 'Bearer ' + token } });
+    assert.equal(disabled.status, 404, path + ' should remain disabled');
+  }
+  await page.screenshot({ path: join(output, 'fresh-admin-menu.png') });
+  record('freshAdminSeesOptionalMenusWithoutEnablingServices');
   const nodes = await api('/api/v1/mediaNode/listEnabled');
   if (!nodes.length) await api('/api/v1/mediaNode/insert', 'POST', {
     serverId: 'zlm-lab', name: '本机闭环验收', host: 'http://127.0.0.1:18082',
