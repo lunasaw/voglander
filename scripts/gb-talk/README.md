@@ -4,7 +4,7 @@
 
 ## 边界
 
-- 使用兼容的 Sip-Proxy 版本：通道寻址的 `gb28181.Invite.Talk`，INVITE 200 OK 事件带 `talkAnswerSdp`，BYE 事件返回 Call-ID。没有该接口的正式 SDK 不能作为产品联调基线。
+- 使用兼容的 Sip-Proxy 版本：通道寻址的 `gb28181.Invite.Talk`，INVITE 200 OK 事件带 `talkAnswerSdp`，BYE 事件返回 Call-ID。没有该接口的旧 SDK 会让按钮保持禁用，即使配置了通道；不能作为产品联调基线。
 - 协商 GB28181-2022 UDP RTP/PCMA 8 kHz。只发送到已注册设备 IP；拒绝其他 IP、挂起或不支持 A-law 的 SDP。不支持 TCP 音频、媒体地址与 SIP 不同的 NAT、多节点共享发话、全双工、云端采音或自动开麦。
 - 默认不启用：单实例、合适的 UDP 出口、HTTPS 前端，以及按站点逐个允许确认可喊话的设备/通道。设置 `voglander.gb-talk.channels=设备ID/通道ID[,设备ID/通道ID...]`、`voglander.gb-talk.media-ip`、必要时 `voglander.gb-talk.bind-ip`。授权需同时具备直播权限和既有的语音广播权限。
 - 音频不会写入日志、数据库或文件。服务端每条通道仅允许一个短租约，回收时清空内存缓冲。页面失焦、松开、关闭或网络断开时停采音；服务端无新音频自动回收。操作日志只记操作者、设备和通道。

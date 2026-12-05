@@ -1,6 +1,8 @@
 package io.github.lunasaw.voglander.intergration.wrapper.gb28181.talk;
 
 import io.github.lunasaw.gb28181.common.entity.utils.GbUtil;
+import io.github.lunasaw.gb28181.common.entity.enums.StreamModeEnum;
+import io.github.lunasaw.gbproxy.server.transmit.cmd.ServerCommandSender;
 import io.github.lunasaw.voglander.common.constant.device.DeviceConstant;
 import io.github.lunasaw.voglander.common.enums.DeviceAgreementEnum;
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.server.command.media.VoglanderServerMediaCommand;
@@ -58,6 +60,7 @@ public class GbTalkService {
     private final String advertisedIp;
     private final Inet4Address advertised;
     private final Inet4Address bind;
+    private final boolean sdkSupportsTalk;
     private final ScheduledExecutorService ticker = Executors.newSingleThreadScheduledExecutor(r -> {
         var t = new Thread(r, "gb-talk-audio"); t.setDaemon(true); return t;
     });
@@ -105,11 +108,18 @@ public class GbTalkService {
                 return result != null && result.isSuccess() ? result.getData() : null;
             }
             @Override public void bye(String call) { commands.sendBye(call); }
-        }, (device, channel) -> registeredPeer(devices, channels, device, channel), channelsSetting, advertisedIp, bindIp);
+        }, (device, channel) -> registeredPeer(devices, channels, device, channel), channelsSetting, advertisedIp, bindIp,
+            hasTalkSdpContract());
     }
 
     GbTalkService(Signaling commands, PeerRegistry peers, String channelsSetting, String advertisedIp, String bindIp) {
+        this(commands, peers, channelsSetting, advertisedIp, bindIp, true);
+    }
+
+    private GbTalkService(Signaling commands, PeerRegistry peers, String channelsSetting, String advertisedIp,
+                          String bindIp, boolean sdkSupportsTalk) {
         this.commands = commands;
+        this.sdkSupportsTalk = sdkSupportsTalk;
         this.peers = peers;
         this.allowed = Arrays.stream(channelsSetting.split(",")).map(String::strip)
             .filter(s -> s.matches("[0-9]{20}/[0-9]{20}")).collect(Collectors.toUnmodifiableSet());
@@ -120,11 +130,12 @@ public class GbTalkService {
 
     @PostConstruct
     void beginTicks() {
-        if (!allowed.isEmpty()) ticker.scheduleWithFixedDelay(this::tick, 0, 5, TimeUnit.MILLISECONDS);
+        if (!allowed.isEmpty() && sdkSupportsTalk) ticker.scheduleWithFixedDelay(this::tick, 0, 5, TimeUnit.MILLISECONDS);
+        else if (!allowed.isEmpty()) LOG.warn("GB28181 Talk disabled: the installed SIP SDK does not expose the audio SDP contract");
     }
 
     public boolean enabled(String device, String channel) {
-        return bind != null && advertised != null && !advertised.isAnyLocalAddress() && allowed.contains(device + "/" + channel);
+        return sdkSupportsTalk && bind != null && advertised != null && !advertised.isAnyLocalAddress() && allowed.contains(device + "/" + channel);
     }
 
     public synchronized State start(String device, String channel, String owner) {
@@ -285,6 +296,16 @@ public class GbTalkService {
         if ((address[0] & 255) >= 224 || (address[0] & 255) == 169 && (address[1] & 255) == 254) return null;
         try { return (Inet4Address) InetAddress.getByAddress(address); }
         catch (IOException impossible) { throw new IllegalStateException(impossible); }
+    }
+
+    private static boolean hasTalkSdpContract() {
+        try {
+            ServerCommandSender.class.getMethod("deviceInviteTalk", String.class, String.class,
+                String.class, Integer.class, StreamModeEnum.class, String.class);
+            return true;
+        } catch (NoSuchMethodException oldSdk) {
+            return false;
+        }
     }
 
     private static ResponseStatusException error(HttpStatus code, String text) {

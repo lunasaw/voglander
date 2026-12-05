@@ -21,7 +21,7 @@ pids=()
 cleanup() { kill "${pids[@]}" 2>/dev/null || true; wait "${pids[@]}" 2>/dev/null || true; }
 trap cleanup EXIT
 "$REDIS_BIN" --bind 127.0.0.1 --port 16379 --save '' --appendonly no --dir "$root" > "$root/redis.log" 2>&1 & pids+=("$!")
-cp scripts/lab-e2e/zlm.ini "$root/zlm.ini"
+sed 's#^allow_origins=.*#allow_origins=http://127.0.0.1:18181,http://127.0.0.1:18182#' scripts/lab-e2e/zlm.ini > "$root/zlm.ini"
 "$ZLM_BIN" -c "$root/zlm.ini" -t 2 --affinity=0 > "$root/zlm.log" 2>&1 & pids+=("$!")
 bash scripts/lab-e2e/run-java.sh --local.sip.server.password="$GB_TALK_FIXTURE_PASSWORD" --local.sip.client.enabled=false \
   --voglander.gb-talk.channels=34020000001320000091/34020000001320000092 --voglander.gb-talk.bind-ip=127.0.0.1 \

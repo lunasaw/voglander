@@ -34,7 +34,7 @@ const proxy = createServer((req,res) => {
   res.setHeader('Content-Type', mime[path.extname(file)] ?? 'application/octet-stream');
   createReadStream(file).on('error', () => { if (!res.headersSent) res.statusCode = 404; res.end(); }).pipe(res);
 });
-await new Promise(resolve => proxy.listen(0, '127.0.0.1', resolve));
+await new Promise(resolve => proxy.listen(18182, '127.0.0.1', resolve));
 const site = `http://127.0.0.1:${proxy.address().port}`;
 const browser = await chromium.launch({ executablePath: env.CHROME, args: [
   '--no-sandbox', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream',
@@ -81,6 +81,15 @@ try {
   await page.locator('input[type=password]').press('Enter');
   token = (await (await request).json()).data?.accessToken;
   assert.ok(token, 'real application authenticated');
+  const node = await fetch(target + '/api/v1/mediaNode/insert', {
+    method: 'POST', signal: AbortSignal.timeout(4000),
+    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ serverId: 'zlm-lab', name: 'Talk fixture media',
+      host: 'http://127.0.0.1:18082', secret: 'voglander-local-lab', enabled: true, hookEnabled: true, weight: 1 }),
+  });
+  const nodeResult = await node.json();
+  assert.equal(nodeResult.code, 0, nodeResult.msg);
+
   await until(async () => (await trace()).find(x => x.event === 'registered'));
   await page.waitForURL(u => !u.hash.includes('/auth/login'));
   await page.getByText('设备管理', { exact: true }).first().waitFor();
@@ -98,6 +107,7 @@ try {
     v.videoWidth > 0 && v.getVideoPlaybackQuality().totalVideoFrames > 0), { timeout: 30000 });
   const first = (await trace()).length;
   const down = async () => {
+    await talk.scrollIntoViewIfNeeded();
     const box = await talk.boundingBox();
     assert.ok(box);
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
