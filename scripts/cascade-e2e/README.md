@@ -1,0 +1,38 @@
+# ONVIF → GB28181 级联实流验收
+
+在独立 Linux 验收环境运行，不要连接生产 Redis、媒体节点或设备。需要 JDK 17、Python 3、ffmpeg/ffprobe、Redis、ZLMediaKit，以及 Onvif-Proxy 模拟器的 0.1.2 可执行 JAR（Maven Central）。先打包 Voglander，再运行：
+
+```sh
+export VOG_JAR=/absolute/path/to/voglander.jar
+export ZLM_BIN=/absolute/path/to/MediaServer
+export ONVIF_SERVER_JAR=/absolute/path/to/onvif-server-0.1.2.jar
+export CASCADE_REPORT_DIR=/absolute/path/to/private-evidence
+bash scripts/cascade-e2e/run-onvif.sh
+```
+
+验收通过要求：独立 SIP 上级收到本级 REGISTER，并实际检查摘要；收到 Catalog 里的映射国标 ID；用该 ID 发起点播，收到 SIP 200 和有效的 Contact；按 SSRC 和 PT 实收 RTP/PS，解码 10 帧 H.264；主动 BYE 后媒体节点不再有该 ONVIF 代理流。进程需要独占测试端口。仅从脱敏后的 upper-wire.jsonl 取证，勿直接分享进程日志或测试数据库。
+
+本脚本的上级账号兼容目前 SIP 1.8.9 的级联认证行为，配置了回环上级平台和已启用的明确映射。范围仅为 ONVIF 默认码流实时点播，对上使用 UDP RTP/PS。级联 ONVIF 回放、下载、对讲和生产网络未验，不从本测试推断支持。
+
+## 两套 Voglander 的正式接口与控制台
+
+使用与上面相同的 Java、ZLM、ONVIF 和 Redis 环境变量，另指定构建后的 Vben 与浏览器：
+
+```sh
+export VOG_FRONTEND_DIST=/absolute/path/to/apps/web-antd/dist
+export VOG_PLAYWRIGHT=/absolute/path/to/frontend
+export CHROME=/absolute/path/to/chrome-headless-shell
+bash scripts/cascade-e2e/two-voglander.sh
+```
+
+脚本启动两个独立 Java 进程、两个 Redis、两个 ZLM、两个临时数据库及独立 ONVIF 模拟器；测试器只调用管理 HTTP API，不产生 SIP 请求、也不向上级注入 RTP 或设备记录。先通过上级生产点播 API 解码，再从 Vben 上级设备详情点播、验证页面真实帧，关闭后轮询确认两级 ZLM 都清理。未提供浏览器变量时只验生产 API，不能算页面验收。设置 `CASCADE_BROWSER_ONLY=true` 可单独复跑浏览器场景。播放器引用归零后，由现有调度器发 BYE，当前默认最多需要约一个调度周期，不要求关闭瞬间销毁。
+
+两个 SIP 客户端的监听端口必须不同，即使其中一个实例配置为只做上级，不能复用同一回环端口。当前仍使用原 SIP SDK；下级的全局 Client ID 必须与参与本次级联的本级 ID 一致。验收边界是本机隔离模拟和 UDP 实时点播。
+
+## ONVIF Profile G 档案级联（可选实验功能）
+
+默认关闭。下级与媒体节点在同一台机器、ZLM API 地址为 127.0.0.1，开启下级的 `voglander.onvif.cascade-archive.enabled=true`，指定随本仓库部署的 `scripts/cascade-e2e/profile-g/archive-worker.py` 的受信绝对路径，并设置 `voglander.onvif.cascade-archive.local-rtmp-port`。需要具备 ONVIF rtspsrc、H.264 depay/parser 和 FLV mux 的 GStreamer，以及 FFmpeg；只在合成隔离环境中验证。现限制为 H.264、单段完整覆盖、每次不超过 1 小时、本机桥接、GB UDP，最多 4 个归档会话。没有直播回退；没有覆盖的搜索返回空，尝试点播被拒绝。向上级不暴露源 RTSP 地址/凭据。凭据通过本机工作进程标准输入传输，不出现在命令参数或日志。部署应对工作进程施加与已授权摄像机一致的网络出口策略。
+
+[ONVIF Streaming §6.5](https://www.onvif.org/specs/2206/ONVIF-Streaming-Spec-v2206.pdf#page=29) 的 UTC Range 与 ONVIF Replay Require 头由单独工作进程处理。GB SDP 接收 Unix/NTP 两个有界时钟编码，不接受混用；无时区的国标查询按平台系统时区处理，两个级联平台需按部署约定设置时区。暂停、拖动、倍速、下载、多厂商、真机与集群均未验，不把点播闭环当作这些能力通过。
+
+合成验收：设置 `TZ=UTC` 后，用两套真实 Voglander、独立 ONVIF SOAP 设备模拟器与配置为严格绝对 UTC 时间窗的 RTSP 夹具。执行 `two-voglander.sh` 时设置 `CASCADE_PROFILEG_VERIFY=true`、`CASCADE_PROFILEG_WORKER` 和 `CASCADE_PROFILEG_CAMERA` 为本目录 `profile-g/archive-worker.py` 和 `profile-g/fixture-rtsp.py` 的绝对路径。除原有工具和 JDK 外需安装上述运行时。断言上级按映射通道得到两条独立查询、从真实上级媒体解出各自的红/蓝帧，空时段拒绝点播，不退回直播，停止后上下游资源消失且相机收到两个 TEARDOWN。

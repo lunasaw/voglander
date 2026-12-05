@@ -11,6 +11,8 @@ import io.github.lunasaw.gbproxy.server.enums.PlayActionEnums;
 import io.github.lunasaw.sip.common.enums.ContentTypeEnum;
 import io.github.lunasaw.sip.common.transmit.ResponseCmd;
 import io.github.lunasaw.sip.common.transmit.SipTransactionRegistry;
+import io.github.lunasaw.sip.common.utils.SipRequestUtils;
+import io.github.lunasaw.voglander.intergration.wrapper.gb28181.config.properties.VoglanderSipClientProperties;
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.server.command.media.VoglanderServerMediaCommand;
 import io.github.lunasaw.voglander.intergration.wrapper.zlm.config.ZlmIntegrationConfig;
 import io.github.lunasaw.voglander.manager.domaon.dto.cascade.CascadeChannelDTO;
@@ -27,8 +29,12 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Async;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
+import gov.nist.javax.sip.message.SIPRequest;
+import io.github.lunasaw.voglander.manager.manager.DeviceManager;
+import java.util.List;
 import javax.sip.message.Response;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -55,6 +61,14 @@ public class CascadeMediaInviteListener {
     @Autowired(required = false)
     private ZlmIntegrationConfig              zlmConfig;
 
+    @Autowired private CascadeInviteAuthorization inviteAuthorization;
+    @Autowired private DeviceManager devices;
+    @Autowired private VoglanderSipClientProperties sipClient;
+    @Autowired private List<CascadeLiveSource> liveSources = List.of();
+    @Autowired(required = false) private List<CascadeArchiveSource> archiveSources = List.of();
+    private final ConcurrentHashMap<String, CascadeLiveSource.Stream> incoming = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, Long> archiveExpiry = new ConcurrentHashMap<>();
+
     /** callId → 媒体会话上下文（ssrc + 真实设备 + 上级 userId），用于 BYE 停推流；INFO 按 userId 反查。 */
     private final ConcurrentHashMap<String, MediaSession> activeSessions = new ConcurrentHashMap<>();
 
@@ -71,8 +85,18 @@ public class CascadeMediaInviteListener {
                 return;
             }
 
-            String cascadeChannelId = parseCascadeChannelId(sdp);
-            String platformId = parsePlatformId(sdp, userId);
+            var ctx = SipTransactionRegistry.getContext(event.getTransactionContextKey());
+            if (ctx == null || !(ctx.getOriginalEvent().getRequest() instanceof SIPRequest request)
+                || !inviteAuthorization.knownUpper(request)) {
+                return; // Not a configured cascade peer; do not interfere with Lab.
+            }
+            var binding = inviteAuthorization.allowedChannel(request);
+            if (binding == null) {
+                ResponseCmd.sendResponse(Response.NOT_FOUND, ctx.getOriginalEvent(), ctx.getServerTransaction());
+                return;
+            }
+            String cascadeChannelId = binding.getCascadeChannelId();
+            String platformId = binding.getPlatformId();
 
             // 0. 判断：是否是级联通道（查询数据库）
             CascadeChannelDTO channel = cascadeChannelManager.getByPlatformAndCascadeChannelId(platformId, cascadeChannelId);
@@ -82,6 +106,40 @@ public class CascadeMediaInviteListener {
             }
 
             boolean playback = isPlayback(sdp);
+            var device = devices.getDtoByDeviceId(channel.getLocalDeviceId());
+            var source = device == null ? null : liveSources.stream()
+                .filter(c -> c.supports(device.getType())).findFirst().orElse(null);
+            if (source != null || (channel.getLocalDeviceId() != null && channel.getLocalDeviceId().startsWith("onvif-"))) {
+                if (source == null || sdp.getPort() == null || sdp.getPort() < 1024 || sdp.getPort() > 65535
+                    || !request.getRemoteAddress().getHostAddress().equals(sdp.getAddress())
+                    || !isRtpSsrc(sdp.getSsrc())
+                    || (sdp.getTransport() != null && sdp.getTransport().name().contains("TCP"))) {
+                    ResponseCmd.sendResponse(Response.NOT_ACCEPTABLE_HERE, ctx.getOriginalEvent(), ctx.getServerTransaction());
+                    return;
+                }
+                if (sdp.getSessionType() == InviteSessionNameEnum.PLAY) {
+                    startAdaptedLive(event, callId, cascadeChannelId, sdp, source.acquire(channel));
+                } else if (sdp.getSessionType() == InviteSessionNameEnum.PLAY_BACK) {
+                    var archive = archiveSources.stream().filter(it -> it.supports(device.getType())).findFirst().orElse(null);
+                    if (archive == null) {
+                        ResponseCmd.sendResponse(Response.NOT_ACCEPTABLE_HERE, ctx.getOriginalEvent(), ctx.getServerTransaction());
+                        return;
+                    }
+                    var window = parsePlaybackWindow(sdp);
+                    try {
+                        var range = parseArchiveWindow(window[0], window[1], java.time.Instant.now());
+                        startAdaptedLive(event, callId, cascadeChannelId, sdp, archive.acquire(channel, range.from(), range.to()));
+                        if (activeSessions.containsKey(callId)) archiveExpiry.put(callId,
+                            System.nanoTime() + java.time.Duration.between(range.from(), range.to()).plusSeconds(15).toNanos());
+                    } catch (RuntimeException failure) {
+                        log.warn("ONVIF 级联回放不可用: {}", failure.getClass().getSimpleName());
+                        ResponseCmd.sendResponse(Response.NOT_ACCEPTABLE_HERE, ctx.getOriginalEvent(), ctx.getServerTransaction());
+                    }
+                } else {
+                    ResponseCmd.sendResponse(Response.NOT_ACCEPTABLE_HERE, ctx.getOriginalEvent(), ctx.getServerTransaction());
+                }
+                return;
+            }
             /* 1. 向真实 IPC 拉流（实时 / 回放分支） */
             ensureStreamOnline(channel, sdp, playback);
 
@@ -115,8 +173,40 @@ public class CascadeMediaInviteListener {
             log.info("级联 INVITE 处理成功: callId={}, cascadeChannelId={}, playback={}", callId, cascadeChannelId, playback);
 
         } catch (Exception e) {
-            log.error("处理级联 INVITE 失败: callId={}", callId, e);
+            log.warn("处理级联 INVITE 失败: callId={}, type={}", callId, e.getClass().getSimpleName());
             sendInviteError(event);
+        }
+    }
+
+    private void startAdaptedLive(ClientInviteEvent event, String callId, String channelId,
+        GbSessionDescription sdp, CascadeLiveSource.Stream stream) {
+        // Existing senders may omit leading zeroes; keep the numeric SSRC unchanged on RTP.
+        String ssrc = String.format(java.util.Locale.ROOT, "%010d", Long.parseLong(sdp.getSsrc()));
+        if (incoming.putIfAbsent(callId, stream) != null) {
+            stream.release().run();
+            return;
+        }
+        try {
+            int port = CascadeRtpRelay.start(stream, sdp.getAddress(), sdp.getPort(), ssrc);
+            activeSessions.put(callId, new MediaSession(ssrc, null, event.getUserId(), false));
+            String mediaIp = java.net.URI.create(stream.host().contains("://") ? stream.host() : "http://" + stream.host()).getHost();
+            sendInviteOk(event, channelId, mediaIp, Integer.toString(port), ssrc, sdp);
+        } catch (RuntimeException ex) {
+            incoming.remove(callId, stream);
+            activeSessions.remove(callId);
+            releaseAdapted(stream, ssrc);
+            throw ex;
+        }
+    }
+
+    private void releaseAdapted(CascadeLiveSource.Stream stream, String ssrc) {
+        try {
+            CascadeRtpRelay.stop(stream, ssrc);
+        } catch (RuntimeException ignored) {
+            log.debug("Cascade RTP already stopped or unavailable");
+        } finally {
+            try { stream.release().run(); }
+            catch (RuntimeException ignored) { log.warn("Cascade source release deferred to its lease expiry"); }
         }
     }
 
@@ -124,11 +214,17 @@ public class CascadeMediaInviteListener {
     @Async("sipNotifierExecutor")
     public void onBye(ClientByeEvent event) {
         String callId = event.getCallId();
+        archiveExpiry.remove(callId);
         MediaSession session = activeSessions.remove(callId);
         if (session == null) {
             return;
         }
         try {
+            CascadeLiveSource.Stream stream = incoming.remove(callId);
+            if (stream != null) {
+                releaseAdapted(stream, session.ssrc);
+                return;
+            }
             if (zlmConfig != null) {
                 ZlmIntegrationConfig.ZlmServerConfig node = zlmConfig.getDefaultServer();
                 if (node != null) {
@@ -141,6 +237,33 @@ public class CascadeMediaInviteListener {
         } catch (Exception e) {
             log.error("处理级联 BYE 失败: callId={}", callId, e);
         }
+    }
+
+    @Scheduled(fixedDelay = 5000)
+    public void expireAdaptedArchiveCalls() {
+        long now = System.nanoTime();
+        archiveExpiry.forEach((call, deadline) -> {
+            if (now - deadline <= 0 || !archiveExpiry.remove(call, deadline)) return;
+            var session = activeSessions.remove(call);
+            var stream = incoming.remove(call);
+            if (session != null && stream != null) releaseAdapted(stream, session.ssrc);
+        });
+    }
+
+    static CascadeArchiveSource.Window parseArchiveWindow(String start, String end, java.time.Instant now) {
+        long a = Long.parseLong(start);
+        long b = Long.parseLong(end);
+        final long ntpOffset = 2208988800L;
+        final long archiveFloor = 946684800L; // 2000-01-01T00:00Z, supported archive date range.
+        long future = now.plusSeconds(30).getEpochSecond();
+        // SDP builder on Voglander emits NTP; some GB peers put Unix seconds on the wire.
+        // Match both endpoints using one epoch, and reject mixed/out-of-window encodings.
+        boolean unix = a >= archiveFloor && b <= future && a < b;
+        boolean ntp = a >= ntpOffset + archiveFloor && b <= ntpOffset + future && a < b;
+        if (unix == ntp || b - a > 3600) throw new IllegalArgumentException("Invalid archive time window");
+        long offset = ntp ? ntpOffset : 0;
+        return new CascadeArchiveSource.Window(java.time.Instant.ofEpochSecond(a-offset),
+            java.time.Instant.ofEpochSecond(b-offset));
     }
 
     /**
@@ -280,9 +403,12 @@ public class CascadeMediaInviteListener {
         } else {
             sdpBody = InviteResponseEntity.getAckPlayBody(userId, sendIp, port, safeSsrc).toString();
         }
-        ResponseCmd.sendResponse(Response.OK, sdpBody,
-            ContentTypeEnum.APPLICATION_SDP.getContentTypeHeader(),
-            ctx.getOriginalEvent(), ctx.getServerTransaction());
+        if (sipClient == null) throw new IllegalStateException("SIP client endpoint is unavailable");
+        var contact = SipRequestUtils.createContactHeader(userId, sipClient.getDomain() + ":" + sipClient.getPort());
+        ResponseCmd.response(Response.OK).requestEvent(ctx.getOriginalEvent())
+            .serverTransaction(ctx.getServerTransaction())
+            .content(sdpBody).contentType(ContentTypeEnum.APPLICATION_SDP.getContentTypeHeader())
+            .header(contact).send();
     }
 
     private void sendInviteError(ClientInviteEvent event) {
@@ -335,26 +461,10 @@ public class CascadeMediaInviteListener {
         return idx > 0 ? hostPort.substring(0, idx) : hostPort;
     }
 
-    private String parseCascadeChannelId(GbSessionDescription sdp) {
-        if (sdp.getBaseSdb() == null) {
-            return "";
-        }
-        try {
-            return sdp.getBaseSdb().getSessionName().getValue();
-        } catch (Exception e) {
-            return "";
-        }
-    }
-
-    private String parsePlatformId(GbSessionDescription sdp, String fallback) {
-        if (sdp.getBaseSdb() == null) {
-            return fallback;
-        }
-        try {
-            return sdp.getBaseSdb().getOrigin().getUsername();
-        } catch (Exception e) {
-            return fallback;
-        }
+    static boolean isRtpSsrc(String ssrc) {
+        if (ssrc == null || !ssrc.matches("[0-9]{1,10}")) return false;
+        long value = Long.parseLong(ssrc);
+        return value > 0 && value <= 0xffff_ffffL;
     }
 
     private int parseSsrc(String ssrc) {

@@ -26,12 +26,20 @@ public class ChannelArchiveCommand {
     private final AtomicInteger serial = new AtomicInteger(ThreadLocalRandom.current().nextInt(100_000, 999_999));
 
     public String query(String deviceId, String channelId, String startTime, String endTime) {
-        String sn = Integer.toString(serial.updateAndGet(n -> n >= 999_999 ? 100_000 : n + 1));
+        String sn = reserveQuerySn();
+        sendQuery(deviceId, channelId, startTime, endTime, sn);
+        return sn;
+    }
+
+    public String reserveQuerySn() {
+        return Integer.toString(serial.updateAndGet(n -> n >= 999_999 ? 100_000 : n + 1));
+    }
+
+    public void sendQuery(String deviceId, String channelId, String startTime, String endTime, String sn) {
         DeviceRecordQuery query = new DeviceRecordQuery(CmdTypeEnum.RECORD_INFO.getType(), sn, channelId);
         query.setStartTime(startTime);
         query.setEndTime(endTime);
         sender.send(address(deviceId, deviceId, "MESSAGE").body(query).build());
-        return sn;
     }
 
     public String invite(String deviceId, String channelId, String ip, int port, StreamModeEnum mode,

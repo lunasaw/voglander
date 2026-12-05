@@ -37,11 +37,16 @@ public class CascadeRecordRequestManager {
 
     /** 登记一条录像查询请求上下文，返回记录ID。superiorSn 原样回带，状态 PENDING。 */
     public Long create(String platformId, String superiorSn, CascadeChannelDTO channel, String startTime, String endTime) {
+        return create(platformId, superiorSn, channel, startTime, endTime, null);
+    }
+
+    public Long create(String platformId, String superiorSn, CascadeChannelDTO channel, String startTime, String endTime, String localSn) {
         Assert.hasText(platformId, "platformId 不能为空");
         Assert.notNull(channel, "channel 不能为空");
         CascadeRecordRequestDO doObj = new CascadeRecordRequestDO();
         doObj.setPlatformId(platformId);
         doObj.setSuperiorSn(superiorSn);
+        doObj.setLocalSn(localSn);
         doObj.setCascadeChannelId(channel.getCascadeChannelId());
         doObj.setLocalDeviceId(channel.getLocalDeviceId());
         doObj.setLocalChannelId(channel.getLocalChannelId());
@@ -78,6 +83,16 @@ public class CascadeRecordRequestManager {
             hit = cascadeRecordRequestService.getOne(relaxed, false);
         }
         return CascadeAssembler.toDTO(hit);
+    }
+
+    public CascadeRecordRequestDTO findPendingBySn(String localDeviceId, String localSn) {
+        if (localDeviceId == null || localSn == null || localSn.isBlank()) return null;
+        var query = new LambdaQueryWrapper<CascadeRecordRequestDO>()
+            .eq(CascadeRecordRequestDO::getLocalDeviceId, localDeviceId)
+            .eq(CascadeRecordRequestDO::getLocalSn, localSn)
+            .eq(CascadeRecordRequestDO::getStatus, CascadeConstant.RecordReqStatus.PENDING).last("LIMIT 2");
+        var matches = cascadeRecordRequestService.list(query);
+        return matches.size() == 1 ? CascadeAssembler.toDTO(matches.get(0)) : null;
     }
 
     public boolean markResponded(Long id) {

@@ -80,7 +80,15 @@ const deviceArchive = async (page, apiRoot, screenshot, credentials, prepareRepl
   const jobs = await command('/jobs', 'POST', '读取设备录像任务');
   assert.equal(jobs.length, 1);
   const started = await command('/jobs/mode', 'PUT', '启动录像任务');
-  assert.equal(started.state, 'Active');
+  // SOAP accepts the mode change before the simulator's encoder has written media.
+  // Poll the read-only device state; never resend the mutating start command.
+  let state = started.state;
+  const deadline = Date.now() + 10_000;
+  while (state === 'Idle' && Date.now() < deadline) {
+    await new Promise(resolve => setTimeout(resolve, 250));
+    state = (await api(apiRoot + '/jobs/state', 'POST', { credentials, job: jobs[0].token })).state;
+  }
+  assert.equal(state, 'Active', 'the device must report active recording before archive checks');
   const minute = date => new Date(date).toISOString().slice(0, 16);
   const startTime = Date.now();
   const from = new Date(startTime - 60_000).toISOString();

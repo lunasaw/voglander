@@ -1,0 +1,193 @@
+package io.github.lunasaw.voglander.web.api.onvif;
+
+import com.alibaba.fastjson2.JSON;
+import io.github.lunasaw.onvif.client.OnvifClient;
+import io.github.lunasaw.onvif.client.RecordingClient;
+import io.github.lunasaw.voglander.common.enums.DeviceAgreementEnum;
+import io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeArchiveSource;
+import io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeLiveSource;
+import io.github.lunasaw.voglander.manager.domaon.dto.cascade.CascadeChannelDTO;
+import java.net.URI;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.stereotype.Component;
+
+/** Opt-in Profile G archive bridge; never exposes the device URL or credentials upstream. */
+@Component
+@ConditionalOnProperty(name="voglander.onvif.cascade-archive.enabled",havingValue="true")
+class OnvifCascadeArchiveSource implements CascadeArchiveSource {
+    private static final String APP="onvif-cascade-archive";
+    private final Semaphore slots = new Semaphore(4);
+    private final OnvifRegistry devices;
+    private final OnvifNetwork network;
+    private final OnvifMedia media;
+    private final OnvifSoap soap;
+    private final OnvifCredentialBook credentials;
+    private final Path worker;
+    private final int localRtmpPort;
+    private final OnvifClient client = new OnvifClient(Duration.ofSeconds(3));
+
+    OnvifCascadeArchiveSource(OnvifRegistry devices, OnvifNetwork network, OnvifMedia media,
+        OnvifSoap soap, OnvifCredentialBook credentials,
+        @Value("${voglander.onvif.cascade-archive.worker}") String path,
+        @Value("${voglander.onvif.cascade-archive.local-rtmp-port:1935}") int localRtmpPort) {
+        this.devices=devices; this.network=network; this.media=media; this.soap=soap; this.credentials=credentials;
+        this.worker=Path.of(path).normalize();
+        if (!worker.isAbsolute() || !Files.isRegularFile(worker) || !Files.isReadable(worker)
+            || localRtmpPort<1024 || localRtmpPort>65535)
+            throw new IllegalArgumentException("Profile G archive worker or local node config is invalid");
+        this.localRtmpPort=localRtmpPort;
+    }
+
+    @Override public boolean supports(Integer deviceType) {
+        return Integer.valueOf(DeviceAgreementEnum.ONVIF_IPC.getType()).equals(deviceType);
+    }
+
+    @Override public List<Window> catalog(CascadeChannelDTO channel, Instant from, Instant to) {
+        OnvifDeviceRecording.validateWindow(from, to);
+        try {
+            var s=session(channel);
+            return coverage(s,from,to).stream().limit(64)
+                .map(c -> new Window(c.earliest().isAfter(from) ? c.earliest() : from,
+                                     c.latest().isBefore(to) ? c.latest() : to)).distinct().toList();
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt(); throw unavailable();
+        } catch (Exception ex) {
+            throw unavailable();
+        }
+    }
+
+    @Override public CascadeLiveSource.Stream acquire(CascadeChannelDTO channel, Instant from, Instant to) {
+        OnvifDeviceRecording.validateWindow(from, to);
+        if (Duration.between(from,to).compareTo(Duration.ofHours(1))>0 || !slots.tryAcquire())
+            throw unavailable();
+        var permit = new AtomicBoolean(false);
+        Runnable recycle=() -> { if (permit.compareAndSet(false,true)) slots.release(); };
+        List<Process> children=List.of();
+        String id=UUID.randomUUID().toString().replace("-","");
+        Session enrolled=null;
+        try {
+            enrolled=session(channel);
+            var covers=coverage(enrolled,from,to).stream()
+                .filter(c -> !c.earliest().isAfter(from) && !c.latest().isBefore(to))
+                .map(RecordingClient.Coverage::token).distinct().toList();
+            if (covers.size()!=1) throw unavailable();
+            URI replay=enrolled.replay();
+            URI address=network.rtsp(enrolled.endpoint(), new RecordingClient(client,replay,replay)
+                .replayUri(covers.get(0),enrolled.auth()).toASCIIString());
+            var settings=Map.of("uri",address.toASCIIString(),"from",from.toString(),"to",to.toString(),
+                "username",enrolled.auth()==null ? "" : enrolled.auth().username(),
+                "password",enrolled.auth()==null ? "" : enrolled.auth().password());
+            String publish="rtmp://127.0.0.1:"+localRtmpPort+"/"+APP+"/"+id;
+            children=ProcessBuilder.startPipeline(List.of(
+                new ProcessBuilder("python3",worker.toString()).redirectError(ProcessBuilder.Redirect.DISCARD),
+                new ProcessBuilder("ffmpeg","-nostdin","-v","error","-f","flv","-probesize","2048",
+                    "-analyzeduration","300000","-i","pipe:0","-c","copy","-f","flv",publish)
+                    .redirectError(ProcessBuilder.Redirect.DISCARD).redirectOutput(ProcessBuilder.Redirect.DISCARD)));
+            try (var input=children.get(0).getOutputStream()) {
+                input.write(JSON.toJSONBytes(settings));
+            }
+            var node=media.node(enrolled.camera().node());
+            var deadline=System.nanoTime()+Duration.ofSeconds(8).toNanos();
+            while (System.nanoTime()<deadline && children.stream().allMatch(Process::isAlive)) {
+                if (media.sourceOnline(enrolled.camera().node(),APP,id)) {
+                    final var processes=children;
+                    final String nodeId=enrolled.camera().node();
+                    var closed=new AtomicBoolean(false);
+                    Runnable release=() -> {
+                        if (!closed.compareAndSet(false,true)) return;
+                        try { stop(processes); }
+                        finally {
+                            try { media.closeLabArchive(nodeId,APP,id); }
+                            catch (RuntimeException ignored) { /* Disconnect still closes the publisher. */ }
+                            recycle.run();
+                        }
+                    };
+                    processes.get(1).onExit().thenRun(release);
+                    return new CascadeLiveSource.Stream(node.getHost(), node.getSecret(),
+                        OnvifMedia.VHOST, APP, id, release);
+                }
+                Thread.sleep(100);
+            }
+            throw unavailable();
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            cleanupFailed(children,enrolled,id,recycle);
+            throw unavailable();
+        } catch (Exception ex) {
+            cleanupFailed(children,enrolled,id,recycle);
+            throw unavailable();
+        }
+    }
+
+    private void cleanupFailed(List<Process> children, Session session, String id, Runnable recycle) {
+        try {
+            stop(children);
+            if (session!=null && !children.isEmpty()) {
+                try { media.closeLabArchive(session.camera().node(),APP,id); }
+                catch (RuntimeException ignored) { /* Close on disconnect as a fallback. */ }
+            }
+        } finally { recycle.run(); }
+    }
+
+    private static void stop(List<Process> children) {
+        // Stop the RTSP worker first so it can send TEARDOWN and close the pipe normally.
+        for (Process child : children) {
+            child.destroy();
+            try {
+                if (!child.waitFor(2,TimeUnit.SECONDS)) child.destroyForcibly();
+            } catch (InterruptedException ex) {
+                child.destroyForcibly();
+                Thread.currentThread().interrupt();
+            }
+        }
+    }
+
+    private record Session(OnvifRegistry.Camera camera, URI endpoint, URI search, URI replay,
+                           OnvifClient.Credentials auth) {}
+
+    private Session session(CascadeChannelDTO channel) throws Exception {
+        String id=channel.getLocalDeviceId();
+        if (id==null || !id.matches("onvif-[a-f0-9-]{36}") || !id.equals(channel.getLocalChannelId()))
+            throw unavailable();
+        var camera=devices.get(id.substring("onvif-".length()));
+        var node=media.node(camera.node());
+        // Initial adapter deployment uses the co-located media node; do not publish to arbitrary destinations.
+        URI control=URI.create(node.getHost().contains("://") ? node.getHost() : "http://"+node.getHost());
+        if (!"127.0.0.1".equals(control.getHost())) throw unavailable();
+        URI endpoint=network.device(camera.address());
+        var trust=credentials.trust(camera);
+        if (trust==null || trust.manufacturer().isBlank() || trust.serial().isBlank()) throw unavailable();
+        var rule=credentials.match(trust,endpoint).orElse(null);
+        var auth=rule==null ? null : credentials.credentials(rule.id(),camera.node(),endpoint,trust.manufacturer());
+        var live=soap.inspect(endpoint,auth);
+        if (!trust.manufacturer().equals(OnvifCredentialPolicy.vendor(live.manufacturer()))
+            || !trust.serial().equals(live.serial()==null?"":live.serial().strip())) throw unavailable();
+        var login=auth==null ? null : new OnvifClient.Credentials(auth.username(),auth.password());
+        var services=client.services(endpoint,login);
+        URI search=services.get(RecordingClient.SEARCH_SERVICE);
+        URI replay=services.get(RecordingClient.REPLAY_SERVICE);
+        if (search==null || replay==null) throw unavailable();
+        return new Session(camera,endpoint,network.media(endpoint,search.toASCIIString()),
+            network.media(endpoint,replay.toASCIIString()),login);
+    }
+
+    private List<RecordingClient.Coverage> coverage(Session s, Instant from, Instant to) throws Exception {
+        var rows=new RecordingClient(client,s.search(),s.replay()).search(s.search(),from,to,s.auth());
+        return rows.stream().filter(r -> r.earliest().isBefore(to) && from.isBefore(r.latest())).toList();
+    }
+
+    private static IllegalStateException unavailable() {
+        return new IllegalStateException("ONVIF archive unavailable");
+    }
+}

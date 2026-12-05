@@ -53,28 +53,41 @@ public class CascadeRecordService {
             log.warn("录像响应 JSON 解析失败, deviceId={}", e.getDeviceId());
             return;
         }
-        // 按 (localDeviceId + 时间窗) 找回上级查询请求；时间窗取请求登记时的 startTime/endTime
-        // （DeviceRecord 本身不含查询时间窗，只有 recordList 的具体片段）
-        CascadeRecordRequestDTO req = cascadeRecordRequestManager.findPending(e.getDeviceId(), null, null);
+        CascadeRecordRequestDTO req = cascadeRecordRequestManager.findPendingBySn(e.getDeviceId(), record.getSn());
         if (req == null) {
             log.debug("录像响应未匹配到上级查询请求, deviceId={}", e.getDeviceId());
             return;
         }
-        CascadeChannelDTO ch = cascadeChannelManager.getByPlatformAndChannel(
-            req.getPlatformId(), req.getLocalChannelId());
-        if (ch == null) {
+        CascadeChannelDTO ch = cascadeChannelManager.getByPlatformAndCascadeChannelId(
+            req.getPlatformId(), req.getCascadeChannelId());
+        if (ch == null || !Integer.valueOf(1).equals(ch.getEnabled())
+            || !java.util.Objects.equals(ch.getLocalDeviceId(), req.getLocalDeviceId())
+            || !java.util.Objects.equals(ch.getLocalChannelId(), req.getLocalChannelId())) {
             log.warn("录像响应找到请求但通道映射缺失, reqId={}, localChannelId={}",
                 req.getId(), req.getLocalChannelId());
             cascadeRecordRequestManager.markResponded(req.getId());
             return;
         }
         CascadePlatformDTO platform = cascadePlatformManager.getByPlatformId(req.getPlatformId());
-        if (platform == null) {
+        if (platform == null || !Integer.valueOf(1).equals(platform.getEnabled())) {
             log.warn("录像响应找到请求但上级平台配置缺失, platformId={}", req.getPlatformId());
             cascadeRecordRequestManager.markResponded(req.getId());
             return;
         }
-        // 重映射 deviceId 为上级编码，sn 为上级原始 sn
+        // Do not publish foreign-channel entries or count an incomplete catalog as an empty success.
+        var items = record.getRecordList();
+        if (record.getSumNum() < 0 || (record.getSumNum() > 0
+            && (items == null || items.size() < record.getSumNum()))) return;
+        if (items != null) {
+            var mapped = items.stream().filter(java.util.Objects::nonNull)
+                .filter(item -> java.util.Objects.equals(ch.getLocalChannelId(), item.getDeviceId()))
+                .toList();
+            if (record.getSumNum() > 0 && mapped.isEmpty()) return;
+            mapped.forEach(item -> item.setDeviceId(ch.getCascadeChannelId()));
+            record.setRecordList(mapped);
+            record.setSumNum(mapped.size());
+        }
+        // The upstream endpoint sees the published alias in both the response and its entries.
         record.setDeviceId(ch.getCascadeChannelId());
         record.setSn(req.getSuperiorSn());
 

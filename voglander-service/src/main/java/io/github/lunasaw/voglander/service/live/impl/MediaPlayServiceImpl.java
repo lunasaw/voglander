@@ -318,6 +318,12 @@ public class MediaPlayServiceImpl implements MediaPlayService {
             return true;
         }
         LiveSessionInfo ending = liveStreamRegistry.getSession(streamId);
+        if (ending != null && MediaSessionConstant.Type.PLAYBACK.equals(ending.getSessionType())) {
+            // Playback windows have unique stream IDs. Closing the last holder must terminate
+            // the archive and release its RTP ports instead of waiting for the live reuse grace period.
+            closeStream(streamId, "playback_stop");
+            return true;
+        }
         if (ending != null) reconcileRecording(ending.getNodeServerId(), streamId);
         // 归零：标记延迟回收，真正 BYE 由 GC drainPendingClose 执行
         stringRedisTemplate.opsForValue().set(

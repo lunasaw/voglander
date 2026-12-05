@@ -9,11 +9,17 @@ import io.github.lunasaw.gb28181.common.entity.notify.MobilePositionNotify;
 import io.github.lunasaw.gb28181.common.entity.response.*;
 import io.github.lunasaw.gb28181.common.entity.enums.CmdTypeEnum;
 import io.github.lunasaw.gbproxy.client.api.QueryListener;
-import io.github.lunasaw.voglander.intergration.wrapper.gb28181.server.command.record.VoglanderServerRecordCommand;
+import io.github.lunasaw.voglander.intergration.wrapper.gb28181.server.command.ChannelArchiveCommand;
 import io.github.lunasaw.voglander.manager.domaon.dto.cascade.CascadeChannelDTO;
 import io.github.lunasaw.voglander.manager.manager.CascadeChannelManager;
 import io.github.lunasaw.voglander.manager.manager.CascadePlatformManager;
 import io.github.lunasaw.voglander.manager.manager.CascadeRecordRequestManager;
+import java.time.ZoneId;
+import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import io.github.lunasaw.voglander.manager.manager.DeviceManager;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
@@ -41,7 +47,9 @@ public class CascadeQueryHandler implements QueryListener {
     private final CascadeChannelManager  cascadeChannelManager;
     private final CascadePlatformManager cascadePlatformManager;
     private final CascadeRecordRequestManager cascadeRecordRequestManager;
-    private final VoglanderServerRecordCommand serverRecordCommand;
+    private final ChannelArchiveCommand channelArchiveCommand;
+    private final DeviceManager deviceManager;
+    private final List<CascadeArchiveSource> archiveSources;
 
     /** 目录查询：返回本平台对上级暴露的通道列表 */
     @Override
@@ -99,15 +107,64 @@ public class CascadeQueryHandler implements QueryListener {
             log.warn("录像查询找不到级联通道: platformId={}, cascadeChannelId={}", platformId, cascadeChannelId);
             return null; // 框架会自动回 404
         }
-        // 登记上级查询请求（携带上级 sn，供响应时重映射）
-        cascadeRecordRequestManager.create(platformId, query.getSn(), channel,
-            query.getStartTime(), query.getEndTime());
-        // 转查真实下级设备（异步，响应到达后 CascadeRecordService 监听事件并主动回包上级）
-        serverRecordCommand.queryDeviceRecord(channel.getLocalDeviceId(), query.getStartTime(), query.getEndTime());
+        if (!Integer.valueOf(1).equals(channel.getEnabled()) || channel.getLocalDeviceId() == null) return null;
+        if (channel.getLocalDeviceId().startsWith("onvif-")) return onArchiveQuery(channel, query);
+        String localSn = channelArchiveCommand.reserveQuerySn();
+        Long requestId = cascadeRecordRequestManager.create(platformId, query.getSn(), channel,
+            query.getStartTime(), query.getEndTime(), localSn);
+        try {
+            channelArchiveCommand.sendQuery(channel.getLocalDeviceId(), channel.getLocalChannelId(),
+                query.getStartTime(), query.getEndTime(), localSn);
+        } catch (RuntimeException error) {
+            cascadeRecordRequestManager.markTimeout(requestId);
+            return null;
+        }
         log.info("录像查询已转发: platformId={}, cascadeChannelId={} → localDeviceId={}",
             platformId, cascadeChannelId, channel.getLocalDeviceId());
         // 返回 null 表示异步响应，框架不立即回包（等待 CascadeRecordService 主动推送）
         return null;
+    }
+
+    private DeviceRecord onArchiveQuery(CascadeChannelDTO channel, DeviceRecordQuery query) {
+        try {
+            var device = deviceManager.getDtoByDeviceId(channel.getLocalDeviceId());
+            if (device == null) return null;
+            var adapter = archiveSources.stream().filter(it -> it.supports(device.getType())).findFirst().orElse(null);
+            if (adapter == null) return null;
+            var windows = adapter.catalog(channel, parseQueryTime(query.getStartTime()), parseQueryTime(query.getEndTime()));
+            var records = windows.stream().map(window -> {
+                DeviceRecord.RecordItem item = new DeviceRecord.RecordItem();
+                item.setDeviceId(channel.getCascadeChannelId());
+                item.setName(channel.getCascadeName() == null ? channel.getCascadeChannelId() : channel.getCascadeName());
+                item.setStartTime(formatQueryTime(window.from()));
+                item.setEndTime(formatQueryTime(window.to()));
+                item.setSecrecy("0");
+                item.setType("time");
+                return item;
+            }).toList();
+            DeviceRecord reply = new DeviceRecord(CmdTypeEnum.RECORD_INFO.getType(), query.getSn(), channel.getCascadeChannelId());
+            reply.setRecordList(records);
+            reply.setSumNum(records.size());
+            return reply;
+        } catch (RuntimeException failure) {
+            log.warn("ONVIF 级联录像目录不可用: {}", failure.getClass().getSimpleName());
+            return null; // A failure must not be represented as an empty, successful archive catalogue.
+        }
+    }
+
+    static Instant parseQueryTime(String raw) {
+        try { return OffsetDateTime.parse(raw).toInstant(); }
+        catch (java.time.format.DateTimeParseException noOffset) {
+            var local = LocalDateTime.parse(raw);
+            var offsets = ZoneId.systemDefault().getRules().getValidOffsets(local);
+            if (offsets.size() != 1) throw new IllegalArgumentException("Ambiguous GB local archive time");
+            return local.toInstant(offsets.get(0));
+        }
+    }
+
+    private static String formatQueryTime(Instant value) {
+        return java.time.format.DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm:ss")
+            .format(LocalDateTime.ofInstant(value.truncatedTo(ChronoUnit.SECONDS), ZoneId.systemDefault()));
     }
 
     /**
