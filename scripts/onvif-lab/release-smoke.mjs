@@ -166,10 +166,26 @@ try {
     }
   }
   record('bothMediaLeasesReleased');
-  await api(apiPath + '/devices/' + deviceId, 'DELETE');
+  // Delete through the product management page, not behind an already-open grid.
+  await page.goto(site + '/#/media/onvif');
+  const listed = page.getByRole('row').filter({ hasText: camera });
+  await listed.getByText('删除', { exact: true }).click();
+  await page.getByText('从平台移除此设备？不会修改摄像头配置。', { exact: true }).waitFor();
+  const [deleted] = await Promise.all([
+    response(page, apiPath + '/devices/' + deviceId, 'DELETE'),
+    page.locator('.ant-popconfirm').getByRole('button').last().click(),
+  ]);
+  assert.equal(deleted.status(), 200);
   deviceId = null;
   assert.deepEqual(await api(apiPath + '/devices'), []);
-  await page.goto(site + '/#/device/list');
+  await listed.waitFor({ state: 'detached' });
+  await page.goto('about:blank');
+  const [freshCatalog] = await Promise.all([
+    response(page, '/api/v1/device/getPage', 'POST'),
+    page.goto(site + '/#/device/list'),
+  ]);
+  assert.equal(freshCatalog.status(), 200);
+  assert.equal(JSON.stringify((await freshCatalog.json()).data).includes(camera), false);
   await page.getByRole('row').filter({ hasText: camera }).waitFor({ state: 'hidden' });
   await api(apiPath + '/lab/server', 'DELETE');
   assert.equal((await api(apiPath + '/lab/server')).running, false);
