@@ -18,6 +18,7 @@ esac
 args=(
   "--voglander.cloud-recordings.enabled=${VOG_CLOUD_RECORDINGS_ENABLED:-false}"
   "--voglander.cloud-recordings.path=${VOG_CLOUD_RECORDINGS_PATH:-/recordings}"
+  "--voglander.vision.onvif-person-enabled=${VOG_VISION_ONVIF_PERSON_ENABLED:-false}"
   --spring.profiles.active=prod,repo,inte --server.port=18181
   --spring.data.redis.host=127.0.0.1 --spring.data.redis.port=16379
   --local.gateway.gb28181.store.type=memory

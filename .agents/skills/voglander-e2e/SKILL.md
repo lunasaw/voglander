@@ -1,11 +1,13 @@
 ---
 name: voglander-e2e
-description: 在另一台机器或 CI 上复现 Voglander 端到端验收；用于 GB28181 上下行信令、页面点播回放、RTSP/FLV/WebRTC 解码、ZLMediaKit 兼容与回归、验收报告或发布前门禁。
+description: 在另一台机器或 CI 上复现 Voglander 端到端验收；用于 ONVIF 设备和独立 Lab、GB28181 上下行信令、页面点播回放、RTSP/FLV/WebRTC 解码、ZLMediaKit 兼容与回归、验收报告或发布前门禁。
 ---
 
 # Voglander 端到端验收
 
 从仓库根目录调用脚本。只在**独立测试实例**使用随机凭证、临时数据库和合成视频，不把真实用户数据或设备引入默认流程。先指定本轮必须通过的功能、匹配的前后端 Git SHA、Sip-Proxy/Starter 依赖、媒体制品（镜像 digest 或二进制 SHA-256）及测试拓扑。没准备好依赖就标为阻塞，不要把只跑了构建或已有报告说成新机器验收。
+
+**按协议选入口。** ONVIF 用 [ONVIF 复跑与验收](references/onvif.md)，不要用国标信令现象替代 SOAP、PullPoint 和设备原生录像。实验室结果不替代正式设备列表与详情；从空库登录 admin 验证“设备管理 → ONVIF 设备”，Lab 仍在“协议验证 → ONVIF Lab”。
 
 1. **先跑可重复的基础链路。** [异机运行指南](references/runbook.md) 说明 Docker 和原生方式以及命令。没有设备用 FFmpeg 与项目模拟器；补订阅续期、退订、BYE 要用独立设备 JVM，不能拿同进程结果代替。
 2. **拆开三类证据。** (a) HTTP 状态与业务码；(b) 同一会话的设备行为、SIP 标识、RTP 与媒体节点；(c) 浏览器实际解码及用户能看的内容。SIP 200、注册 API 200、SDP 成功、媒体 URL 和收到 track 都不是视频通过。

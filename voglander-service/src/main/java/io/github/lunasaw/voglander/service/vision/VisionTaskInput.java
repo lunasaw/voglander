@@ -5,7 +5,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.regex.Pattern;
 
-/** Adapter limited to platform-registered, explicitly provisioned synthetic fixtures. */
+/** Adapter limited to approved synthetic fixtures and explicit enrolled device sources. */
 public interface VisionTaskInput {
     /** Freezes the currently eligible units: one per live channel or per finalized archive clip. */
     List<Work> plan(VisionTaskTemplate.Plan plan) throws IOException, InterruptedException;

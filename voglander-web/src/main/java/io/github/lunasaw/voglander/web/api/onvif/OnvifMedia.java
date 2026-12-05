@@ -162,6 +162,15 @@ public class OnvifMedia {
         if (leases.remove(stream, lease)) previewSlots.release();
     }
 
+    boolean labArchiveOnline(String nodeId, String app, String stream) {
+        return Boolean.TRUE.equals(zlm(node(nodeId), "isMediaOnline",
+            Map.of("schema", "rtsp", "vhost", VHOST, "app", app, "stream", stream)).getBoolean("online"));
+    }
+
+    void closeLabArchive(String nodeId, String app, String stream) {
+        zlm(node(nodeId), "close_streams", Map.of("vhost", VHOST, "app", app, "stream", stream, "force", 1));
+    }
+
     private static JSONObject zlm(MediaNodeDTO node, String operation, Map<String, ?> params) {
         try {
             var response = JSON.parseObject(ZlmRestService.doApiJson(node.getHost(), node.getSecret(), "/index/api/" + operation,
@@ -173,7 +182,7 @@ public class OnvifMedia {
         throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "媒体节点不支持该操作或未能完成请求");
     }
 
-    private static String playbackUrl(URI target, OnvifSoap.Credentials auth) {
+    static String playbackUrl(URI target, OnvifSoap.Credentials auth) {
         if (auth == null || auth.username() == null || auth.username().isBlank()) return target.toASCIIString();
         return "rtsp://" + encode(auth.username()) + ":" + encode(auth.password() == null ? "" : auth.password()) + "@"
             + target.toASCIIString().substring("rtsp://".length());

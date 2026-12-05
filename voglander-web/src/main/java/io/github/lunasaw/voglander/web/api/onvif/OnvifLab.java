@@ -37,6 +37,12 @@ public class OnvifLab {
     private final OnvifNetwork network;
     private final OnvifSoap soap;
     private final SseEventBus sse;
+    private final OnvifPtz ptz;
+    private final OnvifEventService deviceEvents;
+    private final OnvifMedia media;
+    private final OnvifLabCloudRecorder cloudRecorder;
+    private final String mediaNode;
+    private final Map<String, Long> previews = new HashMap<>();
     private final String simulatorJar;
     private final String main;
     private final String sub;
@@ -45,17 +51,24 @@ public class OnvifLab {
     private Process process;
     private String owner;
     private String endpoint;
+    private String labCameraId;
 
     record ServerState(boolean configured, boolean running, boolean owned, String endpoint) {}
     record ClientResult(String model, int profiles, String selected, boolean streamResolved) {}
 
-    OnvifLab(OnvifNetwork network, OnvifSoap soap, SseEventBus sse,
+    OnvifLab(OnvifNetwork network, OnvifSoap soap, SseEventBus sse, OnvifPtz ptz, OnvifEventService deviceEvents, OnvifMedia media, OnvifLabCloudRecorder cloudRecorder,
+        @Value("${voglander.onvif.lab-media-node:zlm-product}") String mediaNode,
         @Value("${voglander.onvif.lab-server-jar:}") String simulatorJar,
         @Value("${voglander.onvif.lab-main-rtsp:}") String main,
         @Value("${voglander.onvif.lab-sub-rtsp:}") String sub) {
         this.network = network;
         this.soap = soap;
         this.sse = sse;
+        this.ptz = ptz;
+        this.deviceEvents = deviceEvents;
+        this.media = media;
+        this.cloudRecorder = cloudRecorder;
+        this.mediaNode = mediaNode;
         this.simulatorJar = simulatorJar;
         this.main = main;
         this.sub = sub;
@@ -78,6 +91,7 @@ public class OnvifLab {
             if (!actor.equals(owner)) throw new ResponseStatusException(HttpStatus.CONFLICT, "另一个用户正在使用模拟 Server");
             return state(actor);
         }
+        if (process != null) closeProcess();
         String run = UUID.randomUUID().toString();
         var ready = new CompletableFuture<String>();
         Process child = null;
@@ -96,6 +110,7 @@ public class OnvifLab {
             reader.execute(() -> consume(running, actor, run, ready));
             endpoint = ready.get(5, TimeUnit.SECONDS);
             owner = actor;
+            labCameraId = "lab-" + run;
             process = child;
             event(actor, run, "server", "Start", true);
             return state(actor);
@@ -167,6 +182,115 @@ public class OnvifLab {
         }
     }
 
+    synchronized String ownedFixtureSession(String actor) {
+        return ownedCamera(actor).id();
+    }
+
+    synchronized java.net.URI ownedFixtureStream(String actor, boolean substream) {
+        var camera = ownedCamera(actor);
+        var target = network.device(camera.address());
+        String lane = substream ? "sub" : "main";
+        var resolved = soap.stream(target, lane, null);
+        var expected = java.net.URI.create(substream ? sub : main);
+        if (!expected.equals(resolved)) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "模拟器返回的码流与配置不一致");
+        }
+        return resolved;
+    }
+
+    synchronized OnvifMedia.Preview startPreview(String actor, String lane) {
+        var camera = ownedCamera(actor);
+        if (!"main".equals(lane) && !"sub".equals(lane)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请选择模拟主码流或辅码流");
+        }
+        previews.values().removeIf(expiresAt -> expiresAt <= System.currentTimeMillis());
+        if (previews.size() >= 2) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "请先停止已有 Lab 预览");
+        }
+        var resolved = ownedFixtureStream(actor, "sub".equals(lane));
+        var active = media.start(camera, resolved, null, actor);
+        previews.put(active.stream(), active.expiresAt());
+        event(actor, UUID.randomUUID().toString(), "client", "LabPreviewStarted", true);
+        return active;
+    }
+
+    synchronized void stopPreview(String actor, String stream) {
+        var camera = ownedCamera(actor);
+        if (stream == null || !stream.matches("[0-9a-f]{32}")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "无效的 Lab 预览编号");
+        }
+        if (!previews.containsKey(stream)) return;
+        media.stop(camera.id(), stream, actor);
+        previews.remove(stream);
+        event(actor, UUID.randomUUID().toString(), "client", "LabPreviewStopped", true);
+    }
+
+    private OnvifRegistry.Camera ownedCamera(String actor) {
+        if (process == null || !process.isAlive() || !actor.equals(owner)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "请先启动自己的 ONVIF Lab Server");
+        }
+        return new OnvifRegistry.Camera(labCameraId, "ONVIF Lab", mediaNode, endpoint);
+    }
+
+    /** Physical state assertions run only against the caller-owned loopback simulator, never a URL from UI. */
+    synchronized Map<String, Boolean> verifyControls(String actor) {
+        var labCamera = ownedCamera(actor);
+        String run = UUID.randomUUID().toString();
+        String target = labCamera.address();
+        Map<String, Boolean> result = new java.util.LinkedHashMap<>();
+        String profile = soap.inspect(network.device(target), null).profiles().stream().findFirst()
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_GATEWAY, "模拟 Server 未返回媒体配置")).token();
+        String preset = null;
+        try {
+            var original = ptz.status(target, profile, null).position();
+            preset = ptz.setPreset(target, profile, null, "Lab acceptance", null);
+            final String saved = preset;
+            boolean listed = ptz.presets(target, profile, null).stream().anyMatch(item -> saved.equals(item.token()));
+            double movedPan = original.pan() >= 0 ? original.pan() - .2 : original.pan() + .2;
+            ptz.move(target, profile, null, "absolute", movedPan, original.tilt(), original.zoom());
+            ptz.stop(target, profile, null);
+            var stopped = ptz.status(target, profile, null);
+            boolean changed = Math.abs(stopped.position().pan() - movedPan) < .001;
+            boolean idle = "IDLE".equals(stopped.panTiltState()) && "IDLE".equals(stopped.zoomState());
+            ptz.gotoPreset(target, profile, null, preset);
+            boolean restored = Math.abs(ptz.status(target, profile, null).position().pan() - original.pan()) < .001;
+            ptz.deletePreset(target, profile, null, preset);
+            preset = null;
+            boolean removed = ptz.presets(target, profile, null).stream().noneMatch(item -> saved.equals(item.token()));
+            result.put("ptzMovementAndStop", changed && idle);
+            result.put("presetLifecycle", listed && restored && removed);
+        } catch (ResponseStatusException failed) {
+            result.put("ptzMovementAndStop", false);
+            result.put("presetLifecycle", false);
+        } finally {
+            if (preset != null) {
+                try { ptz.gotoPreset(target, profile, null, preset); }
+                catch (ResponseStatusException ignored) { /* Continue cleanup. */ }
+                try { ptz.deletePreset(target, profile, null, preset); }
+                catch (ResponseStatusException ignored) { /* Lab process teardown releases all resources. */ }
+            }
+        }
+        boolean subscribed = false;
+        try {
+            subscribed = "ACTIVE".equals(deviceEvents.subscribe(labCamera, actor, null).status());
+            var notices = deviceEvents.pull(labCamera, actor, null).notices();
+            boolean notification = notices.stream().anyMatch(notice -> notice.data().containsKey("IsMotion"));
+            boolean renewed = "ACTIVE".equals(deviceEvents.renew(labCamera, actor, null).status());
+            boolean closed = "CLOSED".equals(deviceEvents.unsubscribe(labCamera, actor, null).status());
+            subscribed = !closed;
+            result.put("pullPointLifecycle", notification && renewed && closed);
+        } catch (ResponseStatusException failed) {
+            result.put("pullPointLifecycle", false);
+        } finally {
+            if (subscribed) {
+                try { deviceEvents.unsubscribe(labCamera, actor, null); }
+                catch (ResponseStatusException ignored) { /* Bounded device-side lease remains the fallback. */ }
+            }
+        }
+        result.forEach((step, pass) -> event(actor, run, "client", step, pass));
+        return Map.copyOf(result);
+    }
+
     private void event(String actor, String run, String role, String step, boolean succeeded) {
         var data = new HashMap<String, Object>(Map.of(
             "actorId", actor, "taskId", run, "role", role, "step", step, "success", succeeded,
@@ -182,6 +306,12 @@ public class OnvifLab {
 
     private void closeProcess() {
         if (process != null) {
+            if (cloudRecorder != null) cloudRecorder.stopSession(owner, labCameraId);
+            for (String stream : previews.keySet()) {
+                try { media.stop(labCameraId, stream, owner); }
+                catch (RuntimeException ignored) { /* The media lease still has a hard expiry. */ }
+            }
+            previews.clear();
             process.destroy();
             try {
                 if (!process.waitFor(2, TimeUnit.SECONDS)) process.destroyForcibly();
@@ -191,6 +321,7 @@ public class OnvifLab {
             }
             process = null;
             endpoint = null;
+            labCameraId = null;
             owner = null;
         }
     }

@@ -132,6 +132,23 @@ public class OnvifController {
         return AjaxResult.success(lab.run(actor, request.address(), request.credentials()));
     }
 
+    @PostMapping("/lab/server/preview/{lane}")
+    public AjaxResult<OnvifMedia.Preview> labPreview(@PathVariable String lane,
+        @RequestAttribute("onvifActor") String actor) {
+        return AjaxResult.success(lab.startPreview(actor, lane));
+    }
+
+    @DeleteMapping("/lab/server/preview/{stream}")
+    public AjaxResult<Void> labStopPreview(@PathVariable String stream, @RequestAttribute("onvifActor") String actor) {
+        lab.stopPreview(actor, stream);
+        return AjaxResult.success();
+    }
+
+    @PostMapping("/lab/client/verify-controls")
+    public AjaxResult<java.util.Map<String, Boolean>> labVerifyControls(@RequestAttribute("onvifActor") String actor) {
+        return AjaxResult.success(lab.verifyControls(actor));
+    }
+
     private URI resolve(OnvifRegistry.Camera camera, ProfileRequest request) {
         URI target = network.device(camera.address());
         if (request.profile() == null || request.profile().isEmpty()) {

@@ -138,6 +138,9 @@ public class MediaPreviewController {
         if (user == null) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "请登录后观看");
         }
+        if ("onvif-cloud".equals(app) || "onvif-cloud-lab".equals(app)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "此流仅用于云端录像");
+        }
         var permissions = user.getPermissions();
         boolean allowed = permissions != null && ("onvif-preview".equals(app)
             ? permissions.contains("Media:Onvif:List") && permissions.contains("Media:Onvif:Operate")

@@ -39,12 +39,15 @@ public class VisionTaskApplicationService {
 
     public JSONObject provision() throws IOException, InterruptedException { return input.provision(); }
 
+    public boolean supportsOnvif() { return input.supportsOnvif(); }
+
     public List<JSONObject> channels() { return input.options(); }
 
     public String create(String owner, String key, VisionTaskCommands.Request request) {
         var command = VisionTaskCommands.create(request, owner, key, Instant.now(), ZoneId.systemDefault());
         var accepted = creator.findAcceptedReplay(command);
         if (accepted != null) return accepted.getTaskId();
+        if (request.onvifDeviceId() != null) input.validateOnvif(request.onvifDeviceId());
         var selected = VisionTaskCommands.normalizedChannels(request.channelIds());
         if (!selected.isEmpty()) {
             var registered = channels().stream().map(row -> row.getString("channelId")).collect(java.util.stream.Collectors.toSet());

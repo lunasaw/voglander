@@ -26,20 +26,29 @@ final class LoopbackVisionTaskInput implements VisionTaskInput {
     private final HttpClient client = HttpClient.newBuilder().proxy(HttpClient.Builder.NO_PROXY)
         .connectTimeout(Duration.ofSeconds(2)).build();
     private final String internalToken;
+    private final URI worker;
     private final DeviceManager devices;
     private final DeviceChannelManager channels;
     private final JdbcTemplate jdbc;
     private final FixtureBindings bindings;
     private final boolean gcj02;
+    private final OnvifPersonSource onvif;
 
     LoopbackVisionTaskInput(String internalToken, DeviceManager devices, DeviceChannelManager channels,
-        JdbcTemplate jdbc, FixtureBindings bindings, String coordinateSystem) {
+        JdbcTemplate jdbc, FixtureBindings bindings, String coordinateSystem, OnvifPersonSource onvif) {
+        this(internalToken, devices, channels, jdbc, bindings, coordinateSystem, onvif, WORKER);
+    }
+
+    LoopbackVisionTaskInput(String internalToken, DeviceManager devices, DeviceChannelManager channels,
+        JdbcTemplate jdbc, FixtureBindings bindings, String coordinateSystem, OnvifPersonSource onvif, URI worker) {
         if (internalToken.length() < 32) throw new IllegalArgumentException("Missing vision task worker token");
         this.internalToken = internalToken;
+        this.worker = worker;
         this.devices = devices;
         this.channels = channels;
         this.jdbc = jdbc;
         this.bindings = bindings;
+        this.onvif = onvif;
         gcj02 = "GCJ02".equalsIgnoreCase(coordinateSystem);
     }
 
@@ -63,6 +72,10 @@ final class LoopbackVisionTaskInput implements VisionTaskInput {
     }
 
     @Override public List<Work> plan(VisionTaskTemplate.Plan plan) throws IOException, InterruptedException {
+        if (plan.onvifDeviceId() != null) {
+            validateOnvif(plan.onvifDeviceId());
+            return List.of(new Work(plan.onvifDeviceId(), "onvif-" + plan.onvifDeviceId(), "default"));
+        }
         var response = request("plan", window(plan), Duration.ofSeconds(10));
         var sources = new ArrayList<FixtureBindings.Source>();
         for (Object value : response.getJSONArray("units")) {
@@ -80,6 +93,21 @@ final class LoopbackVisionTaskInput implements VisionTaskInput {
 
     @Override public List<VisionObservation.Sample> inspect(VisionTaskTemplate.Plan plan, Work work)
         throws IOException, InterruptedException {
+        if (plan.onvifDeviceId() != null) {
+            try (var image = onvif.capture(plan.onvifDeviceId())) {
+                int max = 2_097_152;
+                if (image.contentLength() > max) throw new IOException("ONVIF frame too large");
+                byte[] frame = image.inputStream().readNBytes(max + 1);
+                if (frame.length != image.contentLength()) throw new IOException("Invalid ONVIF frame length");
+                var req = HttpRequest.newBuilder(worker.resolve("onvif-person")).timeout(Duration.ofSeconds(12))
+                    .header("X-Vision-Token", internalToken).header("Content-Type", "image/jpeg")
+                    .header("X-Captured-At", image.capturedAt().toString())
+                    .POST(HttpRequest.BodyPublishers.ofByteArray(frame)).build();
+                return response(req).getJSONArray("samples").toJavaList(VisionObservation.Sample.class);
+            } catch (RuntimeException failed) {
+                throw new IOException("ONVIF frame analysis unavailable");
+            }
+        }
         JSONObject req = window(plan);
         req.put("unitId", work.unitId());
         req.put("detector", plan.detector().name());
@@ -91,6 +119,13 @@ final class LoopbackVisionTaskInput implements VisionTaskInput {
         } catch (RuntimeException malformed) {
             throw new IOException("Fixture plugin returned malformed observations");
         }
+    }
+
+    boolean supportsOnvif() { return onvif != null; }
+
+    void validateOnvif(String id) {
+        if (onvif == null) throw new IllegalStateException("ONVIF person source disabled");
+        onvif.validate(id);
     }
 
     @Override public VisionObservation.Position positionAt(Work work, Instant at) {
@@ -121,9 +156,13 @@ final class LoopbackVisionTaskInput implements VisionTaskInput {
     }
 
     private JSONObject request(String operation, JSONObject payload, Duration timeout) throws IOException, InterruptedException {
-        var req = HttpRequest.newBuilder(WORKER.resolve(operation)).timeout(timeout)
+        var req = HttpRequest.newBuilder(worker.resolve(operation)).timeout(timeout)
             .header("X-Vision-Token", internalToken).header("Content-Type", "application/json")
             .POST(HttpRequest.BodyPublishers.ofString(payload.toJSONString())).build();
+        return response(req);
+    }
+
+    private JSONObject response(HttpRequest req) throws IOException, InterruptedException {
         var res = client.send(req, HttpResponse.BodyHandlers.ofString());
         if (res.statusCode() < 200 || res.statusCode() >= 300 || res.body().length() > 1_048_576) {
             throw new IOException("Fixture plugin request failed");

@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import { createServer, request } from 'node:http';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+const exec = promisify(execFile);
 import { createReadStream, statSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -61,6 +64,55 @@ const video = async (page, width, height, rtc) => {
     (v.srcObject instanceof MediaStream) === rtc
   ), { width, height, rtc }, { timeout: 35_000 });
 };
+const deviceArchive = async (page, apiRoot, screenshot, credentials, prepareReplay = async () => {}) => {
+  const panel = page.getByRole('region', { name: '设备录像' });
+  const button = name => panel.getByRole('button', { name, exact: true });
+  const command = async (suffix, method, name) => {
+    const [reply] = await Promise.all([response(page, apiRoot + suffix, method), button(name).click()]);
+    const payload = await reply.json().catch(() => null);
+    // Server messages here are fixed safe status text, not upstream URI, credentials or XML.
+    assert.equal(reply.status(), 200, suffix + ' ' + (payload?.msg ?? ''));
+    assert.equal(payload?.code, 0, suffix);
+    return payload.data;
+  };
+  assert.deepEqual(await command('/capabilities', 'POST', '检查设备能力'),
+    { recording: true, replay: true, search: true });
+  const jobs = await command('/jobs', 'POST', '读取设备录像任务');
+  assert.equal(jobs.length, 1);
+  const started = await command('/jobs/mode', 'PUT', '启动录像任务');
+  assert.equal(started.state, 'Active');
+  const minute = date => new Date(date).toISOString().slice(0, 16);
+  const startTime = Date.now();
+  const from = new Date(startTime - 60_000).toISOString();
+  const to = new Date(startTime + 120_000).toISOString();
+  assert.deepEqual(await api(apiRoot + '/search', 'POST', { credentials, from, to }), [],
+    'an active recording is not yet a searchable archive');
+  await new Promise(resolve => setTimeout(resolve, 3500));
+  const stopped = await command('/jobs/mode', 'PUT', '停止录像任务');
+  assert.equal(stopped.state, 'Idle');
+  const window = panel.locator('input[type=datetime-local]');
+  await window.nth(0).fill(minute(startTime - 60_000));
+  await window.nth(1).fill(minute(startTime + 120_000));
+  const clips = await command('/search', 'POST', '查询录像');
+  assert.equal(clips.length, 1);
+  const clip = clips[0];
+  const outsideFrom = new Date(Date.parse(clip.earliest) - 60_000).toISOString();
+  assert.deepEqual(await api(apiRoot + '/search', 'POST', {
+    credentials, from: outsideFrom, to: clip.earliest,
+  }), [], 'range touching the clip start is not an overlap');
+  await prepareReplay();
+  const preview = await command('/playback', 'POST', '打开归档');
+  await panel.locator('video').waitFor();
+  await page.waitForFunction(() => [...document.querySelectorAll('section[aria-label="设备录像"] video')]
+    .some(v => v.videoWidth === 320 && v.videoHeight === 180 && v.getVideoPlaybackQuality().totalVideoFrames > 0));
+  if (screenshot) await page.screenshot({ path: join(output, screenshot) });
+  const unauthenticated = await fetch(direct + apiRoot + '/playback/' + preview.stream, { method: 'DELETE' });
+  assert.equal(unauthenticated.status, 401);
+  await command('/playback/' + preview.stream, 'DELETE', '停止回放');
+  await panel.locator('video').waitFor({ state: 'detached' });
+  return { archive: 'new device-side MP4', search: 'overlap and edge miss', decoded: '320x180 HTTP-FLV', stopped: true };
+};
+
 try {
   const anonymous = await fetch(direct + apiPath + '/devices');
   assert.equal(anonymous.status, 401);
@@ -69,11 +121,18 @@ try {
     '--no-sandbox', '--allow-loopback-in-peer-connection',
     '--force-webrtc-ip-handling-policy=default_public_and_private_interfaces',
   ] });
-  const page = await browser.newPage({ viewport: { width: 1440, height: 980 }, locale: 'zh-CN' });
+  const page = await browser.newPage({ viewport: { width: 1440, height: 980 }, locale: 'zh-CN', timezoneId: 'UTC' });
   page.setDefaultTimeout(30_000);
+  // This is a local-product acceptance run: external fonts/cover images must not stall navigation.
+  await page.route('**/*', route => {
+    const url = new URL(route.request().url());
+    return (url.protocol === 'http:' || url.protocol === 'https:') && url.origin !== site
+      ? route.abort('blockedbyclient') : route.continue();
+  });
+  const go = url => page.goto(url, { waitUntil: 'domcontentloaded' });
   page.on('pageerror', error => console.log('browser exception', error.name));
   page.on('response', res => { if (res.status() >= 400 && res.url().startsWith(site + '/api/')) console.log('api error', res.status(), new URL(res.url()).pathname); });
-  await page.goto(site + '/#/auth/login');
+  await go(site + '/#/auth/login');
   await page.locator('input').first().fill('admin');
   await page.locator('input[type=password]').fill(process.env.LAB_PASSWORD);
   const [login] = await Promise.all([
@@ -85,9 +144,98 @@ try {
   assert.ok(token, 'authenticated real app session');
   record('authenticated');
   await page.waitForURL(url => !url.hash.includes('/auth/login'));
+  if (process.env.ONVIF_E2E_PERSON === 'true') {
+    const root = '/api/v1/synthetic-vision/tasks';
+    assert.equal((await api(root + '/onvif-person/state')).enabled, true);
+    if (!(await api('/api/v1/mediaNode/listEnabled')).length) {
+      await api('/api/v1/mediaNode/insert', 'POST', {
+        serverId: 'zlm-lab', name: '人形检测验收节点', host: 'http://127.0.0.1:18082',
+        secret: 'voglander-local-lab', enabled: true, hookEnabled: true, weight: 1,
+      });
+    }
+    for (const [port, name, expected] of [
+      [38093, 'Synthetic person positive', 1],
+      [38094, 'Synthetic person empty', 0],
+    ]) {
+      const added = await api(apiPath + '/devices', 'POST', {
+        address: `http://127.0.0.1:${port}/onvif/device_service`, node: 'zlm-lab', name,
+      });
+      deviceId = added.id;
+      await go('about:blank');
+      await go(site + '/#/device/list');
+      await page.getByRole('row').filter({ hasText: name }).getByText('选择媒体配置', { exact: true }).click();
+      const panel = page.getByRole('region', { name: 'ONVIF 人形检测' });
+      const [created] = await Promise.all([
+        response(page, root, 'POST'),
+        panel.getByRole('button', { name: '抓图检测一次' }).click(),
+      ]);
+      const task = (await created.json()).data?.id;
+      assert.ok(task);
+      let summary;
+      for (let i = 0; i < 45; i++) {
+        summary = await api(root + '/' + task);
+        if (summary.lastExecutionId && summary.result?.hits !== undefined) break;
+        await new Promise(resolve => setTimeout(resolve, 1000));
+      }
+      assert.equal(summary?.result?.hits, expected, JSON.stringify(summary));
+      const events = await api(root + '/' + task + '/events');
+      assert.equal(events.length, expected);
+      if (expected) {
+        assert.equal(events[0].detector, 'PERSON');
+        assert.equal(events[0].deviceId, 'onvif-' + deviceId);
+        assert.ok(events[0].box?.width > 0 && /^[a-f0-9]{32}\.jpg$/.test(events[0].still));
+        await panel.getByText('查看进度和检测证据').click();
+        await page.getByRole('region', { name: '命中证据' }).getByAltText('事件原始截图').waitFor();
+        await page.waitForFunction(() => [...document.images].some(
+          img => img.alt === '事件原始截图' && img.naturalWidth === 640 && img.naturalHeight === 640,
+        ));
+        await page.screenshot({ path: join(output, 'onvif-person-positive.png') });
+      }
+      record('onvifPerson' + (expected ? 'Hit' : 'Empty'), { hits: events.length, actualCamera: true });
+      await api(apiPath + '/devices/' + deviceId, 'DELETE');
+      deviceId = null;
+    }
+    if (process.env.ONVIF_E2E_LAB_PERSON === 'true') {
+      const labPath = apiPath + '/lab/person';
+      assert.equal((await api(labPath)).owned, false);
+      const runs = await api(root);
+      await go('about:blank');
+      await go(site + '/#/protocol-lab/onvif');
+      await page.getByRole('button', { name: '启动模拟设备' }).click();
+      const panel = page.getByRole('region', { name: '模拟人形检测' });
+      for (const [label, expect] of [['检测模拟主码流', 'HIT'], ['检测模拟辅码流', 'MISS']]) {
+        const [scanned] = await Promise.all([
+          response(page, labPath, 'POST'),
+          panel.getByRole('button', { name: label }).click(),
+        ]);
+        const parsed = (await scanned.json()).data;
+        assert.equal(scanned.status(), 200);
+        assert.equal(parsed?.verdict, expect);
+        assert.equal(parsed.still, undefined);
+        if (expect === 'HIT') {
+          assert.ok(parsed.box?.width > 0 && parsed.score >= 0.4);
+          await panel.getByText('检测到人形', { exact: true }).waitFor();
+          await page.screenshot({ path: join(output, 'onvif-lab-person.png') });
+        }
+      }
+      await api(apiPath + '/lab/server', 'DELETE');
+      assert.deepEqual(await api(apiPath + '/devices'), []);
+      assert.equal((await api(root)).total, runs.total, 'Lab must not write business tasks');
+      record('labPersonParityWithoutBusinessTasks', true);
+    }
+    await writeFile(join(output, 'person-result.json'), JSON.stringify({
+      backend: process.env.VOG_BACKEND_SHA, frontend: process.env.VOG_FRONTEND_SHA, checks,
+    }, null, 2));
+  } else {
   const menus = await api('/system/menu/permissions');
   const flatten = (items) => items.flatMap(menu => [menu, ...flatten(menu.children ?? [])]);
   const indexed = new Map(flatten(menus).map(menu => [menu.path, menu]));
+  assert.ok(menus.find(menu => menu.path === '/device')?.children?.some(item => item.path === '/media/onvif'),
+    'ONVIF Devices belongs to Device Management');
+  assert.ok(!menus.find(menu => menu.path === '/media')?.children?.some(item => item.path === '/media/onvif'),
+    'ONVIF Devices must not be duplicated under Media');
+  assert.ok(menus.find(menu => menu.path === '/protocol-lab')?.children?.some(item => item.path === '/protocol-lab/onvif'),
+    'ONVIF Lab stays under Protocol Lab');
   for (const [route, title] of [
     ['/device-map', '设备地图'],
     ['/synthetic-vision/plugins', '插件管理'],
@@ -116,7 +264,18 @@ try {
     serverId: 'zlm-lab', name: '本机闭环验收', host: 'http://127.0.0.1:18082',
     secret: 'voglander-local-lab', enabled: true, hookEnabled: true, weight: 1,
   });
-  await page.goto(site + '/#/protocol-lab/onvif');
+  const sidebarEntry = page.getByText('ONVIF 设备', { exact: true }).first();
+  if (!(await sidebarEntry.isVisible())) await page.getByText('设备管理', { exact: true }).first().click();
+  await sidebarEntry.click();
+  await page.waitForURL(url => url.hash === '#/media/onvif');
+  await page.getByRole('tab', { name: /^待确认/ }).waitFor();
+  await page.getByRole('button', { name: '手动添加', exact: true }).waitFor();
+  await page.getByText(/加载菜单中/).waitFor({ state: 'hidden' });
+  await page.getByText('登录成功', { exact: true }).waitFor({ state: 'hidden' });
+  await page.screenshot({ path: join(output, 'onvif-device-management-menu.png') });
+  record('onvifDevicesUnderDeviceManagement');
+
+  await go(site + '/#/protocol-lab/onvif');
   await page.getByText('Server · 模拟摄像头', { exact: true }).waitFor();
   const started = response(page, apiPath + '/lab/server', 'POST');
   await page.getByText('启动模拟设备', { exact: true }).click();
@@ -129,7 +288,62 @@ try {
   assert.equal(clientResult?.profiles, 2);
   assert.equal(clientResult?.streamResolved, true);
   await page.getByText('GetStreamUri', { exact: true }).first().waitFor();
+  const [labControls] = await Promise.all([
+    response(page, apiPath + '/lab/client/verify-controls', 'POST'),
+    page.getByRole('button', { name: '验证云台、预置位与事件' }).click(),
+  ]);
+  assert.deepEqual((await labControls.json()).data, {
+    presetLifecycle: true, ptzMovementAndStop: true, pullPointLifecycle: true,
+  });
+  await page.getByRole('list', { name: '设备控制验收结果' }).waitFor();
+  await page.screenshot({ path: join(output, 'onvif-lab-control-parity.png') });
   assert.deepEqual(await api(apiPath + '/devices'), []);
+  record('labControlParityWithoutEnrollment', true);
+  const labPreview = page.getByRole('region', { name: '模拟码流验收' });
+  await labPreview.getByRole('button', { name: '预览模拟主码流' }).click();
+  await video(page, 640, 360, false);
+  await labPreview.locator('.ant-select').click();
+  await page.getByText('WebRTC', { exact: true }).last().click();
+  await video(page, 640, 360, true);
+  await labPreview.getByRole('button', { name: '预览模拟辅码流' }).click();
+  await video(page, 320, 180, true);
+  await page.screenshot({ path: join(output, 'onvif-lab-streams.png') });
+  await labPreview.getByRole('button', { name: '停止模拟预览' }).click();
+  await labPreview.locator('video').waitFor({ state: 'detached' });
+  assert.deepEqual(await api(apiPath + '/devices'), []);
+  record('labPreviewParityWithoutEnrollment', { main: '640x360 FLV/WebRTC', sub: '320x180 WebRTC' });
+  if (process.env.ONVIF_E2E_LAB_CLOUD === 'true') {
+    const recording = page.getByRole('region', { name: '验收云端录制和回放' });
+    const path = apiPath + '/lab/cloud-recording';
+    const [started] = await Promise.all([
+      response(page, path + '/start', 'POST'),
+      recording.getByRole('button', { name: '开始云端录制' }).click(),
+    ]);
+    assert.equal((await started.json()).data?.recording, true);
+    await new Promise(resolve => setTimeout(resolve, 4500));
+    const [stopped] = await Promise.all([
+      response(page, path + '/stop', 'POST'),
+      recording.getByRole('button', { name: '停止云端录制' }).click(),
+    ]);
+    assert.equal((await stopped.json()).data?.recording, false);
+    const canPlay = recording.getByRole('button', { name: /^播\s*放$/ }).first();
+    for (let i = 0; i < 10 && !(await canPlay.isVisible()); i++) {
+      await recording.getByRole('button', { name: '查询云录像' }).click();
+      await new Promise(resolve => setTimeout(resolve, 500));
+    }
+    await canPlay.click();
+    await video(page, 640, 360, false);
+    await page.screenshot({ path: join(output, 'onvif-lab-cloud-recording.png') });
+    assert.deepEqual(await api(apiPath + '/devices'), []);
+    record('labCloudRecordAndDecodeWithoutEnrollment', '640x360');
+  }
+
+
+  if (process.env.ONVIF_E2E_NATIVE_ARCHIVE === 'true') {
+    record('labNativeDeviceArchiveWithoutEnrollment', await deviceArchive(page, apiPath + '/lab/device-recording',
+      'onvif-lab-device-recording.png', {}));
+    assert.deepEqual(await api(apiPath + '/devices'), []);
+  }
   const title = page.getByText('Server · 模拟摄像头', { exact: true });
   await title.evaluate(node => node.setAttribute('data-e2e-font-sample', ''));
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
@@ -149,7 +363,7 @@ try {
   }
   await page.screenshot({ path: join(output, 'onvif-lab.png') });
   record('labSseAndIsolation');
-  await page.goto(site + '/#/media/onvif');
+  await go(site + '/#/media/onvif');
   await page.getByRole('button', { name: '手动添加', exact: true }).click();
   const dialog = page.getByRole('dialog');
   await dialog.locator('input:not([role=combobox])').nth(0).fill(camera);
@@ -160,7 +374,7 @@ try {
   deviceId = added?.id;
   assert.ok(deviceId, 'camera added through the form');
   await api(apiPath + '/devices', 'POST', { address: simulator.endpoint, node: 'zlm-lab', name: 'Duplicate' }, 409);
-  await page.goto(site + '/#/device/list');
+  await go(site + '/#/device/list');
   const row = page.getByRole('row').filter({ hasText: camera });
   await row.waitFor();
   await row.getByText('选择媒体配置', { exact: true }).click();
@@ -168,6 +382,90 @@ try {
   const profiles = page.locator('.ant-select').filter({ hasText: /Main.*640/ }).last();
   await profiles.waitFor();
   record('enrolledAndOpenedFromUnifiedDevices');
+  const [checked] = await Promise.all([
+    response(page, '/presence/probe', 'POST'),
+    page.getByText('检测连通性', { exact: true }).click(),
+  ]);
+  assert.equal(checked.status(), 200);
+  const presence = (await checked.json()).data;
+  assert.equal(presence.state, 'online');
+  assert.ok(presence.lastSeenAt);
+  record('onvifDeviceInformationProbe', presence.state);
+  const ptzPanel = page.locator('section').filter({ has: page.getByRole('heading', { name: '云台与预置点' }) }).last();
+  const ptzApi = apiPath + '/devices/' + deviceId + '/ptz';
+  const [ptzCheck] = await Promise.all([
+    response(page, ptzApi + '/status', 'POST'),
+    ptzPanel.getByRole('button', { name: '检查云台能力' }).click(),
+  ]);
+  assert.equal(ptzCheck.status(), 200);
+  const initial = (await ptzCheck.json()).data;
+  assert.ok(initial?.position);
+  const profile = ptzCheck.request().postDataJSON().profile;
+  const ptzBody = { profile, credentials: {} };
+  const presetName = 'Release acceptance preset';
+  await ptzPanel.getByPlaceholder('新预置点名称').fill(presetName);
+  const [saved] = await Promise.all([
+    response(page, ptzApi + '/presets/set', 'POST'),
+    ptzPanel.getByRole('button', { name: '保存当前位置' }).click(),
+  ]);
+  assert.equal(saved.status(), 200);
+  assert.ok((await saved.json()).data?.token);
+  const preset = ptzPanel.locator('li').filter({ hasText: presetName });
+  await preset.waitFor();
+  const [moving] = await Promise.all([
+    response(page, ptzApi + '/move', 'POST'),
+    ptzPanel.getByRole('button', { name: '右', exact: true }).click(),
+  ]);
+  assert.equal(moving.status(), 200);
+  const [stopped] = await Promise.all([
+    response(page, ptzApi + '/stop', 'POST'),
+    ptzPanel.getByRole('button', { name: /^停\s*止$/ }).click(),
+  ]);
+  assert.equal(stopped.status(), 200);
+  const afterStop = await api(ptzApi + '/status', 'POST', ptzBody);
+  assert.equal(afterStop.panTiltState, 'IDLE');
+  assert.ok(afterStop.position.pan > initial.position.pan, 'verified camera moved to the right');
+  const [recalled] = await Promise.all([
+    response(page, ptzApi + '/presets/goto', 'POST'),
+    preset.getByRole('button', { name: /^调\s*用$/ }).click(),
+  ]);
+  assert.equal(recalled.status(), 200);
+  const afterRecall = await api(ptzApi + '/status', 'POST', ptzBody);
+  assert.equal(afterRecall.position.pan, initial.position.pan);
+  await preset.getByRole('button', { name: /^删\s*除$/ }).click();
+  const [deletedPreset] = await Promise.all([
+    response(page, ptzApi + '/presets/remove', 'POST'),
+    page.locator('.ant-popconfirm:visible').getByRole('button').last().click(),
+  ]);
+  assert.equal(deletedPreset.status(), 200);
+  await preset.waitFor({ state: 'detached' });
+  record('ptzMovementStopAndPresetLifecycle', true);
+  await page.screenshot({ path: join(output, 'onvif-ptz.png') });
+
+  const eventsPanel = page.locator('.ant-card').filter({ hasText: 'ONVIF 设备事件' }).last();
+  const eventApi = apiPath + '/devices/' + deviceId + '/events';
+  for (const [operation, label, expected] of [
+    ['subscribe', /^订\s*阅$/, 'ACTIVE'],
+    ['pull', /^接收事件$/, 'ACTIVE'],
+    ['renew', /^续\s*订$/, 'ACTIVE'],
+    ['unsubscribe', /^退\s*订$/, 'CLOSED'],
+  ]) {
+    const [observed] = await Promise.all([
+      response(page, eventApi + '/' + operation, 'POST'),
+      eventsPanel.getByRole('button', { name: label }).click(),
+    ]);
+    assert.equal(observed.status(), 200);
+    const value = (await observed.json()).data;
+    assert.equal(value?.status, expected);
+    if (operation === 'pull') {
+      assert.ok(value.notices?.some(n => n.data?.IsMotion === 'true'));
+      await eventsPanel.getByText('IsMotion：', { exact: true }).first().waitFor();
+      await page.screenshot({ path: join(output, 'onvif-pullpoint.png') });
+    }
+  }
+  record('pullPointWithActualNotificationsAndRelease');
+
+
   const mainStart = response(page, '/preview', 'POST');
   await page.getByText('开始预览', { exact: true }).click();
   const main = (await (await mainStart).json()).data;
@@ -213,7 +511,7 @@ try {
   }
   record('bothMediaLeasesReleased');
   // Delete through the product management page, not behind an already-open grid.
-  await page.goto(site + '/#/media/onvif');
+  await go(site + '/#/media/onvif');
   const listed = page.getByRole('row').filter({ hasText: camera });
   await listed.getByText('删除', { exact: true }).click();
   await page.getByText('从平台移除此设备？不会修改摄像头配置。', { exact: true }).waitFor();
@@ -225,10 +523,10 @@ try {
   deviceId = null;
   assert.deepEqual(await api(apiPath + '/devices'), []);
   await listed.waitFor({ state: 'detached' });
-  await page.goto('about:blank');
+  await go('about:blank');
   const [freshCatalog] = await Promise.all([
     response(page, '/api/v1/device/getPage', 'POST'),
-    page.goto(site + '/#/device/list'),
+    go(site + '/#/device/list'),
   ]);
   assert.equal(freshCatalog.status(), 200);
   assert.equal(JSON.stringify((await freshCatalog.json()).data).includes(camera), false);
@@ -243,7 +541,7 @@ try {
       serverId: 'credential-fixture', name: 'Credential discovery fixture',
       host: 'http://127.0.0.1:38092', secret: 'local-credential-discovery', enabled: true, hookEnabled: false, weight: 1,
     });
-    await page.goto(site + '/#/media/onvif');
+    await go(site + '/#/media/onvif');
     await page.getByText('发现凭据规则', { exact: true }).first().click();
     await page.getByText('新增规则', { exact: true }).click();
     const ruleForm = page.getByRole('dialog').filter({ hasText: '规则名称' }).last();
@@ -306,9 +604,95 @@ try {
     deviceId = null;
     await api(credentialRoot + '/rules/' + storedRule.id, 'DELETE');
   }
+  if (process.env.ONVIF_E2E_NATIVE_ARCHIVE === 'true') {
+    const name = 'Synthetic native recording camera';
+    const camera = await api(apiPath + '/devices', 'POST', {
+      address: 'http://127.0.0.1:38096/onvif/device_service', node: 'zlm-lab', name,
+    });
+    deviceId = camera.id;
+    await go('about:blank');
+    await go(site + '/#/device/list');
+    await page.getByRole('row').filter({ hasText: name }).getByText('选择媒体配置', { exact: true }).click();
+    const drawer = page.locator('.ant-drawer-content:visible');
+    const credentials = { username: 'synthetic-rule-user', password: process.env.ONVIF_E2E_PASSWORD };
+    await drawer.locator('input:not([type=password])').first().fill(credentials.username);
+    await drawer.locator('input[type=password]').fill(credentials.password);
+    await drawer.getByText('读取设备与媒体配置', { exact: true }).click();
+    record('productNativeDeviceArchive', await deviceArchive(page, apiPath + '/devices/' + deviceId + '/recordings',
+      'onvif-device-recording.png', credentials, async () => {
+        await exec('docker', ['compose', 'exec', '-T', '-d', 'voglander', 'ffmpeg', '-nostdin', '-v', 'error',
+          '-re', '-stream_loop', '-1', '-i', '/onvif-native-archive/product-fixture/onvif-device-archive.mp4',
+          '-an', '-c:v', 'copy', '-f', 'flv', 'rtmp://127.0.0.1:11935/onvif-device-fixture/archive']);
+        const url = new URL('http://127.0.0.1:18082/index/api/isMediaOnline');
+        url.search = new URLSearchParams({ secret: 'voglander-local-lab', schema: 'rtsp', vhost: '__defaultVhost__',
+          app: 'onvif-device-fixture', stream: 'archive' });
+        let online = false;
+        for (let attempt = 0; attempt < 20 && !online; attempt++) {
+          const reply = await fetch(url, { signal: AbortSignal.timeout(5000) });
+          online = (await reply.json()).online === true;
+          if (!online) await new Promise(resolve => setTimeout(resolve, 250));
+        }
+        assert.ok(online, 'independent device archive RTSP registered from the finalized file');
+      }));
+    await api(apiPath + '/devices/' + deviceId, 'DELETE');
+    deviceId = null;
+  }
+  if (process.env.ONVIF_E2E_CLOUD_RECORDING === 'true') {
+    await api('/api/v1/mediaNode/insert', 'POST', {
+      serverId: 'zlm-product', name: 'ONVIF archive verification',
+      host: 'http://127.0.0.1:18082', secret: 'voglander-local-lab', enabled: true, hookEnabled: true, weight: 1,
+    });
+    const recordedCamera = 'Synthetic cloud recording camera';
+    const camera = await api(apiPath + '/devices', 'POST', {
+      address: 'http://127.0.0.1:38091/onvif/device_service', node: 'zlm-product', name: recordedCamera,
+    });
+    deviceId = camera.id;
+    await go('about:blank');
+    await go(site + '/#/device/list');
+    await page.getByRole('row').filter({ hasText: recordedCamera }).getByText('选择媒体配置', { exact: true }).click();
+    const detail = page.locator('.ant-drawer-content:visible');
+    await detail.locator('input:not([type=password])').first().fill('synthetic-rule-user');
+    await detail.locator('input[type=password]').fill(process.env.ONVIF_E2E_PASSWORD);
+    await detail.getByText('读取设备与媒体配置', { exact: true }).click();
+    const panel = page.getByRole('region', { name: '云端录像' });
+    const path = apiPath + '/devices/' + deviceId + '/cloud-recording';
+    const [started] = await Promise.all([
+      response(page, path + '/start', 'POST'),
+      panel.getByRole('button', { name: '开始云端录制' }).click(),
+    ]);
+    assert.equal(started.status(), 200);
+    assert.equal((await started.json()).data?.recording, true);
+    await panel.getByText('录制中', { exact: true }).waitFor();
+    await new Promise(resolve => setTimeout(resolve, 4500));
+    const [stopped] = await Promise.all([
+      response(page, path + '/stop', 'POST'),
+      panel.getByRole('button', { name: '停止云端录制' }).click(),
+    ]);
+    assert.equal(stopped.status(), 200);
+    assert.equal((await stopped.json()).data?.recording, false);
+    let actualClips;
+    for (let attempt = 0; attempt < 10; attempt++) {
+      const [listed] = await Promise.all([
+        response(page, path + '/clips', 'GET'),
+        panel.getByRole('button', { name: '查询云录像' }).click(),
+      ]);
+      assert.equal(listed.status(), 200);
+      actualClips = (await listed.json()).data;
+      if (actualClips?.length) break;
+      await new Promise(resolve => setTimeout(resolve, 500));
+    }
+    assert.ok(actualClips?.length, 'ZLM finalized at least one fresh clip');
+    await panel.getByRole('button', { name: /^播\s*放$/ }).first().click();
+    await video(page, 640, 360, false);
+    await page.screenshot({ path: join(output, 'onvif-cloud-recording.png') });
+    record('onvifCloudRecordStartStopQueryAndDecode', { clips: actualClips.length, decoded: '640x360' });
+    await api(apiPath + '/devices/' + deviceId, 'DELETE');
+    deviceId = null;
+  }
   await writeFile(join(output, 'result.json'), JSON.stringify({
     backend: process.env.VOG_BACKEND_SHA, frontend: process.env.VOG_FRONTEND_SHA, checks,
   }, null, 2));
+  }
 } finally {
   if (deviceId) await api(apiPath + '/devices/' + deviceId, 'DELETE').catch(() => {});
   if (token) await api(apiPath + '/lab/server', 'DELETE').catch(() => {});
