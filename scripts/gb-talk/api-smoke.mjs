@@ -46,7 +46,10 @@ async function until(check, label, ms = 10000) {
 async function start() {
   const session = await until(async () => {
     const reply = await request(endpoint, 'POST', expected);
-    if (reply.status === 409 && reply.detail?.msg === '设备或通道离线') return false;
+    // A SIP 200 for REGISTER precedes the platform's device/Catalog persistence.
+    // Only retry the exact pre-ready errors; unexpected responses still fail.
+    if ((reply.status === 404 && reply.detail?.msg === '找不到国标设备') ||
+        (reply.status === 409 && reply.detail?.msg === '设备或通道离线')) return false;
     assert.equal(reply.status, 200, JSON.stringify(reply));
     assert.equal(reply.detail?.code, 0);
     return reply.detail?.data;
