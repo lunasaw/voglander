@@ -16,14 +16,14 @@ jobs:
       - name: Fetch the released ONVIF simulator for protocol tests
         shell: bash
         run: |
-          jar="$RUNNER_TEMP/onvif-server-0.1.0.jar"
+          jar="$RUNNER_TEMP/onvif-server-0.1.2.jar"
           curl -fsSL --retry 3 --max-time 60 \
-            https://repo.maven.apache.org/maven2/io/github/lunasaw/onvif-server/0.1.0/onvif-server-0.1.0.jar -o "$jar"
-          echo "3fe3d0aeac830d7c0cedebdca3c97a383c94810294dbfd3ad478a71952c256f6  $jar" | sha256sum -c
+            https://repo.maven.apache.org/maven2/io/github/lunasaw/onvif-server/0.1.2/onvif-server-0.1.2.jar -o "$jar"
+          echo "df7ca14226c71e1f47d6b5e86a950cdf86228f053800d426cf125e1a3b47bad1  $jar" | sha256sum -c
           echo "ONVIF_EVENT_TEST_SERVER_JAR=$jar" >> "$GITHUB_ENV"
       - name: Verify ONVIF adapter, lifecycle, PTZ and PullPoint
         run: mvn -B -pl voglander-web -am -Djacoco.skip=true -Dsurefire.failIfNoSpecifiedTests=false
           -Donvif.ptz.simulator.jar="$ONVIF_EVENT_TEST_SERVER_JAR"
-          -Dtest=OnvifSdkAdapterTest,OnvifNetworkTest,OnvifLabSseIsolationTest,OnvifMenuPlacementTest,OnvifCredentialPolicyTest,OnvifCredentialDiscoveryTest,OnvifCredentialBookTest,OnvifPresenceTest,OnvifLabControlParityTest,OnvifLabCloudRecordingControllerTest,OnvifLabPersonWorkerTest,OnvifPtzTest,OnvifEventServiceTest,OnvifPersonEventTest,OnvifPersonRequestTest,CloudRecordingServiceTest,MediaPreviewControllerTest test
+          -Dtest=OnvifSdkAdapterTest,OnvifNetworkTest,OnvifLabSseIsolationTest,OnvifMenuPlacementTest,OnvifCredentialPolicyTest,OnvifCredentialDiscoveryTest,OnvifCredentialBookTest,OnvifPresenceTest,OnvifLabControlParityTest,OnvifLabCloudRecordingControllerTest,OnvifDeviceRecordingWindowTest,OnvifLabDeviceArchiveTest,OnvifLabPersonWorkerTest,OnvifPtzTest,OnvifEventServiceTest,OnvifPersonEventTest,OnvifPersonRequestTest,CloudRecordingServiceTest,MediaPreviewControllerTest test
       - name: Build with Maven
         run: mvn -Ponvif-lab clean package -DskipTests=true -Dmaven.javadoc.skip=true -B -V

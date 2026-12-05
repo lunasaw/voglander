@@ -24,7 +24,7 @@
        <skipTests>false</skipTests>
        <!-- 可运行主应用(Spring Boot 可执行 jar),非库,不发布到 Maven Central/GitHub Packages。 -->
        <skipPublishing>true</skipPublishing>
-       <onvif-sdk.version>0.1.0</onvif-sdk.version>
+       <onvif-sdk.version>0.1.2</onvif-sdk.version>
     </properties>
     <dependencies>
         <dependency>

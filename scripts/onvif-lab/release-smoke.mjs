@@ -61,6 +61,54 @@ const video = async (page, width, height, rtc) => {
     (v.srcObject instanceof MediaStream) === rtc
   ), { width, height, rtc }, { timeout: 35_000 });
 };
+const deviceArchive = async (page, apiRoot, screenshot, credentials, prepareReplay = async () => {}) => {
+  const panel = page.getByRole('region', { name: '设备录像' });
+  const button = name => panel.getByRole('button', { name, exact: true });
+  const command = async (suffix, method, name) => {
+    const [reply] = await Promise.all([response(page, apiRoot + suffix, method), button(name).click()]);
+    assert.equal(reply.status(), 200);
+    const payload = await reply.json();
+    assert.equal(payload.code, 0);
+    return payload.data;
+  };
+  assert.deepEqual(await command('/capabilities', 'POST', '检查设备能力'),
+    { recording: true, replay: true, search: true });
+  const jobs = await command('/jobs', 'POST', '读取设备录像任务');
+  assert.equal(jobs.length, 1);
+  const started = await command('/jobs/mode', 'PUT', '启动录像任务');
+  assert.equal(started.state, 'Active');
+  const minute = date => new Date(date).toISOString().slice(0, 16);
+  const startTime = Date.now();
+  const from = new Date(startTime - 60_000).toISOString();
+  const to = new Date(startTime + 120_000).toISOString();
+  assert.deepEqual(await api(apiRoot + '/search', 'POST', { credentials, from, to }), [],
+    'an active recording is not yet a searchable archive');
+  await new Promise(resolve => setTimeout(resolve, 3500));
+  const stopped = await command('/jobs/mode', 'PUT', '停止录像任务');
+  assert.equal(stopped.state, 'Idle');
+  const window = panel.locator('input[type=datetime-local]');
+  await window.nth(0).fill(minute(startTime - 60_000));
+  await window.nth(1).fill(minute(startTime + 120_000));
+  const clips = await command('/search', 'POST', '查询录像');
+  assert.equal(clips.length, 1);
+  const clip = clips[0];
+  const outsideFrom = new Date(Date.parse(clip.earliest) - 60_000).toISOString();
+  assert.deepEqual(await api(apiRoot + '/search', 'POST', {
+    credentials, from: outsideFrom, to: clip.earliest,
+  }), [], 'range touching the clip start is not an overlap');
+  await prepareReplay();
+  const preview = await command('/playback', 'POST', '打开归档');
+  await panel.locator('video').waitFor();
+  await page.waitForFunction(() => [...document.querySelectorAll('section[aria-label="设备录像"] video')]
+    .some(v => v.videoWidth === 320 && v.videoHeight === 180 && v.getVideoPlaybackQuality().totalVideoFrames > 0));
+  if (screenshot) await page.screenshot({ path: join(output, screenshot) });
+  const unauthenticated = await fetch(direct + apiRoot + '/playback/' + preview.stream, { method: 'DELETE' });
+  assert.equal(unauthenticated.status, 401);
+  await command('/playback/' + preview.stream, 'DELETE', '停止回放');
+  await panel.locator('video').waitFor({ state: 'detached' });
+  return { archive: 'new device-side MP4', search: 'overlap and edge miss', decoded: '320x180 HTTP-FLV', stopped: true };
+};
+
 try {
   const anonymous = await fetch(direct + apiPath + '/devices');
   assert.equal(anonymous.status, 401);
@@ -69,7 +117,7 @@ try {
     '--no-sandbox', '--allow-loopback-in-peer-connection',
     '--force-webrtc-ip-handling-policy=default_public_and_private_interfaces',
   ] });
-  const page = await browser.newPage({ viewport: { width: 1440, height: 980 }, locale: 'zh-CN' });
+  const page = await browser.newPage({ viewport: { width: 1440, height: 980 }, locale: 'zh-CN', timezoneId: 'UTC' });
   page.setDefaultTimeout(30_000);
   // This is a local-product acceptance run: external fonts/cover images must not stall navigation.
   await page.route('**/*', route => {
@@ -287,6 +335,11 @@ try {
   }
 
 
+  if (process.env.ONVIF_E2E_NATIVE_ARCHIVE === 'true') {
+    record('labNativeDeviceArchiveWithoutEnrollment', await deviceArchive(page, apiPath + '/lab/device-recording',
+      'onvif-lab-device-recording.png', {}));
+    assert.deepEqual(await api(apiPath + '/devices'), []);
+  }
   const title = page.getByText('Server · 模拟摄像头', { exact: true });
   await title.evaluate(node => node.setAttribute('data-e2e-font-sample', ''));
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
@@ -546,6 +599,32 @@ try {
     await api(apiPath + '/devices/' + deviceId, 'DELETE');
     deviceId = null;
     await api(credentialRoot + '/rules/' + storedRule.id, 'DELETE');
+  }
+  if (process.env.ONVIF_E2E_NATIVE_ARCHIVE === 'true') {
+    const name = 'Synthetic native recording camera';
+    const camera = await api(apiPath + '/devices', 'POST', {
+      address: 'http://127.0.0.1:38096/onvif/device_service', node: 'zlm-lab', name,
+    });
+    deviceId = camera.id;
+    await go('about:blank');
+    await go(site + '/#/device/list');
+    await page.getByRole('row').filter({ hasText: name }).getByText('选择媒体配置', { exact: true }).click();
+    const drawer = page.locator('.ant-drawer-content:visible');
+    const credentials = { username: 'synthetic-rule-user', password: process.env.ONVIF_E2E_PASSWORD };
+    await drawer.locator('input:not([type=password])').first().fill(credentials.username);
+    await drawer.locator('input[type=password]').fill(credentials.password);
+    await drawer.getByText('读取设备与媒体配置', { exact: true }).click();
+    record('productNativeDeviceArchive', await deviceArchive(page, apiPath + '/devices/' + deviceId + '/recordings',
+      'onvif-device-recording.png', credentials, async () => {
+        const url = new URL('http://127.0.0.1:18082/index/api/loadMP4File');
+        url.search = new URLSearchParams({ secret: 'voglander-local-lab', vhost: '__defaultVhost__',
+          app: 'onvif-device-fixture', stream: 'archive', file_repeat: '1',
+          file_path: '/onvif-native-archive/product-fixture/onvif-device-archive.mp4' });
+        const reply = await fetch(url, { signal: AbortSignal.timeout(5000) });
+        assert.equal((await reply.json()).code, 0);
+      }));
+    await api(apiPath + '/devices/' + deviceId, 'DELETE');
+    deviceId = null;
   }
   if (process.env.ONVIF_E2E_CLOUD_RECORDING === 'true') {
     await api('/api/v1/mediaNode/insert', 'POST', {

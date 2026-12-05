@@ -7,6 +7,7 @@ on:
       - 'scripts/lab-e2e/**'
       - 'voglander-web/src/main/java/**/onvif/**'
       - pom.xml
+      - voglander-web/pom.xml
   workflow_dispatch:
 permissions:
   contents: read
@@ -17,7 +18,7 @@ jobs:
     env:
       COMPOSE_FILE: scripts/lab-e2e/compose.yml:scripts/onvif-lab/release-compose.yml
       LAB_PASSWORD: admin123
-      VOG_FRONTEND_SHA: 95cd65b9a6429dcd70dbc674666a9c65618f9b18
+      VOG_FRONTEND_SHA: d72ea87ab8e72b3ac0be24f92a8fd153a6ed5513
     steps:
       - uses: actions/checkout@v4
         with:
@@ -64,17 +65,19 @@ jobs:
           fixture_jwt=$(openssl rand -hex 32)
           archive_dir="$RUNNER_TEMP/onvif-cloud-archive"
           install -d -m 0777 "$archive_dir"
+          native_dir="$RUNNER_TEMP/onvif-native-archive"
+          install -d -m 0777 "$native_dir"
           echo "::add-mask::$credential_key"
           echo "::add-mask::$fixture_password"
           echo "::add-mask::$fixture_jwt"
           echo "ONVIF_E2E_CLOUD_RECORDING=true" >> "$GITHUB_ENV"
           echo "ONVIF_E2E_PASSWORD=$fixture_password" >> "$GITHUB_ENV"
           credential_override="$RUNNER_TEMP/onvif-credentials-compose.json"
-          jq -n --arg key "$credential_key" --arg jwt "$fixture_jwt" --arg archive "$archive_dir" '{
+          jq -n --arg key "$credential_key" --arg jwt "$fixture_jwt" --arg archive "$archive_dir" --arg native "$native_dir" '{
             services: {
-              zlm: { volumes: [($archive + ":/onvif-cloud-archive")], environment: {TZ:"Etc/UTC"} },
+              zlm: { volumes: [($archive + ":/onvif-cloud-archive"), ($native + ":/onvif-native-archive:ro")], environment: {TZ:"Etc/UTC"} },
               voglander: {
-                volumes: [($archive + ":/onvif-cloud-archive")],
+                volumes: [($archive + ":/onvif-cloud-archive"), ($native + ":/onvif-native-archive")],
                 environment: {
                   TZ: "Etc/UTC",
                   VOG_JWT_SECRET: $jwt,
@@ -84,6 +87,7 @@ jobs:
                       onvif: {
                         "allowed-subnets":"127.0.0.1/32", "discovery-enabled":true,
                         "lab-server-jar":"/app/onvif-server.jar", "lab-media-node":"zlm-lab",
+                        "lab-device-archive-directory":"/onvif-native-archive",
                         "lab-main-rtsp":"rtsp://127.0.0.1:18554/live/onvif-main",
                         "lab-sub-rtsp":"rtsp://127.0.0.1:18554/live/onvif-sub", "credential-key":$key
                       }
@@ -108,6 +112,13 @@ jobs:
             java -jar /app/onvif-server.jar --username synthetic-rule-user --bind 127.0.0.1 \
             --http-port 38091 --discovery-port 0 --name 'Credential acceptance camera' \
             --main-rtsp rtsp://127.0.0.1:18554/live/onvif-main --sub-rtsp rtsp://127.0.0.1:18554/live/onvif-sub
+          docker compose exec -T voglander mkdir -p /onvif-native-archive/product-fixture
+          docker compose exec -T -d -e "ONVIF_LAB_PASSWORD=$fixture_password" voglander \
+            java -jar /app/onvif-server.jar --username synthetic-rule-user --bind 127.0.0.1 \
+            --http-port 38096 --discovery-port 0 --name 'Native recording acceptance camera' \
+            --main-rtsp rtsp://127.0.0.1:18554/live/onvif-main --sub-rtsp rtsp://127.0.0.1:18554/live/onvif-sub \
+            --replay-rtsp rtsp://127.0.0.1:18554/onvif-device-fixture/archive \
+            --record-directory /onvif-native-archive/product-fixture
           docker run --rm -d --name vog-onvif-discovery-fixture \
             --network "container:$(docker compose ps -q zlm)" \
             -v "$PWD/scripts/onvif-lab/discovery-credential-fixture.py:/fixture.py:ro" \
@@ -125,6 +136,7 @@ jobs:
           VOG_FRONTEND_DIST: frontend-candidate/apps/web-antd/dist
           VOG_EVIDENCE: acceptance
           ONVIF_E2E_LAB_CLOUD: "true"
+          ONVIF_E2E_NATIVE_ARCHIVE: "true"
         shell: bash
         run: |
           set -o pipefail
