@@ -150,9 +150,12 @@ try {
   await video(page, 320, 180, false);
   await page.screenshot({ path: join(output, 'onvif-sub-flv.png') });
   record('subFlv', '320x180');
-  const subRelease = response(page, '/preview/' + sub.stream, 'DELETE');
-  await page.getByText('停止预览', { exact: true }).click();
-  assert.equal((await subRelease).status(), 200);
+  const [subRelease] = await Promise.all([
+    response(page, '/preview/' + sub.stream, 'DELETE'),
+    page.locator('.ant-drawer-close:visible').last().click(),
+  ]);
+  assert.equal(subRelease.status(), 200);
+  await page.locator('.ant-drawer-mask:visible').waitFor({ state: 'hidden' });
   const mediaUrl = (stream) => 'http://127.0.0.1:18082/index/api/getMediaList?' + new URLSearchParams({
     secret: 'voglander-local-lab', app: 'onvif-preview', stream,
   });
