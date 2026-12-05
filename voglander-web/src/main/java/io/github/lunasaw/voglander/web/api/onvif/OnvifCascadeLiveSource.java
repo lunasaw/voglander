@@ -1,0 +1,64 @@
+package io.github.lunasaw.voglander.web.api.onvif;
+
+import io.github.lunasaw.voglander.common.enums.DeviceAgreementEnum;
+import io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeLiveSource;
+import io.github.lunasaw.voglander.manager.domaon.dto.cascade.CascadeChannelDTO;
+import java.net.URI;
+import java.time.Duration;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+
+/** Reuses the enrolled camera, stored ONVIF trust policy and the media node that actually owns the stream. */
+@Component
+@RequiredArgsConstructor
+class OnvifCascadeLiveSource implements CascadeLiveSource {
+    private final OnvifRegistry devices;
+    private final OnvifNetwork networks;
+    private final OnvifMedia media;
+    private final OnvifSoap soap;
+    private final OnvifCredentialBook credentials;
+
+    @Override public boolean supports(Integer deviceType) {
+        return Integer.valueOf(DeviceAgreementEnum.ONVIF_IPC.getType()).equals(deviceType);
+    }
+
+    @Override public Stream acquire(CascadeChannelDTO channel) {
+        String id = channel.getLocalDeviceId();
+        if (id == null || !id.matches("onvif-[0-9a-f-]{36}") || !id.equals(channel.getLocalChannelId())) {
+            throw new IllegalArgumentException("Not an enrolled ONVIF default channel");
+        }
+        var camera = devices.get(id.substring("onvif-".length()));
+        var node = media.node(camera.node());
+        URI endpoint = networks.device(camera.address());
+        var trusted = credentials.trust(camera);
+        var rule = credentials.match(trusted, endpoint).orElse(null);
+        var auth = rule == null ? null : credentials.credentials(rule.id(), camera.node(), endpoint, trusted.manufacturer());
+        var info = soap.inspect(endpoint, auth);
+        if (auth != null && (!trusted.manufacturer().equals(OnvifCredentialPolicy.vendor(info.manufacturer()))
+            || !trusted.serial().equals(info.serial() == null ? "" : info.serial().strip()))) {
+            throw new IllegalStateException("ONVIF identity changed");
+        }
+        var profile = info.profiles().stream().findFirst().orElseThrow();
+        String owner = "cascade:" + UUID.randomUUID();
+        var preview = media.startCascade(camera, soap.stream(endpoint, profile.token(), auth), auth, owner);
+        Runnable release = () -> media.stop(camera.id(), preview.stream(), owner);
+        try {
+            long deadline = System.nanoTime() + Duration.ofSeconds(6).toNanos();
+            while (System.nanoTime() < deadline) {
+                if (media.sourceOnline(camera.node(), preview.app(), preview.stream())) {
+                    return new Stream(node.getHost(), node.getSecret(), preview.vhost(), preview.app(), preview.stream(), release);
+                }
+                Thread.sleep(120);
+            }
+            throw new IllegalStateException("ONVIF source did not become ready");
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            release.run();
+            throw new IllegalStateException("Cascade acquisition interrupted", ex);
+        } catch (RuntimeException ex) {
+            release.run();
+            throw ex;
+        }
+    }
+}

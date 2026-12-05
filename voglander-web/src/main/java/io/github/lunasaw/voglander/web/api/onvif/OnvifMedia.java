@@ -120,10 +120,18 @@ public class OnvifMedia {
     boolean nativeUriEnabled() { return nativeUriEnabled; }
 
     Preview start(OnvifRegistry.Camera camera, URI rtsp, OnvifSoap.Credentials auth, String owner) {
+        return start(camera, rtsp, auth, owner, LEASE_MS);
+    }
+
+    Preview startCascade(OnvifRegistry.Camera camera, URI rtsp, OnvifSoap.Credentials auth, String owner) {
+        return start(camera, rtsp, auth, owner, java.time.Duration.ofHours(2).toMillis());
+    }
+
+    private Preview start(OnvifRegistry.Camera camera, URI rtsp, OnvifSoap.Credentials auth, String owner, long leaseMs) {
         MediaNodeDTO node = node(camera.node());
         if (!previewSlots.tryAcquire()) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "预览连接已满");
         String stream = UUID.randomUUID().toString().replace("-", "");
-        long expires = clock.millis() + LEASE_MS;
+        long expires = clock.millis() + leaseMs;
         try {
             zlm(node, "addStreamProxy", Map.of("vhost", VHOST, "app", APP, "stream", stream,
                 "url", playbackUrl(rtsp, auth), "retry_count", 1, "timeout_sec", 5,
@@ -163,6 +171,10 @@ public class OnvifMedia {
     }
 
     boolean labArchiveOnline(String nodeId, String app, String stream) {
+        return sourceOnline(nodeId, app, stream);
+    }
+
+    boolean sourceOnline(String nodeId, String app, String stream) {
         return Boolean.TRUE.equals(zlm(node(nodeId), "isMediaOnline",
             Map.of("schema", "rtsp", "vhost", VHOST, "app", app, "stream", stream)).getBoolean("online"));
     }

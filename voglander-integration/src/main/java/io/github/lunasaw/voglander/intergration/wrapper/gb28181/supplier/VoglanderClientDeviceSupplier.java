@@ -70,6 +70,9 @@ public class VoglanderClientDeviceSupplier implements ClientDeviceSupplier {
     @Autowired(required = false)
     private ObjectProvider<LabChannelHolder> labChannelHolderProvider;
 
+    @Autowired
+    private io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeInviteAuthorization cascadeInvites;
+
     private FromDevice                   clientFromDevice;
 
     @Override
@@ -162,8 +165,10 @@ public class VoglanderClientDeviceSupplier implements ClientDeviceSupplier {
             FromDevice from = getClientFromDevice();
             String clientId = from != null ? from.getUserId() : null;
 
-            log.warn("=== DEBUG: VoglanderClientDeviceSupplier.checkDevice() toUserId={}, clientId={}, from={}",
-                toUserId, clientId, from);
+            if ("INVITE".equals(request.getMethod()) && cascadeInvites != null && cascadeInvites.knownUpper(request)) {
+                // Let the listener send a normal non-success SIP response for an unmapped channel.
+                return true;
+            }
 
             if (clientId == null || toUserId == null) {
                 log.warn("=== DEBUG: checkDevice返回false - clientId或toUserId为null");
