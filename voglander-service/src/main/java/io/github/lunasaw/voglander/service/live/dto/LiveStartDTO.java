@@ -29,4 +29,5 @@ public class LiveStartDTO {
      * 拉流模式 UDP / TCP_ACTIVE / TCP_PASSIVE。
      */
     private String streamMode = "UDP";
+    private boolean recover;
 }

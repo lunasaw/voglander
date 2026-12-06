@@ -9,4 +9,5 @@ public class LiveStartReq {
     @NotBlank private String channelId;
     private String protocol   = "FLV";
     private String streamMode = "UDP";
+    private boolean recover;
 }
