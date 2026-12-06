@@ -3,8 +3,8 @@ package io.github.lunasaw.voglander.web.api.medianode;
 import java.io.IOException;
 import java.net.HttpURLConnection;
 import java.net.URI;
-import java.net.URISyntaxException;
 import java.net.SocketTimeoutException;
+import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.Semaphore;
 
@@ -139,6 +139,7 @@ public class MediaPreviewController {
         }
         return result.body(AjaxResult.error(error.getStatusCode().value(), error.getReason()));
     }
+
     private ResponseStatusException transportError(String reason, IOException cause) {
         return cause instanceof SocketTimeoutException
             ? new ResponseStatusException(HttpStatus.GATEWAY_TIMEOUT, "媒体节点响应超时", cause)

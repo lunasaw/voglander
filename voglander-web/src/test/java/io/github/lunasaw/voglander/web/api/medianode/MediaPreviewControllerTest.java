@@ -21,8 +21,10 @@ import io.github.lunasaw.voglander.manager.domaon.dto.MediaNodeDTO;
 import io.github.lunasaw.voglander.manager.domaon.dto.UserDTO;
 import io.github.lunasaw.voglander.manager.manager.MediaNodeManager;
 import io.github.lunasaw.voglander.manager.service.AuthService;
+import io.github.lunasaw.voglander.web.aspect.ControllerExceptionLogAspect;
 import io.github.lunasaw.voglander.web.exception.GlobalExceptionHandler;
 import org.junit.jupiter.api.Test;
+import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
@@ -31,8 +33,16 @@ class MediaPreviewControllerTest {
     private static final String STREAM = "?node=trusted&vhost=__defaultVhost__&app=rtp&stream=gb_live_1";
     private final MediaNodeManager nodes = mock(MediaNodeManager.class);
     private final AuthService auth = mock(AuthService.class);
-    private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new MediaPreviewController(nodes, auth))
-        .setControllerAdvice(new GlobalExceptionHandler()).build();
+    private final MockMvc mvc = productionLikeMvc();
+
+    private MockMvc productionLikeMvc() {
+        // A bare controller skips the production aspect which used to convert the exception to HTTP 200.
+        var proxy = new AspectJProxyFactory(new MediaPreviewController(nodes, auth));
+        proxy.setProxyTargetClass(true);
+        proxy.addAspect(ControllerExceptionLogAspect.class);
+        return MockMvcBuilders.standaloneSetup((MediaPreviewController) proxy.getProxy())
+            .setControllerAdvice(new GlobalExceptionHandler()).build();
+    }
 
     private void authorized() {
         var user = new UserDTO();

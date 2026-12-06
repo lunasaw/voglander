@@ -15,7 +15,7 @@
 | Chromium WebRTC | 24 | 24 | 515.2 ms | 通过 |
 | Chromium WebRTC | 32 | 24 | 928.6 ms | 8 个明确 HTTP 429 |
 
-基线发现：FLV 控制器抛出的限流状态被全局异常处理器包装为 HTTP 200，浏览器无法把它识别为限流。WebRTC 上表的 429 是独立 ONVIF 预览层在发起媒体代理前返回的，因此不受该缺陷影响。基线全部 7 档 FLV 控制 API 取样均有返回，所有预览代理均在结束后释放。
+基线发现：FLV 控制器抛出的限流状态先被生产 Controller 异常日志切面拦截，包装为 HTTP 200，浏览器无法把它识别为限流。WebRTC 上表的 429 是独立 ONVIF 预览层在发起媒体代理前返回的，因此不受该缺陷影响。基线全部 7 档 FLV 控制 API 取样均有返回，所有预览代理均在结束后释放。
 
 [FLV 原始观测](baseline-flv.json) · [WebRTC 原始观测](baseline-webrtc.json) · [复跑步骤](../../../scripts/media-bench/README.md)
 

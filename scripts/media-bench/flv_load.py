@@ -82,23 +82,32 @@ def decode(path, start, hold_seconds, stop_at=None, authenticated=True, on_first
     if stop_at:
         # MP4 replay may require HTTP range seeking (e.g. an end-positioned moov atom).
         with subprocess.Popen(["ffmpeg", "-nostdin", "-loglevel", "error", "-threads", "1",
-                               "-filter_threads", "1", "-i", BASE + path, "-map", "0:v",
+                               "-filter_threads", "1", "-rw_timeout", "8000000", "-i", BASE + path, "-map", "0:v",
                                "-an", "-pix_fmt", "gray", "-frames:v", str(stop_at), "-threads", "1",
-                               "-f", "rawvideo", "pipe:1"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as process:
+                               "-f", "rawvideo", "pipe:1"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                              bufsize=0) as process:
             first = None
+            read = 0
+            deadline = time.monotonic() + 10
             try:
-                # ffmpeg's network input is seekable and gets only the signed local URL.
+                # Avoid mixing buffered FileIO.read with communicate: a partial frame in
+                # Python's internal buffer would otherwise look like a missing decoded frame.
                 with selectors.DefaultSelector() as watch:
                     watch.register(process.stdout, selectors.EVENT_READ)
-                    if watch.select(10):
-                        first_frame = process.stdout.read(FRAME_BYTES)
-                        if len(first_frame) == FRAME_BYTES:
-                            first = ms(start)
+                    while read < FRAME_BYTES and time.monotonic() < deadline:
+                        if not watch.select(max(0, deadline - time.monotonic())):
+                            break
+                        block = os.read(process.stdout.fileno(), FRAME_BYTES - read)
+                        if not block:
+                            break
+                        read += len(block)
+                    if read == FRAME_BYTES:
+                        first = ms(start)
                 tail, _ = process.communicate(timeout=7)
             finally:
                 if process.poll() is None:
                     process.kill()
-            frames = int(first is not None) + len(tail) // FRAME_BYTES
+            frames = (read + len(tail)) // FRAME_BYTES
             return dict(first_frame_ms=first, decoded_frames=frames,
                         outcome="ok" if process.returncode == 0 and frames == stop_at else "no_frame")
     # Observe the HTTP status on the same request that feeds the real decoder. FFmpeg's
