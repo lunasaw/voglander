@@ -35,9 +35,10 @@ public class ControllerExceptionLogAspect {
      * 环绕通知，拦截所有Controller层的方法
      * 当方法执行异常时，记录详细的异常日志信息，并封装成AjaxResult返回
      */
-    // ONVIF, Talk, and media preview handle HTTP status locally. Do not serialize credentials or bearer headers.
+    // These endpoints handle HTTP status locally. Do not serialize credentials, bearer headers, or media tickets.
     @Around("execution(* io.github.lunasaw.voglander.web.api..*.*(..))"
         + " && !within(io.github.lunasaw.voglander.web.api.onvif..*)"
+        + " && !within(io.github.lunasaw.voglander.web.api.tianyan..*)"
         + " && !within(io.github.lunasaw.voglander.web.api.live.controller.GbTalkController)"
         + " && !within(io.github.lunasaw.voglander.web.api.medianode.MediaPreviewController)")
     public Object around(ProceedingJoinPoint joinPoint) throws Throwable {
