@@ -38,7 +38,12 @@ public class TianyanStore {
     }
 
     public void addActor(String owner, String secret, long now) {
-        db.update("INSERT INTO ty_actor (owner_id,cursor_secret,feed_head,seeded,created_ms) VALUES (?,?,0,0,?)",owner,secret,now);
+        // SQLite takes the writer lock before evaluating this statement, so parallel cold starts
+        // see the committed actor without relying on driver-specific constraint error translation.
+        db.update("""
+            INSERT INTO ty_actor (owner_id,cursor_secret,feed_head,seeded,created_ms)
+            SELECT ?,?,0,0,? WHERE NOT EXISTS (SELECT 1 FROM ty_actor WHERE owner_id=?)
+            """,owner,secret,now,owner);
     }
 
     public boolean startSeed(String owner) {

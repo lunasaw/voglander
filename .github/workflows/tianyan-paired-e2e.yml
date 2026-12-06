@@ -17,7 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      VOG_FRONTEND_SHA: 88fe36d648238cf81ee526b1813a91e89b84b566
+      VOG_FRONTEND_SHA: 78b7a8759bc7743f940862bd12860339f788c452
     services:
       redis:
         image: redis:7.2

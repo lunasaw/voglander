@@ -150,11 +150,12 @@ public class TianyanController {
     @GetMapping("/feed")
     public ResponseEntity<SseEmitter> feed(@RequestHeader(value="Authorization",required=false) String bearer,
         @RequestHeader(value="Last-Event-ID",required=false) String lastEvent,
+        @RequestHeader(value="X-Tianyan-Consumer",required=false) String consumer,
         @RequestParam(required=false) String taskId,@RequestParam(required=false) String regionCode,
         @RequestParam(required=false) String after) {
         String owner=owner(bearer);
         var start=app.startFeed(owner,taskId,regionCode,after==null?lastEvent:after);
-        return ResponseEntity.ok().contentType(MediaType.TEXT_EVENT_STREAM).cacheControl(CacheControl.noStore()).body(streams.open(bearer,owner,start));
+        return ResponseEntity.ok().contentType(MediaType.TEXT_EVENT_STREAM).cacheControl(CacheControl.noStore()).body(streams.open(bearer,owner,start,consumer));
     }
 
     @ExceptionHandler(ServiceException.class)

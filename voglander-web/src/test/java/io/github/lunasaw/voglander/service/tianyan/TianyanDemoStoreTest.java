@@ -95,6 +95,22 @@ class TianyanDemoStoreTest {
         assertEquals(5,app.observations("1",task,null,null,20,null).items().size());
     }
 
+    @Test void simultaneousColdWorkspaceReadsShareOneEnrollmentAndSeed() throws Exception {
+        boot();
+        var gate=new java.util.concurrent.CountDownLatch(1);
+        var pool=Executors.newFixedThreadPool(8);
+        try {
+            var requests=new java.util.ArrayList<java.util.concurrent.Future<TianyanApplication.FeedStart>>();
+            for(int i=0;i<8;i++) requests.add(pool.submit(()->{
+                gate.await();
+                return app.startFeed("2",null,null,null);
+            }));
+            gate.countDown();
+            for(var request:requests) assertEquals(3,request.get(5,java.util.concurrent.TimeUnit.SECONDS).ceiling());
+            assertEquals(3,store.events("2",0,Long.MAX_VALUE).size());
+        } finally { pool.shutdownNow(); }
+    }
+
     @Test void concurrentSameKeyAndOwnerPrivateEvents() throws Exception {
         boot();app.prepare("1");
         var pool=Executors.newFixedThreadPool(2);
