@@ -43,6 +43,11 @@ export async function runBrowser({ fixture, playwrightModule, loopback, assert }
     stage = 'workbench-route';
     await page.goto(new URL(env.TY_BROWSER_TY_PATH ?? '/tianyan', app).href, { waitUntil: 'domcontentloaded' });
     stage = 'region-picker';
+    if (env.TY_CHECK_MAP_FOCUS === '1') {
+      await page.getByRole('button', { name: '返回平台', exact: true }).waitFor();
+      assert(!(await page.locator('header').evaluateAll(rows => rows.some(e => e.getBoundingClientRect().height > 10))),
+        'Tianyan still shows the platform header');
+    }
     await control('region-open').click();
     const province = env.TY_BROWSER_PROVINCE_CODE ?? '440000';
     await control('region-' + province).click();
@@ -70,6 +75,8 @@ export async function runBrowser({ fixture, playwrightModule, loopback, assert }
     const timeline = control('timeline');
     const first = timeline.locator('[data-testid^="tianyan-observation-"]').first();
     await first.waitFor({ state: 'visible' });
+    await page.waitForFunction(() =>
+      document.querySelectorAll('[data-testid^="tianyan-observation-"]').length >= 3);
     await first.click();
     stage = 'evidence-image';
     const screenshot = control('evidence-image');
@@ -110,6 +117,11 @@ export async function runBrowser({ fixture, playwrightModule, loopback, assert }
     if (stopConfirmation) await page.locator(stopConfirmation).click();
     await control('task-stop').waitFor({ state: 'hidden' });
     inTask = false;
+    if (env.TY_CHECK_MAP_FOCUS === '1') {
+      stage = 'return-platform';
+      await page.getByRole('button', { name: '返回平台', exact: true }).click();
+      await page.waitForFunction(() => [...document.querySelectorAll('header')].some(e => e.getBoundingClientRect().height > 10));
+    }
     return { chromium: browser.version(), imageRgb, videoRgb, viewportWidths: [1440, 390], recordingsDecodedInBrowser: 1 };
   } catch (error) {
     console.error('Tianyan browser stage: ' + stage + ' (' + error.name + ')');

@@ -302,17 +302,22 @@ async function main() {
     await check('timeline.late-hit-preserves-newer-camera', async () => {
       const row = await poll(async () => (await allObservations(task)).find(r => r.cameraId === 'B' && r.kind === 'HIT'
         && tsOf(r) === utc(fixture.clock) + 15000), 'late B arrival at observed +15sec');
-      assert.equal(utc(row.receivedAt), utc(fixture.clock) + 65000, 'late case not proven against fixed received time');
+      assert(utc(row.receivedAt) > utc(footage.returnA.receivedAt) && tsOf(row) < tsOf(footage.b),
+        'late B must arrive after the return while retaining its older source clock');
       const map = (await request(taskPath(task))).lastEvidenceByCamera;
       const last = Array.isArray(map) ? map.find(r => r.cameraId === 'B') : map?.B;
       assert(last && last.evidenceId === footage.b.evidenceId, 'late B replaced latest-camera evidence');
     });
     await check('evidence.empty-window-no-live-fallback', async () => {
-      const empty = args.TY_EMPTY_RECORDING_EVIDENCE_ID;
-      assert(empty, 'fixed sample mapping for empty recording required: TY_EMPTY_RECORDING_EVIDENCE_ID');
-      const status = await request(lookupEvidence({ evidenceId: empty }), { method: 'POST', body: { kind: 'RECORDING' } });
-      assert(['NO_RECORDING', 'ONLY_IMAGE'].includes(status.openStatus), 'empty recording did not return an explicit no-recording result');
+      const empty = await poll(async () => (await allObservations(task)).find(row =>
+        row.cameraId === 'C' && row.kind === 'HIT' && tsOf(row) === utc(fixture.clock) + 50000),
+      'fixed C +50s observation');
+      const status = await request(lookupEvidence(empty), { method: 'POST', body: { kind: 'RECORDING' } });
+      assert.equal(status.openStatus, 'NO_RECORDING', 'empty recording did not explicitly return NO_RECORDING');
       assert(!status.mediaUrl, 'empty recording fabricated playback URL');
+      const still = await request(lookupEvidence(empty), { method: 'POST', body: { kind: 'IMAGE' } });
+      asEvidence(still, empty, 'IMAGE');
+      assert.equal(hue(await decode(still.mediaUrl, 'IMAGE')), 'green', 'empty recording lost its still evidence');
     });
   }
   if (args.TY_CHECK_ROUTE_MODES === '1') {
