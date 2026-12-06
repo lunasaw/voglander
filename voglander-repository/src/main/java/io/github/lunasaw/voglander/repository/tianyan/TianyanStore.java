@@ -15,6 +15,8 @@ public class TianyanStore {
     public record Actor(String secret, long head, long seeded, long createdAt) {}
     public record Event(String id, String region, String camera, String kind, String title,
                         long occurred, long received, String evidence, long revision) {}
+    public record EventIdentity(String event, String region, String camera, long revision, boolean removed) {}
+    public record EventReceipt(String digest, String event, long revision, boolean removed) {}
     public record Task(String owner, String id, String digest, String type, String target, String region, String version,
                        String cameras, String state, String cleanup, long fence, long revision, long step, long window,
                        String child, long created, long updated) {}
@@ -70,6 +72,54 @@ public class TianyanStore {
             INSERT INTO ty_event(owner_id,event_id,region_code,camera_id,kind,title,occurred_ms,received_ms,evidence_id,revision)
             VALUES (?,?,?,?,?,?,?,?,?,?)
             """,owner,e.id,e.region,e.camera,e.kind,e.title,e.occurred,e.received,e.evidence,e.revision);
+    }
+
+    public EventIdentity eventIdentity(String owner,String source,String ref) {
+        return one(db.query("""
+            SELECT event_id,region_code,camera_id,revision,removed FROM ty_event_source_state
+            WHERE owner_id=? AND source_code=? AND source_ref=?
+            """,(r,n)->new EventIdentity(r.getString(1),r.getString(2),r.getString(3),r.getLong(4),r.getInt(5)!=0),
+            owner,source,ref));
+    }
+
+    public void addEventIdentity(String owner,String source,String ref,EventIdentity fact) {
+        db.update("""
+            INSERT INTO ty_event_source_state(owner_id,source_code,source_ref,event_id,region_code,camera_id,revision,removed)
+            VALUES (?,?,?,?,?,?,?,?)
+            """,owner,source,ref,fact.event(),fact.region(),fact.camera(),fact.revision(),fact.removed()?1:0);
+    }
+
+    public boolean advanceEventIdentity(String owner,String source,String ref,long prior,long next,boolean removed) {
+        return db.update("""
+            UPDATE ty_event_source_state SET revision=?,removed=?
+            WHERE owner_id=? AND source_code=? AND source_ref=? AND revision=? AND removed=0
+            """,next,removed?1:0,owner,source,ref,prior)==1;
+    }
+
+    public boolean correctEvent(String owner,Event e,long prior) {
+        return db.update("""
+            UPDATE ty_event SET kind=?,title=?,occurred_ms=?,received_ms=?,revision=?
+            WHERE owner_id=? AND event_id=? AND revision=?
+            """,e.kind(),e.title(),e.occurred(),e.received(),e.revision(),owner,e.id(),prior)==1;
+    }
+
+    public boolean retractEvent(String owner,String id,long prior) {
+        return db.update("DELETE FROM ty_event WHERE owner_id=? AND event_id=? AND revision=?",owner,id,prior)==1;
+    }
+
+    public EventReceipt eventReceipt(String owner,String source,String keyDigest) {
+        return one(db.query("""
+            SELECT request_digest,event_id,revision,removed FROM ty_event_command_receipt
+            WHERE owner_id=? AND source_code=? AND key_digest=?
+            """,(r,n)->new EventReceipt(r.getString(1),r.getString(2),r.getLong(3),r.getInt(4)!=0),
+            owner,source,keyDigest));
+    }
+
+    public void addEventReceipt(String owner,String source,String keyDigest,EventReceipt receipt) {
+        db.update("""
+            INSERT INTO ty_event_command_receipt(owner_id,source_code,key_digest,request_digest,event_id,revision,removed)
+            VALUES (?,?,?,?,?,?,?)
+            """,owner,source,keyDigest,receipt.digest(),receipt.event(),receipt.revision(),receipt.removed()?1:0);
     }
 
     public void addFixtureProfile(String owner,String task,String profile) {

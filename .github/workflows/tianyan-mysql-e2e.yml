@@ -58,7 +58,7 @@ jobs:
         env:
           DB_ID: ${{ job.services.mysql.id }}
         run: |
-          for script in sql/voglander.sql sql/migration/mysql/1.0.16-tianyan-demo.sql sql/migration/mysql/1.0.17-tianyan-fixed-fixture.sql; do
+          for script in sql/voglander.sql sql/migration/mysql/1.0.16-tianyan-demo.sql sql/migration/mysql/1.0.17-tianyan-fixed-fixture.sql sql/migration/mysql/1.0.18-tianyan-event-lifecycle.sql; do
             printf 'Applying %s\n' "$script"
             docker exec -i -e MYSQL_PWD=local-ci-fixture "$DB_ID" mysql -u fixture tianyan_smoke < "$script"
           done

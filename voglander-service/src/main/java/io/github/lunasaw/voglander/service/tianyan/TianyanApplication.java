@@ -158,6 +158,7 @@ public class TianyanApplication {
     public Map<String,Object> recentEvidence(String owner,Filters filters) {
         var distinct=new LinkedHashMap<String,Event>();
         for(Event e:matching(owner,filters)) {
+            if(e.evidence().isEmpty()) continue;
             var evidence=store.evidence(owner,e.evidence());
             if(evidence!=null&&evidence.expiry()>now()) distinct.putIfAbsent(e.camera(),e);
         }
@@ -360,7 +361,7 @@ public class TianyanApplication {
 
     void notifyTask(Task t) { feed(t.owner(),t.id(),"task.state",t.id(),t.revision(),taskView(t,null,false)); }
 
-    private void feed(String owner,String task,String type,String id,long revision,Map<String,Object> payload) {
+    void feed(String owner,String task,String type,String id,long revision,Map<String,Object> payload) {
         var entry=fields("type",type,"entityId",id,"revision",revision,"payload",payload);
         if(task!=null) entry.put("taskId",task);
         store.publish(owner,task,type,JSONObject.toJSONString(entry),now());
@@ -385,11 +386,11 @@ public class TianyanApplication {
         return view;
     }
 
-    private static Map<String,Object> eventView(Event e) {
+    static Map<String,Object> eventView(Event e) {
         var cam=TianyanCatalog.camera(e.camera());
         return fields("eventId",e.id(),"regionCode",e.region(),"cameraId",e.camera(),"cameraName",cam.name(),
             "kind",e.kind(),"title",e.title(),"occurredAt",iso(e.occurred()),"receivedAt",iso(e.received()),
-            "evidenceId",e.evidence(),"position",position(cam.position()),"revision",e.revision());
+            "evidenceId",e.evidence().isEmpty()?null:e.evidence(),"position",position(cam.position()),"revision",e.revision());
     }
 
     private static Map<String,Object> observationView(Observation o) {

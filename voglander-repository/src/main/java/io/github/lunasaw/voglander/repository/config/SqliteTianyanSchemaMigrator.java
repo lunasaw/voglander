@@ -23,7 +23,8 @@ public class SqliteTianyanSchemaMigrator {
         if (DatabaseTypeDetector.detectDbType(dataSource) == DbType.SQLITE) {
             new ResourceDatabasePopulator(
                 new ClassPathResource("db/migration/sqlite/1.0.16-tianyan-demo.sql"),
-                new ClassPathResource("db/migration/sqlite/1.0.17-tianyan-fixed-fixture.sql")).execute(dataSource);
+                new ClassPathResource("db/migration/sqlite/1.0.17-tianyan-fixed-fixture.sql"),
+                new ClassPathResource("db/migration/sqlite/1.0.18-tianyan-event-lifecycle.sql")).execute(dataSource);
         }
     }
 }
