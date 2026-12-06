@@ -102,17 +102,22 @@ def verify_profile_g(upper, camera):
     from pathlib import Path
     provision_synthetic_camera_trust(camera)
     base=dict(deviceId=CHILD,channelId=ALIAS)
-    def clock(hour_minute):
-        return dict(startTime=f"2026-06-01T08:{hour_minute}:00",endTime=f"2026-06-01T08:{hour_minute}:05")
-    for minute,color in [('01','red'),('06','blue')]:
-        selected=clock(minute)
+    def clock(hour_minute, offset='00'):
+        return dict(startTime=f"2026-06-01T08:{hour_minute}:{offset}",endTime=f"2026-06-01T08:{hour_minute}:05")
+    dialogs, streams = set(), set()
+    for minute, offset, color in [('01','00','red'),('01','02','green'),('06','00','blue')]:
+        selected=clock(minute, offset)
         items=upper.api('/api/v1/playback/records','POST',dict(**base,**selected))
         assert len(items)==1 and items[0]['deviceId']==ALIAS,items
         assert items[0].get('startTime')==selected['startTime'] and items[0].get('endTime')==selected['endTime'],items
         emit('profile_g_recordinfo',selected=selected,count=len(items))
         response=upper.api('/api/v1/playback/start','POST',dict(**base,**selected,streamMode='UDP'))
         stream=response['streamId']
-        emit('profile_g_upper_play_requested',color=color,stream=stream)
+        dialog=response['callId']
+        assert dialog and dialog not in dialogs and stream not in streams, 'Playback did not open a fresh dialog'
+        dialogs.add(dialog)
+        streams.add(stream)
+        emit('profile_g_upper_play_requested',color=color,stream=stream,freshDialog=True,window=selected)
         try:
             until(lambda:media(19082,'rtp',stream),'Upper ZLM did not receive archive RTP',15)
             assert media(18082,'onvif-cascade-archive'), 'No lower archive source'
@@ -121,12 +126,14 @@ def verify_profile_g(upper, camera):
                 '-frames:v','1','-vf','scale=1:1','-pix_fmt','rgb24','-f','rawvideo','-'],
                 capture_output=True,timeout=12,check=True).stdout
             rgb=list(out)
-            assert len(rgb)==3 and (rgb[0]>180 and rgb[2]<60 if color=='red' else rgb[2]>180 and rgb[0]<60),rgb
+            primary={'red':0,'green':1,'blue':2}[color]
+            assert len(rgb)==3 and rgb[primary]>180 and all(
+                value<60 for i,value in enumerate(rgb) if i!=primary),rgb
             emit('profile_g_upper_archive_decoded',color=color,rgb=rgb)
         finally:
             upper.api('/api/v1/playback/stop','POST',dict(streamId=stream))
-        until(lambda:not media(19082,'rtp',stream),'Upper did not release archive',12)
-        until(lambda:not media(18082,'onvif-cascade-archive'),'Lower did not release archive',12)
+        wait_media(19082, 'rtp', stream, False, 'Upper did not release archive', 20)
+        wait_media(18082, 'onvif-cascade-archive', None, False, 'Lower did not release archive', 20)
     items=upper.api('/api/v1/playback/records','POST',dict(**base,**clock('20')))
     assert items==[],items
     try:
@@ -139,9 +146,12 @@ def verify_profile_g(upper, camera):
         raise AssertionError('Playback with no archive returned success')
     events=[json.loads(line) for line in Path(RUN,'lower/profileg-wire.jsonl').read_text().splitlines()]
     play=[e for e in events if e['method']=='PLAY']
-    assert len(play)==2 and all(row['requireReplay'] and row['exactUtcWindow'] for row in play),events
-    assert sum(row['method']=='TEARDOWN' for row in events)==2,events
-    emit('profile_g_two_windows_and_empty_verified',plays=2,teardown=2,missing=[])
+    expected=['clock=20260601T080100Z-20260601T080105Z',
+              'clock=20260601T080102Z-20260601T080105Z',
+              'clock=20260601T080600Z-20260601T080605Z']
+    assert [row['utcWindow'] for row in play]==expected and all(row['requireReplay'] for row in play),events
+    assert sum(row['method']=='TEARDOWN' for row in events)==3,events
+    emit('profile_g_segments_seek_and_empty_verified',plays=3,teardown=3,seekWindow=expected[1],missing=[])
 
 def verify_cascade_ptz(upper, camera):
     before, state = camera_ptz_status()

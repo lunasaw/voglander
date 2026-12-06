@@ -33,9 +33,9 @@ bash scripts/cascade-e2e/two-voglander.sh
 
 默认关闭。下级与媒体节点在同一台机器、ZLM API 地址为 127.0.0.1，开启下级的 `voglander.onvif.cascade-archive.enabled=true`，指定随本仓库部署的 `scripts/cascade-e2e/profile-g/archive-worker.py` 的受信绝对路径，并设置 `voglander.onvif.cascade-archive.local-rtmp-port`。需要具备 ONVIF rtspsrc、H.264 depay/parser 和 FLV mux 的 GStreamer，以及 FFmpeg；只在合成隔离环境中验证。现限制为 H.264、单段完整覆盖、每次不超过 1 小时、本机桥接、GB UDP，最多 4 个归档会话。没有直播回退；没有覆盖的搜索返回空，尝试点播被拒绝。向上级不暴露源 RTSP 地址/凭据。凭据通过本机工作进程标准输入传输，不出现在命令参数或日志。部署应对工作进程施加与已授权摄像机一致的网络出口策略。
 
-[ONVIF Streaming §6.5](https://www.onvif.org/specs/2206/ONVIF-Streaming-Spec-v2206.pdf#page=29) 的 UTC Range 与 ONVIF Replay Require 头由单独工作进程处理。GB SDP 接收 Unix/NTP 两个有界时钟编码，不接受混用；无时区的国标查询按平台系统时区处理，两个级联平台需按部署约定设置时区。暂停、拖动、倍速、下载、多厂商、真机与集群均未验，不把点播闭环当作这些能力通过。
+[ONVIF Streaming §6.5](https://www.onvif.org/specs/2206/ONVIF-Streaming-Spec-v2206.pdf#page=29) 的 UTC Range 与 ONVIF Replay Require 头由单独工作进程处理。GB SDP 接收 Unix/NTP 两个有界时钟编码，不接受混用；无时区的国标查询按平台系统时区处理，两个级联平台需按部署约定设置时区。同对话内的暂停、拖动、倍速以及下载、多厂商、真机与集群均未验，不把点播闭环当作这些能力通过。
 
-合成验收：设置 `TZ=UTC` 后，用两套真实 Voglander、独立 ONVIF SOAP 设备模拟器与配置为严格绝对 UTC 时间窗的 RTSP 夹具。执行 `two-voglander.sh` 时设置 `CASCADE_PROFILEG_VERIFY=true`、`CASCADE_PROFILEG_WORKER` 和 `CASCADE_PROFILEG_CAMERA` 为本目录 `profile-g/archive-worker.py` 和 `profile-g/fixture-rtsp.py` 的绝对路径。除原有工具和 JDK 外需安装上述运行时。断言上级按映射通道得到两条独立查询、从真实上级媒体解出各自的红/蓝帧，空时段拒绝点播，不退回直播，停止后上下游资源消失且相机收到两个 TEARDOWN。
+合成验收：设置 `TZ=UTC` 后，用两套真实 Voglander、独立 ONVIF SOAP 设备模拟器与配置为严格绝对 UTC 时间窗的 RTSP 夹具。执行 `two-voglander.sh` 时设置 `CASCADE_PROFILEG_VERIFY=true`、`CASCADE_PROFILEG_WORKER` 和 `CASCADE_PROFILEG_CAMERA` 为本目录 `profile-g/archive-worker.py` 和 `profile-g/fixture-rtsp.py` 的绝对路径。除原有工具和 JDK 外需安装上述运行时。断言上级按映射通道得到两条独立查询、从真实上级媒体解出红/蓝帧，再用片内偏移发起新的回放对话并针对确切子区间解出绿帧，空时段拒绝点播，不退回直播，停止后上下游资源消失且相机收到三个 TEARDOWN。
 
 ## 级联信令恢复与 SIP/RTP 分离
 
