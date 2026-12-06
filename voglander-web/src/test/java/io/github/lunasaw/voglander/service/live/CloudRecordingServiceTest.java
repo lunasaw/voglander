@@ -66,13 +66,18 @@ class CloudRecordingServiceTest {
         var recording = new java.util.concurrent.atomic.AtomicBoolean();
         var reject = new java.util.concurrent.atomic.AtomicBoolean();
         var unexpected = new java.util.concurrent.atomic.AtomicReference<String>();
+        var readsDuringRemoval = new java.util.concurrent.atomic.AtomicInteger();
+        var stops = new java.util.concurrent.atomic.AtomicInteger();
+        var stuck = new java.util.concurrent.atomic.AtomicBoolean();
         server.createContext("/index/api/", exchange -> {
             var body = new String(exchange.getRequestBody().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
             var action = exchange.getRequestURI().getPath().substring("/index/api/".length());
             if (!body.contains("secret=local-only") || !"POST".equals(exchange.getRequestMethod())) unexpected.set("auth or method");
             if (!"delStreamProxy".equals(action) && !body.contains("app=onvif-cloud")) unexpected.set("wrong app");
             String response = switch (action) {
-                case "getMediaList" -> active.get()
+                case "getMediaList" -> (stuck.get() && !active.get() ||
+                    readsDuringRemoval.getAndUpdate(n -> Math.max(0, n - 1)) > 0)
+                    ? "{\"code\":-400,\"msg\":\"getOwnerPoller failed\"}" : active.get()
                     ? "{\"code\":0,\"data\":[{\"isRecordingMP4\":" + recording.get() + "}]}" : "{\"code\":0}";
                 case "addStreamProxy" -> {
                     active.set(true);
@@ -83,8 +88,9 @@ class CloudRecordingServiceTest {
                     recording.set(!reject.get());
                     yield reject.get() ? "{\"code\":-1}" : "{\"code\":0,\"result\":true}";
                 }
-                case "stopRecord" -> { recording.set(false); yield "{\"code\":0,\"result\":true}"; }
+                case "stopRecord" -> { stops.incrementAndGet(); recording.set(false); yield "{\"code\":0,\"result\":true}"; }
                 case "delStreamProxy" -> {
+                    if (active.get()) readsDuringRemoval.set(2);
                     active.set(false);
                     recording.set(false);
                     yield "{\"code\":0,\"data\":{\"flag\":true}}";
@@ -107,6 +113,14 @@ class CloudRecordingServiceTest {
             service.stopOnvif(stream);
             assertFalse(service.onvifIsRecording(stream));
             assertFalse(active.get());
+            assertEquals(1, stops.get(), "retrying observation must not repeat stop");
+            service.startOnvif(stream, "rtsp://192.0.2.2/stream");
+            stuck.set(true);
+            assertThrows(java.io.IOException.class, () -> service.stopOnvif(stream),
+                "failed state reads cannot confirm stop");
+            assertEquals(2, stops.get());
+            stuck.set(false);
+            readsDuringRemoval.set(0);
             reject.set(true);
             assertThrows(java.io.IOException.class, () -> service.startOnvif(stream, "rtsp://192.0.2.2/stream"));
             assertFalse(active.get());
