@@ -47,6 +47,12 @@ public class OnvifDeviceRecordingController {
         return AjaxResult.success(recording.jobs(id, auth));
     }
 
+    @PostMapping("/jobs/state")
+    public AjaxResult<RecordingClient.JobState> jobState(@PathVariable String id,
+            @RequestBody OnvifDeviceRecording.JobQuery query) {
+        return AjaxResult.success(recording.state(id, query));
+    }
+
     @PutMapping("/jobs/mode")
     public AjaxResult<RecordingClient.JobState> jobMode(@PathVariable String id,
             @RequestBody OnvifDeviceRecording.JobAction action) {

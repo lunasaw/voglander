@@ -119,6 +119,10 @@ public class GbDeviceCommandService implements Gb28181DeviceCommandService {
     @Override
     public ResultDTO<Void> ptzControl(DevicePtzReq req) {
         PTZControlEnum control = resolvePtz(req.getControl());
+        if (req.getChannelId() != null && !req.getChannelId().isBlank()
+            && !req.getChannelId().equals(req.getDeviceId())) {
+            return ptzCommand.controlChannelPtz(req.getDeviceId(), req.getChannelId(), control, req.getSpeed());
+        }
         return ptzCommand.controlDevicePtz(req.getDeviceId(), control, req.getSpeed());
     }
 

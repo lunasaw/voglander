@@ -12,6 +12,7 @@ public class PtzWebAssembler {
     public DevicePtzReq toReq(PtzControlReq req) {
         DevicePtzReq r = new DevicePtzReq();
         r.setDeviceId(req.getDeviceId());
+        r.setChannelId(req.getChannelId());
         r.setControl(req.getCommand());
         r.setSpeed(req.getSpeed());
         return r;
@@ -20,6 +21,7 @@ public class PtzWebAssembler {
     public DevicePtzReq toStopReq(PtzStopReq req) {
         DevicePtzReq r = new DevicePtzReq();
         r.setDeviceId(req.getDeviceId());
+        r.setChannelId(req.getChannelId());
         r.setControl("STOP");
         r.setSpeed(0);
         return r;

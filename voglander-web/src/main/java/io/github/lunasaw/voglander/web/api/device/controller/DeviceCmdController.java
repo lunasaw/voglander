@@ -57,6 +57,9 @@ public class DeviceCmdController {
     @Autowired
     private Gb28181DeviceCommandService gbCommandService;
 
+    @Autowired
+    private io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeChannelGuard channelGuard;
+
     // ================================
     // 旧端点 Req 化（路径不变）
     // ================================
@@ -111,6 +114,14 @@ public class DeviceCmdController {
     @PostMapping("/guard")
     @Operation(summary = "下发设备布防或撤防指令")
     public AjaxResult<Boolean> guard(@Valid @RequestBody DeviceGuardReq req) {
+        if (req.channelId() != null) {
+            return switch (channelGuard.send(req.deviceId(), req.channelId(), req.armed())) {
+                case EXECUTED -> AjaxResult.success(true);
+                case REJECTED -> AjaxResult.error("下级返回布防/撤防执行失败");
+                case UNCONFIRMED -> AjaxResult.error("未收到布防/撤防执行结果，无法确认");
+                case UNAVAILABLE -> AjaxResult.error("设备通道不可用，未确认布防/撤防");
+            };
+        }
         ResultDTO<Void> result = gbCommandService.controlGuard(req.deviceId(), req.armed());
         return result.isSuccess() ? AjaxResult.success(true) : AjaxResult.error(result.getMessage());
     }

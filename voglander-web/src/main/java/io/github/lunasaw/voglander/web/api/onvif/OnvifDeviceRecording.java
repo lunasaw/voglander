@@ -28,6 +28,7 @@ public class OnvifDeviceRecording {
     record Capabilities(boolean recording, boolean search, boolean replay) {}
     record Query(OnvifSoap.Credentials credentials, Instant from, Instant to) {}
     record Playback(OnvifSoap.Credentials credentials, Instant from, Instant to, String recordingToken) {}
+    record JobQuery(OnvifSoap.Credentials credentials, String job) {}
     record JobAction(OnvifSoap.Credentials credentials, String job, RecordingClient.Mode mode) {}
     private record Session(OnvifRegistry.Camera camera, URI device, Map<String, URI> services,
                            OnvifClient.Credentials auth) {}
@@ -101,12 +102,25 @@ public class OnvifDeviceRecording {
         });
     }
 
+    RecordingClient.JobState state(String id, JobQuery query) {
+        return state(registry.get(id), query);
+    }
+
+    RecordingClient.JobState state(OnvifRegistry.Camera camera, JobQuery query) {
+        validateJobToken(query.job());
+        return invoke(() -> {
+            var session = session(camera, query.credentials());
+            return jobClient(session).jobState(query.job(), session.auth());
+        });
+    }
+
     RecordingClient.JobState mode(String id, JobAction action) {
         return mode(registry.get(id), action);
     }
 
     RecordingClient.JobState mode(OnvifRegistry.Camera camera, JobAction action) {
-        if (action.mode() == null || action.job() == null || action.job().isBlank() || action.job().length() > 256)
+        validateJobToken(action.job());
+        if (action.mode() == null)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请选择设备录像任务及操作");
         return invoke(() -> {
             var session = session(camera, action.credentials());
@@ -116,6 +130,11 @@ public class OnvifDeviceRecording {
             jobClient.setJobMode(action.job(), action.mode(), session.auth());
             return jobClient.jobState(action.job(), session.auth());
         });
+    }
+
+    private static void validateJobToken(String job) {
+        if (job == null || job.isBlank() || job.length() > 256)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请选择设备录像任务");
     }
 
     private RecordingClient jobClient(Session session) {

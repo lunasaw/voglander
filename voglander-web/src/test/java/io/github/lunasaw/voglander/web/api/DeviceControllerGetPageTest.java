@@ -29,7 +29,7 @@ import io.github.lunasaw.voglander.web.api.device.assembler.DeviceWebAssembler;
  * DeviceController#getPage 纯 Mockito 单元测试（S1）。
  *
  * <p>
- * 验证：请求转 DeviceQueryDTO 后调 Manager 分页；逐设备回填 channelCount；包装为 total + items。
+ * 验证：请求转 DeviceQueryDTO 后调 Manager 分页；批量回填 channelCount；包装为 total + items。
  * </p>
  *
  * @author luna
@@ -64,12 +64,19 @@ class DeviceControllerGetPageTest {
         dto.setType(1);
 
         Page<DeviceDTO> page = new Page<>(1, 10);
-        page.setRecords(java.util.List.of(dto));
-        page.setTotal(1L);
+        DeviceDTO noChannels = new DeviceDTO();
+        noChannels.setId(2L);
+        noChannels.setDeviceId("34020000001320000002");
+        noChannels.setStatus(1);
+        noChannels.setType(1);
+        var deviceIds = java.util.List.of(dto.getDeviceId(), noChannels.getDeviceId());
+        page.setRecords(java.util.List.of(dto, noChannels));
+        page.setTotal(2L);
 
         when(deviceWebAssembler.pageReqToQueryDto(any())).thenReturn(new DeviceQueryDTO());
         when(deviceManager.getPage(any(DeviceQueryDTO.class), anyInt(), anyInt())).thenReturn(page);
-        when(deviceChannelManager.countByDeviceId("34020000001320000001")).thenReturn(3L);
+        when(deviceChannelManager.countByDeviceIds(deviceIds))
+            .thenReturn(java.util.Map.of("34020000001320000001", 3L));
         when(deviceSubscriptionManager.listByDeviceIds(anyList())).thenReturn(java.util.Collections.emptyList());
 
         mvc.perform(post("/api/v1/device/getPage")
@@ -77,12 +84,14 @@ class DeviceControllerGetPageTest {
             .contentType(MediaType.APPLICATION_JSON)
             .content("{\"status\":1}"))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.data.total").value(1))
+            .andExpect(jsonPath("$.data.total").value(2))
             .andExpect(jsonPath("$.data.items[0].deviceId").value("34020000001320000001"))
             .andExpect(jsonPath("$.data.items[0].channelCount").value(3))
+            .andExpect(jsonPath("$.data.items[1].channelCount").value(0))
             .andExpect(jsonPath("$.data.items[0].statusName").value("在线"));
 
-        verify(deviceChannelManager).countByDeviceId("34020000001320000001");
+        verify(deviceChannelManager).countByDeviceIds(deviceIds);
+        verify(deviceChannelManager, never()).countByDeviceId(anyString());
     }
 
     @Test
@@ -100,6 +109,6 @@ class DeviceControllerGetPageTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.data.total").value(0));
 
-        verify(deviceChannelManager, never()).countByDeviceId(anyString());
+        verifyNoInteractions(deviceChannelManager);
     }
 }

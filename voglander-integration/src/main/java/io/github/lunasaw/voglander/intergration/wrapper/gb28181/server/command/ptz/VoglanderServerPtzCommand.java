@@ -73,6 +73,15 @@ public class VoglanderServerPtzCommand extends AbstractVoglanderServerCommand {
         return dispatchEnvelope(Gb28181CommandType.CONTROL_PTZ.type(), deviceId, payload);
     }
 
+    public ResultDTO<Void> controlChannelPtz(String deviceId, String channelId, String hex) {
+        return dispatchEnvelope(ChannelPresetSipAdapter.PTZ_TYPE, deviceId, Map.of("channelId", channelId, "hex", hex));
+    }
+
+    public ResultDTO<Void> controlChannelPtz(String deviceId, String channelId, PTZControlEnum control, Integer speed) {
+        return dispatchEnvelope(ChannelPresetSipAdapter.PTZ_TYPE, deviceId,
+            Map.of("channelId", channelId, "direction", control.name(), "speed", speed != null ? speed : DEFAULT_SPEED));
+    }
+
     public ResultDTO<Void> controlChannelPreset(String deviceId, String channelId, String action, int presetId) {
         return dispatchEnvelope(ChannelPresetSipAdapter.TYPE, deviceId,
             Map.of("channelId", channelId, "action", action, "presetId", presetId));

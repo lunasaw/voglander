@@ -1,0 +1,17 @@
+{
+  "passed": true,
+  "maxSteadySeconds": 2170,
+  "checks": {
+    "completed_full_profile": true,
+    "exact_persisted_inventory": true,
+    "steady_20000_online_catalog_and_fresh_for_30m": true,
+    "no_sampler_database_errors": true,
+    "no_udp_kernel_buffer_loss": true,
+    "catalog_roundtrip": true,
+    "device_status_roundtrip": true,
+    "100_same_ids_logout_reconnect": true,
+    "all_offline_at_end": true,
+    "all_simulators_successful": true,
+    "live_admin_and_business_command_recorded": true
+  }
+}

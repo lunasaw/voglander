@@ -33,6 +33,7 @@ public class CascadeChannelManager {
         if (dto.getCascadeChannelId() == null) {
             dto.setCascadeChannelId(dto.getLocalChannelId());
         }
+        validateOnvifExport(dto.getPlatformId(), dto.getLocalDeviceId(), dto.getLocalChannelId(), dto.getCascadeChannelId(), null);
         CascadeChannelDO doObj = CascadeAssembler.toDO(dto);
         cascadeChannelService.save(doObj);
         return doObj.getId();
@@ -102,8 +103,24 @@ public class CascadeChannelManager {
 
     public boolean update(CascadeChannelDTO dto) {
         Assert.notNull(dto.getId(), "id 不能为空");
+        CascadeChannelDTO previous = getById(dto.getId());
+        if (previous != null && previous.getLocalDeviceId() != null && previous.getLocalDeviceId().startsWith("onvif-")) {
+            Assert.isTrue(dto.getPlatformId() == null || dto.getPlatformId().equals(previous.getPlatformId()), "不能修改 ONVIF 映射的所属上级");
+            Assert.isTrue(dto.getLocalDeviceId() == null || dto.getLocalDeviceId().equals(previous.getLocalDeviceId()), "不能修改 ONVIF 映射的本地设备");
+            Assert.isTrue(dto.getLocalChannelId() == null || dto.getLocalChannelId().equals(previous.getLocalChannelId()), "不能修改 ONVIF 映射的本地通道");
+            validateOnvifExport(previous.getPlatformId(), previous.getLocalDeviceId(), previous.getLocalChannelId(),
+                dto.getCascadeChannelId() == null ? previous.getCascadeChannelId() : dto.getCascadeChannelId(), dto.getId());
+        }
         CascadeChannelDO update = CascadeAssembler.toDO(dto);
         return cascadeChannelService.updateById(update);
+    }
+
+    private void validateOnvifExport(String upper, String device, String channel, String alias, Long id) {
+        if (device == null || !device.startsWith("onvif-")) return;
+        Assert.isTrue(device.matches("onvif-[a-f0-9-]{36}") && device.equals(channel), "请选择已纳管的 ONVIF 默认通道");
+        Assert.isTrue(alias != null && alias.matches("[0-9]{20}"), "ONVIF 级联通道编码必须为 20 位国标数字");
+        var other = getByPlatformAndCascadeChannelId(upper, alias);
+        Assert.isTrue(other == null || other.getId().equals(id), "该上级平台已使用此级联通道编码");
     }
 
     public boolean delete(Long id) {
