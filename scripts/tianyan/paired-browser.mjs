@@ -29,18 +29,26 @@ export async function runBrowser({ fixture, playwrightModule, loopback, assert }
   const control = name => page.getByTestId('tianyan-' + name);
   const input = (name, fallback) => page.locator(env[name] ?? fallback).first();
   let inTask = false;
+  let stage = 'login';
   try {
     await page.goto(new URL(env.TY_BROWSER_LOGIN_PATH ?? '/auth/login', app).href, { waitUntil: 'domcontentloaded' });
-    await input('TY_BROWSER_LOGIN_USER_SELECTOR', 'input[autocomplete="username"], input[name="username"], input[placeholder*="账号"], input[placeholder*="用户名"]').fill(env.TY_BROWSER_USER);
+    await input('TY_BROWSER_LOGIN_USER_SELECTOR', 'input[autocomplete="username"], input[name="username"], input[placeholder*="账号"], input[placeholder*="用户名"], input[type="text"]').fill(env.TY_BROWSER_USER);
     await input('TY_BROWSER_LOGIN_PASSWORD_SELECTOR', 'input[type="password"]').fill(env.TY_BROWSER_PASSWORD);
-    await input('TY_BROWSER_LOGIN_SUBMIT_SELECTOR', 'button[type="submit"]').click();
-    await page.waitForURL(url => !url.pathname.includes('/auth/login'), { waitUntil: 'domcontentloaded' });
+    const loginResponse = page.waitForResponse(r => new URL(r.url()).pathname.endsWith('/auth/login') && r.request().method() === 'POST');
+    if (env.TY_BROWSER_LOGIN_SUBMIT_SELECTOR) await input('TY_BROWSER_LOGIN_SUBMIT_SELECTOR', 'button[type="submit"]').click();
+    else await input('TY_BROWSER_LOGIN_PASSWORD_SELECTOR', 'input[type="password"]').press('Enter');
+    const token = (await (await loginResponse).json())?.data?.accessToken;
+    assert(typeof token === 'string' && token.length > 0, 'real platform login did not issue a token');
+    await page.waitForURL(url => !url.pathname.includes('/auth/login') && !url.hash.includes('/auth/login'), { waitUntil: 'domcontentloaded' });
+    stage = 'workbench-route';
     await page.goto(new URL(env.TY_BROWSER_TY_PATH ?? '/tianyan', app).href, { waitUntil: 'domcontentloaded' });
+    stage = 'region-picker';
     await control('region-open').click();
     const province = env.TY_BROWSER_PROVINCE_CODE ?? '440000';
     await control('region-' + province).click();
     await control('region-' + (env.TY_REGION_CODE ?? fixture.regionCode)).click();
     await control('region-apply').click();
+    stage = 'task-form';
     const type = control('task-target-type');
     await type.waitFor();
     if (await type.evaluate(n => n.tagName === 'SELECT')) await type.selectOption('VEHICLE_DEMO');
@@ -57,10 +65,12 @@ export async function runBrowser({ fixture, playwrightModule, loopback, assert }
     }
     await control('task-create').click();
     inTask = true;
+    stage = 'timeline-observation';
     const timeline = control('timeline');
     const first = timeline.locator('[data-testid^="tianyan-observation-"]').first();
     await first.waitFor({ state: 'visible' });
     await first.click();
+    stage = 'evidence-image';
     const screenshot = control('evidence-image');
     await screenshot.waitFor({ state: 'visible' });
     await screenshot.evaluate(async n => { await n.decode(); });
@@ -69,6 +79,7 @@ export async function runBrowser({ fixture, playwrightModule, loopback, assert }
       const ctx = c.getContext('2d'); ctx.drawImage(img, 0, 0);
       return [...ctx.getImageData(20, 20, 1, 1).data].slice(0, 3);
     });
+    stage = 'evidence-video';
     await control('evidence-play').click();
     const media = control('evidence-media');
     await media.waitFor({ state: 'visible' });
@@ -93,6 +104,7 @@ export async function runBrowser({ fixture, playwrightModule, loopback, assert }
     await page.setViewportSize({ width: 390, height: 844 });
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), '390 px desktop viewport overflows');
     await page.screenshot({ path: resolve(art, 'selected-evidence-390.png') });
+    stage = 'stop';
     await control('return-to-latest').click();
     await control('task-stop').click();
     const stopConfirmation = env.TY_BROWSER_CONFIRM_STOP_SELECTOR;
@@ -100,6 +112,9 @@ export async function runBrowser({ fixture, playwrightModule, loopback, assert }
     await control('task-stop').waitFor({ state: 'hidden' });
     inTask = false;
     return { chromium: browser.version(), imageRgb, videoRgb, viewportWidths: [1440, 390], recordingsDecodedInBrowser: 1 };
+  } catch (error) {
+    console.error('Tianyan browser stage: ' + stage + ' (' + error.name + ')');
+    throw new Error('Chromium ' + stage + ' failed (' + error.name + ')');
   } finally {
     if (inTask) {
       try {

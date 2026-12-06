@@ -49,14 +49,14 @@ function unwrap(body) {
   }
   return body && Object.hasOwn(body, 'data') ? body.data : body;
 }
-async function request(path, { token = user, method = 'GET', body, key, statuses = [200], raw = false } = {}) {
+async function request(path, { token = user, method = 'GET', body, key, statuses = [200], raw = false, accept = 'application/json' } = {}) {
   const res = await fetch(dataUrl(path), {
     method, redirect: 'error', signal: AbortSignal.timeout(8000),
-    headers: { Accept: 'application/json', ...auth(token), ...(body ? { 'Content-Type': 'application/json' } : {}),
+    headers: { Accept: accept, ...auth(token), ...(body ? { 'Content-Type': 'application/json' } : {}),
       ...(key ? { 'Idempotency-Key': key } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   });
-  assert(statuses.includes(res.status), `unexpected HTTP ${res.status}; expected ${statuses.join('/')}`);
+  assert(statuses.includes(res.status), `unexpected HTTP ${res.status}; expected ${statuses.join('/')}; operation ${method} ${path.split('?')[0].replace(/\b[a-f0-9]{20,}\b/g, ':id')}`);
   if (raw) { await res.body?.cancel(); return res.status; }
   const value = await res.json();
   return unwrap(value);
@@ -157,7 +157,7 @@ async function decode(url, kind) {
   try {
     await writeFile(path, Buffer.concat(chunks));
     const decoded = await ff(args.FFMPEG ?? 'ffmpeg', ['-nostdin', '-v', 'error', '-threads', '1', '-protocol_whitelist', 'file,pipe',
-      '-i', path, '-vf', 'crop=1:1:20:20:exact=1', '-frames:v', '1', '-c:v', 'rawvideo', '-pix_fmt', 'rgb24', '-f', 'rawvideo', 'pipe:1'],
+      '-i', path, '-vf', 'scale=1:1:flags=area', '-frames:v', '1', '-c:v', 'rawvideo', '-pix_fmt', 'rgb24', '-f', 'rawvideo', 'pipe:1'],
     { encoding: 'buffer', maxBuffer: 256 * 1024, timeout: 8000 });
     assert.equal(decoded.stdout.length, 3, 'decoder produced no complete RGB pixel');
     return [...decoded.stdout];
@@ -231,7 +231,7 @@ async function main() {
     await request(taskPath(task), { token: other, statuses: privateTask, raw: true });
     await request(taskPath(task) + '/observations', { token: other, statuses: privateTask, raw: true });
     await request(taskPath(task) + ':stop', { token: other, method: 'POST', key: randomUUID(), statuses: privateTask, raw: true });
-    await request('/feed?taskId=' + encodeURIComponent(task), { token: other, statuses: privateTask, raw: true });
+    await request('/feed?taskId=' + encodeURIComponent(task), { token: other, statuses: privateTask, raw: true, accept: 'text/event-stream' });
     await request(taskPath(task), { token: '', statuses: [401, 403], raw: true });
     const visible = assertRowList(await request('/tasks', { token: other }));
     assert(!visible.some(t => t.taskId === task), 'other actor task list discloses task');
