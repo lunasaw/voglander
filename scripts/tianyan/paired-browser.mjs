@@ -15,8 +15,10 @@ export async function runBrowser({ fixture, playwrightModule, loopback, assert }
   assert(chromium, 'Chromium runner missing');
   const art = resolve(env.TY_BROWSER_ARTIFACTS ?? '/tmp/tianyan-v11-browser');
   await mkdir(art, { recursive: true });
+  const verifyControls = env.TY_VERIFY_WORKBENCH_CONTROLS === '1';
   const browser = await chromium.launch({ executablePath: env.TY_BROWSER_EXECUTABLE, headless: true,
-    args: env.TY_BROWSER_NO_SANDBOX === '1' ? ['--no-sandbox'] : [] });
+    args: [...(env.TY_BROWSER_NO_SANDBOX === '1' ? ['--no-sandbox'] : []),
+      ...(verifyControls ? ['--disable-webgl'] : [])] });
   const context = await browser.newContext({ viewport: { width: 1440, height: 920 }, serviceWorkers: 'block' });
   // There must be no real footage, map credentials, third-party traffic or uncontrolled redirects in this deterministic run.
   await context.route('**/*', async (route) => {
@@ -48,11 +50,55 @@ export async function runBrowser({ fixture, playwrightModule, loopback, assert }
       assert(!(await page.locator('header').evaluateAll(rows => rows.some(e => e.getBoundingClientRect().height > 10))),
         'Tianyan still shows the platform header');
     }
+    if (verifyControls) {
+      stage = 'offline-layer-degradation';
+      await page.getByText('底图未配置或暂不可用', { exact: true }).waitFor();
+      await page.getByRole('button', { name: '图层', exact: true }).click();
+      const layers = page.getByRole('region', { name: '地图图层' });
+      const dark = layers.getByRole('button', { name: '深色', exact: true });
+      assert(await dark.isDisabled(), 'dark layer must be disabled when WebGL is unavailable');
+      await layers.getByRole('status').filter({ hasText: '深色需要 WebGL' }).waitFor();
+      for (const label of ['卫星', '标准']) {
+        const button = layers.getByRole('button', { name: label, exact: true });
+        await button.click();
+        assert(await button.getAttribute('aria-pressed') === 'true', 'layer control did not change');
+      }
+      await page.keyboard.press('Escape');
+      await layers.waitFor({ state: 'hidden' });
+      stage = 'recent-cards';
+      const cards = page.getByRole('region', { name: '机位抓拍' }).getByRole('button');
+      await cards.nth(2).waitFor();
+      assert(await cards.count() <= 5, 'default view overfills recent cards');
+      stage = 'keyboard-search';
+      await page.keyboard.press('/');
+      const keyword = page.getByRole('searchbox', { name: '关键词', exact: true });
+      await keyword.waitFor();
+      await page.waitForFunction(() => document.activeElement?.id === 'ty-search');
+      const filterResponse = page.waitForResponse(r => {
+        const url = new URL(r.url());
+        return url.pathname.endsWith('/events') && url.searchParams.get('q') === '合成';
+      });
+      await keyword.fill('合成');
+      const payload = await (await filterResponse).json();
+      assert(payload?.data?.items?.length > 0, 'real search did not return seeded synthetic catalogue events');
+      await page.screenshot({ path: resolve(art, 'keyboard-search-1440.png') });
+      await keyword.press('Escape');
+      await keyword.waitFor({ state: 'hidden' });
+      stage = 'region-picker';
+    }
     await control('region-open').click();
     const province = env.TY_BROWSER_PROVINCE_CODE ?? '440000';
     await control('region-' + province).click();
     await control('region-' + (env.TY_REGION_CODE ?? fixture.regionCode)).click();
     await control('region-apply').click();
+    if (verifyControls) {
+      stage = 'neighbor-lock';
+      const lock = control('neighbor-lock');
+      await lock.click();
+      assert(await lock.getAttribute('aria-pressed') === 'true', 'region lock did not engage');
+      await lock.click();
+      assert(await lock.getAttribute('aria-pressed') === 'false', 'region lock did not release');
+    }
     stage = 'task-form';
     await page.getByRole('button', { name: '跟踪', exact: true }).click();
     const type = control('task-target-type');
@@ -122,7 +168,9 @@ export async function runBrowser({ fixture, playwrightModule, loopback, assert }
       await page.getByRole('button', { name: '返回平台', exact: true }).click();
       await page.waitForFunction(() => [...document.querySelectorAll('header')].some(e => e.getBoundingClientRect().height > 10));
     }
-    return { chromium: browser.version(), imageRgb, videoRgb, viewportWidths: [1440, 390], recordingsDecodedInBrowser: 1 };
+    return { chromium: browser.version(), imageRgb, videoRgb, viewportWidths: [1440, 390], recordingsDecodedInBrowser: 1,
+      ...(verifyControls ? { workbench: { keyboardSearch: true, dismissPopups: true, recentCards3to5: true,
+        regionLockToggle: true, noWebGlFallback: true, actualAmapTiles: 'NOT_VERIFIED' } } : {}) };
   } catch (error) {
     console.error('Tianyan browser stage: ' + stage + ' (' + error.name + ')');
     if (stage === 'evidence-video') console.error('Tianyan media state: ' + JSON.stringify(
