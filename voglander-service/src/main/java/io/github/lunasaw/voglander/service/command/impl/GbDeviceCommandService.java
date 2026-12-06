@@ -57,6 +57,8 @@ public class GbDeviceCommandService implements Gb28181DeviceCommandService {
     @Autowired
     private VoglanderServerMediaCommand  mediaCommand;
     @Autowired
+    private io.github.lunasaw.voglander.intergration.wrapper.gb28181.server.command.ArchiveInfoTransport archiveControl;
+    @Autowired
     private VoglanderServerConfigCommand configCommand;
     @Autowired
     private VoglanderServerAlarmCommand  alarmCommand;
@@ -201,8 +203,12 @@ public class GbDeviceCommandService implements Gb28181DeviceCommandService {
             return ResultDTOUtils.failure(ServiceExceptionEnum.LIVE_STREAM_NOT_FOUND.getCode(),
                 "指定的设备录像回放会话不存在");
         }
-        return data == null ? mediaCommand.controlPlayBack(session.getDeviceId(), playAction)
-            : mediaCommand.controlPlayBack(session.getDeviceId(), playAction, data);
+        String content = data == null ? playAction.getControlBody() : playAction.getControlBody(data);
+        int status = archiveControl.send(session.getCallId(), content, 7).join();
+        return status >= 200 && status < 300 ? ResultDTOUtils.success()
+            : ResultDTOUtils.failure(ServiceExceptionEnum.PLAYBACK_CONTROL_FAILED.getCode(),
+                status == 501 ? "该回放通道不支持同会话控制" : "录像设备未确认该操作 (SIP " + status + ")");
+
     }
 
     private static Object playbackParameter(PlayActionEnums action, String param) {

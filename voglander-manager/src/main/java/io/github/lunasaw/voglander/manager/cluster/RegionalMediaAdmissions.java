@@ -25,6 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class RegionalMediaAdmissions {
     private final RegionalMediaStore store;
     private final MediaNodeManager nodes;
+    private final RegionalMediaHealth health;
     private final RegionalMediaPlanner planner = new RegionalMediaPlanner();
 
     public record Preview(List<Node> candidates, Decision decision) {}
@@ -98,6 +99,7 @@ public class RegionalMediaAdmissions {
             if (stored != null) actual.put(id, stored);
             Health health = stored == null || !Boolean.TRUE.equals(stored.getEnabled()) ? Health.UNAVAILABLE
                 : criteria.draining() ? Health.DRAINING
+                : policy.dispatchEnabled() ? this.health.health(stored)
                 : stored.getStatus() == null ? Health.UNKNOWN
                 : stored.getStatus() == 1 ? Health.READY : Health.UNAVAILABLE;
             metrics.add(new Node(id, criteria.region(), health, active.getOrDefault(id, 0), criteria.capacity(), criteria.operations()));

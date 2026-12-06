@@ -125,31 +125,41 @@ public class MediaPlayServiceImpl implements MediaPlayService {
 
     @Override
     public LivePlayDTO startLive(LiveStartDTO dto) {
-        return establish(dto, null, null, null);
+        return establish(dto, null, null, null, false);
     }
 
     @Override
     public LivePlayDTO startPlayback(LiveStartDTO dto, String startTime, String endTime) {
         RecordRange.parse(startTime, endTime);
-        return establish(dto, startTime, endTime, null);
+        return establish(dto, startTime, endTime, null, false);
     }
 
     @Override
     public CascadeLiveSource.Stream startRegionalGbCascade(LiveStartDTO dto, String start, String end) {
+        return startCascadeRelay(dto, start, end, true);
+    }
+
+    @Override
+    public CascadeLiveSource.Stream startGbCascadeArchive(LiveStartDTO dto, String start, String end) {
+        Assert.hasText(start, "回放开始时间不能为空");
+        return startCascadeRelay(dto, start, end, false);
+    }
+
+    private CascadeLiveSource.Stream startCascadeRelay(LiveStartDTO dto, String start, String end, boolean requireGoverned) {
         if (start != null) RecordRange.parse(start, end);
         var pinned = new java.util.concurrent.atomic.AtomicReference<ZlmNode>();
-        LivePlayDTO playback = establish(dto, start, end, pinned);
+        LivePlayDTO playback = establish(dto, start, end, pinned, requireGoverned);
         ZlmNode node = pinned.get();
         if (node == null) {
             closeStream(playback.getStreamId());
             throw new ServiceException(ServiceExceptionEnum.LIVE_NODE_UNAVAILABLE);
         }
         return new CascadeLiveSource.Stream(node.getHost(), node.getSecret(), "__defaultVhost__", ZLM_APP,
-            playback.getStreamId(), () -> closeStream(playback.getStreamId()));
+            playback.getStreamId(), () -> closeStream(playback.getStreamId()), start == null ? null : playback.getCallId());
     }
 
     private LivePlayDTO establish(LiveStartDTO dto, String startTime, String endTime,
-        java.util.concurrent.atomic.AtomicReference<ZlmNode> relayNode) {
+        java.util.concurrent.atomic.AtomicReference<ZlmNode> relayNode, boolean requireGoverned) {
         boolean cascade = relayNode != null;
         Assert.notNull(dto, "直播请求不能为空");
         Assert.hasText(dto.getDeviceId(), "deviceId不能为空");
@@ -210,7 +220,7 @@ public class MediaPlayServiceImpl implements MediaPlayService {
 
             // 2. 选节点（负载均衡），亲和由 nodeServerId 持久化承载
             boolean governed = regional != null && regional.governed(dto.getDeviceId());
-            if (cascade && !governed) throw new ServiceException(ServiceExceptionEnum.LIVE_NODE_UNAVAILABLE);
+            if (requireGoverned && !governed) throw new ServiceException(ServiceExceptionEnum.LIVE_NODE_UNAVAILABLE);
             if (governed) {
                 try {
                     claim = regional.reserve(streamId, dto.getDeviceId(), cascade

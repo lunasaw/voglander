@@ -16,6 +16,9 @@ import io.github.lunasaw.voglander.service.live.dto.LiveStartDTO;
 public interface MediaPlayService {
     io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeLiveSource.Stream
         startRegionalGbCascade(LiveStartDTO dto, String playbackStart, String playbackEnd);
+    io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeLiveSource.Stream
+        startGbCascadeArchive(LiveStartDTO dto, String playbackStart, String playbackEnd);
+
 
 
     /**
