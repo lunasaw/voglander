@@ -53,3 +53,10 @@ gateway:
 该配置不改变上级 SIP 认证、地址校验或通道授权。由部署方确保配置的地址受信且可路由，按需限制媒体网络出口。此项没有启用 NAT、TCP RTP 或任意地址代理。
 
 在受控 Linux 验收环境用 `CASCADE_RECOVERY_VERIFY=true CASCADE_SPLIT_NETWORK_VERIFY=true bash scripts/cascade-e2e/two-voglander.sh`。用不同回环 IP 绑定两个真实 Voglander 的 SIP，并将上级 ZLM 设在第三个地址。先确认实流/释放，然后挂起上级进程，以实际 SIP 响应消失触发恢复；恢复进程后要求自动注册成功、原通道映射无重复、新点播再次真实解码且两端释放。该测试能覆盖不同 SIP/RTP 地址及协议恢复，不等价于两台真实主机、网关/防火墙或 NAT 测试。
+
+### 区域媒体实流验收
+
+设置 `CASCADE_REGIONAL_VERIFY=true CASCADE_SPLIT_NETWORK_VERIFY=true`，使用相同入口；
+脚本额外启动西区 ZLM 和一台原生 GB 模拟器。需确保额外的 20082、20554、21935 和 33000–33063
+端口未占用。覆盖本区优先、容量触发授权回退、同一媒体节点收/推、切换策略不迁移正在播放的会话及停止清理。
+勿把该用例与录像或恢复模式合并在同一个运行中。

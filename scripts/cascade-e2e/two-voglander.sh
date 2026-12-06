@@ -30,6 +30,12 @@ for lane in upper lower; do
   "$REDIS_BIN" --bind 127.0.0.1 --port "$port" --save '' --appendonly no --dir "$run/$lane" >"$run/$lane/redis.log" 2>&1 & pids+=("$!")
   "$ZLM_BIN" -c "$run/$lane/zlm.ini" -t 2 --affinity=0 >"$run/$lane/media.log" 2>&1 & pids+=("$!")
 done
+if [[ ${CASCADE_REGIONAL_VERIFY:-false} == true ]]; then
+  mkdir -p "$run/west"
+  sed -e 's/18082/20082/g; s/11935/21935/g; s/18000/20000/g; s/18554/20554/g; s/11000/21000/g; s/31000-31063/33000-33063/g; s/zlm-lab/zlm-west/g'     scripts/lab-e2e/zlm.ini >"$run/west/zlm.ini"
+  printf '\n[srt]\nport=20010\n' >>"$run/west/zlm.ini"
+  "$ZLM_BIN" -c "$run/west/zlm.ini" -t 2 --affinity=0 >"$run/west/media.log" 2>&1 & pids+=("$!")
+fi
 export CASCADE_UPPER_SIP_IP=127.0.0.1 CASCADE_LOWER_SIP_IP=127.0.0.1
 route_options=()
 if [[ ${CASCADE_SPLIT_NETWORK_VERIFY:-false} == true ]]; then
@@ -86,10 +92,18 @@ for port in 18181 19181; do
 done
 ffmpeg -nostdin -v error -re -f lavfi -i testsrc2=size=320x180:rate=15 -c:v libx264 -threads 1 -g 15 -bf 0 -profile:v baseline -pix_fmt yuv420p -tune zerolatency -f flv rtmp://127.0.0.1:11935/live/onvif-fixture >"$run/lower/fixture-video.log" 2>&1 & pids+=("$!")
 java -jar "$ONVIF_SERVER_JAR" --bind 127.0.0.1 --http-port 38093 --discovery-port 0 --name "Cascade fixture" --main-rtsp rtsp://127.0.0.1:18554/live/onvif-fixture --sub-rtsp rtsp://127.0.0.1:18554/live/onvif-fixture "${camera_options[@]}" >"$run/lower/fixture-camera.log" 2>&1 & pids+=("$!")
+if [[ ${CASCADE_REGIONAL_VERIFY:-false} == true ]]; then
+  CASCADE_NATIVE_FIXTURE="$here/native-camera.py"
+  ffmpeg -nostdin -v error -re -f lavfi -i "testsrc2=size=320x180:rate=15,negate" -c:v libx264 -threads 1 -g 15 -bf 0 \
+    -profile:v baseline -pix_fmt yuv420p -tune zerolatency -f flv rtmp://127.0.0.1:11935/live/talk_fixture_video \
+    >"$run/lower/native-fixture-video.log" 2>&1 & pids+=("$!")
+fi
 if [[ "${CASCADE_NATIVE_FIXTURE:-}" != "" ]]; then
-  GB_TALK_FIXTURE_PASSWORD="$CASCADE_TEST_PASSWORD" python3 "$CASCADE_NATIVE_FIXTURE" \
+  native_options=()
+  [[ ${CASCADE_REGIONAL_VERIFY:-false} != true ]] || native_options=(--zlm-port 18082 --platform-host "$CASCADE_LOWER_SIP_IP")
+  GB_TALK_ZLM_SECRET=voglander-local-lab GB_TALK_FIXTURE_PASSWORD="$CASCADE_TEST_PASSWORD" python3 "$CASCADE_NATIVE_FIXTURE" \
     --device 34020000001320000091 --channel 34020000001320000092 --platform 34020000002000000001 \
-    --platform-port 5060 --duration 140 --verify-ptz >"$run/lower/gb-camera.jsonl" 2>&1 & pids+=("$!")
+    --platform-port 5060 --duration 220 --verify-ptz "${native_options[@]}" >"$run/lower/gb-camera.jsonl" 2>&1 & pids+=("$!")
 fi
 python3 "$here/two_voglander.py" | tee "$run/result.jsonl"
 if [[ -n ${VOG_FRONTEND_DIST:-} && -n ${VOG_PLAYWRIGHT:-} && -n ${CHROME:-} ]]; then

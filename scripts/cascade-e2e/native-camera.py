@@ -74,7 +74,10 @@ def meter(samples):
 
 def run(a):
     host = "127.0.0.1"
-    peer = (host, a.platform_port)
+    import ipaddress
+    if not ipaddress.IPv4Address(a.platform_host).is_loopback:
+        raise ValueError("Fixture platform must remain on a local loopback address")
+    peer = (a.platform_host, a.platform_port)
     for value in (a.device, a.channel, a.platform):
         if not re.fullmatch(r"\d{20}", value): raise ValueError("Expected isolated fixture GB IDs")
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as signaling, socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as audio:
@@ -83,8 +86,8 @@ def run(a):
         local_port, media_port = signaling.getsockname()[1], audio.getsockname()[1]
         contact = f"<sip:{a.device}@{host}:{local_port}>"
         origin = f"<sip:{a.device}@{host}>;tag={tag()}"
-        target = f"<sip:{a.platform}@{host}:{a.platform_port}>"
-        uri = f"sip:{a.platform}@{host}:{a.platform_port}"
+        target = f"<sip:{a.platform}@{a.platform_host}:{a.platform_port}>"
+        uri = f"sip:{a.platform}@{a.platform_host}:{a.platform_port}"
         reg_call = tag() + "@" + host
         seq = 0
         registered = False
@@ -187,7 +190,7 @@ def run(a):
             while time.monotonic() < started + a.duration:
                 for item, _ in sel.select(.005 if return_target and acked else .2):
                     raw, sender = item.fileobj.recvfrom(20_000)
-                    if sender[0] != host: continue
+                    if sender[0] != (a.platform_host if item.data == "sip" else host): continue
                     if item.data == "rtp":
                         if not dialog or not acked or len(raw) != 172 or raw[0] != 0x80 or raw[1] & 127 != 8: continue
                         if struct.unpack_from("!I", raw, 8)[0] != offered_ssrc: continue
@@ -306,6 +309,7 @@ if __name__ == "__main__":
     p.add_argument("--device", default="34020000001320000091")
     p.add_argument("--channel", default="34020000001320000092")
     p.add_argument("--platform", default="34020000002000000001")
+    p.add_argument("--platform-host", default="127.0.0.1")
     p.add_argument("--platform-port", type=int, default=5060)
     p.add_argument("--sip-port", type=int, default=0)
     p.add_argument("--duration", type=int, default=120)

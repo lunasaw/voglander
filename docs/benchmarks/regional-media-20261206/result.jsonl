@@ -1,0 +1,7 @@
+{"event": "two_voglander_registered", "upper": "34020000002000000099", "lower": "34020000002000000098", "upperSipAddress": "127.51.0.2", "lowerSipAddress": "127.52.0.2"}
+{"event": "two_voglander_catalog", "mapping": "34020000001320000094"}
+{"event": "regional_local_then_capacity_fallback", "local": "zlm-lab", "fallback": "zlm-west", "reason": "AT_CAPACITY"}
+{"event": "regional_cascade_frames", "alias": "34020000001320000094", "operations": "GB_SEND+ONVIF_PULL", "region": "west", "selected": "zlm-west", "frames": 10}
+{"event": "regional_cascade_frames", "alias": "34020000001320000095", "operations": "GB_RECEIVE+GB_SEND", "region": "west", "selected": "zlm-west", "frames": 10}
+{"event": "regional_policy_change_pins_active_and_rejects_new", "revision": 2, "active": 3, "auditEvents": 2}
+{"event": "regional_original_nodes_released", "upper": true, "east": true, "west": true, "remaining": 0}
