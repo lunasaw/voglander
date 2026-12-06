@@ -236,7 +236,7 @@ public class VoglanderZlmHookServiceImpl extends AbstractZlmHookService {
         log.info("ZLM流未找到回调 - 应用: {}, 流名: {}", param.getApp(), streamId);
 
         // 仅处理 GB28181 流（gb_live_ 直播 / gb_back_ 回放）；其余（外部拉流等）不在本入口管控
-        if (streamId == null || !(streamId.startsWith("gb_live_") || streamId.startsWith("gb_back_"))) {
+        if (streamId == null || !(streamId.startsWith("gb_live_") || streamId.startsWith("gb_back_") || streamId.startsWith("gb_cascade_"))) {
             return;
         }
 

@@ -263,6 +263,95 @@ def verify_unsupported_onvif_guard(upper):
     emit('cascade_onvif_guard_explicit_negative_verified', cases=['SetGuard','ResetGuard'],
          unmappedRejectedByUpper=True, simulatorCallCount=0, reportedExecuted=False)
 
+def verify_regional(upper, lower, camera, asset):
+    root = '/api/v1/media-orchestration'
+    native, native_channel, native_alias = '34020000001320000091', '34020000001320000092', '34020000001320000095'
+    add_node(lower, 'zlm-west', 20082)
+    # Node-health integration is managed externally on this baseline. Observe the real
+    # media processes first, then publish their READY status through the admin API.
+    with urlopen(f'http://127.0.0.1:20082/index/api/getServerConfig?secret={SECRET}', timeout=4) as ready:
+        assert json.load(ready)['code'] == 0
+    for node in ('zlm-lab','zlm-west'):
+        lower.api(f'/api/v1/mediaNode/updateStatus/{node}?status=1','PUT')
+    until(lambda:db('lower','SELECT 1 FROM tb_device_channel WHERE device_id=? AND channel_id=?',native,native_channel),
+          'Native fixture did not register its channel')
+    wait_media(18082,'live','talk_fixture_video',True,'Native fixture test picture did not start',20)
+    lower.api('/api/v1/cascade/channel','POST',dict(platformId=PARENT,localDeviceId=native,localChannelId=native_channel,
+        cascadeChannelId=native_alias,cascadeName='Native GB via lower Voglander'))
+    upper.api('/api/v1/device-cmd/query-catalog','POST',dict(deviceId=CHILD))
+    until(lambda:db('upper','SELECT 1 FROM tb_device_channel WHERE device_id=? AND channel_id=?',CHILD,native_alias),
+          'Upper does not have native channel mapping')
+    fresh = lower.api(root+'/topology')
+    assert fresh['revision'] == 0 and not fresh['dispatchEnabled']
+    operations=['GB_RECEIVE','ONVIF_PULL','GB_SEND']
+    config=dict(**fresh)
+    config.update(dispatchEnabled=True,deviceRegions={asset:'east',native:'east'},fallbacks={'east':['west']},
+        nodes={'zlm-lab':dict(region='east',capacity=1,draining=False,operations=operations),
+               'zlm-west':dict(region='west',capacity=2,draining=False,operations=operations)})
+    saved=lower.api(root+'/topology','PUT',config)
+    assert saved['revision']==1 and lower.api(root+'/topology')==saved
+    try:
+        lower.api(root+'/topology','PUT',config)
+    except RuntimeError as ex:
+        assert '刷新' in str(ex), str(ex)
+    else:
+        raise AssertionError('Stale topology overwrote persisted policy')
+    lower.api(root+'/status')  # authenticated in this fixture
+    local=lower.api(f"/api/v1/onvif/devices/{camera['id']}/preview",'POST',dict(profile='main'))
+    assert local['node']=='zlm-lab',local
+    wait_media(18082,'onvif-preview',local['stream'],True,'Default local ONVIF preview has no frames',20)
+    look=lower.api(root+f'/plan?deviceId={asset}&platformId={PARENT}&channelId={asset}')
+    assert look['decision']['nodeId']=='zlm-west' and look['decision']['reason']=='POLICY_FALLBACK',look
+    emit('regional_local_then_capacity_fallback',local='zlm-lab',fallback='zlm-west',reason='AT_CAPACITY')
+    opened=[]
+    decoded=[]
+    try:
+        for alias, device, app in ((ALIAS,asset,'onvif-preview'),(native_alias,native,'rtp')):
+            response=upper.api('/api/v1/live/start','POST',dict(deviceId=CHILD,channelId=alias,streamMode='UDP'))
+            stream=response['streamId']
+            opened.append(stream)
+            route=next(row for row in lower.api(root+'/allocations') if row['deviceId']==device and 'GB_SEND' in row['operation'])
+            assert route['nodeId']=='zlm-west' and route['reason']=='POLICY_FALLBACK',route
+            assert set(route['operation'].split('+'))=={'GB_SEND','ONVIF_PULL' if device==asset else 'GB_RECEIVE'},route
+            lower_stream=route['leaseId'].removeprefix('onvif:')
+            wait_media(20082,app,lower_stream,True,'Selected west node did not receive the stream',12)
+            assert not media(18082,app,lower_stream), 'Fallback source appeared on east'
+            address=f'rtsp://127.0.0.1:19554/rtp/{stream}'
+            result=subprocess.run(['ffmpeg','-threads','1','-rtsp_transport','tcp','-v','error','-probesize','2048',
+                '-analyzeduration','250000','-i',address,'-frames:v','10','-f','framemd5','-'],
+                capture_output=True,text=True,timeout=18,check=True).stdout
+            assert sum(1 for line in result.splitlines() if line and not line.startswith('#'))==10
+            decoded.append((device,app,lower_stream))
+            emit('regional_cascade_frames',alias=alias,operations=route['operation'],region=route['region'],
+                 selected=route['nodeId'],frames=10)
+        config=dict(saved)
+        config['fallbacks']={}
+        config['nodes']={key:dict(value,draining=True) for key,value in saved['nodes'].items()}
+        changed=lower.api(root+'/topology','PUT',config)
+        assert changed['revision']==2
+        events=lower.api(root+'/audit')
+        assert events[0]['revision']==2 and events[0]['operator']=='1',events
+        assert len(lower.api(root+'/allocations'))==3
+        for _,app,stream in decoded: assert media(20082,app,stream)
+        # Draining nodes remain attached to old sessions while new sessions fail closed.
+        try:
+            lower.api(f"/api/v1/onvif/devices/{camera['id']}/preview",'POST',dict(profile='main'))
+        except RuntimeError as ex:
+            assert '503' in str(ex) or '媒体节点' in str(ex)
+        else:
+            raise AssertionError('Draining-only topology admitted a new preview')
+        assert len(lower.api(root+'/allocations'))==3
+        emit('regional_policy_change_pins_active_and_rejects_new',revision=2,active=3,auditEvents=len(events))
+    finally:
+        for stream in opened: upper.api('/api/v1/live/stop','POST',dict(streamId=stream))
+        lower.api(f"/api/v1/onvif/devices/{camera['id']}/preview/{local['stream']}",'DELETE')
+    for _,app,stream in decoded:
+        wait_media(20082, app, stream, False, 'West did not release the pinned fallback source', 80)
+    for stream in opened:
+        wait_media(19082,'rtp',stream,False,'Upper media not released',80)
+    until(lambda:not lower.api(root+'/allocations'),'Leases not released after policy update',20)
+    emit('regional_original_nodes_released',upper=True,east=True,west=True,remaining=0)
+
 def main():
     upper=Http(19181); lower=Http(18181)
     upper.login(); lower.login()
@@ -281,6 +370,9 @@ def main():
     upper.api('/api/v1/device-cmd/query-catalog','POST',dict(deviceId=CHILD))
     until(lambda:db('upper','SELECT 1 FROM tb_device_channel WHERE device_id=? AND channel_id=?',CHILD,ALIAS),'Upper Voglander did not persist mapped channel from SIP Catalog')
     emit('two_voglander_catalog',mapping=ALIAS)
+    if os.environ.get('CASCADE_REGIONAL_VERIFY') == 'true':
+        verify_regional(upper,lower,camera,asset)
+        return
     if os.environ.get('CASCADE_PROFILEG_VERIFY') == 'true':
         verify_profile_g(upper,camera)
         return

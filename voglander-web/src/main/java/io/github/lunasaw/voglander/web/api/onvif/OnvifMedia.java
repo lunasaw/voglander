@@ -3,6 +3,9 @@ package io.github.lunasaw.voglander.web.api.onvif;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import io.github.lunasaw.voglander.manager.domaon.dto.MediaNodeDTO;
+import io.github.lunasaw.voglander.manager.cluster.RegionalMediaAdmissions;
+import io.github.lunasaw.voglander.manager.cluster.RegionalMediaPlanner.Operation;
+import java.util.Set;
 import io.github.lunasaw.voglander.manager.manager.MediaNodeManager;
 import io.github.lunasaw.zlm.api.ZlmRestService;
 import java.net.URI;
@@ -32,8 +35,11 @@ public class OnvifMedia {
     record NodeOption(String id, String name) {}
     record Discovery(String name, String address, String hardware) {}
     record Preview(String stream, String node, String vhost, String app, long expiresAt) {}
-    private record Lease(String camera, String node, long expiresAt, String owner) {}
+    private record Lease(String camera, MediaNodeDTO node, long expiresAt, String owner,
+        RegionalMediaAdmissions.Claim regionalClaim) {}
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private RegionalMediaAdmissions regional;
     private final MediaNodeManager nodes;
     private final OnvifNetwork network;
     private final boolean discoveryEnabled;
@@ -119,27 +125,52 @@ public class OnvifMedia {
 
     boolean nativeUriEnabled() { return nativeUriEnabled; }
 
+    boolean regionalRouteEnabled(OnvifRegistry.Camera camera) {
+        return regional != null && regional.governed("onvif-" + camera.id());
+    }
+
     Preview start(OnvifRegistry.Camera camera, URI rtsp, OnvifSoap.Credentials auth, String owner) {
-        return start(camera, rtsp, auth, owner, LEASE_MS);
+        return start(camera, rtsp, auth, owner, LEASE_MS, false);
     }
 
     Preview startCascade(OnvifRegistry.Camera camera, URI rtsp, OnvifSoap.Credentials auth, String owner) {
-        return start(camera, rtsp, auth, owner, java.time.Duration.ofHours(2).toMillis());
+        return start(camera, rtsp, auth, owner, java.time.Duration.ofHours(2).toMillis(), true);
     }
 
-    private Preview start(OnvifRegistry.Camera camera, URI rtsp, OnvifSoap.Credentials auth, String owner, long leaseMs) {
-        MediaNodeDTO node = node(camera.node());
+    private Preview start(OnvifRegistry.Camera camera, URI rtsp, OnvifSoap.Credentials auth, String owner, long leaseMs,
+        boolean cascade) {
         if (!previewSlots.tryAcquire()) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "预览连接已满");
         String stream = UUID.randomUUID().toString().replace("-", "");
         long expires = clock.millis() + leaseMs;
+        RegionalMediaAdmissions.Claim claim = null;
+        MediaNodeDTO node = null;
+        boolean proxyStarted = false;
         try {
+            String deviceId = "onvif-" + camera.id();
+            if (regional != null && regional.governed(deviceId)) {
+                try {
+                    claim = regional.reserve("onvif:" + stream, deviceId,
+                        cascade ? Set.of(Operation.ONVIF_PULL, Operation.GB_SEND) : Set.of(Operation.ONVIF_PULL));
+                } catch (IllegalStateException ex) {
+                    throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage());
+                }
+            }
+            node = claim == null ? node(camera.node()) : claim.node();
             zlm(node, "addStreamProxy", Map.of("vhost", VHOST, "app", APP, "stream", stream,
                 "url", playbackUrl(rtsp, auth), "retry_count", 1, "timeout_sec", 5,
                 "auto_close", 1, "enable_mp4", 0, "enable_hls", 0));
-            leases.put(stream, new Lease(camera.id(), camera.node(), expires, owner));
-            return new Preview(stream, camera.node(), VHOST, APP, expires);
+            proxyStarted = true;
+            if (claim != null) regional.activate(claim);
+            leases.put(stream, new Lease(camera.id(), node, expires, owner, claim));
+            return new Preview(stream, node.getServerId(), VHOST, APP, expires);
         } catch (RuntimeException ex) {
-            previewSlots.release();
+            try {
+                if (proxyStarted) zlm(node, "delStreamProxy", Map.of("key", VHOST + "/" + APP + "/" + stream));
+            } catch (RuntimeException ignored) { /* Proxy also requests auto_close. */ }
+            finally {
+                previewSlots.release();
+                if (claim != null) regional.release(claim);
+            }
             throw ex;
         }
     }
@@ -159,28 +190,48 @@ public class OnvifMedia {
                 try { close(stream, lease); }
                 catch (ResponseStatusException ignored) {
                     // Once the lease has expired, the node's auto_close remains the fallback.
-                    if (leases.remove(stream, lease)) previewSlots.release();
+                    if (leases.remove(stream, lease)) {
+                        previewSlots.release();
+                        if (lease.regionalClaim() != null) regional.release(lease.regionalClaim());
+                    }
                 }
             }
         });
     }
 
     private void close(String stream, Lease lease) {
-        zlm(node(lease.node()), "delStreamProxy", Map.of("key", VHOST + "/" + APP + "/" + stream));
-        if (leases.remove(stream, lease)) previewSlots.release();
+        zlm(lease.node(), "delStreamProxy", Map.of("key", VHOST + "/" + APP + "/" + stream));
+        if (leases.remove(stream, lease)) {
+            previewSlots.release();
+            if (lease.regionalClaim() != null) regional.release(lease.regionalClaim());
+        }
     }
 
     boolean labArchiveOnline(String nodeId, String app, String stream) {
         return sourceOnline(nodeId, app, stream);
     }
 
+    MediaNodeDTO pinnedPreviewNode(String stream) {
+        Lease lease = leases.get(stream);
+        if (lease == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "预览不存在");
+        return lease.node();
+    }
+
     boolean sourceOnline(String nodeId, String app, String stream) {
-        return Boolean.TRUE.equals(zlm(node(nodeId), "isMediaOnline",
+        return sourceOnline(node(nodeId), app, stream);
+    }
+
+    boolean sourceOnline(MediaNodeDTO node, String app, String stream) {
+        return Boolean.TRUE.equals(zlm(node, "isMediaOnline",
             Map.of("schema", "rtsp", "vhost", VHOST, "app", app, "stream", stream)).getBoolean("online"));
     }
 
     void closeLabArchive(String nodeId, String app, String stream) {
-        zlm(node(nodeId), "close_streams", Map.of("vhost", VHOST, "app", app, "stream", stream, "force", 1));
+        closeArchiveOnNode(node(nodeId), app, stream);
+    }
+
+    void closeArchiveOnNode(MediaNodeDTO node, String app, String stream) {
+        zlm(node, "close_streams", Map.of("vhost", VHOST, "app", app, "stream", stream, "force", 1));
     }
 
     private static JSONObject zlm(MediaNodeDTO node, String operation, Map<String, ?> params) {

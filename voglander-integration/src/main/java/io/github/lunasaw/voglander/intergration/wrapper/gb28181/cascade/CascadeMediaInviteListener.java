@@ -109,7 +109,7 @@ public class CascadeMediaInviteListener {
             boolean playback = isPlayback(sdp);
             var device = devices.getDtoByDeviceId(channel.getLocalDeviceId());
             var source = device == null ? null : liveSources.stream()
-                .filter(c -> c.supports(device.getType())).findFirst().orElse(null);
+                .filter(c -> c.supports(device.getType(), channel.getLocalDeviceId())).findFirst().orElse(null);
             if (source != null || (channel.getLocalDeviceId() != null && channel.getLocalDeviceId().startsWith("onvif-"))) {
                 if (source == null || sdp.getPort() == null || sdp.getPort() < 1024 || sdp.getPort() > 65535
                     || !rtpDestinations.permits(platformId, request.getRemoteAddress(), sdp.getAddress())
@@ -122,14 +122,17 @@ public class CascadeMediaInviteListener {
                     startAdaptedLive(event, callId, cascadeChannelId, sdp, source.acquire(channel));
                 } else if (sdp.getSessionType() == InviteSessionNameEnum.PLAY_BACK) {
                     var archive = archiveSources.stream().filter(it -> it.supports(device.getType())).findFirst().orElse(null);
-                    if (archive == null) {
+                    if (archive == null && !source.routesNativeArchive()) {
                         ResponseCmd.sendResponse(Response.NOT_ACCEPTABLE_HERE, ctx.getOriginalEvent(), ctx.getServerTransaction());
                         return;
                     }
                     var window = parsePlaybackWindow(sdp);
                     try {
                         var range = parseArchiveWindow(window[0], window[1], java.time.Instant.now());
-                        startAdaptedLive(event, callId, cascadeChannelId, sdp, archive.acquire(channel, range.from(), range.to()));
+                        CascadeLiveSource.Stream archived = source.routesNativeArchive()
+                            ? source.acquireNativeArchive(channel, range.from(), range.to())
+                            : archive.acquire(channel, range.from(), range.to());
+                        startAdaptedLive(event, callId, cascadeChannelId, sdp, archived);
                         if (activeSessions.containsKey(callId)) archiveExpiry.put(callId,
                             System.nanoTime() + java.time.Duration.between(range.from(), range.to()).plusSeconds(15).toNanos());
                     } catch (RuntimeException failure) {

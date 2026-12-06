@@ -14,6 +14,9 @@ import io.github.lunasaw.voglander.service.live.dto.LiveStartDTO;
  * @author luna
  */
 public interface MediaPlayService {
+    io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeLiveSource.Stream
+        startRegionalGbCascade(LiveStartDTO dto, String playbackStart, String playbackEnd);
+
 
     /**
      * 开始直播（首播 / 复用）。幂等：同通道多次调用复用同一路拉流并累加引用计数。
