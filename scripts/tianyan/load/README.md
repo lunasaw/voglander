@@ -32,3 +32,18 @@ TY_LOAD_REPORT=/tmp/tianyan-load-30m.json node scripts/tianyan/load/run.mjs --wo
 - Geo API 按接口分别报告 p95；实时投递延迟以观测 receivedAt 至 HTTP 客户端收到对应 observation.upsert 的时间差计，排除连接 ready 前的历史追回。草案上限分别为 500 ms 和 2 s。
 - 结束并行停任务，等待服务 STOPPED/DONE，再复查无新增观测。记录停止后早期样本，显式销毁自己的短请求池和 SSE Agent 后再等待默认 40 秒静置；晚采样后使用一次性连接复核归档，可用 TY_LOAD_QUIESCE_SECONDS 设置。报告 RSS、线程、FD 与 socket 的变化；RSS 不回到初始值不等于内存泄漏，需结合 30 分钟走势；连接池／线程有残余允许值，业务媒体服务器／任务资源仍需独立账本确认。缺 RSS 约束记 PARTIAL_NO_PROCESS_BOUND，超阈值或其它断言失败以非零退出。
 - 这些观察者是 HTTP/SSE 模拟客户端，不是 10 个实际 Chromium；只验证 A/B/C 实际采样及同一合成演练目录的配置范围，不能代替 50 机位规模、生产线路、真机、地图或 DB 全矩阵。真实录像解码、源资源释放、重启和权限仍有各自的门槛。
+
+## Optional 50-source synthetic workspace fixture
+
+The default tracking/sample profile is unchanged. Enable the event-only publisher in a fresh isolated server using its opt-in configuration (see docs/acceptance/tianyan/load-fixture.md on the backend candidate): owner actor 1, another enrolled actor 2, run LOAD-030, 360 rounds, 5000 ms fixed delay, 25000 ms initial delay. No target matching, video or evidence is added by this fixture; the two tracking tasks keep A/B/C/D as their maximum source catalog.
+
+```sh
+TY_LOAD_SECONDS=1900 TY_LOAD_STAGGER_MS=150 \
+TY_LOAD_FIXTURE_RUN=LOAD-030 TY_LOAD_FIXTURE_ROUNDS=360 \
+TY_LOAD_REPORT=/tmp/tianyan-load50-360.json \
+node scripts/tianyan/load/run.mjs --workspace --event-fixture
+```
+
+Both distinct lab tokens are mandatory. The publisher's workspace observers must each see the exact contiguous sequence from round 1/A through the final round/LOAD-050. The encrypted cursor is opaque; the audit compares application order, uniqueness, paged archived event IDs, exact item/camera counts and absence of media. The other actor's workspace and archived snapshots must contain no fixture; neither task stream may receive any fixture event. Event-only latency is reported separately from tracking observation latency.
+
+For a reduced smoke, use --smoke, TY_LOAD_OBSERVERS_PER_TASK=1, and a matching two-round server configuration (for example 1 s fixed delay, 10 s initial delay, 22 s test window). Capacity mode always uses five observers per task. The 1900 s window allows for 360 five-second delays plus startup and writes; do not claim 360 rounds complete unless the exact 18,000-event audit passes. Run sustained cases serially and use a new actor lab database/run label each time.

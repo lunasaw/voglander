@@ -12,7 +12,11 @@ const reportPath = resolve(E.TY_LOAD_REPORT ?? '/tmp/tianyan-load.json');
 const sha = /^[a-f0-9]{40}$/i;
 const scope = '440100';
 const allowedCameras = new Set(['A', 'B', 'C', 'D']);
-const perTaskObservers = 5;
+const perTaskObservers = Number(E.TY_LOAD_OBSERVERS_PER_TASK??5);
+const fixtureKind='LOAD_FIXTURE';
+const fixtureWidth=50;
+const fixtureCameras=new Map([...allowedCameras,...Array.from({length:46},(_,i)=>
+  'LOAD-'+String(i+5).padStart(3,'0'))].map((name,i)=>[name,i+1]));
 const observers = perTaskObservers * 2;
 const expectedStreams=argc.includes('--workspace')?2*observers:observers;
 const streams={ready:0,peak:0,fullSince:null,fullMs:0};
@@ -21,7 +25,7 @@ const requestTimeout = 5000;
 const reads=new Agent({keepAlive:true,maxSockets:16,maxFreeSockets:12});
 const subscriptions=new Agent({keepAlive:false,maxSockets:36});
 const notes = [
-  'Only built-in A/B/C/D synthetic cameras admitted; no claim of 50-camera capacity.',
+  'Tracking is limited to A/B/C/D; optional 50-source events add no video inputs or inference workers.',
   'Observers are authenticated Node HTTP/SSE clients, not ten Chromium renderers.',
   'No actual AMap, external tenant, physical cameras, Redis failure injection, or production load.',
   'Process RSS/fd/thread readings are direct Linux process probes; task cleanup state and stable IDs are not media-server resource accounting.',
@@ -33,6 +37,7 @@ const errors = [];
 const geo = new Histogram();
 const live = new Histogram();
 const workspaceLive = new Histogram();
+const fixtureLive = new Histogram();
 const regions = new Histogram();
 const queriedEvents = new Histogram();
 const resources = [];
@@ -86,6 +91,38 @@ function parseFrame(raw) {
   const type = event && event !== 'message' ? event : msg.type;
   return { type, cursor: msg.resumeCursor || id, msg };
 }
+function fixtureRow(row,fixture) {
+  expect(fixture&&row?.kind===fixtureKind,'unexpected load-fixture event');
+  const shape=/^压测合成上报 · (LOAD-[0-9]{3}) \/ ([1-9]\d{0,2}) \/ (A|B|C|D|LOAD-[0-9]{3})$/.exec(row.title??'');
+  const camera=fixtureCameras.get(row.cameraId);
+  expect(shape&&shape[1]===fixture.run&&shape[3]===row.cameraId&&camera,'unregistered fixture run or camera identity');
+  const round=Number(shape[2]), received=iso(row.receivedAt);
+  expect(round<=fixture.rounds&&/^[0-9a-f]{32}$/.test(row.eventId??''),'invalid fixture round/event identity');
+  expect(row.evidenceId==null&&row.mediaUrl==null,'event-only fixture attached evidence or media');
+  expect(Number.isFinite(received)&&Number.isFinite(iso(row.occurredAt)),'fixture event UTC missing');
+  return {ordinal:(round-1)*fixtureWidth+camera,received};
+}
+function fixtureFrame(state,frame,now) {
+  const row=frame.msg.payload;
+  if(frame.type!=='event.upsert'||row?.kind!==fixtureKind)return;
+  expect(settings?.fixture&&state.channel==='workspace'&&state.task.token===E.TY_LOAD_OWNER_TOKEN,
+    'fixture event escaped the enrolled owner workspace');
+  const next=fixtureRow(row,settings.fixture);
+  expect(frame.msg.entityId===row.eventId&&frame.msg.revision===1,'fixture feed and persisted identity differ');
+  expect(next.ordinal===state.fixtureOrdinal+1,'gapped, repeated or reordered fixture camera high-water');
+  expect(!state.fixtureIds.has(row.eventId)&&next.received<=now+100,'duplicate fixture event or invalid receive time');
+  state.fixtureOrdinal=next.ordinal;
+  state.fixtureIds.add(row.eventId);
+  state.fixtureCameras.add(row.cameraId);
+  if(state.currentReady){state.fixtureLive++;fixtureLive.add(Math.max(0,now-next.received));}
+  else state.fixtureReplay++;
+}
+function allowedEvent(row,token) {
+  if(row.kind!==fixtureKind)return allowedCameras.has(row.cameraId);
+  expect(settings?.fixture&&token===E.TY_LOAD_OWNER_TOKEN,'fixture event escaped enrolled owner API');
+  fixtureRow(row,settings.fixture);
+  return true;
+}
 function consume(state, frame, taskId, now) {
   if (!frame) return;
   const { type, cursor, msg } = frame;
@@ -100,7 +137,8 @@ function consume(state, frame, taskId, now) {
   if (!cursor) throw new Error('business frame has no resume cursor');
   if (state.cursorSeen.has(cursor)) { state.duplicates++; throw new Error('duplicate business cursor'); }
   state.cursorSeen.add(cursor); state.cursor = cursor;
-  if (state.cursorSeen.size > 20000) throw new Error('safe cursor history bound reached');
+  if (state.cursorSeen.size > (settings?.fixture?42000:20000)) throw new Error('safe cursor history bound reached');
+  fixtureFrame(state,frame,now);
   if (type === 'observation.upsert') {
     if (msg.taskId !== taskId) {
       if (state.channel === 'workspace' && tasks.some(t=>t.id===msg.taskId && t.token===state.task.token)) return;
@@ -183,7 +221,8 @@ async function all(task,close=false) {
 function newObserver(number, task, cursor, channel='task') {
   return { number, task, channel, consumer:randomUUID(), cursor, connects: 0, resumed: 0, forced: 0, remoteEnds: 0, overloadedReconnects: 0,
     readQueries: 0, ready: 0, currentReady: false, resets: 0, duplicates: 0, live: 0, replay: 0,
-    postResumeFrames: 0, observed: new Map(), cursorSeen: new Set(), cameras: new Set() };
+    postResumeFrames: 0, observed: new Map(), cursorSeen: new Set(), cameras: new Set(),
+    fixtureOrdinal:0,fixtureIds:new Set(),fixtureCameras:new Set(),fixtureLive:0,fixtureReplay:0 };
 }
 async function stream(s, signal, getForceTime) {
   s.currentReady = false; s.connects++;
@@ -259,10 +298,13 @@ async function browse(s, version, signal) {
       timer = performance.now();
       const events = await req('/events?' + qs, s.task.token, { signal });
       const eventMs=performance.now()-timer; geo.add(eventMs); queriedEvents.add(eventMs);
-      expect(Array.isArray(events.items) && events.items.every(row=>allowedCameras.has(row.cameraId)), 'catalog scope leak or malformed read');
+      expect(Array.isArray(events.items) && events.items.every(row=>allowedEvent(row,s.task.token)), 'catalog scope leak or malformed read');
       s.readQueries += 2;
     } catch (e) {
-      if (!signal.aborted) diagnostic(e instanceof Error && e.message.startsWith('HTTP status') ? e.message : 'query observer read failed');
+      if(!signal.aborted){
+        if(/^(fixture event escaped|unregistered fixture|event-only fixture)/.test(e.message))throw e;
+        diagnostic(e instanceof Error&&e.message.startsWith('HTTP status')?e.message:'query observer read failed');
+      }
     }
     await sleep(settings.queryMs, undefined, { signal }).catch(() => {});
   }
@@ -281,6 +323,13 @@ function config() {
   expect(realLoopback(base), 'use explicit loopback HTTP origin only');
   expect(E.TY_LOAD_OWNER_TOKEN && safeSha(E.TY_LOAD_BACKEND_SHA), 'synthetic owner token and exact backend SHA required');
   const mode = argc.includes('--smoke') ? 'smoke' : 'capacity';
+  expect(finite(perTaskObservers,1,5)&&(mode==='smoke'||perTaskObservers===5),'five observers per task required outside smoke');
+  const fixture=argc.includes('--event-fixture')?{run:E.TY_LOAD_FIXTURE_RUN??'LOAD-001',rounds:Number(E.TY_LOAD_FIXTURE_ROUNDS??0)}:null;
+  if(fixture){
+    expect(argc.includes('--workspace')&&E.TY_LOAD_SECOND_TOKEN&&E.TY_LOAD_SECOND_TOKEN!==E.TY_LOAD_OWNER_TOKEN,
+      'fixture requires dual scopes and two distinct enrolled actors');
+    expect(/^LOAD-[0-9]{3}$/.test(fixture.run)&&finite(fixture.rounds,1,360),'declare exact fixture run and bounded rounds');
+  }
   const duration = Number(E.TY_LOAD_SECONDS ?? (mode === 'smoke' ? 40 : 1800));
   const reconnect = Number(E.TY_LOAD_RECONNECT_SECONDS ?? (mode === 'smoke' ? 8 : 120));
   const staggerMs = Number(E.TY_LOAD_STAGGER_MS ?? 2400);
@@ -292,25 +341,68 @@ function config() {
   expect(finite(duration, 22, 3600) && finite(reconnect, 4, duration-9) && finite(queryMs, 500, 30000) && finite(staggerMs,100,10000) && reconnect*1000 + (observers-1)*staggerMs < (duration-5)*1000, 'invalid load timing bounds');
   expect(pid == null || finite(pid, 2, 2**31-1), 'invalid Linux process ID');
   expect(maxRssMiB == null || (pid && finite(maxRssMiB, 64, 32768)), 'RSS bound requires process PID');
-  return { mode, durationMs: duration*1000, reconnectMs: reconnect*1000, staggerMs, queryMs, pid, maxRssMiB,
+  return { mode, fixture, durationMs: duration*1000, reconnectMs: reconnect*1000, staggerMs, queryMs, pid, maxRssMiB,
     fdResidualLimit: 16, quiesceMs:settleSeconds*1000, sampleMs: mode==='smoke'?2500:10000, stopWaitMs:mode==='smoke'?3500:6000 };
+}
+async function auditFixture(workers,version){
+  const fixture=settings.fixture, target=fixture.rounds*fixtureWidth, begun=performance.now();
+  const owner=workers.filter(s=>s.channel==='workspace'&&s.task.token===E.TY_LOAD_OWNER_TOKEN);
+  const peers=workers.filter(s=>s.channel==='workspace'&&s.task.token===E.TY_LOAD_SECOND_TOKEN);
+  expect(owner.length===perTaskObservers&&peers.length===perTaskObservers,'missing isolation witnesses');
+  const records=new Map();
+  let pages=0, peerPages=0;
+  // Inclusive SQL filter boundaries: use non-overlapping 60s chunks.
+  for(let lower=start-120000;lower<=end;lower+=60000){
+    const params=new URLSearchParams({kind:fixtureKind,q:fixture.run,regionVersion:version,limit:'100',
+      from:new Date(lower).toISOString(),to:new Date(Math.min(end,lower+59999)).toISOString()});
+    const peer=await req('/events?'+params,E.TY_LOAD_SECOND_TOKEN,{close:true});
+    expect(Array.isArray(peer.items)&&!peer.items.length&&!peer.nextCursor,'fixture escaped into another actor snapshot');
+    peerPages++;
+    let cursor;
+    for(let p=0;p<50;p++){
+      const query=new URLSearchParams(params);if(cursor)query.set('cursor',cursor);
+      const page=await req('/events?'+query,E.TY_LOAD_OWNER_TOKEN,{close:true});
+      expect(Array.isArray(page.items),'fixture snapshot has no items');
+      for(const row of page.items){
+        const entry=fixtureRow(row,fixture);
+        expect(!records.has(row.eventId),'duplicated fixture archive event identity');
+        records.set(row.eventId,{ordinal:entry.ordinal,cameraId:row.cameraId});
+        expect(records.size<=target,'excess fixture snapshot events');
+      }
+      pages++;
+      if(!page.nextCursor)break;
+      expect(page.nextCursor!==cursor&&p<49,'fixture archive cursor stalled or exceeded bound');
+      cursor=page.nextCursor;
+    }
+  }
+  const ordinals=new Set([...records.values()].map(r=>r.ordinal));
+  const cameras=new Set([...records.values()].map(r=>r.cameraId));
+  if(records.size!==target||ordinals.size!==target||cameras.size!==fixtureWidth)errors.push('fixture snapshot incomplete for declared rounds');
+  for(const s of owner)if(s.fixtureOrdinal!==target||s.fixtureCameras.size!==fixtureWidth||s.fixtureIds.size!==records.size||
+    [...s.fixtureIds].some(id=>!records.has(id)))errors.push('workspace observer '+s.number+' high-water or persisted fixture event mismatch');
+  for(const s of peers)if(s.fixtureOrdinal)errors.push('fixture replay visible to second actor');
+  return {required:target,snapshotEvents:records.size,snapshotOrdinals:ordinals.size,cameras:cameras.size,
+    ownerWorkspaceStreams:owner.length,crossActorWorkspaceStreams:peers.length,
+    contiguousHighWaters:owner.map(s=>s.fixtureOrdinal),
+    secondaryIsolatedWorkspaceStreams:peers.filter(s=>!s.fixtureOrdinal).length,
+    secondarySnapshotChecks:peerPages,ownerPages:pages,elapsedMs:Math.ceil(performance.now()-begun)};
 }
 async function run() {
   settings=config();
   Object.assign(report, { mode:settings.mode, backendSha:safeSha(E.TY_LOAD_BACKEND_SHA), frontendSha:safeSha(E.TY_LOAD_FRONTEND_SHA),
     scope: 'synthetic Guangzhou drills', workspacePlusTask:argc.includes('--workspace'),
-    expectedSseConnections:expectedStreams, reconnectStaggerMs:settings.staggerMs, forcedReconnectPeriodSeconds:settings.reconnectMs/1000,
+    expectedSseConnections:expectedStreams, eventFixture:settings.fixture?{...settings.fixture,camerasPerRound:fixtureWidth,activeObservationScopeUnchanged:true}:null, reconnectStaggerMs:settings.staggerMs, forcedReconnectPeriodSeconds:settings.reconnectMs/1000,
     database: ['SQLite','MySQL','PostgreSQL'].includes(E.TY_LOAD_DB)?E.TY_LOAD_DB:null,
     jarSha256:/^[a-f0-9]{64}$/i.test(E.TY_LOAD_JAR_SHA256 ?? '')?E.TY_LOAD_JAR_SHA256:null, requestedSeconds:settings.durationMs/1000, expectedObservers:observers,
     admittedCameraLimit:allowedCameras.size, limits, actorCount:E.TY_LOAD_SECOND_TOKEN && E.TY_LOAD_SECOND_TOKEN !== E.TY_LOAD_OWNER_TOKEN ? 2 : 1 });
   const cap=await req('/capabilities',E.TY_LOAD_OWNER_TOKEN);
   expect(cap.enabled && typeof cap.regionVersion === 'string','Tianyan fixture is not enabled');
   const seeded=await req('/events?regionVersion='+encodeURIComponent(cap.regionVersion)+'&limit=100',E.TY_LOAD_OWNER_TOKEN);
-  expect(Array.isArray(seeded.items) && seeded.items.length && seeded.items.every(e=>allowedCameras.has(e.cameraId)),
+  expect(Array.isArray(seeded.items) && seeded.items.length && seeded.items.every(e=>allowedEvent(e,E.TY_LOAD_OWNER_TOKEN)),
     'environment does not contain only the permitted fixture catalog');
   const knownNeighbor=await req('/events?regionCode=440600&regionVersion='+encodeURIComponent(cap.regionVersion)+'&limit=100',E.TY_LOAD_OWNER_TOKEN);
-  expect(Array.isArray(knownNeighbor.items) && knownNeighbor.items.every(e=>allowedCameras.has(e.cameraId)), 'unexpected regional camera');
-  catalogCameras=[...new Set([...seeded.items,...knownNeighbor.items].map(e=>e.cameraId))].sort();
+  expect(Array.isArray(knownNeighbor.items) && knownNeighbor.items.every(e=>allowedEvent(e,E.TY_LOAD_OWNER_TOKEN)), 'unexpected regional camera');
+  catalogCameras=[...new Set([...seeded.items,...knownNeighbor.items].filter(e=>e.kind!==fixtureKind).map(e=>e.cameraId))].sort();
   const baseline=await telemetry(settings.pid,'idle-before-create');
   const targets=[['VEHICLE_DEMO','V-01',E.TY_LOAD_OWNER_TOKEN],['PERSON_DEMO','P-01',E.TY_LOAD_SECOND_TOKEN || E.TY_LOAD_OWNER_TOKEN]];
   for (const [targetType,targetRef,token] of targets) {
@@ -339,7 +431,8 @@ async function run() {
     const progress={result:'RUNNING',elapsedSeconds:Math.round((Date.now()-start)/1000),
       readyStreams:streams.ready,peakReadyStreams:streams.peak,expectedStreams,
       scheduledReconnects:workers.reduce((a,w)=>a+w.forced,0),overloadedConnections:workers.reduce((a,w)=>a+w.overloadedReconnects,0),
-      readQueries:geo.count,taskLiveRows:live.count,workspaceLiveRows:workspaceLive.count,rssKiB:proc?.rssKiB??null};
+      readQueries:geo.count,taskLiveRows:live.count,workspaceLiveRows:workspaceLive.count,fixtureLiveRows:fixtureLive.count,
+      fixtureObservedHighWaters:settings.fixture?workers.filter(w=>w.channel==='workspace'&&w.task.token===E.TY_LOAD_OWNER_TOKEN).map(w=>w.fixtureOrdinal):undefined,rssKiB:proc?.rssKiB??null};
     const out=reportPath+'.progress';await writeFile(out+'.new',JSON.stringify(progress)+'\n');await rename(out+'.new',out);
   }); },settings.sampleMs);
   sampleLoop.unref();
@@ -363,7 +456,9 @@ async function run() {
       metrics.push({ observer:s.number, scope:s.channel, taskType:task.type, connections:s.connects,resumedConnections:s.resumed,forcedReconnects:s.forced,
         remoteEnds:s.remoteEnds,overloadedReconnects:s.overloadedReconnects,readQueries:s.readQueries,ready:s.ready,resets:s.resets,duplicateCursors:s.duplicates,
         liveObservations:s.live,replayedObservations:s.replay,postResumeObservations:s.postResumeFrames,coverableObservations:expected.size,
-        missedPersistedObservations:missing,cameras:[...s.cameras].filter(Boolean).sort() });
+        missedPersistedObservations:missing,cameras:[...s.cameras].filter(Boolean).sort(),
+        fixtureHighWater:settings.fixture?s.fixtureOrdinal:undefined,fixtureCameras:settings.fixture?s.fixtureCameras.size:undefined,
+        fixtureLive:settings.fixture?s.fixtureLive:undefined,fixtureReplay:settings.fixture?s.fixtureReplay:undefined });
       if(s.overloadedReconnects)errors.push(s.channel+' observer '+s.number+' received '+s.overloadedReconnects+' HTTP 503 during connection');
       if (!(s.forced>=1 && s.resumed>=1 && s.postResumeFrames>=1 && s.live>=1 && s.ready>=2 && (s.channel==='workspace' || s.readQueries>=2) && !s.resets && !s.duplicates && !missing))
         errors.push(s.channel+' observer '+s.number+' did not satisfy complete resumed delivery or query checks');
@@ -396,6 +491,11 @@ async function run() {
   if (baseline && after && after.fds-baseline.fds > settings.fdResidualLimit) errors.push('residual FD count exceeded bounded allowance');
   if ([regions,queriedEvents].some(h=>h.quantile(.95)==null || h.quantile(.95)>limits.geographyMs)) errors.push('geographic API p95 empty or above proposed gate');
   if ([live,...(argc.includes('--workspace')?[workspaceLive]:[])].some(h=>h.quantile(.95)==null||h.quantile(.95)>limits.visibilityMs)) errors.push('live observed received-to-delivery p95 empty or above proposed gate');
+  if(settings.fixture){
+    report.eventFixture.audit=await auditFixture(workers,cap.regionVersion);
+    if(fixtureLive.quantile(.95)==null||fixtureLive.quantile(.95)>limits.visibilityMs)
+      errors.push('fixture event receive-to-live workspace p95 empty or above proposed gate');
+  }
   if (settings.maxRssMiB != null && Math.max(...resources.map(r=>r.rssKiB)) > settings.maxRssMiB*1024)
     errors.push('observed process RSS exceeded configured maximum');
   if (end-start < settings.durationMs-200) errors.push('workload ended before requested duration');
@@ -415,6 +515,19 @@ if (argc.includes('--self-test')) {
   assert.throws(()=>consume(state,good,'a',Date.now()),/duplicate/);
   assert.throws(()=>consume(state,{...good,cursor:'s3',msg:{...good.msg,taskId:'b'}},'a',Date.now()),/another task/);
   assert.throws(()=>consume(state,{type:'reset',cursor:'s4',msg:{}},'a',Date.now()),/reset/);
+  settings={fixture:{run:'LOAD-001',rounds:360}};
+  const at='2026-12-06T12:01:00.000Z';
+  const last={eventId:'a'.repeat(32),kind:fixtureKind,cameraId:'LOAD-050',title:'压测合成上报 · LOAD-001 / 360 / LOAD-050',occurredAt:at,receivedAt:at};
+  const first={...last,eventId:'b'.repeat(32),cameraId:'A',title:'压测合成上报 · LOAD-001 / 1 / A'};
+  const frame=payload=>({type:'event.upsert',msg:{entityId:payload.eventId,revision:1,payload}});
+  const ws=newObserver(1,{token:E.TY_LOAD_OWNER_TOKEN},undefined,'workspace');
+  fixtureFrame(ws,frame(first),Date.parse(at));
+  assert.equal(ws.fixtureOrdinal,1);
+  assert.equal(fixtureRow(last,settings.fixture).ordinal,18000);
+  assert.throws(()=>fixtureFrame(ws,frame(first),Date.parse(at)),/repeated/);
+  assert.throws(()=>fixtureFrame(ws,frame(last),Date.parse(at)),/reordered/);
+  assert.throws(()=>fixtureRow({...last,evidenceId:'fake'},settings.fixture),/attached evidence/);
+  assert.throws(()=>fixtureFrame(newObserver(1,{token:E.TY_LOAD_OWNER_TOKEN}),frame(first),Date.parse(at)),/escaped/);
   console.log('load harness self-test PASS; no app exercised');
 } else {
   try { await run(); }
@@ -428,7 +541,7 @@ if (argc.includes('--self-test')) {
     reads.destroy();subscriptions.destroy();
   }
   Object.assign(report,{result:fail||errors.length?'FAIL':settings.pid&&settings.maxRssMiB!=null?'PASS_FOR_DECLARED_SYNTHETIC_SCOPE':'PARTIAL_NO_PROCESS_BOUND',
-    elapsedSeconds:start&&end?(end-start)/1000:null,streamConcurrency:{peak:streams.peak,fullSteadyMs:streams.fullMs},catalogCameras,checkWindow:cut,geoMs:geo.fields(),geographicByEndpoint:{regionsMs:regions.fields(),eventsMs:queriedEvents.fields()},receiveToLiveSseMs:live.fields(),workspaceReceiveToLiveSseMs:workspaceLive.fields(),
+    elapsedSeconds:start&&end?(end-start)/1000:null,streamConcurrency:{peak:streams.peak,fullSteadyMs:streams.fullMs},catalogCameras,checkWindow:cut,geoMs:geo.fields(),geographicByEndpoint:{regionsMs:regions.fields(),eventsMs:queriedEvents.fields()},receiveToLiveSseMs:live.fields(),workspaceReceiveToLiveSseMs:workspaceLive.fields(),fixtureReceiveToLiveSseMs:fixtureLive.fields(),
     configuredMaxRssMiB:settings?.maxRssMiB??null,resources,observers:metrics,errors});
   await mkdir(dirname(reportPath),{recursive:true});
   await writeFile(reportPath,JSON.stringify(report,null,2)+'\n');
