@@ -27,6 +27,8 @@ import org.springframework.stereotype.Component;
 @Component
 public final class TianyanRegionCatalog {
     private static final int MAX_BYTES=4*1024*1024, MAX_ROWS=12_000;
+    // Matches the persisted task column in SQLite, MySQL and PostgreSQL.
+    private static final int MAX_VERSION_LENGTH=32;
     private static final Set<String> TYPES=Set.of("PROVINCE","CITY","DISTRICT");
     private static final ObjectMapper JSON=new ObjectMapper(JsonFactory.builder()
         .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
@@ -103,7 +105,7 @@ public final class TianyanRegionCatalog {
                 .decode(java.nio.ByteBuffer.wrap(bytes)).toString();
             JsonNode root=JSON.readTree(utf8);
             shape(root,Set.of("version","asOf","publicationUri","reuseReference","regions"),Set.of());
-            String version=text(root,"version",64);
+            String version=text(root,"version",MAX_VERSION_LENGTH);
             require(expectedVersion.equals(version),"version mismatch");
             String date=text(root,"asOf",10);
             require(date.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}")&&!LocalDate.parse(date).isBefore(LocalDate.of(1900,1,1))
@@ -184,7 +186,8 @@ public final class TianyanRegionCatalog {
     }
 
     private static boolean versionSyntax(String version) {
-        return !TianyanCatalog.VERSION.equals(version)&&version.matches("[A-Za-z0-9][A-Za-z0-9._-]{0,63}");
+        return !TianyanCatalog.VERSION.equals(version)&&version.length()<=MAX_VERSION_LENGTH
+            &&version.matches("[A-Za-z0-9][A-Za-z0-9._-]*");
     }
 
     private static void require(boolean valid,String why) {if(!valid) throw new InvalidCatalog(why);}

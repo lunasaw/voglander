@@ -55,6 +55,13 @@ class TianyanRegionCatalogTest {
         assertEquals("440000",catalog.bucket(null,"440106"));
     }
 
+    @Test void acceptsOnlyVersionsThatFitThePersistedTaskColumn() throws Exception {
+        String boundary="v"+"a".repeat(31);
+        assertEquals(boundary,read(DOC.replace(V,boundary),boundary,"").version());
+        String tooLong=boundary+"a";
+        assertThrows(IllegalArgumentException.class,()->read(DOC.replace(V,tooLong),tooLong,""));
+    }
+
     @Test void rejectsMalformedAndUntrustedConfigurationWithoutFallback() throws Exception {
         assertThrows(IllegalArgumentException.class,()->read(DOC,"wrong-version",""));
         assertThrows(IllegalArgumentException.class,()->read(DOC,V,"0".repeat(64)));

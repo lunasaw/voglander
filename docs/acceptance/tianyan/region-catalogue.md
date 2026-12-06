@@ -16,7 +16,9 @@ Supply exactly `version`, `asOf` (ISO calendar date), `publicationUri`,
 never contacts them or verifies license rights. Operators are responsible for
 checking the reference permits the intended reuse and for distribution rights.
 For production deployments set both the version and hash; version is mandatory
-when enabled, hash optional. The version is emitted in `/capabilities`. A
+when enabled and limited to 32 ASCII characters; the first must be alphanumeric,
+then alphanumerics, period, underscore or hyphen. It must fit persisted task
+versions on all three databases. Hash is optional. The version is emitted in `/capabilities`. A
 mismatch, malformed file or invalid hierarchy fails startup; it is never
 silently replaced with fallback data. File size is capped at 4 MiB and the
 directory at 12,000 rows; symlink input is not accepted.
