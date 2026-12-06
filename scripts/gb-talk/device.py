@@ -188,7 +188,9 @@ def run(a):
                         try:
                             xml = ElementTree.fromstring(body)
                             sn = xml.findtext("SN") or "1"
-                            if xml.tag == "Query" and xml.findtext("CmdType") == "Catalog" and sn.isdecimal(): catalog(sn)
+                            if xml.tag == "Query" and xml.findtext("CmdType") == "Catalog" and sn.isdecimal():
+                                log("catalog_query", sn=int(sn))
+                                catalog(sn)
                         except ElementTree.ParseError: pass
                     elif method == "INVITE":
                         offer = body.decode("ascii", "replace")

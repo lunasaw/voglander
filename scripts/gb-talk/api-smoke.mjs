@@ -44,12 +44,25 @@ async function until(check, label, ms = 10000) {
 }
 
 async function start() {
+  let refreshes = 0;
+  let nextRefresh = performance.now() + 1500;
   const session = await until(async () => {
     const reply = await request(endpoint, 'POST', expected);
     // A SIP 200 for REGISTER precedes the platform's device/Catalog persistence.
     // Only retry the exact pre-ready errors; unexpected responses still fail.
     if ((reply.status === 404 && reply.detail?.msg === '找不到国标设备') ||
-        (reply.status === 409 && reply.detail?.msg === '设备或通道离线')) return false;
+        (reply.status === 409 && reply.detail?.msg === '设备或通道离线')) {
+      if (reply.status === 409 && refreshes < 2 && performance.now() >= nextRefresh) {
+        // The first unsolicited catalog can arrive before the device record is committed.
+        // Ask the product to query the real fixture again; do not inject a channel into the DB.
+        const refreshed = await request('/device-cmd/query-catalog', 'POST', { deviceId });
+        console.log('Talk fixture Catalog refresh:', refreshed.status,
+          refreshed.detail?.code === 0 ? 'accepted' : 'not ready');
+        refreshes += 1;
+        nextRefresh = performance.now() + 2500;
+      }
+      return false;
+    }
     assert.equal(reply.status, 200, JSON.stringify(reply));
     assert.equal(reply.detail?.code, 0);
     return reply.detail?.data;

@@ -166,8 +166,25 @@ public final class CloudRecordingService {
                 throw new IOException("ZLM 未确认录像停止");
             }
             removeOnvifProxy(stream);
-            if (onvifIsRecording(stream)) throw new IOException("ZLM 未确认录像停止");
+            awaitOnvifProxyRemoval(stream);
         }
+    }
+
+    private void awaitOnvifProxyRemoval(String stream) throws IOException, InterruptedException {
+        // ZLM can accept deletion before its event loop drops the RTSP source.
+        // During this window even the read-only getMediaList can fail (no owner poller).
+        // Never treat that error as absence: a successful empty read is required.
+        IOException lastReadError = null;
+        for (int attempt = 0; attempt < 4; attempt++) {
+            if (attempt > 0) Thread.sleep(125);
+            try {
+                if (onvifSource(stream) == null) return;
+                lastReadError = null;
+            } catch (IOException error) {
+                lastReadError = error;
+            }
+        }
+        throw new IOException("ZLM 未确认录像停止和取流释放", lastReadError);
     }
 
     private com.alibaba.fastjson2.JSONArray onvifSources(String app, String stream) throws IOException, InterruptedException {
