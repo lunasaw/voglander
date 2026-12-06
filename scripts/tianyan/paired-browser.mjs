@@ -49,6 +49,7 @@ export async function runBrowser({ fixture, playwrightModule, loopback, assert }
     await control('region-' + (env.TY_REGION_CODE ?? fixture.regionCode)).click();
     await control('region-apply').click();
     stage = 'task-form';
+    await page.getByRole('button', { name: '跟踪', exact: true }).click();
     const type = control('task-target-type');
     await type.waitFor();
     if (await type.evaluate(n => n.tagName === 'SELECT')) await type.selectOption('VEHICLE_DEMO');
@@ -85,15 +86,13 @@ export async function runBrowser({ fixture, playwrightModule, loopback, assert }
     await media.waitFor({ state: 'visible' });
     const videoRgb = await media.evaluate(async v => {
       v.muted = true;
-      if (v.readyState < 2) await Promise.race([
-        new Promise(ok => v.addEventListener('loadeddata', ok, { once: true })),
-        new Promise((_, no) => setTimeout(() => no(new Error('decode timeout')), 12000))
-      ]);
-      await v.play();
-      await Promise.race([new Promise(ok => {
+      const rendered = new Promise(ok => {
         if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(ok);
         else v.addEventListener('timeupdate', ok, { once: true });
-      }), new Promise((_, no) => setTimeout(() => no(new Error('rendered frame timeout')), 12000))]);
+      });
+      // preload=metadata may never emit loadeddata until playback is requested.
+      await Promise.race([Promise.all([v.play(), rendered]), new Promise((_, no) =>
+        setTimeout(() => no(new Error('rendered frame timeout')), 12000))]);
       const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight;
       const ctx = c.getContext('2d'); ctx.drawImage(v, 0, 0); v.pause();
       return [...ctx.getImageData(20, 20, 1, 1).data].slice(0, 3);
@@ -114,6 +113,9 @@ export async function runBrowser({ fixture, playwrightModule, loopback, assert }
     return { chromium: browser.version(), imageRgb, videoRgb, viewportWidths: [1440, 390], recordingsDecodedInBrowser: 1 };
   } catch (error) {
     console.error('Tianyan browser stage: ' + stage + ' (' + error.name + ')');
+    if (stage === 'evidence-video') console.error('Tianyan media state: ' + JSON.stringify(
+      await page.locator('video').first().evaluate(v => ({readyState:v.readyState, networkState:v.networkState,
+        width:v.videoWidth, errorCode:v.error?.code ?? null, paused:v.paused})).catch(() => null)));
     throw new Error('Chromium ' + stage + ' failed (' + error.name + ')');
   } finally {
     if (inTask) {
