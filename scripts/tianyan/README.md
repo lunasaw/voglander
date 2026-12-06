@@ -35,7 +35,7 @@ node scripts/tianyan/paired-acceptance.mjs
 
 可覆盖 `TY_BROWSER_LOGIN_PATH`、`TY_BROWSER_TY_PATH`（默认 `/tianyan`）、`TY_BROWSER_LOGIN_USER_SELECTOR`、`TY_BROWSER_LOGIN_PASSWORD_SELECTOR`、`TY_BROWSER_LOGIN_SUBMIT_SELECTOR`、`TY_BROWSER_CONFIRM_STOP_SELECTOR`。Vben 正式登录看门禁，不绕过；脚本只测试两个专用账号，不查第三方账户。默认不关闭 Chromium sandbox；若明确是本机 CI 隔离进程且其运行器要求，可设置 `TY_BROWSER_NO_SANDBOX=1`。
 
-• `TY_CHECK_ROUTE_MODES=1` 打开按目标类型的本地参考线契约：车辆 DRIVING，人员 WALKING，有向 C→A 防反向复用，UNAVAILABLE/PENDING 不造直线。该通过仍不代表真实高德在线通过。
+• `TY_CHECK_ROUTE_MODES=1` 打开按目标类型的本地参考线契约：车辆 DRIVING，人员 WALKING，有向 C→A 防反向复用，UNAVAILABLE/PENDING 不造直线。该通过仍不代表真实高德在线通过。要验真实路线，在隔离服务端配置有权的高德 Web 服务 API Key（不是 JS API Key 或安全码），用 TY_REQUIRE_ACTUAL_AMAP_ROUTES=1 运行。此时必须实际返回 A→C、C→A 的驾车及 A→B 的步行几何；空线或 UNAVAILABLE 为失败。不要把凭据、签名或请求 URL 贴进报告。
 • **固定时钟增强**：新实例启用 `--voglander.tianyan.fixed-fixture-enabled=true`，并给 runner 设置 `TY_FULL_FIXTURE=1`。C +50 秒应只有截图、返回 NO_RECORDING 且没有播放地址；A 起始和返回分别解码红、黄片段并匹配固定 UTC；晚到 B 的接收时间晚于返回 A，却不替换 B 的较新证据。不需要预先提供证据 ID，也不使用任何写入测试 HTTP 端点。MySQL/PG 需先应用 Tianyan 1.0.16 与 1.0.17 迁移。
 • `TY_CHECK_MAP_FOCUS=1` 可附加验证地图工作台无平台顶栏、返回平台恢复顶栏，仍使用真实登录。截图等待至少三个时间轴节点。
 • `TY_REGION_CODE` 默认为 `440100`；本夹具断言只接受 A/B/C，不能直接用其它区域的数据。每个数据库单独运行并保存独立报告，复跑前清理旧工作台任务及隔离浏览器状态。
