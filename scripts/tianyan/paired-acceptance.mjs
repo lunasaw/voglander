@@ -320,7 +320,8 @@ async function main() {
       assert.equal(hue(await decode(still.mediaUrl, 'IMAGE')), 'green', 'empty recording lost its still evidence');
     });
   }
-  if (args.TY_CHECK_ROUTE_MODES === '1') {
+  const requireProvider = args.TY_REQUIRE_ACTUAL_AMAP_ROUTES === '1';
+  if (args.TY_CHECK_ROUTE_MODES === '1' || requireProvider) {
     await check('route.driving-vs-walking-reference-only', async () => {
       const route = (id, from, to) => request(taskPath(id) + '/reference-routes:resolve', { method: 'POST',
         body: { fromObservationId: idOf(from), toObservationId: idOf(to) } });
@@ -344,6 +345,14 @@ async function main() {
       assert.equal(walk.mode, 'WALKING', 'wrong mode for person drill');
       assert.equal(walk.referenceOnly, true, 'person route mislabeled as actual movement');
       if (walk.status !== 'READY') assert(!walk.path?.length, 'unavailable walking route fabricated a line');
+      if (requireProvider) {
+        for (const [label, value] of [['drive A-C',forward],['drive C-A',returning],['walk A-B',walk]]) {
+          assert.equal(value.status, 'READY', label + ': live route not available');
+          assert(value.path?.length > 2 && value.path.every(p =>
+            Number.isFinite(p.longitude) && Number.isFinite(p.latitude) &&
+            Math.abs(p.longitude) <= 180 && Math.abs(p.latitude) <= 90), label + ': provider geometry missing');
+        }
+      }
       await stopTask(personTask, randomUUID());
       await poll(async () => { const t = await request(taskPath(personTask)); return t.state === 'STOPPED' && t.cleanupState === 'DONE'; }, 'person task stop cleanup');
       taskIds.delete(personTask);
@@ -372,7 +381,7 @@ async function main() {
     });
   } else note('browser.production-build-and-evidence', 'real production browser not configured; API decode is not browser acceptance');
   note('three-database-migration-and-resource-audit', 'run each configured engine and collect implementation-side resource counters separately');
-  note('actual-amap-reference-route', 'real AMap smoke separate from deterministic/core QA');
+  if (!requireProvider) note('actual-amap-reference-route', 'real AMap smoke separate from deterministic/core QA');
 }
 
 if (process.argv.includes('--self-test')) {
