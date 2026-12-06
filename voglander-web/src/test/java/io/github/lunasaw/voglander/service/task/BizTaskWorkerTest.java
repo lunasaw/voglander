@@ -21,6 +21,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -218,6 +219,32 @@ class BizTaskWorkerTest {
 
         assertThrows(IllegalStateException.class, () -> worker.execute("bexec_compensation"));
         assertTrue(compensated.get());
+    }
+
+    @Test
+    void retriesCompletionTransactionWithoutRerunningOrCompensatingHandler() throws Exception {
+        BizTaskExecutionDTO claimed = stubSuccessfulClaim("bexec_busy_completion");
+        when(redisLockUtil.generateLockValue()).thenReturn("lock-busy_completion");
+        var task = task(claimed.getTaskId(), "BUSY_HANDLER", 1, "{}");
+        TaskCompensation compensation = mock(TaskCompensation.class);
+        var result = new TaskExecutionResult(null, new JSONObject(), new JSONObject(), compensation);
+        when(bizTaskManager.getForExecution(claimed.getTaskId())).thenReturn(task);
+        when(handlerRegistry.require("BUSY_HANDLER", 1)).thenReturn(handler);
+        when(handler.taskType()).thenReturn("BUSY_HANDLER");
+        when(handler.execute(any(), any())).thenReturn(result);
+        when(handler.completionParticipant()).thenReturn(completionParticipant);
+        when(completionManager.completeSuccess(any(), eq(result), eq(completionParticipant), any()))
+            .thenThrow(new org.springframework.jdbc.UncategorizedSQLException(
+                "write", null, new SQLException("SQLITE_BUSY_SNAPSHOT", null, 517)))
+            .thenReturn(task);
+
+        worker.execute("bexec_busy_completion");
+
+        verify(handler).execute(any(), any());
+        verifyNoInteractions(compensation);
+        var events = ArgumentCaptor.forClass(BizTaskEventDTO.class);
+        verify(completionManager, times(2)).completeSuccess(any(), eq(result), eq(completionParticipant), events.capture());
+        assertSame(events.getAllValues().get(0), events.getAllValues().get(1));
     }
 
     @Test
