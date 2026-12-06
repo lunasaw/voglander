@@ -14,6 +14,7 @@
  Date: 29/01/2024 22:23:42
 */
 
+-- Fresh MySQL schema only. Never run this bootstrap against an existing installation.
 SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
 
@@ -60,7 +61,6 @@ CREATE TABLE `tb_device_channel`
     `device_id`   varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin        NOT NULL COMMENT '设备ID',
     `name`       varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '通道名称',
     `extend`      text CHARACTER SET utf8mb4 COLLATE utf8mb4_bin COMMENT '扩展字段',
-    PRIMARY KEY (`id`),
     `last_seen_time` datetime                                                              DEFAULT NULL COMMENT '通道最近一次被目录/会话感知的时间',
     `status_source`  varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin                DEFAULT NULL COMMENT '当前 status 的来源：CATALOG / OFFLINE_CASCADE / SESSION / MANUAL / MISSING',
     `missing_count`  int                                                          NOT NULL DEFAULT '0' COMMENT '连续目录响应中未出现的次数',
@@ -99,8 +99,8 @@ SET FOREIGN_KEY_CHECKS = 1;
 -- ---------------------------
 --  Sequence structure for seq_test1_num1
 -- ---------------------------
-drop table if exists sequence;
-create table sequence
+drop table if exists `sequence`;
+create table `sequence`
 (
     seq_name      VARCHAR(50) NOT NULL,           -- 序列名称
     current_val   INT         NOT NULL,           -- 当前值
@@ -108,32 +108,13 @@ create table sequence
     PRIMARY KEY (seq_name)
 );
 
-INSERT INTO sequence
+INSERT INTO `sequence`
 VALUES ('seq_test1_num1', '0', '1');
-INSERT INTO sequence
+INSERT INTO `sequence`
 VALUES ('seq_test1_num2', '0', '2');
 
-
-create function currval(v_seq_name VARCHAR(50))
-    returns integer(11)
-    READS SQL DATA
-begin
-    declare value integer;
-    set value = 0;
-    select current_val into value from sequence where seq_name = v_seq_name;
-    return value;
-end;
-
-create function nextval(v_seq_name VARCHAR(50))
-    returns integer(11)
-    READS SQL DATA
-begin
-    update sequence set current_val = current_val + increment_val where seq_name = v_seq_name;
-    return currval(v_seq_name);
-end;
-
-
-select nextval('seq_test1_num1');
+-- Native stored routines for this demo table are not needed by Voglander.
+-- The old mutating nextval example required binary-log privileges at bootstrap.
 
 -- ----------------------------
 -- Table structure for tb_media_node
@@ -280,7 +261,7 @@ CREATE TABLE tb_role_menu
 -- 插入默认管理员用户 (密码: admin123)
 -- 注意：这里的密码是使用PasswordUtils.encode("admin123")生成的
 INSERT INTO tb_user (username, password, nickname, status)
-VALUES ('admin', '$2a$10$salt123456789012345678901234567890123456789012345678901234567890', '管理员', 1);
+VALUES ('admin', '$2a$10$7p2jxt/ieuNtK+fDVB0xJDQoiHx5DKhCm8SgqaPx29e8ZYA++OunAMGbVTWeYCY5', '管理员', 1);
 
 -- 插入默认角色
 INSERT INTO tb_role (role_name, description, status)
@@ -903,8 +884,7 @@ ON DUPLICATE KEY UPDATE `role_id` = VALUES(`role_id`);
 -- ----------------------------
 -- 插入推流代理管理菜单
 -- ----------------------------
-INSERT OR
-REPLACE INTO tb_menu (id, parent_id, menu_code, menu_name, menu_type, path, component, icon, sort_order, status,
+INSERT INTO tb_menu (id, parent_id, menu_code, menu_name, menu_type, path, component, icon, sort_order, status,
                       permission, meta)
 VALUES
 -- 推流代理管理主菜单
@@ -913,8 +893,7 @@ VALUES
 -- ----------------------------
 -- 插入推流代理管理按钮权限（简化版）
 -- ----------------------------
-INSERT OR
-REPLACE INTO tb_menu (id, parent_id, menu_code, menu_name, menu_type, path, component, icon, sort_order, status,
+INSERT INTO tb_menu (id, parent_id, menu_code, menu_name, menu_type, path, component, icon, sort_order, status,
                       permission, meta)
 VALUES
 -- 查看推流代理权限（包含列表查看、详情查看、播放等只读操作）
