@@ -1,0 +1,10 @@
+{"event": "two_voglander_registered", "upper": "34020000002000000099", "lower": "34020000002000000098", "upperSipAddress": "127.51.0.2", "lowerSipAddress": "127.52.0.2"}
+{"event": "two_voglander_catalog", "mapping": "34020000001320000094"}
+{"event": "upper_live_started", "stream": "gb_live_34020000002000000098_34020000001320000094", "state": 1}
+{"event": "upper_zlm_actually_decoded", "frames": 10, "geometry": "320x180", "codec": "h264"}
+{"event": "two_voglander_release", "upper": true, "lower": true}
+{"event": "cascade_peer_outage_detected", "elapsedSeconds": 22.0}
+{"event": "cascade_re_registered", "elapsedSeconds": 0.93, "originalMapping": "34020000001320000094"}
+{"event": "upper_live_started", "stream": "gb_live_34020000002000000098_34020000001320000094", "state": 1}
+{"event": "upper_zlm_actually_decoded", "frames": 10, "geometry": "320x180", "codec": "h264"}
+{"event": "two_voglander_release", "upper": true, "lower": true}
