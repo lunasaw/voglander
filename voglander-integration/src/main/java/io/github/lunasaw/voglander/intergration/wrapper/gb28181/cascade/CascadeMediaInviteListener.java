@@ -62,6 +62,7 @@ public class CascadeMediaInviteListener {
     private ZlmIntegrationConfig              zlmConfig;
 
     @Autowired private CascadeInviteAuthorization inviteAuthorization;
+    @Autowired private CascadeRtpDestinationPolicy rtpDestinations;
     @Autowired private DeviceManager devices;
     @Autowired private VoglanderSipClientProperties sipClient;
     @Autowired private List<CascadeLiveSource> liveSources = List.of();
@@ -111,7 +112,7 @@ public class CascadeMediaInviteListener {
                 .filter(c -> c.supports(device.getType())).findFirst().orElse(null);
             if (source != null || (channel.getLocalDeviceId() != null && channel.getLocalDeviceId().startsWith("onvif-"))) {
                 if (source == null || sdp.getPort() == null || sdp.getPort() < 1024 || sdp.getPort() > 65535
-                    || !request.getRemoteAddress().getHostAddress().equals(sdp.getAddress())
+                    || !rtpDestinations.permits(platformId, request.getRemoteAddress(), sdp.getAddress())
                     || !isRtpSsrc(sdp.getSsrc())
                     || (sdp.getTransport() != null && sdp.getTransport().name().contains("TCP"))) {
                     ResponseCmd.sendResponse(Response.NOT_ACCEPTABLE_HERE, ctx.getOriginalEvent(), ctx.getServerTransaction());

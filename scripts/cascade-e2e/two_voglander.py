@@ -2,12 +2,15 @@
 import json
 import os
 import sqlite3
+import signal
 import subprocess
 import time
 import xml.etree.ElementTree as ET
 from urllib.request import Request, urlopen
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 
+UPPER_SIP_IP=os.environ.get('CASCADE_UPPER_SIP_IP', '127.0.0.1')
+LOWER_SIP_IP=os.environ.get('CASCADE_LOWER_SIP_IP', '127.0.0.1')
 PARENT='34020000002000000099'
 CHILD='34020000002000000098'
 ALIAS='34020000001320000094'
@@ -53,7 +56,20 @@ def media(port,app,stream=None):
     target=f'http://127.0.0.1:{port}/index/api/getMediaList?secret={SECRET}&app={app}'
     if stream:target+='&stream='+stream
     with urlopen(target,timeout=4) as response:
-        return json.load(response).get('data') or []
+        payload = json.load(response)
+    if payload.get('code') != 0:
+        raise RuntimeError(f'ZLM media list returned code {payload.get("code")}')
+    return payload.get('data') or []
+
+def wait_media(port, app, stream, active, description, seconds):
+    # During async ZLM teardown a read can time out. Failed reads are not evidence
+    # of a released stream: only a successful, empty API response is.
+    def expected_state():
+        try:
+            return bool(media(port, app, stream)) == active
+        except (TimeoutError, URLError, RuntimeError):
+            return False
+    until(expected_state, description, seconds)
 
 def camera_ptz_status():
     # Independent read-only assertion: no control command is sent directly to the simulator.
@@ -245,12 +261,12 @@ def main():
     camera=lower.api('/api/v1/onvif/devices','POST',dict(name='Two-level ONVIF fixture',node='zlm-lab',address='http://127.0.0.1:38093/onvif/device_service'))
     asset='onvif-'+camera['id']
     base='/api/v1/cascade/platform'
-    row=lower.api(base,'POST',dict(platformId=PARENT,platformIp='127.0.0.1',platformDomain='127.0.0.1',platformPort=25060,username=CHILD,password=os.environ['CASCADE_TEST_PASSWORD'],localClientId=CHILD,localIp='127.0.0.1',localPort=5061,keepaliveInterval=4,registerExpires=3600,transport='UDP',charset='UTF-8'))
+    row=lower.api(base,'POST',dict(platformId=PARENT,platformIp=UPPER_SIP_IP,platformDomain=UPPER_SIP_IP,platformPort=25060,username=CHILD,password=os.environ['CASCADE_TEST_PASSWORD'],localClientId=CHILD,localIp=LOWER_SIP_IP,localPort=5061,keepaliveInterval=4,registerExpires=3600,transport='UDP',charset='UTF-8'))
     lower.api('/api/v1/cascade/channel','POST',dict(platformId=PARENT,localDeviceId=asset,localChannelId=asset,cascadeChannelId=ALIAS,cascadeName='ONVIF via lower Voglander'))
     lower.api(f'{base}/{row}/enable','POST')
     until(lambda:db('upper','SELECT 1 FROM tb_device WHERE device_id=?',CHILD),'Upper Voglander did not register lower')
     until(lambda:db('lower','SELECT 1 FROM tb_cascade_platform WHERE platform_id=? AND register_status=1',PARENT),'Lower registration status is not online')
-    emit('two_voglander_registered',upper=PARENT,lower=CHILD)
+    emit('two_voglander_registered',upper=PARENT,lower=CHILD,upperSipAddress=UPPER_SIP_IP,lowerSipAddress=LOWER_SIP_IP)
     # Initial Catalog is a normal server operation; no writes or seeding in the upper DB.
     upper.api('/api/v1/device-cmd/query-catalog','POST',dict(deviceId=CHILD))
     until(lambda:db('upper','SELECT 1 FROM tb_device_channel WHERE device_id=? AND channel_id=?',CHILD,ALIAS),'Upper Voglander did not persist mapped channel from SIP Catalog')
@@ -286,6 +302,35 @@ def main():
         return
     if os.environ.get('CASCADE_BROWSER_ONLY') == 'true':
         return
+    if os.environ.get('CASCADE_RECOVERY_VERIFY') == 'true':
+        verify_reconnect(upper)
+    verify_live(upper)
+
+def verify_reconnect(upper):
+    from pathlib import Path
+    log_path = Path(RUN, 'lower', 'home', 'logs', 'voglander', 'voglander-info.log')
+    upper_pid = int(os.environ['CASCADE_UPPER_PID'])
+    def register_status():
+        return db('lower', 'SELECT register_status FROM tb_cascade_platform WHERE platform_id=?', PARENT)[0][0]
+    verify_live(upper)
+    baseline = log_path.read_text().count('级联注册成功:')
+    then = time.monotonic()
+    os.kill(upper_pid, signal.SIGSTOP)
+    try:
+        until(lambda:register_status() == 3, 'Lower did not detect failed upstream registration', 45)
+        assert 'Cascade heartbeat acknowledgement repeatedly missing' in log_path.read_text()
+        emit('cascade_peer_outage_detected', elapsedSeconds=round(time.monotonic()-then, 2))
+    finally:
+        os.kill(upper_pid, signal.SIGCONT)
+    then = time.monotonic()
+    until(lambda:register_status() == 1 and log_path.read_text().count('级联注册成功:') > baseline,
+          'Lower did not automatically re-register to the resumed upper platform', 40)
+    upper.api('/api/v1/device-cmd/query-catalog','POST',dict(deviceId=CHILD))
+    original = db('upper', 'SELECT channel_id FROM tb_device_channel WHERE device_id=? AND channel_id=?', CHILD, ALIAS)
+    assert original == [(ALIAS,)], original
+    emit('cascade_re_registered', elapsedSeconds=round(time.monotonic()-then, 2), originalMapping=ALIAS)
+
+def verify_live(upper):
     params=dict(deviceId=CHILD,channelId=ALIAS)
     data=upper.api('/api/v1/live/start','POST',params)
     stream=data['streamId']
@@ -302,8 +347,8 @@ def main():
         emit('upper_zlm_actually_decoded',frames=frames,geometry='320x180',codec='h264')
     finally:
         upper.api('/api/v1/live/stop','POST',dict(streamId=stream))
-    until(lambda:not media(19082,'rtp',stream),'Upper has not released received media',60)
-    until(lambda:not media(18082,'onvif-preview'),'Lower has not released ONVIF proxy',60)
+    wait_media(19082, 'rtp', stream, False, 'Upper has not released received media', 75)
+    wait_media(18082, 'onvif-preview', None, False, 'Lower has not released ONVIF proxy', 75)
     emit('two_voglander_release',upper=True,lower=True)
 
 if __name__=='__main__': main()
