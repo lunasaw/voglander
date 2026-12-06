@@ -8,11 +8,15 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Comparator;
+import java.util.HashSet;
+import java.util.Optional;
+import java.util.Set;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.lunasaw.voglander.common.anno.TechnicalScheduler;
 import io.github.lunasaw.voglander.manager.cluster.RegionalMediaPlanner.Health;
@@ -67,6 +71,57 @@ public class RegionalMediaHealth {
             var node = nodes.getDTOByServerId(id);
             if (node != null && Boolean.TRUE.equals(node.getEnabled())) start(node);
         });
+    }
+
+    /**
+     * Use both the pull registry (including reconnecting proxies) and the
+     * published-media registry. Anything other than an authenticated, well-formed observation is unknown.
+     */
+    Optional<Set<String>> previewStreams(MediaNodeDTO node) {
+        if (health(node) != Health.READY) return Optional.empty();
+        Set<String> present = new HashSet<>();
+        try {
+            for (JsonNode row : registry(node, "listStreamProxy", "")) {
+                if (!row.path("key").isTextual()) return Optional.empty();
+                String key = row.path("key").textValue();
+                String prefix = "__defaultVhost__/onvif-preview/";
+                if (key.startsWith(prefix)) present.add(key.substring(prefix.length()));
+            }
+            for (JsonNode row : registry(node, "getMediaList", "&vhost=__defaultVhost__&app=onvif-preview")) {
+                if (!row.path("stream").isTextual()) return Optional.empty();
+                present.add(row.path("stream").textValue());
+            }
+            return health(node) == Health.READY ? Optional.of(Set.copyOf(present)) : Optional.empty();
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            return Optional.empty();
+        } catch (Exception ex) {
+            // Transport and parse failures are not negative evidence. Do not log raw registry payloads.
+            return Optional.empty();
+        }
+    }
+
+    private JsonNode registry(MediaNodeDTO node, String operation, String filter) throws Exception {
+        // The endpoint was matched to the configured node identity by the health check.
+        URI base = URI.create(node.getHost());
+        var request = HttpRequest.newBuilder(base.resolve("/index/api/" + operation))
+            .header("Content-Type", "application/x-www-form-urlencoded")
+            .timeout(TIMEOUT)
+            .POST(HttpRequest.BodyPublishers.ofString("secret="
+                + URLEncoder.encode(node.getSecret(), StandardCharsets.UTF_8) + filter)).build();
+        var future = client.sendAsync(request, HttpResponse.BodyHandlers.ofString());
+        var reply = future.orTimeout(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS).get();
+        if (reply.statusCode() != 200 || reply.body() == null || reply.body().length() > 512 * 1024) {
+            throw new IllegalStateException("Unknown media registry");
+        }
+        JsonNode result = json.readTree(reply.body());
+        if (result == null || !result.isObject() || !result.path("code").isIntegralNumber()
+            || result.path("code").asInt(-1) != 0) throw new IllegalStateException("Unknown media registry");
+        JsonNode data = result.path("data");
+        // ZLM's real empty registry reply is {"code":0}, without a data field.
+        if (data.isMissingNode()) return json.createArrayNode();
+        if (!data.isArray()) throw new IllegalStateException("Unknown media registry");
+        return data;
     }
 
     private void start(MediaNodeDTO node) {

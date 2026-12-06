@@ -1,0 +1,166 @@
+diff --git a/scripts/cascade-e2e/two-voglander.sh b/scripts/cascade-e2e/two-voglander.sh
+index f19ef15..2042233 100644
+--- a/scripts/cascade-e2e/two-voglander.sh
++++ b/scripts/cascade-e2e/two-voglander.sh
+@@ -86,0 +87 @@ start_vog lower 18181 16379 5060 zlm-lab 18082 "$CASCADE_LOWER_SIP_IP" --local.s
++export CASCADE_LOWER_PID="${pids[-1]}"
+diff --git a/scripts/cascade-e2e/two_voglander.py b/scripts/cascade-e2e/two_voglander.py
+index bfd6c6f..55143f4 100644
+--- a/scripts/cascade-e2e/two_voglander.py
++++ b/scripts/cascade-e2e/two_voglander.py
+@@ -435,0 +436,151 @@ def verify_regional_health(upper, lower, camera, asset):
++def verify_owner_crash(lower, camera, asset):
++    from pathlib import Path
++    from urllib.parse import urlencode
++    root='/api/v1/media-orchestration'
++    preview=f"/api/v1/onvif/devices/{camera['id']}/preview"
++    lower.api(root+'/topology','PUT',dict(revision=0,dispatchEnabled=True,deviceRegions={asset:'east'},
++        fallbacks={},nodes={'zlm-lab':dict(region='east',capacity=2,draining=False,
++        operations=['GB_RECEIVE','ONVIF_PULL','GB_SEND'])}))
++    def allocations(client):
++        return {a['leaseId']:a for a in client.api(root+'/allocations')}
++    def local_ready():
++        status=lower.api(root+f'/plan?deviceId={asset}&platformId={PARENT}&channelId={asset}')['decision']
++        return status['nodeId']=='zlm-lab'
++    until(local_ready,'Authenticated east readiness missing before owner crash fixture',20)
++    sources=[]
++    preview_started=time.monotonic()
++    for profile in ('main','sub'):
++        sources.append(lower.api(preview,'POST',dict(profile=profile)))
++        emit('owner_fixture_preview_started',profile=profile,node=sources[-1]['node'])
++
++    ids=[s['stream'] for s in sources]
++    assert len(set(ids))==2 and all(s['node']=='zlm-lab' for s in sources), [s['node'] for s in sources]
++    leases=['onvif:'+i for i in ids]
++    for i in ids: wait_media(18082,'onvif-preview',i,True,'Missing real preview source',18)
++    assert set(allocations(lower))==set(leases)
++    readers=[]
++    restarted=None
++    try:
++        for i in ids:
++            readers.append(subprocess.Popen(['ffmpeg','-nostdin','-v','error','-rtsp_transport','tcp',
++                '-i',f'rtsp://127.0.0.1:18554/onvif-preview/{i}','-f','null','-'],
++                 stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL))
++        def visible_readers():
++            return all(any(int(x.get('totalReaderCount',0))>=1
++                for x in media(18082,'onvif-preview',i)) for i in ids)
++        until(visible_readers,'Readership not confirmed on both sources',12)
++        lower_pid=int(os.environ['CASCADE_LOWER_PID'])
++        zlm_pid=int(os.environ['CASCADE_EAST_ZLM_PID'])
++        assert lower_pid>1 and lower_pid != zlm_pid
++        cmd=[os.fsdecode(a) for a in Path(f'/proc/{lower_pid}/cmdline').read_bytes().split(b'\0') if a]
++        assert '-jar' in cmd and any(a=='--server.port=18181' for a in cmd)
++        environment=dict(os.environ)
++        for a in Path(f'/proc/{lower_pid}/environ').read_bytes().split(b'\0'):
++            if a.startswith(b'VOG_JWT_SECRET='):
++                environment['VOG_JWT_SECRET']=os.fsdecode(a.split(b'=',1)[1]);break
++        assert environment.get('VOG_JWT_SECRET')
++        os.kill(lower_pid,signal.SIGKILL)
++        until(lambda:not Path(f'/proc/{lower_pid}').exists(),'Original Voglander did not exit',8)
++        assert Path(f'/proc/{zlm_pid}').exists() and visible_readers()
++        emit('owner_abrupt_exit_media_stays_live',decoders=2,originalVoglanderGone=True,zlmStillRunning=True)
++        with open(Path(RUN,'lower/owner-restarted.log'),'w') as log:
++            restarted=subprocess.Popen(cmd,env=environment,stdout=log,stderr=subprocess.STDOUT)
++        restored=Http(18181)
++        def ready():
++            if restarted.poll() is not None: raise RuntimeError('Restarted process exited')
++            try: restored.login(); return bool(restored.token)
++            except (RuntimeError,URLError,TimeoutError): return False
++        until(ready,'Restarted lower auth did not become ready',45)
++        retained=allocations(restored)
++        assert set(retained)==set(leases) and visible_readers()
++        assert all(retained[k].get('nodeId')=='zlm-lab' for k in leases)
++        emit('owner_restart_live_leases_preserved',live=2,retained=2,newVoglanderPid=True,sameZlm=True)
++        # At least one scheduled observation opportunity after the grace window while the node cannot answer.
++        assert any(arg.endswith('/lower/zlm.ini') for arg in
++                   Path(f'/proc/{zlm_pid}/cmdline').read_bytes().decode().split('\0'))
++        until(lambda: time.monotonic()-preview_started >= 48,
++            'Previews did not reach recovery grace',55)
++        os.kill(zlm_pid,signal.SIGSTOP)
++        try:
++            try: media(18082,'onvif-preview',ids[1])
++            except (TimeoutError,URLError): pass
++            else: raise AssertionError('Did not achieve inconclusive media state')
++            time.sleep(18)
++            assert set(allocations(restored)) == set(leases), 'Unavailable node incorrectly reclaimed an active lease'
++            emit('owner_grace_elapsed_unavailable_media_not_reclaimed', unknown=True, retained=2)
++        finally:
++            os.kill(zlm_pid,signal.SIGCONT)
++        until(visible_readers,'Live streams did not survive bounded temporary node suspension',20)
++        # Disconnect just the first reader. ZLM can auto-close its test media without touching lease state.
++        readers[0].terminate(); readers[0].wait(timeout=8)
++        try:
++            wait_media(18082,'onvif-preview',ids[0],False,'Waiting for idle media to auto-close',12)
++            media_closure='reader_disconnected_then_auto_close'
++        except AssertionError:
++            target='http://127.0.0.1:18082/index/api/delStreamProxy?'+urlencode(
++                dict(secret=SECRET,key='__defaultVhost__/onvif-preview/'+ids[0]))
++            with urlopen(target,timeout=4) as result:
++                json.load(result)  # Registry is authoritative; a concurrent idle close is valid.
++            wait_media(18082,'onvif-preview',ids[0],False,'Owned orphan media did not close',18)
++            media_closure='targeted_normal_media_api'
++        emit('owner_owned_media_closed',method=media_closure,verifiedRegistryAbsent=True)
++        assert media(18082,'onvif-preview',ids[1])
++        begun=time.monotonic()
++        while time.monotonic()-begun < 63 and leases[0] in allocations(restored):
++            time.sleep(1)
++        retained=allocations(restored)
++        assert leases[1] in retained and readers[1].poll() is None
++        assert not media(18082,'onvif-preview',ids[0]) and media(18082,'onvif-preview',ids[1])
++        emit('owner_orphan_after_media_closes',mediaConfirmedAbsent=True,controlMediaPresent=True,
++             orphanLeaseRetained=leases[0] in retained,controlLeaseRetained=True,total=len(retained),
++             observationSeconds=round(time.monotonic()-begun))
++        try:
++            replacement=restored.api(preview,'POST',dict(profile='main'))
++        except RuntimeError as ex:
++            assert '503' in str(ex) or '媒体节点' in str(ex), str(ex)
++            assert leases[0] in retained
++            emit('owner_replacement_capacity', admitted=False, error=str(ex), controlMediaPresent=True)
++        else:
++            assert leases[0] not in retained
++            wait_media(18082,'onvif-preview',replacement['stream'],True,'Replacement did not produce real media',18)
++            decoded=subprocess.run(['ffmpeg','-nostdin','-v','error','-rtsp_transport','tcp',
++                '-i','rtsp://127.0.0.1:18554/onvif-preview/'+replacement['stream'],
++                '-frames:v','3','-f','framemd5','-'],capture_output=True,text=True,timeout=15,check=True).stdout
++            decoded_frames=sum(1 for line in decoded.splitlines() if line and not line.startswith('#'))
++            assert decoded_frames == 3, decoded_frames
++            emit('owner_replacement_capacity',admitted=True,realMedia=True,decodedFrames=decoded_frames)
++            restored.api(preview+'/'+replacement['stream'],'DELETE')
++        assert leases[0] not in retained and 'replacement' in locals(), 'Confirmed orphan still consumes reserved capacity'
++        before=set(allocations(restored))
++        unreachable_since=time.monotonic()
++        os.kill(zlm_pid,signal.SIGSTOP)
++        try:
++            try: media(18082,'onvif-preview',ids[1])
++            except (TimeoutError,URLError): pass
++            else: raise AssertionError('Did not achieve an inconclusive media read')
++            def no_eligible_node():
++                decision=restored.api(root+f'/plan?deviceId={asset}&platformId={PARENT}&channelId={asset}')['decision']
++                return decision if decision['nodeId'] is None else None
++            uncertain=until(no_eligible_node,'Unreachable node remained eligible past bounded health refresh',12)
++            excluded_ms=round((time.monotonic()-unreachable_since)*1000)
++            time.sleep(max(0,18-(time.monotonic()-unreachable_since)))
++            assert set(allocations(restored))==before
++            emit('owner_unknown_media_state_preserves_leases',mediaReadTimedOut=True,
++                 retained=len(before),newAdmissionPlanned=False,reason=uncertain['reason'],
++                 healthExclusionMillis=excluded_ms)
++        finally:
++            os.kill(zlm_pid,signal.SIGCONT)
++        wait_media(18082,'onvif-preview',ids[1],True,'Control media did not become visible again',20)
++        emit('owner_control_recovers_after_temporary_unreachability',sameMedia=True)
++    finally:
++        for reader in readers:
++            if reader.poll() is None:
++                reader.terminate()
++                try:reader.wait(timeout=4)
++                except subprocess.TimeoutExpired:reader.kill();reader.wait()
++        if restarted is not None and restarted.poll() is None:
++            restarted.terminate()
++            try:restarted.wait(timeout=8)
++            except subprocess.TimeoutExpired:restarted.kill();restarted.wait()
++
++
+@@ -453,0 +605,3 @@ def main():
++    if os.environ.get('CASCADE_OWNER_KILL_VERIFY') == 'true':
++        verify_owner_crash(lower,camera,asset)
++        return

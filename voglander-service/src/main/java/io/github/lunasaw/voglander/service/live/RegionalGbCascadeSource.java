@@ -2,6 +2,7 @@ package io.github.lunasaw.voglander.service.live;
 
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 
 import io.github.lunasaw.voglander.common.enums.DeviceAgreementEnum;
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeLiveSource;
@@ -32,10 +33,12 @@ public class RegionalGbCascadeSource implements CascadeLiveSource {
 
     @Override public boolean routesNativeArchive() { return true; }
 
+    @Override public boolean supportsNativeArchive(Integer type, String deviceId) { return supports(type); }
+
     @Override public Stream acquireNativeArchive(CascadeChannelDTO channel, Instant start, Instant end) {
-        var zone = java.time.ZoneId.systemDefault();
-        return playback.startRegionalGbCascade(request(channel), LocalDateTime.ofInstant(start, zone).toString(),
-            LocalDateTime.ofInstant(end, zone).toString());
+        // The SDK converts the ISO local timestamp as UTC into SDP/NTP.
+        return playback.startGbCascadeArchive(request(channel), LocalDateTime.ofInstant(start, ZoneOffset.UTC).toString(),
+            LocalDateTime.ofInstant(end, ZoneOffset.UTC).toString());
     }
 
     private static LiveStartDTO request(CascadeChannelDTO channel) {

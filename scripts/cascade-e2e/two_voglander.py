@@ -130,6 +130,14 @@ def verify_profile_g(upper, camera):
             assert len(rgb)==3 and rgb[primary]>180 and all(
                 value<60 for i,value in enumerate(rgb) if i!=primary),rgb
             emit('profile_g_upper_archive_decoded',color=color,rgb=rgb)
+            if color=='red' and os.getenv('CASCADE_VALIDATE_ONVIF_INFO_REJECTION')=='true':
+                try: upper.api('/api/v1/playback/control','POST',dict(streamId=stream,action='PLAY_RESUME'))
+                except RuntimeError as exc:
+                    assert '不支持同会话控制' in str(exc),str(exc)
+                    assert media(19082,'rtp',stream),'Unsupported action unexpectedly closed ONVIF archive'
+                    emit('profile_g_same_dialog_control_explicitly_unsupported',status=501,unchangedMedia=True)
+                else: raise AssertionError('ONVIF control returned success without an implementation')
+
         finally:
             upper.api('/api/v1/playback/stop','POST',dict(streamId=stream))
         wait_media(19082, 'rtp', stream, False, 'Upper did not release archive', 20)
@@ -433,20 +441,142 @@ def verify_regional_health(upper, lower, camera, asset):
             if log: log.close()
 
 
+def verify_archive_window(upper,lower):
+    from pathlib import Path
+    device,channel,alias='34020000001320000091','34020000001320000092','34020000001320000095'
+    for color in ('red','blue'):
+        wait_media(18082,'live','archive_'+color,True,'Synthetic archive source missing',15)
+    until(lambda:db('lower','SELECT 1 FROM tb_device WHERE device_id=?',device),'Native recorder did not register')
+    lower.api('/api/v1/device-cmd/query-catalog','POST',dict(deviceId=device))
+    until(lambda:db('lower','SELECT 1 FROM tb_device_channel WHERE device_id=? AND channel_id=?',device,channel),
+          'Native registrar did not learn channel')
+    lower.api('/api/v1/cascade/channel','POST',dict(platformId=PARENT,localDeviceId=device,
+              localChannelId=channel,cascadeChannelId=alias,cascadeName='Strict archive fixture'))
+    upper.api('/api/v1/device-cmd/query-catalog','POST',dict(deviceId=CHILD))
+    until(lambda:db('upper','SELECT 1 FROM tb_device_channel WHERE device_id=? AND channel_id=?',CHILD,alias),
+          'Native archive alias did not reach upper registrar')
+    evidence=Path(RUN,'lower/gb-camera.jsonl')
+    def rows(kind):
+        return [row for line in evidence.read_text().splitlines() if line.startswith('{')
+                and (row:=json.loads(line)).get('event')==kind]
+    def playback(minute,**kw):
+        return dict(deviceId=CHILD,channelId=alias,streamMode='UDP',
+                    startTime=f'2026-12-05T10:{minute}:00',endTime=f'2026-12-05T10:{minute}:40',**kw)
+    for idx,(minute,color) in enumerate([('00','red'),('01','blue')]):
+        try:
+            opened=upper.api('/api/v1/playback/start','POST',playback(minute))
+        except RuntimeError:
+            observed=rows('gb_playback_invite')
+            if observed:
+                row=observed[-1]; emit('archive_actual_rejected',window=row['window'],uri=row['sdpUri'],
+                                       addressedToChannel=row['channelAddressed'])
+            raise
+        stream=opened['streamId']
+        try:
+            row=until(lambda:rows('gb_playback_invite')[idx:] or None,'No recorder INVITE',10)[0]
+            assert row['channelAddressed'] and row['sdpUri'].split(':')[0]==channel,row
+            expected=4005453600+idx*60
+            assert row['window']==f'{expected} {expected+40}',row
+            address=f'http://127.0.0.1:19082/rtp/{stream}.live.flv'
+            media_bytes=subprocess.run(['ffmpeg','-nostdin','-v','error','-rw_timeout','3000000','-i',address,
+              '-frames:v','1','-vf','scale=1:1','-pix_fmt','rgb24','-f','rawvideo','-'],
+              capture_output=True,timeout=12,check=True).stdout
+            rgb=list(media_bytes); i=0 if color=='red' else 2
+            assert len(rgb)==3 and rgb[i]>160 and all(n<65 for j,n in enumerate(rgb) if j!=i),rgb
+            emit('native_archive_window_channel_and_media',window=row['window'],channel=channel,
+                 alias=alias,expectedColor=color,rgb=rgb)
+        finally:
+            upper.api('/api/v1/playback/stop','POST',dict(streamId=stream))
+        wait_media(19082,'rtp',stream,False,'Upper RTP did not clean up',20)
+        wait_media(18082,'rtp',None,False,'Lower RTP did not clean up',20)
+    assert len({r['call'] for r in rows('gb_playback_invite')})==2
+    until(lambda: {r.get('source') for r in rows('gb_archive_relay_bye')} >= {'archive_red','archive_blue'},
+          'Both downstream BYE did not reach the native recorder',10)
+    emit('native_archive_both_dialogs_and_rtp_cleaned')
+    before=len(rows('gb_playback_invite'))
+    try:
+        upper.api('/api/v1/playback/start','POST',playback('15'))
+    except RuntimeError:
+        rejected=rows('gb_archive_fixture_rejected')
+        assert rejected and rejected[-1]['reason']=='no_recording_in_window',rejected
+        assert len(rows('gb_playback_invite'))==before+1
+        assert not media(19082,'rtp') and not media(18082,'rtp')
+        emit('native_archive_empty_window_rejected_without_live_fallback')
+    else:
+        raise AssertionError('No-recording window falsely reported playback success')
+
+def verify_archive_controls(upper):
+    from pathlib import Path
+    trace=Path(RUN,'lower/gb-camera.jsonl')
+    def rows(kind):
+        return [r for line in trace.read_text().splitlines()
+                if line.startswith('{') and (r:=json.loads(line)).get('event')==kind]
+    calls_before=len(rows('gb_playback_invite'))
+    started=[]
+    def control(stream,action,value=None):
+        req=dict(streamId=stream,action=action)
+        if value is not None:req['param']=value
+        return upper.api('/api/v1/playback/control','POST',req)
+    try:
+        for minute in ['00','01']:
+            r=upper.api('/api/v1/playback/start','POST',dict(deviceId=CHILD,channelId='34020000001320000095',
+                startTime=f'2026-12-05T10:{minute}:00',endTime=f'2026-12-05T10:{minute}:40',streamMode='UDP'))
+            started.append(r['streamId'])
+        local=rows('gb_playback_invite')[calls_before:]
+        assert len(local)==2 and local[0]['call']!=local[1]['call']
+        first,other=(x['call'] for x in local)
+        baseline=len(rows('gb_archive_control_applied'))
+        assert control(started[0],'PLAY_RESUME') is True
+        assert control(started[0],'PLAY_NOW') is True
+        assert control(started[0],'PLAY_RANGE','7') is True
+        assert control(started[0],'PLAY_SPEED','2') is True
+        done=rows('gb_archive_control_applied')[baseline:]
+        assert len(done)==4 and {r['call'] for r in done}=={first}, done
+        assert done[0]['state']['paused'] and not done[1]['state']['paused']
+        assert done[2]['state']['seek']==7 and done[3]['state']['scale']==2
+        assert all(r['source']=='archive_red' for r in done)
+        try: control(started[0],'PLAY_SPEED','4')
+        except RuntimeError as exc:
+            assert '488' in str(exc), str(exc)
+            assert rows('gb_archive_control_rejected')[-1]['call']==first
+        else: raise AssertionError('Recorder rejected speed but management API returned success')
+        # A failing non-INVITE request must not destroy the established streaming dialog.
+        assert control(started[0],'PLAY_SPEED','2') is True
+        try: control(started[0],'PLAY_SPEED','6')
+        except RuntimeError as exc:
+            assert '504' in str(exc) and rows('gb_archive_control_ignored')[-1]['call']==first, str(exc)
+        else: raise AssertionError('Unanswered operation was reported as successful')
+        assert control(started[0],'PLAY_NOW') is True
+        assert not any(r['call']==other for r in rows('gb_archive_control_applied')[baseline:])
+        assert media(19082,'rtp',started[1])
+        emit('native_archive_control_same_dialog',operations=[{k:v for k,v in r.items() if k!='call'} for r in done],
+             otherSessionUnaffected=True,deviceRejectionSurfaced=488,deviceTimeoutSurfaced=504,remainedUsable=True)
+    finally:
+        for stream in started: upper.api('/api/v1/playback/stop','POST',dict(streamId=stream))
+    for stream in started: wait_media(19082,'rtp',stream,False,'Upper RTP not released after controls',20)
+
 def main():
     upper=Http(19181); lower=Http(18181)
     upper.login(); lower.login()
     add_node(upper,'zlm-upper',19082); add_node(lower,'zlm-lab',18082)
-    until(lambda:media(int(os.getenv('CASCADE_FIXTURE_MEDIA_PORT','18082')),'live','onvif-fixture'),'ONVIF camera synthetic source is available')
-    camera=lower.api('/api/v1/onvif/devices','POST',dict(name='Two-level ONVIF fixture',node='zlm-lab',address='http://127.0.0.1:38093/onvif/device_service'))
-    asset='onvif-'+camera['id']
+    strict=os.getenv('CASCADE_VALIDATE_ARCHIVE_WINDOW')=='true'
+    if not strict:
+        until(lambda:media(int(os.getenv('CASCADE_FIXTURE_MEDIA_PORT','18082')),'live','onvif-fixture'),'ONVIF camera synthetic source is available')
+        camera=lower.api('/api/v1/onvif/devices','POST',dict(name='Two-level ONVIF fixture',node='zlm-lab',address='http://127.0.0.1:38093/onvif/device_service'))
+        asset='onvif-'+camera['id']
     base='/api/v1/cascade/platform'
     row=lower.api(base,'POST',dict(platformId=PARENT,platformIp=UPPER_SIP_IP,platformDomain=UPPER_SIP_IP,platformPort=25060,username=CHILD,password=os.environ['CASCADE_TEST_PASSWORD'],localClientId=CHILD,localIp=LOWER_SIP_IP,localPort=5061,keepaliveInterval=4,registerExpires=3600,transport='UDP',charset='UTF-8'))
-    lower.api('/api/v1/cascade/channel','POST',dict(platformId=PARENT,localDeviceId=asset,localChannelId=asset,cascadeChannelId=ALIAS,cascadeName='ONVIF via lower Voglander'))
+    if not strict:
+        lower.api('/api/v1/cascade/channel','POST',dict(platformId=PARENT,localDeviceId=asset,localChannelId=asset,cascadeChannelId=ALIAS,cascadeName='ONVIF via lower Voglander'))
     lower.api(f'{base}/{row}/enable','POST')
     until(lambda:db('upper','SELECT 1 FROM tb_device WHERE device_id=?',CHILD),'Upper Voglander did not register lower')
     until(lambda:db('lower','SELECT 1 FROM tb_cascade_platform WHERE platform_id=? AND register_status=1',PARENT),'Lower registration status is not online')
     emit('two_voglander_registered',upper=PARENT,lower=CHILD,upperSipAddress=UPPER_SIP_IP,lowerSipAddress=LOWER_SIP_IP)
+    if strict:
+        verify_archive_window(upper,lower)
+        if os.getenv('CASCADE_VALIDATE_ARCHIVE_INFO')=='true':
+            verify_archive_controls(upper)
+        return
     # Initial Catalog is a normal server operation; no writes or seeding in the upper DB.
     upper.api('/api/v1/device-cmd/query-catalog','POST',dict(deviceId=CHILD))
     until(lambda:db('upper','SELECT 1 FROM tb_device_channel WHERE device_id=? AND channel_id=?',CHILD,ALIAS),'Upper Voglander did not persist mapped channel from SIP Catalog')

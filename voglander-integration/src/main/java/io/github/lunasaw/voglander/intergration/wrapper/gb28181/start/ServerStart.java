@@ -12,6 +12,8 @@ import com.luna.common.os.SystemInfoUtil;
 
 import io.github.lunasaw.gbproxy.client.config.SipClientProperties;
 import io.github.lunasaw.sip.common.layer.SipLayer;
+import io.github.lunasaw.voglander.intergration.wrapper.gb28181.server.command.ArchiveInfoListenerConfiguration;
+import io.github.lunasaw.voglander.intergration.wrapper.gb28181.server.command.ArchiveInfoTransport;
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.config.properties.VoglanderSipClientProperties;
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.config.properties.VoglanderSipServerProperties;
 
@@ -54,16 +56,20 @@ public class ServerStart implements CommandLineRunner {
     @Autowired
     private SipListener                  sipListener;
 
+    @Autowired
+    private ArchiveInfoTransport         archiveInfo;
+
     @Override
     public void run(String... args) {
         // 服务端监听点：绑定地址用 listenIp（默认 0.0.0.0=全网卡），与对外通告 ip 解耦
+        var archiveAware = ArchiveInfoListenerConfiguration.wrap(sipListener, archiveInfo);
         String serverListenIp = resolveListenIp(voglanderServerProperties.getListenIp());
-        sipLayer.addListeningPoint(serverListenIp, voglanderServerProperties.getPort(), sipListener,
+        sipLayer.addListeningPoint(serverListenIp, voglanderServerProperties.getPort(), archiveAware,
             sipServerConfig.getEnableLog());
 
         // 客户端监听点：同理绑 listenIp（默认 0.0.0.0）
         String clientListenIp = resolveListenIp(voglanderClientProperties.getListenIp());
-        sipLayer.addListeningPoint(clientListenIp, voglanderClientProperties.getPort(), sipListener,
+        sipLayer.addListeningPoint(clientListenIp, voglanderClientProperties.getPort(), archiveAware,
             sipServerConfig.getEnableLog());
 
         // 兼容：框架 client 属性的 domain 用于其内部通告，留空时回填本机真实 IP（非绑定地址）

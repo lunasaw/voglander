@@ -95,6 +95,7 @@ def run(a):
         challenge = None
         dialog = None
         live_calls = {}
+        archive_controls = {}
         offered_ssrc = None
         return_target = None
         return_seq = 0
@@ -173,10 +174,10 @@ def run(a):
             request("MESSAGE", xml.encode())
             log("record_reply", sn=sn, segments=1)
 
-        def zlm(operation, **params):
+        def zlm(operation, source="talk_fixture_video", **params):
             endpoint = f"http://127.0.0.1:{a.zlm_port}/index/api/{operation}"
             query = urlencode(dict(params, secret=os.environ["GB_TALK_ZLM_SECRET"], vhost="__defaultVhost__",
-                                   app="live", stream="talk_fixture_video"))
+                                   app="live", stream=source))
             with urlopen(endpoint + "?" + query, timeout=3) as response:
                 result = json.load(response)
             if result.get("code") != 0: raise RuntimeError("Fixture media API denied")
@@ -241,12 +242,32 @@ def run(a):
                     elif method == "INVITE":
                         offer = body.decode("ascii", "replace")
                         match = re.search(r"(?m)^y=(\d{1,10})\r?$", offer)
-                        if registered and a.zlm_port and match and "s=Play\r\n" in offer and "c=IN IP4 127.0.0.1" in offer:
+                        if registered and a.zlm_port and match and ("s=play\r\n" in offer.lower() or "s=playback\r\n" in offer.lower()) and "c=IN IP4 127.0.0.1" in offer:
                             media = re.search(r"(?m)^m=video (\d{1,5}) RTP/AVP (\d{1,3})", offer)
                             if media and 1024 <= int(media[1]) <= 65535:
                                 call = headers["call-id"][0]
-                                live_calls[call] = (match[1], media[1])
-                                live = (f"v=0\r\no={a.channel} 0 0 IN IP4 {host}\r\ns=Play\r\nc=IN IP4 {host}\r\n"
+                                source = "talk_fixture_video"
+                                mode='Playback' if 's=playback\r\n' in offer.lower() else 'Play'
+                                if mode=='Playback':
+                                    clock=re.search(r'(?m)^t=([^\r\n]+)',offer)
+                                    uri_row=re.search(r'(?m)^u=([^\r\n]+)',offer)
+                                    log('gb_playback_invite',call=call,channelAddressed=(f'sip:{a.channel}@' in line),
+                                        deviceAddressed=(f'sip:{a.device}@' in line),window=clock[1] if clock else None,
+                                        sdpUri=uri_row[1] if uri_row else None)
+                                    if os.getenv('CASCADE_VALIDATE_ARCHIVE_WINDOW') == 'true':
+                                        window=clock[1] if clock else ''
+                                        if f'sip:{a.channel}@' not in line or not uri_row or uri_row[1].split(':')[0] != a.channel:
+                                            log('gb_archive_fixture_rejected',reason='wrong_channel')
+                                            respond(headers,sender,"488 Not Acceptable Here")
+                                            continue
+                                        source={'4005453600 4005453640':'archive_red',
+                                                '4005453660 4005453700':'archive_blue'}.get(window)
+                                        if source is None:
+                                            log('gb_archive_fixture_rejected',reason='no_recording_in_window',window=window)
+                                            respond(headers,sender,"488 Not Acceptable Here")
+                                            continue
+                                live_calls[call] = (match[1], media[1], source)
+                                live = (f"v=0\r\no={a.channel} 0 0 IN IP4 {host}\r\ns={mode}\r\nc=IN IP4 {host}\r\n"
                                         f"t=0 0\r\nm=video 30091 RTP/AVP {media[2]}\r\na=sendonly\r\n"
                                         f"a=rtpmap:{media[2]} PS/90000\r\ny={match[1]}\r\n").encode()
                                 respond(headers, sender, "200 OK", live)
@@ -271,20 +292,62 @@ def run(a):
                                     f"t=0 0\r\nm=audio {media_port} RTP/AVP 8\r\na={direction}\r\na=rtpmap:8 PCMA/8000\r\n").encode()
                         respond(headers, sender, "200 OK", response)
                     elif method == "ACK" and headers["call-id"][0] in live_calls and a.zlm_port:
-                        ssrc, port = live_calls[headers["call-id"][0]]
+                        ssrc, port, source = live_calls[headers["call-id"][0]]
                         try:
-                            zlm("startSendRtp", ssrc=ssrc, dst_url=host, dst_port=port, is_udp=1)
+                            zlm("startSendRtp", source=source, ssrc=ssrc, dst_url=host, dst_port=port, is_udp=1)
                             log("video_ack")
                         except (OSError, RuntimeError):
                             log("video_registration_failed")
                     elif method == "ACK" and headers["call-id"] == [dialog]:
                         acked = True
                         log("ack")
+                    elif method == "INFO":
+                        call=headers["call-id"][0]
+                        command=body.decode("ascii","replace")
+                        rows=command.splitlines()
+                        fields={k.lower():v.strip() for row in rows[1:] for k,sep,v in [row.partition(":")] if sep}
+                        known=call in live_calls
+                        log('gb_playback_info',call=call,knownDialog=known,
+                            verb=rows[0].split()[0] if rows and rows[0] else '',
+                            scale=fields.get('scale'),range=fields.get('range'),
+                            correctTarget=f'sip:{a.channel}@' in line or f'sip:{a.device}@' in line)
+                        if os.getenv('CASCADE_VALIDATE_ARCHIVE_INFO')=='true' and known:
+                            state=archive_controls.setdefault(call,dict(paused=False,seek=0,scale=1))
+                            action=rows[0].split()[0] if rows else ''
+                            ssrc,port,source=live_calls[call]
+                            try:
+                                if action=='PAUSE':
+                                    zlm("stopSendRtp",source=source,ssrc=ssrc)
+                                    state['paused']=True
+                                elif fields.get('scale') is not None:
+                                    scale=float(fields['scale'])
+                                    if scale==6:
+                                        log('gb_archive_control_ignored',call=call,scale=scale)
+                                        continue
+                                    if scale==4:
+                                        log('gb_archive_control_rejected',call=call,scale=scale)
+                                        respond(headers,sender,'488 Not Acceptable Here')
+                                        continue
+                                    state['scale']=scale
+                                elif fields.get('range','').lower().startswith('npt=') and 'now' not in fields['range'].lower():
+                                    state['seek']=int(fields['range'][4:].split('-')[0])
+                                elif action=='PLAY':
+                                    if state['paused']:
+                                        zlm("startSendRtp",source=source,ssrc=ssrc,dst_url=host,dst_port=port,is_udp=1)
+                                    state['paused']=False
+                                else:
+                                    respond(headers,sender,'400 Bad Request')
+                                    continue
+                            except (ValueError,RuntimeError,OSError):
+                                respond(headers,sender,'500 Server Internal Error')
+                                continue
+                            log('gb_archive_control_applied',call=call,source=source,action=action,state=state.copy())
+                        respond(headers,sender,"200 OK" if known else "481 Call/Transaction Does Not Exist")
                     elif method == "BYE":
                         respond(headers, sender, "200 OK")
                         if headers["call-id"][0] in live_calls:
-                            ssrc, _ = live_calls.pop(headers["call-id"][0])
-                            try: zlm("stopSendRtp", ssrc=ssrc)
+                            ssrc, _, source = live_calls.pop(headers["call-id"][0])
+                            try: zlm("stopSendRtp", source=source, ssrc=ssrc); log("gb_archive_relay_bye",source=source)
                             except (OSError, RuntimeError): pass
                         if headers["call-id"] == [dialog]:
                             log("bye", packets=packets, millis_since_audio=round((time.monotonic()-last_audio)*1000) if packets else None)
