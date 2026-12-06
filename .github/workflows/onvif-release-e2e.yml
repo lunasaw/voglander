@@ -6,6 +6,8 @@ on:
       - 'scripts/onvif-lab/**'
       - 'scripts/lab-e2e/**'
       - 'voglander-web/src/main/java/**/onvif/**'
+      - 'voglander-service/src/main/java/**/live/CloudRecordingService.java'
+      - 'voglander-web/src/test/java/**/live/CloudRecordingServiceTest.java'
       - pom.xml
       - voglander-web/pom.xml
   workflow_dispatch:
