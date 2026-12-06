@@ -1,0 +1,16 @@
+name: Tianyan contract smoke
+on:
+  pull_request:
+    paths:
+      - 'docs/contracts/tianyan/**'
+      - '.github/workflows/tianyan-contract.yml'
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 docs/contracts/tianyan/v1/check_contract.py
