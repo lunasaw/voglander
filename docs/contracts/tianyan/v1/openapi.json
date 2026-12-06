@@ -904,6 +904,16 @@
               "type": "string",
               "minLength": 1
             }
+          },
+          {
+            "name": "X-Tianyan-Consumer",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "每个标签页的每条逻辑订阅生成独立 UUID，重连复用。仅用于同一授权主体及同一范围的旧连接替换；不是凭据，不影响游标与资源授权。"
           }
         ],
         "responses": {
