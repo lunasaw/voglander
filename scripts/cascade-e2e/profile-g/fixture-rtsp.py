@@ -11,7 +11,9 @@ import time
 
 WINDOW_A="clock=20260601T080100Z-20260601T080105Z"
 WINDOW_B="clock=20260601T080600Z-20260601T080605Z"
-FILES={WINDOW_A: os.getenv("PROFILE_G_CLIP_A"),WINDOW_B: os.getenv("PROFILE_G_CLIP_B")}
+WINDOW_SEEK="clock=20260601T080102Z-20260601T080105Z"
+FILES={WINDOW_A: os.getenv("PROFILE_G_CLIP_A"),WINDOW_B: os.getenv("PROFILE_G_CLIP_B"),
+       WINDOW_SEEK: os.getenv("PROFILE_G_CLIP_SEEK")}
 
 def archive_packets(path):
     nals=[x for x in re.split(b"\0\0\0\1|\0\0\1",Path(path).read_bytes()) if x]
@@ -62,9 +64,10 @@ class StrictArchive(socketserver.StreamRequestHandler):
                 headers[k.lower()]=v.strip()
             require="onvif-replay" in headers.get("require","").lower().split(",")
             window=headers.get("range","")
-            within=window==WINDOW_A or (window==WINDOW_B and bool(FILES[WINDOW_B]))
+            within=bool(FILES.get(window))
             print(json.dumps({"method":verb,"requireReplay":require,"exactUtcWindow":within,
-                              "rangeKind":headers.get("range","").split("=")[0]}),flush=True)
+                              "rangeKind":headers.get("range","").split("=")[0],
+                              "utcWindow": window if within else None}),flush=True)
             rows=[f"CSeq: {headers['cseq']}"]
             body=b""
             status="200 OK"

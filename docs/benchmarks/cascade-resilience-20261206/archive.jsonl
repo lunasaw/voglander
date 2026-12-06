@@ -1,0 +1,13 @@
+{"event": "two_voglander_registered", "upper": "34020000002000000099", "lower": "34020000002000000098", "upperSipAddress": "127.51.0.2", "lowerSipAddress": "127.52.0.2"}
+{"event": "two_voglander_catalog", "mapping": "34020000001320000094"}
+{"event": "profile_g_recordinfo", "selected": {"startTime": "2026-06-01T08:01:00", "endTime": "2026-06-01T08:01:05"}, "count": 1}
+{"event": "profile_g_upper_play_requested", "color": "red", "stream": "gb_back_58f469ac26e8440e89b05b02af5c5de4", "freshDialog": true, "window": {"startTime": "2026-06-01T08:01:00", "endTime": "2026-06-01T08:01:05"}}
+{"event": "profile_g_upper_archive_decoded", "color": "red", "rgb": [254, 0, 0]}
+{"event": "profile_g_recordinfo", "selected": {"startTime": "2026-06-01T08:01:02", "endTime": "2026-06-01T08:01:05"}, "count": 1}
+{"event": "profile_g_upper_play_requested", "color": "green", "stream": "gb_back_85a13ff323984e0b938dab18ab9119cb", "freshDialog": true, "window": {"startTime": "2026-06-01T08:01:02", "endTime": "2026-06-01T08:01:05"}}
+{"event": "profile_g_upper_archive_decoded", "color": "green", "rgb": [0, 255, 1]}
+{"event": "profile_g_recordinfo", "selected": {"startTime": "2026-06-01T08:06:00", "endTime": "2026-06-01T08:06:05"}, "count": 1}
+{"event": "profile_g_upper_play_requested", "color": "blue", "stream": "gb_back_b9a8687545cc411994a262f43d22e3d0", "freshDialog": true, "window": {"startTime": "2026-06-01T08:06:00", "endTime": "2026-06-01T08:06:05"}}
+{"event": "profile_g_upper_archive_decoded", "color": "blue", "rgb": [0, 0, 255]}
+{"event": "profile_g_empty_playback_rejected"}
+{"event": "profile_g_segments_seek_and_empty_verified", "plays": 3, "teardown": 3, "seekWindow": "clock=20260601T080102Z-20260601T080105Z", "missing": []}

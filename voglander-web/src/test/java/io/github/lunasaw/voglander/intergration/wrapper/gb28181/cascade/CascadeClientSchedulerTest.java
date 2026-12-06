@@ -51,7 +51,7 @@ class CascadeClientSchedulerTest {
                     "select", "SELECT ...", new java.sql.SQLException("[SQLITE_ERROR] SQL error or missing database (no such table: tb_cascade_platform)")));
 
         CascadeClientScheduler scheduler =
-            new CascadeClientScheduler(cascadePlatformManager, cascadeDeviceSupplier);
+            new CascadeClientScheduler(cascadePlatformManager, cascadeDeviceSupplier, null);
 
         assertDoesNotThrow(scheduler::refreshRegistrations,
             "空库下查 tb_cascade_platform 缺表异常应被容错吞掉并告警，不阻断启动");
@@ -68,7 +68,7 @@ class CascadeClientSchedulerTest {
         lenient().when(cascadePlatformManager.getById(1L)).thenReturn(dto);
 
         CascadeClientScheduler scheduler =
-            new CascadeClientScheduler(cascadePlatformManager, cascadeDeviceSupplier);
+            new CascadeClientScheduler(cascadePlatformManager, cascadeDeviceSupplier, null);
 
         assertDoesNotThrow(() -> scheduler.startPlatform(dto));
         scheduler.stopPlatform(1L);
@@ -81,9 +81,9 @@ class CascadeClientSchedulerTest {
     void registerTimeout_should_mark_failed_when_still_registering() throws Exception {
         CascadePlatformDTO dto = new CascadePlatformDTO();
         dto.setId(2L);
+        dto.setEnabled(1);
         dto.setPlatformId("PF2");
         dto.setLocalClientId("LOCAL2");
-        dto.setRegisterStatus(CascadeConstant.RegisterStatus.REGISTERING);
         dto.setRegisterExpires(3600);
         dto.setKeepaliveInterval(60);
 
@@ -94,7 +94,7 @@ class CascadeClientSchedulerTest {
         when(cascadeDeviceSupplier.buildToDevice(dto)).thenReturn(to);
 
         CascadeClientScheduler scheduler =
-            new CascadeClientScheduler(cascadePlatformManager, cascadeDeviceSupplier);
+            new CascadeClientScheduler(cascadePlatformManager, cascadeDeviceSupplier, null);
         scheduler.setRegisterTimeoutSeconds(0);
 
         try (MockedStatic<ClientCommandSender> mocked = mockStatic(ClientCommandSender.class)) {
