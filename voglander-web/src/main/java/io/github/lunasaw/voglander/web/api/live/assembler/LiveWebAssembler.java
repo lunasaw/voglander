@@ -16,6 +16,7 @@ public class LiveWebAssembler {
         dto.setChannelId(req.getChannelId());
         dto.setProtocol(req.getProtocol());
         dto.setStreamMode(req.getStreamMode());
+        dto.setRecover(req.isRecover());
         return dto;
     }
 

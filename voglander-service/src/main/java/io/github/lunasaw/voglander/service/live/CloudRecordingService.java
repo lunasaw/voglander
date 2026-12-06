@@ -46,6 +46,8 @@ public final class CloudRecordingService {
     private static final String VHOST = "__defaultVhost__";
     private static final Pattern FILE = Pattern.compile("[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{2}-[0-9]{2}-[0-9]{2}-[0-9]{1,10}\\.mp4");
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("uuuu-MM-dd-HH-mm-ss");
+    private static final int CLIP_LIMIT = 201;
+    private static final int TIMELINE_SCAN_LIMIT = 2048;
     private static final HttpClient HTTP = HttpClient.newBuilder()
         .version(HttpClient.Version.HTTP_1_1).connectTimeout(Duration.ofSeconds(2)).build();
     private static final Base64.Encoder B64 = Base64.getUrlEncoder().withoutPadding();
@@ -239,42 +241,92 @@ public final class CloudRecordingService {
     }
 
     public List<Clip> list(String device, String channel, Instant from, Instant to) throws IOException {
-        return listStream(stream(device, channel), from, to);
+        return scan(stream(device, channel), from, to, false).clips();
     }
 
     public List<Clip> listOnvif(String stream, Instant from, Instant to) throws IOException {
         requireOnvifStream(stream);
-        return listStream(stream, from, to);
+        return scan(stream, from, to, false).clips();
     }
 
-    private List<Clip> listStream(String stream, Instant from, Instant to) throws IOException {
+    public Timeline timeline(String device, String channel, Instant from, Instant to) throws IOException {
+        return timelineStream(stream(device, channel), from, to);
+    }
+
+    public Timeline timelineOnvif(String stream, Instant from, Instant to) throws IOException {
+        requireOnvifStream(stream);
+        return timelineStream(stream, from, to);
+    }
+
+    private Timeline timelineStream(String stream, Instant from, Instant to) throws IOException {
+        validateWindow(from, to);
+        Instant now = Instant.now();
+        if (!from.isBefore(now)) return new Timeline(List.of(), List.of(), true);
+        if (to.isAfter(now)) to = now;
+        var scan = scan(stream, from, to, true);
+        var ordered = scan.clips().stream().sorted(Comparator.comparing(Clip::startedAt)).toList();
+        if (!scan.complete()) return new Timeline(ordered, List.of(), false);
+        var gaps = new ArrayList<Gap>();
+        Instant covered = from;
+        for (Clip clip : ordered) {
+            if (Duration.between(covered, clip.startedAt()).compareTo(Duration.ofSeconds(1)) > 0) {
+                gaps.add(new Gap(covered, clip.startedAt()));
+            }
+            if (clip.closedAt().isAfter(covered)) covered = clip.closedAt();
+        }
+        if (covered.isBefore(to) && (ordered.isEmpty() || Duration.between(covered, to).compareTo(Duration.ofSeconds(1)) > 0)) {
+            gaps.add(new Gap(covered, to));
+        }
+        return new Timeline(ordered, List.copyOf(gaps), true);
+    }
+
+    private static void validateWindow(Instant from, Instant to) {
         if (from == null || to == null || !from.isBefore(to) || Duration.between(from, to).compareTo(Duration.ofDays(7)) > 0) {
             throw new IllegalArgumentException("请选择不超过 7 天的有效时间段");
         }
+    }
+
+    private Scan scan(String stream, Instant from, Instant to, boolean measured) throws IOException {
+        validateWindow(from, to);
         var clips = new ArrayList<Clip>();
-        LocalDate first = from.atZone(zone).toLocalDate().minusDays(1);
-        for (LocalDate day = to.atZone(zone).toLocalDate(); !day.isBefore(first); day = day.minusDays(1)) {
+        boolean complete = !measured || Files.isDirectory(root);
+        int inspected = 0;
+        LocalDate first = from.atZone(zone).toLocalDate().minusDays(measured ? 2 : 1);
+        days: for (LocalDate day = to.atZone(zone).toLocalDate(); !day.isBefore(first); day = day.minusDays(1)) {
             String date = day.toString();
             Path directory = archive(stream).resolve(date);
-            if (!Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) continue;
+            if (Files.notExists(directory, LinkOption.NOFOLLOW_LINKS)) continue;
+            if (!Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) {
+                if (measured) complete = false;
+                continue;
+            }
             try (var files = Files.list(directory)) {
-                for (Path entry : files.toList()) {
+                var entries = files.iterator();
+                while (entries.hasNext()) {
+                    if (measured && inspected++ == TIMELINE_SCAN_LIMIT) {
+                        complete = false;
+                        break days;
+                    }
+                    Path entry = entries.next();
                     String name = entry.getFileName().toString();
                     if (!name.startsWith(date + "-") || !FILE.matcher(name).matches()) continue;
                     try {
                         String key = key(stream, date, name);
-                        Path file = file(parse(key));
                         Instant started = LocalDateTime.parse(name.substring(0, 19), DATE).atZone(zone).toInstant();
-                        Instant closed = Files.getLastModifiedTime(file).toInstant();
+                        if (!started.isBefore(to) || (measured && !started.plus(Duration.ofDays(2)).isAfter(from))) continue;
+                        Path file = file(parse(key));
+                        Instant closed = measured ? started.plus(Mp4ArchiveDuration.read(file)) : Files.getLastModifiedTime(file).toInstant();
                         if (!closed.isAfter(started)) closed = started.plusSeconds(1);
                         if (started.isBefore(to) && closed.isAfter(from)) clips.add(new Clip(key, started, closed, Files.size(file)));
                     } catch (IllegalArgumentException | java.time.DateTimeException | IOException ignored) {
+                        if (measured) complete = false;
                         // Invalid, unfinished or concurrently removed file.
                     }
                 }
             }
         }
-        return clips.stream().sorted(Comparator.comparing(Clip::startedAt).reversed().thenComparing(Clip::key)).limit(201).toList();
+        return new Scan(clips.stream().sorted(Comparator.comparing(Clip::startedAt).reversed().thenComparing(Clip::key)).limit(CLIP_LIMIT).toList(),
+            complete && clips.size() <= CLIP_LIMIT);
     }
 
     public String grant(String device, String channel, String key) throws IOException {
@@ -350,5 +402,8 @@ public final class CloudRecordingService {
         return "gb_live_" + device + "_" + channel;
     }
 
+    private record Scan(List<Clip> clips, boolean complete) {}
+    public record Gap(Instant from, Instant to) {}
+    public record Timeline(List<Clip> segments, List<Gap> gaps, boolean complete) {}
     public record Clip(String key, Instant startedAt, Instant closedAt, long bytes) {}
 }
