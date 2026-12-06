@@ -1,4 +1,4 @@
-name: Tianyan PostgreSQL application acceptance
+name: Tianyan PostgreSQL feature rollback
 on:
   pull_request:
     paths:
@@ -12,7 +12,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 24
     env:
-      TY_BACKEND_SHA: ff3243e81fda129c999ce49513469e6bb8524680
+      TY_BACKEND_SHA: 078e61353e7796ec8e47748561aaeaebd25c1335
       TY_BOOTSTRAP_SHA: 6bb341bf2de9beeffc044244db17ed9e35149e73
     services:
       postgres:
@@ -79,10 +79,12 @@ jobs:
         env:
           TY_PG_PORT: ${{ job.services.postgres.ports[5432] }}
           TY_REDIS_PORT: ${{ job.services.redis.ports[6379] }}
+          TY_PG_CONTAINER: ${{ job.services.postgres.id }}
+          TY_CHECK_FEATURE_ROLLBACK: "1"
         run: |
           set -euo pipefail
           if ! command -v ffmpeg >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y ffmpeg; fi
-          mvn -B --no-transfer-progress -f paired-backend/pom.xml -pl voglander-web -am -DskipTests -Dmaven.javadoc.skip=true package
+          mvn -B --no-transfer-progress -f paired-backend/pom.xml -pl voglander-web -am -Dtest=TianyanRegionCatalogTest -Dsurefire.failIfNoSpecifiedTests=false -Dmaven.javadoc.skip=true package
           export TY_QA_REPO="$PWD"
           export TY_JAR="$PWD/paired-backend/voglander-web/target/voglander.jar"
           export TY_REPORT="$PWD/tianyan-postgres/result.json"
@@ -91,6 +93,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: tianyan-postgresql-application-report
+          name: tianyan-postgresql-feature-rollback-report
           path: tianyan-postgres/
           if-no-files-found: ignore
