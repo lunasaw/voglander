@@ -72,6 +72,11 @@ public class TianyanStore {
                 r.getLong(7),r.getString(8),r.getLong(9)),owner,floor,ceil);
     }
 
+    public boolean eventExists(String owner,String id) {
+        return one(db.query("SELECT event_id FROM ty_event WHERE owner_id=? AND event_id=?",
+            (r,n)->r.getString(1),owner,id))!=null;
+    }
+
     public void addEvent(String owner, Event e) {
         db.update("""
             INSERT INTO ty_event(owner_id,event_id,region_code,camera_id,kind,title,occurred_ms,received_ms,evidence_id,revision)

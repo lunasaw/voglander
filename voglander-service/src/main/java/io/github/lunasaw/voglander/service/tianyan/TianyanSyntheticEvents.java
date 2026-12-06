@@ -38,7 +38,7 @@ class TianyanSyntheticEvents {
     }
 
     Result upsert(Source source,String requestKey,Mutation body) {
-        if(body==null||body.label()==null||body.occurredAt()==null||TianyanCatalog.camera(body.camera())==null)
+        if(body==null||body.label()==null||body.occurredAt()==null||TianyanCatalog.baseCamera(body.camera())==null)
             throw bad("仅支持已登记的演练机位和事件标签");
         long at;
         try {at=body.occurredAt().toEpochMilli();}
@@ -79,7 +79,7 @@ class TianyanSyntheticEvents {
             if(before==null) {
                 if(remove||expected!=0) throw missing();
                 event=newId();
-                region=TianyanCatalog.camera(camera).region();
+                region=TianyanCatalog.baseCamera(camera).region();
                 store.addEventIdentity(owner,code,ref,new EventIdentity(event,region,camera,revision,false));
             } else {
                 if(before.removed()||before.revision()!=expected) throw conflict("EVENT_REVISION_CONFLICT");

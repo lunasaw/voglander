@@ -1,6 +1,8 @@
 package io.github.lunasaw.voglander.service.tianyan;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 
 /** Fixed, versioned synthetic directory. IDs/positions are demo fixtures, not device enrollment. */
@@ -21,11 +23,32 @@ final class TianyanCatalog {
         new Camera("C","演练机位 C · 广州", "440100",new Position(113.32712,23.11812,"GCJ02")),
         new Camera("D","演练机位 D · 佛山", "440600",new Position(113.12099,23.02442,"GCJ02")));
 
+    static final List<Camera> LOAD_CAMERAS=loadCameras();
+
+    private static List<Camera> loadCameras() {
+        var result=new ArrayList<>(CAMERAS);
+        for(int id=5;id<=50;id++) {
+            int offset=id-5;
+            boolean guangzhou=offset<23;
+            int grid=offset%23;
+            String code=String.format(Locale.ROOT,"LOAD-%03d",id);
+            // A fixed illustrative offset grid, not real hardware or externally sourced coordinates.
+            var position=new Position((guangzhou?113.318:113.120)+(grid%6)*0.0007,
+                (guangzhou?23.124:23.023)+(grid/6)*0.0005,"GCJ02");
+            result.add(new Camera(code,"压测合成机位 "+code,guangzhou?"440100":"440600",position));
+        }
+        return List.copyOf(result);
+    }
+
     static Region region(String code) {
         return REGIONS.stream().filter(r->r.code.equals(code)).findFirst().orElse(null);
     }
 
     static Camera camera(String id) {
+        return LOAD_CAMERAS.stream().filter(c->c.id.equals(id)).findFirst().orElse(null);
+    }
+
+    static Camera baseCamera(String id) {
         return CAMERAS.stream().filter(c->c.id.equals(id)).findFirst().orElse(null);
     }
 
