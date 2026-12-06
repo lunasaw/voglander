@@ -72,6 +72,32 @@ public class TianyanStore {
                 r.getLong(7),r.getString(8),r.getLong(9)),owner,floor,ceil);
     }
 
+    /** Portable, bounded scan of the event keyset. Geographic labels are matched above this layer. */
+    public List<Event> eventBatch(String owner,long floor,long ceil,String kind,long before,String beforeId,int limit) {
+        var args=new java.util.ArrayList<Object>();
+        args.add(owner);
+        args.add(floor);
+        args.add(Math.min(ceil,before));
+        String sql="""
+            SELECT event_id,region_code,camera_id,kind,title,occurred_ms,received_ms,evidence_id,revision
+            FROM ty_event WHERE owner_id=? AND occurred_ms>=? AND occurred_ms<=?
+            """;
+        if(kind!=null) {
+            sql+=" AND kind=?";
+            args.add(kind);
+        }
+        if(before<=ceil) {
+            sql+=" AND (occurred_ms<? OR (occurred_ms=? AND event_id<?))";
+            args.add(before);
+            args.add(before);
+            args.add(beforeId);
+        }
+        sql+=" ORDER BY occurred_ms DESC,event_id DESC LIMIT ?";
+        args.add(limit);
+        return db.query(sql,(r,n)->new Event(r.getString(1),r.getString(2),r.getString(3),r.getString(4),
+            r.getString(5),r.getLong(6),r.getLong(7),r.getString(8),r.getLong(9)),args.toArray());
+    }
+
     public boolean eventExists(String owner,String id) {
         return one(db.query("SELECT event_id FROM ty_event WHERE owner_id=? AND event_id=?",
             (r,n)->r.getString(1),owner,id))!=null;

@@ -136,12 +136,13 @@ public class TianyanApplication {
     }
 
     public Page events(String owner,Filters filters) {
-        var matching=matching(owner,filters);
+        var query=eventQuery(owner,filters);
         int size=limit(filters.limit,50);
         String scope=filterScope("events",filters);
         var cursor=historyCursor(owner,scope,filters.cursor);
-        var page=matching.stream().filter(e->e.occurred()<cursor.at||e.occurred()==cursor.at&&e.id().compareTo(cursor.id)<0)
-            .limit(size+1L).toList();
+        var page=new ArrayList<Event>(size+1);
+        // Stop at the extra matching row. Never materialize the full time range for a page.
+        scanEvents(owner,query,cursor,e->{page.add(e);return page.size()<=size;});
         int count=Math.min(size,page.size());
         Event tail=count==0?null:page.get(count-1);
         return new Page(page.subList(0,count).stream().map(TianyanApplication::eventView).toList(),
@@ -149,40 +150,57 @@ public class TianyanApplication {
     }
 
     public Map<String,Object> aggregates(String owner,Filters filters) {
-        var matching=matching(owner,filters);
+        var query=eventQuery(owner,filters);
         String parent=filters.regionCode;
         var buckets=new LinkedHashMap<String,Integer>();
-        for(var event:matching) {
+        scanEvents(owner,query,new Cursor(Long.MAX_VALUE,"~"),event->{
             String code=regions.bucket(parent,event.region());
             if(code!=null) buckets.merge(code,1,Integer::sum);
-        }
+            return true;
+        });
         return fields("items",buckets.entrySet().stream().map(e->fields("regionCode",e.getKey(),
             "label",regions.region(e.getKey()).label(),"count",e.getValue())).toList(),"asOf",iso(now()));
     }
 
     public Map<String,Object> recentEvidence(String owner,Filters filters) {
+        var query=eventQuery(owner,filters);
+        int limit=Math.min(5,limit(filters.limit,5));
         var distinct=new LinkedHashMap<String,Event>();
-        for(Event e:matching(owner,filters)) {
-            if(e.evidence().isEmpty()) continue;
+        scanEvents(owner,query,new Cursor(Long.MAX_VALUE,"~"),e->{
+            if(e.evidence().isEmpty()||distinct.containsKey(e.camera())) return true;
             var evidence=store.evidence(owner,e.evidence());
-            if(evidence!=null&&evidence.expiry()>now()) distinct.putIfAbsent(e.camera(),e);
-        }
-        return fields("items",distinct.values().stream().limit(Math.min(5,limit(filters.limit,5)))
-            .map(TianyanApplication::eventView).toList());
+            if(evidence!=null&&evidence.expiry()>now()) distinct.put(e.camera(),e);
+            return distinct.size()<limit;
+        });
+        return fields("items",distinct.values().stream().map(TianyanApplication::eventView).toList());
     }
 
-    private List<Event> matching(String owner,Filters f) {
+    private record EventQuery(long floor,long ceil,String kind,String region,String text,double[] bounds) {}
+
+    private EventQuery eventQuery(String owner,Filters f) {
         prepare(owner);version(f.regionVersion);
         if(f.regionCode!=null&&regions.region(f.regionCode)==null) throw missing();
         long to=f.to==null?now():f.to.toEpochMilli(),from=f.from==null?to-900_000L:f.from.toEpochMilli();
         range(from,to);
-        String q=normalized(f.q);
-        double[] bbox=bbox(f.bbox);
-        return store.events(owner,from,to).stream().filter(e->regions.within(f.regionCode,e.region()))
-            .filter(e->f.kind==null||f.kind.equals(e.kind()))
-            .filter(e->q.isEmpty()||(e.title()+TianyanCatalog.camera(e.camera()).name()+regions.region(e.region()).label()
-                +e.camera()+e.region()).toLowerCase(Locale.ROOT).contains(q))
-            .filter(e->withinBox(TianyanCatalog.camera(e.camera()).position(),bbox)).toList();
+        return new EventQuery(from,to,f.kind,f.regionCode,normalized(f.q),bbox(f.bbox));
+    }
+
+    private void scanEvents(String owner,EventQuery q,Cursor before,java.util.function.Predicate<Event> consume) {
+        final int batchSize=256;
+        for(Cursor key=before;;) {
+            var batch=store.eventBatch(owner,q.floor,q.ceil,q.kind,key.at,key.id,batchSize);
+            for(Event e:batch) {
+                if(!regions.within(q.region,e.region())||q.kind!=null&&!q.kind.equals(e.kind())) continue;
+                var camera=TianyanCatalog.camera(e.camera());
+                if(camera==null||!withinBox(camera.position(),q.bounds)) continue;
+                if(!q.text.isEmpty()&&!(e.title()+camera.name()+regions.region(e.region()).label()
+                    +e.camera()+e.region()).toLowerCase(Locale.ROOT).contains(q.text)) continue;
+                if(!consume.test(e)) return;
+            }
+            if(batch.size()<batchSize) return;
+            var tail=batch.get(batch.size()-1);
+            key=new Cursor(tail.occurred(),tail.id());
+        }
     }
 
     public Map<String,Object> create(String owner,String idempotency,CreateTask request) {

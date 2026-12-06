@@ -93,6 +93,37 @@ class TianyanRegionCatalogTest {
             .run(ctx->assertNotNull(ctx.getStartupFailure()));
     }
 
+    @Test void boundedKeysetScansPastNonMatchesAndDoesNotRepeatSameTimeRows() {
+        var ds=new DriverManagerDataSource("jdbc:sqlite:"+dir.resolve("keyset-test.sqlite"));
+        new ResourceDatabasePopulator(new ClassPathResource("db/migration/sqlite/1.0.16-tianyan-demo.sql"), new ClassPathResource("db/migration/sqlite/1.0.17-tianyan-fixed-fixture.sql"))
+            .execute(ds);
+        var store=new TianyanStore(new JdbcTemplate(ds));
+        var tx=new TransactionTemplate(new DataSourceTransactionManager(ds));
+        var app=new TianyanApplication(store,tx,new TianyanActors(true,true,true,"1,2"),false);
+        long time=1_200_000L;
+        tx.executeWithoutResult(ignored->{
+            for(int i=0;i<300;i++)
+                store.addEvent("1",new TianyanStore.Event("noise%d".formatted(i),"440100","A","DEMO_SIGHTING",
+                    "not matching",time+1,time+1,"",1));
+            for(String id:List.of("aa1","aa2","aa3"))
+                store.addEvent("1",new TianyanStore.Event(id,"440100","A","DEMO_SIGHTING","example match",time,time,"",1));
+            store.addEvent("2",new TianyanStore.Event("peer","440100","A","DEMO_SIGHTING","example match",time,time,"",1));
+        });
+        var from=java.time.Instant.ofEpochMilli(time-10);
+        var to=java.time.Instant.ofEpochMilli(time+10);
+        var first=app.events("1",new TianyanApplication.Filters("440100","fixture-v1","DEMO_SIGHTING",
+            from,to,"example match",null,2,null));
+        assertEquals(2,first.items().size());
+        assertTrue(first.items().get(0).toString().contains("eventId=aa3"));
+        assertTrue(first.items().get(1).toString().contains("eventId=aa2"));
+        assertNotNull(first.nextCursor());
+        var second=app.events("1",new TianyanApplication.Filters("440100","fixture-v1","DEMO_SIGHTING",
+            from,to,"example match",null,2,first.nextCursor()));
+        assertEquals(1,second.items().size());
+        assertTrue(second.items().get(0).toString().contains("eventId=aa1"));
+        assertNull(second.nextCursor());
+    }
+
     @Test void readEndpointsKeepOwnerAndCameraPolicyAndInvalidateOldCursors() throws Exception {
         var ds=new DriverManagerDataSource("jdbc:sqlite:"+dir.resolve("catalog-test.sqlite")+"?busy_timeout=5000");
         new ResourceDatabasePopulator(new ClassPathResource("db/migration/sqlite/1.0.16-tianyan-demo.sql"),
