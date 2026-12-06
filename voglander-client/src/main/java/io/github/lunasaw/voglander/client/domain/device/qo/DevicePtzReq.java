@@ -8,6 +8,8 @@ import lombok.Data;
 @Data
 public class DevicePtzReq {
     private String deviceId;
+    /** Catalog channel; transport still addresses the registered parent device. */
+    private String channelId;
     /**
      * PTZ 方向/动作。接受前端约定词表 {@code UP/DOWN/LEFT/RIGHT/UP_LEFT/UP_RIGHT/DOWN_LEFT/DOWN_RIGHT/ZOOM_IN/ZOOM_OUT/STOP}
      * （大小写无关），由门面层 {@code GbDeviceCommandService} 翻译为 {@code PTZControlEnum} 规范枚举；

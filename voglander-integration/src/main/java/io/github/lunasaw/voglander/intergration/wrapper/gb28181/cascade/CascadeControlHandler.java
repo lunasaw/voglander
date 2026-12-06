@@ -2,14 +2,12 @@ package io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade;
 
 import io.github.lunasaw.gb28181.common.entity.control.DeviceControlAlarm;
 import io.github.lunasaw.gb28181.common.entity.control.DeviceControlGuard;
-import io.github.lunasaw.gb28181.common.entity.control.DeviceControlPtz;
 import io.github.lunasaw.gb28181.common.entity.control.DeviceControlRecordCmd;
 import io.github.lunasaw.gb28181.common.entity.control.DeviceControlTeleBoot;
 import io.github.lunasaw.gbproxy.client.api.ControlListener;
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.server.command.alarm.VoglanderServerAlarmCommand;
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.server.command.device.VoglanderServerDeviceCommand;
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.server.command.guard.VoglanderServerGuardCommand;
-import io.github.lunasaw.voglander.intergration.wrapper.gb28181.server.command.ptz.VoglanderServerPtzCommand;
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.server.command.record.VoglanderServerRecordCommand;
 import io.github.lunasaw.voglander.manager.domaon.dto.cascade.CascadeChannelDTO;
 import io.github.lunasaw.voglander.manager.manager.CascadeChannelManager;
@@ -29,7 +27,6 @@ import org.springframework.stereotype.Component;
 public class CascadeControlHandler implements ControlListener {
 
     private final CascadeChannelManager        cascadeChannelManager;
-    private final VoglanderServerPtzCommand    serverPtzCommand;
     private final VoglanderServerRecordCommand serverRecordCommand;
     private final VoglanderServerGuardCommand  serverGuardCommand;
     private final VoglanderServerAlarmCommand  serverAlarmCommand;
@@ -47,21 +44,11 @@ public class CascadeControlHandler implements ControlListener {
         if (channel == null) {
             log.debug("{}非本级联通道，跳过 platformId={}, cascadeChannelId={}", action, platformId, cascadeChannelId);
         }
-        return channel;
-    }
-
-    /**
-     * 上级平台下发 PTZ 控制 → 找到真实下级设备 → 透传 hex 指令
-     */
-    @Override
-    public void onPtzControl(String platformId, DeviceControlPtz cmd) {
-        CascadeChannelDTO channel = resolveChannel(platformId, cmd.getDeviceId(), "PTZ");
-        if (channel == null) {
-            return;
+        // ONVIF controls require a verified wire peer; the legacy listener lacks transport details.
+        if (channel != null && channel.getLocalDeviceId() != null && channel.getLocalDeviceId().startsWith("onvif-")) {
+            return null;
         }
-        String ptzCmd = cmd.getPtzCmd();
-        log.info("PTZ 转发: {} → localDevice={}, hex={}", cmd.getDeviceId(), channel.getLocalDeviceId(), ptzCmd);
-        serverPtzCommand.controlDevicePtz(channel.getLocalDeviceId(), ptzCmd);
+        return channel;
     }
 
     /**

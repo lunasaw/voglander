@@ -1,6 +1,7 @@
 package io.github.lunasaw.voglander.service.login;
 
 import java.time.LocalDateTime;
+import org.springframework.beans.factory.annotation.Value;
 
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -55,6 +56,11 @@ public class DeviceRegisterServiceImpl implements DeviceRegisterService {
     @Autowired
     private io.github.lunasaw.voglander.service.subscription.DeviceSubscriptionService deviceSubscriptionService;
 
+    @Value("${voglander.sip.discovery.minimum-refresh-ms:0}")
+    private long minimumDiscoveryRefreshMs;
+
+    private final RegistrationDiscoveryGate discoveryGate = new RegistrationDiscoveryGate(50_000);
+
     @Override
     public AjaxResult<Void> login(DeviceRegisterReq deviceRegisterReq) {
         try {
@@ -68,34 +74,59 @@ public class DeviceRegisterServiceImpl implements DeviceRegisterService {
 
             log.info("设备登录成功，设备ID：{}，数据库ID：{}", deviceRegisterReq.getDeviceId(), deviceId);
 
-            // 获取设备命令服务并查询设备信息（S4：先把 agreement 折算为纯协议再路由）
-            try {
-                DeviceAgreementEnum agreement = DeviceAgreementEnum.getByType(dto.getType());
-                Integer protocolType = agreement != null ? agreement.getProtocol() : null;
-                DeviceCommandService deviceCommandService = deviceAgreementService.getCommandService(protocolType);
-                if (deviceCommandService != null) {
-                    DeviceQueryReq deviceQueryReq = new DeviceQueryReq();
-                    deviceQueryReq.setDeviceId(dto.getDeviceId());
-
-                    // 异步查询设备信息（避免阻塞主流程）
-                    try {
-                        deviceCommandService.queryDevice(deviceQueryReq);
-                        log.debug("设备信息查询已发起，设备ID：{}", dto.getDeviceId());
-                    } catch (Exception e) {
-                        log.warn("查询设备信息失败，设备ID：{}，错误：{}", dto.getDeviceId(), e.getMessage());
-                    }
-
-                    // 异步查询通道信息
-                    try {
-                        deviceCommandService.queryChannel(deviceQueryReq);
-                        log.debug("设备通道查询已发起，设备ID：{}", dto.getDeviceId());
-                    } catch (Exception e) {
-                        log.warn("查询设备通道失败，设备ID：{}，错误：{}", dto.getDeviceId(), e.getMessage());
-                    }
+            // Registration/lease and reconnect behavior are unchanged. Avoid redundant
+            // discovery requests only for a recently submitted, same-peer registered camera
+            // that demonstrably has both device information and a persisted non-self channel.
+            var route = new RegistrationDiscoveryGate.Peer(dto.getIp(), dto.getPort(), dto.getServerIp(),
+                deviceRegisterReq.getTransport());
+            boolean candidateForSkip = minimumDiscoveryRefreshMs > 0
+                && DeviceAgreementEnum.GB28181_IPC.getType().equals(dto.getType())
+                && discoveryGate.isRecent(dto.getDeviceId(), route, System.nanoTime(), minimumDiscoveryRefreshMs)
+                && dto.getExtendInfo() != null && StringUtils.isNotBlank(dto.getExtendInfo().getDeviceInfo());
+            boolean discover = true;
+            if (candidateForSkip) {
+                try {
+                    discover = !deviceChannelManager.hasListedChannel(dto.getDeviceId());
+                } catch (RuntimeException e) {
+                    log.debug("目录去重校验失败，走正常发现: deviceId={}", dto.getDeviceId(), e);
                 }
-            } catch (Exception e) {
-                log.warn("获取设备命令服务失败，设备ID：{}，设备类型：{}，错误：{}",
-                    dto.getDeviceId(), dto.getType(), e.getMessage());
+            }
+            if (discover) {
+                boolean submittedInfo = false;
+                boolean submittedCatalog = false;
+                // 获取设备命令服务并查询设备信息（S4：先把 agreement 折算为纯协议再路由）
+                try {
+                    DeviceAgreementEnum agreement = DeviceAgreementEnum.getByType(dto.getType());
+                    Integer protocolType = agreement != null ? agreement.getProtocol() : null;
+                    DeviceCommandService deviceCommandService = deviceAgreementService.getCommandService(protocolType);
+                    if (deviceCommandService != null) {
+                        DeviceQueryReq deviceQueryReq = new DeviceQueryReq();
+                        deviceQueryReq.setDeviceId(dto.getDeviceId());
+
+                        // 异步查询设备信息（避免阻塞主流程）
+                        try {
+                            submittedInfo = deviceCommandService.queryDevice(deviceQueryReq).isSuccess();
+                            log.debug("设备信息查询已发起，设备ID：{}", dto.getDeviceId());
+                        } catch (Exception e) {
+                            log.warn("查询设备信息失败，设备ID：{}，错误：{}", dto.getDeviceId(), e.getMessage());
+                        }
+
+                        // 异步查询通道信息
+                        try {
+                            submittedCatalog = deviceCommandService.queryChannel(deviceQueryReq).isSuccess();
+                            log.debug("设备通道查询已发起，设备ID：{}", dto.getDeviceId());
+                        } catch (Exception e) {
+                            log.warn("查询设备通道失败，设备ID：{}，错误：{}", dto.getDeviceId(), e.getMessage());
+                        }
+                    }
+                } catch (Exception e) {
+                    log.warn("获取设备命令服务失败，设备ID：{}，设备类型：{}，错误：{}",
+                        dto.getDeviceId(), dto.getType(), e.getMessage());
+                }
+
+                if (minimumDiscoveryRefreshMs > 0 && submittedInfo && submittedCatalog) {
+                    discoveryGate.mark(dto.getDeviceId(), route, System.nanoTime());
+                }
             }
 
             // 写路由表（开关关闭时跳过）
@@ -262,6 +293,7 @@ public class DeviceRegisterServiceImpl implements DeviceRegisterService {
         try {
             Assert.hasText(deviceId, "设备ID不能为空");
 
+            discoveryGate.remove(deviceId);
             log.info("设备下线请求，设备ID：{}", deviceId);
 
             // 检查设备是否存在

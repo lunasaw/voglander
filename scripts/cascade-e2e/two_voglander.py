@@ -1,0 +1,309 @@
+"""Two independent real Voglander instances; this client performs only their management HTTP APIs."""
+import json
+import os
+import sqlite3
+import subprocess
+import time
+import xml.etree.ElementTree as ET
+from urllib.request import Request, urlopen
+from urllib.error import HTTPError
+
+PARENT='34020000002000000099'
+CHILD='34020000002000000098'
+ALIAS='34020000001320000094'
+SECRET='voglander-local-lab'
+RUN=os.environ['CASCADE_RUN']
+
+class Http:
+    def __init__(self, port):
+        self.root=f'http://127.0.0.1:{port}'
+        self.token=None
+    def api(self,p,method='GET',data=None):
+        h={'Content-Type':'application/json'}
+        if self.token: h['Authorization']='Bearer '+self.token
+        body=json.dumps(data).encode() if data is not None else (b'' if method=='POST' else None)
+        try:
+            with urlopen(Request(self.root+p,data=body,headers=h,method=method),timeout=20) as r: out=json.load(r)
+        except HTTPError as e:
+            raise RuntimeError(f'{p}: HTTP {e.code}') from e
+        if out.get('code')!=0: raise RuntimeError(f'{p}: {out.get("msg")}')
+        return out.get('data')
+    def login(self):
+        self.token=self.api('/auth/login','POST',dict(username='admin',password=os.environ.get('LAB_PASSWORD','admin123')))['accessToken']
+
+def emit(event, **data):
+    print(json.dumps(dict(event=event,**data),ensure_ascii=False),flush=True)
+
+def until(fn,description,seconds=30):
+    end=time.monotonic()+seconds
+    while time.monotonic()<end:
+        val=fn()
+        if val: return val
+        time.sleep(.25)
+    raise AssertionError(description)
+
+def db(lane,q,*args):
+    with sqlite3.connect(f'{RUN}/{lane}/vog.db') as c:
+        return c.execute(q,args).fetchall()
+
+def add_node(app, name, port):
+    app.api('/api/v1/mediaNode/insert','POST',dict(serverId=name,name=name,host=f'http://127.0.0.1:{port}',secret=SECRET,enabled=True,hookEnabled=True,weight=1))
+
+def media(port,app,stream=None):
+    target=f'http://127.0.0.1:{port}/index/api/getMediaList?secret={SECRET}&app={app}'
+    if stream:target+='&stream='+stream
+    with urlopen(target,timeout=4) as response:
+        return json.load(response).get('data') or []
+
+def camera_ptz_status():
+    # Independent read-only assertion: no control command is sent directly to the simulator.
+    xml = b'<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:p="http://www.onvif.org/ver20/ptz/wsdl"><s:Body><p:GetStatus><p:ProfileToken>main</p:ProfileToken></p:GetStatus></s:Body></s:Envelope>'
+    req = Request('http://127.0.0.1:38093/onvif/ptz_service', data=xml,
+                  headers={'Content-Type': 'application/soap+xml'})
+    with urlopen(req, timeout=2) as response:
+        root = ET.fromstring(response.read())
+    return (float(root.find('.//{*}Position/{*}PanTilt').get('x')),
+            root.findtext('.//{*}MoveStatus/{*}PanTilt'))
+
+def camera_operations():
+    from pathlib import Path
+    log = Path(RUN, 'lower/fixture-camera.log').read_text()
+    return [op for line in log.splitlines() if line.startswith('{')
+            if (op := json.loads(line).get('operation'))]
+
+def provision_synthetic_camera_trust(camera):
+    body = b'<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:d="http://www.onvif.org/ver10/device/wsdl"><s:Body><d:GetDeviceInformation/></s:Body></s:Envelope>'
+    with urlopen(Request(camera['address'], data=body, headers={'Content-Type': 'application/soap+xml'}), timeout=2) as reply:
+        identity = ET.fromstring(reply.read())
+    vendor = identity.findtext('.//{*}Manufacturer').strip().lower()
+    serial = identity.findtext('.//{*}SerialNumber').strip()
+    assert vendor and serial
+    with sqlite3.connect(f'{RUN}/lower/vog.db') as db:
+        db.execute('INSERT INTO tb_onvif_credential_trust (camera_id,node_id,endpoint,vendor,serial_number) VALUES (?,?,?,?,?)',
+                   (camera['id'], camera['node'], camera['address'], vendor, serial))
+
+def verify_profile_g(upper, camera):
+    from pathlib import Path
+    provision_synthetic_camera_trust(camera)
+    base=dict(deviceId=CHILD,channelId=ALIAS)
+    def clock(hour_minute):
+        return dict(startTime=f"2026-06-01T08:{hour_minute}:00",endTime=f"2026-06-01T08:{hour_minute}:05")
+    for minute,color in [('01','red'),('06','blue')]:
+        selected=clock(minute)
+        items=upper.api('/api/v1/playback/records','POST',dict(**base,**selected))
+        assert len(items)==1 and items[0]['deviceId']==ALIAS,items
+        assert items[0].get('startTime')==selected['startTime'] and items[0].get('endTime')==selected['endTime'],items
+        emit('profile_g_recordinfo',selected=selected,count=len(items))
+        response=upper.api('/api/v1/playback/start','POST',dict(**base,**selected,streamMode='UDP'))
+        stream=response['streamId']
+        emit('profile_g_upper_play_requested',color=color,stream=stream)
+        try:
+            until(lambda:media(19082,'rtp',stream),'Upper ZLM did not receive archive RTP',15)
+            assert media(18082,'onvif-cascade-archive'), 'No lower archive source'
+            address=f'http://127.0.0.1:19082/rtp/{stream}.live.flv'
+            out=subprocess.run(['ffmpeg','-v','error','-probesize','2048','-analyzeduration','250000','-rw_timeout','3000000','-i',address,
+                '-frames:v','1','-vf','scale=1:1','-pix_fmt','rgb24','-f','rawvideo','-'],
+                capture_output=True,timeout=12,check=True).stdout
+            rgb=list(out)
+            assert len(rgb)==3 and (rgb[0]>180 and rgb[2]<60 if color=='red' else rgb[2]>180 and rgb[0]<60),rgb
+            emit('profile_g_upper_archive_decoded',color=color,rgb=rgb)
+        finally:
+            upper.api('/api/v1/playback/stop','POST',dict(streamId=stream))
+        until(lambda:not media(19082,'rtp',stream),'Upper did not release archive',12)
+        until(lambda:not media(18082,'onvif-cascade-archive'),'Lower did not release archive',12)
+    items=upper.api('/api/v1/playback/records','POST',dict(**base,**clock('20')))
+    assert items==[],items
+    try:
+        upper.api('/api/v1/playback/start','POST',dict(**base,**clock('20'),streamMode='UDP'))
+    except RuntimeError:
+        assert not media(18082,'onvif-cascade-archive'), 'An empty archive started media'
+        assert not media(18082,'onvif-preview'), 'An empty archive fell back to the live ONVIF source'
+        emit('profile_g_empty_playback_rejected')
+    else:
+        raise AssertionError('Playback with no archive returned success')
+    events=[json.loads(line) for line in Path(RUN,'lower/profileg-wire.jsonl').read_text().splitlines()]
+    play=[e for e in events if e['method']=='PLAY']
+    assert len(play)==2 and all(row['requireReplay'] and row['exactUtcWindow'] for row in play),events
+    assert sum(row['method']=='TEARDOWN' for row in events)==2,events
+    emit('profile_g_two_windows_and_empty_verified',plays=2,teardown=2,missing=[])
+
+def verify_cascade_ptz(upper, camera):
+    before, state = camera_ptz_status()
+    assert state == 'IDLE'
+    def moving():
+        pose = camera_ptz_status()
+        return pose if pose[0] > before + .001 and pose[1] == 'MOVING' else None
+    args = dict(deviceId=CHILD, channelId=ALIAS)
+    upper.api('/api/v1/ptz/control', 'POST', dict(**args, command='RIGHT', speed=40))
+    time.sleep(.8)
+    assert 'ContinuousMove' not in camera_operations() and camera_ptz_status() == (before, 'IDLE')
+    emit('untrusted_onvif_did_not_operate_camera')
+    # Provision out-of-band authorization for this known synthetic camera in the disposable LOWER site.
+    # This is fixture setup, not a claim that the verification exercised discovery/approval or credentials.
+    body = b'<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:d="http://www.onvif.org/ver10/device/wsdl"><s:Body><d:GetDeviceInformation/></s:Body></s:Envelope>'
+    with urlopen(Request(camera['address'], data=body, headers={'Content-Type': 'application/soap+xml'}), timeout=2) as reply:
+        identity = ET.fromstring(reply.read())
+    vendor = identity.findtext('.//{*}Manufacturer').strip().lower()
+    serial = identity.findtext('.//{*}SerialNumber').strip()
+    assert vendor and serial
+    with sqlite3.connect(f'{RUN}/lower/vog.db') as db:
+        db.execute('INSERT INTO tb_onvif_credential_trust (camera_id,node_id,endpoint,vendor,serial_number) VALUES (?,?,?,?,?)',
+                   (camera['id'], camera['node'], camera['address'], vendor, serial))
+    emit('lab_camera_trust_provisioned')
+    upper.api('/api/v1/ptz/control', 'POST', dict(**args, command='RIGHT', speed=40))
+    moved, _ = until(moving, 'Authenticated cascade PTZ did not change simulator position', 10)
+    upper.api('/api/v1/ptz/stop', 'POST', args)
+    def stopped():
+        pose = camera_ptz_status()
+        return pose if pose[1] == 'IDLE' and 'Stop' in camera_operations() else None
+    final, _ = until(stopped, 'Simulator did not receive cascade SOAP Stop', 10)
+    time.sleep(.35)
+    assert camera_ptz_status() == (final, 'IDLE'), 'PTZ state changed after stop'
+    ops = camera_operations()
+    assert ops.count('ContinuousMove') == 1 and ops.count('Stop') == 1, ops
+    emit('cascade_onvif_ptz_verified', before=before, moving=moved, stopped=final,
+         actualOperations=['ContinuousMove', 'Stop'], stopState='IDLE')
+    try:
+        upper.api('/api/v1/ptz/control','POST',dict(deviceId=CHILD, channelId='34020000001320000999',command='RIGHT',speed=40))
+    except RuntimeError:
+        pass
+    time.sleep(.6)
+    after = camera_operations()
+    assert after.count('ContinuousMove') == 1 and after.count('Stop') == 1, after
+    assert camera_ptz_status() == (final, 'IDLE')
+    emit('unmapped_ptz_did_not_operate_camera')
+
+def verify_native_ptz(upper, lower):
+    from pathlib import Path
+    device, channel, alias = ('34020000001320000091', '34020000001320000092', '34020000001320000095')
+    until(lambda:db('lower','SELECT 1 FROM tb_device_channel WHERE device_id=? AND channel_id=?',device,channel),
+          'Separate native GB camera did not register and advertise its channel')
+    lower.api('/api/v1/cascade/channel','POST',dict(platformId=PARENT,localDeviceId=device,
+              localChannelId=channel,cascadeChannelId=alias,cascadeName='Native GB fixture'))
+    upper.api('/api/v1/device-cmd/query-catalog','POST',dict(deviceId=CHILD))
+    until(lambda:db('upper','SELECT 1 FROM tb_device_channel WHERE device_id=? AND channel_id=?',CHILD,alias),
+          'Native GB channel did not reach upper Catalog')
+    assert alias != channel and channel != device
+    emit('native_gb_catalog', device=device, channel=channel, alias=alias)
+    def find_state(wanted):
+        for line in Path(RUN,'lower/gb-camera.jsonl').read_text().splitlines():
+            row=json.loads(line)
+            if row.get('event')=='gb_camera_ptz_state' and row.get('moving') is wanted:
+                return row
+    args=dict(deviceId=CHILD,channelId=alias)
+    upper.api('/api/v1/ptz/control','POST',dict(**args,command='RIGHT',speed=40))
+    move=until(lambda:find_state(True),'Native camera did not decode an addressed valid pan command',8)
+    upper.api('/api/v1/ptz/stop','POST',args)
+    stop=until(lambda:find_state(False),'Native camera did not decode an addressed valid stop command',8)
+    assert move['target']==stop['target']==channel
+    emit('native_gb_cascade_ptz_verified', move=move, stop=stop)
+    if os.environ.get('CASCADE_RECORD_VERIFY') != 'true':
+        return
+    from concurrent.futures import ThreadPoolExecutor
+    def recordings(hour):
+        return upper.api('/api/v1/playback/records','POST',dict(deviceId=CHILD,channelId=alias,
+            startTime=f'2026-12-05T{hour}:00:00',endTime=f'2026-12-05T{hour}:20:00'))
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        titles = pool.submit(recordings, 10)
+        missing = pool.submit(recordings, 11)
+        items, empty = titles.result(), missing.result()
+    assert len(items)==1 and items[0]['name']=='Cascade fixture segment' and items[0]['deviceId']==alias, items
+    assert empty == [], empty
+    traces=[json.loads(line) for line in Path(RUN,'lower/gb-camera.jsonl').read_text().splitlines()]
+    queries=[row for row in traces if row.get('event')=='record_query']
+    assert len(queries)==2 and all(row['target']==channel for row in queries), queries
+    assert len(set(row['sn'] for row in queries))==2, queries
+    emit('native_gb_cascade_recordinfo_verified', alias=alias, localChannel=channel, queries=2,
+         testedParallel=True, records=items, empty=empty)
+
+
+def verify_unsupported_onvif_guard(upper):
+    from concurrent.futures import ThreadPoolExecutor
+    def reject(armed, alias, message):
+        try:
+            upper.api('/api/v1/device-cmd/guard','POST',dict(deviceId=CHILD,channelId=alias,armed=armed))
+        except RuntimeError as error:
+            assert message in str(error), str(error)
+            return
+        raise AssertionError('An unsupported Guard request was reported as executed')
+    before=camera_operations()
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        arming=pool.submit(reject, True, ALIAS, '下级返回布防/撤防执行失败')
+        disarming=pool.submit(reject, False, ALIAS, '下级返回布防/撤防执行失败')
+        arming.result()
+        disarming.result()
+    reject(True, '34020000001320000999', '设备通道不可用')
+    assert camera_operations() == before, 'Guard called the ONVIF simulator'
+    emit('cascade_onvif_guard_explicit_negative_verified', cases=['SetGuard','ResetGuard'],
+         unmappedRejectedByUpper=True, simulatorCallCount=0, reportedExecuted=False)
+
+def main():
+    upper=Http(19181); lower=Http(18181)
+    upper.login(); lower.login()
+    add_node(upper,'zlm-upper',19082); add_node(lower,'zlm-lab',18082)
+    until(lambda:media(18082,'live','onvif-fixture'),'ONVIF camera synthetic source is available')
+    camera=lower.api('/api/v1/onvif/devices','POST',dict(name='Two-level ONVIF fixture',node='zlm-lab',address='http://127.0.0.1:38093/onvif/device_service'))
+    asset='onvif-'+camera['id']
+    base='/api/v1/cascade/platform'
+    row=lower.api(base,'POST',dict(platformId=PARENT,platformIp='127.0.0.1',platformDomain='127.0.0.1',platformPort=25060,username=CHILD,password=os.environ['CASCADE_TEST_PASSWORD'],localClientId=CHILD,localIp='127.0.0.1',localPort=5061,keepaliveInterval=4,registerExpires=3600,transport='UDP',charset='UTF-8'))
+    lower.api('/api/v1/cascade/channel','POST',dict(platformId=PARENT,localDeviceId=asset,localChannelId=asset,cascadeChannelId=ALIAS,cascadeName='ONVIF via lower Voglander'))
+    lower.api(f'{base}/{row}/enable','POST')
+    until(lambda:db('upper','SELECT 1 FROM tb_device WHERE device_id=?',CHILD),'Upper Voglander did not register lower')
+    until(lambda:db('lower','SELECT 1 FROM tb_cascade_platform WHERE platform_id=? AND register_status=1',PARENT),'Lower registration status is not online')
+    emit('two_voglander_registered',upper=PARENT,lower=CHILD)
+    # Initial Catalog is a normal server operation; no writes or seeding in the upper DB.
+    upper.api('/api/v1/device-cmd/query-catalog','POST',dict(deviceId=CHILD))
+    until(lambda:db('upper','SELECT 1 FROM tb_device_channel WHERE device_id=? AND channel_id=?',CHILD,ALIAS),'Upper Voglander did not persist mapped channel from SIP Catalog')
+    emit('two_voglander_catalog',mapping=ALIAS)
+    if os.environ.get('CASCADE_PROFILEG_VERIFY') == 'true':
+        verify_profile_g(upper,camera)
+        return
+    if os.environ.get('CASCADE_GUARD_VERIFY') == 'true':
+        verify_unsupported_onvif_guard(upper)
+    if os.environ.get('CASCADE_PTZ_VERIFY') == 'true':
+        verify_cascade_ptz(upper, camera)
+    if os.environ.get('CASCADE_NATIVE_FIXTURE'):
+        verify_native_ptz(upper, lower)
+        if os.environ.get('CASCADE_MEDIA_VERIFY') != 'true':
+            return
+    if os.environ.get('CASCADE_CONTROL_PROBE') == 'true':
+        for name, endpoint, data in [
+            ('PTZ', '/api/v1/ptz/control', dict(deviceId=CHILD, channelId=ALIAS, command='RIGHT', speed=40)),
+            ('PTZ_STOP', '/api/v1/ptz/stop', dict(deviceId=CHILD, channelId=ALIAS)),
+            ('GUARD', '/api/v1/device-cmd/guard', dict(deviceId=CHILD,armed=True)),
+        ]:
+            try:
+                result=upper.api(endpoint,'POST',data)
+                emit('upper_control_api',case=name,reportedSuccess=bool(result))
+            except RuntimeError as ex:
+                emit('upper_control_api',case=name,reportedSuccess=False,reason=str(ex))
+            time.sleep(.65)
+        time.sleep(1)
+        from pathlib import Path
+        camera_log=Path(RUN,'lower/fixture-camera.log').read_text()
+        soap=[json.loads(l).get('operation') for l in camera_log.splitlines() if l.startswith('{')]
+        emit('onvif_commands_seen',operations=[x for x in soap if x])
+        return
+    if os.environ.get('CASCADE_BROWSER_ONLY') == 'true':
+        return
+    params=dict(deviceId=CHILD,channelId=ALIAS)
+    data=upper.api('/api/v1/live/start','POST',params)
+    stream=data['streamId']
+    emit('upper_live_started',stream=stream,state=data.get('state') or data.get('status'))
+    try:
+        until(lambda:media(19082,'rtp',stream),'Upper ZLM has no received stream')
+        assert media(18082,'onvif-preview'), 'Lower ZLM has no ONVIF source'
+        address=f'rtsp://127.0.0.1:19554/rtp/{stream}'
+        probe=subprocess.run(['ffprobe','-rtsp_transport','tcp','-v','error','-select_streams','v:0','-show_entries','stream=codec_name,width,height','-of','csv=p=0',address],capture_output=True,text=True,timeout=15,check=True)
+        assert probe.stdout.strip()=='h264,320,180',probe.stdout
+        out=subprocess.run(['ffmpeg','-rtsp_transport','tcp','-v','error','-i',address,'-frames:v','10','-f','framemd5','-'],capture_output=True,text=True,timeout=15,check=True)
+        frames=sum(1 for line in out.stdout.splitlines() if line and not line.startswith('#'))
+        assert frames==10,frames
+        emit('upper_zlm_actually_decoded',frames=frames,geometry='320x180',codec='h264')
+    finally:
+        upper.api('/api/v1/live/stop','POST',dict(streamId=stream))
+    until(lambda:not media(19082,'rtp',stream),'Upper has not released received media',60)
+    until(lambda:not media(18082,'onvif-preview'),'Lower has not released ONVIF proxy',60)
+    emit('two_voglander_release',upper=True,lower=True)
+
+if __name__=='__main__': main()

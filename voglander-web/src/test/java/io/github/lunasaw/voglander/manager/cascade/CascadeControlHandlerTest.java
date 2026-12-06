@@ -11,13 +11,11 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import io.github.lunasaw.gb28181.common.entity.control.DeviceControlAlarm;
 import io.github.lunasaw.gb28181.common.entity.control.DeviceControlGuard;
-import io.github.lunasaw.gb28181.common.entity.control.DeviceControlPtz;
 import io.github.lunasaw.gb28181.common.entity.control.DeviceControlTeleBoot;
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeControlHandler;
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.server.command.alarm.VoglanderServerAlarmCommand;
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.server.command.device.VoglanderServerDeviceCommand;
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.server.command.guard.VoglanderServerGuardCommand;
-import io.github.lunasaw.voglander.intergration.wrapper.gb28181.server.command.ptz.VoglanderServerPtzCommand;
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.server.command.record.VoglanderServerRecordCommand;
 import io.github.lunasaw.voglander.manager.domaon.dto.cascade.CascadeChannelDTO;
 import io.github.lunasaw.voglander.manager.manager.CascadeChannelManager;
@@ -28,8 +26,6 @@ class CascadeControlHandlerTest {
 
     @Mock
     CascadeChannelManager       cascadeChannelManager;
-    @Mock
-    VoglanderServerPtzCommand   serverPtzCommand;
     @Mock
     VoglanderServerRecordCommand serverRecordCommand;
     @Mock
@@ -45,29 +41,6 @@ class CascadeControlHandlerTest {
         CascadeChannelDTO ch = new CascadeChannelDTO();
         ch.setLocalDeviceId(localDeviceId);
         when(cascadeChannelManager.getByPlatformAndCascadeChannelId(platformId, cascadeChannelId)).thenReturn(ch);
-    }
-
-    private DeviceControlPtz ptz(String deviceId, String hexCmd) {
-        DeviceControlPtz c = new DeviceControlPtz();
-        c.setDeviceId(deviceId);
-        c.setPtzCmd(hexCmd);
-        return c;
-    }
-
-    @Test
-    @DisplayName("PTZ 转发：找到通道后应调用 serverPtzCommand")
-    void ptz_forwards_to_real_device() {
-        stubChannel("platform-A", "cascade-ch-01", "real-device-01");
-        handler.onPtzControl("platform-A", ptz("cascade-ch-01", "A50F01020000004D"));
-        verify(serverPtzCommand).controlDevicePtz("real-device-01", "A50F01020000004D");
-    }
-
-    @Test
-    @DisplayName("PTZ 转发：通道不存在时不调用 serverPtzCommand")
-    void ptz_skips_when_channel_not_found() {
-        when(cascadeChannelManager.getByPlatformAndCascadeChannelId(any(), any())).thenReturn(null);
-        handler.onPtzControl("platform-X", ptz("unknown-ch", "A50F01020000004D"));
-        verifyNoInteractions(serverPtzCommand);
     }
 
     @Test

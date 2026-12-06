@@ -1,0 +1,12 @@
+{
+  "scope": "Two isolated real Voglander instances with synthetic ONVIF Profile G fixture",
+  "archiveClock": "UTC; two distinct five-second windows",
+  "recordInfo": [1, 1, 0],
+  "upperDecodedRgb": [[254, 0, 0], [0, 0, 255]],
+  "upperByeReachedLower": 2,
+  "cameraRtspTeardown": 2,
+  "emptyPlaybackSipRejected": 488,
+  "emptyFallbackToLive": false,
+  "bothMediaNodesReleased": true,
+  "limitations": ["co-located ZLM", "GB UDP", "H.264", "no seek/pause/speed/download verified", "synthetic camera only"]
+}

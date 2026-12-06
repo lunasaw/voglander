@@ -70,6 +70,13 @@ class OnvifLabDeviceArchive {
         return AjaxResult.success(recording.jobs(f.camera(), f.auth()));
     }
 
+    @PostMapping("/jobs/state")
+    synchronized AjaxResult<RecordingClient.JobState> state(@RequestAttribute("onvifActor") String actor,
+        @RequestBody OnvifDeviceRecording.JobQuery query) {
+        var f = resolve(actor, false);
+        return AjaxResult.success(recording.state(f.camera(), new OnvifDeviceRecording.JobQuery(f.auth(), query.job())));
+    }
+
     @PutMapping("/jobs/mode")
     synchronized AjaxResult<RecordingClient.JobState> mode(@RequestAttribute("onvifActor") String actor,
         @RequestBody OnvifDeviceRecording.JobAction request) {

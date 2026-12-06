@@ -16,19 +16,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 24
     env:
-      SCRIPT_FRONTCOMMIT: da3a68b27ade5575d54c3765840c9104c599b515
-      SCRIPT_SIPCOMMIT: f22ff80373c523b30b6a36d72b73161a532180a8
-      SDK_CANDIDATE_VERSION: "1.8.8"
+      SCRIPT_FRONTCOMMIT: 6cde6b09793a903c2cb90a3eabd7dec6e51f0b95
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          persist-credentials: false
-      - uses: actions/checkout@v4
-        with:
-          repository: lunasaw/Sip-Proxy
-          ref: ${{ env.SCRIPT_SIPCOMMIT }}
-          path: paired-sdk
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
@@ -49,16 +41,22 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm --filter @vben/web-antd typecheck
           pnpm --filter @vben/web-antd build
-      - name: Compile isolated SDK candidate and product
+      - name: Build product with the published SIP SDK
         run: |
-          set -eu
+          set -euo pipefail
           export JAVA_HOME="$JAVA_HOME_17_X64"
           export PATH="$JAVA_HOME/bin:$PATH"
           echo "$JAVA_HOME/bin" >> "$GITHUB_PATH"
-          test "$(git -C paired-sdk rev-parse HEAD)" = "$SCRIPT_SIPCOMMIT"
           local_repo="$RUNNER_TEMP/ptt-maven"
-          mvn -B -Dmaven.repo.local="$local_repo" -Dgpg.skip=true -Dmaven.javadoc.skip=true             -Djacoco.skip=true -pl sip-gateway/sip-gateway-spring-boot-starter,sip-gateway/sip-gateway-bom -am             -Dtest=TalkInviteResponseTest -Dsurefire.failIfNoSpecifiedTests=false -f paired-sdk/pom.xml install
-          mvn -B -Dmaven.repo.local="$local_repo" -Dsip-gateway.version="$SDK_CANDIDATE_VERSION"             -Dgpg.skip=true -Dmaven.javadoc.skip=true -Djacoco.skip=true -pl voglander-web -am             -Dtest=GbTalkLeaseTest -Dsurefire.failIfNoSpecifiedTests=false package
+          version="$(sed -n 's/.*<gb28181-proxy.version>\([^<]*\)<.*/\1/p' pom.xml)"
+          gateway="$(sed -n 's/.*<sip-gateway.version>\([^<]*\)<.*/\1/p' pom.xml)"
+          [[ "$version" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ && "$gateway" == "$version" ]]
+          mvn -B -Dmaven.repo.local="$local_repo" -Dgpg.skip=true -Dmaven.javadoc.skip=true \
+            -Djacoco.skip=true -pl voglander-web -am -Dtest=GbTalkLeaseTest \
+            -Dsurefire.failIfNoSpecifiedTests=false package
+          unzip -Z1 voglander-web/target/voglander.jar > "$RUNNER_TEMP/ptt-jar-entries"
+          grep -Fx "BOOT-INF/lib/gb28181-server-$version.jar" "$RUNNER_TEMP/ptt-jar-entries"
+          grep -Fx "BOOT-INF/lib/sip-gateway-spring-boot-starter-$version.jar" "$RUNNER_TEMP/ptt-jar-entries"
       - name: Prepare isolated media, redis, and browser
         run: |
           sudo apt-get update -qq
