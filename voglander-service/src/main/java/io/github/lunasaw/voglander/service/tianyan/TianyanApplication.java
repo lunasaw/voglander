@@ -40,14 +40,20 @@ public class TianyanApplication {
     private final TransactionTemplate tx;
     private final TianyanActors actors;
     private final boolean fixedFixture;
+    private final TianyanRegionCatalog regions;
 
     @Autowired
     public TianyanApplication(TianyanStore store,TransactionTemplate tx,TianyanActors actors,
-        @Value("${voglander.tianyan.fixed-fixture-enabled:false}") boolean fixedFixture) {
+        @Value("${voglander.tianyan.fixed-fixture-enabled:false}") boolean fixedFixture,TianyanRegionCatalog regions) {
         this.store=store;
         this.tx=tx;
         this.actors=actors;
         this.fixedFixture=fixedFixture;
+        this.regions=regions;
+    }
+
+    public TianyanApplication(TianyanStore store,TransactionTemplate tx,TianyanActors actors,boolean fixedFixture) {
+        this(store,tx,actors,fixedFixture,TianyanRegionCatalog.builtIn());
     }
 
     TianyanApplication(TianyanStore store,TransactionTemplate tx,TianyanActors actors) {
@@ -111,12 +117,12 @@ public class TianyanApplication {
 
     public Page regions(String owner,String parent,String q,String version,Integer limit,String cursor) {
         prepare(owner); version(version);
-        if(parent!=null&&TianyanCatalog.region(parent)==null) throw missing();
+        if(parent!=null&&regions.region(parent)==null) throw missing();
         String needle=normalized(q);
         String scope="regions:"+parent+":"+needle;
         var after=historyCursor(owner,scope,cursor);
-        var result=TianyanCatalog.REGIONS.stream().filter(r->Objects.equals(parent,r.parentCode()))
-            .filter(r->r.code().contains(needle)||r.label().contains(needle))
+        var result=regions.children(parent).stream()
+            .filter(r->r.code().contains(needle)||r.label().toLowerCase(Locale.ROOT).contains(needle))
             .filter(r->cursor==null||r.code().compareTo(after.id())>0)
             .sorted(Comparator.comparing(TianyanCatalog.Region::code)).toList();
         int count=Math.min(limit(limit,50), result.size());
@@ -125,8 +131,8 @@ public class TianyanApplication {
 
     public Page neighbors(String owner,String current,String version) {
         prepare(owner);version(version);
-        if(TianyanCatalog.region(current)==null) throw missing();
-        return new Page(TianyanCatalog.neighbors(current),null);
+        if(regions.region(current)==null) throw missing();
+        return new Page(TianyanCatalog.neighbors(current).stream().map(r->regions.region(r.code())).toList(),null);
     }
 
     public Page events(String owner,Filters filters) {
@@ -147,12 +153,11 @@ public class TianyanApplication {
         String parent=filters.regionCode;
         var buckets=new LinkedHashMap<String,Integer>();
         for(var event:matching) {
-            var area=TianyanCatalog.region(event.region());
-            String code=parent==null?area.parentCode():area.code();
-            buckets.merge(code,1,Integer::sum);
+            String code=regions.bucket(parent,event.region());
+            if(code!=null) buckets.merge(code,1,Integer::sum);
         }
         return fields("items",buckets.entrySet().stream().map(e->fields("regionCode",e.getKey(),
-            "label",TianyanCatalog.region(e.getKey()).label(),"count",e.getValue())).toList(),"asOf",iso(now()));
+            "label",regions.region(e.getKey()).label(),"count",e.getValue())).toList(),"asOf",iso(now()));
     }
 
     public Map<String,Object> recentEvidence(String owner,Filters filters) {
@@ -168,14 +173,14 @@ public class TianyanApplication {
 
     private List<Event> matching(String owner,Filters f) {
         prepare(owner);version(f.regionVersion);
-        if(f.regionCode!=null&&TianyanCatalog.region(f.regionCode)==null) throw missing();
+        if(f.regionCode!=null&&regions.region(f.regionCode)==null) throw missing();
         long to=f.to==null?now():f.to.toEpochMilli(),from=f.from==null?to-900_000L:f.from.toEpochMilli();
         range(from,to);
         String q=normalized(f.q);
         double[] bbox=bbox(f.bbox);
-        return store.events(owner,from,to).stream().filter(e->TianyanCatalog.within(f.regionCode,e.region()))
+        return store.events(owner,from,to).stream().filter(e->regions.within(f.regionCode,e.region()))
             .filter(e->f.kind==null||f.kind.equals(e.kind()))
-            .filter(e->q.isEmpty()||(e.title()+TianyanCatalog.camera(e.camera()).name()+TianyanCatalog.region(e.region()).label()
+            .filter(e->q.isEmpty()||(e.title()+TianyanCatalog.camera(e.camera()).name()+regions.region(e.region()).label()
                 +e.camera()+e.region()).toLowerCase(Locale.ROOT).contains(q))
             .filter(e->withinBox(TianyanCatalog.camera(e.camera()).position(),bbox)).toList();
     }
@@ -408,7 +413,7 @@ public class TianyanApplication {
     public FeedStart startFeed(String owner,String task,String region,String after) {
         prepare(owner);
         if(task!=null) requireTask(owner,task);
-        if(region!=null&&TianyanCatalog.region(region)==null) throw missing();
+        if(region!=null&&regions.region(region)==null) throw missing();
         String scope=task!=null?task:region==null?"WORKSPACE":"region:"+region;
         long head=store.actor(owner).head();
         if(after==null) return new FeedStart(scope,head,head,false);
@@ -433,7 +438,7 @@ public class TianyanApplication {
         if(!scope.startsWith("region:")) return true;
         var body=data.getJSONObject("payload");
         return String.valueOf(data.get("type")).startsWith("event.")&&body!=null
-            &&TianyanCatalog.within(scope.substring("region:".length()),body.getString("regionCode"));
+            &&regions.within(scope.substring("region:".length()),body.getString("regionCode"));
     }
 
     public String cursor(String owner,String scope,long seq) { return pack(owner,"f:"+scope,Long.toString(seq,36)); }
@@ -469,7 +474,7 @@ public class TianyanApplication {
         var cipher=Cipher.getInstance("AES/GCM/NoPadding");
         cipher.init(mode,new SecretKeySpec(HexFormat.of().parseHex(store.actor(owner).secret()),"AES"),
             new GCMParameterSpec(128,nonce));
-        cipher.updateAAD(scope.getBytes(StandardCharsets.UTF_8));
+        cipher.updateAAD(regions.cursorScope(scope).getBytes(StandardCharsets.UTF_8));
         return cipher;
     }
     private static String filterScope(String base,Filters f) {
@@ -495,8 +500,8 @@ public class TianyanApplication {
         return q.trim().toLowerCase(Locale.ROOT);
     }
     private static void range(long a,long b) { if(a<0||b<a||b-a>DAY) throw bad("查询窗口最多 24 小时"); }
-    static void version(String v) {
-        if(v!=null&&!TianyanCatalog.VERSION.equals(v)) throw new Failure(409,"REGION_VERSION_CHANGED","行政区版本已更改");
+    private void version(String v) {
+        if(v!=null&&!regions.version().equals(v)) throw new Failure(409,"REGION_VERSION_CHANGED","行政区版本已更改");
     }
     private static int limit(Integer value,int fallback) {
         if(value==null) return fallback;
