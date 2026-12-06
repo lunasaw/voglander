@@ -1047,6 +1047,45 @@
           }
         }
       }
+    },
+    "/map-config": {
+      "get": {
+        "operationId": "getScopedMapConfig",
+        "responses": {
+          "200": {
+            "description": "本工作台授权主体可读取公开 JS SDK Key；不返回安全码或设备目录。未配置时不返回 webKey。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "data"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer",
+                      "enum": [
+                        0
+                      ]
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/MapConfig"
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录"
+          },
+          "404": {
+            "description": "不可见"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1733,6 +1772,18 @@
         "required": [
           "items"
         ],
+        "additionalProperties": false
+      },
+      "MapConfig": {
+        "type": "object",
+        "properties": {
+          "webKey": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
         "additionalProperties": false
       }
     }
