@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.net.HttpURLConnection;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.Semaphore;
 
@@ -13,7 +14,11 @@ import io.github.lunasaw.voglander.manager.service.AuthService;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.CacheControl;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -71,7 +76,7 @@ public class MediaPreviewController {
             }
         } catch (IOException e) {
             if (!response.isCommitted()) {
-                throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "媒体节点未返回 FLV 流", e);
+                throw transportError("媒体节点未返回 FLV 流", e);
             }
             // A user changing formats/closing the dialog normally cancels a streaming request.
             log.debug("FLV preview stream ended: {}", e.getClass().getSimpleName());
@@ -116,12 +121,28 @@ public class MediaPreviewController {
                 return AjaxResult.success((String) null, sdp);
             }
         } catch (IOException e) {
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "媒体节点未完成 WebRTC 协商", e);
+            throw transportError("媒体节点未完成 WebRTC 协商", e);
         } finally {
             if (connection != null) {
                 connection.disconnect();
             }
         }
+    }
+
+    // The application-wide JSON advice treats unchecked exceptions as HTTP 200.
+    // Do not let a streaming client interpret latency, authorization or capacity errors as video.
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<AjaxResult<Void>> previewError(ResponseStatusException error) {
+        var result = ResponseEntity.status(error.getStatusCode()).cacheControl(CacheControl.noStore());
+        if (error.getStatusCode().value() == HttpStatus.SERVICE_UNAVAILABLE.value()) {
+            result.header(HttpHeaders.RETRY_AFTER, "2");
+        }
+        return result.body(AjaxResult.error(error.getStatusCode().value(), error.getReason()));
+    }
+    private ResponseStatusException transportError(String reason, IOException cause) {
+        return cause instanceof SocketTimeoutException
+            ? new ResponseStatusException(HttpStatus.GATEWAY_TIMEOUT, "媒体节点响应超时", cause)
+            : new ResponseStatusException(HttpStatus.BAD_GATEWAY, reason, cause);
     }
 
     private HttpURLConnection connect(URI endpoint, int timeoutMs) throws IOException {

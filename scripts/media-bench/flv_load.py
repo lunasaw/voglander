@@ -110,6 +110,9 @@ def decode(path, start, hold_seconds, stop_at=None, authenticated=True, on_first
         exc.close()
         return dict(first_frame_ms=None, decoded_frames=0, outcome=f"http_{exc.code}")
     with reply:
+        if reply.headers.get_content_type() != "video/x-flv":
+            # A 200 JSON error must never be fed to a decoder or scored as a successful admission.
+            return dict(first_frame_ms=None, decoded_frames=0, outcome=f"http_{reply.status}_not_flv")
         return decoded_media(reply, start, hold_seconds, stop_at, on_first)
 
 

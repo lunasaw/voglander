@@ -6,6 +6,24 @@ for key in VOG_JAR ZLM_BIN REDIS_BIN ONVIF_SIM_JAR; do
   [[ -f "${!key:-}" ]] || { echo "Set $key to the corresponding local file" >&2; exit 2; }
 done
 for t in java ffmpeg python3 curl openssl; do command -v "$t" >/dev/null; done
+# Refuse to attach to an existing local service. SO_REUSEADDR permits prior
+# TIME_WAIT sockets but not a simultaneously listening benchmark or other server.
+python3 - <<'PORTS'
+import socket
+import sys
+for sock_type, ports in (
+    (socket.SOCK_STREAM, (21000, 21935, 25060, 26379, 28000, 28082, 28181, 28554, 48091, 48092, 48093, 48094)),
+    (socket.SOCK_DGRAM, (21000, 25060, 28000)),
+):
+    for port in ports:
+        with socket.socket(socket.AF_INET, sock_type) as service:
+            if sock_type == socket.SOCK_STREAM:
+                service.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            try:
+                service.bind(("127.0.0.1", port))
+            except OSError:
+                sys.exit(f"Refusing to benchmark with reserved loopback port {port} in use")
+PORTS
 umask 077
 run=$(mktemp -d)
 export BENCH_RUN="$run" BENCH_HTTP_PORT=28181 BENCH_ZLM_PORT=28082 BENCH_RTSP_PORT=28554
