@@ -15,6 +15,8 @@ import io.github.lunasaw.voglander.service.tianyan.TianyanApplication.Failure;
 import io.github.lunasaw.voglander.service.tianyan.TianyanApplication.Filters;
 import io.github.lunasaw.voglander.service.tianyan.TianyanReferenceRoutes;
 import io.github.lunasaw.voglander.web.api.auth.AuthenticatedUserResolver;
+import io.github.lunasaw.voglander.web.api.device.map.AmapProxyController;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.Resource;
@@ -42,12 +44,24 @@ public class TianyanController {
     private final TianyanApplication app;
     private final TianyanStreams streams;
     private final TianyanReferenceRoutes routes;
+    private final ObjectProvider<AmapProxyController> mapProxy;
 
-    public TianyanController(AuthenticatedUserResolver auth,TianyanApplication app,TianyanStreams streams,TianyanReferenceRoutes routes) {
-        this.auth=auth;this.app=app;this.streams=streams;this.routes=routes;
+    public TianyanController(AuthenticatedUserResolver auth,TianyanApplication app,TianyanStreams streams,TianyanReferenceRoutes routes,
+        ObjectProvider<AmapProxyController> mapProxy) {
+        this.auth=auth;this.app=app;this.streams=streams;this.routes=routes;this.mapProxy=mapProxy;
     }
 
     private String owner(String bearer) { return auth.resolveBearer(bearer).getId().toString(); }
+
+    @GetMapping("/map-config")
+    public ResponseEntity<AjaxResult<Map<String,String>>> mapConfig(
+        @RequestHeader(value="Authorization",required=false) String bearer) {
+        app.admit(owner(bearer));
+        var proxy=mapProxy.getIfAvailable();
+        Map<String,String> data=proxy==null?Map.of("reason","MAP_DISABLED"):
+            proxy.browserKey().map(key->Map.of("webKey",key)).orElseGet(()->Map.of("reason","MAP_NOT_CONFIGURED"));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(AjaxResult.success(data));
+    }
 
     @GetMapping("/regions")
     public AjaxResult<?> regions(@RequestHeader(value="Authorization",required=false) String bearer,
