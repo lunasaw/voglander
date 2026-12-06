@@ -6,8 +6,9 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
 
-import com.alibaba.fastjson2.JSONObject;
 import io.github.lunasaw.voglander.common.domain.AjaxResult;
+import io.github.lunasaw.voglander.common.exception.ServiceException;
+import io.github.lunasaw.voglander.common.exception.ServiceExceptionEnum;
 import io.github.lunasaw.voglander.service.tianyan.TianyanApplication;
 import io.github.lunasaw.voglander.service.tianyan.TianyanApplication.CreateTask;
 import io.github.lunasaw.voglander.service.tianyan.TianyanApplication.Failure;
@@ -49,59 +50,59 @@ public class TianyanController {
     private String owner(String bearer) { return auth.resolveBearer(bearer).getId().toString(); }
 
     @GetMapping("/regions")
-    public AjaxResult<?> regions(@RequestHeader("Authorization") String bearer,
+    public AjaxResult<?> regions(@RequestHeader(value="Authorization",required=false) String bearer,
         @RequestParam(required=false) String parentCode,@RequestParam(required=false) String q,
         @RequestParam(required=false) String version,@RequestParam(required=false) Integer limit,@RequestParam(required=false) String cursor) {
         return AjaxResult.success(app.regions(owner(bearer),parentCode,q,version,limit,cursor));
     }
 
     @GetMapping("/regions/{code}/neighbors")
-    public AjaxResult<?> neighbors(@RequestHeader("Authorization") String bearer,@PathVariable String code,
+    public AjaxResult<?> neighbors(@RequestHeader(value="Authorization",required=false) String bearer,@PathVariable String code,
         @RequestParam(required=false) String version) {
         return AjaxResult.success(app.neighbors(owner(bearer),code,version));
     }
 
     @GetMapping("/events")
-    public AjaxResult<?> events(@RequestHeader("Authorization") String bearer,@ModelAttribute Filters filters) {
+    public AjaxResult<?> events(@RequestHeader(value="Authorization",required=false) String bearer,@ModelAttribute Filters filters) {
         return AjaxResult.success(app.events(owner(bearer),filters));
     }
 
     @GetMapping("/event-aggregates")
-    public AjaxResult<?> aggregates(@RequestHeader("Authorization") String bearer,@ModelAttribute Filters filters) {
+    public AjaxResult<?> aggregates(@RequestHeader(value="Authorization",required=false) String bearer,@ModelAttribute Filters filters) {
         return AjaxResult.success(app.aggregates(owner(bearer),filters));
     }
 
     @GetMapping("/recent-evidence")
-    public AjaxResult<?> recent(@RequestHeader("Authorization") String bearer,@ModelAttribute Filters filters) {
+    public AjaxResult<?> recent(@RequestHeader(value="Authorization",required=false) String bearer,@ModelAttribute Filters filters) {
         return AjaxResult.success(app.recentEvidence(owner(bearer),filters));
     }
 
     @PostMapping("/tasks")
-    public ResponseEntity<AjaxResult<?>> create(@RequestHeader("Authorization") String bearer,
+    public ResponseEntity<AjaxResult<?>> create(@RequestHeader(value="Authorization",required=false) String bearer,
         @RequestHeader(value="Idempotency-Key",required=false) String key,@RequestBody CreateTask request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(AjaxResult.success(app.create(owner(bearer),key,request)));
     }
 
     @GetMapping("/tasks")
-    public AjaxResult<?> tasks(@RequestHeader("Authorization") String bearer,@RequestParam(required=false) String state,
+    public AjaxResult<?> tasks(@RequestHeader(value="Authorization",required=false) String bearer,@RequestParam(required=false) String state,
         @RequestParam(required=false) Integer limit,@RequestParam(required=false) String cursor) {
         return AjaxResult.success(app.tasks(owner(bearer),state,limit,cursor));
     }
 
     @GetMapping("/tasks/{taskId}")
-    public AjaxResult<?> task(@RequestHeader("Authorization") String bearer,@PathVariable String taskId) {
+    public AjaxResult<?> task(@RequestHeader(value="Authorization",required=false) String bearer,@PathVariable String taskId) {
         return AjaxResult.success(app.task(owner(bearer),taskId));
     }
 
     @PostMapping("/tasks/{taskId}:stop")
-    public ResponseEntity<AjaxResult<?>> stop(@RequestHeader("Authorization") String bearer,@PathVariable String taskId,
+    public ResponseEntity<AjaxResult<?>> stop(@RequestHeader(value="Authorization",required=false) String bearer,@PathVariable String taskId,
         @RequestHeader(value="Idempotency-Key",required=false) String key) {
         var data=app.stop(owner(bearer),taskId,key);
         return ResponseEntity.status("STOPPING".equals(data.get("state"))?202:200).body(AjaxResult.success(data));
     }
 
     @GetMapping("/tasks/{taskId}/observations")
-    public AjaxResult<?> observations(@RequestHeader("Authorization") String bearer,@PathVariable String taskId,
+    public AjaxResult<?> observations(@RequestHeader(value="Authorization",required=false) String bearer,@PathVariable String taskId,
         @RequestParam(required=false) Instant from,@RequestParam(required=false) Instant to,
         @RequestParam(required=false) Integer limit,@RequestParam(required=false) String before) {
         return AjaxResult.success(app.observations(owner(bearer),taskId,from,to,limit,before));
@@ -111,7 +112,7 @@ public class TianyanController {
     public record RouteRequest(String fromObservationId,String toObservationId) {}
 
     @PostMapping("/evidence/{evidenceId}:open")
-    public AjaxResult<?> open(@RequestHeader("Authorization") String bearer,@PathVariable String evidenceId,@RequestBody EvidenceOpen request) {
+    public AjaxResult<?> open(@RequestHeader(value="Authorization",required=false) String bearer,@PathVariable String evidenceId,@RequestBody EvidenceOpen request) {
         return AjaxResult.success(app.openEvidence(owner(bearer),evidenceId,request.kind));
     }
 
@@ -126,23 +127,34 @@ public class TianyanController {
     }
 
     @PostMapping("/tasks/{taskId}/reference-routes:resolve")
-    public AjaxResult<?> routes(@RequestHeader("Authorization") String bearer,@PathVariable String taskId,@RequestBody RouteRequest request) {
+    public AjaxResult<?> routes(@RequestHeader(value="Authorization",required=false) String bearer,@PathVariable String taskId,@RequestBody RouteRequest request) {
         return AjaxResult.success(routes.resolve(app.route(owner(bearer),taskId,request.fromObservationId,request.toObservationId)));
     }
 
-    @GetMapping(value="/feed",produces=MediaType.TEXT_EVENT_STREAM_VALUE)
-    public SseEmitter feed(@RequestHeader("Authorization") String bearer,
+    // Authorize before negotiating a success stream. Rejected bearer/task reads always return JSON denial,
+    // including clients that used a default application/json Accept header.
+    @GetMapping("/feed")
+    public ResponseEntity<SseEmitter> feed(@RequestHeader(value="Authorization",required=false) String bearer,
         @RequestHeader(value="Last-Event-ID",required=false) String lastEvent,
         @RequestParam(required=false) String taskId,@RequestParam(required=false) String regionCode,
         @RequestParam(required=false) String after) {
         String owner=owner(bearer);
         var start=app.startFeed(owner,taskId,regionCode,after==null?lastEvent:after);
-        return streams.open(bearer,owner,start);
+        return ResponseEntity.ok().contentType(MediaType.TEXT_EVENT_STREAM).cacheControl(CacheControl.noStore()).body(streams.open(bearer,owner,start));
+    }
+
+    @ExceptionHandler(ServiceException.class)
+    public ResponseEntity<Map<String,Object>> domainFailure(ServiceException problem) {
+        Integer code=problem.getCode();
+        boolean unauthenticated=code!=null&&(code.equals(ServiceExceptionEnum.LOGIN_REQUIRED.getCode())
+            ||code.equals(ServiceExceptionEnum.TOKEN_INVALID.getCode())||code.equals(ServiceExceptionEnum.TOKEN_EXPIRED.getCode()));
+        return failure(unauthenticated?new Failure(401,"AUTHENTICATION_REQUIRED","请先登录")
+            :new Failure(503,"TEMPORARILY_UNAVAILABLE","演练服务暂不可用"));
     }
 
     @ExceptionHandler(Failure.class)
     public ResponseEntity<Map<String,Object>> failure(Failure problem) {
-        return ResponseEntity.status(problem.status).body(TianyanApplication.fields("code",problem.code,
+        return ResponseEntity.status(problem.status).contentType(MediaType.APPLICATION_JSON).body(TianyanApplication.fields("code",problem.code,
             "message",problem.getMessage(),"requestId",UUID.randomUUID().toString(),"retryable",problem.status==503||problem.status==429));
     }
 }

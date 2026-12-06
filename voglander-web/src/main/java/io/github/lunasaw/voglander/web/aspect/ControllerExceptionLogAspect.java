@@ -39,6 +39,7 @@ public class ControllerExceptionLogAspect {
     @Around("execution(* io.github.lunasaw.voglander.web.api..*.*(..))"
         + " && !within(io.github.lunasaw.voglander.web.api.onvif..*)"
         + " && !within(io.github.lunasaw.voglander.web.api.tianyan..*)"
+        + " && !within(io.github.lunasaw.voglander.web.api.auth.AuthenticatedUserResolver)"
         + " && !within(io.github.lunasaw.voglander.web.api.live.controller.GbTalkController)"
         + " && !within(io.github.lunasaw.voglander.web.api.medianode.MediaPreviewController)")
     public Object around(ProceedingJoinPoint joinPoint) throws Throwable {
