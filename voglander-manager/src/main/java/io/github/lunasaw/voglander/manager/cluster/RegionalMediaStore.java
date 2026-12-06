@@ -96,6 +96,20 @@ public class RegionalMediaStore {
                     rs.getString(6),Instant.ofEpochMilli(rs.getLong(7))), cap(limit));
     }
 
+    List<Allocation> manualPreviewsBefore(long cutoff, String after, int limit) {
+        return jdbc.query("SELECT lease_id,device_id,node_id,region,operation,reason,created_at "
+                + "FROM tb_regional_media_lease WHERE operation='ONVIF_PULL' AND lease_id LIKE 'onvif:%' "
+                + "AND releasable_before=0 AND created_at<=? AND lease_id>? ORDER BY lease_id LIMIT ?",
+            (rs, i) -> new Allocation(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4),
+                rs.getString(5), rs.getString(6), Instant.ofEpochMilli(rs.getLong(7))), cutoff, after, cap(limit));
+    }
+
+    boolean releaseAbsentManualPreview(Allocation row) {
+        return jdbc.update("DELETE FROM tb_regional_media_lease WHERE lease_id=? AND node_id=? AND created_at=? "
+                + "AND device_id=? AND operation='ONVIF_PULL' AND releasable_before=0",
+            row.leaseId(), row.nodeId(), row.createdAt().toEpochMilli(), row.deviceId()) == 1;
+    }
+
     public List<Audit> audit(int limit) {
         return jdbc.query("SELECT revision,operator_id,changed_at,summary FROM tb_regional_media_audit ORDER BY revision DESC LIMIT ?",
             (rs, i) -> new Audit(rs.getLong(1),rs.getString(2),Instant.ofEpochMilli(rs.getLong(3)),rs.getString(4)), cap(limit));

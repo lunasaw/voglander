@@ -1,0 +1,12 @@
+{"event": "two_voglander_registered", "upper": "34020000002000000099", "lower": "34020000002000000098", "upperSipAddress": "127.0.0.1", "lowerSipAddress": "127.0.0.1"}
+{"event": "two_voglander_catalog", "mapping": "34020000001320000094"}
+{"event": "owner_fixture_preview_started", "profile": "main", "node": "zlm-lab"}
+{"event": "owner_fixture_preview_started", "profile": "sub", "node": "zlm-lab"}
+{"event": "owner_abrupt_exit_media_stays_live", "decoders": 2, "originalVoglanderGone": true, "zlmStillRunning": true}
+{"event": "owner_restart_live_leases_preserved", "live": 2, "retained": 2, "newVoglanderPid": true, "sameZlm": true}
+{"event": "owner_grace_elapsed_unavailable_media_not_reclaimed", "unknown": true, "retained": 2}
+{"event": "owner_owned_media_closed", "method": "targeted_normal_media_api", "verifiedRegistryAbsent": true}
+{"event": "owner_orphan_after_media_closes", "mediaConfirmedAbsent": true, "controlMediaPresent": true, "orphanLeaseRetained": false, "controlLeaseRetained": true, "total": 1, "observationSeconds": 21}
+{"event": "owner_replacement_capacity", "admitted": true, "realMedia": true, "decodedFrames": 3}
+{"event": "owner_unknown_media_state_preserves_leases", "mediaReadTimedOut": true, "retained": 1, "newAdmissionPlanned": false, "reason": "NO_ELIGIBLE_NODE", "healthExclusionMillis": 4063}
+{"event": "owner_control_recovers_after_temporary_unreachability", "sameMedia": true}

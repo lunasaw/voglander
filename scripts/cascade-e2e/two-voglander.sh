@@ -105,9 +105,17 @@ if [[ ${CASCADE_REGIONAL_VERIFY:-false} == true ]]; then
     -profile:v baseline -pix_fmt yuv420p -tune zerolatency -f flv rtmp://127.0.0.1:11935/live/talk_fixture_video \
     >"$run/lower/native-fixture-video.log" 2>&1 & pids+=("$!")
 fi
+if [[ ${CASCADE_VALIDATE_ARCHIVE_WINDOW:-false} == true ]]; then
+  export CASCADE_NATIVE_FIXTURE="$here/native-camera.py"
+  for color in red blue; do
+    ffmpeg -nostdin -v error -re -f lavfi -i "color=c=$color:size=320x180:rate=15" -c:v libx264 \
+      -threads 1 -g 15 -bf 0 -profile:v baseline -pix_fmt yuv420p -tune zerolatency -f flv \
+      "rtmp://127.0.0.1:11935/live/archive_$color" >"$run/lower/native-archive-$color.log" 2>&1 & pids+=("$!")
+  done
+fi
 if [[ "${CASCADE_NATIVE_FIXTURE:-}" != "" ]]; then
   native_options=()
-  [[ ${CASCADE_REGIONAL_VERIFY:-false} != true ]] || native_options=(--zlm-port 18082 --platform-host "$CASCADE_LOWER_SIP_IP")
+  [[ ${CASCADE_REGIONAL_VERIFY:-false} != true && ${CASCADE_VALIDATE_ARCHIVE_WINDOW:-false} != true ]] || native_options=(--zlm-port 18082 --platform-host "$CASCADE_LOWER_SIP_IP")
   GB_TALK_ZLM_SECRET=voglander-local-lab GB_TALK_FIXTURE_PASSWORD="$CASCADE_TEST_PASSWORD" python3 "$CASCADE_NATIVE_FIXTURE" \
     --device 34020000001320000091 --channel 34020000001320000092 --platform 34020000002000000001 \
     --platform-port 5060 --duration 220 --verify-ptz "${native_options[@]}" >"$run/lower/gb-camera.jsonl" 2>&1 & pids+=("$!")
