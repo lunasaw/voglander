@@ -1,6 +1,7 @@
 package io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
@@ -41,6 +42,15 @@ public class CascadeClientScheduler {
 
     private final CascadePlatformManager cascadePlatformManager;
     private final CascadeDeviceSupplier  cascadeDeviceSupplier;
+    private final CascadeKeepaliveSender keepaliveSender;
+    private final Map<String, Heartbeat> heartbeats = new ConcurrentHashMap<>();
+    private static final int MISSED_HEARTBEATS = 3;
+
+    private static final class Heartbeat {
+        private java.util.concurrent.CompletableFuture<Boolean> pending;
+        private int misses;
+        private long registerAttempt;
+    }
 
     /** REGISTER 发出后等待成功/失败事件的最长时间，超时仍为 REGISTERING 则转 FAILED。 */
     @Value("${gateway.cascade.register-timeout-sec:" + CascadeConstant.DEFAULT_REGISTER_TIMEOUT_SEC + "}")
@@ -113,8 +123,10 @@ public class CascadeClientScheduler {
     /** 运行时新增 / 重启单个平台的注册 + 保活任务（方案 4.4 / C1）。 */
     public void startPlatform(CascadePlatformDTO platform) {
         stopPlatform(platform.getId()); // 先取消旧任务（注册 + 保活）
-        scheduleRegister(platform);
-        scheduleKeepalive(platform);
+        var heartbeat = new Heartbeat();
+        heartbeats.put(platform.getPlatformId(), heartbeat);
+        scheduleRegister(platform, heartbeat);
+        scheduleKeepalive(platform, heartbeat);
         log.info("级联调度已启动: platformId={}", platform.getPlatformId());
     }
 
@@ -124,6 +136,7 @@ public class CascadeClientScheduler {
         CascadePlatformDTO dto = cascadePlatformManager.getById(id);
         if (dto == null) return;
 
+        heartbeats.remove(dto.getPlatformId());
         cancel(registerTasks.remove(dto.getPlatformId()));
         cancel(keepaliveTasks.remove(dto.getPlatformId()));
         cascadePlatformManager.updateRegisterStatus(id, CascadeConstant.RegisterStatus.OFFLINE);
@@ -135,24 +148,40 @@ public class CascadeClientScheduler {
     /* ------------------------------------------------------------------ */
 
     /** 注册续期：按 registerExpires 的 2/3 周期重发 REGISTER（最短 60s），提前续期避免边界过期。 */
-    private void scheduleRegister(CascadePlatformDTO platform) {
+    private void scheduleRegister(CascadePlatformDTO platform, Heartbeat heartbeat) {
         long expires = platform.getRegisterExpires() != null ? platform.getRegisterExpires() : 3600L;
         long period = Math.max(60L, expires * 2 / 3);
         ScheduledFuture<?> future = executor.scheduleWithFixedDelay(
-            () -> doRegister(platform), 0, period, TimeUnit.SECONDS);
+            () -> synchronizedRegister(platform, heartbeat), 0, period, TimeUnit.SECONDS);
         registerTasks.put(platform.getPlatformId(), future);
     }
 
     /** 保活心跳：独立的 Keepalive MESSAGE 周期任务（默认 60s）。 */
-    private void scheduleKeepalive(CascadePlatformDTO platform) {
+    private void scheduleKeepalive(CascadePlatformDTO platform, Heartbeat heartbeat) {
         long interval = platform.getKeepaliveInterval() != null
-            ? platform.getKeepaliveInterval() : CascadeConstant.DEFAULT_KEEPALIVE_INTERVAL;
+            ? Math.max(1, platform.getKeepaliveInterval()) : CascadeConstant.DEFAULT_KEEPALIVE_INTERVAL;
         ScheduledFuture<?> future = executor.scheduleWithFixedDelay(
-            () -> doKeepalive(platform), interval, interval, TimeUnit.SECONDS);
+            () -> doKeepalive(platform, heartbeat), interval, interval, TimeUnit.SECONDS);
         keepaliveTasks.put(platform.getPlatformId(), future);
     }
 
-    private void doRegister(CascadePlatformDTO platform) {
+    private void synchronizedRegister(CascadePlatformDTO platform, Heartbeat heartbeat) {
+        synchronized (heartbeat) {
+            if (heartbeats.get(platform.getPlatformId()) != heartbeat) return;
+            try {
+                var current = cascadePlatformManager.getById(platform.getId());
+                if (current != null && Objects.equals(current.getEnabled(), 1)
+                    && !Objects.equals(current.getRegisterStatus(), CascadeConstant.RegisterStatus.REGISTERING)) {
+                    doRegister(platform, heartbeat);
+                }
+            } catch (RuntimeException e) {
+                log.warn("级联注册调度查询失败: platformId={}, type={}", platform.getPlatformId(), e.getClass().getSimpleName());
+            }
+        }
+    }
+
+    private void doRegister(CascadePlatformDTO platform, Heartbeat heartbeat) {
+        long attempt = ++heartbeat.registerAttempt;
         try {
             FromDevice from = cascadeDeviceSupplier.buildFromDevice(platform);
             ToDevice   to   = cascadeDeviceSupplier.buildToDevice(platform);
@@ -161,43 +190,65 @@ public class CascadeClientScheduler {
             String callId = ClientCommandSender.sendRegisterCommand(from, to, platform.getRegisterExpires());
             log.info("级联 REGISTER 已发送: platformId={}, localClientId={}, callId={}",
                 platform.getPlatformId(), platform.getLocalClientId(), callId);
-            scheduleRegisterTimeoutCheck(platform, callId);
+            scheduleRegisterTimeoutCheck(platform, heartbeat, attempt, callId);
         } catch (Exception e) {
             log.error("级联注册失败: platformId={}", platform.getPlatformId(), e);
             cascadePlatformManager.updateRegisterStatus(platform.getId(), CascadeConstant.RegisterStatus.FAILED);
         }
     }
 
-    private void scheduleRegisterTimeoutCheck(CascadePlatformDTO platform, String callId) {
+    private void scheduleRegisterTimeoutCheck(CascadePlatformDTO platform, Heartbeat heartbeat, long attempt, String callId) {
         long timeout = Math.max(0L, registerTimeoutSeconds);
         executor.schedule(() -> {
-            try {
-                CascadePlatformDTO current = cascadePlatformManager.getById(platform.getId());
-                if (current != null && Objects.equals(current.getRegisterStatus(), CascadeConstant.RegisterStatus.REGISTERING)) {
-                    log.warn("级联注册响应超时: platformId={}, localClientId={}, callId={}, timeout={}s",
-                        platform.getPlatformId(), platform.getLocalClientId(), callId, timeout);
-                    cascadePlatformManager.updateRegisterStatus(platform.getId(), CascadeConstant.RegisterStatus.FAILED);
+            synchronized (heartbeat) {
+                try {
+                    if (heartbeats.get(platform.getPlatformId()) != heartbeat || heartbeat.registerAttempt != attempt) return;
+                    CascadePlatformDTO current = cascadePlatformManager.getById(platform.getId());
+                    if (current != null && Objects.equals(current.getRegisterStatus(), CascadeConstant.RegisterStatus.REGISTERING)) {
+                        log.warn("级联注册响应超时: platformId={}, localClientId={}, callId={}, timeout={}s",
+                            platform.getPlatformId(), platform.getLocalClientId(), callId, timeout);
+                        cascadePlatformManager.updateRegisterStatus(platform.getId(), CascadeConstant.RegisterStatus.FAILED);
+                    }
+                } catch (Exception e) {
+                    log.warn("级联注册超时检查失败: platformId={}, callId={}, err={}",
+                        platform.getPlatformId(), callId, e.getMessage());
                 }
-            } catch (Exception e) {
-                log.warn("级联注册超时检查失败: platformId={}, callId={}, err={}",
-                    platform.getPlatformId(), callId, e.getMessage());
             }
         }, timeout, TimeUnit.SECONDS);
     }
 
-    /** 保活心跳：仅在平台 ONLINE 时发 Keepalive MESSAGE；离线交由注册续期任务恢复。 */
-    private void doKeepalive(CascadePlatformDTO platform) {
-        try {
-            CascadePlatformDTO current = cascadePlatformManager.getById(platform.getId());
-            if (current == null
-                || !Objects.equals(current.getRegisterStatus(), CascadeConstant.RegisterStatus.ONLINE)) {
-                return;
+    /** Three missing acknowledgements mean the upper registration is no longer usable. */
+    private void doKeepalive(CascadePlatformDTO platform, Heartbeat heartbeat) {
+        synchronized (heartbeat) {
+            if (heartbeats.get(platform.getPlatformId()) != heartbeat) return;
+            try {
+                var current = cascadePlatformManager.getById(platform.getId());
+                if (current == null || !Objects.equals(current.getEnabled(), 1)) return;
+                int status = current.getRegisterStatus() == null ? CascadeConstant.RegisterStatus.OFFLINE : current.getRegisterStatus();
+                if (status == CascadeConstant.RegisterStatus.REGISTERING) return;
+                if (status != CascadeConstant.RegisterStatus.ONLINE) {
+                    heartbeat.pending = null;
+                    heartbeat.misses = 0;
+                    doRegister(platform, heartbeat);
+                    return;
+                }
+                if (heartbeat.pending != null) {
+                    if (!heartbeat.pending.isDone()) return;
+                    heartbeat.misses = heartbeat.pending.getNow(false) ? 0 : heartbeat.misses + 1;
+                    if (heartbeat.misses >= MISSED_HEARTBEATS) {
+                        heartbeat.pending = null;
+                        heartbeat.misses = 0;
+                        log.warn("Cascade heartbeat acknowledgement repeatedly missing: platformId={}", platform.getPlatformId());
+                        doRegister(platform, heartbeat);
+                        return;
+                    }
+                }
+                heartbeat.pending = keepaliveSender.send(cascadeDeviceSupplier.buildFromDevice(platform),
+                    cascadeDeviceSupplier.buildToDevice(platform));
+            } catch (Exception e) {
+                heartbeat.pending = java.util.concurrent.CompletableFuture.completedFuture(false);
+                log.warn("级联保活失败: platformId={}, type={}", platform.getPlatformId(), e.getClass().getSimpleName());
             }
-            FromDevice from = cascadeDeviceSupplier.buildFromDevice(platform);
-            ToDevice   to   = cascadeDeviceSupplier.buildToDevice(platform);
-            ClientCommandSender.sendKeepaliveCommand(from, to, platform.getLocalClientId());
-        } catch (Exception e) {
-            log.warn("级联保活失败: platformId={}, err={}", platform.getPlatformId(), e.getMessage());
         }
     }
 

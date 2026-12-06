@@ -1,0 +1,39 @@
+[
+  {
+    "at": "2026-12-06T06:36:17.780Z",
+    "step": "initial real WebRTC frames",
+    "width": 640
+  },
+  {
+    "at": "2026-12-06T06:36:45.561Z",
+    "step": "browser recover request",
+    "attempt": 1
+  },
+  {
+    "at": "2026-12-06T06:36:47.158Z",
+    "step": "camera interruption resumes browser decoded WebRTC",
+    "newSipDialog": true
+  },
+  {
+    "at": "2026-12-06T06:37:08.987Z",
+    "step": "browser recover request",
+    "attempt": 2
+  },
+  {
+    "at": "2026-12-06T06:37:32.403Z",
+    "step": "browser recover request",
+    "attempt": 3
+  },
+  {
+    "at": "2026-12-06T06:37:34.382Z",
+    "step": "real ZLM restart resumes browser decoded WebRTC",
+    "newSipDialog": true,
+    "browserRecoverRequests": 3
+  },
+  {
+    "at": "2026-12-06T06:37:39.997Z",
+    "step": "recorded segments/gaps rendered, archived browser frames decoded",
+    "segments": 3,
+    "gaps": 4
+  }
+]

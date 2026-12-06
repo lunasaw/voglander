@@ -87,6 +87,19 @@ public class OnvifCloudRecordingController {
         }
     }
 
+    @GetMapping("/timeline")
+    public AjaxResult<CloudRecordingService.Timeline> timeline(@PathVariable String id, @RequestParam String profile,
+        @RequestParam long from, @RequestParam long to) {
+        var camera = registry.get(id);
+        var archive = available(camera);
+        String stream = stream(camera, profile);
+        try {
+            return AjaxResult.success(archive(() -> archive.timelineOnvif(stream, Instant.ofEpochMilli(from), Instant.ofEpochMilli(to))));
+        } catch (IllegalArgumentException ex) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请选择不超过 7 天的有效时间段");
+        }
+    }
+
     @PostMapping("/grant")
     public ResponseEntity<AjaxResult<Map<String, String>>> grant(@PathVariable String id, @RequestBody GrantRequest request) {
         var camera = registry.get(id);

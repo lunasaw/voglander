@@ -40,7 +40,7 @@ public enum ServiceExceptionEnum {
     ALARM_QUERY_FAILED(600214, "报警查询失败"),
     CONFIG_DOWNLOAD_FAILED(600215, "配置下载失败"),
 
-    // 直播/回放域异常（700001-700005）
+    // 直播/回放域异常（700001-700008）
     LIVE_INVITE_TIMEOUT(700001, "直播拉流超时，设备未在规定时间内推流"),
     LIVE_NODE_UNAVAILABLE(700002, "无可用媒体节点"),
     STREAM_NOT_READY(700003, "流尚未就绪"),
@@ -48,6 +48,7 @@ public enum ServiceExceptionEnum {
     PLAYBACK_CONTROL_FAILED(700005, "回放控制指令发送失败"),
     SSE_CONNECTION_LIMIT(700006, "实时事件连接数已达上限，请稍后重试"),
     SSE_TOPIC_INVALID(700007, "实时事件订阅主题无效或未授权"),
+    LIVE_NO_RTP(700008, "信令已应答，但没有收到设备媒体"),
 
     // 图像资产与采集域异常（710000-710018）
     IMAGE_FILE_TYPE_UNSUPPORTED(710000, "不支持的图像格式"),

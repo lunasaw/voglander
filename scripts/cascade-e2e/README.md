@@ -33,6 +33,23 @@ bash scripts/cascade-e2e/two-voglander.sh
 
 默认关闭。下级与媒体节点在同一台机器、ZLM API 地址为 127.0.0.1，开启下级的 `voglander.onvif.cascade-archive.enabled=true`，指定随本仓库部署的 `scripts/cascade-e2e/profile-g/archive-worker.py` 的受信绝对路径，并设置 `voglander.onvif.cascade-archive.local-rtmp-port`。需要具备 ONVIF rtspsrc、H.264 depay/parser 和 FLV mux 的 GStreamer，以及 FFmpeg；只在合成隔离环境中验证。现限制为 H.264、单段完整覆盖、每次不超过 1 小时、本机桥接、GB UDP，最多 4 个归档会话。没有直播回退；没有覆盖的搜索返回空，尝试点播被拒绝。向上级不暴露源 RTSP 地址/凭据。凭据通过本机工作进程标准输入传输，不出现在命令参数或日志。部署应对工作进程施加与已授权摄像机一致的网络出口策略。
 
-[ONVIF Streaming §6.5](https://www.onvif.org/specs/2206/ONVIF-Streaming-Spec-v2206.pdf#page=29) 的 UTC Range 与 ONVIF Replay Require 头由单独工作进程处理。GB SDP 接收 Unix/NTP 两个有界时钟编码，不接受混用；无时区的国标查询按平台系统时区处理，两个级联平台需按部署约定设置时区。暂停、拖动、倍速、下载、多厂商、真机与集群均未验，不把点播闭环当作这些能力通过。
+[ONVIF Streaming §6.5](https://www.onvif.org/specs/2206/ONVIF-Streaming-Spec-v2206.pdf#page=29) 的 UTC Range 与 ONVIF Replay Require 头由单独工作进程处理。GB SDP 接收 Unix/NTP 两个有界时钟编码，不接受混用；无时区的国标查询按平台系统时区处理，两个级联平台需按部署约定设置时区。同对话内的暂停、拖动、倍速以及下载、多厂商、真机与集群均未验，不把点播闭环当作这些能力通过。
 
-合成验收：设置 `TZ=UTC` 后，用两套真实 Voglander、独立 ONVIF SOAP 设备模拟器与配置为严格绝对 UTC 时间窗的 RTSP 夹具。执行 `two-voglander.sh` 时设置 `CASCADE_PROFILEG_VERIFY=true`、`CASCADE_PROFILEG_WORKER` 和 `CASCADE_PROFILEG_CAMERA` 为本目录 `profile-g/archive-worker.py` 和 `profile-g/fixture-rtsp.py` 的绝对路径。除原有工具和 JDK 外需安装上述运行时。断言上级按映射通道得到两条独立查询、从真实上级媒体解出各自的红/蓝帧，空时段拒绝点播，不退回直播，停止后上下游资源消失且相机收到两个 TEARDOWN。
+合成验收：设置 `TZ=UTC` 后，用两套真实 Voglander、独立 ONVIF SOAP 设备模拟器与配置为严格绝对 UTC 时间窗的 RTSP 夹具。执行 `two-voglander.sh` 时设置 `CASCADE_PROFILEG_VERIFY=true`、`CASCADE_PROFILEG_WORKER` 和 `CASCADE_PROFILEG_CAMERA` 为本目录 `profile-g/archive-worker.py` 和 `profile-g/fixture-rtsp.py` 的绝对路径。除原有工具和 JDK 外需安装上述运行时。断言上级按映射通道得到两条独立查询、从真实上级媒体解出红/蓝帧，再用片内偏移发起新的回放对话并针对确切子区间解出绿帧，空时段拒绝点播，不退回直播，停止后上下游资源消失且相机收到三个 TEARDOWN。
+
+## 级联信令恢复与 SIP/RTP 分离
+
+下级只把收到 SIP 成功应答的 Keepalive 当作上级存活；连续三次失败或超时，触发一次 REGISTER 恢复。注册仍在等待应答时不重复发起；失败后下一个心跳周期重试。定时续期仍独立运行。恢复的是平台注册、目录和新点播能力，不承诺现有跨级视频会话无缝续播。
+
+当上级 SIP 和 RTP 接收节点不在同一地址，默认仍只向通过身份和传输检查的 SIP 对端发 RTP。需要在下级显式配置每个上级的媒体接收 IPv4 地址，不接受 SDP 自报的任意目的地址。例如：
+
+```yaml
+gateway:
+  cascade:
+    adapted-rtp-destinations:
+      "34020000002000000099": "10.20.0.44"
+```
+
+该配置不改变上级 SIP 认证、地址校验或通道授权。由部署方确保配置的地址受信且可路由，按需限制媒体网络出口。此项没有启用 NAT、TCP RTP 或任意地址代理。
+
+在受控 Linux 验收环境用 `CASCADE_RECOVERY_VERIFY=true CASCADE_SPLIT_NETWORK_VERIFY=true bash scripts/cascade-e2e/two-voglander.sh`。用不同回环 IP 绑定两个真实 Voglander 的 SIP，并将上级 ZLM 设在第三个地址。先确认实流/释放，然后挂起上级进程，以实际 SIP 响应消失触发恢复；恢复进程后要求自动注册成功、原通道映射无重复、新点播再次真实解码且两端释放。该测试能覆盖不同 SIP/RTP 地址及协议恢复，不等价于两台真实主机、网关/防火墙或 NAT 测试。

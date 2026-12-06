@@ -44,6 +44,16 @@ public class CloudRecordingController {
         }
     }
 
+    @GetMapping("/timeline")
+    public AjaxResult<CloudRecordingService.Timeline> timeline(@RequestParam("deviceId") String device,
+        @RequestParam("channelId") String channel, @RequestParam("from") long from, @RequestParam("to") long to) throws IOException {
+        try {
+            return AjaxResult.success(recordings.timeline(device, channel, Instant.ofEpochMilli(from), Instant.ofEpochMilli(to)));
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "无效的录像日期或设备", e);
+        }
+    }
+
     @PostMapping("/grant")
     public ResponseEntity<AjaxResult<Map<String, String>>> grant(@RequestBody ClipRequest request) throws IOException {
         try {

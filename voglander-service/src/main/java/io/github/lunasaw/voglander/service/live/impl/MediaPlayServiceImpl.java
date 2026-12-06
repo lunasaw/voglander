@@ -142,6 +142,7 @@ public class MediaPlayServiceImpl implements MediaPlayService {
         }
 
         boolean playback = startTime != null;
+        boolean recovery = !playback && dto.isRecover();
         String type = playback ? MediaSessionConstant.Type.PLAYBACK : MediaSessionConstant.Type.PLAY;
         String streamId = playback ? "gb_back_" + java.util.UUID.randomUUID().toString().replace("-", "")
             : buildLiveStreamId(dto.getDeviceId(), dto.getChannelId());
@@ -150,6 +151,7 @@ public class MediaPlayServiceImpl implements MediaPlayService {
 
         boolean locked = Boolean.TRUE.equals(redisLockUtil.tryLock(lockKey, lockValue, LOCK_HOLD_SEC, LOCK_WAIT_SEC));
         if (!locked) {
+            if (recovery) throw new ServiceException(ServiceExceptionEnum.STREAM_NOT_READY);
             // 未拿到锁：可能另一线程正在首播，尝试复用已就绪会话
             LiveSessionInfo session = liveStreamRegistry.getSession(streamId);
             if (session != null && isActive(session.getStatus())) {
@@ -165,9 +167,14 @@ public class MediaPlayServiceImpl implements MediaPlayService {
             // 1. 多路复用：已有 ACTIVE 会话直接复用，秒返回
             LiveSessionInfo existing = liveStreamRegistry.getSession(streamId);
             if (existing != null && isActive(existing.getStatus())) {
-                if (reuseVerifyEnabled && !reuseStreamAlive(existing, streamId)) {
-                    // 缓存已死（探活查无），清掉，落入下方首播重建
-                    liveStreamRegistry.remove(streamId);
+                Boolean online = recovery || reuseVerifyEnabled ? probeExistingStream(existing, streamId) : Boolean.TRUE;
+                if (recovery && online == null) {
+                    throw new ServiceException(ServiceExceptionEnum.LIVE_NODE_UNAVAILABLE);
+                }
+                if (Boolean.FALSE.equals(online)) {
+                    if (!tryCloseStream(streamId, "stale_media")) {
+                        throw new ServiceException(ServiceExceptionEnum.STREAM_NOT_READY);
+                    }
                 } else {
                     liveStreamRegistry.incRef(streamId);
                     keepAlive(streamId);
@@ -237,8 +244,8 @@ public class MediaPlayServiceImpl implements MediaPlayService {
             } catch (TimeoutException e) {
                 cleanupFailed(streamId, node, handler);
                 sseEventBus.publish(new SseEvent("live.failed",
-                    java.util.Map.of("streamId", streamId, "reason", "timeout")));
-                throw new ServiceException(ServiceExceptionEnum.LIVE_INVITE_TIMEOUT.getCode(), "等待 RTP 媒体超时（15 秒）");
+                    java.util.Map.of("streamId", streamId, "reason", "no_rtp")));
+                throw new ServiceException(ServiceExceptionEnum.LIVE_NO_RTP, "等待 RTP 媒体超时（15 秒）");
             } catch (Exception e) {
                 cleanupFailed(streamId, node, handler);
                 throw new ServiceException(ServiceExceptionEnum.STREAM_NOT_READY, e.getMessage());
@@ -358,8 +365,10 @@ public class MediaPlayServiceImpl implements MediaPlayService {
     @Override
     public void closeStream(String streamId, String reason) {
         Assert.hasText(streamId, "streamId不能为空");
-        String sseReason = (reason == null || reason.isBlank()) ? "idle_gc" : reason;
+        tryCloseStream(streamId, (reason == null || reason.isBlank()) ? "idle_gc" : reason);
+    }
 
+    private boolean tryCloseStream(String streamId, String sseReason) {
         // 关流去重：ZLM 多 schema 并发回调下，仅首个抢到锁的线程执行真实收尾，其余短路。
         // 抢锁失败即视为"已有线程在关"，直接返回（幂等：真正的 BYE/forceClose 只发一次）。
         // 用单次非阻塞 lock（非 tryLock 退避重试），抢不到立即放弃。
@@ -369,10 +378,11 @@ public class MediaPlayServiceImpl implements MediaPlayService {
             redisLockUtil.lock(closeLockKey, closeLockValue, CLOSE_LOCK_HOLD_SEC));
         if (!closeLocked) {
             log.debug("[closeStream] 已有线程在关流，跳过重复收尾, streamId={}, reason={}", streamId, sseReason);
-            return;
+            return false;
         }
         try {
             doCloseStream(streamId, sseReason);
+            return true;
         } finally {
             redisLockUtil.unLock(closeLockKey, closeLockValue);
         }
@@ -537,18 +547,18 @@ public class MediaPlayServiceImpl implements MediaPlayService {
 
     /**
      * 复用前探活：按会话<b>原节点</b>（{@code info.nodeServerId}，而非重新负载均衡）向 ZLM
-     * {@code isMediaOnline} 核实流是否存活。无节点信息 / 查询异常时保守返回 true（保留复用，不误判）。
-     * 与 GC 对账同款判活语义，仅用于 {@code reuseVerifyEnabled} 开启时。
+     * {@code isMediaOnline} 核实流是否存活。无节点信息、API 错误和查询异常返回 null，
+     * 不得误当作该媒体会话消失。仅恢复请求或者选择开启复用探活时查询。
      */
-    private boolean reuseStreamAlive(LiveSessionInfo info, String streamId) {
+    private Boolean probeExistingStream(LiveSessionInfo info, String streamId) {
         try {
             String serverId = info.getNodeServerId();
             if (serverId == null) {
-                return true;
+                return null;
             }
             ZlmNode node = nodeService.getAvailableNode(serverId);
             if (node == null) {
-                return true;
+                return null;
             }
             MediaReq req = new MediaReq();
             req.setApp(ZLM_APP);
@@ -556,10 +566,10 @@ public class MediaPlayServiceImpl implements MediaPlayService {
             req.setSchema("rtsp");
             req.setVhost("__defaultVhost__");
             MediaOnlineStatus st = ZlmRestService.isMediaOnline(node.getHost(), node.getSecret(), req);
-            return st == null || !Boolean.FALSE.equals(st.getOnline());
+            return st == null || !Integer.valueOf(0).equals(st.getCode()) ? null : st.getOnline();
         } catch (Exception e) {
-            log.warn("[reuse] 探活异常，保守复用, streamId={}: {}", streamId, e.getMessage());
-            return true;
+            log.warn("[reuse] 探活状态未知, streamId={}: {}", streamId, e.getMessage());
+            return null;
         }
     }
 

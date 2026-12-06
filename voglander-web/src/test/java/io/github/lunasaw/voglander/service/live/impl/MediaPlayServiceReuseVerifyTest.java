@@ -2,6 +2,7 @@ package io.github.lunasaw.voglander.service.live.impl;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -19,6 +20,9 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import io.github.lunasaw.voglander.common.constant.media.MediaSessionConstant;
 import io.github.lunasaw.voglander.common.exception.ServiceException;
+import io.github.lunasaw.voglander.common.exception.ServiceExceptionEnum;
+import io.github.lunasaw.voglander.manager.domaon.dto.MediaSessionDTO;
+import io.github.lunasaw.voglander.service.live.protocol.MediaProtocolHandler;
 import io.github.lunasaw.voglander.manager.domaon.dto.DeviceChannelDTO;
 import io.github.lunasaw.voglander.manager.manager.DeviceChannelManager;
 import io.github.lunasaw.voglander.manager.manager.MediaSessionManager;
@@ -103,6 +107,7 @@ class MediaPlayServiceReuseVerifyTest {
 
     private MediaOnlineStatus online(Boolean v) {
         MediaOnlineStatus st = new MediaOnlineStatus();
+        st.setCode(0);
         st.setOnline(v);
         return st;
     }
@@ -125,13 +130,21 @@ class MediaPlayServiceReuseVerifyTest {
     }
 
     @Test
-    @DisplayName("开关开启 + ZLM 查无 → 清缓存离开复用分支（落首播重建）")
+    @DisplayName("恢复请求 + ZLM 查无 → 关闭旧对话后重建")
     void reuse_verifyEnabled_deadStream_fallsThroughToRebuild() {
-        ReflectionTestUtils.setField(service, "reuseVerifyEnabled", true);
         when(redisLockUtil.generateLockValue()).thenReturn("v1");
         when(redisLockUtil.tryLock(any(), any(), any(), any())).thenReturn(true);
         when(liveStreamRegistry.getSession(STREAM_ID)).thenReturn(activeInfo());
+        when(redisLockUtil.lock(any(), any(), any())).thenReturn(true);
         when(nodeService.getAvailableNode(SERVER_ID)).thenReturn(node());
+        var old = new MediaSessionDTO();
+        old.setId(12L);
+        old.setDeviceId("dev1");
+        old.setNodeServerId(SERVER_ID);
+        old.setCallId("old-dialog");
+        when(mediaSessionManager.getByStreamId(STREAM_ID)).thenReturn(old);
+        var handler = org.mockito.Mockito.mock(MediaProtocolHandler.class);
+        when(mediaProtocolRouter.resolveForDevice("dev1")).thenReturn(handler);
         when(nodeService.selectNode()).thenReturn(null);
         // S6.1：故障转移候选为空 → 首播因无节点抛 LIVE_NODE_UNAVAILABLE，证明已落入重建
         when(nodeSupplier.getNodes()).thenReturn(java.util.Collections.emptyList());
@@ -140,9 +153,33 @@ class MediaPlayServiceReuseVerifyTest {
             zlm.when(() -> ZlmRestService.isMediaOnline(any(), any(), any(MediaReq.class)))
                 .thenReturn(online(false));
 
-            Assertions.assertThrows(ServiceException.class, () -> service.startLive(startDto()));
+            var recovery = startDto();
+            recovery.setRecover(true);
+            var error = Assertions.assertThrows(ServiceException.class, () -> service.startLive(recovery));
+            Assertions.assertEquals(ServiceExceptionEnum.LIVE_NODE_UNAVAILABLE.getCode(), error.getCode());
         }
         // 探活判死后清缓存
         verify(liveStreamRegistry).remove(STREAM_ID);
+        verify(mediaSessionManager).forceClose(12L);
+        verify(handler).terminate(org.mockito.ArgumentMatchers.argThat(
+            ctx -> "old-dialog".equals(ctx.getCallId()) && "stale_media".equals(ctx.getReason())));
+    }
+
+    @Test
+    void recoveryWhenMediaNodeCannotConfirmStatusDoesNotReuseOrClose() {
+        when(redisLockUtil.generateLockValue()).thenReturn("v1");
+        when(redisLockUtil.tryLock(any(), any(), any(), any())).thenReturn(true);
+        when(liveStreamRegistry.getSession(STREAM_ID)).thenReturn(activeInfo());
+        when(nodeService.getAvailableNode(SERVER_ID)).thenReturn(node());
+        try (MockedStatic<ZlmRestService> zlm = mockStatic(ZlmRestService.class)) {
+            zlm.when(() -> ZlmRestService.isMediaOnline(any(), any(), any(MediaReq.class)))
+                .thenThrow(new IllegalStateException("node unreachable"));
+            var recovery = startDto();
+            recovery.setRecover(true);
+            var error = Assertions.assertThrows(ServiceException.class, () -> service.startLive(recovery));
+            Assertions.assertEquals(ServiceExceptionEnum.LIVE_NODE_UNAVAILABLE.getCode(), error.getCode());
+        }
+        verify(liveStreamRegistry, never()).remove(STREAM_ID);
+        verify(liveStreamRegistry, never()).incRef(STREAM_ID);
     }
 }
