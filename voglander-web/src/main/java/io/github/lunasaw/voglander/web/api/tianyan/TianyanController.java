@@ -120,7 +120,7 @@ public class TianyanController {
     public ResponseEntity<Resource> media(@PathVariable String ticket) {
         var content=app.readMedia(ticket);
         boolean still=content.kind().equals("IMAGE");
-        Resource r=new ClassPathResource("tianyan-demo/"+content.camera()+(still?".png":".mp4"));
+        Resource r=new ClassPathResource("tianyan-demo/"+content.assetId()+(still?".png":".mp4"));
         if(!r.exists()) throw TianyanApplication.missing();
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
             .contentType(still?MediaType.IMAGE_PNG:MediaType.valueOf("video/mp4")).body(r);

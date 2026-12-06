@@ -1,7 +1,9 @@
 package io.github.lunasaw.voglander.service.tianyan;
 
 import static org.junit.jupiter.api.Assertions.*;
+import java.awt.Color;
 import java.nio.file.Path;
+import javax.imageio.ImageIO;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -25,15 +27,18 @@ class TianyanDemoStoreTest {
     private TianyanApplication app;
     private TransactionTemplate tx;
 
-    private void boot() {
+    private void boot() { boot(false); }
+
+    private void boot(boolean fixedFixture) {
         var ds=new DriverManagerDataSource("jdbc:sqlite:"+dir.resolve("ty.sqlite")+"?busy_timeout=5000");
-        var migration=new ResourceDatabasePopulator(new ClassPathResource("db/migration/sqlite/1.0.16-tianyan-demo.sql"));
+        var migration=new ResourceDatabasePopulator(new ClassPathResource("db/migration/sqlite/1.0.16-tianyan-demo.sql"),
+            new ClassPathResource("db/migration/sqlite/1.0.17-tianyan-fixed-fixture.sql"));
         migration.execute(ds);migration.execute(ds); // migration is additive and repeatable on SQLite
         var jdbc=new JdbcTemplate(ds);
         jdbc.execute("PRAGMA journal_mode=WAL");
         store=new TianyanStore(jdbc);
         tx=new TransactionTemplate(new DataSourceTransactionManager(ds));
-        app=new TianyanApplication(store,tx,new TianyanActors(true,true,true,"1,2"));
+        app=new TianyanApplication(store,tx,new TianyanActors(true,true,true,"1,2"),fixedFixture);
     }
 
     private static TianyanApplication.CreateTask task(String kind,String target) {
@@ -106,6 +111,81 @@ class TianyanDemoStoreTest {
             assertEquals(400,assertThrows(TianyanApplication.Failure.class,()->app.events("2",new TianyanApplication.Filters(
                 "440100","fixture-v1",null,null,null,null,null,2,x.nextCursor()))).status);
         } finally {pool.shutdownNow();}
+    }
+
+    @Test void fixedFixtureDistinctSameCameraWindowsLateEvidenceAndExplicitArchiveGap() throws Exception {
+        boot(true);
+        String task=create();
+        assertEquals(TianyanFixedFixture.PROFILE,store.fixtureProfile("1",task));
+        attach(task);
+        for(int i=0;i<6;i++) yieldSample(task,1);
+        var initial=app.task("1",task);
+        var initialB=byCamera(initial,"B");
+
+        boot(false); // Enrollment toggle applies to new tasks only.
+        Thread.sleep(2L);
+        yieldSample(task,1);
+        yieldSample(task,1); // deterministic cassette is exhausted
+        var all=app.observations("1",task,null,null,50,null).items();
+        assertEquals(7,all.size());
+        assertEquals(initialB,byCamera(app.task("1",task),"B"));
+        assertEquals("2026-12-06T12:00:20Z",initialB.get("observedAt"));
+        var late=at(all,"2026-12-06T12:00:15Z");
+        assertTrue(Instant.parse(late.get("receivedAt").toString()).isAfter(Instant.parse(initialB.get("receivedAt").toString())));
+
+        var a00=at(all,"2026-12-06T12:00:00Z");
+        var a60=at(all,"2026-12-06T12:01:00Z");
+        assertEquals("A",a00.get("cameraId"));assertEquals("A",a60.get("cameraId"));
+        assertNotEquals(a00.get("evidenceId"),a60.get("evidenceId"));
+        assertCapture("1",a00,"fixture-a00",false);
+        assertCapture("1",a60,"fixture-a60",true);
+        String gap=at(all,"2026-12-06T12:00:30Z").get("kind").toString();
+        assertEquals("SOURCE_GAP",gap);
+
+        var c50=at(all,"2026-12-06T12:00:50Z");
+        String cEvidence=c50.get("evidenceId").toString();
+        var missing=app.openEvidence("1",cEvidence,"RECORDING");
+        assertEquals("NO_RECORDING",missing.get("openStatus"));
+        assertFalse(missing.containsKey("mediaUrl"));
+        assertFalse(missing.containsKey("expiresAt"));
+        assertEquals(cEvidence,byCamera(app.task("1",task),"C").get("evidenceId"));
+        assertEquals("READY",app.openEvidence("1",cEvidence,"IMAGE").get("openStatus"));
+        assertFalse(new ClassPathResource("tianyan-demo/fixture-c50.mp4").exists());
+        assertEquals(404,assertThrows(TianyanApplication.Failure.class,()->app.openEvidence("2",cEvidence,"IMAGE")).status);
+    }
+
+    private static Map<?,?> byCamera(Map<String,Object> task,String camera) {
+        return (Map<?,?>)((Map<?,?>)task.get("lastEvidenceByCamera")).get(camera);
+    }
+
+    private static Map<?,?> at(List<?> rows,String utc) {
+        return rows.stream().map(x->(Map<?,?>)x).filter(r->utc.equals(r.get("observedAt"))).findFirst().orElseThrow();
+    }
+
+    private void assertCapture(String owner,Map<?,?> hit,String stem,boolean yellow) throws Exception {
+        String id=hit.get("evidenceId").toString();
+        for(String kind:List.of("IMAGE","RECORDING")) {
+            var content=app.openEvidence(owner,id,kind);
+            assertEquals("READY",content.get("openStatus"));
+            assertEquals(hit.get("observedAt"),content.get("captureAt"));
+            var path=content.get("mediaUrl").toString();
+            var grant=app.readMedia(path.substring(path.lastIndexOf('/')+1));
+            assertEquals(stem,grant.assetId());
+            assertEquals(kind,grant.kind());
+            if(kind.equals("RECORDING")) {
+                assertEquals(Instant.parse(hit.get("observedAt").toString()).plusSeconds(2),
+                    Instant.parse(content.get("availableTo").toString()));
+                assertTrue(new ClassPathResource("tianyan-demo/"+grant.assetId()+".mp4").exists());
+            } else {
+                var png=new ClassPathResource("tianyan-demo/"+grant.assetId()+".png");
+                try(var in=png.getInputStream()) {
+                    var c=new Color(ImageIO.read(in).getRGB(100,70));
+                    assertTrue(c.getRed()>140&&c.getBlue()<80);
+                    if(yellow) assertTrue(c.getGreen()>135);
+                    else assertTrue(c.getGreen()<75);
+                }
+            }
+        }
     }
 
     @Test void referenceDecodeHasNoFallbackAndNoSingleSegmentForgery() {

@@ -23,6 +23,8 @@ import javax.crypto.spec.SecretKeySpec;
 import com.alibaba.fastjson2.JSONObject;
 import io.github.lunasaw.voglander.repository.tianyan.TianyanStore;
 import io.github.lunasaw.voglander.repository.tianyan.TianyanStore.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
@@ -37,11 +39,19 @@ public class TianyanApplication {
     private final TianyanStore store;
     private final TransactionTemplate tx;
     private final TianyanActors actors;
+    private final boolean fixedFixture;
 
-    public TianyanApplication(TianyanStore store,TransactionTemplate tx,TianyanActors actors) {
+    @Autowired
+    public TianyanApplication(TianyanStore store,TransactionTemplate tx,TianyanActors actors,
+        @Value("${voglander.tianyan.fixed-fixture-enabled:false}") boolean fixedFixture) {
         this.store=store;
         this.tx=tx;
         this.actors=actors;
+        this.fixedFixture=fixedFixture;
+    }
+
+    TianyanApplication(TianyanStore store,TransactionTemplate tx,TianyanActors actors) {
+        this(store,tx,actors,false);
     }
 
     public record CreateTask(String targetType,String targetRef,String regionCode,String regionVersion) {}
@@ -49,7 +59,9 @@ public class TianyanApplication {
     public record ObservationPage(List<?> items,String nextBefore) {}
     public record Filters(String regionCode,String regionVersion,String kind,Instant from,Instant to,String q,String bbox,Integer limit,String cursor) {}
     public record Cursor(long at,String id) {}
-    public record Media(String camera,String kind) {}
+    /** Resolver output is a sealed packaged resource identifier, not an external path. */
+    public record Media(String assetId,String kind) {}
+    private record Asset(String stem,boolean recording) {}
     public static final class Failure extends RuntimeException {
         public final int status;
         public final String code;
@@ -191,7 +203,11 @@ public class TianyanApplication {
             long now=now();
             var task=new Task(owner,id,digest,request.targetType,request.targetRef,request.regionCode,request.regionVersion,
                 String.join(",",cameras.stream().map(TianyanCatalog.Camera::id).toList()),"STARTING","PENDING",1,1,0,0,null,now,now);
-            store.addTask(task);notifyTask(task);
+            store.addTask(task);
+            if(fixedFixture&&TianyanFixedFixture.REGION.equals(task.region())) {
+                store.addFixtureProfile(owner,id,TianyanFixedFixture.PROFILE);
+            }
+            notifyTask(task);
             return taskView(task,cursor(owner,id,store.actor(owner).head()),false);
         });
     }
@@ -250,7 +266,8 @@ public class TianyanApplication {
         if(e==null) throw missing();
         long ts=now(), expiry=Math.min(ts+55_000L,e.expiry());
         if(expiry<=ts) return fields("openStatus","EXPIRED","captureAt",iso(e.capture()));
-        if(kind.equals("RECORDING") && e.camera().equals("D")) return fields("openStatus","NO_RECORDING","captureAt",iso(e.capture()));
+        Asset asset=asset(owner,e);
+        if(kind.equals("RECORDING")&&!asset.recording()) return fields("openStatus","NO_RECORDING","captureAt",iso(e.capture()));
         String ticket=newId()+newId();
         store.addGrant(ticket,new Grant(owner,e.id(),kind,expiry));
         return fields("openStatus","READY","mediaUrl","/api/tianyan/v1/media/"+ticket,"expiresAt",iso(expiry),
@@ -265,7 +282,23 @@ public class TianyanApplication {
         if(grant==null||grant.expiry()<=now()||!actors.allows(grant.owner())) throw missing();
         var evidence=store.evidence(grant.owner(),grant.evidence());
         if(evidence==null||evidence.expiry()<=now()||TianyanCatalog.camera(evidence.camera())==null) throw missing();
-        return new Media(evidence.camera(),grant.kind());
+        Asset asset=asset(grant.owner(),evidence);
+        if("RECORDING".equals(grant.kind())&&!asset.recording()) throw missing();
+        return new Media(asset.stem(),grant.kind());
+    }
+
+    private Asset asset(String owner,Evidence evidence) {
+        String fixture=store.fixtureAsset(owner,evidence.id());
+        if(fixture==null) {
+            if(TianyanCatalog.camera(evidence.camera())==null) throw missing();
+            return new Asset(evidence.camera(),!"D".equals(evidence.camera()));
+        }
+        try {
+            TianyanFixedFixture.Asset code=TianyanFixedFixture.Asset.valueOf(fixture);
+            return new Asset(code.stem(),code.recording());
+        } catch(IllegalArgumentException badAsset) {
+            throw missing();
+        }
     }
 
     public Task requireTask(String owner,String id) {
@@ -295,15 +328,31 @@ public class TianyanApplication {
         if(!actors.allows(owner)) return;
         store.lockActor(owner);
         var t=store.task(owner,id);
-        if(t==null||!store.admitObservation(t,child,fence,now())) return;
+        if(t==null) return;
+        String profile=store.fixtureProfile(owner,id);
+        TianyanFixedFixture.Sample fixture=null;
+        if(profile!=null) {
+            // Treat an unrecognized profile as no source. Never infer a filename or fall over to live data.
+            if(!TianyanFixedFixture.PROFILE.equals(profile)) return;
+            fixture=TianyanFixedFixture.at(t.step());
+            if(fixture==null) return;
+        }
+        long received=now();
+        if(!store.admitObservation(t,child,fence,received)) return;
+
         var cameras=List.of(t.cameras().split(","));
         int slot=(int)(t.step()%5L);
-        String cam=slot==3?null:cameras.get((slot==4?0:slot)%cameras.size());
+        String camera=fixture!=null?fixture.camera():slot==3?null:cameras.get((slot==4?0:slot)%cameras.size());
+        String kind=fixture!=null?fixture.kind():camera==null?"NO_MATCH":"HIT";
+        long occurred=fixture!=null?fixture.observed():received;
         String observation=String.format(Locale.ROOT,"%s-%016x",id,t.step());
-        String evidence=cam==null?null:digest(observation).substring(0,32);
-        long at=now();
-        if(evidence!=null) store.addEvidence(owner,new Evidence(evidence,cam,at,at+DAY));
-        var o=new Observation(observation,id,t.step(),cam==null?"NO_MATCH":"HIT",cam,at,at,evidence,1);
+        String evidence=camera==null?null:digest(observation).substring(0,32);
+        if(evidence!=null) {
+            if(!cameras.contains(camera)) throw new IllegalStateException("Synthetic camera not in frozen scope");
+            store.addEvidence(owner,new Evidence(evidence,camera,occurred,received+DAY));
+            if(fixture!=null) store.bindFixtureAsset(owner,evidence,fixture.asset().name());
+        }
+        var o=new Observation(observation,id,t.step(),kind,camera,occurred,received,evidence,1);
         store.addObservation(owner,o);
         feed(owner,id,"observation.upsert",o.id(),1,observationView(o));
         notifyTask(store.task(owner,id));

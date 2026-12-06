@@ -8,19 +8,21 @@ import java.sql.SQLException;
 /** Synthetic checks; run against a fresh disposable database only. */
 public class SqlDialectSmoke {
     public static void main(String... args) throws Exception {
-        if (args.length != 1) throw new IllegalArgumentException("Pass one dialect migration file");
+        if (args.length < 1) throw new IllegalArgumentException("Pass the ordered dialect migration files");
         var url = requiredEnv("TIANYAN_SMOKE_JDBC");
         if (!url.startsWith("jdbc:sqlite:") && !url.startsWith("jdbc:mysql://127.0.0.1:")
             && !url.startsWith("jdbc:postgresql://127.0.0.1:")) {
             throw new IllegalArgumentException("Use SQLite or an isolated loopback database");
         }
-        var script = Files.readString(Path.of(args[0]));
         try (var db = DriverManager.getConnection(url, System.getenv().getOrDefault("TIANYAN_SMOKE_USER", ""),
                 System.getenv().getOrDefault("TIANYAN_SMOKE_PASSWORD", ""));
             var sql = db.createStatement()) {
             for (int pass = 0; pass < 2; pass++) {
-                for (String stmt : script.split(";")) {
-                    if (!stmt.isBlank()) sql.execute(stmt);
+                for (String file : args) {
+                    String script = Files.readString(Path.of(file)).replaceAll("(?m)^\\s*--[^\\r\\n]*", "");
+                    for (String stmt : script.split(";")) {
+                        if (!stmt.isBlank()) sql.execute(stmt);
+                    }
                 }
             }
             check(db, "select count(*) from ty_actor", 0);

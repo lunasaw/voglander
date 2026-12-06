@@ -72,6 +72,15 @@ public class TianyanStore {
             """,owner,e.id,e.region,e.camera,e.kind,e.title,e.occurred,e.received,e.evidence,e.revision);
     }
 
+    public void addFixtureProfile(String owner,String task,String profile) {
+        db.update("INSERT INTO ty_task_fixture_profile(owner_id,task_id,profile) VALUES (?,?,?)",owner,task,profile);
+    }
+
+    public String fixtureProfile(String owner,String task) {
+        return one(db.query("SELECT profile FROM ty_task_fixture_profile WHERE owner_id=? AND task_id=?",
+            (r,n)->r.getString(1),owner,task));
+    }
+
     public Task task(String owner, String id) {
         return one(db.query("SELECT * FROM ty_track_task WHERE owner_id=? AND task_id=?", TianyanStore::task,owner,id));
     }
@@ -194,6 +203,15 @@ public class TianyanStore {
     public Evidence evidence(String owner,String id) {
         return one(db.query("SELECT evidence_id,camera_id,capture_ms,expire_ms FROM ty_evidence WHERE owner_id=? AND evidence_id=?",
             (r,n)->new Evidence(r.getString(1),r.getString(2),r.getLong(3),r.getLong(4)),owner,id));
+    }
+
+    public void bindFixtureAsset(String owner,String evidence,String code) {
+        db.update("INSERT INTO ty_evidence_fixture_asset(owner_id,evidence_id,asset_code) VALUES (?,?,?)",owner,evidence,code);
+    }
+
+    public String fixtureAsset(String owner,String evidence) {
+        return one(db.query("SELECT asset_code FROM ty_evidence_fixture_asset WHERE owner_id=? AND evidence_id=?",
+            (r,n)->r.getString(1),owner,evidence));
     }
 
     /** Call in the same transaction as the domain write; one locked actor head orders committed publication. */
