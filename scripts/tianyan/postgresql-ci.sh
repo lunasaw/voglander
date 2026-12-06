@@ -115,20 +115,27 @@ SQL
   }
   before="$(snapshot)"
   before_sql="$(fingerprint)"
-  step=disabled
+  step=disable-stop
   stop_app
+  step=disable-start
   start_app false
+  step=disable-core-auth
   # Core authentication must still be up while Tianyan reads and mutations are absent.
   export TY_OWNER_TOKEN="$(login admin admin123)"
+  step=disable-capabilities
   api capabilities | jq -e '.data.enabled == false and .data.reason == "DISABLED"' >/dev/null
   deny() {
     local method="$1" path="$2" code
     code="$(curl -sS --max-time 5 -X "$method" -o "$runtime/deny.json" -w "%{http_code}" \
         -H "Authorization: Bearer $TY_OWNER_TOKEN" "$TY_BASE_URL/api/tianyan/v1/$path")"
-    [[ "$code" == 404 || "$code" == 403 ]]
+    echo "Disabled route $method $path: HTTP $code"
+    [[ "$code" == 404 ]] && jq -e '.code == 404 and .data == null' "$runtime/deny.json" >/dev/null
   }
+  step=disable-read
   deny GET 'tasks'
+  step=disable-write
   deny POST 'tasks'
+  step=disable-history
   test "$before_sql" = "$(fingerprint)"
   step=reenabled
   stop_app

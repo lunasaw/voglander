@@ -12,7 +12,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 24
     env:
-      TY_BACKEND_SHA: 078e61353e7796ec8e47748561aaeaebd25c1335
+      TY_BACKEND_SHA: 6760544a7025d1b67cdabbc0058db88f13a676c1
       TY_BOOTSTRAP_SHA: 6bb341bf2de9beeffc044244db17ed9e35149e73
     services:
       postgres:
