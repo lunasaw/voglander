@@ -29,6 +29,7 @@ for lane in upper lower; do
   [[ "$lane" == lower ]] || port=17379
   "$REDIS_BIN" --bind 127.0.0.1 --port "$port" --save '' --appendonly no --dir "$run/$lane" >"$run/$lane/redis.log" 2>&1 & pids+=("$!")
   "$ZLM_BIN" -c "$run/$lane/zlm.ini" -t 2 --affinity=0 >"$run/$lane/media.log" 2>&1 & pids+=("$!")
+  if [[ "$lane" == lower ]]; then export CASCADE_EAST_ZLM_PID="$!"; fi
 done
 if [[ ${CASCADE_REGIONAL_VERIFY:-false} == true ]]; then
   mkdir -p "$run/west"
@@ -90,8 +91,14 @@ for port in 18181 19181; do
   done
   curl -fsS --max-time 2 "http://127.0.0.1:$port/lab-e2e/index.html" >/dev/null
 done
-ffmpeg -nostdin -v error -re -f lavfi -i testsrc2=size=320x180:rate=15 -c:v libx264 -threads 1 -g 15 -bf 0 -profile:v baseline -pix_fmt yuv420p -tune zerolatency -f flv rtmp://127.0.0.1:11935/live/onvif-fixture >"$run/lower/fixture-video.log" 2>&1 & pids+=("$!")
-java -jar "$ONVIF_SERVER_JAR" --bind 127.0.0.1 --http-port 38093 --discovery-port 0 --name "Cascade fixture" --main-rtsp rtsp://127.0.0.1:18554/live/onvif-fixture --sub-rtsp rtsp://127.0.0.1:18554/live/onvif-fixture "${camera_options[@]}" >"$run/lower/fixture-camera.log" 2>&1 & pids+=("$!")
+fixture_publish=11935
+fixture_rtsp=18554
+export CASCADE_FIXTURE_MEDIA_PORT=18082
+if [[ ${CASCADE_REGIONAL_HEALTH_VERIFY:-false} == true ]]; then
+  fixture_publish=12935; fixture_rtsp=19554; export CASCADE_FIXTURE_MEDIA_PORT=19082
+fi
+ffmpeg -nostdin -v error -re -f lavfi -i testsrc2=size=320x180:rate=15 -c:v libx264 -threads 1 -g 15 -bf 0 -profile:v baseline -pix_fmt yuv420p -tune zerolatency -f flv rtmp://127.0.0.1:"$fixture_publish"/live/onvif-fixture >"$run/lower/fixture-video.log" 2>&1 & pids+=("$!")
+java -jar "$ONVIF_SERVER_JAR" --bind 127.0.0.1 --http-port 38093 --discovery-port 0 --name "Cascade fixture" --main-rtsp rtsp://127.0.0.1:"$fixture_rtsp"/live/onvif-fixture --sub-rtsp rtsp://127.0.0.1:"$fixture_rtsp"/live/onvif-fixture "${camera_options[@]}" >"$run/lower/fixture-camera.log" 2>&1 & pids+=("$!")
 if [[ ${CASCADE_REGIONAL_VERIFY:-false} == true ]]; then
   CASCADE_NATIVE_FIXTURE="$here/native-camera.py"
   ffmpeg -nostdin -v error -re -f lavfi -i "testsrc2=size=320x180:rate=15,negate" -c:v libx264 -threads 1 -g 15 -bf 0 \

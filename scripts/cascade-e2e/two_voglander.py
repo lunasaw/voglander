@@ -297,6 +297,8 @@ def verify_regional(upper, lower, camera, asset):
     else:
         raise AssertionError('Stale topology overwrote persisted policy')
     lower.api(root+'/status')  # authenticated in this fixture
+    until(lambda: lower.api(root+f'/plan?deviceId={asset}')['decision']['nodeId']=='zlm-lab',
+          'Authenticated east readiness did not arrive',18)
     local=lower.api(f"/api/v1/onvif/devices/{camera['id']}/preview",'POST',dict(profile='main'))
     assert local['node']=='zlm-lab',local
     wait_media(18082,'onvif-preview',local['stream'],True,'Default local ONVIF preview has no frames',20)
@@ -352,11 +354,90 @@ def verify_regional(upper, lower, camera, asset):
     until(lambda:not lower.api(root+'/allocations'),'Leases not released after policy update',20)
     emit('regional_original_nodes_released',upper=True,east=True,west=True,remaining=0)
 
+def verify_regional_health(upper, lower, camera, asset):
+    root = '/api/v1/media-orchestration'
+    preview = f"/api/v1/onvif/devices/{camera['id']}/preview"
+    add_node(lower, 'zlm-west', 20082)
+    operations = ['GB_RECEIVE', 'ONVIF_PULL', 'GB_SEND']
+    saved = lower.api(root+'/topology', 'PUT', dict(revision=0, dispatchEnabled=True,
+        deviceRegions={asset:'east'}, fallbacks={'east':['west']}, nodes={
+            'zlm-lab':dict(region='east', capacity=2, draining=False, operations=operations),
+            'zlm-west':dict(region='west', capacity=2, draining=False, operations=operations)}))
+    def decision():
+        return lower.api(root+f'/plan?deviceId={asset}&platformId={PARENT}&channelId={asset}')['decision']
+    until(lambda: decision()['nodeId']=='zlm-lab', 'Authenticated east readiness missing', 18)
+    test = lower.api(preview,'POST',dict(profile='main'))
+    assert test['node']=='zlm-lab'
+    wait_media(18082,'onvif-preview',test['stream'],True,'East media absent',18)
+    lower.api(f"{preview}/{test['stream']}",'DELETE')
+    east_pid=int(os.environ['CASCADE_EAST_ZLM_PID'])
+    west_id=west_stream=east=log=restarted=None
+    try:
+        begun=time.monotonic()
+        os.kill(east_pid,signal.SIGTERM)
+        until(lambda:not os.path.exists(f'/proc/{east_pid}'),'East ZLM did not exit',10)
+        until(lambda:decision()['nodeId']=='zlm-west','Lost ZLM not excluded',12)
+        emit('regional_node_process_loss',elapsedMs=round((time.monotonic()-begun)*1000),
+             exited=True,reason=decision()['reason'])
+        blocked=lower.api(root+'/topology','PUT',dict(saved,fallbacks={}))
+        assert decision()['nodeId'] is None
+        try:
+            lower.api(preview,'POST',dict(profile='main'))
+            raise AssertionError('Unapproved fallback was admitted')
+        except RuntimeError as error:
+            assert 'HTTP 503' in str(error),str(error)
+        assert not lower.api(root+'/allocations')
+        lower.api(root+'/topology','PUT',dict(blocked,fallbacks={'east':['west']}))
+        west_id=upper.api('/api/v1/live/start','POST',dict(deviceId=CHILD,channelId=ALIAS,streamMode='UDP'))['streamId']
+        west_lease=next(item for item in lower.api(root+'/allocations') if item['nodeId']=='zlm-west')
+        west_stream=west_lease['leaseId'].removeprefix('onvif:')
+        wait_media(20082,'onvif-preview',west_stream,True,'West did not pull while east was down',18)
+        address=f'rtsp://127.0.0.1:19554/rtp/{west_id}'
+        frames=subprocess.run(['ffmpeg','-threads','1','-rtsp_transport','tcp','-v','error','-probesize','2048',
+            '-analyzeduration','250000','-i',address,'-frames:v','10','-f','framemd5','-'],
+            check=True,capture_output=True,text=True,timeout=18).stdout
+        assert sum(1 for line in frames.splitlines() if line and not line.startswith('#'))==10
+        emit('regional_pinned_fallback_decode',frames=10,node='zlm-west',unapprovedFallbackRejected=True)
+        begun=time.monotonic()
+        log=open(f'{RUN}/lower/media-restarted.log','w')
+        restarted=subprocess.Popen([os.environ['ZLM_BIN'],'-c',f'{RUN}/lower/zlm.ini','-t','2','--affinity=0'],
+            stdout=log,stderr=subprocess.STDOUT)
+        until(lambda:decision()['nodeId']=='zlm-lab','New east ZLM did not recover routing',12)
+        assert restarted.pid != east_pid and restarted.poll() is None
+        assert media(20082,'onvif-preview',west_stream)
+        assert any(item['leaseId']==west_lease['leaseId'] and item['nodeId']=='zlm-west'
+                   for item in lower.api(root+'/allocations'))
+        east=lower.api(preview,'POST',dict(profile='main'))
+        assert east['node']=='zlm-lab'
+        wait_media(18082,'onvif-preview',east['stream'],True,'Recovered east could not establish stream',18)
+        emit('regional_node_restart',elapsedMs=round((time.monotonic()-begun)*1000),
+             existingWestPinned=True,newEastOnline=True,newProcess=True)
+    except Exception as failure:
+        print(f'regional fault phase failed: {type(failure).__name__}: {failure}', flush=True)
+        raise
+    finally:
+        try:
+            if east: lower.api(f"{preview}/{east['stream']}",'DELETE')
+            if west_id:
+                upper.api('/api/v1/live/stop','POST',dict(streamId=west_id))
+                if west_stream:
+                    wait_media(20082,'onvif-preview',west_stream,False,'West did not release',80)
+            if west_id and east:
+                until(lambda:not lower.api(root+'/allocations'),'Final leases not released',15)
+                emit('regional_fault_test_released',remaining=0)
+        finally:
+            if restarted:
+                restarted.terminate()
+                try: restarted.wait(timeout=8)
+                except subprocess.TimeoutExpired: restarted.kill(); restarted.wait()
+            if log: log.close()
+
+
 def main():
     upper=Http(19181); lower=Http(18181)
     upper.login(); lower.login()
     add_node(upper,'zlm-upper',19082); add_node(lower,'zlm-lab',18082)
-    until(lambda:media(18082,'live','onvif-fixture'),'ONVIF camera synthetic source is available')
+    until(lambda:media(int(os.getenv('CASCADE_FIXTURE_MEDIA_PORT','18082')),'live','onvif-fixture'),'ONVIF camera synthetic source is available')
     camera=lower.api('/api/v1/onvif/devices','POST',dict(name='Two-level ONVIF fixture',node='zlm-lab',address='http://127.0.0.1:38093/onvif/device_service'))
     asset='onvif-'+camera['id']
     base='/api/v1/cascade/platform'
@@ -371,7 +452,10 @@ def main():
     until(lambda:db('upper','SELECT 1 FROM tb_device_channel WHERE device_id=? AND channel_id=?',CHILD,ALIAS),'Upper Voglander did not persist mapped channel from SIP Catalog')
     emit('two_voglander_catalog',mapping=ALIAS)
     if os.environ.get('CASCADE_REGIONAL_VERIFY') == 'true':
-        verify_regional(upper,lower,camera,asset)
+        if os.getenv("CASCADE_REGIONAL_HEALTH_VERIFY") == "true":
+            verify_regional_health(upper,lower,camera,asset)
+        else:
+            verify_regional(upper,lower,camera,asset)
         return
     if os.environ.get('CASCADE_PROFILEG_VERIFY') == 'true':
         verify_profile_g(upper,camera)

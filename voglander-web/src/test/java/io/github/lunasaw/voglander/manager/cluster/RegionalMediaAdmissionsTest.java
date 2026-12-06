@@ -98,14 +98,16 @@ class RegionalMediaAdmissionsTest {
         first.migrateSqlite();
         second.migrateSqlite();
         var nodes = mock(MediaNodeManager.class);
+        var health = mock(RegionalMediaHealth.class);
         for (String id : List.of("east","west")) {
             var dto=new MediaNodeDTO();
             dto.setServerId(id);
             dto.setEnabled(true);
             dto.setStatus(1);
             when(nodes.getDTOByServerId(id)).thenReturn(dto);
+            when(health.health(dto)).thenReturn(RegionalMediaPlanner.Health.READY);
         }
-        return new Fixture(first, second, new RegionalMediaAdmissions(first,nodes), new RegionalMediaAdmissions(second,nodes),
+        return new Fixture(first, second, new RegionalMediaAdmissions(first,nodes,health), new RegionalMediaAdmissions(second,nodes,health),
             new TransactionTemplate(new DataSourceTransactionManager(one)),new TransactionTemplate(new DataSourceTransactionManager(two)));
     }
 
