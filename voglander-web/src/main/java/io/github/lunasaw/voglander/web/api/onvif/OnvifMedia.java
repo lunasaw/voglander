@@ -158,14 +158,16 @@ public class OnvifMedia {
             node = claim == null ? node(camera.node()) : claim.node();
             zlm(node, "addStreamProxy", Map.of("vhost", VHOST, "app", APP, "stream", stream,
                 "url", playbackUrl(rtsp, auth), "retry_count", 1, "timeout_sec", 5,
-                "auto_close", 1, "enable_mp4", 0, "enable_hls", 0));
+                "auto_close", 1, "enable_mp4", 0, "enable_hls", 0), claim != null);
             proxyStarted = true;
             if (claim != null) regional.activate(claim);
             leases.put(stream, new Lease(camera.id(), node, expires, owner, claim));
             return new Preview(stream, node.getServerId(), VHOST, APP, expires);
         } catch (RuntimeException ex) {
             try {
-                if (proxyStarted) zlm(node, "delStreamProxy", Map.of("key", VHOST + "/" + APP + "/" + stream));
+                if (proxyStarted || (claim != null && node != null)) {
+                    zlm(node, "delStreamProxy", Map.of("key", VHOST + "/" + APP + "/" + stream));
+                }
             } catch (RuntimeException ignored) { /* Proxy also requests auto_close. */ }
             finally {
                 previewSlots.release();
@@ -235,12 +237,24 @@ public class OnvifMedia {
     }
 
     private static JSONObject zlm(MediaNodeDTO node, String operation, Map<String, ?> params) {
-        try {
-            var response = JSON.parseObject(ZlmRestService.doApiJson(node.getHost(), node.getSecret(), "/index/api/" + operation,
-                JSON.toJSONString(params)));
-            if (response != null && Integer.valueOf(0).equals(response.getInteger("code"))) return response;
-        } catch (RuntimeException ignored) {
-            // Transport failures may include ZLM's secret or camera credentials; never expose those upstream details.
+        return zlm(node, operation, params, false);
+    }
+
+    /** One bounded transport retry for a regional add using the same unique app/stream key. */
+    private static JSONObject zlm(MediaNodeDTO node, String operation, Map<String, ?> params, boolean retryTransport) {
+        for (int attempt = 0; attempt < (retryTransport ? 2 : 1); attempt++) {
+            try {
+                var response = JSON.parseObject(ZlmRestService.doApiJson(node.getHost(), node.getSecret(), "/index/api/" + operation,
+                    JSON.toJSONString(params)));
+                if (response != null) {
+                    if (Integer.valueOf(0).equals(response.getInteger("code"))) return response;
+                    // The server definitely responded; never retry a semantic refusal.
+                    break;
+                }
+            } catch (RuntimeException ignored) {
+                // An old pooled connection can fail on the first request after a ZLM restart.
+                // Do not expose transport causes: they may contain the ZLM secret or camera credentials.
+            }
         }
         throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "媒体节点不支持该操作或未能完成请求");
     }

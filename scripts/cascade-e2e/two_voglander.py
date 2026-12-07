@@ -130,6 +130,14 @@ def verify_profile_g(upper, camera):
             assert len(rgb)==3 and rgb[primary]>180 and all(
                 value<60 for i,value in enumerate(rgb) if i!=primary),rgb
             emit('profile_g_upper_archive_decoded',color=color,rgb=rgb)
+            if color=='red' and os.getenv('CASCADE_VALIDATE_ONVIF_INFO_REJECTION')=='true':
+                try: upper.api('/api/v1/playback/control','POST',dict(streamId=stream,action='PLAY_RESUME'))
+                except RuntimeError as exc:
+                    assert '不支持同会话控制' in str(exc),str(exc)
+                    assert media(19082,'rtp',stream),'Unsupported action unexpectedly closed ONVIF archive'
+                    emit('profile_g_same_dialog_control_explicitly_unsupported',status=501,unchangedMedia=True)
+                else: raise AssertionError('ONVIF control returned success without an implementation')
+
         finally:
             upper.api('/api/v1/playback/stop','POST',dict(streamId=stream))
         wait_media(19082, 'rtp', stream, False, 'Upper did not release archive', 20)
@@ -297,6 +305,8 @@ def verify_regional(upper, lower, camera, asset):
     else:
         raise AssertionError('Stale topology overwrote persisted policy')
     lower.api(root+'/status')  # authenticated in this fixture
+    until(lambda: lower.api(root+f'/plan?deviceId={asset}')['decision']['nodeId']=='zlm-lab',
+          'Authenticated east readiness did not arrive',18)
     local=lower.api(f"/api/v1/onvif/devices/{camera['id']}/preview",'POST',dict(profile='main'))
     assert local['node']=='zlm-lab',local
     wait_media(18082,'onvif-preview',local['stream'],True,'Default local ONVIF preview has no frames',20)
@@ -352,26 +362,230 @@ def verify_regional(upper, lower, camera, asset):
     until(lambda:not lower.api(root+'/allocations'),'Leases not released after policy update',20)
     emit('regional_original_nodes_released',upper=True,east=True,west=True,remaining=0)
 
+def verify_regional_health(upper, lower, camera, asset):
+    root = '/api/v1/media-orchestration'
+    preview = f"/api/v1/onvif/devices/{camera['id']}/preview"
+    add_node(lower, 'zlm-west', 20082)
+    operations = ['GB_RECEIVE', 'ONVIF_PULL', 'GB_SEND']
+    saved = lower.api(root+'/topology', 'PUT', dict(revision=0, dispatchEnabled=True,
+        deviceRegions={asset:'east'}, fallbacks={'east':['west']}, nodes={
+            'zlm-lab':dict(region='east', capacity=2, draining=False, operations=operations),
+            'zlm-west':dict(region='west', capacity=2, draining=False, operations=operations)}))
+    def decision():
+        return lower.api(root+f'/plan?deviceId={asset}&platformId={PARENT}&channelId={asset}')['decision']
+    until(lambda: decision()['nodeId']=='zlm-lab', 'Authenticated east readiness missing', 18)
+    test = lower.api(preview,'POST',dict(profile='main'))
+    assert test['node']=='zlm-lab'
+    wait_media(18082,'onvif-preview',test['stream'],True,'East media absent',18)
+    lower.api(f"{preview}/{test['stream']}",'DELETE')
+    east_pid=int(os.environ['CASCADE_EAST_ZLM_PID'])
+    west_id=west_stream=east=log=restarted=None
+    try:
+        begun=time.monotonic()
+        os.kill(east_pid,signal.SIGTERM)
+        until(lambda:not os.path.exists(f'/proc/{east_pid}'),'East ZLM did not exit',10)
+        until(lambda:decision()['nodeId']=='zlm-west','Lost ZLM not excluded',12)
+        emit('regional_node_process_loss',elapsedMs=round((time.monotonic()-begun)*1000),
+             exited=True,reason=decision()['reason'])
+        blocked=lower.api(root+'/topology','PUT',dict(saved,fallbacks={}))
+        assert decision()['nodeId'] is None
+        try:
+            lower.api(preview,'POST',dict(profile='main'))
+            raise AssertionError('Unapproved fallback was admitted')
+        except RuntimeError as error:
+            assert 'HTTP 503' in str(error),str(error)
+        assert not lower.api(root+'/allocations')
+        lower.api(root+'/topology','PUT',dict(blocked,fallbacks={'east':['west']}))
+        west_id=upper.api('/api/v1/live/start','POST',dict(deviceId=CHILD,channelId=ALIAS,streamMode='UDP'))['streamId']
+        west_lease=next(item for item in lower.api(root+'/allocations') if item['nodeId']=='zlm-west')
+        west_stream=west_lease['leaseId'].removeprefix('onvif:')
+        wait_media(20082,'onvif-preview',west_stream,True,'West did not pull while east was down',18)
+        address=f'rtsp://127.0.0.1:19554/rtp/{west_id}'
+        frames=subprocess.run(['ffmpeg','-threads','1','-rtsp_transport','tcp','-v','error','-probesize','2048',
+            '-analyzeduration','250000','-i',address,'-frames:v','10','-f','framemd5','-'],
+            check=True,capture_output=True,text=True,timeout=18).stdout
+        assert sum(1 for line in frames.splitlines() if line and not line.startswith('#'))==10
+        emit('regional_pinned_fallback_decode',frames=10,node='zlm-west',unapprovedFallbackRejected=True)
+        begun=time.monotonic()
+        log=open(f'{RUN}/lower/media-restarted.log','w')
+        restarted=subprocess.Popen([os.environ['ZLM_BIN'],'-c',f'{RUN}/lower/zlm.ini','-t','2','--affinity=0'],
+            stdout=log,stderr=subprocess.STDOUT)
+        until(lambda:decision()['nodeId']=='zlm-lab','New east ZLM did not recover routing',12)
+        assert restarted.pid != east_pid and restarted.poll() is None
+        assert media(20082,'onvif-preview',west_stream)
+        assert any(item['leaseId']==west_lease['leaseId'] and item['nodeId']=='zlm-west'
+                   for item in lower.api(root+'/allocations'))
+        east=lower.api(preview,'POST',dict(profile='main'))
+        assert east['node']=='zlm-lab'
+        wait_media(18082,'onvif-preview',east['stream'],True,'Recovered east could not establish stream',18)
+        emit('regional_node_restart',elapsedMs=round((time.monotonic()-begun)*1000),
+             existingWestPinned=True,newEastOnline=True,newProcess=True)
+    except Exception as failure:
+        print(f'regional fault phase failed: {type(failure).__name__}: {failure}', flush=True)
+        raise
+    finally:
+        try:
+            if east: lower.api(f"{preview}/{east['stream']}",'DELETE')
+            if west_id:
+                upper.api('/api/v1/live/stop','POST',dict(streamId=west_id))
+                if west_stream:
+                    wait_media(20082,'onvif-preview',west_stream,False,'West did not release',80)
+            if west_id and east:
+                until(lambda:not lower.api(root+'/allocations'),'Final leases not released',15)
+                emit('regional_fault_test_released',remaining=0)
+        finally:
+            if restarted:
+                restarted.terminate()
+                try: restarted.wait(timeout=8)
+                except subprocess.TimeoutExpired: restarted.kill(); restarted.wait()
+            if log: log.close()
+
+
+def verify_archive_window(upper,lower):
+    from pathlib import Path
+    device,channel,alias='34020000001320000091','34020000001320000092','34020000001320000095'
+    for color in ('red','blue'):
+        wait_media(18082,'live','archive_'+color,True,'Synthetic archive source missing',15)
+    until(lambda:db('lower','SELECT 1 FROM tb_device WHERE device_id=?',device),'Native recorder did not register')
+    lower.api('/api/v1/device-cmd/query-catalog','POST',dict(deviceId=device))
+    until(lambda:db('lower','SELECT 1 FROM tb_device_channel WHERE device_id=? AND channel_id=?',device,channel),
+          'Native registrar did not learn channel')
+    lower.api('/api/v1/cascade/channel','POST',dict(platformId=PARENT,localDeviceId=device,
+              localChannelId=channel,cascadeChannelId=alias,cascadeName='Strict archive fixture'))
+    upper.api('/api/v1/device-cmd/query-catalog','POST',dict(deviceId=CHILD))
+    until(lambda:db('upper','SELECT 1 FROM tb_device_channel WHERE device_id=? AND channel_id=?',CHILD,alias),
+          'Native archive alias did not reach upper registrar')
+    evidence=Path(RUN,'lower/gb-camera.jsonl')
+    def rows(kind):
+        return [row for line in evidence.read_text().splitlines() if line.startswith('{')
+                and (row:=json.loads(line)).get('event')==kind]
+    def playback(minute,**kw):
+        return dict(deviceId=CHILD,channelId=alias,streamMode='UDP',
+                    startTime=f'2026-12-05T10:{minute}:00',endTime=f'2026-12-05T10:{minute}:40',**kw)
+    for idx,(minute,color) in enumerate([('00','red'),('01','blue')]):
+        try:
+            opened=upper.api('/api/v1/playback/start','POST',playback(minute))
+        except RuntimeError:
+            observed=rows('gb_playback_invite')
+            if observed:
+                row=observed[-1]; emit('archive_actual_rejected',window=row['window'],uri=row['sdpUri'],
+                                       addressedToChannel=row['channelAddressed'])
+            raise
+        stream=opened['streamId']
+        try:
+            row=until(lambda:rows('gb_playback_invite')[idx:] or None,'No recorder INVITE',10)[0]
+            assert row['channelAddressed'] and row['sdpUri'].split(':')[0]==channel,row
+            expected=4005453600+idx*60
+            assert row['window']==f'{expected} {expected+40}',row
+            address=f'http://127.0.0.1:19082/rtp/{stream}.live.flv'
+            media_bytes=subprocess.run(['ffmpeg','-nostdin','-v','error','-rw_timeout','3000000','-i',address,
+              '-frames:v','1','-vf','scale=1:1','-pix_fmt','rgb24','-f','rawvideo','-'],
+              capture_output=True,timeout=12,check=True).stdout
+            rgb=list(media_bytes); i=0 if color=='red' else 2
+            assert len(rgb)==3 and rgb[i]>160 and all(n<65 for j,n in enumerate(rgb) if j!=i),rgb
+            emit('native_archive_window_channel_and_media',window=row['window'],channel=channel,
+                 alias=alias,expectedColor=color,rgb=rgb)
+        finally:
+            upper.api('/api/v1/playback/stop','POST',dict(streamId=stream))
+        wait_media(19082,'rtp',stream,False,'Upper RTP did not clean up',20)
+        wait_media(18082,'rtp',None,False,'Lower RTP did not clean up',20)
+    assert len({r['call'] for r in rows('gb_playback_invite')})==2
+    until(lambda: {r.get('source') for r in rows('gb_archive_relay_bye')} >= {'archive_red','archive_blue'},
+          'Both downstream BYE did not reach the native recorder',10)
+    emit('native_archive_both_dialogs_and_rtp_cleaned')
+    before=len(rows('gb_playback_invite'))
+    try:
+        upper.api('/api/v1/playback/start','POST',playback('15'))
+    except RuntimeError:
+        rejected=rows('gb_archive_fixture_rejected')
+        assert rejected and rejected[-1]['reason']=='no_recording_in_window',rejected
+        assert len(rows('gb_playback_invite'))==before+1
+        assert not media(19082,'rtp') and not media(18082,'rtp')
+        emit('native_archive_empty_window_rejected_without_live_fallback')
+    else:
+        raise AssertionError('No-recording window falsely reported playback success')
+
+def verify_archive_controls(upper):
+    from pathlib import Path
+    trace=Path(RUN,'lower/gb-camera.jsonl')
+    def rows(kind):
+        return [r for line in trace.read_text().splitlines()
+                if line.startswith('{') and (r:=json.loads(line)).get('event')==kind]
+    calls_before=len(rows('gb_playback_invite'))
+    started=[]
+    def control(stream,action,value=None):
+        req=dict(streamId=stream,action=action)
+        if value is not None:req['param']=value
+        return upper.api('/api/v1/playback/control','POST',req)
+    try:
+        for minute in ['00','01']:
+            r=upper.api('/api/v1/playback/start','POST',dict(deviceId=CHILD,channelId='34020000001320000095',
+                startTime=f'2026-12-05T10:{minute}:00',endTime=f'2026-12-05T10:{minute}:40',streamMode='UDP'))
+            started.append(r['streamId'])
+        local=rows('gb_playback_invite')[calls_before:]
+        assert len(local)==2 and local[0]['call']!=local[1]['call']
+        first,other=(x['call'] for x in local)
+        baseline=len(rows('gb_archive_control_applied'))
+        assert control(started[0],'PLAY_RESUME') is True
+        assert control(started[0],'PLAY_NOW') is True
+        assert control(started[0],'PLAY_RANGE','7') is True
+        assert control(started[0],'PLAY_SPEED','2') is True
+        done=rows('gb_archive_control_applied')[baseline:]
+        assert len(done)==4 and {r['call'] for r in done}=={first}, done
+        assert done[0]['state']['paused'] and not done[1]['state']['paused']
+        assert done[2]['state']['seek']==7 and done[3]['state']['scale']==2
+        assert all(r['source']=='archive_red' for r in done)
+        try: control(started[0],'PLAY_SPEED','4')
+        except RuntimeError as exc:
+            assert '488' in str(exc), str(exc)
+            assert rows('gb_archive_control_rejected')[-1]['call']==first
+        else: raise AssertionError('Recorder rejected speed but management API returned success')
+        # A failing non-INVITE request must not destroy the established streaming dialog.
+        assert control(started[0],'PLAY_SPEED','2') is True
+        try: control(started[0],'PLAY_SPEED','6')
+        except RuntimeError as exc:
+            assert '504' in str(exc) and rows('gb_archive_control_ignored')[-1]['call']==first, str(exc)
+        else: raise AssertionError('Unanswered operation was reported as successful')
+        assert control(started[0],'PLAY_NOW') is True
+        assert not any(r['call']==other for r in rows('gb_archive_control_applied')[baseline:])
+        assert media(19082,'rtp',started[1])
+        emit('native_archive_control_same_dialog',operations=[{k:v for k,v in r.items() if k!='call'} for r in done],
+             otherSessionUnaffected=True,deviceRejectionSurfaced=488,deviceTimeoutSurfaced=504,remainedUsable=True)
+    finally:
+        for stream in started: upper.api('/api/v1/playback/stop','POST',dict(streamId=stream))
+    for stream in started: wait_media(19082,'rtp',stream,False,'Upper RTP not released after controls',20)
+
 def main():
     upper=Http(19181); lower=Http(18181)
     upper.login(); lower.login()
     add_node(upper,'zlm-upper',19082); add_node(lower,'zlm-lab',18082)
-    until(lambda:media(18082,'live','onvif-fixture'),'ONVIF camera synthetic source is available')
-    camera=lower.api('/api/v1/onvif/devices','POST',dict(name='Two-level ONVIF fixture',node='zlm-lab',address='http://127.0.0.1:38093/onvif/device_service'))
-    asset='onvif-'+camera['id']
+    strict=os.getenv('CASCADE_VALIDATE_ARCHIVE_WINDOW')=='true'
+    if not strict:
+        until(lambda:media(int(os.getenv('CASCADE_FIXTURE_MEDIA_PORT','18082')),'live','onvif-fixture'),'ONVIF camera synthetic source is available')
+        camera=lower.api('/api/v1/onvif/devices','POST',dict(name='Two-level ONVIF fixture',node='zlm-lab',address='http://127.0.0.1:38093/onvif/device_service'))
+        asset='onvif-'+camera['id']
     base='/api/v1/cascade/platform'
     row=lower.api(base,'POST',dict(platformId=PARENT,platformIp=UPPER_SIP_IP,platformDomain=UPPER_SIP_IP,platformPort=25060,username=CHILD,password=os.environ['CASCADE_TEST_PASSWORD'],localClientId=CHILD,localIp=LOWER_SIP_IP,localPort=5061,keepaliveInterval=4,registerExpires=3600,transport='UDP',charset='UTF-8'))
-    lower.api('/api/v1/cascade/channel','POST',dict(platformId=PARENT,localDeviceId=asset,localChannelId=asset,cascadeChannelId=ALIAS,cascadeName='ONVIF via lower Voglander'))
+    if not strict:
+        lower.api('/api/v1/cascade/channel','POST',dict(platformId=PARENT,localDeviceId=asset,localChannelId=asset,cascadeChannelId=ALIAS,cascadeName='ONVIF via lower Voglander'))
     lower.api(f'{base}/{row}/enable','POST')
     until(lambda:db('upper','SELECT 1 FROM tb_device WHERE device_id=?',CHILD),'Upper Voglander did not register lower')
     until(lambda:db('lower','SELECT 1 FROM tb_cascade_platform WHERE platform_id=? AND register_status=1',PARENT),'Lower registration status is not online')
     emit('two_voglander_registered',upper=PARENT,lower=CHILD,upperSipAddress=UPPER_SIP_IP,lowerSipAddress=LOWER_SIP_IP)
+    if strict:
+        verify_archive_window(upper,lower)
+        if os.getenv('CASCADE_VALIDATE_ARCHIVE_INFO')=='true':
+            verify_archive_controls(upper)
+        return
     # Initial Catalog is a normal server operation; no writes or seeding in the upper DB.
     upper.api('/api/v1/device-cmd/query-catalog','POST',dict(deviceId=CHILD))
     until(lambda:db('upper','SELECT 1 FROM tb_device_channel WHERE device_id=? AND channel_id=?',CHILD,ALIAS),'Upper Voglander did not persist mapped channel from SIP Catalog')
     emit('two_voglander_catalog',mapping=ALIAS)
     if os.environ.get('CASCADE_REGIONAL_VERIFY') == 'true':
-        verify_regional(upper,lower,camera,asset)
+        if os.getenv("CASCADE_REGIONAL_HEALTH_VERIFY") == "true":
+            verify_regional_health(upper,lower,camera,asset)
+        else:
+            verify_regional(upper,lower,camera,asset)
         return
     if os.environ.get('CASCADE_PROFILEG_VERIFY') == 'true':
         verify_profile_g(upper,camera)

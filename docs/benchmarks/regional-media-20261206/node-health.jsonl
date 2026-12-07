@@ -1,0 +1,6 @@
+{"event": "two_voglander_registered", "upper": "34020000002000000099", "lower": "34020000002000000098", "upperSipAddress": "127.51.0.2", "lowerSipAddress": "127.52.0.2"}
+{"event": "two_voglander_catalog", "mapping": "34020000001320000094"}
+{"event": "regional_node_process_loss", "elapsedMs": 3672, "exited": true, "reason": "POLICY_FALLBACK"}
+{"event": "regional_pinned_fallback_decode", "frames": 10, "node": "zlm-west", "unapprovedFallbackRejected": true}
+{"event": "regional_node_restart", "elapsedMs": 3209, "existingWestPinned": true, "newEastOnline": true, "newProcess": true}
+{"event": "regional_fault_test_released", "remaining": 0}
