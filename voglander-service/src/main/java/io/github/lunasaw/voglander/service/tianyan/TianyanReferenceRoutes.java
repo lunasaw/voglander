@@ -4,9 +4,12 @@ import static io.github.lunasaw.voglander.service.tianyan.TianyanApplication.fie
 
 import java.io.IOException;
 import java.net.URI;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.net.http.HttpTimeoutException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Map;
@@ -15,6 +18,7 @@ import java.util.concurrent.Semaphore;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
@@ -22,16 +26,47 @@ import org.springframework.stereotype.Service;
 @Service
 @ConditionalOnProperty(prefix = "voglander.tianyan", name = "enabled", havingValue = "true")
 public class TianyanReferenceRoutes {
-    private final HttpClient client=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2))
+    // Route resolution is bounded separately from ordinary API calls. Keep browser timeout above this.
+    private static final Duration CONNECT_TIMEOUT=Duration.ofSeconds(8);
+    private static final Duration REQUEST_TIMEOUT=Duration.ofSeconds(12);
+    private final HttpClient client=HttpClient.newBuilder().connectTimeout(CONNECT_TIMEOUT)
         .followRedirects(HttpClient.Redirect.NEVER).build();
     private final String key;
     private final Semaphore slots=new Semaphore(4);
     private final ConcurrentHashMap<String,Cached> cache=new ConcurrentHashMap<>();
     private record Cached(long until,Map<String,Object> value) {}
 
-    public TianyanReferenceRoutes(@Value("${voglander.tianyan.amap-web-service-key:}") String key) {
-        this.key=key.trim();
-        if(!this.key.isEmpty()&&!this.key.matches("[a-fA-F0-9]{32}")) throw new IllegalArgumentException("Invalid AMap service key format");
+    @Autowired
+    public TianyanReferenceRoutes(
+        @Value("${voglander.tianyan.amap-web-service-key:}") String key,
+        @Value("${voglander.tianyan.amap-web-service-key-file:${VOG_TY_AMAP_SERVICE_KEY_FILE:}}") String keyFile) {
+        this.key=loadServiceKey(key,keyFile);
+    }
+
+    TianyanReferenceRoutes(String key) { this(key,""); }
+
+    static String loadServiceKey(String inline,String secretFile) {
+        String key=inline.trim();
+        if(!secretFile.isBlank()) {
+            if(!key.isEmpty()) throw new IllegalArgumentException("Configure exactly one AMap Web service key source");
+            try {
+                var path=Path.of(secretFile);
+                if(!path.isAbsolute()||!Files.isRegularFile(path)) throw new IOException();
+                try(var input=Files.newInputStream(path)) {
+                    var bytes=input.readNBytes(129);
+                    if(bytes.length>128) throw new IOException();
+                    key=new String(bytes,java.nio.charset.StandardCharsets.US_ASCII).trim();
+                }
+            } catch(IOException|RuntimeException invalid) {
+                // Do not place a filesystem origin, key, or nested failure message in startup logs.
+                throw new IllegalArgumentException("Cannot read the configured AMap Web service secret file");
+            }
+            if(key.isEmpty()) throw new IllegalArgumentException("AMap Web service secret file is empty");
+        }
+        if(!key.isEmpty()&&!key.matches("[a-fA-F0-9]{32}")) {
+            throw new IllegalArgumentException("Invalid AMap Web service key format");
+        }
+        return key;
     }
 
     public Map<String,Object> resolve(TianyanApplication.RouteInput route) {
@@ -44,7 +79,7 @@ public class TianyanReferenceRoutes {
             // Fixed provider and allow-listed synthetic camera endpoints only; no actor, target or caller URL.
             var target=URI.create("https://restapi.amap.com/v5/direction/"+style+"?origin="+route.fromLng()+","+route.fromLat()
                 +"&destination="+route.toLng()+","+route.toLat()+"&show_fields=polyline&key="+key);
-            var req=HttpRequest.newBuilder(target).GET().timeout(Duration.ofSeconds(4)).build();
+            var req=HttpRequest.newBuilder(target).GET().timeout(REQUEST_TIMEOUT).build();
             var response=client.send(req,HttpResponse.BodyHandlers.ofInputStream());
             try(var body=response.body()) {
                 byte[] bytes=body.readNBytes(262145);
@@ -64,6 +99,8 @@ public class TianyanReferenceRoutes {
         } catch(InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             return unavailable(route,"PROVIDER_UNAVAILABLE");
+        } catch(HttpTimeoutException timedOut) {
+            return unavailable(route,"PROVIDER_TIMEOUT");
         } catch(IOException|RuntimeException invalid) {
             return unavailable(route,"PROVIDER_UNAVAILABLE");
         } finally {slots.release();}
