@@ -41,12 +41,6 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
-      - uses: actions/checkout@v4
-        with:
-          repository: lunasaw/voglander
-          ref: 2d27d81241fd8c494b1a411bb254baaf4af272ab
-          path: tianyan-qa
-          persist-credentials: false
       - uses: actions/setup-java@v4
         with:
           java-version: '17'
@@ -70,7 +64,7 @@ jobs:
           if ! command -v ffmpeg >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y ffmpeg; fi
           mvn -B --no-transfer-progress -pl voglander-web -am -DskipTests -Dmaven.javadoc.skip=true package
           export TY_JAR="$PWD/voglander-web/target/voglander.jar"
-          export TY_QA_REPO="$PWD/tianyan-qa"
+          export TY_QA_REPO="$PWD"
           export TY_REPORT="$PWD/tianyan-mysql-result.json"
           export TY_BACKEND_SHA="$(git rev-parse HEAD)"
           bash scripts/tianyan-db/mysql-application-ci.sh

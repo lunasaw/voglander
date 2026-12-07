@@ -19,7 +19,7 @@ jobs:
       matrix:
         scope: [baseline, fixture50]
     env:
-      TY_LOAD_BACKEND_SHA: 6760544a7025d1b67cdabbc0058db88f13a676c1
+      TY_LOAD_BACKEND_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     services:
       redis:
         image: redis:7.2
