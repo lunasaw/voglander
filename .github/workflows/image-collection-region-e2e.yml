@@ -42,7 +42,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: lunasaw/voglander-vben-frontend
-          ref: e5cccc76cb096dddb69162ec7989efdb0c3a939c
+          ref: 41ddd21b928e1a065837a1132d827ae4bf8cbef7
           path: frontend
           fetch-depth: 0
           persist-credentials: false
@@ -225,7 +225,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: lunasaw/voglander-vben-frontend
-          ref: e5cccc76cb096dddb69162ec7989efdb0c3a939c
+          ref: 41ddd21b928e1a065837a1132d827ae4bf8cbef7
           path: frontend
           fetch-depth: 0
           persist-credentials: false
