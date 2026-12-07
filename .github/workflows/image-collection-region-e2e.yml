@@ -107,6 +107,7 @@ jobs:
           JS
           export VOG_E2E_CHANNEL_ID="$(cat "$RUNNER_TEMP/image-region-channel")"
           node "$RUNNER_TEMP/image-region-browser/image-collection-region-acceptance.mjs"
+          node tests/image-collection-region-asset.mjs
       - name: Stop the isolated CI fixture
         if: always()
         working-directory: backend/deploy/single-site
