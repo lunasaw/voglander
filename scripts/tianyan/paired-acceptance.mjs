@@ -215,6 +215,30 @@ async function main() {
     for (const e of rows) utc(e.occurredAt);
     return { rows: rows.length, allowedCameras: [...new Set(rows.map(e => e.cameraId))].sort() };
   });
+  if (args.TY_FULL_REGION_CATALOG === '1') await check('catalog.full-snapshot-api', async () => {
+    assert.equal(version, 'areacodes-2025-cc0');
+    const regions = (query) => request('/regions?' + new URLSearchParams({version, ...query}));
+    const provinces = assertRowList(await regions({limit:'50'}));
+    assert.equal(provinces.length, 34);
+    const samples = [
+      ['110000','110101','东城区'], ['460000','469001','五指山市'],
+      ['650000','659001','石河子市'], ['440100','440106','天河区'],
+    ];
+    for (const [parentCode, code, label] of samples) {
+      const row = assertRowList(await regions({parentCode,q:label})).find(r=>r.code===code);
+      assert.equal(row?.level,'DISTRICT'); assert.equal(row?.parentCode,parentCode);
+    }
+    const first=await regions({parentCode:'460000',limit:'1'});
+    assert(first.nextCursor);
+    const second=await regions({parentCode:'460000',limit:'1',cursor:first.nextCursor});
+    assert.notEqual(first.items[0]?.code,second.items[0]?.code,'region cursor repeated first area');
+    await request('/regions?version=fixture-v1',{statuses:[409],raw:true});
+    await request('/tasks',{method:'POST',key:randomUUID(),statuses:[400],raw:true,
+      body:{targetType:'VEHICLE_DEMO',targetRef:'V-01',regionCode:'469001',regionVersion:version}});
+    const events=await request('/events?'+new URLSearchParams({regionCode:'469001',regionVersion:version}));
+    assert.equal(assertRowList(events).length,0,'new area inherited simulated surveillance');
+    return {provinces:provinces.length,checkedDistricts:samples.map(x=>x[1]),newDistrictGrantedTasks:false};
+  });
   let task; const key = randomUUID();
   await check('task.create-idempotency', async () => {
     const [first, repeat] = await Promise.all([

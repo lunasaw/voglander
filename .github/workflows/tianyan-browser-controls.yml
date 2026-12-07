@@ -1,9 +1,11 @@
-name: Tianyan keyboard and degraded-map acceptance
+name: Tianyan full catalogue and workbench acceptance
 on:
   pull_request:
     paths:
       - '.github/workflows/tianyan-browser-controls.yml'
       - 'scripts/tianyan/paired-browser.mjs'
+      - 'scripts/tianyan/paired-acceptance.mjs'
+      - 'scripts/tianyan/full-catalog-sqlite-ci.sh'
   workflow_dispatch:
 permissions:
   contents: read
@@ -12,7 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      TY_BACKEND_SHA: 6760544a7025d1b67cdabbc0058db88f13a676c1
+      TY_BACKEND_SHA: 85a228bba52ad7d92ceb59c5892ea958faf6be78
       VOG_FRONTEND_SHA: 78b7a8759bc7743f940862bd12860339f788c452
     services:
       redis:
@@ -38,6 +40,12 @@ jobs:
           repository: lunasaw/voglander-vben-frontend
           ref: ${{ env.VOG_FRONTEND_SHA }}
           path: tianyan-frontend
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: yescallop/areacodes
+          ref: e2c2b2e1fb4ce1fb76e879aa0b80e229adaf950c
+          path: region-source
           persist-credentials: false
       - uses: actions/setup-java@v4
         with:
@@ -68,6 +76,10 @@ jobs:
           [[ "$url" == https://storage.googleapis.com/chrome-for-testing-public/*/linux64/chrome-headless-shell-linux64.zip ]]
           curl -fsSL --retry 3 --max-time 90 "$url" -o "$RUNNER_TEMP/ty-chrome/shell.zip"
           unzip -q "$RUNNER_TEMP/ty-chrome/shell.zip" -d "$RUNNER_TEMP/ty-chrome"
+      - name: Prepare pinned public acceptance snapshot
+        run: |
+          test "$(git -C region-source rev-parse HEAD)" = e2c2b2e1fb4ce1fb76e879aa0b80e229adaf950c
+          python3 tianyan-backend/scripts/tianyan-db/prepare-areacodes-2025.py region-source/data/2025.txt "$RUNNER_TEMP/catalogue.json"
       - name: Verify actual paired workbench on SQLite
         env:
           TY_REDIS_PORT: ${{ job.services.redis.ports[6379] }}
@@ -82,10 +94,11 @@ jobs:
           export TY_BROWSER_EXECUTABLE="$RUNNER_TEMP/ty-chrome/chrome-headless-shell-linux64/chrome-headless-shell"
           export TY_BROWSER_MODULE="$RUNNER_TEMP/ty-playwright/node_modules/playwright-core/index.mjs"
           export TY_REPORT="$GITHUB_WORKSPACE/tianyan-paired-report/result.json"
-          bash scripts/tianyan-db/sqlite-paired-ci.sh
+          export TY_CATALOG_PATH="$RUNNER_TEMP/catalogue.json"
+          bash "$TY_QA_REPO/scripts/tianyan/full-catalog-sqlite-ci.sh"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: tianyan-keyboard-and-degraded-map-report
+          name: tianyan-full-catalogue-workbench-report
           path: tianyan-paired-report/
           if-no-files-found: ignore

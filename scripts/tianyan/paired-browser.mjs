@@ -86,6 +86,33 @@ export async function runBrowser({ fixture, playwrightModule, loopback, assert }
       await keyword.waitFor({ state: 'hidden' });
       stage = 'region-picker';
     }
+    if (env.TY_FULL_REGION_CATALOG === '1') {
+      stage = 'full-catalog-browser';
+      const filter = page.getByRole('searchbox', { name: '筛选本级行政区' });
+      const cases = [
+        ['110000', '', '110101', '东城区'],
+        ['460000', '', '469001', '五指山市'],
+        ['650000', '', '659001', '石河子市'],
+        ['440000', '440100', '440106', '天河区'],
+      ];
+      for (const [root, parent, code, term] of cases) {
+        await control('region-open').click();
+        await control('region-' + root).click();
+        if (parent) await control('region-' + parent).click();
+        const response=page.waitForResponse(r=>{
+          const u=new URL(r.url());
+          return u.pathname.endsWith('/regions')&&u.searchParams.get('q')===term;
+        });
+        await filter.fill(term);
+        await response;
+        const row=control('region-' + code);
+        await row.waitFor();
+        assert((await row.innerText()).includes(term),'district label mismatch');
+        if (code==='469001') await page.screenshot({path:resolve(art,'hainan-province-administered-district.png')});
+        await filter.press('Escape');
+        await filter.waitFor({state:'hidden'});
+      }
+    }
     await control('region-open').click();
     const province = env.TY_BROWSER_PROVINCE_CODE ?? '440000';
     await control('region-' + province).click();
@@ -169,6 +196,7 @@ export async function runBrowser({ fixture, playwrightModule, loopback, assert }
       await page.waitForFunction(() => [...document.querySelectorAll('header')].some(e => e.getBoundingClientRect().height > 10));
     }
     return { chromium: browser.version(), imageRgb, videoRgb, viewportWidths: [1440, 390], recordingsDecodedInBrowser: 1,
+      ...(env.TY_FULL_REGION_CATALOG === '1' ? { catalogueDistricts: ['110101','469001','659001','440106'] } : {}),
       ...(verifyControls ? { workbench: { keyboardSearch: true, dismissPopups: true, recentCards3to5: true,
         regionLockToggle: true, noWebGlFallback: true, actualAmapTiles: 'NOT_VERIFIED' } } : {}) };
   } catch (error) {
