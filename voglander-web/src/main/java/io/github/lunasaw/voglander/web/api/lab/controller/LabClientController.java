@@ -26,6 +26,11 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.CacheControl;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.web.bind.annotation.*;
 
@@ -50,13 +55,21 @@ public class LabClientController {
     @Autowired private VoglanderSipClientProperties clientProps;
     @Autowired private VoglanderSipServerProperties serverProps;
 
+    @Value("${voglander.protocol-lab.managed-local:false}") private boolean managedLocal;
+
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<AjaxResult<Void>> rejected(ResponseStatusException error) {
+        return ResponseEntity.status(error.getStatusCode()).cacheControl(CacheControl.noStore())
+            .body(AjaxResult.error(error.getStatusCode().value(), error.getReason()));
+    }
+
     @PostMapping("/register")
     @Operation(summary = "设备主动注册（可带目标平台/身份覆盖；不带=自环）")
     public AjaxResult<Void> register(@RequestBody(required = false) LabRegisterReq req) {
-        log.warn("=== DEBUG: LabClientController.register() START, req={}", req);
-        log.warn("=== DEBUG: labSipClient={}", labSipClient);
+
         if (req != null && LabSessionHolder.hasOverride(req.getServerId(), req.getServerIp(), req.getServerPort(),
             req.getServerDomain(), req.getTransport(), req.getClientId(), req.getClientPassword())) {
+            if (managedLocal) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "本站协议验证台只支持内置回环设备");
             labSessionHolder.apply(new LabSessionHolder.Snapshot(
                 req.getServerId(), req.getServerIp(), req.getServerPort(),
                 req.getServerDomain(), req.getTransport(),
@@ -64,8 +77,10 @@ public class LabClientController {
         } else {
             labSessionHolder.reset();   // 不填参数 = 自环
         }
+        if (managedLocal && req != null && (req.getExpires() < 0 || req.getExpires() > 3600)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "注册有效期不得超过一小时");
+        }
         labSipClient.register(req != null ? req.getExpires() : 3600);
-        log.warn("=== DEBUG: LabClientController.register() END");
         return AjaxResult.success();
     }
 
@@ -100,6 +115,9 @@ public class LabClientController {
     @Operation(summary = "主动上报目录，并更新被查询时回应的通道配置")
     public AjaxResult<Void> pushCatalog(@RequestBody(required = false) LabCatalogPushReq req) {
         int count = req != null ? req.getChannelCount() : LabChannelHolder.DEFAULT_COUNT;
+        if (managedLocal && (count < 1 || count > 8)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "内置验证设备最多八个通道");
+        }
         // 默认 name 对齐 LabChannelHolder.DEFAULT_NAME_PREFIX("Lab-ch")，
         // 否则点一次默认上报会把被动回应通道名从 Lab-ch1 改成 Lab-Channel1
         String name = (req != null && StringUtils.isNotBlank(req.getCatalogName()))
@@ -122,6 +140,7 @@ public class LabClientController {
     @PostMapping("/alarm/push")
     @Operation(summary = "主动上报告警")
     public AjaxResult<Void> pushAlarm(@RequestBody(required = false) LabAlarmPushReq req) {
+        if (managedLocal) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "正式单站禁止向真实告警库注入演练告警");
         labSipClient.pushAlarm(
             req != null ? req.getAlarmType() : 1,
             req != null ? req.getPriority()  : 1,
@@ -132,6 +151,9 @@ public class LabClientController {
     @PostMapping("/push/start")
     @Operation(summary = "模拟推流：用 ffmpeg 把视频推到最近一次 INVITE 的收流目标")
     public AjaxResult<Object> pushStart(@RequestBody(required = false) LabPushStartReq req) {
+        if (managedLocal && req != null && (req.getFfmpegPath() != null || req.getMediaFile() != null || req.getZlmMode() != null)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "本站协议验证台只允许使用内置素材和推流配置");
+        }
         return AjaxResult.success(labMediaPushService.startPush(
             null,
             req != null ? req.getFfmpegPath() : null,
@@ -150,6 +172,7 @@ public class LabClientController {
     @PostMapping("/push/config")
     @Operation(summary = "更新推流运行时配置（不持久化）")
     public AjaxResult<Map<String, Object>> pushConfigUpdate(@RequestBody LabPushConfigReq req) {
+        if (managedLocal) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "本站协议验证台推流配置由部署固定");
         if (req.getZlmMode() != null) {
             labMediaPushService.setZlmModeRuntime(req.getZlmMode());
         }
@@ -180,6 +203,7 @@ public class LabClientController {
     @Operation(summary = "返回当前 Lab 身份与端口配置（含 holder 覆盖后的生效值）")
     public AjaxResult<Map<String, Object>> config() {
         Map<String, Object> info = new LinkedHashMap<>();
+        info.put("managedLocal", managedLocal);
         info.put("clientId",   clientProps.getClientId());
         info.put("clientIp",   clientProps.getDomain());
         info.put("clientPort", clientProps.getPort());
@@ -188,7 +212,7 @@ public class LabClientController {
         boolean customized = s != null;
         // 目标返回生效值：holder 优先，否则 sip.server.*
         info.put("serverId",     customized && s.getServerId()     != null ? s.getServerId()     : serverProps.getServerId());
-        info.put("serverIp",     customized && s.getServerIp()     != null ? s.getServerIp()     : serverProps.getIp());
+        info.put("serverIp",     managedLocal ? "127.0.0.1" : (customized && s.getServerIp() != null ? s.getServerIp() : serverProps.getIp()));
         info.put("serverPort",   customized && s.getServerPort()   != null ? s.getServerPort()   : serverProps.getPort());
         info.put("serverDomain", customized && s.getServerDomain() != null ? s.getServerDomain() : serverProps.getDomain());
         info.put("transport",    customized && s.getTransport()    != null ? s.getTransport()    : clientProps.getTransport());
@@ -196,8 +220,10 @@ public class LabClientController {
 
         // 模拟推流配置回显（前端表单初值）
         info.put("pushAuto",      pushProps.isAuto());
-        info.put("ffmpegPath",    pushProps.getFfmpegPath());
-        info.put("mediaFile",     pushProps.getMediaFile());
+        if (!managedLocal) {
+            info.put("ffmpegPath", pushProps.getFfmpegPath());
+            info.put("mediaFile", pushProps.getMediaFile());
+        }
         info.put("pushZlmMode",   labMediaPushService.isZlmModeRuntime());
 
         info.put("topics", new String[]{

@@ -32,6 +32,7 @@ services:
       retries: 15
     restart: unless-stopped
   backend:
+    image: "${COMPOSE_PROJECT_NAME:-voglander}-backend"
     build:
       context: ../..
       dockerfile: deploy/single-site/Dockerfile
@@ -47,9 +48,60 @@ services:
       VOG_ZLM_SECRET: "${VOG_ZLM_SECRET:?set VOG_ZLM_SECRET}"
       VOG_CLOUD_RECORDINGS_ENABLED: "${VOG_CLOUD_RECORDINGS_ENABLED:-true}"
       VOG_SQLITE_TRANSACTION_MODE: "${VOG_SQLITE_TRANSACTION_MODE:-IMMEDIATE}"
+      VOG_DEVICE_MAP_ENABLED: "true"
     volumes:
       - app-data:/data
       - cloud-recordings:/recordings:ro
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:18181/api/v1/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+      start_period: 30s
+    restart: unless-stopped
+  lab-media:
+    image: zlmediakit/zlmediakit@sha256:ed337b74d493cd618362327bf0ecbdfa4f6431a2d389b433fe3ee0fcc8fcee12
+    entrypoint: ["/bin/sh", "/product/zlm-entrypoint.sh"]
+    environment:
+      TZ: "${VOG_TZ:-Asia/Shanghai}"
+      VOG_MEDIA_IP: "127.0.0.1"
+      VOG_ZLM_SECRET: "${VOG_ZLM_SECRET:?set VOG_ZLM_SECRET}"
+    volumes:
+      - lab-recordings:/recordings
+      - ./zlm.ini:/product/zlm.ini:ro
+      - ./zlm-entrypoint.sh:/product/zlm-entrypoint.sh:ro
+    networks: [lab]
+    restart: unless-stopped
+  lab-redis:
+    image: redis:7.2.11-alpine
+    network_mode: service:lab-media
+    depends_on: [lab-media]
+    command: ["redis-server", "--bind", "127.0.0.1", "--port", "16379", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "-p", "16379", "ping"]
+      interval: 3s
+      timeout: 2s
+      retries: 15
+    restart: unless-stopped
+  lab-backend:
+    image: "${COMPOSE_PROJECT_NAME:-voglander}-backend"
+    pull_policy: never
+    network_mode: service:lab-media
+    depends_on:
+      backend:
+        condition: service_healthy
+      lab-redis:
+        condition: service_healthy
+    environment:
+      TZ: "${VOG_TZ:-Asia/Shanghai}"
+      VOG_MEDIA_IP: "127.0.0.1"
+      VOG_ADMIN_PASSWORD: "${VOG_ADMIN_PASSWORD:?set VOG_ADMIN_PASSWORD}"
+      VOG_JWT_SECRET: "${VOG_JWT_SECRET:?set VOG_JWT_SECRET}"
+      VOG_ZLM_SECRET: "${VOG_ZLM_SECRET:?set VOG_ZLM_SECRET}"
+      VOG_MANAGED_PROTOCOL_LAB: "true"
+      VOG_CLOUD_RECORDINGS_ENABLED: "false"
+    volumes:
+      - lab-app-data:/data
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:18181/api/v1/health"]
       interval: 5s
@@ -64,6 +116,9 @@ services:
     depends_on:
       backend:
         condition: service_healthy
+      lab-backend:
+        condition: service_healthy
+    networks: [default, lab]
     ports:
       - "${VOG_EDGE_BIND:-127.0.0.1}:${VOG_EDGE_PORT:-8080}:8080"
     restart: unless-stopped
@@ -71,3 +126,8 @@ volumes:
   app-data:
   redis-data:
   cloud-recordings:
+  lab-app-data:
+  lab-recordings:
+networks:
+  lab:
+    internal: true
