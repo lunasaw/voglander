@@ -86,10 +86,35 @@
     <td align="center"><img src="docs/readme-assets/screens/14-synthetic-hit-and-evidence.jpg" alt="算法命中与证据" /><br/><b>算法命中与抓拍证据</b></td>
   </tr>
   <tr>
-    <td align="center"><img src="docs/readme-assets/screens/17-v11-timeline-evidence-replay.png" alt="事件时间轴与证据录像" /><br/><b>事件时间轴与证据录像回看（V11 候选）</b></td>
+    <td align="center"><img src="docs/readme-assets/screens/17-v11-timeline-evidence-replay.png" alt="事件时间轴与证据录像" /><br/><b>事件时间轴与证据录像回看（V11 离线验收）</b></td>
     <td align="center"><img src="doc/1.0.6/image.png" alt="GB28181 协议验证台" /><br/><b>GB28181 协议验证台（同进程 SIP 自环）</b></td>
   </tr>
 </table>
+
+### 3. ZLM 多中心与天眼实况追踪（1080p）
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/readme-assets/screens/18-zlm-regional-policy-1080p.webp" alt="集群编排中的 ZLM 节点区域、设备归属和备用区域" /><br/><b>ZLM 多中心：节点区域、设备归属与有序回退</b></td>
+    <td align="center"><img src="docs/readme-assets/screens/18b-zlm-allocation-audit-1080p.webp" alt="区域媒体会话绑定和策略变更审计" /><br/><b>会话绑定、选路原因与策略审计</b></td>
+  </tr>
+</table>
+
+多中心由 Voglander 给 ZLM 节点分配区域；ZLM 的 `mediaServerId` 只标识节点。以上编排页面用模拟数据演示。两台实际 ZLM 的模拟设备验收见[后端 #136](https://github.com/lunasaw/voglander/pull/136)与[前端 #45](https://github.com/lunasaw/voglander-vben-frontend/pull/45)。两端已合入主线，区域调度默认关闭。
+
+<details>
+<summary>天眼 V11：实时跟随与证据回看（1080p，合成演练）</summary>
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/readme-assets/screens/19-tianyan-live-follow-1080p.webp" alt="跟随最新、机位最后一次抓拍和实时观察时间轴" /><br/><b>实时跟随：最后一次命中与事件时间轴</b></td>
+    <td align="center"><img src="docs/readme-assets/screens/20-tianyan-evidence-review-1080p.webp" alt="历史命中和浏览器解码的合成证据录像" /><br/><b>历史回看：抓拍与对应证据录像</b></td>
+  </tr>
+</table>
+
+截图为浏览器原生 1920×1080，非旧图放大；录像为合成测试素材。此组来自前后端配对验收的底图不可用模式，不作为高德地图展示。真实高德底图和机位间参考路线另有[组件验收记录](https://github.com/lunasaw/voglander-vben-frontend/pull/43)，参考路线不是实际轨迹。
+
+</details>
 
 > 截图均来自隔离验收环境的真实全屏界面（使用合成视频与模拟设备）；更多截图与来源说明见 [docs/readme-assets/screens/](docs/readme-assets/screens/)。
 
