@@ -59,7 +59,7 @@ public class Gb28181MediaProtocolHandler implements MediaProtocolHandler {
         String streamId = ctx.getStreamId();
 
         // 1. 解析下发给设备的媒体 IP（NAT 环境可由 tb_media_node.extend.mediaIp 覆盖）
-        String sdpIp = resolveMediaIp(node);
+        String sdpIp = resolveMediaIp(node, ctx.isPreferNodeAddress());
 
         // 2. 开 RTP 接收端口
         OpenRtpServerReq rtpReq = new OpenRtpServerReq();
@@ -127,8 +127,8 @@ public class Gb28181MediaProtocolHandler implements MediaProtocolHandler {
     /**
      * 解析下发给设备的媒体 IP：优先 tb_media_node.extend.mediaIp（NAT 覆盖），否则由节点 host 提取 IP。
      */
-    private String resolveMediaIp(ZlmNode node) {
-        if (advertisedMediaIp != null && !advertisedMediaIp.isBlank()) {
+    private String resolveMediaIp(ZlmNode node, boolean preferNodeAddress) {
+        if (!preferNodeAddress && advertisedMediaIp != null && !advertisedMediaIp.isBlank()) {
             return advertisedMediaIp;
         }
         MediaNodeDTO mediaNode = null;

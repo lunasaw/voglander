@@ -1,0 +1,72 @@
+name: Tianyan bounded 900 MiB retest
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/tianyan-bounded-capacity.yml'
+      - 'scripts/tianyan/load/bounded-ci.sh'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tianyan-bounded-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+jobs:
+  capacity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        scope: [baseline, fixture50]
+    env:
+      TY_LOAD_BACKEND_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    services:
+      redis:
+        image: redis:7.2
+        ports:
+          - 6379/tcp
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 3s --health-timeout 2s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: lunasaw/voglander
+          ref: ${{ env.TY_LOAD_BACKEND_SHA }}
+          path: tianyan-backend
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Pin and build the candidate
+        working-directory: tianyan-backend
+        run: |
+          test "$(git rev-parse HEAD)" = "$TY_LOAD_BACKEND_SHA"
+          mvn -B --no-transfer-progress -pl voglander-web -am -Dtest=TianyanRegionCatalogTest -Dsurefire.failIfNoSpecifiedTests=false -Dmaven.javadoc.skip=true package
+          echo "TY_JAR=$PWD/voglander-web/target/voglander.jar" >> "$GITHUB_ENV"
+      - name: Check isolated harness inputs
+        run: |
+          bash -n scripts/tianyan/load/bounded-ci.sh
+          node scripts/tianyan/load/run.mjs --self-test
+      - name: Repeat full duration with unchanged 900 MiB RSS gate
+        env:
+          TY_REDIS_PORT: ${{ job.services.redis.ports[6379] }}
+          TY_RUN_SCOPE: ${{ matrix.scope }}
+          TY_EVENT_FIXTURE_ARGS: --event-fixture
+          TY_LOAD_FIXTURE_ROUNDS: '360'
+          TY_LOAD_FIXTURE_RUN: LOAD-001
+        run: TY_LOAD_REPORT="$PWD/tianyan-bounded/${TY_RUN_SCOPE}.json" bash scripts/tianyan/load/bounded-ci.sh "$TY_RUN_SCOPE"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tianyan-bounded-${{ matrix.scope }}
+          path: tianyan-bounded/
+          if-no-files-found: ignore

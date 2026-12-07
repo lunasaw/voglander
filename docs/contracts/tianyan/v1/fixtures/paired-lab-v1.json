@@ -1,0 +1,48 @@
+{
+  "schemaVersion": "v1",
+  "scenario": "tianyan-synthetic-abc-v1",
+  "regionVersion": "fixture-v1",
+  "clock": "2026-12-06T12:00:00Z",
+  "regionCode": "440100",
+  "regions": [
+    {"code": "440000", "level": "PROVINCE", "label": "广东省"},
+    {"code": "440100", "parentCode": "440000", "level": "CITY", "label": "广州市"},
+    {"code": "440600", "parentCode": "440000", "level": "CITY", "label": "佛山市"},
+    {"code": "440300", "parentCode": "440000", "level": "CITY", "label": "深圳市"}
+  ],
+  "neighbors": [["440100", "440600"], ["440600", "440100"]],
+  "principals": {
+    "owner": {"catalogCameras": ["A", "B", "C", "D"], "canReadOtherActorTasks": false},
+    "other": {"catalogCameras": ["A", "B", "C", "D"], "canReadOtherActorTasks": false},
+    "anonymous": {"catalogCameras": []}
+  },
+  "cameras": [
+    {"id": "A", "regionCode": "440100", "fixtureOnly": true},
+    {"id": "B", "regionCode": "440100", "fixtureOnly": true},
+    {"id": "C", "regionCode": "440100", "fixtureOnly": true},
+    {"id": "D", "regionCode": "440600", "fixtureOnly": true},
+    {"id": "F-SHADOW", "regionCode": "440100", "fixtureOnly": true, "optionalForbiddenFixture": true},
+    {"id": "E-NONADJACENT", "regionCode": "440300", "fixtureOnly": true, "optionalNonadjacentFixture": true}
+  ],
+  "targets": [
+    {"targetType": "VEHICLE_DEMO", "targetRef": "V-01", "routeMode": "DRIVING"},
+    {"targetType": "PERSON_DEMO", "targetRef": "P-01", "routeMode": "WALKING"}
+  ],
+  "observations": [
+    {"sequence": 1, "cameraId": "A", "kind": "HIT", "observedOffsetSeconds": 0, "receivedOffsetSeconds": 1, "media": "a-red"},
+    {"sequence": 2, "cameraId": "A", "kind": "NO_MATCH", "observedOffsetSeconds": 8, "receivedOffsetSeconds": 9},
+    {"sequence": 3, "cameraId": "B", "kind": "HIT", "observedOffsetSeconds": 20, "receivedOffsetSeconds": 21, "media": "b-blue"},
+    {"sequence": 4, "cameraId": null, "kind": "SOURCE_GAP", "observedOffsetSeconds": 31, "receivedOffsetSeconds": 32},
+    {"sequence": 5, "cameraId": "C", "kind": "HIT", "observedOffsetSeconds": 40, "receivedOffsetSeconds": 41, "media": "c-green"},
+    {"sequence": 6, "cameraId": "A", "kind": "HIT", "observedOffsetSeconds": 60, "receivedOffsetSeconds": 61, "media": "a-return-yellow"},
+    {"sequence": 7, "cameraId": "B", "kind": "HIT", "observedOffsetSeconds": 15, "receivedOffsetSeconds": 65, "media": "b-late-purple", "late": true}
+  ],
+  "emptyRecording": {"cameraId": "C", "fromOffsetSeconds": 44, "toOffsetSeconds": 49},
+  "media": [
+    {"id":"a-red", "rgb":[220,35,40], "cameraId":"A", "captureOffsetSeconds":0},
+    {"id":"b-blue", "rgb":[32,75,220], "cameraId":"B", "captureOffsetSeconds":20},
+    {"id":"c-green", "rgb":[30,190,55], "cameraId":"C", "captureOffsetSeconds":40},
+    {"id":"a-return-yellow", "rgb":[220,195,30], "cameraId":"A", "captureOffsetSeconds":60},
+    {"id":"b-late-purple", "rgb":[155,37,180], "cameraId":"B", "captureOffsetSeconds":15}
+  ]
+}

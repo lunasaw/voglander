@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import io.github.lunasaw.voglander.manager.service.AuthService;
+import io.github.lunasaw.voglander.service.tianyan.TianyanActors;
 import io.github.lunasaw.voglander.web.api.vision.VisionController;
 import org.springframework.beans.factory.annotation.Value;
 
@@ -45,6 +46,10 @@ public class MenuController {
     private MenuWebAssembler menuWebAssembler;
 
     @Autowired private AuthService visionAuth;
+    @Autowired(required = false)
+    private io.github.lunasaw.voglander.manager.cluster.RegionalMediaStore regionalMediaStore;
+
+    @Autowired private TianyanActors tianyanActors;
 
     @Value("${voglander.vision.enabled:false}")
     private boolean visionEnabled;
@@ -114,7 +119,14 @@ public class MenuController {
 
         // 转换为前端路由格式
         List<MenuVO> menuVOList = MenuWebAssembler.toVOList(menuTree);
-        if (VisionController.canManage(visionAuth, "Bearer " + token)) {
+        boolean siteAdmin = VisionController.canManage(visionAuth, "Bearer " + token);
+        boolean tianyanEnrolled = tianyanActors.allows(userId.toString());
+        if (siteAdmin || tianyanEnrolled) {
+            menuVOList = new ArrayList<>(menuVOList);
+            menuVOList.add(adminModule("TianyanWorkbench", "/tianyan", "天眼工作台",
+                "mdi:map-search-outline", "/tianyan/index", 9989, tianyanEnrolled));
+        }
+        if (siteAdmin) {
             menuVOList = new ArrayList<>(menuVOList);
             // Navigation is available to the default site admin even before optional services are configured.
             // These badges are informational; the feature switches and service authorization stay unchanged.
@@ -128,11 +140,16 @@ public class MenuController {
                 "mdi:puzzle-outline", "/vision/synthetic/plugins", 9993, visionEnabled));
             menuVOList.add(adminModule("VisionOnline", "/synthetic-vision/online", "在线检索",
                 "mdi:map-marker-radius-outline", "/vision/synthetic/online", 9994, visionEnabled));
+            menuVOList.add(adminModule("RegionalMediaWorkbench", "/media-orchestration", "集群编排",
+                "mdi:lan-connect", "/media/orchestration/index", 9989, regionalPreviewEnabled || (regionalMediaStore != null && regionalMediaStore.read().isPresent())));
             menuVOList.add(adminModule("VisionOffline", "/synthetic-vision/offline", "离线检索",
                 "mdi:folder-search-outline", "/vision/synthetic/offline", 9995, visionEnabled));
         }
         return AjaxResult.success(menuVOList);
     }
+
+    @Value("${voglander.media-orchestration.preview-enabled:false}")
+    private boolean regionalPreviewEnabled;
 
     private MenuVO adminModule(String name, String route, String title, String icon, String component, int order, boolean enabled) {
         var meta = new MenuVO.Meta();

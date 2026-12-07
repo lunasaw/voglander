@@ -1,6 +1,10 @@
 package io.github.lunasaw.voglander.service.live.impl;
 
 import java.util.List;
+import java.util.Set;
+import io.github.lunasaw.voglander.manager.cluster.RegionalMediaAdmissions;
+import io.github.lunasaw.voglander.manager.cluster.RegionalMediaPlanner.Operation;
+import io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeLiveSource;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -85,6 +89,8 @@ public class MediaPlayServiceImpl implements MediaPlayService {
     private static final int     CLOSE_LOCK_HOLD_SEC = 10;
 
     @Autowired(required = false)
+    private RegionalMediaAdmissions regional;
+    @Autowired(required = false)
     private CloudRecordingService cloudRecordingService;
 
     @Autowired
@@ -119,16 +125,42 @@ public class MediaPlayServiceImpl implements MediaPlayService {
 
     @Override
     public LivePlayDTO startLive(LiveStartDTO dto) {
-        return establish(dto, null, null);
+        return establish(dto, null, null, null, false);
     }
 
     @Override
     public LivePlayDTO startPlayback(LiveStartDTO dto, String startTime, String endTime) {
         RecordRange.parse(startTime, endTime);
-        return establish(dto, startTime, endTime);
+        return establish(dto, startTime, endTime, null, false);
     }
 
-    private LivePlayDTO establish(LiveStartDTO dto, String startTime, String endTime) {
+    @Override
+    public CascadeLiveSource.Stream startRegionalGbCascade(LiveStartDTO dto, String start, String end) {
+        return startCascadeRelay(dto, start, end, true);
+    }
+
+    @Override
+    public CascadeLiveSource.Stream startGbCascadeArchive(LiveStartDTO dto, String start, String end) {
+        Assert.hasText(start, "回放开始时间不能为空");
+        return startCascadeRelay(dto, start, end, false);
+    }
+
+    private CascadeLiveSource.Stream startCascadeRelay(LiveStartDTO dto, String start, String end, boolean requireGoverned) {
+        if (start != null) RecordRange.parse(start, end);
+        var pinned = new java.util.concurrent.atomic.AtomicReference<ZlmNode>();
+        LivePlayDTO playback = establish(dto, start, end, pinned, requireGoverned);
+        ZlmNode node = pinned.get();
+        if (node == null) {
+            closeStream(playback.getStreamId());
+            throw new ServiceException(ServiceExceptionEnum.LIVE_NODE_UNAVAILABLE);
+        }
+        return new CascadeLiveSource.Stream(node.getHost(), node.getSecret(), "__defaultVhost__", ZLM_APP,
+            playback.getStreamId(), () -> closeStream(playback.getStreamId()), start == null ? null : playback.getCallId());
+    }
+
+    private LivePlayDTO establish(LiveStartDTO dto, String startTime, String endTime,
+        java.util.concurrent.atomic.AtomicReference<ZlmNode> relayNode, boolean requireGoverned) {
+        boolean cascade = relayNode != null;
         Assert.notNull(dto, "直播请求不能为空");
         Assert.hasText(dto.getDeviceId(), "deviceId不能为空");
         Assert.hasText(dto.getChannelId(), "channelId不能为空");
@@ -144,7 +176,8 @@ public class MediaPlayServiceImpl implements MediaPlayService {
         boolean playback = startTime != null;
         boolean recovery = !playback && dto.isRecover();
         String type = playback ? MediaSessionConstant.Type.PLAYBACK : MediaSessionConstant.Type.PLAY;
-        String streamId = playback ? "gb_back_" + java.util.UUID.randomUUID().toString().replace("-", "")
+        String streamId = cascade ? "gb_cascade_" + java.util.UUID.randomUUID().toString().replace("-", "")
+            : playback ? "gb_back_" + java.util.UUID.randomUUID().toString().replace("-", "")
             : buildLiveStreamId(dto.getDeviceId(), dto.getChannelId());
         String lockKey = LOCK_PREFIX + streamId;
         String lockValue = redisLockUtil.generateLockValue();
@@ -163,6 +196,8 @@ public class MediaPlayServiceImpl implements MediaPlayService {
             throw new ServiceException(ServiceExceptionEnum.LIVE_INVITE_TIMEOUT);
         }
 
+        RegionalMediaAdmissions.Claim claim = null;
+        boolean established = false;
         try {
             // 1. 多路复用：已有 ACTIVE 会话直接复用，秒返回
             LiveSessionInfo existing = liveStreamRegistry.getSession(streamId);
@@ -184,7 +219,17 @@ public class MediaPlayServiceImpl implements MediaPlayService {
             }
 
             // 2. 选节点（负载均衡），亲和由 nodeServerId 持久化承载
-            ZlmNode node = selectNode();
+            boolean governed = regional != null && regional.governed(dto.getDeviceId());
+            if (requireGoverned && !governed) throw new ServiceException(ServiceExceptionEnum.LIVE_NODE_UNAVAILABLE);
+            if (governed) {
+                try {
+                    claim = regional.reserve(streamId, dto.getDeviceId(), cascade
+                        ? Set.of(Operation.GB_RECEIVE, Operation.GB_SEND) : Set.of(Operation.GB_RECEIVE));
+                } catch (IllegalStateException ex) {
+                    throw new ServiceException(ServiceExceptionEnum.LIVE_NODE_UNAVAILABLE, ex.getMessage());
+                }
+            }
+            ZlmNode node = claim != null ? RegionalMediaAdmissions.asZlmNode(claim.node()) : selectNode();
             if (node == null) {
                 throw new ServiceException(ServiceExceptionEnum.LIVE_NODE_UNAVAILABLE);
             }
@@ -215,6 +260,7 @@ public class MediaPlayServiceImpl implements MediaPlayService {
                 .streamMode(dto.getStreamMode())
                 .playbackStart(startTime)
                 .playbackEnd(endTime)
+                .preferNodeAddress(claim != null)
                 .build();
             MediaEstablishResult establishResult;
             try {
@@ -251,6 +297,14 @@ public class MediaPlayServiceImpl implements MediaPlayService {
                 throw new ServiceException(ServiceExceptionEnum.STREAM_NOT_READY, e.getMessage());
             }
 
+            if (claim != null) {
+                try {
+                    regional.activate(claim);
+                } catch (RuntimeException ex) {
+                    cleanupFailed(streamId, node, handler);
+                    throw new ServiceException(ServiceExceptionEnum.LIVE_NODE_UNAVAILABLE, "媒体预留未能确认");
+                }
+            }
             // 8. 拉 PlayUrls
             PlayUrl playUrl = fetchPlayUrls(node, streamId);
 
@@ -268,12 +322,18 @@ public class MediaPlayServiceImpl implements MediaPlayService {
             liveStreamRegistry.incRef(streamId);
             liveStreamRegistry.keepAlive(streamId, KEEPALIVE_SEC);
 
-            reconcileRecording(node.getServerId(), streamId);
+            if (cascade) relayNode.set(node);
+            else reconcileRecording(node.getServerId(), streamId);
+            established = true;
             log.info("直播首播建立成功, streamId={}, node={}, rtpPort={}", streamId, node.getServerId(),
                 establishResult.getRtpPort());
             return buildDTO(streamId, info);
         } finally {
-            redisLockUtil.unLock(lockKey, lockValue);
+            try {
+                if (!established && claim != null) regional.release(claim);
+            } finally {
+                redisLockUtil.unLock(lockKey, lockValue);
+            }
         }
     }
 
@@ -404,6 +464,7 @@ public class MediaPlayServiceImpl implements MediaPlayService {
                 if (session.getNodeServerId() != null) {
                     try {
                         node = nodeService.getAvailableNode(session.getNodeServerId());
+                        if (node == null && regional != null) node = regional.registeredNode(session.getNodeServerId());
                     } catch (Exception e) {
                         log.warn("[closeStream] 解析会话节点失败, streamId={}: {}", streamId, e.getMessage());
                     }
@@ -431,6 +492,11 @@ public class MediaPlayServiceImpl implements MediaPlayService {
             } catch (Exception e) {
                 log.warn("[closeStream] 标记会话 CLOSED 失败, streamId={}: {}", streamId, e.getMessage());
             }
+        }
+
+        if (regional != null) {
+            try { regional.release(streamId); }
+            catch (RuntimeException ex) { log.warn("区域媒体租约释放失败: streamId={}", streamId); }
         }
 
         // 3. SSE live.closed（reason 透传来源）+ 4. 清 Registry + 5. 删 pending_close key（幂等收尾，总是执行）

@@ -12,6 +12,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
@@ -48,10 +49,16 @@ public class AmapProxyController {
         this.securityCode = securityCode.strip();
     }
 
+    /** Browser bootstrap configuration; the service security code never leaves this controller. */
+    public Optional<String> browserKey() {
+        return key.matches("[A-Za-z0-9_]{8,128}") && securityCode.matches("[a-fA-F0-9]{32}")
+            ? Optional.of(key) : Optional.empty();
+    }
+
     @GetMapping({PREFIX + "v3/log/init", PREFIX + "v3/direction/walking",
         PREFIX + "v3/assistant/coordinate/convert", PREFIX + "v4/map/styles"})
     public ResponseEntity<byte[]> get(HttpServletRequest request) {
-        if (key.isEmpty() || !securityCode.matches("[a-fA-F0-9]{32}")) {
+        if (browserKey().isEmpty()) {
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
         }
         try {
