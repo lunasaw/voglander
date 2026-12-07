@@ -9,6 +9,8 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Semaphore;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -51,6 +53,7 @@ import io.github.lunasaw.voglander.manager.manager.DeviceManager;
 @Component
 @ConditionalOnProperty(prefix = "voglander.image", name = "enabled", havingValue = "true", matchIfMissing = true)
 public class ImageCollectionTaskHandler implements LongTaskHandler {
+    private static final Logger LOG = LoggerFactory.getLogger(ImageCollectionTaskHandler.class);
     private static final DateTimeFormatter PARTITION = DateTimeFormatter.ofPattern("yyyy/MM/dd");
     private final ImageCollectionConfigManager configManager;
     private final CaptureStreamLeaseService leaseService;
@@ -169,12 +172,15 @@ public class ImageCollectionTaskHandler implements LongTaskHandler {
         String finalKey = null;
         ImageLogContext logContext = ImageLogContext.open(taskId, context.executionId(), assetId,
             config.getDeviceId(), config.getChannelId(), null);
+        String stage = "lease";
         try {
             lease = leaseService.acquire(config.getDeviceId(), config.getChannelId());
             context.cancellationToken().throwIfCancellationRequested();
+            stage = "snapshot";
             long snapshotStarted = System.nanoTime();
             try (SnapshotContent snapshot = snapshotAdapter.capture(new MediaSnapshotCommand(lease.getNodeServerId(), lease.getSnapshotUrl(),
                 properties.getSnapshot().getTimeoutSeconds()))) {
+                stage = "stage_image";
                 staged = storage.stage(new ImageStageCommand(assetId, properties.getStorage().getWorkerNode(),
                     properties.getStorage().getMaxUploadBytes()), snapshot.inputStream());
             } finally {
@@ -183,6 +189,7 @@ public class ImageCollectionTaskHandler implements LongTaskHandler {
             // Staging can block on a bounded stream; observe cooperative cancellation before
             // opening the staged object for validation.
             context.cancellationToken().throwIfCancellationRequested();
+            stage = "inspect_image";
             VerifiedImage verified;
             try (java.io.InputStream input = storage.openStaged(staged.stagingKey())) {
                 verified = validation.inspect(input, staged.fileSize(), null, properties.getStorage().getMaxUploadBytes(),
@@ -191,6 +198,7 @@ public class ImageCollectionTaskHandler implements LongTaskHandler {
             context.cancellationToken().throwIfCancellationRequested();
             LocalDateTime capturedAt = LocalDateTime.now();
             finalKey = "images/" + PARTITION.format(capturedAt) + "/" + assetId + "." + verified.format().getExtension();
+            stage = "promote_image";
             long storageStarted = System.nanoTime();
             StoredImage stored;
             try {
@@ -198,6 +206,7 @@ public class ImageCollectionTaskHandler implements LongTaskHandler {
             } finally {
                 if (metrics != null) metrics.storage(Duration.ofNanos(System.nanoTime() - storageStarted), "PROMOTE", "LOCAL");
             }
+            stage = "prepare_completion";
             ImageAssetDTO asset = new ImageAssetDTO();
             asset.setAssetId(assetId); asset.setAssetName(assetId); asset.setStorageProvider("LOCAL");
             asset.setStorageKey(stored.storageKey()); asset.setContentType(verified.contentType()); asset.setImageFormat(verified.format().name());
@@ -237,9 +246,14 @@ public class ImageCollectionTaskHandler implements LongTaskHandler {
             if (metrics != null) metrics.handler("SUCCESS", null);
             return result;
         } catch (Exception failure) {
+            String code = failure instanceof ServiceException
+                ? String.valueOf(((ServiceException) failure).getCode()) : "IMAGE_HANDLER_FAILED";
+            Throwable cause = failure.getCause();
+            StackTraceElement[] frames = failure.getStackTrace();
+            String origin = frames.length == 0 ? "-" : frames[0].getClassName() + "." + frames[0].getMethodName();
+            LOG.warn("Image capture failed: stage={} code={} exception={} cause={} origin={}",
+                stage, code, failure.getClass().getSimpleName(), cause == null ? "-" : cause.getClass().getSimpleName(), origin);
             if (metrics != null) {
-                String code = failure instanceof ServiceException
-                    ? String.valueOf(((ServiceException) failure).getCode()) : "IMAGE_HANDLER_FAILED";
                 metrics.handler("FAILED", code);
             }
             throw failure;
