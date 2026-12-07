@@ -1,0 +1,115 @@
+name: Image collection region Compose browser
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/image-collection-region-e2e.yml'
+      - 'docs/image-collection-regions.md'
+      - 'sql/**'
+      - '**/ImageCollection*'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  paired-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      VOG_E2E_URL: http://127.0.0.1:18088
+      VOG_E2E_SYNTHETIC: '1'
+      VOG_E2E_REGION_VERSION: fixture-v1
+      VOG_E2E_REGION_PATH: '440000,440100'
+      VOG_E2E_DEVICE_ID: '34020000001320000011'
+      VOG_E2E_EXCLUDED_DEVICE_ID: '34020000001320000012'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: backend
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: lunasaw/voglander-vben-frontend
+          ref: 02b047ae519e13bfa998a061ed25f2a1f5283878
+          path: frontend
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Prepare disposable Compose and browser dependencies
+        working-directory: backend/deploy/single-site
+        run: |
+          umask 077
+          admin="$(openssl rand -hex 24)"
+          jwt="$(openssl rand -hex 32)"
+          zlm="$(openssl rand -hex 32)"
+          printf '::add-mask::%s\n' "$admin" "$jwt" "$zlm"
+          printf '%s\n' "$admin" > "$RUNNER_TEMP/image-region-admin"
+          printf 'VOG_E2E_PASSWORD_FILE=%s\n' "$RUNNER_TEMP/image-region-admin" >> "$GITHUB_ENV"
+          printf 'VOG_MEDIA_IP=127.0.0.1\nVOG_EDGE_PORT=18088\nVOG_ADMIN_PASSWORD=%s\nVOG_JWT_SECRET=%s\nVOG_ZLM_SECRET=%s\n' "$admin" "$jwt" "$zlm" > .env
+          cat > "$RUNNER_TEMP/image-region-fixture.yml" <<'YML'
+          services:
+            backend:
+              environment:
+                VOGLANDER_TIANYAN_ENABLED: "true"
+                VOGLANDER_TIANYAN_ACTORIDS: "1"
+                VOGLANDER_TIANYAN_FIXEDFIXTUREENABLED: "true"
+                VOGLANDER_TASK_ENABLED: "true"
+                VOGLANDER_TASK_RUNTIMEENABLED: "true"
+          YML
+          mkdir -p "$RUNNER_TEMP/image-region-browser"
+          cp "$GITHUB_WORKSPACE/frontend/apps/web-antd/tests/image-collection-region-acceptance.mjs" "$RUNNER_TEMP/image-region-browser/"
+          cd "$RUNNER_TEMP/image-region-browser"
+          npm install --no-audit --no-fund playwright@1.63.0
+          npx playwright install --with-deps chromium
+      - name: Cold start paired application
+        working-directory: backend/deploy/single-site
+        run: docker compose -p voglander-image-ci -f compose.yml -f compose.simulator.yml -f "$RUNNER_TEMP/image-region-fixture.yml" up --build -d --wait --wait-timeout 200
+      - name: Prepare scoped synthetic fixture and run Chrome task creation
+        working-directory: backend/deploy/single-site
+        run: |
+          docker exec voglander-image-ci-backend-1 bash /opt/voglander/seed-simulator.sh
+          docker run --rm --network none -i --user 10001:0 -v voglander-image-ci_app-data:/data --entrypoint node node:24-bookworm-slim --input-type=module <<'JS'
+          import { DatabaseSync } from 'node:sqlite';
+          const d=new DatabaseSync('/data/app.db');
+          d.exec('PRAGMA busy_timeout=5000');
+          d.prepare("INSERT OR IGNORE INTO tb_device (device_id,type,status,name,ip,port,server_ip) VALUES (?,1,1,?,'127.0.0.1',5060,'127.0.0.1')").run('34020000001320000012','SYNTHETIC outside region fixture');
+          d.prepare('INSERT OR IGNORE INTO tb_device_channel (channel_id,device_id,status,name) VALUES (?,?,1,?)').run('34020000001320000080','34020000001320000012','SYNTHETIC outside channel');
+          d.close();
+          JS
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          import assert from 'node:assert/strict';
+          const password=fs.readFileSync(process.env.VOG_E2E_PASSWORD_FILE,'utf8').trim();
+          const base=process.env.VOG_E2E_URL+'/api';
+          const dev=process.env.VOG_E2E_DEVICE_ID, outside=process.env.VOG_E2E_EXCLUDED_DEVICE_ID;
+          let token;
+          async function api(method,path,data){
+            const r=await fetch(base+path,{method,headers:{'content-type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},...(data?{body:JSON.stringify(data)}:{}),signal:AbortSignal.timeout(8000)});
+            assert.equal(r.status,200,path);const j=await r.json();assert.equal(j.code,0,path);return j.data;
+          }
+          token=(await api('POST','/auth/login',{username:'admin',password})).accessToken;
+          let found;
+          for(let i=0;i<15;i++){
+            const v=await api('POST','/api/v1/deviceChannel/getPage?page=1&size=100',{deviceId:dev});
+            found=v.items.find(r=>r.deviceId===dev&&/^\d{20}$/.test(r.channelId));
+            if(found)break;
+            await new Promise(r=>setTimeout(r,1000));
+          }
+          assert.ok(found,'simulator must register a real GB channel');
+          const path='/business-settings/image-collection-regions';
+          const existing=await api('GET',path);
+          const bindings=[{deviceId:dev,channelId:found.channelId,regionCode:'440100'},{deviceId:outside,channelId:'34020000001320000080',regionCode:'440300'}];
+          const saved=await api('PUT',path,{regionVersion:existing.regionVersion,revision:existing.revision,bindings});
+          assert.equal(saved.source,'DATABASE');
+          assert.equal(saved.bindings.length,2);
+          const there=await api('GET','/api/v1/image-collection-tasks/regions/440300/cameras?regionVersion='+saved.regionVersion);
+          assert(there.items.some(c=>c.deviceId===outside),'out-of-region fixture must be eligible in its own scope');
+          fs.writeFileSync(process.env.RUNNER_TEMP+'/image-region-channel',found.channelId);
+          JS
+          export VOG_E2E_CHANNEL_ID="$(cat "$RUNNER_TEMP/image-region-channel")"
+          node "$RUNNER_TEMP/image-region-browser/image-collection-region-acceptance.mjs"
+      - name: Stop the isolated CI fixture
+        if: always()
+        working-directory: backend/deploy/single-site
+        run: |
+          docker compose -p voglander-image-ci -f compose.yml -f compose.simulator.yml -f "$RUNNER_TEMP/image-region-fixture.yml" ps || true
+          docker compose -p voglander-image-ci -f compose.yml -f compose.simulator.yml -f "$RUNNER_TEMP/image-region-fixture.yml" down || true
