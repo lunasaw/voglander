@@ -82,3 +82,21 @@ VOG_BASE_URL=http://127.0.0.1:8080 node apps/web-antd/tests/gb28181-product-smok
 单站点前端将浏览器的 `/_AMapService/` 转到后端的限定路径代理，不需要复制示例 Nginx
 配置。自定义反向代理需将该前缀保留给后端，避免 SPA 将路径回退成 HTML。
 配置部署域名和相应高德服务权限；卫星瓦片由官方 SDK 直接加载。步行规划不可用时不合成直线。
+
+#### 天眼参考路线（独立的 Web 服务凭据）
+
+浏览器底图继续使用上述 JS API Key 和安全密钥。后端步行／驾车用**独立的高德
+Web 服务类型 Key**。JS Key 或 JS 安全密钥都不能替代；错配的典型上游响应为
+`USERKEY_PLAT_NOMATCH (10009)`。域名限制应配置在 JS Key，服务端 Key 按环境和
+高德控制台支持的策略限制。切勿把 Web 服务 Key 放进前端环境变量。
+
+有批准的隔离环境时，由密钥管理系统把 Web 服务 Key 挂载成仅应用可读的文件，
+只给 `TY_AMAP_WEB_KEY_SECRET_FILE` 配置文件路径，不给它填 Key 内容。进行部署
+编排时按站点既有 Compose 文件列表添加 `compose.tianyan-route.yml`；此叠加只挂载
+密钥，不自动启用天眼功能。非 Compose 部署可用
+`voglander.tianyan.amap-web-service-key-file` 指定容器内绝对路径。不同时配置
+兼容的内联属性 `voglander.tianyan.amap-web-service-key`。没有配置路线凭据时，
+底图与证据流程可继续，页面显示参考路线不可用，不生成直线。
+
+在获准的隔离演练环境使用 `TY_REQUIRE_ACTUAL_AMAP_ROUTES=1` 验证 A→C、C→A
+驾车和 A→B 步行；凭据、上游完整请求 URL 和会话令牌不进入日志或验收产物。

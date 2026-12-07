@@ -204,6 +204,21 @@ class TianyanDemoStoreTest {
         }
     }
 
+    @Test void readsExactlyOneBoundedRouteSecretSource() throws Exception {
+        var file=dir.resolve("route-secret");
+        var key="a".repeat(32);
+        java.nio.file.Files.writeString(file,key+"\n");
+        assertEquals(key,TianyanReferenceRoutes.loadServiceKey("",file.toString()));
+        assertEquals(key,TianyanReferenceRoutes.loadServiceKey(key,""));
+        assertEquals("",TianyanReferenceRoutes.loadServiceKey("",""));
+        assertThrows(IllegalArgumentException.class,()->TianyanReferenceRoutes.loadServiceKey(key,file.toString()));
+        assertThrows(IllegalArgumentException.class,()->TianyanReferenceRoutes.loadServiceKey("",dir.resolve("absent").toString()));
+        java.nio.file.Files.writeString(file,"a".repeat(129));
+        assertThrows(IllegalArgumentException.class,()->TianyanReferenceRoutes.loadServiceKey("",file.toString()));
+        java.nio.file.Files.writeString(file," ");
+        assertThrows(IllegalArgumentException.class,()->TianyanReferenceRoutes.loadServiceKey("",file.toString()));
+    }
+
     @Test void referenceDecodeHasNoFallbackAndNoSingleSegmentForgery() {
         var steps=JSONObject.of("steps",List.of(JSONObject.of("polyline","113.3,23.1;113.4,23.2;113.4,23.2;113.5,23.3")));
         assertEquals(3,TianyanReferenceRoutes.decode(com.alibaba.fastjson2.JSON.parseArray(com.alibaba.fastjson2.JSON.toJSONString(steps.get("steps")))).size());

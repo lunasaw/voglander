@@ -1,0 +1,26 @@
+name: Tianyan AMap server secret configuration
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/tianyan-amap-config.yml'
+      - 'deploy/single-site/compose.tianyan-route.yml'
+      - 'voglander-service/src/main/java/**/TianyanReferenceRoutes.java'
+      - 'voglander-web/src/test/java/**/TianyanDemoStoreTest.java'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Verify secret file validation and route fallback
+        run: mvn -B --no-transfer-progress -pl voglander-web -am -Dtest=TianyanDemoStoreTest -Dsurefire.failIfNoSpecifiedTests=false test
