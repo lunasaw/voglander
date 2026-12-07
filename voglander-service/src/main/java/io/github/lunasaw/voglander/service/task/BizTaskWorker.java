@@ -116,7 +116,7 @@ final class BizTaskWorker implements BusinessTaskExecutionWorker {
             return null;
         }
         try {
-            return transactionOperations.execute(status -> claimCurrent(executionId));
+            return TaskWriteContention.retry(() -> transactionOperations.execute(status -> claimCurrent(executionId)));
         } finally {
             redisLockUtil.unLock(lockKey, lockValue);
         }
@@ -178,8 +178,8 @@ final class BizTaskWorker implements BusinessTaskExecutionWorker {
             RetryDecision decision = TaskRetryDecisionNormalizer.normalize(handler, exception, attemptContext);
             LocalDateTime retryAt = retryPlanner.nextAttemptTime(decision, attemptContext, LocalDateTime.now(clock));
             if (retryAt != null) {
-                boolean retryScheduled = executionManager.markRetryWait(
-                    retryWaitCommand(execution, decision, retryAt));
+                boolean retryScheduled = TaskWriteContention.retry(() -> executionManager.markRetryWait(
+                    retryWaitCommand(execution, decision, retryAt)));
                 log.warn(
                     "Business-task Handler exception retry scheduled: taskType={}, executionId={}, failureCode={}, accepted={}",
                     task.getTaskType(), execution.getExecutionId(), decision.failureCode(), retryScheduled);
@@ -191,8 +191,9 @@ final class BizTaskWorker implements BusinessTaskExecutionWorker {
                 "Business-task Handler exception terminalized: taskType={}, executionId={}, failureCode={}, exceptionType={}",
                 task.getTaskType(), execution.getExecutionId(), decision.failureCode(),
                 exception.getClass().getName());
-            completionManager.completeFailure(failureCommand(execution, finishedAt), decision.failureCode(),
-                decision.failureMessage(), failureEvent(execution, decision, finishedAt));
+            BizTaskEventDTO failed = failureEvent(execution, decision, finishedAt);
+            TaskWriteContention.retry(() -> completionManager.completeFailure(failureCommand(execution, finishedAt),
+                decision.failureCode(), decision.failureMessage(), failed));
             return;
         }
         if (result == null) {
@@ -201,8 +202,10 @@ final class BizTaskWorker implements BusinessTaskExecutionWorker {
         context.forceProgressPersistence();
         LocalDateTime finishedAt = LocalDateTime.now(clock);
         try {
-            completionManager.completeSuccess(completionCommand(execution, finishedAt), result,
-                handler.completionParticipant(), successEvent(execution, finishedAt));
+            var participant = handler.completionParticipant();
+            BizTaskEventDTO succeeded = successEvent(execution, finishedAt);
+            TaskWriteContention.retry(() -> completionManager.completeSuccess(completionCommand(execution, finishedAt),
+                result, participant, succeeded));
         } catch (RuntimeException completionFailure) {
             // Promotion happens before the DB transaction.  If the transaction rolls
             // back, compensate the provider object before allowing the worker retry/

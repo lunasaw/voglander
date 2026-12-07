@@ -1,0 +1,79 @@
+{
+  "fixtureVersion": "fixture-v1",
+  "clock": "2026-12-06T12:00:00Z",
+  "areas": [
+    {
+      "code": "440000",
+      "label": "广东省"
+    },
+    {
+      "code": "440100",
+      "label": "广州市",
+      "parent": "440000"
+    },
+    {
+      "code": "440600",
+      "label": "佛山市",
+      "parent": "440000"
+    },
+    {
+      "code": "440300",
+      "label": "深圳市",
+      "parent": "440000"
+    }
+  ],
+  "neighborPairs": [
+    [
+      "440100",
+      "440600"
+    ]
+  ],
+  "taskRequests": [
+    {
+      "targetType": "VEHICLE_DEMO",
+      "targetRef": "V-01",
+      "regionCode": "440100",
+      "regionVersion": "fixture-v1"
+    },
+    {
+      "targetType": "PERSON_DEMO",
+      "targetRef": "P-01",
+      "regionCode": "440100",
+      "regionVersion": "fixture-v1"
+    }
+  ],
+  "observations": [
+    {
+      "cameraId": "A",
+      "atSec": 0,
+      "color": "red"
+    },
+    {
+      "cameraId": "B",
+      "atSec": 20,
+      "color": "green"
+    },
+    {
+      "kind": "SOURCE_GAP",
+      "atSec": 30
+    },
+    {
+      "cameraId": "C",
+      "atSec": 40,
+      "color": "blue"
+    },
+    {
+      "cameraId": "A",
+      "atSec": 60,
+      "color": "red"
+    }
+  ],
+  "negativeCases": [
+    "second-principal",
+    "stop-fence",
+    "duplicate-request",
+    "reconnect-replay",
+    "route-timeout",
+    "archive-gap"
+  ]
+}

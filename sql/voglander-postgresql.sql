@@ -1,26 +1,9 @@
-/*
- Navicat Premium Data Transfer
-
- Source Server         : luna-local
- Source Server Type    : MySQL
- Source Server Version : 80200 (8.2.0)
- Source Host           : localhost:3306
- Source Schema         : voglander
-
- Target Server Type    : MySQL
- Target Server Version : 80200 (8.2.0)
- File Encoding         : 65001
-
- Date: 29/01/2024 22:23:42
-*/
-
-SET NAMES utf8mb4;
-SET FOREIGN_KEY_CHECKS = 0;
+-- Fresh PostgreSQL schema only. Existing installations must use sql/migration/postgresql.
+BEGIN;
 
 -- ----------------------------
 -- Table structure for tb_device
 -- ----------------------------
-DROP TABLE IF EXISTS tb_device;
 CREATE TABLE tb_device
 (
     id             BIGSERIAL,
@@ -37,14 +20,14 @@ CREATE TABLE tb_device
     server_ip      varchar(255) NOT NULL,
     extend         text,
     PRIMARY KEY (id),
-    UNIQUE (device_id),
-    -- Phase 2a：状态/心跳查询与离线扫描的支撑索引（修 P8 全表扫）
+    UNIQUE (device_id)
 );
+CREATE INDEX idx_status_keepalive ON tb_device (status, keepalive_time);
+CREATE INDEX idx_server_ip ON tb_device (server_ip);
 
 -- ----------------------------
 -- Table structure for tb_device_channel
 -- ----------------------------
-DROP TABLE IF EXISTS tb_device_channel;
 CREATE TABLE tb_device_channel
 (
     id          BIGSERIAL,
@@ -55,20 +38,18 @@ CREATE TABLE tb_device_channel
     device_id   varchar(64)        NOT NULL,
     name       varchar(255) DEFAULT NULL,
     extend      text,
-    PRIMARY KEY (id),
     last_seen_time TIMESTAMP                                                              DEFAULT NULL,
     status_source  varchar(32)                DEFAULT NULL,
     missing_count  int                                                          NOT NULL DEFAULT '0',
     PRIMARY KEY (id),
-    UNIQUE (channel_id, device_id),
-    -- Phase 2a：复合 UNIQUE 最左前缀是 channel_id，无法支撑"按 device_id 查通道"，补单列索引
-    -- 1.0.4：cascadeOffline + 列表过滤 + 单调查询共用复合索引
+    UNIQUE (channel_id, device_id)
 );
+CREATE INDEX idx_device_id ON tb_device_channel (device_id);
+CREATE INDEX idx_device_status ON tb_device_channel (device_id, status);
 
 -- ----------------------------
 -- Table structure for tb_device_config
 -- ----------------------------
-DROP TABLE IF EXISTS tb_device_config;
 CREATE TABLE tb_device_config
 (
     id           BIGSERIAL,
@@ -82,12 +63,10 @@ CREATE TABLE tb_device_config
     UNIQUE (device_id, config_key)
 );
 
-SET FOREIGN_KEY_CHECKS = 1;
 
 -- ----------------------------
 -- Table structure for tb_media_node
 -- ----------------------------
-DROP TABLE IF EXISTS tb_media_node;
 CREATE TABLE tb_media_node
 (
     id           BIGSERIAL,
@@ -97,8 +76,8 @@ CREATE TABLE tb_media_node
     name         varchar(255)          DEFAULT '',
     host         varchar(255) NOT NULL,
     secret       varchar(255) NOT NULL,
-    enabled      SMALLINT(1)                                             NOT NULL DEFAULT '1',
-    hook_enabled SMALLINT(1)                                             NOT NULL DEFAULT '1',
+    enabled      SMALLINT                                             NOT NULL DEFAULT '1',
+    hook_enabled SMALLINT                                             NOT NULL DEFAULT '1',
     weight       int                                                    NOT NULL DEFAULT '100',
     keepalive    bigint                                                          DEFAULT '0',
     status       int                                                    NOT NULL DEFAULT '0',
@@ -109,7 +88,7 @@ CREATE TABLE tb_media_node
 );
 
 -- 部门表
-CREATE TABLE IF NOT EXISTS tb_dept
+CREATE TABLE tb_dept
 (
     id          BIGSERIAL PRIMARY KEY,
     create_time TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -123,12 +102,11 @@ CREATE TABLE IF NOT EXISTS tb_dept
     leader      VARCHAR(50),
     phone       VARCHAR(20),
     email       VARCHAR(100),
-    extend      TEXT,
-    INDEX       idx_parent_id(parent_id
-) ,
-    INDEX idx_dept_name (dept_name),
-    INDEX idx_status (status)
+    extend      TEXT
 );
+CREATE INDEX idx_parent_id ON tb_dept (parent_id);
+CREATE INDEX idx_dept_name ON tb_dept (dept_name);
+CREATE INDEX idx_dept_status ON tb_dept (status);
 
 -- 插入默认根部门
 INSERT INTO tb_dept (parent_id, dept_name, dept_code, remark, status, sort_order, leader)
@@ -185,9 +163,8 @@ CREATE TABLE tb_menu
     meta JSON,
     extend      TEXT,
     PRIMARY KEY (id),
-    UNIQUE (menu_code),
-)
-    );
+    UNIQUE (menu_code)
+);
 
 -- 用户角色关联表
 CREATE TABLE tb_user_role
@@ -214,7 +191,7 @@ CREATE TABLE tb_role_menu
 -- 插入默认管理员用户 (密码: admin123)
 -- 注意：这里的密码是使用PasswordUtils.encode("admin123")生成的
 INSERT INTO tb_user (username, password, nickname, status)
-VALUES ('admin', '$2a$10$salt123456789012345678901234567890123456789012345678901234567890', '管理员', 1);
+VALUES ('admin', '$2a$10$7p2jxt/ieuNtK+fDVB0xJDQoiHx5DKhCm8SgqaPx29e8ZYA++OunAMGbVTWeYCY5', '管理员', 1);
 
 -- 插入默认角色
 INSERT INTO tb_role (role_name, description, status)
@@ -227,25 +204,25 @@ INSERT INTO tb_menu (id, parent_id, menu_code, menu_name, menu_type, path, compo
 VALUES
 -- Dashboard 仪表板目录
 (1, 0, 'Dashboard', 'page.dashboard.title', 1, '/dashboard', '', 'carbon:dashboard', -1, 1, '',
- JSON_OBJECT('order', -1, 'title', 'page.dashboard.title', 'hideInMenu', false)),
+ json_build_object('order', -1, 'title', 'page.dashboard.title', 'hideInMenu', false)),
 
 -- System 系统管理目录
 (2, 0, 'System', 'system.title', 1, '/system', '', 'carbon:settings', 9997, 1, '',
- JSON_OBJECT('icon', 'carbon:settings', 'order', 9997, 'title', 'system.title', 'badge', 'new', 'badgeType', 'normal',
+ json_build_object('icon', 'carbon:settings', 'order', 9997, 'title', 'system.title', 'badge', 'new', 'badgeType', 'normal',
              'badgeVariants', 'primary', 'hideInMenu', false)),
 
 -- Media 媒体管理目录
 (300, 0, 'Media', 'media.title', 1, '/media', '', 'mdi:server-network', 9996, 1, '',
- JSON_OBJECT('icon', 'mdi:server-network', 'order', 9996, 'title', 'media.title', 'hideInMenu', false)),
+ json_build_object('icon', 'mdi:server-network', 'order', 9996, 'title', 'media.title', 'hideInMenu', false)),
 
 -- Project 项目管理目录
 (9, 0, 'Project', 'demos.vben.title', 1, '/vben-admin', '', 'carbon:data-center', 9998, 1, '',
- JSON_OBJECT('badgeType', 'dot', 'order', 9998, 'title', 'demos.vben.title', 'icon', 'carbon:data-center', 'hideInMenu',
+ json_build_object('badgeType', 'dot', 'order', 9998, 'title', 'demos.vben.title', 'icon', 'carbon:data-center', 'hideInMenu',
              false)),
 
 -- About 关于页面
 (10, 0, 'About', 'demos.vben.about', 2, '/about', '/about/index', 'lucide:copyright', 9999, 1, '',
- JSON_OBJECT('icon', 'lucide:copyright', 'order', 9999, 'title', 'demos.vben.about', 'hideInMenu', false));
+ json_build_object('icon', 'lucide:copyright', 'order', 9999, 'title', 'demos.vben.about', 'hideInMenu', false));
 
 -- 插入Dashboard子菜单
 INSERT INTO tb_menu (id, parent_id, menu_code, menu_name, menu_type, path, component, icon, sort_order, status,
@@ -254,12 +231,12 @@ VALUES
 -- Analytics 分析页面
 (101, 1, 'Analytics', 'page.dashboard.analytics', 2, '/analytics', '/dashboard/analytics/index', 'carbon:analytics', 1,
  1, '',
- JSON_OBJECT('affixTab', true, 'title', 'page.dashboard.analytics', 'hideInMenu', false)),
+ json_build_object('affixTab', true, 'title', 'page.dashboard.analytics', 'hideInMenu', false)),
 
 -- Workspace 工作台
 (102, 1, 'Workspace', 'page.dashboard.workspace', 2, '/workspace', '/dashboard/workspace/index', 'carbon:workspace', 2,
  1, '',
- JSON_OBJECT('title', 'page.dashboard.workspace', 'hideInMenu', false));
+ json_build_object('title', 'page.dashboard.workspace', 'hideInMenu', false));
 
 -- 插入System子菜单
 INSERT INTO tb_menu (id, parent_id, menu_code, menu_name, menu_type, path, component, icon, sort_order, status,
@@ -268,23 +245,23 @@ VALUES
 -- 系统菜单管理
 (201, 2, 'SystemMenu', 'system.menu.title', 2, '/system/menu', '/system/menu/list', 'mdi:menu', 1, 1,
  'System:Menu:List',
- JSON_OBJECT('icon', 'mdi:menu', 'title', 'system.menu.title', 'hideChildrenInMenu', true, 'hideInMenu', false)),
+ json_build_object('icon', 'mdi:menu', 'title', 'system.menu.title', 'hideChildrenInMenu', true, 'hideInMenu', false)),
 
 -- 系统角色管理
 (202, 2, 'SystemRole', 'system.role.title', 2, '/system/role', '/system/role/list', 'mdi:account-group', 2, 1,
  'System:Role:List',
- JSON_OBJECT('icon', 'mdi:account-group', 'title', 'system.role.title', 'hideChildrenInMenu', true, 'hideInMenu',
+ json_build_object('icon', 'mdi:account-group', 'title', 'system.role.title', 'hideChildrenInMenu', true, 'hideInMenu',
              false)),
 
 -- 系统用户管理
 (203, 2, 'SystemUser', 'system.user.title', 2, '/system/user', '/system/user/list', 'mdi:account', 3, 1,
  'System:User:List',
- JSON_OBJECT('icon', 'mdi:account', 'title', 'system.user.title', 'hideChildrenInMenu', true, 'hideInMenu', false)),
+ json_build_object('icon', 'mdi:account', 'title', 'system.user.title', 'hideChildrenInMenu', true, 'hideInMenu', false)),
 
 -- 系统部门管理
 (204, 2, 'SystemDept', 'system.dept.title', 2, '/system/dept', '/system/dept/list', 'charm:organisation', 4, 1,
  'System:Dept:List',
- JSON_OBJECT('icon', 'charm:organisation', 'title', 'system.dept.title', 'hideChildrenInMenu', true, 'hideInMenu',
+ json_build_object('icon', 'charm:organisation', 'title', 'system.dept.title', 'hideChildrenInMenu', true, 'hideInMenu',
              false));
 
 -- 插入Media子菜单
@@ -294,18 +271,18 @@ VALUES
 -- 流媒体节点管理
 (301, 300, 'MediaNode', 'media.node.title', 2, '/media/node', '/media/node/list', 'mdi:server-network', 1, 1,
  'Media:Node:List',
- JSON_OBJECT('icon', 'mdi:server-network', 'title', 'media.node.title', 'hideInMenu', false)),
+ json_build_object('icon', 'mdi:server-network', 'title', 'media.node.title', 'hideInMenu', false)),
 
 -- 流媒体节点详情 (隐藏在菜单中)
 (302, 300, 'MediaNodeDetail', 'media.node.detail', 2, '/media/node/detail/:nodeKey', '/media/node/detail',
  'mdi:server-network', 2, 1,
  'Media:Node:List',
- JSON_OBJECT('hideInMenu', true, 'icon', 'mdi:server-network', 'title', 'media.node.detail')),
+ json_build_object('hideInMenu', true, 'icon', 'mdi:server-network', 'title', 'media.node.detail')),
 
 -- 流媒体列表
 (303, 300, 'MediaList', 'media.list.title', 2, '/media/list', '/media/list/list', 'mdi:video-outline', 3, 1,
  'Media:List:Query',
- JSON_OBJECT('icon', 'mdi:video-outline', 'title', 'media.list.title', 'hideInMenu', false));
+ json_build_object('icon', 'mdi:video-outline', 'title', 'media.list.title', 'hideInMenu', false));
 
 -- 插入System菜单的按钮权限
 INSERT INTO tb_menu (id, parent_id, menu_code, menu_name, menu_type, path, component, icon, sort_order, status,
@@ -313,49 +290,49 @@ INSERT INTO tb_menu (id, parent_id, menu_code, menu_name, menu_type, path, compo
 VALUES
 -- 菜单管理按钮
 (20101, 201, 'SystemMenuCreate', 'system.menu.create', 3, null, null, '', 1, 1, 'System:Menu:Create',
- JSON_OBJECT('title', 'system.menu.create', 'hideInMenu', true)),
+ json_build_object('title', 'system.menu.create', 'hideInMenu', true)),
 (20102, 201, 'SystemMenuEdit', 'system.menu.edit', 3, null, null, '', 2, 1, 'System:Menu:Edit',
- JSON_OBJECT('title', 'system.menu.edit', 'hideInMenu', true)),
+ json_build_object('title', 'system.menu.edit', 'hideInMenu', true)),
 (20103, 201, 'SystemMenuDelete', 'system.menu.delete', 3, null, null, '', 3, 1, 'System:Menu:Delete',
- JSON_OBJECT('title', 'system.menu.delete', 'hideInMenu', true)),
+ json_build_object('title', 'system.menu.delete', 'hideInMenu', true)),
 
 -- 角色管理按钮
 (20201, 202, 'SystemRoleCreate', 'system.role.create', 3, null, null, '', 1, 1, 'System:Role:Create',
- JSON_OBJECT('title', 'system.role.create', 'hideInMenu', true)),
+ json_build_object('title', 'system.role.create', 'hideInMenu', true)),
 (20202, 202, 'SystemRoleEdit', 'system.role.edit', 3, null, null, '', 2, 1, 'System:Role:Edit',
- JSON_OBJECT('title', 'system.role.edit', 'hideInMenu', true)),
+ json_build_object('title', 'system.role.edit', 'hideInMenu', true)),
 (20203, 202, 'SystemRoleDelete', 'system.role.delete', 3, null, null, '', 3, 1, 'System:Role:Delete',
- JSON_OBJECT('title', 'system.role.delete', 'hideInMenu', true)),
+ json_build_object('title', 'system.role.delete', 'hideInMenu', true)),
 
 -- 用户管理按钮
 (20301, 203, 'SystemUserCreate', 'system.user.create', 3, null, null, '', 1, 1, 'System:User:Create',
- JSON_OBJECT('title', 'system.user.create', 'hideInMenu', true)),
+ json_build_object('title', 'system.user.create', 'hideInMenu', true)),
 (20302, 203, 'SystemUserEdit', 'system.user.edit', 3, null, null, '', 2, 1, 'System:User:Edit',
- JSON_OBJECT('title', 'system.user.edit', 'hideInMenu', true)),
+ json_build_object('title', 'system.user.edit', 'hideInMenu', true)),
 (20303, 203, 'SystemUserDelete', 'system.user.delete', 3, null, null, '', 3, 1, 'System:User:Delete',
- JSON_OBJECT('title', 'system.user.delete', 'hideInMenu', true)),
+ json_build_object('title', 'system.user.delete', 'hideInMenu', true)),
 
 -- 部门管理按钮
 (20401, 204, 'SystemDeptCreate', 'system.dept.create', 3, null, null, '', 1, 1, 'System:Dept:Create',
- JSON_OBJECT('title', 'system.dept.create', 'hideInMenu', true)),
+ json_build_object('title', 'system.dept.create', 'hideInMenu', true)),
 (20402, 204, 'SystemDeptEdit', 'system.dept.edit', 3, null, null, '', 2, 1, 'System:Dept:Edit',
- JSON_OBJECT('title', 'system.dept.edit', 'hideInMenu', true)),
+ json_build_object('title', 'system.dept.edit', 'hideInMenu', true)),
 (20403, 204, 'SystemDeptDelete', 'system.dept.delete', 3, null, null, '', 3, 1, 'System:Dept:Delete',
- JSON_OBJECT('title', 'system.dept.delete', 'hideInMenu', true)),
+ json_build_object('title', 'system.dept.delete', 'hideInMenu', true)),
 
 -- 媒体节点管理按钮
 (30101, 301, 'MediaNodeCreate', 'media.node.create', 3, null, null, '', 1, 1, 'Media:Node:Create',
- JSON_OBJECT('title', 'media.node.create', 'hideInMenu', true)),
+ json_build_object('title', 'media.node.create', 'hideInMenu', true)),
 (30102, 301, 'MediaNodeEdit', 'media.node.edit', 3, null, null, '', 2, 1, 'Media:Node:Edit',
- JSON_OBJECT('title', 'media.node.edit', 'hideInMenu', true)),
+ json_build_object('title', 'media.node.edit', 'hideInMenu', true)),
 (30103, 301, 'MediaNodeDelete', 'media.node.delete', 3, null, null, '', 3, 1, 'Media:Node:Delete',
- JSON_OBJECT('title', 'media.node.delete', 'hideInMenu', true)),
+ json_build_object('title', 'media.node.delete', 'hideInMenu', true)),
 
 -- 流媒体列表按钮
 (30301, 303, 'MediaStreamClose', 'media.list.actions.close', 3, null, null, '', 1, 1, 'Media:Stream:Close',
- JSON_OBJECT('title', 'media.list.actions.close', 'hideInMenu', true)),
+ json_build_object('title', 'media.list.actions.close', 'hideInMenu', true)),
 (30302, 303, 'MediaStreamExport', 'media.list.actions.export', 3, null, null, '', 2, 1, 'Media:List:Export',
- JSON_OBJECT('title', 'media.list.actions.export', 'hideInMenu', true));
+ json_build_object('title', 'media.list.actions.export', 'hideInMenu', true));
 
 -- 插入ProtocolLab(协议验证台)菜单
 INSERT INTO tb_menu (id, parent_id, menu_code, menu_name, menu_type, path, component, icon, sort_order, status,
@@ -363,12 +340,12 @@ INSERT INTO tb_menu (id, parent_id, menu_code, menu_name, menu_type, path, compo
 VALUES
 -- 协议验证台目录
 (400, 0, 'ProtocolLab', 'protocolLab.category', 1, '/protocol-lab', '', 'mdi:lan-connect', 9995, 1, '',
- JSON_OBJECT('icon', 'mdi:lan-connect', 'order', 9995, 'title', 'protocolLab.category', 'hideInMenu', false)),
+ json_build_object('icon', 'mdi:lan-connect', 'order', 9995, 'title', 'protocolLab.category', 'hideInMenu', false)),
 
 -- GB28181 协议验证台页面
 (401, 400, 'ProtocolLabGb28181', 'protocolLab.menu', 2, '/protocol-lab/gb28181', '/protocol-lab/index',
  'mdi:lan-connect', 1, 1, 'ProtocolLab:Gb28181:Query',
- JSON_OBJECT('icon', 'mdi:lan-connect', 'title', 'protocolLab.menu', 'hideInMenu', false));
+ json_build_object('icon', 'mdi:lan-connect', 'title', 'protocolLab.menu', 'hideInMenu', false));
 
 -- 插入Device(GB28181设备管理)菜单 + 列表
 INSERT INTO tb_menu (id, parent_id, menu_code, menu_name, menu_type, path, component, icon, sort_order, status,
@@ -376,50 +353,50 @@ INSERT INTO tb_menu (id, parent_id, menu_code, menu_name, menu_type, path, compo
 VALUES
 -- 设备管理目录
 (500, 0, 'Device', 'device.menu', 1, '/device', '', 'mdi:cctv', 9994, 1, '',
- JSON_OBJECT('icon', 'mdi:cctv', 'order', 9994, 'title', 'device.menu', 'hideInMenu', false)),
+ json_build_object('icon', 'mdi:cctv', 'order', 9994, 'title', 'device.menu', 'hideInMenu', false)),
 
 -- 设备列表
 (501, 500, 'DeviceList', 'device.title', 2, '/device/list', '/device/list', 'mdi:cctv', 1, 1,
  'Device:Device:Query',
- JSON_OBJECT('icon', 'mdi:cctv', 'title', 'device.title', 'hideInMenu', false)),
+ json_build_object('icon', 'mdi:cctv', 'title', 'device.title', 'hideInMenu', false)),
 
 -- 设备通道列表(S5 钻取页,隐藏于菜单,由设备列表「通道数」path 导航进入)
 (502, 500, 'DeviceChannelList', 'device.channel.title', 2, '/device/channel/:deviceId', '/device/channel/list',
  'mdi:video-input-component', 2, 1, 'Device:Device:Query',
- JSON_OBJECT('icon', 'mdi:video-input-component', 'title', 'device.channel.title', 'hideInMenu', true));
+ json_build_object('icon', 'mdi:video-input-component', 'title', 'device.channel.title', 'hideInMenu', true));
 
 -- 插入Device按钮权限(menu_type=3,隐藏,仅用于鉴权,与前端 hasAccessByCodes 引用对齐)
 INSERT INTO tb_menu (id, parent_id, menu_code, menu_name, menu_type, path, component, icon, sort_order, status,
                      permission, meta)
 VALUES
 (50101, 501, 'DeviceDetail', 'device.action.detail', 3, null, null, '', 1, 1, 'Device:Device:Query',
- JSON_OBJECT('title', 'device.action.detail', 'hideInMenu', true)),
+ json_build_object('title', 'device.action.detail', 'hideInMenu', true)),
 (50102, 501, 'DeviceLive', 'device.action.live', 3, null, null, '', 2, 1, 'Device:Cmd:Live',
- JSON_OBJECT('title', 'device.action.live', 'hideInMenu', true)),
+ json_build_object('title', 'device.action.live', 'hideInMenu', true)),
 (50103, 501, 'DevicePtz', 'device.section.ptz', 3, null, null, '', 3, 1, 'Device:Cmd:Ptz',
- JSON_OBJECT('title', 'device.section.ptz', 'hideInMenu', true)),
+ json_build_object('title', 'device.section.ptz', 'hideInMenu', true)),
 (50104, 501, 'DeviceQuery', 'device.section.query', 3, null, null, '', 4, 1, 'Device:Cmd:Query',
- JSON_OBJECT('title', 'device.section.query', 'hideInMenu', true)),
+ json_build_object('title', 'device.section.query', 'hideInMenu', true)),
 (50105, 501, 'DeviceConfig', 'device.section.config', 3, null, null, '', 5, 1, 'Device:Cmd:Config',
- JSON_OBJECT('title', 'device.section.config', 'hideInMenu', true)),
+ json_build_object('title', 'device.section.config', 'hideInMenu', true)),
 (50106, 501, 'DeviceRecord', 'device.section.record', 3, null, null, '', 6, 1, 'Device:Cmd:Record',
- JSON_OBJECT('title', 'device.section.record', 'hideInMenu', true)),
+ json_build_object('title', 'device.section.record', 'hideInMenu', true)),
 (50107, 501, 'DeviceAlarm', 'device.section.alarm', 3, null, null, '', 7, 1, 'Device:Cmd:Alarm',
- JSON_OBJECT('title', 'device.section.alarm', 'hideInMenu', true)),
+ json_build_object('title', 'device.section.alarm', 'hideInMenu', true)),
 (50108, 501, 'DeviceBroadcast', 'device.action.broadcast', 3, null, null, '', 8, 1, 'Device:Cmd:Broadcast',
- JSON_OBJECT('title', 'device.action.broadcast', 'hideInMenu', true)),
+ json_build_object('title', 'device.action.broadcast', 'hideInMenu', true)),
 (50109, 501, 'DeviceEdit', 'device.action.edit', 3, null, null, '', 9, 1, 'Device:Device:Edit',
- JSON_OBJECT('title', 'device.action.edit', 'hideInMenu', true)),
+ json_build_object('title', 'device.action.edit', 'hideInMenu', true)),
 (50110, 501, 'DeviceDelete', 'device.action.delete', 3, null, null, '', 10, 1, 'Device:Device:Delete',
- JSON_OBJECT('title', 'device.action.delete', 'hideInMenu', true)),
+ json_build_object('title', 'device.action.delete', 'hideInMenu', true)),
 (50111, 501, 'DeviceSubscription', 'device.section.subscribe', 3, null, null, '', 11, 1, 'Device:Subscription:Edit',
- JSON_OBJECT('title', 'device.section.subscribe', 'hideInMenu', true)),
+ json_build_object('title', 'device.section.subscribe', 'hideInMenu', true)),
 
 -- 设备通道列表（502）按钮权限：编辑 / 删除（含批量删除、清离线，共用 Delete 权限码）
 (50201, 502, 'DeviceChannelEdit', 'device.action.edit', 3, null, null, '', 1, 1, 'Device:Channel:Edit',
- JSON_OBJECT('title', 'device.action.edit', 'hideInMenu', true)),
+ json_build_object('title', 'device.action.edit', 'hideInMenu', true)),
 (50202, 502, 'DeviceChannelDelete', 'device.action.delete', 3, null, null, '', 2, 1, 'Device:Channel:Delete',
- JSON_OBJECT('title', 'device.action.delete', 'hideInMenu', true));
+ json_build_object('title', 'device.action.delete', 'hideInMenu', true));
 
 -- 插入级联平台管理菜单（601，作为设备管理的子菜单）
 INSERT INTO tb_menu (id, parent_id, menu_code, menu_name, menu_type, path, component, icon, sort_order, status,
@@ -437,19 +414,19 @@ INSERT INTO tb_menu (id, parent_id, menu_code, menu_name, menu_type, path, compo
                      permission, meta)
 VALUES
 (60101, 601, 'CascadePlatformCreate', 'cascade.platform.create', 3, null, null, '', 1, 1, 'Cascade:Platform:Create',
- JSON_OBJECT('title', 'cascade.platform.create', 'hideInMenu', true)),
+ json_build_object('title', 'cascade.platform.create', 'hideInMenu', true)),
 (60102, 601, 'CascadePlatformEdit', 'cascade.platform.edit', 3, null, null, '', 2, 1, 'Cascade:Platform:Edit',
- JSON_OBJECT('title', 'cascade.platform.edit', 'hideInMenu', true)),
+ json_build_object('title', 'cascade.platform.edit', 'hideInMenu', true)),
 (60103, 601, 'CascadePlatformDelete', 'cascade.platform.delete', 3, null, null, '', 3, 1, 'Cascade:Platform:Delete',
- JSON_OBJECT('title', 'cascade.platform.delete', 'hideInMenu', true)),
+ json_build_object('title', 'cascade.platform.delete', 'hideInMenu', true)),
 (60104, 601, 'CascadePlatformStatus', 'cascade.platform.status', 3, null, null, '', 4, 1, 'Cascade:Platform:Status',
- JSON_OBJECT('title', 'cascade.platform.status', 'hideInMenu', true)),
+ json_build_object('title', 'cascade.platform.status', 'hideInMenu', true)),
 (60201, 602, 'CascadeChannelCreate', 'cascade.channel.create', 3, null, null, '', 1, 1, 'Cascade:Channel:Create',
- JSON_OBJECT('title', 'cascade.channel.create', 'hideInMenu', true)),
+ json_build_object('title', 'cascade.channel.create', 'hideInMenu', true)),
 (60202, 602, 'CascadeChannelEdit', 'cascade.channel.edit', 3, null, null, '', 2, 1, 'Cascade:Channel:Edit',
- JSON_OBJECT('title', 'cascade.channel.edit', 'hideInMenu', true)),
+ json_build_object('title', 'cascade.channel.edit', 'hideInMenu', true)),
 (60203, 602, 'CascadeChannelDelete', 'cascade.channel.delete', 3, null, null, '', 3, 1, 'Cascade:Channel:Delete',
- JSON_OBJECT('title', 'cascade.channel.delete', 'hideInMenu', true));
+ json_build_object('title', 'cascade.channel.delete', 'hideInMenu', true));
 
 -- 插入Project子菜单
 INSERT INTO tb_menu (id, parent_id, menu_code, menu_name, menu_type, path, component, icon, sort_order, status,
@@ -457,18 +434,18 @@ INSERT INTO tb_menu (id, parent_id, menu_code, menu_name, menu_type, path, compo
 VALUES
 -- VbenDocument 文档
 (901, 9, 'VbenDocument', 'demos.vben.document', 2, '/vben-admin/document', 'IFrameView', 'carbon:book', 1, 1, '',
- JSON_OBJECT('icon', 'carbon:book', 'iframeSrc', 'https://doc.vben.pro', 'title', 'demos.vben.document', 'hideInMenu',
+ json_build_object('icon', 'carbon:book', 'iframeSrc', 'https://doc.vben.pro', 'title', 'demos.vben.document', 'hideInMenu',
              false)),
 
 -- VbenGithub Github链接
 (902, 9, 'VbenGithub', 'Github', 2, '/vben-admin/github', 'IFrameView', 'carbon:logo-github', 2, 1, '',
- JSON_OBJECT('icon', 'carbon:logo-github', 'link', 'https://github.com/vbenjs/vue-vben-admin', 'title', 'Github',
+ json_build_object('icon', 'carbon:logo-github', 'link', 'https://github.com/vbenjs/vue-vben-admin', 'title', 'Github',
              'hideInMenu', false)),
 
 -- VbenAntdv Antdv链接 (状态为禁用)
 (903, 9, 'VbenAntdv', 'demos.vben.antdv', 2, '/vben-admin/antdv', 'IFrameView', 'carbon:hexagon-vertical-solid', 3,
  0, '',
- JSON_OBJECT('icon', 'carbon:hexagon-vertical-solid', 'badgeType', 'dot', 'link', 'https://ant.vben.pro', 'title',
+ json_build_object('icon', 'carbon:hexagon-vertical-solid', 'badgeType', 'dot', 'link', 'https://ant.vben.pro', 'title',
              'demos.vben.antdv', 'hideInMenu', false));
 
 -- 给管理员用户分配管理员角色
@@ -484,7 +461,6 @@ WHERE status = 1;
 -- ----------------------------
 -- Table structure for tb_stream_proxy
 -- ----------------------------
-DROP TABLE IF EXISTS tb_stream_proxy;
 CREATE TABLE tb_stream_proxy
 (
     id            BIGSERIAL,
@@ -497,17 +473,16 @@ CREATE TABLE tb_stream_proxy
     online_status INT                                                     NOT NULL DEFAULT 0,
     proxy_key     VARCHAR(255)           DEFAULT NULL,
     server_id VARCHAR(64) DEFAULT NULL,
-    enabled       SMALLINT(1)                                              NOT NULL DEFAULT 1,
+    enabled       SMALLINT                                              NOT NULL DEFAULT 1,
     description   VARCHAR(500)           DEFAULT '',
     extend        TEXT,
     PRIMARY KEY (id),
-    UNIQUE (app, stream),
+    UNIQUE (app, stream)
 );
 
 -- ----------------------------
 -- Table structure for tb_push_proxy
 -- ----------------------------
-DROP TABLE IF EXISTS tb_push_proxy;
 CREATE TABLE tb_push_proxy
 (
     id            BIGSERIAL,
@@ -521,17 +496,16 @@ CREATE TABLE tb_push_proxy
     online_status INT                                                     NOT NULL DEFAULT 0,
     proxy_key     VARCHAR(255)           DEFAULT NULL,
     server_id     VARCHAR(64)            DEFAULT NULL,
-    enabled       SMALLINT(1)                                              NOT NULL DEFAULT 1,
+    enabled       SMALLINT                                              NOT NULL DEFAULT 1,
     description   VARCHAR(500)           DEFAULT '',
     extend TEXT,
     PRIMARY KEY (id),
-    UNIQUE (app, stream),
+    UNIQUE (app, stream)
 );
 
 -- ----------------------------
 -- Table structure for tb_media_session
 -- ----------------------------
-DROP TABLE IF EXISTS tb_media_session;
 CREATE TABLE tb_media_session
 (
     id           BIGSERIAL,
@@ -550,13 +524,12 @@ CREATE TABLE tb_media_session
     ref_count      INT                                                   NOT NULL DEFAULT 0,
     PRIMARY KEY (id),
     UNIQUE (call_id),
-    UNIQUE (stream_id),
+    UNIQUE (stream_id)
 );
 
 -- ----------------------------
 -- Table structure for tb_alarm
 -- ----------------------------
-DROP TABLE IF EXISTS tb_alarm;
 CREATE TABLE tb_alarm
 (
     id          BIGSERIAL,
@@ -570,14 +543,13 @@ CREATE TABLE tb_alarm
     description VARCHAR(512)         DEFAULT NULL,
     ack_status  INT                                                  NOT NULL DEFAULT 0,
     extend      TEXT,
-    PRIMARY KEY (id),
+    PRIMARY KEY (id)
 );
 
 
 -- ----------------------------
 -- Table structure for tb_device_subscription  (GB28181-2022 订阅状态)
 -- ----------------------------
-DROP TABLE IF EXISTS tb_device_subscription;
 CREATE TABLE tb_device_subscription
 (
     id               BIGSERIAL,
@@ -594,14 +566,13 @@ CREATE TABLE tb_device_subscription
     last_notify_time TIMESTAMP                                                      DEFAULT NULL,
     extend           TEXT,
     PRIMARY KEY (id),
-    UNIQUE (device_id, sub_type),
+    UNIQUE (device_id, sub_type)
 );
 
 
 -- ----------------------------
--- Table structure for tb_device_position  (��动位置落库)
+-- Table structure for tb_device_position  (移动位置落库)
 -- ----------------------------
-DROP TABLE IF EXISTS tb_device_position;
 CREATE TABLE tb_device_position
 (
     id            BIGSERIAL,
@@ -616,14 +587,13 @@ CREATE TABLE tb_device_position
     altitude      VARCHAR(32)          DEFAULT NULL,
     position_time TIMESTAMP                                                      DEFAULT NULL,
     extend        TEXT,
-    PRIMARY KEY (id),
+    PRIMARY KEY (id)
 );
 
 
 -- ----------------------------
 -- Table structure for tb_cascade_platform  (级联上级平台)
 -- ----------------------------
-DROP TABLE IF EXISTS tb_cascade_platform;
 CREATE TABLE tb_cascade_platform
 (
     id                 BIGSERIAL,
@@ -653,7 +623,6 @@ CREATE TABLE tb_cascade_platform
 -- ----------------------------
 -- Table structure for tb_cascade_channel  (级联上报通道)
 -- ----------------------------
-DROP TABLE IF EXISTS tb_cascade_channel;
 CREATE TABLE tb_cascade_channel
 (
     id                 BIGSERIAL,
@@ -673,7 +642,6 @@ CREATE TABLE tb_cascade_channel
 -- ----------------------------
 -- Table structure for tb_cascade_subscribe  (上级订本平台 → 据此主动推送)
 -- ----------------------------
-DROP TABLE IF EXISTS tb_cascade_subscribe;
 CREATE TABLE tb_cascade_subscribe
 (
     id           BIGSERIAL,
@@ -689,14 +657,13 @@ CREATE TABLE tb_cascade_subscribe
     status       SMALLINT                                               NOT NULL DEFAULT 1,
     extend       TEXT,
     PRIMARY KEY (id),
-    UNIQUE (platform_id, sub_type),
+    UNIQUE (platform_id, sub_type)
 );
 
 
 -- ----------------------------
 -- Table structure for tb_cascade_record_request  (上级查录像 → 转查真实设备 → 异步聚合回包)
 -- ----------------------------
-DROP TABLE IF EXISTS tb_cascade_record_request;
 CREATE TABLE tb_cascade_record_request
 (
     id                 BIGSERIAL,
@@ -712,12 +679,11 @@ CREATE TABLE tb_cascade_record_request
     end_time           VARCHAR(32)          DEFAULT NULL,
     status             SMALLINT                                               NOT NULL DEFAULT 0,
     extend             TEXT,
-    PRIMARY KEY (id),
+    PRIMARY KEY (id)
 );
 
 
-SET NAMES utf8mb4;
-SET FOREIGN_KEY_CHECKS = 0;
+
 
 -- ----------------------------
 -- 插入拉流代理管理菜单
@@ -728,7 +694,7 @@ VALUES
 -- 拉流代理管理主菜单
 (304, 300, 'MediaStreamProxy', 'media.streamProxy.title', 2, '/media/stream-proxy', '/media/stream-proxy/list',
  'mdi:video-switch', 4, 1, 'Media:StreamProxy:List',
- JSON_OBJECT('icon', 'mdi:video-switch', 'title', 'media.streamProxy.title', 'hideInMenu', false));
+ json_build_object('icon', 'mdi:video-switch', 'title', 'media.streamProxy.title', 'hideInMenu', false));
 
 -- ----------------------------
 -- 插入拉流代理管理按钮权限
@@ -738,23 +704,23 @@ INSERT INTO tb_menu (id, parent_id, menu_code, menu_name, menu_type, path, compo
 VALUES
 -- 新增拉流代理按钮
 (30401, 304, 'MediaStreamProxyCreate', 'media.streamProxy.create', 3, null, null, '', 1, 1, 'Media:StreamProxy:Create',
- JSON_OBJECT('title', 'media.streamProxy.create', 'hideInMenu', true)),
+ json_build_object('title', 'media.streamProxy.create', 'hideInMenu', true)),
 
 -- 编辑拉流代理按钮
 (30402, 304, 'MediaStreamProxyEdit', 'media.streamProxy.edit', 3, null, null, '', 2, 1, 'Media:StreamProxy:Edit',
- JSON_OBJECT('title', 'media.streamProxy.edit', 'hideInMenu', true)),
+ json_build_object('title', 'media.streamProxy.edit', 'hideInMenu', true)),
 
 -- 删除拉流代理按钮
 (30403, 304, 'MediaStreamProxyDelete', 'media.streamProxy.delete', 3, null, null, '', 3, 1, 'Media:StreamProxy:Delete',
- JSON_OBJECT('title', 'media.streamProxy.delete', 'hideInMenu', true)),
+ json_build_object('title', 'media.streamProxy.delete', 'hideInMenu', true)),
 
 -- 查看拉流代理详情按钮
 (30404, 304, 'MediaStreamProxyView', 'media.streamProxy.view', 3, null, null, '', 4, 1, 'Media:StreamProxy:View',
- JSON_OBJECT('title', 'media.streamProxy.view', 'hideInMenu', true)),
+ json_build_object('title', 'media.streamProxy.view', 'hideInMenu', true)),
 
 -- 启用/禁用拉流代理按钮
 (30405, 304, 'MediaStreamProxyStatus', 'media.streamProxy.status', 3, null, null, '', 5, 1, 'Media:StreamProxy:Status',
- JSON_OBJECT('title', 'media.streamProxy.status', 'hideInMenu', true)),
+ json_build_object('title', 'media.streamProxy.status', 'hideInMenu', true)),
 
 -- 播放拉流代理按钮
 (30406, 304, 'MediaStreamProxyPlay', 'media.streamProxy.play', 3, null, null, '', 6, 1, 'Media:StreamProxy:Play',
@@ -769,13 +735,13 @@ VALUES
 INSERT INTO tb_role_menu (role_id, menu_id)
 SELECT 1, id
 FROM tb_menu
-WHERE id IN (304, 30401, 30402, 30403, 30404, 30405, 30406);
+WHERE id IN (304, 30401, 30402, 30403, 30404, 30405, 30406)
+ON CONFLICT (role_id, menu_id) DO NOTHING;
 
 -- ----------------------------
 -- 插入推流代理管理菜单
 -- ----------------------------
-INSERT OR
-REPLACE INTO tb_menu (id, parent_id, menu_code, menu_name, menu_type, path, component, icon, sort_order, status,
+INSERT INTO tb_menu (id, parent_id, menu_code, menu_name, menu_type, path, component, icon, sort_order, status,
                       permission, meta)
 VALUES
 -- 推流代理管理主菜单
@@ -784,8 +750,7 @@ VALUES
 -- ----------------------------
 -- 插入推流代理管理按钮权限（简化版）
 -- ----------------------------
-INSERT OR
-REPLACE INTO tb_menu (id, parent_id, menu_code, menu_name, menu_type, path, component, icon, sort_order, status,
+INSERT INTO tb_menu (id, parent_id, menu_code, menu_name, menu_type, path, component, icon, sort_order, status,
                       permission, meta)
 VALUES
 -- 查看推流代理权限（包含列表查看、详情查看、播放等只读操作）
@@ -800,7 +765,8 @@ VALUES
 INSERT INTO tb_role_menu (role_id, menu_id)
 SELECT 1, id
 FROM tb_menu
-WHERE id IN (305, 30501, 30502);
+WHERE id IN (305, 30501, 30502)
+ON CONFLICT (role_id, menu_id) DO NOTHING;
 
 -- ----------------------------
 -- 验证插入结果
@@ -816,7 +782,7 @@ SELECT m.id,
        m.sort_order,
        m.status,
        m.permission,
-       JSON_EXTRACT(m.meta, '$.title') as meta_title
+       m.meta ->> 'title' as meta_title
 FROM tb_menu m
 WHERE m.id IN (304, 30401, 30402, 30403, 30404, 30405, 30406)
 ORDER BY m.id;
@@ -834,9 +800,6 @@ WHERE rm.menu_id IN (304, 30401, 30402, 30403, 30404, 30405, 30406)
 ORDER BY rm.menu_id;
 
 -- 1.0.9 通用业务任务内核
-DROP TABLE IF EXISTS tb_biz_task_event;
-DROP TABLE IF EXISTS tb_biz_task_execution;
-DROP TABLE IF EXISTS tb_biz_task;
 
 CREATE TABLE tb_biz_task
 (
@@ -964,7 +927,6 @@ CREATE INDEX idx_biz_task_event_execution ON tb_biz_task_event (execution_id, oc
 CREATE INDEX idx_biz_task_event_type ON tb_biz_task_event (event_type, occurred_at);
 
 -- 1.0.9 图像资产
-DROP TABLE IF EXISTS tb_image_asset;
 CREATE TABLE tb_image_asset
 (
     id                 BIGSERIAL PRIMARY KEY,
@@ -1005,7 +967,6 @@ CREATE INDEX idx_image_asset_captured ON tb_image_asset (captured_at, asset_id);
 CREATE INDEX idx_image_asset_owner ON tb_image_asset (owner_type, owner_id, create_time);
 CREATE INDEX idx_image_asset_checksum ON tb_image_asset (checksum);
 
-DROP TABLE IF EXISTS tb_image_asset_source;
 CREATE TABLE tb_image_asset_source
 (
     id                  BIGSERIAL PRIMARY KEY,
@@ -1026,7 +987,6 @@ CREATE INDEX idx_image_asset_source_type_created ON tb_image_asset_source (sourc
 CREATE INDEX idx_image_asset_source_entity_created ON tb_image_asset_source (source_entity_type, source_entity_id, create_time);
 CREATE INDEX idx_image_asset_source_task ON tb_image_asset_source (source_task_id);
 
-DROP TABLE IF EXISTS tb_image_collection_config;
 CREATE TABLE tb_image_collection_config
 (
     id                    BIGSERIAL PRIMARY KEY,
@@ -1106,7 +1066,9 @@ INSERT INTO tb_role_menu (role_id, menu_id)
 SELECT 1, id
 FROM tb_menu
 WHERE id IN (800, 801, 80101, 80102)
-ON CONFLICT DO NOTHING;
 ON CONFLICT (role_id, menu_id) DO NOTHING;
 
-SET FOREIGN_KEY_CHECKS = 1;
+-- Menu seeds specify IDs; advance the sequence for subsequent API inserts.
+SELECT setval(pg_get_serial_sequence('tb_menu', 'id'), (SELECT MAX(id) FROM tb_menu));
+
+COMMIT;

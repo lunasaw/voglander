@@ -1,0 +1,98 @@
+name: Tianyan PostgreSQL feature rollback
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/tianyan-postgresql-e2e.yml'
+      - 'scripts/tianyan/postgresql-ci.sh'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  postgresql-api:
+    runs-on: ubuntu-latest
+    timeout-minutes: 24
+    env:
+      TY_BACKEND_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      TY_BOOTSTRAP_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    services:
+      postgres:
+        image: postgres:17.11
+        env:
+          POSTGRES_DB: tianyan_smoke
+          POSTGRES_USER: fixture
+          POSTGRES_PASSWORD: local-pg-ci-fixture
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U fixture -d tianyan_smoke"
+          --health-interval 5s --health-timeout 3s --health-retries 16
+      redis:
+        image: redis:7.2
+        ports:
+          - 6379/tcp
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 3s --health-timeout 2s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: lunasaw/voglander
+          ref: ${{ env.TY_BACKEND_SHA }}
+          path: paired-backend
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: lunasaw/voglander
+          ref: ${{ env.TY_BOOTSTRAP_SHA }}
+          path: postgres-bootstrap
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: temurin
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Apply pinned PostgreSQL bootstrap and replay Tianyan upgrades
+        env:
+          DB_ID: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          test "$(git -C postgres-bootstrap rev-parse HEAD)" = "$TY_BOOTSTRAP_SHA"
+          test "$(git -C paired-backend rev-parse HEAD)" = "$TY_BACKEND_SHA"
+          install -d tianyan-postgres
+          db() { docker exec -i "$DB_ID" psql -X -v ON_ERROR_STOP=1 -U fixture -d tianyan_smoke "$@"; }
+          db < postgres-bootstrap/sql/voglander-postgresql.sql
+          for count in 1 2; do
+            for file in paired-backend/sql/migration/postgresql/{1.0.16-tianyan-demo,1.0.17-tianyan-fixed-fixture,1.0.18-tianyan-event-lifecycle}.sql; do
+              db < "$file"
+            done
+          done
+          pg_version="$(db -Atc 'SHOW server_version')"
+          jq -n --arg pg "$pg_version" --arg backend "$TY_BACKEND_SHA" --arg bootstrap "$TY_BOOTSTRAP_SHA" --arg harness "$(git rev-parse HEAD)" \
+            '{database:"PostgreSQL",version:$pg,backendSha:$backend,bootstrapSha:$bootstrap,harnessSha:$harness,migrationApplications:2}' > tianyan-postgres/environment.json
+      - name: Run actual application against PostgreSQL and Redis
+        env:
+          TY_PG_PORT: ${{ job.services.postgres.ports[5432] }}
+          TY_REDIS_PORT: ${{ job.services.redis.ports[6379] }}
+          TY_PG_CONTAINER: ${{ job.services.postgres.id }}
+          TY_CHECK_FEATURE_ROLLBACK: "1"
+        run: |
+          set -euo pipefail
+          if ! command -v ffmpeg >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y ffmpeg; fi
+          mvn -B --no-transfer-progress -f paired-backend/pom.xml -pl voglander-web -am -Dtest=TianyanRegionCatalogTest -Dsurefire.failIfNoSpecifiedTests=false -Dmaven.javadoc.skip=true package
+          export TY_QA_REPO="$PWD"
+          export TY_JAR="$PWD/paired-backend/voglander-web/target/voglander.jar"
+          export TY_REPORT="$PWD/tianyan-postgres/result.json"
+          sha256sum "$TY_JAR" | cut -d' ' -f1 > tianyan-postgres/jar-sha256.txt
+          bash scripts/tianyan/postgresql-ci.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tianyan-postgresql-feature-rollback-report
+          path: tianyan-postgres/
+          if-no-files-found: ignore

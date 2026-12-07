@@ -1,0 +1,104 @@
+name: Tianyan full catalogue and workbench acceptance
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/tianyan-browser-controls.yml'
+      - 'scripts/tianyan/paired-browser.mjs'
+      - 'scripts/tianyan/paired-acceptance.mjs'
+      - 'scripts/tianyan/full-catalog-sqlite-ci.sh'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  paired:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      TY_BACKEND_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      VOG_FRONTEND_SHA: 92d2c193c144c117bc9ac301cca32b47e937b1a1
+    services:
+      redis:
+        image: redis:7.2
+        ports:
+          - 6379/tcp
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 3s --health-timeout 2s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: lunasaw/voglander
+          ref: ${{ env.TY_BACKEND_SHA }}
+          path: tianyan-backend
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: lunasaw/voglander-vben-frontend
+          ref: ${{ env.VOG_FRONTEND_SHA }}
+          path: tianyan-frontend
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: yescallop/areacodes
+          ref: e2c2b2e1fb4ce1fb76e879aa0b80e229adaf950c
+          path: region-source
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: tianyan-frontend/.node-version
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: tianyan-frontend/package.json
+      - name: Build fixed frontend production bundle
+        working-directory: tianyan-frontend
+        run: |
+          test "$(git rev-parse HEAD)" = "$VOG_FRONTEND_SHA"
+          pnpm install --frozen-lockfile
+          pnpm --filter @vben/web-antd build
+      - name: Build backend and install Chromium and fonts
+        run: |
+          test "$(git -C tianyan-backend rev-parse HEAD)" = "$TY_BACKEND_SHA"
+          mvn -B --no-transfer-progress -f tianyan-backend/pom.xml -pl voglander-web -am -DskipTests -Dmaven.javadoc.skip=true package
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends fonts-noto-cjk ffmpeg
+          mkdir -p "$RUNNER_TEMP/ty-playwright" "$RUNNER_TEMP/ty-chrome"
+          npm install --prefix "$RUNNER_TEMP/ty-playwright" --no-audit --no-fund playwright-core@1.56.1
+          manifest=https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions-with-downloads.json
+          url=$(curl -fsSL --retry 3 --max-time 30 "$manifest" | jq -er '.channels.Stable.downloads["chrome-headless-shell"][] | select(.platform=="linux64") | .url')
+          [[ "$url" == https://storage.googleapis.com/chrome-for-testing-public/*/linux64/chrome-headless-shell-linux64.zip ]]
+          curl -fsSL --retry 3 --max-time 90 "$url" -o "$RUNNER_TEMP/ty-chrome/shell.zip"
+          unzip -q "$RUNNER_TEMP/ty-chrome/shell.zip" -d "$RUNNER_TEMP/ty-chrome"
+      - name: Prepare pinned public acceptance snapshot
+        run: |
+          test "$(git -C region-source rev-parse HEAD)" = e2c2b2e1fb4ce1fb76e879aa0b80e229adaf950c
+          python3 tianyan-backend/scripts/tianyan-db/prepare-areacodes-2025.py region-source/data/2025.txt "$RUNNER_TEMP/catalogue.json"
+      - name: Verify actual paired workbench on SQLite
+        env:
+          TY_REDIS_PORT: ${{ job.services.redis.ports[6379] }}
+          TY_VERIFY_WORKBENCH_CONTROLS: "1"
+        working-directory: tianyan-backend
+        run: |
+          export TY_JAR="$PWD/voglander-web/target/voglander.jar"
+          export TY_QA_REPO="$GITHUB_WORKSPACE"
+          export TY_FRONTEND_DIST="$GITHUB_WORKSPACE/tianyan-frontend/apps/web-antd/dist"
+          export TY_FRONTEND_SHA="$VOG_FRONTEND_SHA"
+          export TY_BACKEND_SHA="$(git rev-parse HEAD)"
+          export TY_BROWSER_EXECUTABLE="$RUNNER_TEMP/ty-chrome/chrome-headless-shell-linux64/chrome-headless-shell"
+          export TY_BROWSER_MODULE="$RUNNER_TEMP/ty-playwright/node_modules/playwright-core/index.mjs"
+          export TY_REPORT="$GITHUB_WORKSPACE/tianyan-paired-report/result.json"
+          export TY_CATALOG_PATH="$RUNNER_TEMP/catalogue.json"
+          bash "$TY_QA_REPO/scripts/tianyan/full-catalog-sqlite-ci.sh"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tianyan-full-catalogue-workbench-report
+          path: tianyan-paired-report/
+          if-no-files-found: ignore
