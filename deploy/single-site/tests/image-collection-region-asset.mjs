@@ -12,6 +12,11 @@ const url=path=>site.origin+'/api'+path;
 const headers=()=>({'content-type':'application/json',...(bearer?{Authorization:bearer}:{})});
 async function call(method,path,data){
     const r=await fetch(url(path),{method,headers:headers(),...(data?{body:JSON.stringify(data)}:{}),signal:AbortSignal.timeout(12000)});
+    if ([502,503,504].includes(r.status)) {
+        const error=new Error(`upstream HTTP ${r.status}`);
+        error.name='TemporaryGatewayError';
+        throw error;
+    }
     assert.equal(r.status,200,path);
     const j=await r.json();assert.equal(j.code,0,path);
     return j.data;
@@ -26,11 +31,36 @@ assert.equal(matching.length,1,'a cold fixture must contain exactly one browser-
 const [task]=matching;
 assert(task.taskId,'cannot resolve the browser-created synthetic task');
 let selected;
-for(let i=0;i<36;i++){
-    const assets=await call('POST','/api/v1/images/getPage?page=1&size=10',{sourceTaskId:task.taskId});
-    selected=assets.items[0];
-    if(selected?.assetId)break;
+let pollAttempts=0;
+let temporaryErrors=0;
+const pollDeadline=Date.now()+135_000;
+while (Date.now()<pollDeadline) {
+    pollAttempts++;
+    try {
+        const assets=await call('POST','/api/v1/images/getPage?page=1&size=10',{sourceTaskId:task.taskId});
+        selected=assets.items[0];
+        if (selected?.assetId) break;
+    } catch(error) {
+        if (!['TimeoutError','TemporaryGatewayError'].includes(error.name)) throw error;
+        temporaryErrors++;
+        console.warn('Image query temporarily unavailable: '+error.name+' at poll '+pollAttempts);
+    }
     await sleep(3000);
+}
+console.log(JSON.stringify({imageQueryAttempts:pollAttempts,imageQueryTemporaryErrors:temporaryErrors}));
+if (!selected?.assetId) {
+    try {
+        const latest=await call('POST','/api/v1/image-collection-tasks/getPage?page=1&size=50',{
+            regionCode:'440100',regionVersion:process.env.VOG_E2E_REGION_VERSION
+        });
+        const current=latest.items.find(item=>item.taskId===task.taskId);
+        console.error('Capture state at deadline:',JSON.stringify({
+            state:current?.state??'MISSING',successCount:current?.successCount??null,
+            failedCount:current?.failedCount??null,hasResult:!!current?.resultRefId,
+        }));
+    } catch(error) {
+        console.error('Task status query also unavailable at deadline:',error.name);
+    }
 }
 assert(selected?.assetId,'task existed but no downloadable image was produced');
 const content=await fetch(url('/api/v1/images/'+encodeURIComponent(selected.assetId)+'/content'),{headers:headers(),signal:AbortSignal.timeout(12000)});
