@@ -104,6 +104,7 @@ class BizTaskCompletionManagerTest extends BaseTest {
 
         BizTaskExecutionDTO completed = reloadExecution(execution.getExecutionId());
         assertEquals(TaskExecutionStateEnum.SUCCEEDED.name(), completed.getState());
+        assertEquals(Boolean.FALSE, completed.getRetryable());
         assertEquals(10L, completed.getProgressCurrent());
         assertEquals(10L, completed.getProgressTotal());
         assertEquals(finishedAt, completed.getFinishedAt());

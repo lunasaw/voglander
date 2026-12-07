@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Tianyan V11 feed data",
+  "oneOf": [
+    {
+      "type": "object",
+      "required": [
+        "type",
+        "resumeCursor"
+      ],
+      "properties": {
+        "type": {
+          "const": "ready"
+        },
+        "resumeCursor": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "required": [
+        "type",
+        "reason"
+      ],
+      "properties": {
+        "type": {
+          "const": "reset"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        },
+        "resumeCursor": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "required": [
+        "type",
+        "entityId",
+        "revision"
+      ],
+      "properties": {
+        "type": {
+          "enum": [
+            "event.upsert",
+            "event.remove",
+            "observation.upsert",
+            "observation.remove",
+            "task.state",
+            "evidence.state"
+          ]
+        },
+        "entityId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "taskId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "resumeCursor": {
+          "type": "string",
+          "minLength": 1
+        },
+        "payload": {
+          "type": "object"
+        }
+      },
+      "additionalProperties": false
+    }
+  ]
+}

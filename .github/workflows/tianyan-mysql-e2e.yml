@@ -1,0 +1,83 @@
+name: Tianyan MySQL application acceptance
+on:
+  pull_request:
+    paths:
+      - 'sql/voglander.sql'
+      - 'sql/migration/mysql/*tianyan*'
+      - 'scripts/tianyan-db/mysql-application-ci.sh'
+      - '.github/workflows/tianyan-mysql-e2e.yml'
+      - 'voglander-web/src/main/java/**/tianyan/**'
+      - 'voglander-service/src/main/java/**/tianyan/**'
+      - 'voglander-repository/src/main/resources/mapper/BizTaskExecutionMapper.xml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  mysql-api:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: local-root-ci-fixture
+          MYSQL_DATABASE: tianyan_smoke
+          MYSQL_USER: fixture
+          MYSQL_PASSWORD: local-ci-fixture
+        ports:
+          - 3306/tcp
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -uroot -plocal-root-ci-fixture"
+          --health-interval 5s --health-timeout 3s --health-retries 20
+      redis:
+        image: redis:7.2
+        ports:
+          - 6379/tcp
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 3s --health-timeout 2s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: lunasaw/voglander
+          ref: 2d27d81241fd8c494b1a411bb254baaf4af272ab
+          path: tianyan-qa
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: temurin
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Apply MySQL stock bootstrap and Tianyan migrations
+        env:
+          DB_ID: ${{ job.services.mysql.id }}
+        run: |
+          for script in sql/voglander.sql sql/migration/mysql/1.0.16-tianyan-demo.sql sql/migration/mysql/1.0.17-tianyan-fixed-fixture.sql sql/migration/mysql/1.0.18-tianyan-event-lifecycle.sql; do
+            printf 'Applying %s\n' "$script"
+            docker exec -i -e MYSQL_PWD=local-ci-fixture "$DB_ID" mysql -u fixture tianyan_smoke < "$script"
+          done
+      - name: Run synthetic MySQL application acceptance
+        env:
+          TY_MYSQL_PORT: ${{ job.services.mysql.ports[3306] }}
+          TY_REDIS_PORT: ${{ job.services.redis.ports[6379] }}
+        run: |
+          if ! command -v ffmpeg >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y ffmpeg; fi
+          mvn -B --no-transfer-progress -pl voglander-web -am -DskipTests -Dmaven.javadoc.skip=true package
+          export TY_JAR="$PWD/voglander-web/target/voglander.jar"
+          export TY_QA_REPO="$PWD/tianyan-qa"
+          export TY_REPORT="$PWD/tianyan-mysql-result.json"
+          export TY_BACKEND_SHA="$(git rev-parse HEAD)"
+          bash scripts/tianyan-db/mysql-application-ci.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tianyan-mysql-application-report
+          path: tianyan-mysql-result.json
+          if-no-files-found: ignore
+

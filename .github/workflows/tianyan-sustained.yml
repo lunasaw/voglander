@@ -1,0 +1,92 @@
+name: Tianyan sustained synthetic acceptance
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/tianyan-sustained.yml'
+      - 'scripts/tianyan/load/isolated-ci.sh'
+      - 'scripts/tianyan/load/run.mjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tianyan-sustained-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+jobs:
+  serial-soak:
+    runs-on: ubuntu-latest
+    timeout-minutes: 95
+    env:
+      TY_LOAD_BACKEND_SHA: 3d0975b42472e706198cde9daf5445d00cd866a2
+    services:
+      baselineRedis:
+        image: redis:7.2
+        ports:
+          - 6379/tcp
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 3s --health-timeout 2s --health-retries 10
+      fixtureRedis:
+        image: redis:7.2
+        ports:
+          - 6379/tcp
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 3s --health-timeout 2s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: lunasaw/voglander
+          ref: ${{ env.TY_LOAD_BACKEND_SHA }}
+          path: tianyan-backend
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+          cache-dependency-path: 'tianyan-backend/**/pom.xml'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build and identify the pinned backend
+        working-directory: tianyan-backend
+        run: |
+          test "$(git rev-parse HEAD)" = "$TY_LOAD_BACKEND_SHA"
+          mvn -B --no-transfer-progress -pl voglander-web -am -DskipTests -Dmaven.javadoc.skip=true package
+          install -m 0444 voglander-web/target/voglander.jar "$RUNNER_TEMP/tianyan-pinned.jar"
+          echo "TY_JAR=$RUNNER_TEMP/tianyan-pinned.jar" >> "$GITHUB_ENV"
+          sha256sum "$RUNNER_TEMP/tianyan-pinned.jar"
+      - name: Verify harness inputs
+        run: |
+          bash -n scripts/tianyan/load/isolated-ci.sh
+          node --check scripts/tianyan/load/run.mjs
+          node scripts/tianyan/load/run.mjs --self-test
+      - name: Baseline 30-minute load; stop tasks and confirm process shutdown
+        id: baseline
+        env:
+          TY_REDIS_PORT: ${{ job.services.baselineRedis.ports[6379] }}
+        run: TY_LOAD_REPORT="$PWD/tianyan-sustained/baseline.json" bash scripts/tianyan/load/isolated-ci.sh baseline
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tianyan-4-camera-baseline
+          path: tianyan-sustained/baseline.json*
+          if-no-files-found: ignore
+      - name: Fifty synthetic event sources; 360 rounds with independent SQLite and Redis
+        if: steps.baseline.outcome == 'success'
+        env:
+          TY_REDIS_PORT: ${{ job.services.fixtureRedis.ports[6379] }}
+          TY_EVENT_FIXTURE_ARGS: --event-fixture
+          TY_LOAD_FIXTURE_ROUNDS: '360'
+          TY_LOAD_FIXTURE_RUN: LOAD-001
+        run: TY_LOAD_REPORT="$PWD/tianyan-sustained/fixture50.json" bash scripts/tianyan/load/isolated-ci.sh fixture50
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tianyan-50-source-sustained
+          path: tianyan-sustained/fixture50.json*
+          if-no-files-found: ignore

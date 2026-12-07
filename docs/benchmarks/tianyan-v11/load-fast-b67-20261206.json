@@ -1,0 +1,745 @@
+{
+  "title": "Tianyan V11 isolated synthetic API/SSE capacity",
+  "result": "PASS_FOR_DECLARED_SYNTHETIC_SCOPE",
+  "limitations": [
+    "Only built-in A/B/C/D synthetic cameras admitted; no claim of 50-camera capacity.",
+    "Observers are authenticated Node HTTP/SSE clients, not ten Chromium renderers.",
+    "No actual AMap, external tenant, physical cameras, Redis failure injection, or production load.",
+    "Process RSS/fd/thread readings are direct Linux process probes; task cleanup state and stable IDs are not media-server resource accounting."
+  ],
+  "mode": "smoke",
+  "backendSha": "b67f066049cac673f4fb429142957bbe669f26f8",
+  "frontendSha": null,
+  "scope": "synthetic Guangzhou drills",
+  "workspacePlusTask": true,
+  "expectedSseConnections": 20,
+  "reconnectStaggerMs": 150,
+  "forcedReconnectPeriodSeconds": 8,
+  "database": "SQLite",
+  "jarSha256": "7db6e292db0e1731d19dc23faad94fa3661401b77fd837838cc71ffe3fa7ec90",
+  "requestedSeconds": 40,
+  "expectedObservers": 10,
+  "admittedCameraLimit": 4,
+  "limits": {
+    "visibilityMs": 2000,
+    "geographyMs": 500
+  },
+  "actorCount": 2,
+  "cleanup": {
+    "timeToBothStoppedMs": 1557,
+    "engineBothStopped": true,
+    "postStopSeconds": 3.5,
+    "quiescenceSeconds": 40,
+    "newPostStopObservations": 0,
+    "earlyFdDelta": 1,
+    "processDeltas": {
+      "fd": -1,
+      "sockets": -1,
+      "threads": 14,
+      "rssKiB": 36128
+    }
+  },
+  "elapsedSeconds": 40.007,
+  "streamConcurrency": {
+    "peak": 20,
+    "fullSteadyMs": 38195
+  },
+  "catalogCameras": [
+    "A",
+    "B",
+    "C"
+  ],
+  "checkWindow": {
+    "observedFrom": 1796574908713,
+    "observedBefore": 1796574940720
+  },
+  "geoMs": {
+    "count": 400,
+    "p50Ms": 6,
+    "p95Ms": 13,
+    "maxMs": 67
+  },
+  "geographicByEndpoint": {
+    "regionsMs": {
+      "count": 200,
+      "p50Ms": 6,
+      "p95Ms": 16,
+      "maxMs": 67
+    },
+    "eventsMs": {
+      "count": 200,
+      "p50Ms": 5,
+      "p95Ms": 12,
+      "maxMs": 26
+    }
+  },
+  "receiveToLiveSseMs": {
+    "count": 193,
+    "p50Ms": 427,
+    "p95Ms": 955,
+    "maxMs": 1002
+  },
+  "workspaceReceiveToLiveSseMs": {
+    "count": 193,
+    "p50Ms": 425,
+    "p95Ms": 945,
+    "maxMs": 999
+  },
+  "configuredMaxRssMiB": 900,
+  "resources": [
+    {
+      "point": "idle-before-create",
+      "elapsedMs": -1,
+      "rssKiB": 585444,
+      "threads": 277,
+      "fds": 59,
+      "sockets": 8,
+      "runnerRssKiB": 39996
+    },
+    {
+      "point": "steady",
+      "elapsedMs": 2502,
+      "rssKiB": 597108,
+      "threads": 313,
+      "fds": 80,
+      "sockets": 29,
+      "runnerRssKiB": 44476
+    },
+    {
+      "point": "steady",
+      "elapsedMs": 5002,
+      "rssKiB": 598660,
+      "threads": 313,
+      "fds": 80,
+      "sockets": 29,
+      "runnerRssKiB": 46780
+    },
+    {
+      "point": "steady",
+      "elapsedMs": 7502,
+      "rssKiB": 600976,
+      "threads": 312,
+      "fds": 80,
+      "sockets": 29,
+      "runnerRssKiB": 47420
+    },
+    {
+      "point": "steady",
+      "elapsedMs": 10001,
+      "rssKiB": 609624,
+      "threads": 316,
+      "fds": 82,
+      "sockets": 31,
+      "runnerRssKiB": 48316
+    },
+    {
+      "point": "steady",
+      "elapsedMs": 12502,
+      "rssKiB": 612068,
+      "threads": 316,
+      "fds": 80,
+      "sockets": 29,
+      "runnerRssKiB": 48444
+    },
+    {
+      "point": "steady",
+      "elapsedMs": 15002,
+      "rssKiB": 613472,
+      "threads": 316,
+      "fds": 79,
+      "sockets": 28,
+      "runnerRssKiB": 51516
+    },
+    {
+      "point": "steady",
+      "elapsedMs": 17501,
+      "rssKiB": 613904,
+      "threads": 316,
+      "fds": 80,
+      "sockets": 29,
+      "runnerRssKiB": 51772
+    },
+    {
+      "point": "steady",
+      "elapsedMs": 20001,
+      "rssKiB": 614332,
+      "threads": 316,
+      "fds": 80,
+      "sockets": 29,
+      "runnerRssKiB": 51900
+    },
+    {
+      "point": "steady",
+      "elapsedMs": 22504,
+      "rssKiB": 614796,
+      "threads": 316,
+      "fds": 80,
+      "sockets": 29,
+      "runnerRssKiB": 53052
+    },
+    {
+      "point": "steady",
+      "elapsedMs": 25004,
+      "rssKiB": 615124,
+      "threads": 312,
+      "fds": 79,
+      "sockets": 28,
+      "runnerRssKiB": 53436
+    },
+    {
+      "point": "steady",
+      "elapsedMs": 27505,
+      "rssKiB": 617636,
+      "threads": 312,
+      "fds": 80,
+      "sockets": 29,
+      "runnerRssKiB": 53948
+    },
+    {
+      "point": "steady",
+      "elapsedMs": 30005,
+      "rssKiB": 618440,
+      "threads": 312,
+      "fds": 79,
+      "sockets": 28,
+      "runnerRssKiB": 54460
+    },
+    {
+      "point": "steady",
+      "elapsedMs": 32505,
+      "rssKiB": 619392,
+      "threads": 312,
+      "fds": 80,
+      "sockets": 29,
+      "runnerRssKiB": 54588
+    },
+    {
+      "point": "steady",
+      "elapsedMs": 35006,
+      "rssKiB": 620332,
+      "threads": 312,
+      "fds": 80,
+      "sockets": 29,
+      "runnerRssKiB": 54588
+    },
+    {
+      "point": "steady",
+      "elapsedMs": 37508,
+      "rssKiB": 620968,
+      "threads": 312,
+      "fds": 80,
+      "sockets": 29,
+      "runnerRssKiB": 54716
+    },
+    {
+      "point": "steady",
+      "elapsedMs": 40010,
+      "rssKiB": 621276,
+      "threads": 312,
+      "fds": 80,
+      "sockets": 29,
+      "runnerRssKiB": 54844
+    },
+    {
+      "point": "after-stop-early",
+      "elapsedMs": 45104,
+      "rssKiB": 622444,
+      "threads": 312,
+      "fds": 60,
+      "sockets": 9,
+      "runnerRssKiB": 55228
+    },
+    {
+      "point": "after-close-client-pools-quiescence",
+      "elapsedMs": 81606,
+      "rssKiB": 621572,
+      "threads": 291,
+      "fds": 58,
+      "sockets": 7,
+      "runnerRssKiB": 55228
+    }
+  ],
+  "observers": [
+    {
+      "observer": 0,
+      "scope": "task",
+      "taskType": "VEHICLE_DEMO",
+      "connections": 2,
+      "resumedConnections": 1,
+      "forcedReconnects": 1,
+      "remoteEnds": 0,
+      "overloadedReconnects": 0,
+      "readQueries": 40,
+      "ready": 2,
+      "resets": 0,
+      "duplicateCursors": 0,
+      "liveObservations": 19,
+      "replayedObservations": 1,
+      "postResumeObservations": 16,
+      "coverableObservations": 16,
+      "missedPersistedObservations": 0,
+      "cameras": [
+        "A",
+        "B",
+        "C"
+      ]
+    },
+    {
+      "observer": 0,
+      "scope": "workspace",
+      "taskType": "VEHICLE_DEMO",
+      "connections": 2,
+      "resumedConnections": 1,
+      "forcedReconnects": 1,
+      "remoteEnds": 0,
+      "overloadedReconnects": 0,
+      "readQueries": 0,
+      "ready": 2,
+      "resets": 0,
+      "duplicateCursors": 0,
+      "liveObservations": 19,
+      "replayedObservations": 1,
+      "postResumeObservations": 16,
+      "coverableObservations": 16,
+      "missedPersistedObservations": 0,
+      "cameras": [
+        "A",
+        "B",
+        "C"
+      ]
+    },
+    {
+      "observer": 1,
+      "scope": "task",
+      "taskType": "VEHICLE_DEMO",
+      "connections": 2,
+      "resumedConnections": 1,
+      "forcedReconnects": 1,
+      "remoteEnds": 0,
+      "overloadedReconnects": 0,
+      "readQueries": 40,
+      "ready": 2,
+      "resets": 0,
+      "duplicateCursors": 0,
+      "liveObservations": 19,
+      "replayedObservations": 1,
+      "postResumeObservations": 16,
+      "coverableObservations": 16,
+      "missedPersistedObservations": 0,
+      "cameras": [
+        "A",
+        "B",
+        "C"
+      ]
+    },
+    {
+      "observer": 1,
+      "scope": "workspace",
+      "taskType": "VEHICLE_DEMO",
+      "connections": 2,
+      "resumedConnections": 1,
+      "forcedReconnects": 1,
+      "remoteEnds": 0,
+      "overloadedReconnects": 0,
+      "readQueries": 0,
+      "ready": 2,
+      "resets": 0,
+      "duplicateCursors": 0,
+      "liveObservations": 19,
+      "replayedObservations": 1,
+      "postResumeObservations": 16,
+      "coverableObservations": 16,
+      "missedPersistedObservations": 0,
+      "cameras": [
+        "A",
+        "B",
+        "C"
+      ]
+    },
+    {
+      "observer": 2,
+      "scope": "task",
+      "taskType": "VEHICLE_DEMO",
+      "connections": 2,
+      "resumedConnections": 1,
+      "forcedReconnects": 1,
+      "remoteEnds": 0,
+      "overloadedReconnects": 0,
+      "readQueries": 40,
+      "ready": 2,
+      "resets": 0,
+      "duplicateCursors": 0,
+      "liveObservations": 19,
+      "replayedObservations": 1,
+      "postResumeObservations": 16,
+      "coverableObservations": 16,
+      "missedPersistedObservations": 0,
+      "cameras": [
+        "A",
+        "B",
+        "C"
+      ]
+    },
+    {
+      "observer": 2,
+      "scope": "workspace",
+      "taskType": "VEHICLE_DEMO",
+      "connections": 2,
+      "resumedConnections": 1,
+      "forcedReconnects": 1,
+      "remoteEnds": 0,
+      "overloadedReconnects": 0,
+      "readQueries": 0,
+      "ready": 2,
+      "resets": 0,
+      "duplicateCursors": 0,
+      "liveObservations": 19,
+      "replayedObservations": 1,
+      "postResumeObservations": 16,
+      "coverableObservations": 16,
+      "missedPersistedObservations": 0,
+      "cameras": [
+        "A",
+        "B",
+        "C"
+      ]
+    },
+    {
+      "observer": 3,
+      "scope": "task",
+      "taskType": "VEHICLE_DEMO",
+      "connections": 2,
+      "resumedConnections": 1,
+      "forcedReconnects": 1,
+      "remoteEnds": 0,
+      "overloadedReconnects": 0,
+      "readQueries": 40,
+      "ready": 2,
+      "resets": 0,
+      "duplicateCursors": 0,
+      "liveObservations": 19,
+      "replayedObservations": 1,
+      "postResumeObservations": 16,
+      "coverableObservations": 16,
+      "missedPersistedObservations": 0,
+      "cameras": [
+        "A",
+        "B",
+        "C"
+      ]
+    },
+    {
+      "observer": 3,
+      "scope": "workspace",
+      "taskType": "VEHICLE_DEMO",
+      "connections": 2,
+      "resumedConnections": 1,
+      "forcedReconnects": 1,
+      "remoteEnds": 0,
+      "overloadedReconnects": 0,
+      "readQueries": 0,
+      "ready": 2,
+      "resets": 0,
+      "duplicateCursors": 0,
+      "liveObservations": 19,
+      "replayedObservations": 1,
+      "postResumeObservations": 16,
+      "coverableObservations": 16,
+      "missedPersistedObservations": 0,
+      "cameras": [
+        "A",
+        "B",
+        "C"
+      ]
+    },
+    {
+      "observer": 4,
+      "scope": "task",
+      "taskType": "VEHICLE_DEMO",
+      "connections": 2,
+      "resumedConnections": 1,
+      "forcedReconnects": 1,
+      "remoteEnds": 0,
+      "overloadedReconnects": 0,
+      "readQueries": 40,
+      "ready": 2,
+      "resets": 0,
+      "duplicateCursors": 0,
+      "liveObservations": 19,
+      "replayedObservations": 1,
+      "postResumeObservations": 16,
+      "coverableObservations": 16,
+      "missedPersistedObservations": 0,
+      "cameras": [
+        "A",
+        "B",
+        "C"
+      ]
+    },
+    {
+      "observer": 4,
+      "scope": "workspace",
+      "taskType": "VEHICLE_DEMO",
+      "connections": 2,
+      "resumedConnections": 1,
+      "forcedReconnects": 1,
+      "remoteEnds": 0,
+      "overloadedReconnects": 0,
+      "readQueries": 0,
+      "ready": 2,
+      "resets": 0,
+      "duplicateCursors": 0,
+      "liveObservations": 19,
+      "replayedObservations": 1,
+      "postResumeObservations": 16,
+      "coverableObservations": 16,
+      "missedPersistedObservations": 0,
+      "cameras": [
+        "A",
+        "B",
+        "C"
+      ]
+    },
+    {
+      "observer": 5,
+      "scope": "task",
+      "taskType": "PERSON_DEMO",
+      "connections": 2,
+      "resumedConnections": 1,
+      "forcedReconnects": 1,
+      "remoteEnds": 0,
+      "overloadedReconnects": 0,
+      "readQueries": 40,
+      "ready": 2,
+      "resets": 0,
+      "duplicateCursors": 0,
+      "liveObservations": 19,
+      "replayedObservations": 1,
+      "postResumeObservations": 16,
+      "coverableObservations": 16,
+      "missedPersistedObservations": 0,
+      "cameras": [
+        "A",
+        "B",
+        "C"
+      ]
+    },
+    {
+      "observer": 5,
+      "scope": "workspace",
+      "taskType": "PERSON_DEMO",
+      "connections": 2,
+      "resumedConnections": 1,
+      "forcedReconnects": 1,
+      "remoteEnds": 0,
+      "overloadedReconnects": 0,
+      "readQueries": 0,
+      "ready": 2,
+      "resets": 0,
+      "duplicateCursors": 0,
+      "liveObservations": 19,
+      "replayedObservations": 1,
+      "postResumeObservations": 16,
+      "coverableObservations": 16,
+      "missedPersistedObservations": 0,
+      "cameras": [
+        "A",
+        "B",
+        "C"
+      ]
+    },
+    {
+      "observer": 6,
+      "scope": "task",
+      "taskType": "PERSON_DEMO",
+      "connections": 2,
+      "resumedConnections": 1,
+      "forcedReconnects": 1,
+      "remoteEnds": 0,
+      "overloadedReconnects": 0,
+      "readQueries": 40,
+      "ready": 2,
+      "resets": 0,
+      "duplicateCursors": 0,
+      "liveObservations": 19,
+      "replayedObservations": 1,
+      "postResumeObservations": 16,
+      "coverableObservations": 16,
+      "missedPersistedObservations": 0,
+      "cameras": [
+        "A",
+        "B",
+        "C"
+      ]
+    },
+    {
+      "observer": 6,
+      "scope": "workspace",
+      "taskType": "PERSON_DEMO",
+      "connections": 2,
+      "resumedConnections": 1,
+      "forcedReconnects": 1,
+      "remoteEnds": 0,
+      "overloadedReconnects": 0,
+      "readQueries": 0,
+      "ready": 2,
+      "resets": 0,
+      "duplicateCursors": 0,
+      "liveObservations": 19,
+      "replayedObservations": 1,
+      "postResumeObservations": 16,
+      "coverableObservations": 16,
+      "missedPersistedObservations": 0,
+      "cameras": [
+        "A",
+        "B",
+        "C"
+      ]
+    },
+    {
+      "observer": 7,
+      "scope": "task",
+      "taskType": "PERSON_DEMO",
+      "connections": 2,
+      "resumedConnections": 1,
+      "forcedReconnects": 1,
+      "remoteEnds": 0,
+      "overloadedReconnects": 0,
+      "readQueries": 40,
+      "ready": 2,
+      "resets": 0,
+      "duplicateCursors": 0,
+      "liveObservations": 20,
+      "replayedObservations": 0,
+      "postResumeObservations": 15,
+      "coverableObservations": 16,
+      "missedPersistedObservations": 0,
+      "cameras": [
+        "A",
+        "B",
+        "C"
+      ]
+    },
+    {
+      "observer": 7,
+      "scope": "workspace",
+      "taskType": "PERSON_DEMO",
+      "connections": 2,
+      "resumedConnections": 1,
+      "forcedReconnects": 1,
+      "remoteEnds": 0,
+      "overloadedReconnects": 0,
+      "readQueries": 0,
+      "ready": 2,
+      "resets": 0,
+      "duplicateCursors": 0,
+      "liveObservations": 20,
+      "replayedObservations": 0,
+      "postResumeObservations": 15,
+      "coverableObservations": 16,
+      "missedPersistedObservations": 0,
+      "cameras": [
+        "A",
+        "B",
+        "C"
+      ]
+    },
+    {
+      "observer": 8,
+      "scope": "task",
+      "taskType": "PERSON_DEMO",
+      "connections": 2,
+      "resumedConnections": 1,
+      "forcedReconnects": 1,
+      "remoteEnds": 0,
+      "overloadedReconnects": 0,
+      "readQueries": 40,
+      "ready": 2,
+      "resets": 0,
+      "duplicateCursors": 0,
+      "liveObservations": 20,
+      "replayedObservations": 0,
+      "postResumeObservations": 15,
+      "coverableObservations": 16,
+      "missedPersistedObservations": 0,
+      "cameras": [
+        "A",
+        "B",
+        "C"
+      ]
+    },
+    {
+      "observer": 8,
+      "scope": "workspace",
+      "taskType": "PERSON_DEMO",
+      "connections": 2,
+      "resumedConnections": 1,
+      "forcedReconnects": 1,
+      "remoteEnds": 0,
+      "overloadedReconnects": 0,
+      "readQueries": 0,
+      "ready": 2,
+      "resets": 0,
+      "duplicateCursors": 0,
+      "liveObservations": 20,
+      "replayedObservations": 0,
+      "postResumeObservations": 15,
+      "coverableObservations": 16,
+      "missedPersistedObservations": 0,
+      "cameras": [
+        "A",
+        "B",
+        "C"
+      ]
+    },
+    {
+      "observer": 9,
+      "scope": "task",
+      "taskType": "PERSON_DEMO",
+      "connections": 2,
+      "resumedConnections": 1,
+      "forcedReconnects": 1,
+      "remoteEnds": 0,
+      "overloadedReconnects": 0,
+      "readQueries": 40,
+      "ready": 2,
+      "resets": 0,
+      "duplicateCursors": 0,
+      "liveObservations": 20,
+      "replayedObservations": 0,
+      "postResumeObservations": 15,
+      "coverableObservations": 16,
+      "missedPersistedObservations": 0,
+      "cameras": [
+        "A",
+        "B",
+        "C"
+      ]
+    },
+    {
+      "observer": 9,
+      "scope": "workspace",
+      "taskType": "PERSON_DEMO",
+      "connections": 2,
+      "resumedConnections": 1,
+      "forcedReconnects": 1,
+      "remoteEnds": 0,
+      "overloadedReconnects": 0,
+      "readQueries": 0,
+      "ready": 2,
+      "resets": 0,
+      "duplicateCursors": 0,
+      "liveObservations": 20,
+      "replayedObservations": 0,
+      "postResumeObservations": 15,
+      "coverableObservations": 16,
+      "missedPersistedObservations": 0,
+      "cameras": [
+        "A",
+        "B",
+        "C"
+      ]
+    }
+  ],
+  "errors": []
+}
