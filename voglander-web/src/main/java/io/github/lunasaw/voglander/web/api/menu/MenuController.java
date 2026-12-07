@@ -45,6 +45,8 @@ public class MenuController {
     private MenuWebAssembler menuWebAssembler;
 
     @Autowired private AuthService visionAuth;
+    @Autowired(required = false)
+    private io.github.lunasaw.voglander.manager.cluster.RegionalMediaStore regionalMediaStore;
 
     @Value("${voglander.vision.enabled:false}")
     private boolean visionEnabled;
@@ -128,11 +130,16 @@ public class MenuController {
                 "mdi:puzzle-outline", "/vision/synthetic/plugins", 9993, visionEnabled));
             menuVOList.add(adminModule("VisionOnline", "/synthetic-vision/online", "在线检索",
                 "mdi:map-marker-radius-outline", "/vision/synthetic/online", 9994, visionEnabled));
+            menuVOList.add(adminModule("RegionalMediaWorkbench", "/media-orchestration", "集群编排",
+                "mdi:lan-connect", "/media/orchestration/index", 9989, regionalPreviewEnabled || (regionalMediaStore != null && regionalMediaStore.read().isPresent())));
             menuVOList.add(adminModule("VisionOffline", "/synthetic-vision/offline", "离线检索",
                 "mdi:folder-search-outline", "/vision/synthetic/offline", 9995, visionEnabled));
         }
         return AjaxResult.success(menuVOList);
     }
+
+    @Value("${voglander.media-orchestration.preview-enabled:false}")
+    private boolean regionalPreviewEnabled;
 
     private MenuVO adminModule(String name, String route, String title, String icon, String component, int order, boolean enabled) {
         var meta = new MenuVO.Meta();

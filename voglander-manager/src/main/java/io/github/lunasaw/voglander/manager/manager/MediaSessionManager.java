@@ -297,6 +297,12 @@ public class MediaSessionManager {
         return mediaSessionAssembler.doListToDtoList(mediaSessionService.list(qw));
     }
 
+    public int countActiveSessionsByNode(String nodeServerId) {
+        return (int) Math.min(Integer.MAX_VALUE, mediaSessionService.count(new LambdaQueryWrapper<MediaSessionDO>()
+            .eq(MediaSessionDO::getNodeServerId, nodeServerId)
+            .eq(MediaSessionDO::getStatus, MediaSessionConstant.Status.ACTIVE)));
+    }
+
     /**
      * 将早于 deadline 仍处于 INVITING 的占位会话批量标记为 FAILED（僵尸 GC）。
      *

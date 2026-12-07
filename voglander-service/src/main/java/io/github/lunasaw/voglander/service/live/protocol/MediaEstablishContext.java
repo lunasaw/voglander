@@ -48,6 +48,7 @@ public class MediaEstablishContext {
     private String  streamMode;
     private String  playbackStart;
     private String  playbackEnd;
+    private boolean preferNodeAddress;
 
     public boolean isPlayback() {
         return playbackStart != null;
