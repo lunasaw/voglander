@@ -25,8 +25,9 @@ directory at 12,000 rows; symlink input is not accepted.
 
 Every row supplies a unique six-digit text `code`, `parentCode` (null only
 for a province-level node), `level` (PROVINCE, CITY, or DISTRICT) and `label`.
-An optional boolean `municipality` on province-level nodes allows explicitly
-direct districts. Without it districts must have city parents. No codes are
+A true `municipality` or `directDistricts` boolean on a province-level node
+allows explicit province-administered districts. They are directory flags, not
+permissions. Otherwise, a district must have a city parent. No codes are
 truncated or interpreted as authoritative hierarchy. Every referenced parent
 must exist and types must produce a full, acyclic path. Child flags are derived
 from the provided tree. The file must preserve the synthetic base nodes and
@@ -42,3 +43,14 @@ tracking access. An enabled catalogue change invalidates old paging and Feed
 cursors, even when bytes change without a version bump; clients must refresh
 and use the returned capabilities version. No automatic catalogue download,
 upload, republication or provider suggestion is implemented.
+
+
+## Full-size independent acceptance snapshot
+
+`scripts/tianyan-db/prepare-areacodes-2025.py` converts the pinned public CC0
+compilation (2025-12-31 county-or-higher snapshot) supplied as a local file.
+It verifies the exact source checksum and validates the expected hierarchy,
+including 32 province-administered counties in four non-municipality regions.
+No data is shipped or automatically downloaded by the product. This snapshot
+is for repeatable acceptance, is not the original Ministry dataset and does
+not certify current production geography or boundary geometry.

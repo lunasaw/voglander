@@ -35,7 +35,7 @@ public final class TianyanRegionCatalog {
         .streamReadConstraints(StreamReadConstraints.builder().maxNestingDepth(8).maxStringLength(512).build())
         .build()).enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
 
-    private record Node(String code,String parent,String level,String label,boolean municipality) {}
+    private record Node(String code,String parent,String level,String label,boolean directDistricts) {}
     private record Catalog(String version,String digest,List<TianyanCatalog.Region> regions) {}
     private final Catalog catalog;
     private final Map<String,TianyanCatalog.Region> byCode;
@@ -125,14 +125,14 @@ public final class TianyanRegionCatalog {
         require(values!=null&&values.isArray()&&values.size()>0&&values.size()<=MAX_ROWS,"region count");
         Map<String,Node> entries=new HashMap<>();
         for(JsonNode value:values) {
-            shape(value,Set.of("code","parentCode","level","label"),Set.of("municipality"));
+            shape(value,Set.of("code","parentCode","level","label"),Set.of("municipality","directDistricts"));
             String code=code(value,"code");
             String parent=value.get("parentCode").isNull()?null:code(value,"parentCode");
             String level=text(value,"level",12);
-            boolean municipality=value.has("municipality")&&value.get("municipality").asBoolean(false);
-            require(TYPES.contains(level)&&(!value.has("municipality")||
-                value.get("municipality").isBoolean()&&"PROVINCE".equals(level)),"level or municipality");
-            var entry=new Node(code,parent,level,text(value,"label",80),municipality);
+            require(TYPES.contains(level),"region level");
+            boolean municipality=provinceFlag(value,level,"municipality");
+            boolean directDistricts=provinceFlag(value,level,"directDistricts");
+            var entry=new Node(code,parent,level,text(value,"label",80),municipality||directDistricts);
             require(entries.putIfAbsent(code,entry)==null,"duplicate region code");
         }
         Set<String> parents=new HashSet<>();
@@ -142,7 +142,7 @@ public final class TianyanRegionCatalog {
                 case "PROVINCE" -> node.parent()==null;
                 case "CITY" -> parent!=null&&"PROVINCE".equals(parent.level());
                 case "DISTRICT" -> parent!=null&&("CITY".equals(parent.level())||
-                    ("PROVINCE".equals(parent.level())&&parent.municipality()));
+                    ("PROVINCE".equals(parent.level())&&parent.directDistricts()));
                 default -> false;
             };
             require(valid,"missing or invalid parent");
@@ -155,6 +155,12 @@ public final class TianyanRegionCatalog {
         }
         return entries.values().stream().map(node->new TianyanCatalog.Region(
             node.code(),node.parent(),node.level(),node.label(),parents.contains(node.code()))).toList();
+    }
+
+    private static boolean provinceFlag(JsonNode row,String level,String field) {
+        if(!row.has(field)) return false;
+        require(row.get(field).isBoolean()&&"PROVINCE".equals(level),"invalid province hierarchy flag");
+        return row.get(field).asBoolean();
     }
 
     private static void shape(JsonNode object,Set<String> required,Set<String> optional) {

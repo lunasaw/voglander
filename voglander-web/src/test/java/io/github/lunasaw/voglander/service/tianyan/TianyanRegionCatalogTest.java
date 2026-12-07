@@ -55,6 +55,39 @@ class TianyanRegionCatalogTest {
         assertEquals("440000",catalog.bucket(null,"440106"));
     }
 
+    @Test void allowsExplicitProvinceAdministeredDistrictsWithoutTreatingProvincesAsCities() throws Exception {
+        var direct=DOC.replace("\"municipality\":true","\"directDistricts\":true")
+            .replace("110000","460000").replace("110101","469001").replace("示例直辖市","海南省").replace("演练区","五指山市");
+        var catalog=read(direct,V,"");
+        assertEquals("460000",catalog.region("469001").parentCode());
+        assertEquals("DISTRICT",catalog.region("469001").level());
+        assertEquals("469001",catalog.bucket("460000","469001"));
+        assertThrows(IllegalArgumentException.class,
+            ()->read(direct.replace("\"directDistricts\":true","\"directDistricts\":false"),V,""));
+        assertThrows(IllegalArgumentException.class,()->read(direct.replace("\"label\":\"五指山市\"",
+            "\"label\":\"五指山市\",\"directDistricts\":true"),V,""));
+    }
+
+    @Test
+    @org.junit.jupiter.api.condition.EnabledIfSystemProperty(named="ty.qa.region-catalog-file",matches=".+")
+    void completeSnapshotRetainsExplicitProvinceDirectChildren() {
+        var catalog=new TianyanRegionCatalog(true,System.getProperty("ty.qa.region-catalog-file"),"areacodes-2025-cc0",
+            "cc0426b5055258e73bf0dfe725d4c453b65088e86aa357d326ef5ba6de63ab6c");
+        assertEquals(34,catalog.children(null).size());
+        int[] counts={0,0};
+        for(var root:catalog.children(null)) for(var child:catalog.children(root.code())) {
+            if("CITY".equals(child.level())) {
+                counts[0]++;
+                counts[1]+=catalog.children(child.code()).size();
+            } else counts[1]++;
+        }
+        assertArrayEquals(new int[]{333,2845},counts);
+        assertEquals("460000",catalog.region("469001").parentCode());
+        assertEquals("650000",catalog.region("659001").parentCode());
+        assertEquals("110000",catalog.region("110101").parentCode());
+        assertEquals("440100",catalog.region("440106").parentCode());
+    }
+
     @Test void acceptsOnlyVersionsThatFitThePersistedTaskColumn() throws Exception {
         String boundary="v"+"a".repeat(31);
         assertEquals(boundary,read(DOC.replace(V,boundary),boundary,"").version());
