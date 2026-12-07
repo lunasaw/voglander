@@ -1,9 +1,10 @@
-FROM maven:3.9.11-eclipse-temurin-17 AS build
+ARG VOG_DOCKERHUB_PREFIX=""
+FROM ${VOG_DOCKERHUB_PREFIX}maven:3.9.11-eclipse-temurin-17 AS build
 WORKDIR /source
 COPY . .
 RUN mvn -B -Ponvif-lab -Dmaven.javadoc.skip=true -DskipTests -pl voglander-web -am package
 
-FROM eclipse-temurin:17-jre-jammy
+FROM ${VOG_DOCKERHUB_PREFIX}eclipse-temurin:17-jre-jammy
 WORKDIR /data
 RUN apt-get update && apt-get install -y --no-install-recommends curl tzdata ffmpeg \
     && rm -rf /var/lib/apt/lists/* \
