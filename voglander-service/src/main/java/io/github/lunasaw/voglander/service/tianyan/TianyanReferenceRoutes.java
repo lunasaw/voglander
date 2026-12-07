@@ -9,6 +9,7 @@ import java.nio.file.Path;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.net.http.HttpTimeoutException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Map;
@@ -25,7 +26,10 @@ import org.springframework.stereotype.Service;
 @Service
 @ConditionalOnProperty(prefix = "voglander.tianyan", name = "enabled", havingValue = "true")
 public class TianyanReferenceRoutes {
-    private final HttpClient client=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2))
+    // Route resolution is bounded separately from ordinary API calls. Keep browser timeout above this.
+    private static final Duration CONNECT_TIMEOUT=Duration.ofSeconds(8);
+    private static final Duration REQUEST_TIMEOUT=Duration.ofSeconds(12);
+    private final HttpClient client=HttpClient.newBuilder().connectTimeout(CONNECT_TIMEOUT)
         .followRedirects(HttpClient.Redirect.NEVER).build();
     private final String key;
     private final Semaphore slots=new Semaphore(4);
@@ -75,7 +79,7 @@ public class TianyanReferenceRoutes {
             // Fixed provider and allow-listed synthetic camera endpoints only; no actor, target or caller URL.
             var target=URI.create("https://restapi.amap.com/v5/direction/"+style+"?origin="+route.fromLng()+","+route.fromLat()
                 +"&destination="+route.toLng()+","+route.toLat()+"&show_fields=polyline&key="+key);
-            var req=HttpRequest.newBuilder(target).GET().timeout(Duration.ofSeconds(4)).build();
+            var req=HttpRequest.newBuilder(target).GET().timeout(REQUEST_TIMEOUT).build();
             var response=client.send(req,HttpResponse.BodyHandlers.ofInputStream());
             try(var body=response.body()) {
                 byte[] bytes=body.readNBytes(262145);
@@ -95,6 +99,8 @@ public class TianyanReferenceRoutes {
         } catch(InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             return unavailable(route,"PROVIDER_UNAVAILABLE");
+        } catch(HttpTimeoutException timedOut) {
+            return unavailable(route,"PROVIDER_TIMEOUT");
         } catch(IOException|RuntimeException invalid) {
             return unavailable(route,"PROVIDER_UNAVAILABLE");
         } finally {slots.release();}
