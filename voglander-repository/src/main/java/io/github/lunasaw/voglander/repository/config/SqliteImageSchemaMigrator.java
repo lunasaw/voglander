@@ -37,7 +37,8 @@ public class SqliteImageSchemaMigrator {
     private static final List<String> REQUIRED_TABLES = Arrays.asList(
         "tb_image_asset",
         "tb_image_asset_source",
-        "tb_image_collection_config");
+        "tb_image_collection_config",
+        "tb_image_collection_region_setting");
 
     private static final List<String> REQUIRED_INDEXES = Arrays.asList(
         "uk_image_asset_asset_id",
@@ -81,6 +82,7 @@ public class SqliteImageSchemaMigrator {
                 populator.addScript(new ClassPathResource(migrationScript));
                 populator.setContinueOnError(false);
                 populator.addScript(new ClassPathResource("db/migration/sqlite/1.0.19-image-collection-region.sql"));
+                populator.addScript(new ClassPathResource("db/migration/sqlite/1.0.20-image-collection-region-settings.sql"));
                 populator.populate(connection);
                 verifySchema(connection);
                 if (recordHistory) {

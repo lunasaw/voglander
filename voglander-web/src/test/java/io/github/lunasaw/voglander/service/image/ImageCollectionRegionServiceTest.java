@@ -57,10 +57,28 @@ class ImageCollectionRegionServiceTest {
         assertFalse(ImageCollectionRegionService.hasSelection(null, null));
         assertThrows(ServiceException.class, () -> ImageCollectionRegionService.hasSelection("440000", null));
         assertThrows(IllegalArgumentException.class, () -> service("fixture-v1", "d1/c1=440100,d1/c1=440600"));
-        assertThrows(IllegalArgumentException.class, () -> service("other", "d1/c1=440100"));
+        assertTrue(service("other", "d1/c1=440100").candidates("440000", "fixture-v1").items().isEmpty());
+    }
+
+    @Test
+    void runtimeEmptySettingsAndStaleDatabaseVersionDoNotRestoreLegacyAssignments() {
+        var store = mock(ImageCollectionRegionBindingStore.class);
+        when(store.current()).thenReturn(new ImageCollectionRegionBindingStore.Row(0, null, null),
+            new ImageCollectionRegionBindingStore.Row(1, "fixture-v1", "[]"),
+            new ImageCollectionRegionBindingStore.Row(2, "past-version", "[{\"deviceId\":\"d\",\"channelId\":\"c\",\"regionCode\":\"440100\"}]"));
+        var service = new ImageCollectionRegionService(new TianyanRegionCatalog(false, "", "", ""),
+            devices, channels, store, "fixture-v1", "d/c=440100");
+        assertEquals("LEGACY", service.settings().source());
+        var persisted = service.settings();
+        assertEquals("DATABASE", persisted.source());
+        assertTrue(persisted.bindings().isEmpty());
+        assertTrue(service.settings().bindings().isEmpty());
+        verifyNoInteractions(devices, channels);
     }
 
     private ImageCollectionRegionService service(String version, String config) {
-        return new ImageCollectionRegionService(new TianyanRegionCatalog(false, "", "", ""), devices, channels, version, config);
+        var store = mock(ImageCollectionRegionBindingStore.class);
+        when(store.current()).thenReturn(new ImageCollectionRegionBindingStore.Row(0, null, null));
+        return new ImageCollectionRegionService(new TianyanRegionCatalog(false, "", "", ""), devices, channels, store, version, config);
     }
 }

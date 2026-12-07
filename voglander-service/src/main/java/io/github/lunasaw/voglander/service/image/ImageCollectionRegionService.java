@@ -7,6 +7,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
+import com.alibaba.fastjson2.JSON;
+
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
@@ -29,22 +31,94 @@ public class ImageCollectionRegionService {
     private final TianyanRegionCatalog catalog;
     private final DeviceManager devices;
     private final DeviceChannelManager channels;
-    private final Map<CameraId, Snapshot> bindings;
+    private final Map<CameraId, Snapshot> legacyBindings;
+    private final ImageCollectionRegionBindingStore store;
 
     public ImageCollectionRegionService(TianyanRegionCatalog catalog, DeviceManager devices, DeviceChannelManager channels,
+        ImageCollectionRegionBindingStore store,
         @Value("${voglander.image.collection.region-bindings-version:}") String bindingVersion,
         @Value("${voglander.image.collection.region-bindings:}") String configuredBindings) {
         this.catalog = catalog;
         this.devices = devices;
         this.channels = channels;
-        this.bindings = parseBindings(bindingVersion, configuredBindings);
+        this.store = store;
+        this.legacyBindings = parseBindings(bindingVersion, configuredBindings);
     }
 
     public record Directory<T>(String regionVersion, List<T> items) {}
     public record Camera(String deviceId, String deviceName, String channelId, String channelName,
                          String protocol, String regionCode) {}
     public record Snapshot(String regionCode, String regionVersion, List<String> lineage) {}
+    public record Binding(String deviceId, String channelId, String regionCode) {}
+    public record Settings(String regionVersion, long revision, String source, List<Binding> bindings) {}
+    public record Replacement(String regionVersion, Long revision, List<Binding> bindings) {}
     private record CameraId(String deviceId, String channelId) {}
+
+    public Settings settings() {
+        var row = store.current();
+        if (row.revision() == 0) {
+            var legacy = legacyBindings.entrySet().stream()
+                .map(e -> new Binding(e.getKey().deviceId(), e.getKey().channelId(), e.getValue().regionCode())).toList();
+            return new Settings(catalog.version(), 0, legacy.isEmpty() ? "NONE" : "LEGACY", sorted(legacy));
+        }
+        var items = catalog.version().equals(row.regionVersion()) ? JSON.parseArray(row.contents(), Binding.class) : List.<Binding>of();
+        return new Settings(catalog.version(), row.revision(), "DATABASE", sorted(items));
+    }
+
+    public Settings replace(Replacement replacement) {
+        if (replacement == null || replacement.revision() == null || replacement.revision() < 0
+            || replacement.revision() >= 9_007_199_254_740_991L
+            || replacement.bindings() == null || replacement.bindings().size() > MAX_BINDINGS) {
+            throw error("请提供区划绑定、目录版本和有效修订号");
+        }
+        requireVersion(replacement.regionVersion());
+        var seen = new HashMap<CameraId, Snapshot>();
+        for (Binding item : replacement.bindings()) {
+            if (item == null || !validId(item.deviceId()) || !validId(item.channelId())) {
+                throw error("机位编码格式无效");
+            }
+            requireRegion(item.regionCode(), replacement.regionVersion());
+            var camera = new CameraId(item.deviceId(), item.channelId());
+            if (seen.putIfAbsent(camera, snapshotFor(item.regionCode())) != null) {
+                throw error("设备与通道不能重复绑定");
+            }
+            var device = devices.getDtoByDeviceId(item.deviceId());
+            var channel = channels.getDtoByDeviceId(item.deviceId(), item.channelId());
+            if (device == null || !Objects.equals(item.deviceId(), device.getDeviceId()) || channel == null
+                || !Objects.equals(item.deviceId(), channel.getDeviceId())
+                || !Objects.equals(item.channelId(), channel.getChannelId())) {
+                throw error("设备与通道不存在或不匹配");
+            }
+        }
+        var bindings = sorted(replacement.bindings());
+        if (!store.replace(replacement.revision(), catalog.version(), JSON.toJSONString(bindings))) {
+            throw new ServiceException(409, "机位区划绑定已更新，请重新加载");
+        }
+        return new Settings(catalog.version(), replacement.revision() + 1, "DATABASE", bindings);
+    }
+
+    private Map<CameraId, Snapshot> activeBindings() {
+        var row = store.current();
+        if (row.revision() == 0) return legacyBindings;
+        if (!catalog.version().equals(row.regionVersion())) return Map.of();
+        var result = new HashMap<CameraId, Snapshot>();
+        for (var item : JSON.parseArray(row.contents(), Binding.class)) {
+            result.put(new CameraId(item.deviceId(), item.channelId()), snapshotFor(item.regionCode()));
+        }
+        return result;
+    }
+
+    private Snapshot snapshotFor(String regionCode) {
+        return new Snapshot(regionCode, catalog.version(), catalog.administrativeLineage(regionCode));
+    }
+
+    private static List<Binding> sorted(List<Binding> bindings) {
+        return bindings.stream().sorted(Comparator.comparing(Binding::deviceId).thenComparing(Binding::channelId)).toList();
+    }
+
+    private static boolean validId(String value) {
+        return value != null && value.matches(ID);
+    }
 
     public Directory<AdministrativeRegion> directory(String parentCode, String version) {
         if (version != null) requireVersion(version);
@@ -55,7 +129,7 @@ public class ImageCollectionRegionService {
     public Directory<Camera> candidates(String regionCode, String version) {
         requireRegion(regionCode, version);
         var result = new ArrayList<Camera>();
-        bindings.entrySet().stream().filter(e -> e.getValue().lineage().contains(regionCode))
+        activeBindings().entrySet().stream().filter(e -> e.getValue().lineage().contains(regionCode))
             .sorted(Comparator.comparing((Map.Entry<CameraId, Snapshot> e) -> e.getKey().deviceId())
                 .thenComparing(e -> e.getKey().channelId()))
             .forEach(e -> {
@@ -74,7 +148,7 @@ public class ImageCollectionRegionService {
 
     public Snapshot snapshot(String deviceId, String channelId, String regionCode, String version) {
         requireRegion(regionCode, version);
-        Snapshot binding = bindings.get(new CameraId(deviceId, channelId));
+        Snapshot binding = activeBindings().get(new CameraId(deviceId, channelId));
         if (binding == null || !binding.lineage().contains(regionCode)) {
             throw error("该机位未绑定到当前区划");
         }
@@ -101,9 +175,9 @@ public class ImageCollectionRegionService {
     }
 
     private Map<CameraId, Snapshot> parseBindings(String bindingVersion, String config) {
-        if (!StringUtils.hasText(config)) return Map.of();
-        if (!catalog.version().equals(bindingVersion) || config.length() > 70_000) {
-            throw new IllegalArgumentException("图像采集机位绑定必须使用当前区划目录版本");
+        if (!StringUtils.hasText(config) || !catalog.version().equals(bindingVersion)) return Map.of();
+        if (config.length() > 70_000) {
+            throw new IllegalArgumentException("图像采集机位区划绑定配置超长");
         }
         var result = new HashMap<CameraId, Snapshot>();
         String[] entries = config.split(",", -1);

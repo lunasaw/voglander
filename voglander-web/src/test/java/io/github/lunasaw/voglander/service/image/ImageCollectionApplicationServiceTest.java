@@ -72,9 +72,11 @@ class ImageCollectionApplicationServiceTest {
 
     @Test
     void regionalCreateFreezesActualBindingNotClientSelection() {
+        var bindings = org.mockito.Mockito.mock(ImageCollectionRegionBindingStore.class);
+        when(bindings.current()).thenReturn(new ImageCollectionRegionBindingStore.Row(0, null, null));
         service.setRegions(new ImageCollectionRegionService(
             new io.github.lunasaw.voglander.service.tianyan.TianyanRegionCatalog(false, "", "", ""),
-            deviceManager, channelManager, "fixture-v1", "d1/c1=440100"));
+            deviceManager, channelManager, bindings, "fixture-v1", "d1/c1=440100"));
         DeviceDTO d = new DeviceDTO();
         d.setDeviceId("d1"); d.setStatus(DeviceConstant.Status.ONLINE);
         DeviceChannelDTO c = new DeviceChannelDTO();
