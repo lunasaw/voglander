@@ -58,7 +58,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/image-region-browser"
           cp "$GITHUB_WORKSPACE/frontend/apps/web-antd/tests/image-collection-region-acceptance.mjs" "$RUNNER_TEMP/image-region-browser/"
           cd "$RUNNER_TEMP/image-region-browser"
-          npm install --no-audit --no-fund playwright@1.63.0
+          npm install --no-audit --no-fund @playwright/test@1.63.0
           npx playwright install --with-deps chromium
       - name: Cold start paired application
         working-directory: backend/deploy/single-site
