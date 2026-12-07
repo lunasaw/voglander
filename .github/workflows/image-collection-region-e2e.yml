@@ -4,11 +4,15 @@ on:
     paths:
       - '.github/workflows/image-collection-region-e2e.yml'
       - 'docs/image-collection-regions.md'
+      - 'deploy/single-site/tests/image-collection-region-asset.mjs'
       - 'sql/**'
       - '**/ImageCollection*'
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: image-region-compose-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
 jobs:
   paired-browser:
     runs-on: ubuntu-latest
@@ -16,6 +20,7 @@ jobs:
     env:
       VOG_E2E_URL: http://127.0.0.1:18088
       VOG_E2E_SYNTHETIC: '1'
+      VOG_E2E_DECODER_CONTAINER: voglander-image-ci-backend-1
       VOG_E2E_REGION_VERSION: fixture-v1
       VOG_E2E_REGION_PATH: '440000,440100'
       VOG_E2E_DEVICE_ID: '34020000001320000011'
