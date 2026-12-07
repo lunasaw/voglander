@@ -135,6 +135,25 @@ jobs:
           fs.writeFileSync(process.env.RUNNER_TEMP+'/image-region-channel',found.channelId);
           JS
           export VOG_E2E_CHANNEL_ID="$(cat "$RUNNER_TEMP/image-region-channel")"
+          # Capture only the disposable Compose project's loopback SIP traffic.
+          # Do not print packet data, identifiers, headers, or upload the capture.
+          netPid="$(docker inspect -f '{{.State.Pid}}' voglander-image-ci-media-1)"
+          trace="$RUNNER_TEMP/image-region-sip.pcap"
+          sudo -n nsenter -t "$netPid" -n tcpdump -i lo -U -s 2048 -w "$trace" 'udp and (port 5060 or port 5061)' > /dev/null 2>&1 &
+          tracePid=$!
+          summarize_sip() {
+            sudo -n kill -INT "$tracePid" 2>/dev/null || true
+            sleep 1
+            if sudo -n test -s "$trace"; then
+              sudo -n tcpdump -An -r "$trace" 2>/dev/null |
+                grep -Eo 'INVITE sip:|SIP/2.0 100 Trying|SIP/2.0 200 OK|CSeq: [0-9]+ INVITE|ACK sip:|SIP/2.0 [3456][0-9][0-9]' |
+                sed -E 's/CSeq: [0-9]+ INVITE/CSeq: INVITE/' | sort | uniq -c || true
+            else
+              echo 'SIP trace unavailable on the disposable runner'
+            fi
+            sudo -n rm -f "$trace"
+          }
+          trap summarize_sip EXIT
           node "$RUNNER_TEMP/image-region-browser/image-collection-region-acceptance.mjs"
           node tests/image-collection-region-asset.mjs
       - name: Print sanitized image failure diagnostics
@@ -144,7 +163,7 @@ jobs:
             grep -Eo 'Image capture failed: stage=[a-z_]+ code=[A-Z0-9_:-]+ exception=[A-Za-z0-9_]+ cause=[A-Za-z0-9_-]+ origin=[A-Za-z0-9_.$-]+' |
             tail -n 15 || true
           docker exec voglander-image-ci-backend-1 sh -c 'find /data/logs -type f -name "*-info.log" -exec cat {} +' 2>/dev/null |
-            grep -Eo 'Lab 已回 200 OK|Lab ZLM中继推流启动失败|Lab ZLM中继推流启动|Lab ZLM RTP推流成功|Lab ZLM RTP推流异常|Lab ZLM startSendRtp失败|Lab 等待流上线超时|Lab 收到流上线事件|Lab ffmpeg 启动失败|Lab ffmpeg 推流启动' |
+            grep -Eo 'Lab 收到 INVITE|Lab 已回 200 OK|Lab 自动推流启动失败|文件校验失败|Lab ZLM中继推流启动失败|Lab ZLM中继推流启动|Lab ZLM RTP推流成功|Lab ZLM RTP推流异常|Lab ZLM startSendRtp失败|Lab 等待流上线超时|Lab 收到流上线事件|Lab ffmpeg 启动失败|Lab ffmpeg 推流启动' |
             sort | uniq -c || true
           docker logs voglander-image-ci-media-1 2>&1 |
             grep -Eio 'stream (registered|unregistered)|rtp process (created|released)|connection refused|protocol not found|address already in use|on_stream_changed|startSendRtp' |
