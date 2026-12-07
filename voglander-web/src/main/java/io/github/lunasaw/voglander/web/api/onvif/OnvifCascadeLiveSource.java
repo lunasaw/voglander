@@ -29,7 +29,6 @@ class OnvifCascadeLiveSource implements CascadeLiveSource {
             throw new IllegalArgumentException("Not an enrolled ONVIF default channel");
         }
         var camera = devices.get(id.substring("onvif-".length()));
-        var node = media.node(camera.node());
         URI endpoint = networks.device(camera.address());
         var trusted = credentials.trust(camera);
         var rule = credentials.match(trusted, endpoint).orElse(null);
@@ -43,10 +42,11 @@ class OnvifCascadeLiveSource implements CascadeLiveSource {
         String owner = "cascade:" + UUID.randomUUID();
         var preview = media.startCascade(camera, soap.stream(endpoint, profile.token(), auth), auth, owner);
         Runnable release = () -> media.stop(camera.id(), preview.stream(), owner);
+        var node = media.pinnedPreviewNode(preview.stream());
         try {
             long deadline = System.nanoTime() + Duration.ofSeconds(6).toNanos();
             while (System.nanoTime() < deadline) {
-                if (media.sourceOnline(camera.node(), preview.app(), preview.stream())) {
+                if (media.sourceOnline(node, preview.app(), preview.stream())) {
                     return new Stream(node.getHost(), node.getSecret(), preview.vhost(), preview.app(), preview.stream(), release);
                 }
                 Thread.sleep(120);

@@ -109,8 +109,13 @@ public class CascadeMediaInviteListener {
             boolean playback = isPlayback(sdp);
             var device = devices.getDtoByDeviceId(channel.getLocalDeviceId());
             var source = device == null ? null : liveSources.stream()
-                .filter(c -> c.supports(device.getType())).findFirst().orElse(null);
-            if (source != null || (channel.getLocalDeviceId() != null && channel.getLocalDeviceId().startsWith("onvif-"))) {
+                .filter(adapter -> playback ? adapter.supportsNativeArchive(device.getType(), channel.getLocalDeviceId())
+                    || adapter.supports(device.getType(), channel.getLocalDeviceId()) && !adapter.routesNativeArchive()
+                    : adapter.supports(device.getType(), channel.getLocalDeviceId()))
+                .findFirst().orElse(null);
+            // Archive sessions must be owned by the lower platform and bound to a mapped channel.
+            // Never silently fall back to the live RTP source or an untracked device-level INVITE.
+            if (playback || source != null || (channel.getLocalDeviceId() != null && channel.getLocalDeviceId().startsWith("onvif-"))) {
                 if (source == null || sdp.getPort() == null || sdp.getPort() < 1024 || sdp.getPort() > 65535
                     || !rtpDestinations.permits(platformId, request.getRemoteAddress(), sdp.getAddress())
                     || !isRtpSsrc(sdp.getSsrc())
@@ -119,21 +124,24 @@ public class CascadeMediaInviteListener {
                     return;
                 }
                 if (sdp.getSessionType() == InviteSessionNameEnum.PLAY) {
-                    startAdaptedLive(event, callId, cascadeChannelId, sdp, source.acquire(channel));
+                    startAdaptedLive(event, callId, cascadeChannelId, platformId, channel, sdp, source.acquire(channel));
                 } else if (sdp.getSessionType() == InviteSessionNameEnum.PLAY_BACK) {
                     var archive = archiveSources.stream().filter(it -> it.supports(device.getType())).findFirst().orElse(null);
-                    if (archive == null) {
+                    if (archive == null && !source.routesNativeArchive()) {
                         ResponseCmd.sendResponse(Response.NOT_ACCEPTABLE_HERE, ctx.getOriginalEvent(), ctx.getServerTransaction());
                         return;
                     }
                     var window = parsePlaybackWindow(sdp);
                     try {
                         var range = parseArchiveWindow(window[0], window[1], java.time.Instant.now());
-                        startAdaptedLive(event, callId, cascadeChannelId, sdp, archive.acquire(channel, range.from(), range.to()));
+                        CascadeLiveSource.Stream archived = source.routesNativeArchive()
+                            ? source.acquireNativeArchive(channel, range.from(), range.to())
+                            : archive.acquire(channel, range.from(), range.to());
+                        startAdaptedLive(event, callId, cascadeChannelId, platformId, channel, sdp, archived);
                         if (activeSessions.containsKey(callId)) archiveExpiry.put(callId,
                             System.nanoTime() + java.time.Duration.between(range.from(), range.to()).plusSeconds(15).toNanos());
                     } catch (RuntimeException failure) {
-                        log.warn("ONVIF 级联回放不可用: {}", failure.getClass().getSimpleName());
+                        log.warn("级联回放不可用: {}", failure.getClass().getSimpleName());
                         ResponseCmd.sendResponse(Response.NOT_ACCEPTABLE_HERE, ctx.getOriginalEvent(), ctx.getServerTransaction());
                     }
                 } else {
@@ -141,8 +149,9 @@ public class CascadeMediaInviteListener {
                 }
                 return;
             }
-            /* 1. 向真实 IPC 拉流（实时 / 回放分支） */
-            ensureStreamOnline(channel, sdp, playback);
+            /* The remaining legacy lane is realtime only. */
+            serverMediaCommand.inviteRealTimePlay(channel.getLocalDeviceId(), sdp.getAddress(),
+                sdp.getPort() != null ? sdp.getPort() : 10000);
 
             /* 2. 调用 ZLM startSendRtp 推流给上级 */
             String ssrc = sdp.getSsrc() != null ? sdp.getSsrc() : "0";
@@ -180,7 +189,7 @@ public class CascadeMediaInviteListener {
     }
 
     private void startAdaptedLive(ClientInviteEvent event, String callId, String channelId,
-        GbSessionDescription sdp, CascadeLiveSource.Stream stream) {
+        String platformId, CascadeChannelDTO binding, GbSessionDescription sdp, CascadeLiveSource.Stream stream) {
         // Existing senders may omit leading zeroes; keep the numeric SSRC unchanged on RTP.
         String ssrc = String.format(java.util.Locale.ROOT, "%010d", Long.parseLong(sdp.getSsrc()));
         if (incoming.putIfAbsent(callId, stream) != null) {
@@ -189,7 +198,7 @@ public class CascadeMediaInviteListener {
         }
         try {
             int port = CascadeRtpRelay.start(stream, sdp.getAddress(), sdp.getPort(), ssrc);
-            activeSessions.put(callId, new MediaSession(ssrc, null, event.getUserId(), false));
+            activeSessions.put(callId, new MediaSession(ssrc, binding.getLocalDeviceId(), channelId, false, platformId, binding.getLocalChannelId()));
             String mediaIp = java.net.URI.create(stream.host().contains("://") ? stream.host() : "http://" + stream.host()).getHost();
             sendInviteOk(event, channelId, mediaIp, Integer.toString(port), ssrc, sdp);
         } catch (RuntimeException ex) {
@@ -198,6 +207,17 @@ public class CascadeMediaInviteListener {
             releaseAdapted(stream, ssrc);
             throw ex;
         }
+    }
+
+    CascadeLiveSource.Stream archiveForControl(String callId, String platformId, CascadeChannelDTO bind) {
+        var session = activeSessions.get(callId);
+        if (session == null || !java.util.Objects.equals(platformId, session.upperPlatformId)
+            || !java.util.Objects.equals(bind.getCascadeChannelId(), session.upperUserId)
+            || !java.util.Objects.equals(bind.getLocalDeviceId(), session.localDeviceId)
+            || !java.util.Objects.equals(bind.getLocalChannelId(), session.localChannelId)) return null;
+        var stream = incoming.get(callId);
+        if (stream == null || (stream.archiveCallId() == null && !archiveExpiry.containsKey(callId))) return null;
+        return stream;
     }
 
     private void releaseAdapted(CascadeLiveSource.Stream stream, String ssrc) {
@@ -358,17 +378,6 @@ public class CascadeMediaInviteListener {
     }
 
     /** 触发向真实设备的拉流（实时 / 回放）。 */
-    private void ensureStreamOnline(CascadeChannelDTO channel, GbSessionDescription sdp, boolean playback) {
-        String sdpIp = sdp.getAddress();
-        int port = sdp.getPort() != null ? sdp.getPort() : 10000;
-        if (playback) {
-            String[] window = parsePlaybackWindow(sdp);
-            serverMediaCommand.invitePlayBack(channel.getLocalDeviceId(), sdpIp, port, window[0], window[1]);
-        } else {
-            serverMediaCommand.inviteRealTimePlay(channel.getLocalDeviceId(), sdpIp, port);
-        }
-    }
-
     private StartSendRtpReq buildStartSendRtpReq(String app, String stream,
         GbSessionDescription sdp, String ssrc) {
         StartSendRtpReq req = new StartSendRtpReq();
@@ -499,5 +508,11 @@ public class CascadeMediaInviteListener {
         final String  localDeviceId;
         final String  upperUserId;
         final boolean playback;
+        final String upperPlatformId;
+        final String localChannelId;
+
+        MediaSession(String ssrc, String localDeviceId, String upperUserId, boolean playback) {
+            this(ssrc, localDeviceId, upperUserId, playback, null, null);
+        }
     }
 }

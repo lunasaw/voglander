@@ -153,7 +153,11 @@ public class OnvifController {
         URI target = network.device(camera.address());
         if (request.profile() == null || request.profile().isEmpty()) {
             // Validate the camera-advertised service before handing the target to the node.
-            soap.inspect(target, request.credentials());
+            var info = soap.inspect(target, request.credentials());
+            if (media.regionalRouteEnabled(camera)) {
+                var profile = info.profiles().stream().findFirst().orElseThrow();
+                return soap.stream(target, profile.token(), request.credentials());
+            }
             return media.defaultUri(camera, target, request.credentials());
         }
         return soap.stream(target, request.profile(), request.credentials());

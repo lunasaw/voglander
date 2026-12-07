@@ -1,0 +1,10 @@
+# Optional. This does not enable the workbench or deploy any external service.
+services:
+  backend:
+    environment:
+      VOG_TY_AMAP_SERVICE_KEY_FILE: /run/secrets/tianyan_amap_web_service
+    secrets:
+      - tianyan_amap_web_service
+secrets:
+  tianyan_amap_web_service:
+    file: "${TY_AMAP_WEB_KEY_SECRET_FILE:?Set an approved service-key file path}"

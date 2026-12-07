@@ -1,0 +1,63 @@
+name: Tianyan SQL dialect smoke
+on:
+  pull_request:
+    paths:
+      - sql/migration/*/*tianyan*
+      - scripts/tianyan-db/**
+      - .github/workflows/tianyan-sql-dialects.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  migration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: fixture
+          POSTGRES_PASSWORD: local-ci-fixture
+          POSTGRES_DB: tianyan_smoke
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U fixture -d tianyan_smoke"
+          --health-interval 3s --health-timeout 3s --health-retries 20
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: disposable-root-fixture
+          MYSQL_DATABASE: tianyan_smoke
+          MYSQL_USER: fixture
+          MYSQL_PASSWORD: local-ci-fixture
+        ports:
+          - 3306/tcp
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -uroot -pdisposable-root-fixture"
+          --health-interval 5s --health-timeout 3s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: temurin
+      - name: Fetch JDBC drivers pinned to the application
+        shell: bash
+        run: |
+          for driver in org.xerial:sqlite-jdbc:3.49.1.0 org.slf4j:slf4j-api:2.0.17 org.postgresql:postgresql:42.7.3 com.mysql:mysql-connector-j:8.2.0; do
+            mvn -B -q org.apache.maven.plugins:maven-dependency-plugin:3.8.1:copy "-Dartifact=$driver" "-DoutputDirectory=$RUNNER_TEMP/ty-jdbc"
+          done
+      - name: Check SQLite, PostgreSQL and MySQL migrations
+        shell: bash
+        env:
+          TIANYAN_SMOKE_USER: fixture
+          TIANYAN_SMOKE_PASSWORD: local-ci-fixture
+          TY_PG_PORT: ${{ job.services.postgres.ports[5432] }}
+          TY_MY_PORT: ${{ job.services.mysql.ports[3306] }}
+        run: |
+          TIANYAN_SMOKE_USER= TIANYAN_SMOKE_PASSWORD= TIANYAN_SMOKE_JDBC=jdbc:sqlite::memory: java -cp "$RUNNER_TEMP/ty-jdbc/*" scripts/tianyan-db/SqlDialectSmoke.java sql/migration/sqlite/1.0.16-tianyan-demo.sql sql/migration/sqlite/1.0.17-tianyan-fixed-fixture.sql sql/migration/sqlite/1.0.18-tianyan-event-lifecycle.sql
+          TIANYAN_SMOKE_JDBC="jdbc:postgresql://127.0.0.1:$TY_PG_PORT/tianyan_smoke" java -cp "$RUNNER_TEMP/ty-jdbc/*" scripts/tianyan-db/SqlDialectSmoke.java sql/migration/postgresql/1.0.16-tianyan-demo.sql sql/migration/postgresql/1.0.17-tianyan-fixed-fixture.sql sql/migration/postgresql/1.0.18-tianyan-event-lifecycle.sql
+          TIANYAN_SMOKE_JDBC="jdbc:mysql://127.0.0.1:$TY_MY_PORT/tianyan_smoke?sslMode=DISABLED&allowPublicKeyRetrieval=true" java -cp "$RUNNER_TEMP/ty-jdbc/*" scripts/tianyan-db/SqlDialectSmoke.java sql/migration/mysql/1.0.16-tianyan-demo.sql sql/migration/mysql/1.0.17-tianyan-fixed-fixture.sql sql/migration/mysql/1.0.18-tianyan-event-lifecycle.sql
