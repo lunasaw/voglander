@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import javax.sql.DataSource;
+import java.sql.Connection;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -89,8 +90,8 @@ public class HealthCheckController {
             m.put("status", "UNKNOWN");
             return m;
         }
-        try {
-            boolean valid = dataSource.getConnection().isValid(1);
+        try (Connection connection = dataSource.getConnection()) {
+            boolean valid = connection.isValid(1);
             m.put("status", valid ? "UP" : "DOWN");
         } catch (Exception e) {
             m.put("status", "DOWN");
