@@ -1,0 +1,41 @@
+name: Tianyan full region snapshot acceptance
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/tianyan-region-snapshot.yml'
+      - 'scripts/tianyan-db/prepare-areacodes-2025.py'
+      - 'voglander-service/src/main/java/**/TianyanRegionCatalog.java'
+      - 'voglander-web/src/test/java/**/TianyanRegionCatalogTest.java'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: yescallop/areacodes
+          ref: e2c2b2e1fb4ce1fb76e879aa0b80e229adaf950c
+          path: region-source
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Convert and load the 3,212-row snapshot
+        run: |
+          test "$(git -C region-source rev-parse HEAD)" = e2c2b2e1fb4ce1fb76e879aa0b80e229adaf950c
+          python3 scripts/tianyan-db/prepare-areacodes-2025.py region-source/data/2025.txt "$RUNNER_TEMP/catalogue.json"
+          mvn -B --no-transfer-progress -pl voglander-web -am -Dtest=TianyanRegionCatalogTest -Dsurefire.failIfNoSpecifiedTests=false "-Dty.qa.region-catalog-file=$RUNNER_TEMP/catalogue.json" test
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: full-region-snapshot-tests
+          path: voglander-web/target/surefire-reports/*TianyanRegionCatalogTest*
+          if-no-files-found: ignore

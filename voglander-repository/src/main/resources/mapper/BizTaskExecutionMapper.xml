@@ -232,7 +232,7 @@
     <update id="markRetryWait">
         UPDATE tb_biz_task_execution
         SET state='RETRY_WAIT',next_attempt_time=#{nextAttemptTime},failure_code=#{failureCode},
-            failure_message=#{failureMessage},retryable=1,claim_token=NULL,worker_node=NULL,lease_until=NULL,
+            failure_message=#{failureMessage},retryable=TRUE,claim_token=NULL,worker_node=NULL,lease_until=NULL,
             update_time=#{updateTime},version=version+1
         WHERE execution_id=#{executionId} AND state='RUNNING' AND claim_token=#{claimToken}
     </update>
@@ -240,7 +240,7 @@
     <update id="markMissed">
         UPDATE tb_biz_task_execution
         SET state='MISSED',finished_at=#{finishedAt},failure_code=#{failureCode},failure_message=#{failureMessage},
-            retryable=0,next_attempt_time=NULL,update_time=#{updateTime},version=version+1
+            retryable=FALSE,next_attempt_time=NULL,update_time=#{updateTime},version=version+1
         WHERE execution_id=#{executionId} AND version=#{version} AND state='PENDING'
     </update>
 
@@ -248,7 +248,7 @@
         UPDATE tb_biz_task_execution
         SET state=#{targetState},next_attempt_time=#{nextAttemptTime},finished_at=#{finishedAt},
             failure_code=#{failureCode},failure_message=#{failureMessage},
-            retryable=CASE WHEN #{targetState}='RETRY_WAIT' THEN 1 ELSE 0 END,
+            retryable=CASE WHEN #{targetState}='RETRY_WAIT' THEN TRUE ELSE FALSE END,
             claim_token=NULL,worker_node=NULL,lease_until=NULL,update_time=#{updateTime},version=version+1
         WHERE execution_id=#{executionId} AND version=#{version} AND state='RUNNING'
           AND claim_token=#{claimToken} AND lease_until IS NOT NULL AND lease_until&lt;#{expiredBefore}
@@ -270,7 +270,7 @@
         SET state='SUCCEEDED',finished_at=#{finishedAt},progress_current=#{progressCurrent},
             progress_total=#{progressTotal},progress_message=#{progressMessage},
             progress_revision=#{progressRevision},result_ref_type=#{resultRefType},result_ref_id=#{resultRefId},
-            result_summary=#{resultSummary},failure_code=NULL,failure_message=NULL,retryable=0,
+            result_summary=#{resultSummary},failure_code=NULL,failure_message=NULL,retryable=FALSE,
             next_attempt_time=NULL,claim_token=NULL,worker_node=NULL,lease_until=NULL,
             update_time=#{updateTime},version=version+1
         WHERE execution_id=#{executionId} AND state='RUNNING' AND claim_token=#{claimToken}

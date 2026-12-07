@@ -40,12 +40,16 @@ import io.github.lunasaw.voglander.manager.service.BizTaskExecutionService;
 import io.github.lunasaw.voglander.manager.service.BizTaskService;
 import io.github.lunasaw.voglander.repository.entity.BizTaskExecutionDO;
 import io.github.lunasaw.voglander.repository.entity.BizTaskDO;
+import io.github.lunasaw.voglander.repository.mapper.BizTaskExecutionMapper;
 
 @DisplayName("BizTaskExecutionManager durable execution operations")
 class BizTaskExecutionManagerTest extends BaseTest {
 
     @Autowired
     private BizTaskExecutionManager bizTaskExecutionManager;
+
+    @Autowired
+    private BizTaskExecutionMapper executionMapper;
 
     @Autowired
     private BizTaskExecutionService bizTaskExecutionService;
@@ -409,6 +413,7 @@ class BizTaskExecutionManagerTest extends BaseTest {
 
         BizTaskExecutionDO stored = find(execution.getExecutionId());
         assertEquals("RETRY_WAIT", stored.getState());
+        assertEquals(Boolean.TRUE, stored.getRetryable());
         assertNull(stored.getClaimToken());
         assertNull(stored.getWorkerNode());
         assertNull(stored.getLeaseUntil());
@@ -432,6 +437,7 @@ class BizTaskExecutionManagerTest extends BaseTest {
 
         BizTaskExecutionDO stored = find(execution.getExecutionId());
         assertEquals("MISSED", stored.getState());
+        assertEquals(Boolean.FALSE, stored.getRetryable());
         assertEquals(now.plusSeconds(1), stored.getFinishedAt());
     }
 
@@ -458,6 +464,7 @@ class BizTaskExecutionManagerTest extends BaseTest {
         retryRecovery.setNextAttemptTime(now.plusSeconds(5));
         assertTrue(bizTaskExecutionManager.recoverExpiredLease(retryRecovery));
         assertEquals("RETRY_WAIT", find(retryable.getExecutionId()).getState());
+        assertEquals(Boolean.TRUE, find(retryable.getExecutionId()).getRetryable());
 
         BizTaskExecutionDTO staleRecovery = recovery(failed, "FAILED", now);
         BizTaskExecutionDTO heartbeat = command(failed.getExecutionId(), 0, failed.getClaimToken(), now);
@@ -473,6 +480,26 @@ class BizTaskExecutionManagerTest extends BaseTest {
         current.setFailureMessage("execution lease expired");
         assertTrue(bizTaskExecutionManager.recoverExpiredLease(current));
         assertEquals("FAILED", find(failed.getExecutionId()).getState());
+        assertEquals(Boolean.FALSE, find(failed.getExecutionId()).getRetryable());
+    }
+
+    @Test
+    @DisplayName("取消当前执行应持久化非重试终态并拒绝过期 claim")
+    void markTerminal_shouldPersistCancellationWithoutRetry() {
+        LocalDateTime now = LocalDateTime.now().withNano(0);
+        BizTaskExecutionDTO execution = running("bexec_cancel_" + suffix(), now.plusMinutes(1), "claim-active");
+        execution.setRetryable(true);
+        bizTaskExecutionService.save(bizTaskExecutionAssembler.dtoToDo(execution));
+
+        assertEquals(0, executionMapper.markTerminal(execution.getExecutionId(), "claim-stale", "CANCELLED",
+            now, null, null, null, null, null, false, now));
+        assertEquals(1, executionMapper.markTerminal(execution.getExecutionId(), "claim-active", "CANCELLED",
+            now, null, null, null, null, null, false, now));
+        BizTaskExecutionDO stored = find(execution.getExecutionId());
+        assertEquals("CANCELLED", stored.getState());
+        assertEquals(Boolean.FALSE, stored.getRetryable());
+        assertNull(stored.getClaimToken());
+        assertNull(stored.getLeaseUntil());
     }
 
     private BizTaskExecutionDTO recovery(BizTaskExecutionDTO source, String targetState, LocalDateTime now) {
