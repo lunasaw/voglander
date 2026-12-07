@@ -143,6 +143,12 @@ jobs:
           docker exec voglander-image-ci-backend-1 sh -c 'find /data/logs -type f -name "*-error.log" -exec cat {} +' 2>/dev/null |
             grep -Eo 'Image capture failed: stage=[a-z_]+ code=[A-Z0-9_:-]+ exception=[A-Za-z0-9_]+ cause=[A-Za-z0-9_-]+ origin=[A-Za-z0-9_.$-]+' |
             tail -n 15 || true
+          docker exec voglander-image-ci-backend-1 sh -c 'find /data/logs -type f -name "*-info.log" -exec cat {} +' 2>/dev/null |
+            grep -Eo 'Lab 已回 200 OK|Lab ZLM中继推流启动失败|Lab ZLM中继推流启动|Lab ZLM RTP推流成功|Lab ZLM RTP推流异常|Lab ZLM startSendRtp失败|Lab 等待流上线超时|Lab 收到流上线事件|Lab ffmpeg 启动失败|Lab ffmpeg 推流启动' |
+            sort | uniq -c || true
+          docker logs voglander-image-ci-media-1 2>&1 |
+            grep -Eio 'stream (registered|unregistered)|rtp process (created|released)|connection refused|protocol not found|address already in use|on_stream_changed|startSendRtp' |
+            sort | uniq -c || true
       - name: Stop the isolated CI fixture
         if: always()
         working-directory: backend/deploy/single-site
