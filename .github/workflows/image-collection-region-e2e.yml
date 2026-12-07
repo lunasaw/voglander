@@ -79,7 +79,10 @@ jobs:
                 VOGLANDER_TASK_RUNTIMEENABLED: "true"
           YML
           mkdir -p "$RUNNER_TEMP/image-region-browser"
-          cp "$GITHUB_WORKSPACE/frontend/apps/web-antd/tests/image-collection-region-acceptance.mjs" "$RUNNER_TEMP/image-region-browser/"
+          cp "$GITHUB_WORKSPACE/frontend/apps/web-antd/tests/image-collection-region-acceptance.mjs" \
+             "$GITHUB_WORKSPACE/frontend/apps/web-antd/tests/gb28181-product-smoke.mjs" \
+             "$GITHUB_WORKSPACE/frontend/apps/web-antd/tests/gb28181-cloud-recording-smoke.mjs" \
+             "$RUNNER_TEMP/image-region-browser/"
           cd "$RUNNER_TEMP/image-region-browser"
           npm install --no-audit --no-fund @playwright/test@1.63.0
           npx playwright install --with-deps chromium
@@ -94,6 +97,7 @@ jobs:
           done
           echo "PASS 24 database health probes retained a working pool"
       - name: Prepare scoped synthetic fixture and run Chrome task creation
+        id: image_capture
         working-directory: backend/deploy/single-site
         run: |
           docker exec voglander-image-ci-backend-1 bash /opt/voglander/seed-simulator.sh
@@ -166,6 +170,20 @@ jobs:
           trap summarize_sip EXIT
           node "$RUNNER_TEMP/image-region-browser/image-collection-region-acceptance.mjs"
           node tests/image-collection-region-asset.mjs
+      - name: Verify real GB28181 live and device archive in Chrome
+        if: ${{ !cancelled() && steps.image_capture.outcome == 'success' }}
+        run: |
+          export TZ=Asia/Shanghai VOG_BASE_URL="$VOG_E2E_URL"
+          if command -v google-chrome >/dev/null; then export CHROMIUM_EXECUTABLE="$(command -v google-chrome)"; fi
+          VOG_ADMIN_PASSWORD="$(cat "$VOG_E2E_PASSWORD_FILE")" VOG_SMOKE_OUTPUT="$RUNNER_TEMP/gb-device-smoke" \
+            node "$RUNNER_TEMP/image-region-browser/gb28181-product-smoke.mjs"
+      - name: Verify GB28181 cloud recording and authorized HTTP Range playback
+        if: ${{ !cancelled() && steps.image_capture.outcome == 'success' }}
+        run: |
+          export TZ=Asia/Shanghai VOG_BASE_URL="$VOG_E2E_URL"
+          if command -v google-chrome >/dev/null; then export CHROMIUM_EXECUTABLE="$(command -v google-chrome)"; fi
+          VOG_ADMIN_PASSWORD="$(cat "$VOG_E2E_PASSWORD_FILE")" VOG_SMOKE_OUTPUT="$RUNNER_TEMP/gb-cloud-smoke" \
+            node "$RUNNER_TEMP/image-region-browser/gb28181-cloud-recording-smoke.mjs"
       - name: Print sanitized image failure diagnostics
         if: failure()
         run: |
