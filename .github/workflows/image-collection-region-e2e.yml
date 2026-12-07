@@ -29,7 +29,16 @@ jobs:
       - uses: actions/checkout@v4
         with:
           path: backend
+          fetch-depth: 0
           persist-credentials: false
+      - name: Assemble pinned production readiness fixes for this test only
+        working-directory: backend
+        env:
+          READINESS_SHA: 7ab818b465cb642712936d4cfad0425d93f58838
+        run: |
+          git fetch --no-tags origin "$READINESS_SHA"
+          git -c user.name='Compose CI' -c user.email='compose-ci@users.noreply.github.com' merge --no-edit --no-commit --no-ff "$READINESS_SHA"
+          echo "Testing backend $(git rev-parse HEAD) with readiness $READINESS_SHA"
       - uses: actions/checkout@v4
         with:
           repository: lunasaw/voglander-vben-frontend
@@ -68,6 +77,13 @@ jobs:
       - name: Cold start paired application
         working-directory: backend/deploy/single-site
         run: docker compose -p voglander-image-ci -f compose.yml -f compose.simulator.yml -f "$RUNNER_TEMP/image-region-fixture.yml" up --build -d --wait --wait-timeout 200
+      - name: Verify repeated health probes do not drain database connections
+        run: |
+          for i in $(seq 1 24); do
+            docker exec voglander-image-ci-backend-1 curl -fsS --max-time 4 http://127.0.0.1:18181/api/v1/health |
+              node -e 'const r=JSON.parse(require("node:fs").readFileSync(0,"utf8")); require("node:assert/strict").equal(r.data?.components?.db?.status,"UP")'
+          done
+          echo "PASS 24 database health probes retained a working pool"
       - name: Prepare scoped synthetic fixture and run Chrome task creation
         working-directory: backend/deploy/single-site
         run: |
