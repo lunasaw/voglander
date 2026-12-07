@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 
@@ -20,8 +21,10 @@ bearer='Bearer '+signed.accessToken;
 const scoped=await call('POST','/api/v1/image-collection-tasks/getPage?page=1&size=50',{
     regionCode:'440100',regionVersion:process.env.VOG_E2E_REGION_VERSION
 });
-const task=scoped.items.find(t=>String(t.name??t.taskName??'').startsWith('SYNTHETIC region acceptance'));
-assert(task?.taskId,'cannot resolve the browser-created synthetic task');
+const matching=scoped.items.filter(t=>String(t.name??t.taskName??'').startsWith('SYNTHETIC region acceptance'));
+assert.equal(matching.length,1,'a cold fixture must contain exactly one browser-created task');
+const [task]=matching;
+assert(task.taskId,'cannot resolve the browser-created synthetic task');
 let selected;
 for(let i=0;i<36;i++){
     const assets=await call('POST','/api/v1/images/getPage?page=1&size=10',{sourceTaskId:task.taskId});
@@ -37,4 +40,11 @@ assert(bytes.length>=64,'empty or truncated asset');
 const png=bytes[0]===137 && bytes[1]===80 && bytes[2]===78 && bytes[3]===71;
 const jpeg=bytes[0]===255 && bytes[1]===216 && bytes[2]===255;
 assert(png || jpeg,'download does not contain a JPEG or PNG header');
-console.log('PASS browser-created synthetic task produced an actual image asset');
+assert.equal(process.env.VOG_E2E_DECODER_CONTAINER,'voglander-image-ci-backend-1');
+const decoded=spawnSync('docker',['exec','-i',process.env.VOG_E2E_DECODER_CONTAINER,
+    'ffmpeg','-hide_banner','-loglevel','error','-xerror','-i','pipe:0',
+    '-frames:v','1','-f','framemd5','pipe:1'],{input:bytes,encoding:'utf8',timeout:15000});
+assert.ifError(decoded.error);
+assert.equal(decoded.status,0,'the downloaded image must be decodable');
+assert.match(decoded.stdout,/^\s*0\s*,[^\n]*,[ ]*[a-f0-9]{32}\s*$/m,'decoder did not produce a frame');
+console.log('PASS browser-created synthetic task produced a downloadable, decodable image');
