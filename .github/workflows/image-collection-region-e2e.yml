@@ -108,6 +108,14 @@ jobs:
             assert.equal(r.status,200,path);const j=await r.json();assert.equal(j.code,0,path);return j.data;
           }
           token=(await api('POST','/auth/login',{username:'admin',password})).accessToken;
+          let mediaReady=false;
+          for(let i=0;i<45;i++){
+            const nodes=await api('GET','/api/v1/mediaNode/listOnline');
+            if (JSON.stringify(nodes).includes('"zlm-product"')) { mediaReady=true; break; }
+            await new Promise(r=>setTimeout(r,2000));
+          }
+          assert(mediaReady,'the disposable ZLM node did not become online before capture');
+          console.log('PASS the disposable ZLM node is online before starting the camera capture');
           let found;
           for(let i=0;i<15;i++){
             const v=await api('POST','/api/v1/deviceChannel/getPage?page=1&size=100',{deviceId:dev});
