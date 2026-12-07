@@ -1,7 +1,7 @@
 name: voglander
 services:
   media:
-    image: ${VOG_DOCKERHUB_PREFIX:-}zlmediakit/zlmediakit@sha256:ed337b74d493cd618362327bf0ecbdfa4f6431a2d389b433fe3ee0fcc8fcee12
+    image: "${VOG_ZLM_IMAGE:-zlmediakit/zlmediakit@sha256:ed337b74d493cd618362327bf0ecbdfa4f6431a2d389b433fe3ee0fcc8fcee12}"
     entrypoint: ["/bin/sh", "/product/zlm-entrypoint.sh"]
     environment:
       TZ: "${VOG_TZ:-Asia/Shanghai}"
@@ -62,7 +62,7 @@ services:
       start_period: 30s
     restart: unless-stopped
   lab-media:
-    image: ${VOG_DOCKERHUB_PREFIX:-}zlmediakit/zlmediakit@sha256:ed337b74d493cd618362327bf0ecbdfa4f6431a2d389b433fe3ee0fcc8fcee12
+    image: "${VOG_ZLM_IMAGE:-zlmediakit/zlmediakit@sha256:ed337b74d493cd618362327bf0ecbdfa4f6431a2d389b433fe3ee0fcc8fcee12}"
     entrypoint: ["/bin/sh", "/product/zlm-entrypoint.sh"]
     environment:
       TZ: "${VOG_TZ:-Asia/Shanghai}"
