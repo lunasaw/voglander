@@ -13,6 +13,10 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
+import io.github.lunasaw.voglander.manager.cluster.RegionalMediaAdmissions;
+import io.github.lunasaw.voglander.manager.cluster.RegionalMediaPlanner.Operation;
+import io.github.lunasaw.voglander.manager.domaon.dto.MediaNodeDTO;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Semaphore;
@@ -26,6 +30,8 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnProperty(name="voglander.onvif.cascade-archive.enabled",havingValue="true")
 class OnvifCascadeArchiveSource implements CascadeArchiveSource {
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private RegionalMediaAdmissions regional;
     private static final String APP="onvif-cascade-archive";
     private final Semaphore slots = new Semaphore(4);
     private final OnvifRegistry devices;
@@ -76,8 +82,17 @@ class OnvifCascadeArchiveSource implements CascadeArchiveSource {
         List<Process> children=List.of();
         String id=UUID.randomUUID().toString().replace("-","");
         Session enrolled=null;
+        MediaNodeDTO node = null;
+        RegionalMediaAdmissions.Claim claim = null;
         try {
             enrolled=session(channel);
+            if (regional != null && regional.governed(channel.getLocalDeviceId())) {
+                claim = regional.reserve("archive:" + id, channel.getLocalDeviceId(),
+                    Set.of(Operation.ONVIF_PULL, Operation.GB_SEND));
+                node = claim.node();
+            } else {
+                node = media.node(enrolled.camera().node());
+            }
             var covers=coverage(enrolled,from,to).stream()
                 .filter(c -> !c.earliest().isAfter(from) && !c.latest().isBefore(to))
                 .map(RecordingClient.Coverage::token).distinct().toList();
@@ -88,7 +103,7 @@ class OnvifCascadeArchiveSource implements CascadeArchiveSource {
             var settings=Map.of("uri",address.toASCIIString(),"from",from.toString(),"to",to.toString(),
                 "username",enrolled.auth()==null ? "" : enrolled.auth().username(),
                 "password",enrolled.auth()==null ? "" : enrolled.auth().password());
-            String publish="rtmp://127.0.0.1:"+localRtmpPort+"/"+APP+"/"+id;
+            String publish=publishTarget(node, claim != null, id);
             children=ProcessBuilder.startPipeline(List.of(
                 new ProcessBuilder("python3",worker.toString()).redirectError(ProcessBuilder.Redirect.DISCARD),
                 new ProcessBuilder("ffmpeg","-nostdin","-v","error","-f","flv","-probesize","2048",
@@ -97,20 +112,24 @@ class OnvifCascadeArchiveSource implements CascadeArchiveSource {
             try (var input=children.get(0).getOutputStream()) {
                 input.write(JSON.toJSONBytes(settings));
             }
-            var node=media.node(enrolled.camera().node());
             var deadline=System.nanoTime()+Duration.ofSeconds(8).toNanos();
             while (System.nanoTime()<deadline && children.stream().allMatch(Process::isAlive)) {
-                if (media.sourceOnline(enrolled.camera().node(),APP,id)) {
+                if (media.sourceOnline(node,APP,id)) {
                     final var processes=children;
-                    final String nodeId=enrolled.camera().node();
+                    final MediaNodeDTO pinned = node;
+                    final RegionalMediaAdmissions.Claim pinnedClaim = claim;
+                    if (claim != null) regional.activate(claim);
                     var closed=new AtomicBoolean(false);
                     Runnable release=() -> {
                         if (!closed.compareAndSet(false,true)) return;
                         try { stop(processes); }
                         finally {
-                            try { media.closeLabArchive(nodeId,APP,id); }
+                            try { media.closeArchiveOnNode(pinned,APP,id); }
                             catch (RuntimeException ignored) { /* Disconnect still closes the publisher. */ }
-                            recycle.run();
+                            finally {
+                                recycle.run();
+                                if (pinnedClaim != null) regional.release(pinnedClaim);
+                            }
                         }
                     };
                     processes.get(1).onExit().thenRun(release);
@@ -122,22 +141,42 @@ class OnvifCascadeArchiveSource implements CascadeArchiveSource {
             throw unavailable();
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
-            cleanupFailed(children,enrolled,id,recycle);
+            cleanupFailed(children,node,id,recycle,claim);
             throw unavailable();
         } catch (Exception ex) {
-            cleanupFailed(children,enrolled,id,recycle);
+            cleanupFailed(children,node,id,recycle,claim);
             throw unavailable();
         }
     }
 
-    private void cleanupFailed(List<Process> children, Session session, String id, Runnable recycle) {
+    private String publishTarget(MediaNodeDTO node, boolean governed, String id) {
+        URI control = URI.create(node.getHost().contains("://") ? node.getHost() : "http://" + node.getHost());
+        String host = control.getHost();
+        if (!governed) {
+            if (!"127.0.0.1".equals(host)) throw unavailable();
+            return "rtmp://127.0.0.1:" + localRtmpPort + "/" + APP + "/" + id;
+        }
+        // The node is chosen by policy, never by an offered media URL. Publishing
+        // to a remote approved node requires its operator-specified RTMP ingress.
+        Integer port = node.getExtend() == null || node.getExtend().isBlank()
+            ? null : JSON.parseObject(node.getExtend()).getInteger("rtmpPublishPort");
+        if (port == null && "127.0.0.1".equals(host)) port = localRtmpPort;
+        if (host == null || port == null || port < 1024 || port > 65535) throw unavailable();
+        return "rtmp://" + host + ":" + port + "/" + APP + "/" + id;
+    }
+
+    private void cleanupFailed(List<Process> children, MediaNodeDTO node, String id, Runnable recycle,
+        RegionalMediaAdmissions.Claim claim) {
         try {
             stop(children);
-            if (session!=null && !children.isEmpty()) {
-                try { media.closeLabArchive(session.camera().node(),APP,id); }
+            if (node!=null && !children.isEmpty()) {
+                try { media.closeArchiveOnNode(node, APP, id); }
                 catch (RuntimeException ignored) { /* Close on disconnect as a fallback. */ }
             }
-        } finally { recycle.run(); }
+        } finally {
+            recycle.run();
+            if (claim != null) regional.release(claim);
+        }
     }
 
     private static void stop(List<Process> children) {
@@ -161,10 +200,6 @@ class OnvifCascadeArchiveSource implements CascadeArchiveSource {
         if (id==null || !id.matches("onvif-[a-f0-9-]{36}") || !id.equals(channel.getLocalChannelId()))
             throw unavailable();
         var camera=devices.get(id.substring("onvif-".length()));
-        var node=media.node(camera.node());
-        // Initial adapter deployment uses the co-located media node; do not publish to arbitrary destinations.
-        URI control=URI.create(node.getHost().contains("://") ? node.getHost() : "http://"+node.getHost());
-        if (!"127.0.0.1".equals(control.getHost())) throw unavailable();
         URI endpoint=network.device(camera.address());
         var trust=credentials.trust(camera);
         if (trust==null || trust.manufacturer().isBlank() || trust.serial().isBlank()) throw unavailable();
