@@ -75,6 +75,35 @@ class ImageCollectionTaskMapperIntegrationTest extends BaseTest {
         assertEquals(visible.getTaskId(), result.getRecords().get(0).getTask().getTaskId());
     }
 
+    @Test
+    void regionFilterUsesImmutableVersionedAncestryAndOwnerScope() {
+        String key = Long.toHexString(System.nanoTime());
+        LocalDateTime now = LocalDateTime.now().withNano(0);
+        String visible = "visible-" + key, differentVersion = "different-version-" + key, hidden = "hidden-" + key;
+        String owner = "owner-" + key;
+        taskMapper.insert(task(visible, owner, now, "IMAGE_COLLECTION"));
+        taskMapper.insert(task(differentVersion, owner, now, "IMAGE_COLLECTION"));
+        taskMapper.insert(task(hidden, "other", now, "IMAGE_COLLECTION"));
+        for (String id : java.util.List.of(visible, differentVersion, hidden)) {
+            configMapper.insert(config(id, "device", "channel"));
+        }
+        configMapper.insertRegionScope(visible, "fixture-v1", "440100");
+        configMapper.insertRegionScope(visible, "fixture-v1", "440000");
+        configMapper.insertRegionScope(hidden, "fixture-v1", "440000");
+        configMapper.insertRegionScope(differentVersion, "future", "440000");
+        var condition = new ImageCollectionTaskQueryCondition();
+        condition.setGlobal(false);
+        condition.setOwnerType("USER");
+        condition.setOwnerId(owner);
+        condition.setRegionCode("440000");
+        condition.setRegionVersion("fixture-v1");
+        var result = readMapper.selectPageByCondition(new Page<ImageCollectionTaskDO>(1, 1), condition);
+        assertEquals(1, result.getTotal());
+        assertEquals(visible, result.getRecords().get(0).getTask().getTaskId());
+        condition.setRegionCode("440600");
+        assertEquals(0, readMapper.selectPageByCondition(new Page<ImageCollectionTaskDO>(1, 1), condition).getTotal());
+    }
+
     private static BizTaskDO task(String taskId, String ownerId, LocalDateTime createTime, String type) {
         BizTaskDO task = new BizTaskDO();
         task.setCreateTime(createTime);

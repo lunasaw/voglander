@@ -65,6 +65,28 @@ public final class TianyanRegionCatalog {
     static TianyanRegionCatalog builtIn() {return new TianyanRegionCatalog(fixture());}
     private static Catalog fixture() {return new Catalog(TianyanCatalog.VERSION,"",TianyanCatalog.REGIONS);}
 
+    /** Read-only directory view for other domains; no actors or fixture cameras. */
+    public record AdministrativeRegion(String code,String parentCode,String level,String label,boolean hasChildren) {}
+
+    public AdministrativeRegion administrativeRegion(String code) {
+        var row=region(code);
+        return row==null?null:directoryRow(row);
+    }
+
+    public List<AdministrativeRegion> administrativeChildren(String parent) {
+        return children(parent).stream().map(TianyanRegionCatalog::directoryRow).toList();
+    }
+
+    public List<String> administrativeLineage(String code) {
+        var result=new ArrayList<String>();
+        for(var entry=region(code);entry!=null;entry=region(entry.parentCode())) result.add(entry.code());
+        return List.copyOf(result);
+    }
+
+    private static AdministrativeRegion directoryRow(TianyanCatalog.Region row) {
+        return new AdministrativeRegion(row.code(),row.parentCode(),row.level(),row.label(),row.hasChildren());
+    }
+
     public String version() {return catalog.version();}
     TianyanCatalog.Region region(String code) {return code==null?null:byCode.get(code);}
     List<TianyanCatalog.Region> children(String parent) {return byParent.getOrDefault(parent==null?"":parent,List.of());}

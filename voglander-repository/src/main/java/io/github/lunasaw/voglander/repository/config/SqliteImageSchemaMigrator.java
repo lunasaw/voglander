@@ -80,6 +80,7 @@ public class SqliteImageSchemaMigrator {
                 ResourceDatabasePopulator populator = new ResourceDatabasePopulator();
                 populator.addScript(new ClassPathResource(migrationScript));
                 populator.setContinueOnError(false);
+                populator.addScript(new ClassPathResource("db/migration/sqlite/1.0.19-image-collection-region.sql"));
                 populator.populate(connection);
                 verifySchema(connection);
                 if (recordHistory) {

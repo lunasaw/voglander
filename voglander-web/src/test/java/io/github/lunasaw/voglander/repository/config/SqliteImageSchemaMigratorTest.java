@@ -54,8 +54,9 @@ class SqliteImageSchemaMigratorTest {
 
         newInitializer().initSchemaIfEmpty();
 
-        assertEquals(26, countBusinessTables());
+        assertEquals(27, countBusinessTables());
         assertTrue(tableExists("tb_image_asset"));
+        assertTrue(tableExists("tb_image_collection_region_scope"));
         assertTrue(tableExists("tb_biz_task_execution"));
         assertTrue(indexExists("idx_image_collection_config_camera"));
         assertEquals(1, countMigrationHistory());
@@ -70,7 +71,7 @@ class SqliteImageSchemaMigratorTest {
         initializer.initSchemaIfEmpty();
         initializer.initSchemaIfEmpty();
 
-        assertEquals(26, countBusinessTables());
+        assertEquals(27, countBusinessTables());
         assertEquals(1, countMigrationHistory());
     }
 
@@ -159,6 +160,7 @@ class SqliteImageSchemaMigratorTest {
             populator.populate(connection);
             try (Statement statement = connection.createStatement()) {
                 statement.execute("DROP TABLE tb_image_collection_config");
+                statement.execute("DROP TABLE tb_image_collection_region_scope");
                 statement.execute("DROP TABLE tb_image_asset_source");
                 statement.execute("DROP TABLE tb_image_asset");
                 statement.execute("DROP TABLE tb_biz_task_event");

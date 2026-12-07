@@ -71,6 +71,31 @@ class ImageCollectionApplicationServiceTest {
     }
 
     @Test
+    void regionalCreateFreezesActualBindingNotClientSelection() {
+        service.setRegions(new ImageCollectionRegionService(
+            new io.github.lunasaw.voglander.service.tianyan.TianyanRegionCatalog(false, "", "", ""),
+            deviceManager, channelManager, "fixture-v1", "d1/c1=440100"));
+        DeviceDTO d = new DeviceDTO();
+        d.setDeviceId("d1"); d.setStatus(DeviceConstant.Status.ONLINE);
+        DeviceChannelDTO c = new DeviceChannelDTO();
+        c.setDeviceId("d1"); c.setChannelId("c1"); c.setStatus(DeviceConstant.Status.ONLINE);
+        when(deviceManager.getDtoByDeviceId("d1")).thenReturn(d);
+        when(channelManager.getDtoByDeviceId("d1", "c1")).thenReturn(c);
+        BizTaskDTO task = new BizTaskDTO(); task.setTaskId("btask_region");
+        when(taskCreateService.createResult(any())).thenReturn(new BizTaskCreateResultDTO(true, task, null));
+        assertThrows(ServiceException.class, () -> service.create(new ImageCollectionCreateCommand("collect",
+            "ONCE", "d1", "c1", null, null, null, null, "USER", "7", null, "incorrect", "440600", "fixture-v1")));
+        service.create(new ImageCollectionCreateCommand("collect",
+            "ONCE", "d1", "c1", null, null, null, null, "USER", "7", null, "correct", "440000", "fixture-v1"));
+        verify(configManager).create(argThat(config -> "440100".equals(config.getCaptureOptions().getString("regionCode"))
+            && "fixture-v1".equals(config.getCaptureOptions().getString("regionVersion"))
+            && config.getCaptureOptions().getJSONArray("regionLineage").contains("440000")));
+        verify(taskCreateService).createResult(argThat(command ->
+            "440000".equals(command.payload().getString("requestedRegionCode"))
+            && !command.payload().containsKey("regionLineage")));
+    }
+
+    @Test
     void scheduledRejectsIntervalBelowImageConstraintBeforeTaskCreation() {
         DeviceDTO device = new DeviceDTO(); device.setDeviceId("d1"); device.setStatus(DeviceConstant.Status.ONLINE);
         DeviceChannelDTO channel = new DeviceChannelDTO(); channel.setDeviceId("d1");

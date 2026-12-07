@@ -16,10 +16,20 @@ public final class ImageCollectionCreateCommand {
     private final String ownerId;
     private final String organizationId;
     private final String idempotencyKey;
+    private final String regionCode;
+    private final String regionVersion;
 
     public ImageCollectionCreateCommand(String taskName, String collectionMode, String deviceId, String channelId,
         LocalDateTime scheduleStartTime, LocalDateTime scheduleEndTime, Long intervalSeconds,
         String retentionPolicy, String ownerType, String ownerId, String organizationId, String idempotencyKey) {
+        this(taskName, collectionMode, deviceId, channelId, scheduleStartTime, scheduleEndTime,
+            intervalSeconds, retentionPolicy, ownerType, ownerId, organizationId, idempotencyKey, null, null);
+    }
+
+    public ImageCollectionCreateCommand(String taskName, String collectionMode, String deviceId, String channelId,
+        LocalDateTime scheduleStartTime, LocalDateTime scheduleEndTime, Long intervalSeconds,
+        String retentionPolicy, String ownerType, String ownerId, String organizationId, String idempotencyKey,
+        String regionCode, String regionVersion) {
         this.taskName = taskName;
         this.collectionMode = collectionMode;
         this.deviceId = deviceId;
@@ -32,6 +42,8 @@ public final class ImageCollectionCreateCommand {
         this.ownerId = ownerId;
         this.organizationId = organizationId;
         this.idempotencyKey = idempotencyKey;
+        this.regionCode = regionCode;
+        this.regionVersion = regionVersion;
     }
 
     public String taskName() { return taskName; }
@@ -46,4 +58,6 @@ public final class ImageCollectionCreateCommand {
     public String ownerId() { return ownerId; }
     public String organizationId() { return organizationId; }
     public String idempotencyKey() { return idempotencyKey; }
+    public String regionCode() { return regionCode; }
+    public String regionVersion() { return regionVersion; }
 }
