@@ -278,6 +278,12 @@ public class ImageCollectionTaskHandler implements LongTaskHandler {
                 || serviceCode == ServiceExceptionEnum.IMAGE_STORAGE_WRITE_FAILED.getCode();
             code = serviceCode == ServiceExceptionEnum.IMAGE_CAMERA_OFFLINE.getCode() ? "IMAGE_CAMERA_OFFLINE" : code;
         }
+        StackTraceElement[] frames = throwable.getStackTrace();
+        String origin = frames.length == 0 ? "-" : frames[0].getClassName() + "." + frames[0].getMethodName();
+        int serviceCode = throwable instanceof ServiceException ? ((ServiceException) throwable).getCode() : 0;
+        LOG.warn("Image capture failed: stage=classify code={} exception={} cause={} origin={}",
+            serviceCode, throwable.getClass().getSimpleName(),
+            throwable.getCause() == null ? "-" : throwable.getCause().getClass().getSimpleName(), origin);
         return retryable ? RetryDecision.retryable(code, "image collection failed") : RetryDecision.permanent(code, "image collection failed");
     }
 
