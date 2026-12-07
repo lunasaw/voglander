@@ -13,17 +13,28 @@ jobs:
         uses: actions/setup-java@v1
         with:
           java-version: 17
-      - name: Fetch the released ONVIF simulator for protocol tests
+      - name: Restore the checksum-pinned ONVIF simulator
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/onvif-server-0.1.2.jar
+          key: onvif-server-0.1.2-df7ca14226c71e1f47d6b5e86a950cdf86228f053800d426cf125e1a3b47bad1
+      - name: Fetch or verify the released ONVIF simulator for protocol tests
         shell: bash
         run: |
           jar="$RUNNER_TEMP/onvif-server-0.1.2.jar"
-          curl -fsSL --retry 3 --max-time 60 \
-            https://repo.maven.apache.org/maven2/io/github/lunasaw/onvif-server/0.1.2/onvif-server-0.1.2.jar -o "$jar"
-          echo "df7ca14226c71e1f47d6b5e86a950cdf86228f053800d426cf125e1a3b47bad1  $jar" | sha256sum -c
+          sha=df7ca14226c71e1f47d6b5e86a950cdf86228f053800d426cf125e1a3b47bad1
+          if [[ ! -f "$jar" ]] || ! printf '%s  %s\n' "$sha" "$jar" | sha256sum -c --status; then
+            rm -f "$jar.tmp"
+            curl -fsSL --retry 4 --retry-max-time 90 --max-time 30 \
+              https://repo.maven.apache.org/maven2/io/github/lunasaw/onvif-server/0.1.2/onvif-server-0.1.2.jar -o "$jar.tmp"
+            printf '%s  %s\n' "$sha" "$jar.tmp" | sha256sum -c
+            mv "$jar.tmp" "$jar"
+          fi
+          printf '%s  %s\n' "$sha" "$jar" | sha256sum -c
           echo "ONVIF_EVENT_TEST_SERVER_JAR=$jar" >> "$GITHUB_ENV"
-      - name: Verify ONVIF adapter, lifecycle, PTZ and PullPoint
+      - name: Verify ONVIF, media recovery and cascade regressions
         run: mvn -B -pl voglander-web -am -Djacoco.skip=true -Dsurefire.failIfNoSpecifiedTests=false
           -Donvif.ptz.simulator.jar="$ONVIF_EVENT_TEST_SERVER_JAR"
-          -Dtest=OnvifSdkAdapterTest,OnvifNetworkTest,OnvifLabSseIsolationTest,OnvifMenuPlacementTest,OnvifCredentialPolicyTest,OnvifCredentialDiscoveryTest,OnvifCredentialBookTest,OnvifPresenceTest,OnvifLabControlParityTest,OnvifLabCloudRecordingControllerTest,OnvifDeviceRecordingWindowTest,OnvifLabDeviceArchiveTest,OnvifLabPersonWorkerTest,OnvifPtzTest,OnvifEventServiceTest,OnvifPersonEventTest,OnvifPersonRequestTest,CloudRecordingServiceTest,CloudRecordingControllerTest,MediaPlayServiceReuseVerifyTest,MediaPreviewControllerTest,RegionalMediaPlannerTest,RegionalMediaAdmissionsTest,RegionalMediaHealthTest,RegionalMediaControllerTest,MediaPlayServiceCloseStreamTest test
+          -Dtest=OnvifSdkAdapterTest,OnvifNetworkTest,OnvifLabSseIsolationTest,OnvifMenuPlacementTest,OnvifCredentialPolicyTest,OnvifCredentialDiscoveryTest,OnvifCredentialBookTest,OnvifPresenceTest,OnvifLabControlParityTest,OnvifLabCloudRecordingControllerTest,OnvifDeviceRecordingWindowTest,OnvifLabDeviceArchiveTest,OnvifLabPersonWorkerTest,OnvifPtzTest,OnvifEventServiceTest,OnvifPersonEventTest,OnvifPersonRequestTest,CloudRecordingServiceTest,CloudRecordingControllerTest,MediaPlayServiceReuseVerifyTest,MediaPreviewControllerTest,RegionalMediaPlannerTest,RegionalMediaAdmissionsTest,RegionalMediaHealthTest,RegionalMediaControllerTest,MediaPlayServiceCloseStreamTest,io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeClientSchedulerTest,io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeKeepaliveSenderTest,io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeRtpDestinationPolicyTest,io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeArchiveTimeTest test
       - name: Build with Maven
         run: mvn -Ponvif-lab clean package -DskipTests=true -Dmaven.javadoc.skip=true -B -V
