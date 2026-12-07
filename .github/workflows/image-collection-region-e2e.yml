@@ -140,7 +140,7 @@ jobs:
       - name: Print sanitized image failure diagnostics
         if: failure()
         run: |
-          docker logs voglander-image-ci-backend-1 2>&1 |
+          docker exec voglander-image-ci-backend-1 sh -c 'find /data/logs -type f -name "*-error.log" -exec cat {} +' 2>/dev/null |
             grep -Eo 'Image capture failed: stage=[a-z_]+ code=[A-Z0-9_:-]+ exception=[A-Za-z0-9_]+ cause=[A-Za-z0-9_-]+ origin=[A-Za-z0-9_.$-]+' |
             tail -n 15 || true
       - name: Stop the isolated CI fixture
