@@ -137,6 +137,12 @@ jobs:
           export VOG_E2E_CHANNEL_ID="$(cat "$RUNNER_TEMP/image-region-channel")"
           node "$RUNNER_TEMP/image-region-browser/image-collection-region-acceptance.mjs"
           node tests/image-collection-region-asset.mjs
+      - name: Print sanitized image failure diagnostics
+        if: failure()
+        run: |
+          docker logs voglander-image-ci-backend-1 2>&1 |
+            grep -Eo 'Image capture failed: stage=[a-z_]+ code=[A-Z0-9_:-]+ exception=[A-Za-z0-9_]+ cause=[A-Za-z0-9_-]+ origin=[A-Za-z0-9_.$-]+' |
+            tail -n 15 || true
       - name: Stop the isolated CI fixture
         if: always()
         working-directory: backend/deploy/single-site
