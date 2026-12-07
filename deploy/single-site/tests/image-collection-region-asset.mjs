@@ -57,6 +57,7 @@ if (!selected?.assetId) {
         console.error('Capture state at deadline:',JSON.stringify({
             state:current?.state??'MISSING',successCount:current?.successCount??null,
             failedCount:current?.failedCount??null,hasResult:!!current?.resultRefId,
+            failureCode:/^[A-Z0-9_:-]{1,96}$/.test(current?.lastFailureCode??'')?current.lastFailureCode:null,
         }));
     } catch(error) {
         console.error('Task status query also unavailable at deadline:',error.name);
