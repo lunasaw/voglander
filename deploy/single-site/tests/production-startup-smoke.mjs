@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { randomBytes } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
 
@@ -32,6 +33,20 @@ const devicePage = '/api/v1/device/getPage?page=1&size=100';
 assert.equal((await request('GET', lab, null, false)).status, 403);
 const signed = await success('POST', '/auth/login', { username: 'admin', password });
 bearer = 'Bearer ' + signed.accessToken;
+const routeSettings = '/business-settings/amap/route';
+assert.equal((await request('GET', routeSettings, undefined, false)).status, 403);
+assert.deepEqual(await success('GET', routeSettings), { configured: mode === 'restarted' });
+if (mode === 'first') {
+  assert.equal((await request('PUT', routeSettings, { webServiceKey: 'incorrect-test-format' })).status, 400);
+  const fixtureKey = randomBytes(16).toString('hex');
+  assert.deepEqual(await success('PUT', routeSettings, { webServiceKey: fixtureKey }), { configured: true });
+  assert.deepEqual(await success('GET', routeSettings), { configured: true });
+  console.log('PASS route credential can be stored by an admin and never returned');
+} else {
+  assert.deepEqual(await success('DELETE', routeSettings), { configured: false });
+  assert.deepEqual(await success('GET', routeSettings), { configured: false });
+  console.log('PASS route credential persisted over restart and can be removed');
+}
 const samples = await success('GET', samplesPath);
 assert.equal(samples.source, 'STARTUP_SAMPLE');
 assert.equal(samples.items.length, 8);
