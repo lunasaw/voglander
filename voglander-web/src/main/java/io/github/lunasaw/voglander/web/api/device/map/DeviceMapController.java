@@ -26,23 +26,20 @@ import org.springframework.web.server.ResponseStatusException;
 public class DeviceMapController {
     private final AuthService auth;
     private final JdbcTemplate data;
-    private final String webKey;
+    private final AmapBusinessSettings settings;
     private final String datum;
     private final Map<String, String> bindings;
 
     public DeviceMapController(AuthService auth, JdbcTemplate data,
-            @Value("${voglander.device-map.amap-web-key:}") String webKey,
+            AmapBusinessSettings settings,
             @Value("${voglander.device-map.coordinate-system:UNKNOWN}") String datum,
             @Value("${voglander.device-map.evidence-bindings:}") String configuredBindings) {
         this.auth = auth;
         this.data = data;
-        this.webKey = webKey.trim();
+        this.settings = settings;
         this.datum = datum.trim().toUpperCase(Locale.ROOT);
         if (!List.of("UNKNOWN", "WGS84", "GCJ02").contains(this.datum)) {
             throw new IllegalArgumentException("Invalid device map coordinate-system");
-        }
-        if (!this.webKey.isEmpty() && !this.webKey.matches("[A-Za-z0-9_]{8,128}")) {
-            throw new IllegalArgumentException("Invalid AMap JS API key");
         }
         var parsed = new LinkedHashMap<String,String>();
         for (String entry : configuredBindings.split(",")) {
@@ -72,7 +69,8 @@ public class DeviceMapController {
             WHERE LENGTH(d.device_id) = 20
             ORDER BY d.device_id LIMIT 500
             """, (rs, n) -> fromRow(rs));
-        return AjaxResult.success(new Overview(webKey, datum, bindings, rows));
+        var config = settings.current();
+        return AjaxResult.success(new Overview(config.ready() ? config.webKey() : "", datum, bindings, rows));
     }
 
     @GetMapping("/position-at")

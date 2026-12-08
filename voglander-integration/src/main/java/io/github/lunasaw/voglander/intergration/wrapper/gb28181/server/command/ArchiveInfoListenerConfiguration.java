@@ -1,5 +1,6 @@
 package io.github.lunasaw.voglander.intergration.wrapper.gb28181.server.command;
 
+import java.util.function.Consumer;
 import javax.sip.DialogTerminatedEvent;
 import javax.sip.IOExceptionEvent;
 import javax.sip.RequestEvent;
@@ -13,10 +14,17 @@ public final class ArchiveInfoListenerConfiguration {
     private ArchiveInfoListenerConfiguration() {}
 
     public static SipListener wrap(SipListener original, ArchiveInfoTransport transport) {
+        return wrap(original,transport,e->{});
+    }
+
+    public static SipListener wrap(SipListener original, ArchiveInfoTransport transport, Consumer<ResponseEvent> observer) {
         return new SipListener() {
             @Override public void processRequest(RequestEvent e) { original.processRequest(e); }
             @Override public void processResponse(ResponseEvent e) {
-                if (!transport.handle(e)) original.processResponse(e);
+                if (!transport.handle(e)) {
+                    observer.accept(e);
+                    original.processResponse(e);
+                }
             }
             @Override public void processTimeout(TimeoutEvent e) {
                 if (!transport.handle(e)) original.processTimeout(e);

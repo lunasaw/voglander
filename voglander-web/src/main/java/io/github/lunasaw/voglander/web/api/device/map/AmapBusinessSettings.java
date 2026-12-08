@@ -41,6 +41,8 @@ public class AmapBusinessSettings implements RuntimeCredential {
         boolean ready() { return webKey.matches(WEB) && securityCode.matches(CODE); }
     }
 
+    public boolean browserCredentialsConfigured() { return current().ready(); }
+
     public Config current() {
         if (path == null || Files.notExists(path)) return fallback;
         try {
