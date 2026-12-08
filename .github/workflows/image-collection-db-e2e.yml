@@ -1,0 +1,107 @@
+name: Image collection database compatibility
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/image-collection-db-e2e.yml'
+      - 'sql/migration/**/1.0.20-image-collection-region-settings.sql'
+      - '**/ImageCollectionRegionalFlowIntegrationTest.java'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  image-region-db:
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: ci-image-root
+          MYSQL_DATABASE: image_region_ci
+          MYSQL_USER: fixture
+          MYSQL_PASSWORD: ci-image-fixture
+        ports:
+          - 3306/tcp
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -uroot -pci-image-root"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+      postgres:
+        image: postgres:17.11
+        env:
+          POSTGRES_DB: image_region_ci
+          POSTGRES_USER: fixture
+          POSTGRES_PASSWORD: ci-image-fixture
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U fixture -d image_region_ci"
+          --health-interval 5s --health-timeout 3s --health-retries 16
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Assemble the exact production backend candidate
+        id: candidate
+        env:
+          PRODUCTION_SHA: f65e93f2f7baa5a8c0460758ce0595667808de54
+        run: |
+          git fetch --no-tags origin "$PRODUCTION_SHA"
+          git -c user.name='Compose CI' -c user.email='compose-ci@users.noreply.github.com' merge --no-edit --no-commit --no-ff "$PRODUCTION_SHA"
+          echo "Backend $(git rev-parse HEAD), overlay $PRODUCTION_SHA"
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: temurin
+          cache: maven
+      - name: Prepare the database-scoped integration test command
+        id: command
+        run: |
+          cat > "$RUNNER_TEMP/image-test.sh" <<'SH'
+          set -Eeuo pipefail
+          dialect=$1 driver=$2 url=$3 connection_class=$4
+          report=voglander-web/target/surefire-reports/TEST-io.github.lunasaw.voglander.service.image.ImageCollectionRegionalFlowIntegrationTest.xml
+          rm -f "$report"
+          mvn -B --no-transfer-progress -pl voglander-web -am \
+            -Dtest=ImageCollectionRegionalFlowIntegrationTest -Dsurefire.failIfNoSpecifiedTests=false \
+            -Dspring.datasource.dynamic.datasource.master.driver-class-name="$driver" \
+            -Dspring.datasource.dynamic.datasource.master.url="$url" \
+            -Dspring.datasource.dynamic.datasource.master.username=fixture \
+            -Dspring.datasource.dynamic.datasource.master.password=ci-image-fixture test
+          python3 - "$report" "$dialect" "$connection_class" <<'PY'
+          import pathlib
+          import sys
+          import xml.etree.ElementTree as ET
+          file, dialect, hikari_marker = sys.argv[1:]
+          root = ET.parse(file).getroot()
+          assert all(root.get(k) == v for k, v in [('tests', '1'), ('errors', '0'), ('failures', '0'), ('skipped', '0')])
+          assert 'Added connection ' + hikari_marker in pathlib.Path(file).read_text(), 'Expected a live JDBC connection from the requested database engine'
+          print(f'PASS {dialect}: fresh schema, migration replay, explicit binding, region filter, persisted history, stale write and owner scoping')
+          PY
+          SH
+      - name: Test region assignments and immutable task history on MySQL
+        env:
+          DB_ID: ${{ job.services.mysql.id }}
+          DB_PORT: ${{ job.services.mysql.ports[3306] }}
+        run: |
+          mysql_ci() { docker exec -i -e MYSQL_PWD=ci-image-fixture "$DB_ID" mysql -u fixture image_region_ci; }
+          mysql_ci < sql/voglander.sql
+          for attempt in 1 2; do
+            mysql_ci < sql/migration/mysql/1.0.20-image-collection-region-settings.sql
+          done
+          bash "$RUNNER_TEMP/image-test.sh" MySQL com.mysql.cj.jdbc.Driver \
+            "jdbc:mysql://127.0.0.1:$DB_PORT/image_region_ci?sslMode=DISABLED&allowPublicKeyRetrieval=true&serverTimezone=UTC" com.mysql.cj.jdbc.ConnectionImpl
+      - name: Test region assignments and immutable task history on PostgreSQL
+        if: ${{ !cancelled() && steps.candidate.outcome == 'success' && steps.command.outcome == 'success' }}
+        env:
+          DB_ID: ${{ job.services.postgres.id }}
+          DB_PORT: ${{ job.services.postgres.ports[5432] }}
+        run: |
+          pg_ci() { docker exec -i "$DB_ID" psql -X -v ON_ERROR_STOP=1 -U fixture -d image_region_ci; }
+          pg_ci < sql/voglander-postgresql.sql
+          for attempt in 1 2; do
+            pg_ci < sql/migration/postgresql/1.0.20-image-collection-region-settings.sql
+          done
+          bash "$RUNNER_TEMP/image-test.sh" PostgreSQL org.postgresql.Driver \
+            "jdbc:postgresql://127.0.0.1:$DB_PORT/image_region_ci" org.postgresql.jdbc.PgConnection
