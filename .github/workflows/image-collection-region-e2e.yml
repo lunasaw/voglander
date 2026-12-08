@@ -70,8 +70,14 @@ jobs:
           printf 'VOG_MEDIA_IP=127.0.0.1\nVOG_EDGE_PORT=18088\nVOG_ADMIN_PASSWORD=%s\nVOG_JWT_SECRET=%s\nVOG_ZLM_SECRET=%s\n' "$admin" "$jwt" "$zlm" > .env
           cat > "$RUNNER_TEMP/image-region-fixture.yml" <<'YML'
           services:
+            # The built-in camera sends from the Beijing container's loopback.
+            # The separate production-cold job still verifies both stock nodes.
+            media:
+              environment:
+                VOG_ZLM_STOCK_KEEPALIVE: "false"
             backend:
               environment:
+                VOG_BOOTSTRAP_STOCK_MEDIA_CLUSTER: "false"
                 VOGLANDER_TIANYAN_ENABLED: "true"
                 VOGLANDER_TIANYAN_ACTORIDS: "1"
                 VOGLANDER_TIANYAN_FIXEDFIXTUREENABLED: "true"
@@ -124,7 +130,10 @@ jobs:
           let mediaReady=false;
           for(let i=0;i<45;i++){
             const nodes=await api('GET','/api/v1/mediaNode/listOnline');
-            if (JSON.stringify(nodes).includes('"zlm-product"')) { mediaReady=true; break; }
+            if (Array.isArray(nodes) && nodes.some(n => n.serverId === 'zlm-product')) {
+              assert.deepEqual(nodes.map(n => n.serverId), ['zlm-product'], 'loopback simulator cannot send RTP to a different container');
+              mediaReady=true; break;
+            }
             await new Promise(r=>setTimeout(r,2000));
           }
           assert(mediaReady,'the disposable ZLM node did not become online before capture');
@@ -199,7 +208,11 @@ jobs:
           let ready=false;
           for(let i=0;i<30;i++){
             const n=await fetch(base+'/api/v1/mediaNode/listOnline',{headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(8000)});
-            if(n.ok && JSON.stringify((await n.json()).data).includes('"zlm-product"')){ready=true;break;}
+            const nodes = n.ok ? (await n.json()).data : null;
+            if (Array.isArray(nodes) && nodes.some(node => node.serverId === 'zlm-product')) {
+              assert.deepEqual(nodes.map(node => node.serverId), ['zlm-product'], 'independent fixture must use the loopback media node');
+              ready=true;break;
+            }
             await new Promise(r=>setTimeout(r,2000));
           }
           assert(ready,'Independent cloud fixture did not receive ZLM heartbeat');
