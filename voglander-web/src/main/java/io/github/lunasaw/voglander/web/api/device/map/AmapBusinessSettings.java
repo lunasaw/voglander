@@ -1,6 +1,7 @@
 package io.github.lunasaw.voglander.web.api.device.map;
 
 import java.io.IOException;
+import io.github.lunasaw.voglander.service.tianyan.TianyanReferenceRoutes.RuntimeCredential;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -19,7 +20,7 @@ import org.springframework.web.server.ResponseStatusException;
 import static org.springframework.http.HttpStatus.*;
 
 @Component
-public class AmapBusinessSettings {
+public class AmapBusinessSettings implements RuntimeCredential {
     private static final String WEB = "[A-Za-z0-9_]{8,128}";
     private static final String CODE = "[A-Fa-f0-9]{32}";
     private static final SecureRandom RANDOM = new SecureRandom();
@@ -80,6 +81,57 @@ public class AmapBusinessSettings {
         }
     }
 
+    private Path routePath() {
+        return path == null ? null : path.resolveSibling(path.getFileName() + ".route");
+    }
+
+    @Override
+    public String routeServiceKey() {
+        Path route = routePath();
+        if (route == null || Files.notExists(route)) return "";
+        try {
+            if (Files.size(route) > 256) throw new IOException();
+            String value = crypt(Files.readString(route, StandardCharsets.US_ASCII), false, true);
+            if (!value.matches(CODE)) throw new IOException();
+            return value;
+        } catch (Exception ignored) {
+            throw new ResponseStatusException(SERVICE_UNAVAILABLE, "高德路线配置暂不可读取");
+        }
+    }
+
+    public synchronized void saveRouteServiceKey(String value) {
+        String credential = value == null ? "" : value.strip();
+        if (!credential.matches(CODE)) {
+            throw new ResponseStatusException(BAD_REQUEST, "请输入 32 位高德 Web 服务 Key，不是 JS API Key 或安全密钥");
+        }
+        Path route = routePath();
+        if (route == null || encryptionSecret.length() < 32) {
+            throw new ResponseStatusException(CONFLICT, "高德路线加密存储未配置");
+        }
+        Path temp = null;
+        try {
+            Files.createDirectories(route.getParent());
+            temp = Files.createTempFile(route.getParent(), "amap-route-", ".tmp",
+                PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
+            Files.writeString(temp, crypt(credential, true, true), StandardCharsets.US_ASCII);
+            Files.move(temp, route, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } catch (Exception ignored) {
+            throw new ResponseStatusException(SERVICE_UNAVAILABLE, "无法保存高德路线配置");
+        } finally {
+            if (temp != null) try { Files.deleteIfExists(temp); } catch (IOException ignored) {}
+        }
+    }
+
+    public synchronized void clearRouteServiceKey() {
+        Path route = routePath();
+        if (route == null) throw new ResponseStatusException(SERVICE_UNAVAILABLE, "高德路线设置存储不可用");
+        try {
+            Files.deleteIfExists(route);
+        } catch (IOException ignored) {
+            throw new ResponseStatusException(SERVICE_UNAVAILABLE, "无法移除高德路线配置");
+        }
+    }
+
     private String readSealed() throws IOException {
         if (Files.size(path) > 512) throw new IOException();
         var lines = Files.readAllLines(path, StandardCharsets.UTF_8);
@@ -88,9 +140,14 @@ public class AmapBusinessSettings {
     }
 
     private String crypt(String value, boolean encrypt) throws Exception {
+        return crypt(value, encrypt, false);
+    }
+
+    private String crypt(String value, boolean encrypt, boolean route) throws Exception {
         if (encryptionSecret.length() < 32) throw new IllegalStateException();
+        String domain = route ? "voglander-amap-route-settings-v1:" : "voglander-amap-business-settings-v1:";
         byte[] key = MessageDigest.getInstance("SHA-256").digest(
-            ("voglander-amap-business-settings-v1:" + encryptionSecret).getBytes(StandardCharsets.UTF_8));
+            (domain + encryptionSecret).getBytes(StandardCharsets.UTF_8));
         var cipher = Cipher.getInstance("AES/GCM/NoPadding");
         var spec = new SecretKeySpec(key, "AES");
         if (encrypt) {

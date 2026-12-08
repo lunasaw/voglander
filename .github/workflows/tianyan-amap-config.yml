@@ -6,6 +6,9 @@ on:
       - 'deploy/single-site/compose.tianyan-route.yml'
       - 'voglander-service/src/main/java/**/TianyanReferenceRoutes.java'
       - 'voglander-web/src/test/java/**/TianyanDemoStoreTest.java'
+      - 'voglander-web/src/main/java/**/AmapBusinessSettings*.java'
+      - 'voglander-web/src/test/java/**/AmapRouteBusinessSettingsTest.java'
+      - 'voglander-web/src/test/java/**/TianyanRuntimeRouteCredentialTest.java'
   workflow_dispatch:
 permissions:
   contents: read
@@ -22,5 +25,5 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Verify secret file validation and route fallback
-        run: mvn -B --no-transfer-progress -pl voglander-web -am -Dtest=TianyanDemoStoreTest -Dsurefire.failIfNoSpecifiedTests=false test
+      - name: Verify runtime credential, secret file validation and route fallback
+        run: mvn -B --no-transfer-progress -pl voglander-web -am -Dtest=TianyanDemoStoreTest,AmapRouteBusinessSettingsTest,TianyanRuntimeRouteCredentialTest -Dsurefire.failIfNoSpecifiedTests=false test

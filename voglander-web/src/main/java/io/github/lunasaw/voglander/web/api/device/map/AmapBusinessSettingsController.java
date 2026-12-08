@@ -38,6 +38,37 @@ public class AmapBusinessSettingsController {
         return view();
     }
 
+    @GetMapping("/route")
+    public ResponseEntity<AjaxResult<RouteView>> route(@RequestHeader(value = "Authorization", required = false) String token) {
+        requireAdmin(token);
+        return routeView();
+    }
+
+    @PutMapping("/route")
+    public ResponseEntity<AjaxResult<RouteView>> putRoute(@RequestHeader(value = "Authorization", required = false) String token,
+        @RequestBody RouteUpdate update) {
+        requireAdmin(token);
+        settings.saveRouteServiceKey(update.webServiceKey());
+        return routeView();
+    }
+
+    @DeleteMapping("/route")
+    public ResponseEntity<AjaxResult<RouteView>> deleteRoute(@RequestHeader(value = "Authorization", required = false) String token) {
+        requireAdmin(token);
+        settings.clearRouteServiceKey();
+        return routeView();
+    }
+
+    private ResponseEntity<AjaxResult<RouteView>> routeView() {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+            .body(AjaxResult.success(new RouteView(!settings.routeServiceKey().isEmpty())));
+    }
+
+    public record RouteView(boolean configured) {}
+    public record RouteUpdate(String webServiceKey) {
+        @Override public String toString() { return "RouteUpdate[redacted]"; }
+    }
+
     @ExceptionHandler(ResponseStatusException.class)
     public ResponseEntity<AjaxResult<Void>> rejected(ResponseStatusException error) {
         return ResponseEntity.status(error.getStatusCode()).cacheControl(CacheControl.noStore())
