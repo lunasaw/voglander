@@ -2,6 +2,7 @@ package io.github.lunasaw.voglander.web.api.orchestration;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import io.github.lunasaw.voglander.common.domain.AjaxResult;
@@ -16,6 +17,7 @@ import io.github.lunasaw.voglander.manager.manager.CascadePlatformManager;
 import io.github.lunasaw.voglander.manager.manager.DeviceManager;
 import io.github.lunasaw.voglander.manager.manager.MediaNodeManager;
 import io.github.lunasaw.voglander.manager.manager.MediaSessionManager;
+import io.github.lunasaw.voglander.repository.entity.MediaNodeDO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -54,8 +56,17 @@ public class RegionalMediaController {
     @PutMapping("/topology")
     public AjaxResult<RegionalMediaTopology> replace(@RequestBody RegionalMediaTopology proposal,
         @RequestAttribute("orchestrationActor") String operator) {
-        if (store.read().isEmpty()) return AjaxResult.error(503, "区域调度存储未迁移");
+        var current = store.read();
+        if (current.isEmpty()) return AjaxResult.error(503, "区域调度存储未迁移");
+        if (proposal.revision() != current.orElseThrow().revision()) return AjaxResult.error(409, "区域调度策略已变更，请刷新后重试");
         try {
+            proposal.validate();
+            for (var entry : proposal.nodes().entrySet()) {
+                if (nodes.getDTOByServerId(entry.getKey()) == null
+                    && !Objects.equals(current.orElseThrow().nodes().get(entry.getKey()), entry.getValue())) {
+                    return AjaxResult.error(400, "只能选择已注册的媒体节点：" + entry.getKey());
+                }
+            }
             return AjaxResult.success(store.replace(proposal, operator));
         } catch (IllegalArgumentException ex) {
             return AjaxResult.error(400, ex.getMessage());
@@ -63,6 +74,32 @@ public class RegionalMediaController {
             return AjaxResult.error(409, ex.getMessage());
         }
     }
+
+    @GetMapping("/node-options")
+    public AjaxResult<List<NodeOption>> nodeOptions() {
+        var registered = nodes.listMediaNodeDTO(new MediaNodeDO());
+        return AjaxResult.success(registered.stream().filter(node -> validId(node.getServerId()))
+            .map(node -> new NodeOption(node.getServerId(),
+                node.getName() == null || node.getName().isBlank() ? node.getServerId() : node.getName()))
+            .distinct().sorted(java.util.Comparator.comparing(NodeOption::id)).toList());
+    }
+
+    @PutMapping("/region-tags")
+    public AjaxResult<RegionalMediaTopology> replaceRegionTags(@RequestBody RegionTagUpdate update,
+        @RequestAttribute("orchestrationActor") String operator) {
+        if (update.revision() == null || update.revision() < 0) return AjaxResult.error(400, "缺少有效的区域标签修订号");
+        if (store.read().isEmpty()) return AjaxResult.error(503, "区域调度存储未迁移");
+        try {
+            return AjaxResult.success(store.replaceRegionTags(update.revision(), update.regionTags(), operator));
+        } catch (IllegalArgumentException ex) {
+            return AjaxResult.error(400, ex.getMessage());
+        } catch (IllegalStateException ex) {
+            return AjaxResult.error(409, ex.getMessage());
+        }
+    }
+
+    public record NodeOption(String id, String name) {}
+    public record RegionTagUpdate(Long revision, Map<String, RegionalMediaTopology.RegionTag> regionTags) {}
 
     @GetMapping("/allocations")
     public AjaxResult<List<RegionalMediaStore.Allocation>> allocations(@RequestParam(defaultValue="50") int limit) {
