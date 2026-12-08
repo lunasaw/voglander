@@ -101,3 +101,31 @@ servlet certificate attributes. If the existing internal affinity HMAC filter
 is enabled it remains an additional gate but never substitutes for this TLS
 check. Restrict access to a management listener/network and enforce request
 size/rate/admission capacity outside this draft before opting in outside a lab.
+
+## Initial SIP ticket and media activation boundary (follow-up draft)
+
+1.0.30 adds a one-use lower-party admission primitive, not an enabled API.
+An authenticated prepared UPPER offer must already be stored. Prepare adds
+an attempt-specific 30-second maximum ticket for a length-prefixed SHA-256
+digest covering exact SIP Call-ID and From tag, platform ID, mapped channel,
+RTP destination and SSRC and a hash of the exact SDP octets. The caller must
+use the actual received SIP transaction (including existing platform/source
+and mapping validation). Never construct its received tuple from the HTTPS
+registration or trust the RTP endpoint by this digest alone. Only consume one
+matching, unspent, unexpired ticket and only when committing the lower-node
+binding transaction. Any SQL/authorization failure must abort that transaction;
+it must not admit media or replace an existing ticket. Ticket consumption is
+not authority for a subsequent BYE/INFO, a media shutdown, or lease recovery.
+
+For the producer, Sip-Proxy's published sip-common 1.8.10 can transmit a
+preallocated Call-ID with `SipSender.request(..., INVITE).subject(...).callId(...)`;
+isolated UDP observed that exact Call-ID, From port, target channel,
+Subject/SSRC and SDP receiver. The existing gateway InviteCommandStrategy does
+not expose an equivalent managed endpoint and returns Call-ID after sending;
+do not reinterpret its existing backfill as preauthorization. The new upper
+sender must preserve ordinary gateway routing, response processing and context
+ownership, not bypass them in production. The existing lower preview reserves
+a regional claim before opening the proxy but does not yet perform the new
+ticket, lease and resource binding in the same transaction. Neither adapter is
+connected in this draft; do not enable recovery. A valid ticket cannot prove
+that older in-flight ZLM methods are fenced or that either media leg is absent.
