@@ -34,3 +34,16 @@
 合成复跑：本项目测试配置下运行
 `mvn -pl voglander-web -am -Dtest=ImageCollectionRegionalFlowIntegrationTest,ImageCollectionRegionSettingsControllerTest -Dsurefire.failIfNoSpecifiedTests=false test`。
 回放区划选择 → 区划内候选 → 创建任务 → 区划筛选历史；包含设置生效、并发覆盖保护、清空、历史不变、跨用户隔离和重复请求。集成测试使用测试库事务回滚，不访问媒体或生产数据库。
+
+## 离线目录与在线核对
+
+天眼和图像采集均使用同一版规范区划目录。内置 `offline-seed-v1` 是有限种子（4 省级、3 市级、15 区县级），无需地图 Key 或外网，不宣称覆盖全国。部署方可提供版本化、许可明确的独立全量目录；不使用高德 API 批量构建离线本地库。旧演练需要固定旧数据时，显式设置 `voglander.tianyan.region-catalog-seed-enabled=false`，保持原 `fixture-v1` 目录不变。
+
+两个控制器各自授权，均开放 `GET /regions/lookup?q=&regionVersion=&source=offline|amap`。未指定来源时只查内置或部署方本地目录。明确选择在线时仅提交已选中的规范六位行政编码，不向第三方发送用户输入文字；后端按高德官方 [区划接口](https://lbs.amap.com/api/webservice/guide/api/district) 查询该编码和一级子区划，只返回本地版本能验证的代码、层级及父子关系。不会存储供应商响应；街道继承父编码的记录不参与匹配。父区未确认或没有一个子区能被确认时仍可用离线目录。可在「业务设置 → 高德地图 → Web 服务 Key」管理路线和区划核对共用的服务端密钥（与地图 JS Web Key 和安全密钥不同），保存、轮换、清除无需重启。原有部署密钥优先，清除页面保存的密钥不会清除部署密钥。无有效密钥或供应商不可用仍能离线选区。默认只为明确核对操作启用在线能力，部署方可用 `voglander.regions.amap-lookup-enabled=false` 禁止外网区划核对。
+
+新采集任务留存创建时区划标签和完整路径；历史按任务创建版本及当时的祖先编码检索，不用新版树替换旧路径。新版候选及创建仍仅接收当前版本。历史响应的 `regionLabel`、`regionPath` 对未采集快照的旧任务为空，不从新版猜测。天眼新任务同样固定创建时路径，旧库 SQLite 自动应用额外迁移；MySQL/PostgreSQL 开启天眼须随部署应用同方言 `1.0.21-tianyan-region-task-snapshot.sql`。
+
+
+### 自管 MySQL / PostgreSQL 初始化
+
+基础 `sql/voglander.sql`（MySQL）或 `sql/voglander-postgresql.sql` 不包含天眼可选表。启用或升级天眼时，先停止旧写入并在对应方言目录按顺序应用 `1.0.16-tianyan-demo`、`1.0.17-tianyan-fixed-fixture`、`1.0.18-tianyan-event-lifecycle`、`1.0.21-tianyan-region-task-snapshot`；新库也不能跳过这些脚本。脚本可对已初始化的天眼库重复执行，不改写旧任务。图像区划的 1.0.19/1.0.20 是独立的图像迁移；相应新库基础 SQL 已包含图像表。默认单机 SQLite 启动则自动补齐两组迁移。

@@ -32,6 +32,9 @@ public class ImageCollectionWebAssembler {
         if (options != null) {
             vo.setRegionCode(options.getString("regionCode"));
             vo.setRegionVersion(options.getString("regionVersion"));
+            vo.setRegionLabel(options.getString("regionLabel"));
+            var path = options.getJSONArray("regionPath");
+            if (path != null) vo.setRegionPath(path.toJavaList(ImageCollectionVO.RegionLabel.class));
         }
         vo.setRetentionPolicy(source.getConfig().getRetentionPolicy()); vo.setCreateTime(epoch(task.getCreateTime())); vo.setUpdateTime(epoch(task.getUpdateTime()));
         return vo;

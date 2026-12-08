@@ -30,28 +30,43 @@ class ImageCollectionRegionalFlowIntegrationTest extends BaseTest {
     @Autowired private DeviceService devices;
     @Autowired private DeviceChannelService channels;
     @Autowired private DataSource dataSource;
+    @Autowired private io.github.lunasaw.voglander.manager.manager.DeviceManager deviceManager;
+    @Autowired private io.github.lunasaw.voglander.manager.manager.DeviceChannelManager channelManager;
+    @Autowired private ImageCollectionRegionBindingStore bindings;
+    @org.junit.jupiter.api.io.TempDir java.nio.file.Path fixtureDir;
 
     @Test
-    void explicitBindingMakesChannelSelectableAndRemovalDoesNotRewriteTaskHistory() throws SQLException {
+    void explicitBindingMakesChannelSelectableAndRemovalDoesNotRewriteTaskHistory() throws Exception {
         assertDatabaseEngine();
+        var current = new io.github.lunasaw.voglander.service.tianyan.TianyanRegionCatalog(false, "", "", "", true);
+        var active = new ImageCollectionRegionService(current, deviceManager, channelManager, bindings, "", "");
+        collection.setRegions(active);
+        try {
+            verifyRevisionFlow(active);
+        } finally {
+            collection.setRegions(regions);
+        }
+    }
+
+    private void verifyRevisionFlow(ImageCollectionRegionService active) throws Exception {
         String deviceId = "test-region-" + UUID.randomUUID();
         String channelId = "test-channel";
         var now = LocalDateTime.now().withNano(0);
         seedCamera(deviceId, channelId, now);
-        String version = regions.directory(null, null).regionVersion();
-        assertTrue(regions.directory("440000", version).items().stream().anyMatch(city -> "440100".equals(city.code())));
-        long before = regions.settings().revision();
-        assertFalse(regions.candidates("440100", version).items().stream().anyMatch(item -> deviceId.equals(item.deviceId())));
-        var binding = new Binding(deviceId, channelId, "440100");
+        String version = active.directory(null, null).regionVersion();
+        assertTrue(active.directory("440000", version).items().stream().anyMatch(city -> "440100".equals(city.code())));
+        long before = active.settings().revision();
+        assertFalse(active.candidates("440100", version).items().stream().anyMatch(item -> deviceId.equals(item.deviceId())));
+        var binding = new Binding(deviceId, channelId, "440106");
         assertThrows(ServiceException.class,
-            () -> regions.replace(new Replacement(version, before, List.of(binding, binding))));
+            () -> active.replace(new Replacement(version, before, List.of(binding, binding))));
         assertThrows(ServiceException.class,
-            () -> regions.replace(new Replacement(version, before, List.of(new Binding(deviceId, "wrong-channel", "440100")))));
-        var saved = regions.replace(new Replacement(version, before, List.of(binding)));
+            () -> active.replace(new Replacement(version, before, List.of(new Binding(deviceId, "wrong-channel", "440100")))));
+        var saved = active.replace(new Replacement(version, before, List.of(binding)));
         assertEquals(before + 1, saved.revision());
-        assertEquals(saved, regions.settings());
-        assertEquals(channelId, regions.candidates("440000", version).items().get(0).channelId());
-        assertTrue(regions.candidates("440600", version).items().isEmpty());
+        assertEquals(saved, active.settings());
+        assertEquals(channelId, active.candidates("440000", version).items().get(0).channelId());
+        assertTrue(active.candidates("440600", version).items().isEmpty());
 
         var start = now.plusHours(1);
         String ownerId = "test-owner-" + UUID.randomUUID();
@@ -59,21 +74,51 @@ class ImageCollectionRegionalFlowIntegrationTest extends BaseTest {
             channelId, start, start.plusMinutes(5), 300L, "PERMANENT", "USER", ownerId, null,
             UUID.randomUUID().toString(), "440000", version);
         var task = collection.create(request);
-        var conflict = assertThrows(ServiceException.class, () -> regions.replace(new Replacement(version, before, List.of())));
+        var conflict = assertThrows(ServiceException.class, () -> active.replace(new Replacement(version, before, List.of())));
         assertEquals(409, conflict.getCode());
-        regions.replace(new Replacement(version, saved.revision(), List.of()));
-        assertTrue(regions.candidates("440000", version).items().isEmpty());
-        assertEquals("DATABASE", regions.settings().source());
+        active.replace(new Replacement(version, saved.revision(), List.of()));
+        assertTrue(active.candidates("440000", version).items().isEmpty());
+        assertEquals("DATABASE", active.settings().source());
         assertEquals(task.getTaskId(), collection.create(request).getTaskId());
 
         var scope = BizTaskAccessScopeDTO.owner("USER", ownerId);
         var cityHistory = collection.getEnrichedPage(null, null, null, null, null, scope, 1, 20, "440100", version);
         assertEquals(1, cityHistory.getTotal());
         assertEquals(task.getTaskId(), cityHistory.getRecords().get(0).getTask().getTaskId());
-        assertEquals("440100", cityHistory.getRecords().get(0).getConfig().getCaptureOptions().getString("regionCode"));
+        assertEquals("440106", cityHistory.getRecords().get(0).getConfig().getCaptureOptions().getString("regionCode"));
         assertEquals(0, collection.getEnrichedPage(null, null, null, null, null, scope, 1, 20, "440600", version).getTotal());
         assertEquals(0, collection.getEnrichedPage(null, null, null, null, null,
             BizTaskAccessScopeDTO.owner("USER", "other"), 1, 20, "440000", version).getTotal());
+        var snapshot = new io.github.lunasaw.voglander.web.api.image.assembler.ImageCollectionWebAssembler()
+            .toVO(cityHistory.getRecords().get(0));
+        assertEquals("天河区", snapshot.getRegionLabel());
+        assertEquals(List.of("440000", "440100", "440106"), snapshot.getRegionPath().stream()
+            .map(io.github.lunasaw.voglander.web.api.image.vo.ImageCollectionVO.RegionLabel::code).toList());
+        var next = java.nio.file.Files.writeString(fixtureDir.resolve("next.json"), """
+            {"version":"test-next-v2","asOf":"2025-01-01","publicationUri":"https://example.invalid/regions",
+              "reuseReference":"https://example.invalid/reuse","regions":[
+                {"code":"440000","parentCode":null,"level":"PROVINCE","label":"新版省名"},
+                {"code":"440100","parentCode":"440000","level":"CITY","label":"新版市名"},
+                {"code":"440300","parentCode":"440000","level":"CITY","label":"深圳市"},
+                {"code":"440106","parentCode":"440300","level":"DISTRICT","label":"新版区名"},
+                {"code":"440600","parentCode":"440000","level":"CITY","label":"佛山市"}
+              ]}
+            """);
+        var nextCatalog = new io.github.lunasaw.voglander.service.tianyan.TianyanRegionCatalog(
+            true, next.toString(), "test-next-v2", "");
+        collection.setRegions(new ImageCollectionRegionService(nextCatalog, deviceManager, channelManager, bindings, "", ""));
+        try {
+            var oldHistory = collection.getEnrichedPage(null, null, null, null, null, scope, 1, 20, "440100", version);
+            assertEquals(1, oldHistory.getTotal());
+            assertEquals("天河区", oldHistory.getRecords().get(0).getConfig().getCaptureOptions().getString("regionLabel"));
+            assertEquals(0, collection.getEnrichedPage(null, null, null, null, null, scope, 1, 20,
+                "440000", "test-next-v2").getTotal());
+            assertEquals(0, collection.getEnrichedPage(null, null, null, null, null, scope, 1, 20, "440300", version).getTotal());
+            assertEquals(1, collection.getEnrichedPage(null, null, null, null, null, scope, 1, 20, "440106", version).getTotal());
+            assertEquals(task.getTaskId(), collection.create(request).getTaskId());
+        } finally {
+            collection.setRegions(active);
+        }
     }
 
     private void assertDatabaseEngine() throws SQLException {

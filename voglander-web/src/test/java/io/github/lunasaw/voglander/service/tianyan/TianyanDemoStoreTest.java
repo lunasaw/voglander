@@ -32,7 +32,7 @@ class TianyanDemoStoreTest {
     private void boot(boolean fixedFixture) {
         var ds=new DriverManagerDataSource("jdbc:sqlite:"+dir.resolve("ty.sqlite")+"?busy_timeout=5000");
         var migration=new ResourceDatabasePopulator(new ClassPathResource("db/migration/sqlite/1.0.16-tianyan-demo.sql"),
-            new ClassPathResource("db/migration/sqlite/1.0.17-tianyan-fixed-fixture.sql"));
+            new ClassPathResource("db/migration/sqlite/1.0.17-tianyan-fixed-fixture.sql"), new ClassPathResource("db/migration/sqlite/1.0.21-tianyan-region-task-snapshot.sql"));
         migration.execute(ds);migration.execute(ds); // migration is additive and repeatable on SQLite
         var jdbc=new JdbcTemplate(ds);
         jdbc.execute("PRAGMA journal_mode=WAL");

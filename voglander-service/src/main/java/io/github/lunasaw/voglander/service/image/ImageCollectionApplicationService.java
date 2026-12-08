@@ -158,6 +158,9 @@ public class ImageCollectionApplicationService {
             options.put("regionCode", snapshot.regionCode());
             options.put("regionVersion", snapshot.regionVersion());
             options.put("regionLineage", snapshot.lineage());
+            var regionPath = regions.historyPath(snapshot.regionCode());
+            options.put("regionPath", regionPath);
+            if (!regionPath.isEmpty()) options.put("regionLabel", regionPath.get(regionPath.size() - 1).label());
             config.setCaptureOptions(options);
         } else {
             config.setCaptureOptions(payload);
@@ -211,7 +214,7 @@ public class ImageCollectionApplicationService {
         String deviceId, String channelId, BizTaskAccessScopeDTO scope, int page, int size,
         String regionCode, String regionVersion) {
         boolean regional = ImageCollectionRegionService.hasSelection(regionCode, regionVersion);
-        if (regional) regions.requireRegion(regionCode, regionVersion);
+        if (regional) regions.requireHistoryRegion(regionCode, regionVersion);
         if (page <= 0 || size <= 0 || size > 1000) throw new ServiceException(ServiceExceptionEnum.PARAM_ERROR);
         BizTaskQueryDTO query = new BizTaskQueryDTO();
         query.setTaskType(ImageConstant.TASK_TYPE_IMAGE_COLLECTION);

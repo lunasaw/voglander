@@ -45,6 +45,10 @@ public class ImageCollectionVO {
     private String channelId;
     private String regionCode;
     private String regionVersion;
+    private String regionLabel;
+    private java.util.List<RegionLabel> regionPath;
+
+    public record RegionLabel(String code, String label) {}
     private String deviceName;
     private String channelName;
     private String retentionPolicy;

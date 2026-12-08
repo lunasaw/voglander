@@ -22,10 +22,12 @@ import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
+import org.springframework.core.io.ClassPathResource;
 
 /** Read-only, operator-supplied region directory. It never grants device or task capabilities. */
 @Component
 public final class TianyanRegionCatalog {
+    private static final String SEED_VERSION = "offline-seed-v1";
     private static final int MAX_BYTES=4*1024*1024, MAX_ROWS=12_000;
     // Matches the persisted task column in SQLite, MySQL and PostgreSQL.
     private static final int MAX_VERSION_LENGTH=32;
@@ -45,8 +47,13 @@ public final class TianyanRegionCatalog {
     public TianyanRegionCatalog(@Value("${voglander.tianyan.region-catalog-enabled:false}") boolean enabled,
         @Value("${voglander.tianyan.region-catalog-file:}") String path,
         @Value("${voglander.tianyan.region-catalog-version:}") String version,
-        @Value("${voglander.tianyan.region-catalog-sha256:}") String hash) {
-        this(enabled?load(path,version,hash):fixture());
+        @Value("${voglander.tianyan.region-catalog-sha256:}") String hash,
+        @Value("${voglander.tianyan.region-catalog-seed-enabled:true}") boolean seedEnabled) {
+        this(enabled ? load(path,version,hash) : seedEnabled ? seed() : fixture());
+    }
+
+    public TianyanRegionCatalog(boolean enabled, String path, String version, String hash) {
+        this(enabled,path,version,hash,false);
     }
 
     private TianyanRegionCatalog(Catalog catalog) {
@@ -83,6 +90,25 @@ public final class TianyanRegionCatalog {
         return List.copyOf(result);
     }
 
+    public List<AdministrativeRegion> administrativeSearch(String needle, Set<String> codes, int limit) {
+        return byCode.values().stream()
+            .filter(row -> codes == null ? row.code().contains(needle) || row.label().contains(needle) : codes.contains(row.code()))
+            .sorted(java.util.Comparator.comparing((TianyanCatalog.Region row) -> !row.code().equals(needle) && !row.label().equals(needle))
+                .thenComparing(TianyanCatalog.Region::code))
+            .limit(limit).map(TianyanRegionCatalog::directoryRow).toList();
+    }
+
+    public record RegionLabel(String code, String label) {}
+
+    public List<RegionLabel> administrativePath(String code) {
+        var path = new ArrayList<RegionLabel>();
+        for (var row = region(code); row != null; row = region(row.parentCode())) {
+            path.add(new RegionLabel(row.code(), row.label()));
+        }
+        java.util.Collections.reverse(path);
+        return List.copyOf(path);
+    }
+
     private static AdministrativeRegion directoryRow(TianyanCatalog.Region row) {
         return new AdministrativeRegion(row.code(),row.parentCode(),row.level(),row.label(),row.hasChildren());
     }
@@ -109,6 +135,17 @@ public final class TianyanRegionCatalog {
         return entry.code();
     }
 
+    private static Catalog seed() {
+        try (var input = new ClassPathResource("tianyan/regions/offline-seed-v1.json").getInputStream()) {
+            return decode(input.readNBytes(MAX_BYTES + 1), SEED_VERSION,
+                "7d5371bc4b3e9017c24584faa476b99ae96dad7e1bec941e3e0b5095c9e5604e");
+        } catch (InvalidCatalog invalid) {
+            throw invalid;
+        } catch (Exception invalid) {
+            throw new InvalidCatalog("unreadable embedded seed");
+        }
+    }
+
     private static Catalog load(String location,String expectedVersion,String expectedHash) {
         require(!location.isBlank()&&versionSyntax(expectedVersion)&&
             (expectedHash.isEmpty()||expectedHash.matches("[a-fA-F0-9]{64}")),"configuration");
@@ -119,28 +156,32 @@ public final class TianyanRegionCatalog {
             try(var input=Files.newInputStream(path,LinkOption.NOFOLLOW_LINKS)) {
                 bytes=input.readNBytes(MAX_BYTES+1);
             }
-            require(bytes.length>0&&bytes.length<=MAX_BYTES,"file limit");
-            String hash=HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
-            require(expectedHash.isEmpty()||hash.equalsIgnoreCase(expectedHash),"SHA-256 mismatch");
-            // Enforce UTF-8 and reject invalid byte sequences before interpreting any fields.
-            String utf8=java.nio.charset.StandardCharsets.UTF_8.newDecoder()
-                .decode(java.nio.ByteBuffer.wrap(bytes)).toString();
-            JsonNode root=JSON.readTree(utf8);
-            shape(root,Set.of("version","asOf","publicationUri","reuseReference","regions"),Set.of());
-            String version=text(root,"version",MAX_VERSION_LENGTH);
-            require(expectedVersion.equals(version),"version mismatch");
-            String date=text(root,"asOf",10);
-            require(date.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}")&&!LocalDate.parse(date).isBefore(LocalDate.of(1900,1,1))
-                &&!LocalDate.parse(date).isAfter(LocalDate.now(java.time.Clock.systemUTC())),"as-of date");
-            https(root,"publicationUri");
-            https(root,"reuseReference");
-            return new Catalog(version,hash,parseRegions(root.get("regions")));
+            return decode(bytes,expectedVersion,expectedHash);
         } catch(InvalidCatalog invalid) {
             throw invalid;
         } catch(Exception invalid) {
             // Don't echo paths, file contents, URI credentials, or parser snippets into startup logs.
             throw new InvalidCatalog("unreadable or malformed file");
         }
+    }
+
+    private static Catalog decode(byte[] bytes, String expectedVersion, String expectedHash) throws Exception {
+        require(bytes.length>0&&bytes.length<=MAX_BYTES,"file limit");
+        String hash=HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+        require(expectedHash.isEmpty()||hash.equalsIgnoreCase(expectedHash),"SHA-256 mismatch");
+        // Enforce UTF-8 and reject invalid byte sequences before interpreting any fields.
+        String utf8=java.nio.charset.StandardCharsets.UTF_8.newDecoder()
+            .decode(java.nio.ByteBuffer.wrap(bytes)).toString();
+        JsonNode root=JSON.readTree(utf8);
+        shape(root,Set.of("version","asOf","publicationUri","reuseReference","regions"),Set.of());
+        String version=text(root,"version",MAX_VERSION_LENGTH);
+        require(expectedVersion.equals(version),"version mismatch");
+        String date=text(root,"asOf",10);
+        require(date.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}")&&!LocalDate.parse(date).isBefore(LocalDate.of(1900,1,1))
+            &&!LocalDate.parse(date).isAfter(LocalDate.now(java.time.Clock.systemUTC())),"as-of date");
+        https(root,"publicationUri");
+        https(root,"reuseReference");
+        return new Catalog(version,hash,parseRegions(root.get("regions")));
     }
 
     private static List<TianyanCatalog.Region> parseRegions(JsonNode values) {

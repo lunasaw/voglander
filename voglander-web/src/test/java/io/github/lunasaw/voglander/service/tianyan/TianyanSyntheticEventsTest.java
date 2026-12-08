@@ -34,7 +34,7 @@ class TianyanSyntheticEventsTest {
         var ds=new DriverManagerDataSource("jdbc:sqlite:"+dir.resolve("events.sqlite")+"?busy_timeout=5000");
         var migration=new ResourceDatabasePopulator(new ClassPathResource("db/migration/sqlite/1.0.16-tianyan-demo.sql"),
             new ClassPathResource("db/migration/sqlite/1.0.17-tianyan-fixed-fixture.sql"),
-            new ClassPathResource("db/migration/sqlite/1.0.18-tianyan-event-lifecycle.sql"));
+            new ClassPathResource("db/migration/sqlite/1.0.18-tianyan-event-lifecycle.sql"), new ClassPathResource("db/migration/sqlite/1.0.21-tianyan-region-task-snapshot.sql"));
         migration.execute(ds);
         migration.execute(ds);
         var db=new JdbcTemplate(ds);

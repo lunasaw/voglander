@@ -53,8 +53,21 @@ public class SqlDialectSmoke {
             }
             check(db, "select count(*) from ty_feed where owner_id='fixture-a'", 1);
             db.commit();
+            check(db, "select count(*) from ty_task_region_snapshot", 0);
+            sql.executeUpdate("""
+                insert into ty_track_task(owner_id,task_id,request_digest,target_type,target_ref,region_code,region_version,camera_ids,
+                    state,cleanup_state,fence,revision,next_step,window_num,created_ms,updated_ms)
+                values ('fixture-a','shared','test','VEHICLE_DEMO','V-01','440100','fixture-v1','A','STOPPED','DONE',1,1,0,0,0,0),
+                       ('fixture-b','shared','test','VEHICLE_DEMO','V-01','440100','fixture-v1','A','STOPPED','DONE',1,1,0,0,0,0)
+                """);
+            sql.executeUpdate("insert into ty_task_region_snapshot(owner_id,task_id,region_path) values ('fixture-a','shared','[]')");
+            String snapshots = "select count(*) from ty_track_task t left join ty_task_region_snapshot s "
+                + "on s.owner_id=t.owner_id and s.task_id=t.task_id ";
+            check(db, snapshots + "where t.owner_id='fixture-a' and s.region_path is not null", 1);
+            check(db, snapshots + "where t.owner_id='fixture-b' and s.region_path is null", 1);
+            db.commit();
             var engine = db.getMetaData();
-            System.out.printf("%s %s: two migration passes, atomic rollback, scope predicate and duplicate cursor PASS%n",
+            System.out.printf("%s %s: two migration passes, atomic rollback, scope predicate, scoped region snapshot/legacy row and duplicate cursor PASS%n",
                 engine.getDatabaseProductName(), engine.getDatabaseProductVersion());
         }
     }

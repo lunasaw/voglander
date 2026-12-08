@@ -1,0 +1,30 @@
+{
+  "version": "offline-seed-v1",
+  "asOf": "2026-12-08",
+  "publicationUri": "https://www.moj.gov.cn/pub/sfbgw/flfggz/flfggzbmgz/202512/t20251204_528920.html",
+  "reuseReference": "https://www.ncac.gov.cn/xxfb/flfg/flfg_532/202103/t20210309_50530.html",
+  "regions": [
+    {"code":"110000","parentCode":null,"level":"PROVINCE","label":"北京市","municipality":true},
+    {"code":"110101","parentCode":"110000","level":"DISTRICT","label":"东城区"},
+    {"code":"110105","parentCode":"110000","level":"DISTRICT","label":"朝阳区"},
+    {"code":"310000","parentCode":null,"level":"PROVINCE","label":"上海市","municipality":true},
+    {"code":"310101","parentCode":"310000","level":"DISTRICT","label":"黄浦区"},
+    {"code":"310104","parentCode":"310000","level":"DISTRICT","label":"徐汇区"},
+    {"code":"310115","parentCode":"310000","level":"DISTRICT","label":"浦东新区"},
+    {"code":"440000","parentCode":null,"level":"PROVINCE","label":"广东省"},
+    {"code":"440100","parentCode":"440000","level":"CITY","label":"广州市"},
+    {"code":"440103","parentCode":"440100","level":"DISTRICT","label":"荔湾区"},
+    {"code":"440104","parentCode":"440100","level":"DISTRICT","label":"越秀区"},
+    {"code":"440106","parentCode":"440100","level":"DISTRICT","label":"天河区"},
+    {"code":"440300","parentCode":"440000","level":"CITY","label":"深圳市"},
+    {"code":"440303","parentCode":"440300","level":"DISTRICT","label":"罗湖区"},
+    {"code":"440304","parentCode":"440300","level":"DISTRICT","label":"福田区"},
+    {"code":"440305","parentCode":"440300","level":"DISTRICT","label":"南山区"},
+    {"code":"440600","parentCode":"440000","level":"CITY","label":"佛山市"},
+    {"code":"440604","parentCode":"440600","level":"DISTRICT","label":"禅城区"},
+    {"code":"440605","parentCode":"440600","level":"DISTRICT","label":"南海区"},
+    {"code":"460000","parentCode":null,"level":"PROVINCE","label":"海南省","directDistricts":true},
+    {"code":"469001","parentCode":"460000","level":"DISTRICT","label":"五指山市"},
+    {"code":"469021","parentCode":"460000","level":"DISTRICT","label":"定安县"}
+  ]
+}

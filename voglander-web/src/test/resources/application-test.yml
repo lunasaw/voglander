@@ -127,6 +127,8 @@ sip:
 
 # 测试环境配置：禁用所有生产 QueryListener，使 MockDeviceAdapter 成为唯一 QueryListener
 voglander:
+  tianyan:
+    region-catalog-seed-enabled: false
   protocol-lab:
     enabled: false  # 禁用 lab 模式，避免 LabQueryListener 被激活
 

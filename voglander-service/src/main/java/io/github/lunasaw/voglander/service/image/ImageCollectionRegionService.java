@@ -155,6 +155,15 @@ public class ImageCollectionRegionService {
         return binding;
     }
 
+    public List<TianyanRegionCatalog.RegionLabel> historyPath(String knownCode) {
+        return catalog.administrativePath(knownCode);
+    }
+
+    /** Historical queries use persisted version + ancestor rows, never the new tree. */
+    public void requireHistoryRegion(String code, String version) {
+        if (catalog.version().equals(version)) requireRegion(code, version);
+    }
+
     public void requireRegion(String code, String version) {
         requireVersion(version);
         if (code == null || !code.matches("[0-9]{6}") || catalog.administrativeRegion(code) == null) {
