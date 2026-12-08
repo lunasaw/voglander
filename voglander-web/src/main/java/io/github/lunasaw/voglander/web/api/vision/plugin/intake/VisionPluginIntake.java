@@ -33,6 +33,7 @@ public class VisionPluginIntake implements VisionPluginRegistry.TrustedIntake {
     private static final Pattern TICKET=Pattern.compile("[a-f0-9]{32}");
     private static final Pattern SHA=Pattern.compile("[a-f0-9]{64}");
     private static final Pattern SITE=Pattern.compile("[a-z0-9_-]{1,96}");
+    private static final Pattern MANIFEST_ID=Pattern.compile("[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)*");
     private static final Pattern PLUGIN=Pattern.compile("[a-z0-9]+(?:[.-][a-z0-9]+){1,9}");
     private static final Pattern VERSION=Pattern.compile("(?:0|[1-9][0-9]{0,7})(?:\\.(?:0|[1-9][0-9]{0,7})){2}");
     private static final Pattern PROFILE=Pattern.compile("[a-z0-9][a-z0-9.-]{0,47}");
@@ -240,13 +241,13 @@ public class VisionPluginIntake implements VisionPluginRegistry.TrustedIntake {
         long now=clock.millis();
         if(proof==null || !site.equals(proof.site()) || !matches(TICKET,proof.ticket()) || !matches(SHA,proof.zipSha256())
             || !matches(SHA,proof.manifestSha256()) || !validatorDigest.equals(proof.validatorSha256())
-            || proof.pluginId()==null || proof.pluginId().length()>96 || !matches(PLUGIN,proof.pluginId())
+            || proof.pluginId()==null || proof.pluginId().length()>96 || !matches(PLUGIN,proof.pluginId()) || !matches(MANIFEST_ID,proof.pluginId())
             || !matches(VERSION,proof.version()) || proof.validUntilEpochMs()<=now || proof.validUntilEpochMs()>now+RECEIPT_MAX_MS
             || proof.profiles()==null || proof.profiles().isEmpty() || proof.profiles().size()>8) {
             throw invalid("校验证明不满足首期兼容契约或已过期");
         }
         var sorted=new TreeSet<String>();
-        for(var profile:proof.profiles()) if(!matches(PROFILE,profile) || !sorted.add(profile)) throw invalid("运行组合 ID 无效或重复");
+        for(var profile:proof.profiles()) if(!matches(PROFILE,profile) || !matches(MANIFEST_ID,profile) || !sorted.add(profile)) throw invalid("运行组合 ID 无效或重复");
         if(!List.copyOf(sorted).equals(proof.profiles())) throw invalid("运行组合必须按 ASCII 排序");
     }
 

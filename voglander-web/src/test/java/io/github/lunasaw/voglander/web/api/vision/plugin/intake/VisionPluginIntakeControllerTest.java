@@ -41,6 +41,14 @@ class VisionPluginIntakeControllerTest {
         String ticket=json.path("data").path("ticket").asText();
         mvc.perform(get(API+"/"+ticket).header("Authorization","Bearer admin")).andExpect(status().isOk())
             .andExpect(jsonPath("$.data.state").value("QUARANTINED"));
+        var transport=new VisionPluginValidatorTransport(intake,new com.fasterxml.jackson.databind.ObjectMapper(),
+            home.resolve("not-configured.sock"),"site-a",java.time.Duration.ofMillis(100));
+        var validation=standaloneSetup(new VisionPluginValidationController(auth,transport)).build();
+        validation.perform(post(API+"/"+ticket+"/validate")).andExpect(status().isForbidden());
+        validation.perform(post(API+"/"+ticket+"/validate").header("Authorization","Bearer admin")
+            .queryParam("url","file:///tmp/example")).andExpect(status().isBadRequest());
+        validation.perform(post(API+"/"+ticket+"/validate").header("Authorization","Bearer admin"))
+            .andExpect(status().isServiceUnavailable());
         mvc.perform(post(API+"/"+ticket+"/receipt").header("Authorization","Bearer admin").contentType("application/json")
             .content("{}")).andExpect(status().isNotFound());
     }
