@@ -69,27 +69,28 @@ public final class VisionPluginEventCore {
 
     /** Trusted coordinator only. Generation increases; stop is terminal for an execution ID. */
     public void open(Binding binding, long leaseUntilMs) throws SQLException {
-        transaction(conn -> {
-            long now = clock.millis();
-            if (leaseUntilMs <= now || leaseUntilMs - now > MAX_LEASE_MS) throw reject("INVALID_LEASE", 400);
-            var current = state(conn, binding);
-            if (current == null) {
-                write(conn, """
-                    INSERT INTO tb_vision_plugin_event_execution
-                    (site_key, execution_id, task_id, detector, attempt, lease_expires_at_ms, active)
-                    VALUES (?, ?, ?, ?, ?, ?, 1)
-                    """, binding.site, binding.execution, binding.task, binding.detector, binding.attempt, leaseUntilMs);
-            } else {
-                sameScope(binding, current);
-                if (!current.active || binding.attempt < current.attempt || (binding.attempt == current.attempt
-                    && (current.expires <= now || leaseUntilMs < current.expires))) throw reject("STALE_EXECUTION", 409);
-                write(conn, """
-                    UPDATE tb_vision_plugin_event_execution SET attempt = ?, lease_expires_at_ms = ?
-                    WHERE site_key = ? AND execution_id = ?
-                    """, binding.attempt, leaseUntilMs, binding.site, binding.execution);
-            }
-            return null;
-        });
+        transaction(conn -> { openLocked(conn, binding, leaseUntilMs, clock.millis()); return null; });
+    }
+
+    // Invoked only while an internal caller holds the core transaction and native task locks.
+    void openLocked(Connection conn, Binding binding, long leaseUntilMs, long now) throws SQLException {
+        if (leaseUntilMs <= now || leaseUntilMs - now > MAX_LEASE_MS) throw reject("INVALID_LEASE", 400);
+        var current = state(conn, binding);
+        if (current == null) {
+            write(conn, """
+                INSERT INTO tb_vision_plugin_event_execution
+                (site_key, execution_id, task_id, detector, attempt, lease_expires_at_ms, active)
+                VALUES (?, ?, ?, ?, ?, ?, 1)
+                """, binding.site, binding.execution, binding.task, binding.detector, binding.attempt, leaseUntilMs);
+        } else {
+            sameScope(binding, current);
+            if (!current.active || binding.attempt < current.attempt || (binding.attempt == current.attempt
+                && (current.expires <= now || leaseUntilMs < current.expires))) throw reject("STALE_EXECUTION", 409);
+            write(conn, """
+                UPDATE tb_vision_plugin_event_execution SET attempt = ?, lease_expires_at_ms = ?
+                WHERE site_key = ? AND execution_id = ?
+                """, binding.attempt, leaseUntilMs, binding.site, binding.execution);
+        }
     }
 
     /** Terminal stop is fenced by current generation; no further events even if retries replay an ID. */
@@ -106,37 +107,38 @@ public final class VisionPluginEventCore {
 
     public Receipt append(Binding binding, byte[] envelope) throws SQLException {
         var event = parse(binding, envelope);
-        return transaction(conn -> {
-            var current = state(conn, binding);
-            long now = clock.millis();
-            if (current == null || !current.active || current.attempt != binding.attempt || current.expires <= now)
-                throw reject("STALE_EXECUTION", 409);
-            sameScope(binding, current);
-            try (var p = query(conn, """
-                SELECT event_cursor, payload_sha256, accepted_at_ms FROM tb_vision_plugin_event
-                WHERE site_key = ? AND execution_id = ? AND event_id = ?
-                """, binding.site, binding.execution, event.id); var r = p.executeQuery()) {
-                if (r.next()) {
-                    if (!event.digest.equals(r.getString(2))) throw reject("EVENT_CONFLICT", 409);
-                    return new Receipt(r.getLong(1), event.id, event.digest, r.getLong(3));
-                }
+        return transaction(conn -> appendLocked(conn, binding, event, clock.millis()));
+    }
+
+    Receipt appendLocked(Connection conn, Binding binding, Event event, long now) throws SQLException {
+        var current = state(conn, binding);
+        if (current == null || !current.active || current.attempt != binding.attempt || current.expires <= now)
+            throw reject("STALE_EXECUTION", 409);
+        sameScope(binding, current);
+        try (var p = query(conn, """
+            SELECT event_cursor, payload_sha256, accepted_at_ms FROM tb_vision_plugin_event
+            WHERE site_key = ? AND execution_id = ? AND event_id = ?
+            """, binding.site, binding.execution, event.id); var r = p.executeQuery()) {
+            if (r.next()) {
+                if (!event.digest.equals(r.getString(2))) throw reject("EVENT_CONFLICT", 409);
+                return new Receipt(r.getLong(1), event.id, event.digest, r.getLong(3));
             }
-            write(conn, "UPDATE tb_vision_plugin_event_sequence SET event_cursor = event_cursor + 1 WHERE counter_id = 1");
-            long cursor;
-            try (var p = query(conn, "SELECT event_cursor FROM tb_vision_plugin_event_sequence WHERE counter_id = 1");
-                 var r = p.executeQuery()) {
-                if (!r.next()) throw new SQLException("Missing event sequencing row");
-                cursor = r.getLong(1);
-            }
-            write(conn, """
-                INSERT INTO tb_vision_plugin_event
-                (event_cursor, site_key, execution_id, task_id, detector, event_id, accepted_attempt, accepted_at_ms,
-                 payload_sha256, canonical_payload) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """, cursor, binding.site, binding.execution, binding.task, binding.detector, event.id, binding.attempt,
-                now, event.digest, event.canonical);
-            write(conn, "INSERT INTO tb_vision_plugin_event_outbox (event_cursor, site_key) VALUES (?, ?)", cursor, binding.site);
-            return new Receipt(cursor, event.id, event.digest, now);
-        });
+        }
+        write(conn, "UPDATE tb_vision_plugin_event_sequence SET event_cursor = event_cursor + 1 WHERE counter_id = 1");
+        long cursor;
+        try (var p = query(conn, "SELECT event_cursor FROM tb_vision_plugin_event_sequence WHERE counter_id = 1");
+             var r = p.executeQuery()) {
+            if (!r.next()) throw new SQLException("Missing event sequencing row");
+            cursor = r.getLong(1);
+        }
+        write(conn, """
+            INSERT INTO tb_vision_plugin_event
+            (event_cursor, site_key, execution_id, task_id, detector, event_id, accepted_attempt, accepted_at_ms,
+             payload_sha256, canonical_payload) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """, cursor, binding.site, binding.execution, binding.task, binding.detector, event.id, binding.attempt,
+            now, event.digest, event.canonical);
+        write(conn, "INSERT INTO tb_vision_plugin_event_outbox (event_cursor, site_key) VALUES (?, ?)", cursor, binding.site);
+        return new Receipt(cursor, event.id, event.digest, now);
     }
 
     /** Internal site-scoped polling. A consumer still needs authorization before exposing rows, and must checkpoint after delivery. */
@@ -154,7 +156,7 @@ public final class VisionPluginEventCore {
     }
 
     private record State(String task, String detector, long attempt, long expires, boolean active) {}
-    private record Event(String id, String canonical, String digest) {}
+    record Event(String id, String canonical, String digest) {}
 
     private static State state(Connection conn, Binding b) throws SQLException {
         try (var p = query(conn, """
@@ -169,7 +171,7 @@ public final class VisionPluginEventCore {
         if (!current.task.equals(b.task) || !current.detector.equals(b.detector)) throw reject("BINDING_MISMATCH", 403);
     }
 
-    private static Event parse(Binding binding, byte[] bytes) {
+    static Event parse(Binding binding, byte[] bytes) {
         if (bytes == null || bytes.length < 2 || bytes.length > MAX_PAYLOAD) throw reject("INVALID_EVENT", 400);
         try {
             var root = JSON.readTree(bytes);
@@ -250,9 +252,9 @@ public final class VisionPluginEventCore {
     }
     private static Rejected reject(String code, int status) { return new Rejected(code, status); }
 
-    @FunctionalInterface private interface Work<T> { T apply(Connection conn) throws SQLException; }
+    @FunctionalInterface interface Work<T> { T apply(Connection conn) throws SQLException; }
 
-    private <T> T transaction(Work<T> work) throws SQLException {
+    <T> T transaction(Work<T> work) throws SQLException {
         try (var conn = source.getConnection()) {
             conn.setAutoCommit(false);
             try {
@@ -268,7 +270,7 @@ public final class VisionPluginEventCore {
         }
     }
 
-    private static PreparedStatement query(Connection conn, String text, Object... args) throws SQLException {
+    static PreparedStatement query(Connection conn, String text, Object... args) throws SQLException {
         var p = conn.prepareStatement(text);
         try {
             for (int i = 0; i < args.length; i++) p.setObject(i + 1, args[i]);
@@ -279,7 +281,7 @@ public final class VisionPluginEventCore {
         }
     }
 
-    private static void write(Connection conn, String text, Object... args) throws SQLException {
+    static void write(Connection conn, String text, Object... args) throws SQLException {
         try (var p = query(conn, text, args)) { p.executeUpdate(); }
     }
 }

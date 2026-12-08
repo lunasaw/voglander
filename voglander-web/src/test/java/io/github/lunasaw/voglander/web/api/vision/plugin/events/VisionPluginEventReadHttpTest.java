@@ -20,12 +20,16 @@ import org.apache.catalina.startup.Tomcat;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.MapPropertySource;
+import org.springframework.jdbc.datasource.init.ScriptUtils;
+import org.springframework.core.io.FileSystemResource;
 import org.springframework.web.context.support.AnnotationConfigWebApplicationContext;
 import org.springframework.web.servlet.DispatcherServlet;
 import org.springframework.web.servlet.config.annotation.EnableWebMvc;
 import org.sqlite.SQLiteDataSource;
 
 import io.github.lunasaw.voglander.manager.domaon.dto.UserDTO;
+import io.github.lunasaw.voglander.common.constant.task.TaskConstant;
+import io.github.lunasaw.voglander.service.vision.plugin.events.VisionPluginRuntimeTask;
 import io.github.lunasaw.voglander.manager.service.AuthService;
 import io.github.lunasaw.voglander.service.vision.plugin.events.VisionPluginEventCore;
 import io.github.lunasaw.voglander.web.api.auth.AuthenticatedUserResolver;
@@ -101,6 +105,56 @@ final class VisionPluginEventReadHttpTest {
         }
     }
 
+    @Test void realNativeOwnerAndPermissionRevocationOnReconnect() throws Exception {
+        var dir = Files.createTempDirectory("plugin-native-permission-");
+        var source = database(dir);
+        var clock = Clock.systemDefaultZone();
+        try (var conn = source.getConnection(); var st = conn.createStatement()) {
+            for (String file : new String[]{"voglander-sqlite.sql","migration/sqlite/1.0.9-durable-business-task-engine.sql",
+                "migration/sqlite/1.0.31-vision-plugin-native-task.sql"})
+                ScriptUtils.executeSqlScript(conn, new FileSystemResource(Path.of("../sql",file)));
+            st.execute("""
+                INSERT INTO tb_biz_task(task_id,task_type,task_name,task_mode,state,payload,payload_version,owner_type,
+                owner_id,organization_id) VALUES ('task-A','VISION_PLUGIN','synthetic','ONCE','RUNNING','{}',1,'USER','100','site-A')
+                """);
+            try (var p = conn.prepareStatement("""
+                INSERT INTO tb_biz_task_execution(execution_id,task_id,planned_at,state,attempt_count,max_attempts,claim_token,lease_until)
+                VALUES ('execution-A','task-A',?,'RUNNING',1,2,'trusted-local-test-claim',?)
+                """)) {
+                p.setObject(1,java.time.LocalDateTime.now(clock));
+                p.setObject(2,java.time.LocalDateTime.now(clock).plusMinutes(2));
+                p.executeUpdate();
+            }
+        }
+        var runtime = new VisionPluginRuntimeTask(source,clock,"site-A",(site,plugin,version,profile,detector) ->
+            Optional.of(new VisionPluginRuntimeTask.PublishedProfile(plugin,version,"a".repeat(64),profile,detector,"CPU")));
+        runtime.bind(100,"task-A","safe.fixture","1.0.0","cpu","person");
+        String value = """
+            {"specversion":"1.0","type":"voglander.vision.detected.v1","source":"urn:voglander:execution:execution-A",
+            "id":"native-first","time":"2026-11-01T00:00:00Z","data":{"detectionType":"person","confidence":1}}
+            """;
+        var receipt = runtime.append(new VisionPluginRuntimeTask.Claim("task-A","execution-A",1,"trusted-local-test-claim"),
+            value.getBytes(StandardCharsets.UTF_8));
+        try (var web = new Server(dir,source,true,false,true)) {
+            var visible = get(web,A+"/stream","synthetic-test",null);
+            assertEquals(200,visible.statusCode());
+            assertTrue(visible.body().contains("native-first"));
+            var cursor = Long.toString(receipt.cursor());
+            web.user.setPermissions(java.util.List.of());
+            assertEquals(403,get(web,A+"/stream","synthetic-test",cursor).statusCode());
+            web.user.setPermissions(java.util.List.of(TaskConstant.PERMISSION_QUERY));
+            web.user.setStatus(0);
+            assertEquals(403,get(web,A+"/stream","synthetic-test",cursor).statusCode());
+            web.user.setStatus(1);
+            try (var conn = source.getConnection(); var st = conn.createStatement()) {
+                st.execute("UPDATE tb_biz_task SET owner_id='200' WHERE task_id='task-A'");
+            }
+            assertEquals(403,get(web,A+"/stream","synthetic-test",cursor).statusCode());
+            web.user.setId(200L);
+            assertEquals(403,get(web,A+"/stream","synthetic-test",cursor).statusCode());
+        }
+    }
+
     private static SQLiteDataSource database(Path dir) throws Exception {
         var source = new SQLiteDataSource();
         source.setUrl("jdbc:sqlite:" + dir.resolve("archive.db"));
@@ -143,15 +197,23 @@ final class VisionPluginEventReadHttpTest {
         private final Tomcat tomcat = new Tomcat();
         private final AnnotationConfigWebApplicationContext spring = new AnnotationConfigWebApplicationContext();
         private final URI uri;
+        private final UserDTO user = new UserDTO();
         private final AtomicBoolean mayRead = new AtomicBoolean(true);
         Server(Path base, DataSource source, boolean enabled, boolean hasAuthorizer) throws Exception {
+            this(base,source,enabled,hasAuthorizer,false);
+        }
+        Server(Path base, DataSource source, boolean enabled, boolean hasAuthorizer, boolean nativeAuthority) throws Exception {
             spring.register(Mvc.class, VisionPluginEventReadController.class);
-            if (enabled) spring.getEnvironment().getPropertySources().addFirst(new MapPropertySource("test",
-                java.util.Map.of("voglander.vision.plugins.event-read-enabled", "true")));
+            if (nativeAuthority) spring.register(NativeVisionPluginTaskReadAccess.class);
+            spring.getEnvironment().getPropertySources().addFirst(new MapPropertySource("test",java.util.Map.of(
+                "voglander.vision.plugins.event-read-enabled", Boolean.toString(enabled),
+                "voglander.vision.plugins.native-runtime-binding-enabled", Boolean.toString(nativeAuthority),
+                "voglander.vision-plugins.site-key", "site-A")));
             spring.addBeanFactoryPostProcessor(factory -> {
                 factory.registerSingleton("dataSource", source);
-                var user = new UserDTO();
                 user.setId(100L);
+                user.setStatus(1);
+                user.setPermissions(java.util.List.of(TaskConstant.PERMISSION_QUERY));
                 var auth = (AuthService) Proxy.newProxyInstance(AuthService.class.getClassLoader(), new Class<?>[]{AuthService.class},
                     (proxy, method, args) -> method.getName().equals("getUserByToken") && "synthetic-test".equals(args[0]) ? user : null);
                 factory.registerSingleton("auth", new AuthenticatedUserResolver(auth));
