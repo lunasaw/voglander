@@ -79,6 +79,15 @@ class VisionPluginValidatorTransportTest {
         assertEquals("61a7fc0cdc48af44c68efabe64258639d3ff1bfb64841a9abadca6fbc7211369",hash(receipt.signingBytes()));
     }
 
+    @Test void structuredRejectionCannotLeakBrokerDiagnostics() {
+        assertEquals(422,VisionPluginValidatorTransport.brokerFailure("ZIP_STATIC_REJECTED").getStatusCode().value());
+        assertEquals(422,VisionPluginValidatorTransport.brokerFailure("BUNDLE_OUTSIDE_CONTRACT").getStatusCode().value());
+        assertEquals(400,VisionPluginValidatorTransport.brokerFailure("BUNDLE_DIGEST_MISMATCH").getStatusCode().value());
+        var unknown=VisionPluginValidatorTransport.brokerFailure("undisclosed /internal/validator.log");
+        assertEquals(503,unknown.getStatusCode().value());
+        assertFalse(unknown.getReason().contains("validator.log"));
+    }
+
     @Test void malformedOrMissingBrokerDoesNotPromoteTheTicket() throws Exception {
         var pair=KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
         var fixture=new VisionPluginIntakeTest();

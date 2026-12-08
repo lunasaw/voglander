@@ -53,7 +53,7 @@ public class VisionPluginValidatorTransport {
     }
 
     private record Request(String protocol,String site,String ticket,String zipSha256,long compressedBytes) {}
-    private record Reply(VisionPluginIntake.ValidationReceipt receipt,String signature) {}
+    private record Reply(VisionPluginIntake.ValidationReceipt receipt,String signature,String errorCode) {}
 
     public VisionPluginIntake.Ticket validate(String ticketId) {
         var ticket=intake.read(ticketId);
@@ -91,6 +91,10 @@ public class VisionPluginValidatorTransport {
                 var frame=ByteBuffer.allocate(count);
                 read(channel,ready,key,frame,deadline);
                 var reply=codec.readValue(frame.array(),Reply.class);
+                if(reply.errorCode()!=null) {
+                    if(reply.receipt()!=null || reply.signature()!=null) throw unavailable();
+                    throw brokerFailure(reply.errorCode());
+                }
                 var proof=reply.receipt();
                 if(proof==null || !ticket.ticket().equals(proof.ticket()) || !ticket.zipSha256().equals(proof.zipSha256())
                     || reply.signature()==null || reply.signature().length()>100) throw unavailable();
@@ -143,6 +147,15 @@ public class VisionPluginValidatorTransport {
         long time=deadline-System.nanoTime();
         if(time<=0 || Thread.currentThread().isInterrupted()) throw unavailable();
         return time;
+    }
+
+    static ResponseStatusException brokerFailure(String code) {
+        return switch(code) {
+            case "ZIP_STATIC_REJECTED" -> new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,"ZIP 未通过静态校验");
+            case "BUNDLE_OUTSIDE_CONTRACT" -> new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,"ZIP 与当前登记契约不兼容");
+            case "BUNDLE_DIGEST_MISMATCH","REQUEST_INVALID" -> new ResponseStatusException(HttpStatus.BAD_REQUEST,"制品请求或摘要无效");
+            default -> unavailable();
+        };
     }
 
     private static ResponseStatusException unavailable() {

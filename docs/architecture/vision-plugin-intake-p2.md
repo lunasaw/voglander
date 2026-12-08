@@ -25,3 +25,11 @@
 - Mac Docker Desktop ARM64 临时私有 fixture：两个独立 Java PID、固定无网容器（无非环回路由，UID 65534，read-only、cap-drop all），exact Intake/transport 源通过 UDS 正反签名、ZIP 字节与 SHA 校验，socket 已清理。不是正式 linux-amd64 rootless Podman 或真实 Python broker 的端到端证明。
 - exact Python #151 `ace25057` 的真实合成 ZIP 静态解析、拒绝不兼容 manifest、解析原始 manifest SHA 和跨语言签名 golden 可通过 `VISION_VALIDATOR_ROOT=<固定检出的 plugins/vision-runtime> python3 plugins/vision-runtime/intake/test_receipt_projection.py -v` 复跑。静态解析验收没有执行 ZIP 代码。
 - 普通原生 Linux Maven 默认跑真实 UDS JUnit；Cloud 若明确被宿主拒绝 `socket(AF_UNIX)`，可用 `-Dvision.intake.allow-denied-unix-fixture=true` 只跳过该真实 socket 用例，记录未在 Cloud 执行，不能由其替代 native 验收。
+
+### Rootless Podman broker 隔离边界
+
+`plugins/vision-runtime/intake/uds_broker.py` 是独立、默认不启动的服务入口。受审 operator 提供服务账户拥有的 0700 目录与 0600 Ed25519 PKCS#8 私钥；Java 只配置配对公钥。站点、镜像摘要和 socket 路径均为部署参数，不能由 ZIP、HTTP 请求或 job 决定。生产 broker 仅用固定 `/usr/bin/podman`、rootless 身份和已预载 `localhost/voglander-static-validator@sha256:<完整镜像摘要>`，启动失败不降级到宿主 Python 或 TCP。镜像只带已审核的静态校验器、schema、投影模块与依赖；使用固定 digest 基础镜像和预置哈希锁 wheelhouse，通过 `Containerfile.static-validator` 断网构建，不采用 ZIP 提供的构建、安装或启动脚本。
+
+broker 先验证站点、票据、64 MiB 限制及收到字节的 SHA。只通过 stdin 向已核查的 validator 容器传 ZIP 帧：无网、只读、非 root、丢弃 capabilities、无 host bind、仅受限 noexec /tmp。child 只静态验包、输出 ZIP/manifest 摘要及 profile IDs，不获得签名私钥、宿主路径、媒体、设备或数据库。broker 在宿主进程重验回执字段并确认容器已回收才签发，Java 独立验证签名。错误帧只有 `{errorCode:"..."}`，静态或兼容否决映射 422，摘要/帧错误 400，执行或回收不确定 503；都不推进票据，不暴露内部异常。
+
+复跑：`VISION_VALIDATOR_ROOT=<固定 #151 checkout>/plugins/vision-runtime python3 plugins/vision-runtime/intake/test_uds_broker.py -v`。已验证 exact #151 `792aba15` 消费实际合成 ZIP 并生成可验签名，覆盖错站点、错 SHA、损坏 ZIP、超兼容子集、容器配置和私钥权限。这个测试向 broker 注入静态 validator，不等于正式 Podman 运行。云无 rootless Podman；正式原生 Linux 上必须证明真实容器隔离、私钥不可见、资源回收及应用到回执的配对链路后才启用。Mac ARM64 的前述 UDS 是独立传输证据，不代表正式 OCI、CPU/GPU 推理、视频或发布。
