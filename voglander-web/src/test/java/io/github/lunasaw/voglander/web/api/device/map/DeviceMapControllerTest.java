@@ -3,6 +3,8 @@ package io.github.lunasaw.voglander.web.api.device.map;
 import io.github.lunasaw.voglander.common.constant.device.StartupExampleIdentity;
 import io.github.lunasaw.voglander.manager.domaon.dto.UserDTO;
 import io.github.lunasaw.voglander.manager.service.AuthService;
+import io.github.lunasaw.voglander.service.image.ImageCollectionRegionService;
+import io.github.lunasaw.voglander.service.tianyan.TianyanRegionCatalog;
 import io.github.lunasaw.voglander.web.config.StartupOfflineDeviceExamples;
 import io.github.lunasaw.voglander.web.config.StartupOfflineDeviceInitializer;
 import java.lang.reflect.Proxy;
@@ -17,6 +19,8 @@ import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.everyItem;
 import static org.hamcrest.Matchers.is;
@@ -53,6 +57,8 @@ class DeviceMapControllerTest {
                     containsInAnyOrder("GB28181", "GB28181", "GB28181", "ONVIF", "ONVIF", "ONVIF")))
                 .andExpect(jsonPath("$.data.devices[*].coordinateSystem", everyItem(is("GCJ02"))))
                 .andExpect(jsonPath("$.data.devices[*].startupExample", everyItem(is(true))))
+                .andExpect(jsonPath("$.data.devices[*].regionPath[0].code", everyItem(is("310000"))))
+                .andExpect(jsonPath("$.data.devices[0].regionPath[1].code").value("310101"))
                 .andExpect(jsonPath("$.data.devices[0].startupHistory[0].kind").value("REGISTER"))
                 .andExpect(jsonPath("$.data.devices[3].startupHistory[0].kind").value("DISCOVERY"));
 
@@ -123,6 +129,10 @@ class DeviceMapControllerTest {
                 assertArrayEquals(new double[]{121.5, 31.24}, pin.raw());
             }
             assertFalse(byId.get(realGb).startupExample());
+            assertTrue(byId.get(realGb).regionPath().isEmpty());
+            assertTrue(byId.get(manual).regionPath().isEmpty());
+            assertEquals(List.of("310000", "310101"), byId.get(realOnvif).regionPath()
+                .stream().map(TianyanRegionCatalog.RegionLabel::code).toList());
             assertFalse(byId.get(realOnvif).startupExample());
             assertTrue(byId.get(manual).startupExample());
             assertEquals("ONVIF", byId.get(realOnvif).protocol());
@@ -153,6 +163,12 @@ class DeviceMapControllerTest {
     }
 
     private static DeviceMapController controller(JdbcTemplate jdbc, String bindings) {
+        var regions = new TianyanRegionCatalog(false, "", "", "", true);
+        var service = mock(ImageCollectionRegionService.class);
+        when(service.settings()).thenReturn(new ImageCollectionRegionService.Settings(regions.version(), 1, "DATABASE", List.of(
+            new ImageCollectionRegionService.Binding("onvif-existing", "main", "310101"),
+            new ImageCollectionRegionService.Binding("34020000001320001001", "a", "310101"),
+            new ImageCollectionRegionService.Binding("34020000001320001001", "b", "310115"))));
         var admin = new UserDTO();
         admin.setId(1L);
         admin.setStatus(1);
@@ -163,7 +179,7 @@ class DeviceMapControllerTest {
                 }
                 throw new UnsupportedOperationException(method.getName());
             });
-        return new DeviceMapController(auth, jdbc, new AmapBusinessSettings("", "", "", ""), "UNKNOWN", bindings);
+        return new DeviceMapController(auth, jdbc, new AmapBusinessSettings("", "", "", ""), service, regions, "UNKNOWN", bindings);
     }
 
     private static SingleConnectionDataSource database() {

@@ -3,6 +3,9 @@ package io.github.lunasaw.voglander.web.api.device.map;
 import io.github.lunasaw.voglander.common.constant.device.StartupExampleIdentity;
 import io.github.lunasaw.voglander.common.domain.AjaxResult;
 import io.github.lunasaw.voglander.manager.service.AuthService;
+import io.github.lunasaw.voglander.service.image.ImageCollectionRegionService;
+import io.github.lunasaw.voglander.service.tianyan.TianyanRegionCatalog;
+import io.github.lunasaw.voglander.service.tianyan.TianyanRegionCatalog.RegionLabel;
 import io.github.lunasaw.voglander.web.api.vision.VisionController;
 import io.github.lunasaw.voglander.web.config.StartupOfflineDeviceExamples;
 import io.github.lunasaw.voglander.web.config.StartupOfflineDeviceExamples.History;
@@ -12,6 +15,9 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.LinkedHashMap;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -31,15 +37,19 @@ public class DeviceMapController {
     private final JdbcTemplate data;
     private final AmapBusinessSettings settings;
     private final String datum;
+    private final ImageCollectionRegionService regionBindings;
+    private final TianyanRegionCatalog regions;
     private final Map<String, String> bindings;
 
     public DeviceMapController(AuthService auth, JdbcTemplate data,
-            AmapBusinessSettings settings,
+            AmapBusinessSettings settings, ImageCollectionRegionService regionBindings, TianyanRegionCatalog regions,
             @Value("${voglander.device-map.coordinate-system:UNKNOWN}") String datum,
             @Value("${voglander.device-map.evidence-bindings:}") String configuredBindings) {
         this.auth = auth;
         this.data = data;
         this.settings = settings;
+        this.regionBindings = regionBindings;
+        this.regions = regions;
         this.datum = datum.trim().toUpperCase(Locale.ROOT);
         if (!List.of("UNKNOWN", "WGS84", "GCJ02").contains(this.datum)) {
             throw new IllegalArgumentException("Invalid device map coordinate-system");
@@ -63,6 +73,7 @@ public class DeviceMapController {
     @GetMapping
     public AjaxResult<Overview> overview(@RequestHeader(value = "Authorization", required = false) String token) {
         authorize(token);
+        var regionCodes = deviceRegionCodes();
         var rows = data.query("""
             SELECT d.device_id, d.name, d.type, d.status, d.extend AS device_extend,
                    p.longitude, p.latitude, p.position_time, p.create_time, p.extend AS position_extend
@@ -75,7 +86,7 @@ public class DeviceMapController {
                     SELECT 1 FROM tb_onvif_device o WHERE o.id = SUBSTRING(d.device_id, 7)
                ))
             ORDER BY d.device_id LIMIT 500
-            """, (rs, n) -> fromRow(rs));
+            """, (rs, n) -> fromRow(rs, regionCodes));
         var config = settings.current();
         return AjaxResult.success(new Overview(config.ready() ? config.webKey() : "", datum, bindings, rows));
     }
@@ -98,11 +109,23 @@ public class DeviceMapController {
             """, setter -> {
             setter.setString(1, device);
             setter.setObject(2, receivedBy);
-        }, (rs, n) -> fromRow(rs));
+        }, (rs, n) -> fromRow(rs, Map.of()));
         return AjaxResult.success(rows.isEmpty() ? null : rows.get(0));
     }
 
-    private Pin fromRow(ResultSet rs) throws SQLException {
+    /** Use only explicit channel assignments which agree on one region for a device. */
+    private Map<String, Set<String>> deviceRegionCodes() {
+        var result = new HashMap<String, Set<String>>();
+        var settings = regionBindings.settings();
+        if (settings != null && regions.version().equals(settings.regionVersion())) {
+            for (var binding : settings.bindings()) {
+                result.computeIfAbsent(binding.deviceId(), key -> new HashSet<>()).add(binding.regionCode());
+            }
+        }
+        return result;
+    }
+
+    private Pin fromRow(ResultSet rs, Map<String, Set<String>> regionCodes) throws SQLException {
         String deviceId = rs.getString("device_id");
         var history = StartupOfflineDeviceExamples.readHistory(deviceId, rs.getString("device_extend"));
         boolean startup = !history.isEmpty();
@@ -110,10 +133,14 @@ public class DeviceMapController {
         boolean onvif = rs.getInt("type") == 3;
         String reportedAt = time(rs, "position_time", seededPosition);
         String receivedAt = time(rs, "create_time", seededPosition);
+        var assigned = new HashSet<>(regionCodes.getOrDefault(deviceId, Set.of()));
+        if (onvif) assigned.addAll(regionCodes.getOrDefault(deviceId.substring(6), Set.of()));
+        String regionCode = assigned.size() == 1 ? assigned.iterator().next()
+            : assigned.isEmpty() && seededPosition ? StartupOfflineDeviceExamples.seededRegion(deviceId) : null;
         return new Pin(deviceId, rs.getString("name"), rs.getInt("status"),
             coordinates(rs.getString("longitude"), rs.getString("latitude")), reportedAt,
             receivedAt, seededPosition ? "GCJ02" : datum, onvif ? "ONVIF" : "GB28181",
-            onvif ? deviceId.substring(6) : null, startup, history);
+            onvif ? deviceId.substring(6) : null, startup, history, regions.administrativePath(regionCode));
     }
 
     private static String time(ResultSet rs, String column, boolean canonical) throws SQLException {
@@ -137,6 +164,6 @@ public class DeviceMapController {
 
     public record Pin(String deviceId, String name, int status, double[] raw, String reportedAt,
                       String receivedAt, String coordinateSystem, String protocol, String onvifId,
-                      boolean startupExample, List<History> startupHistory) {}
+                      boolean startupExample, List<History> startupHistory, List<RegionLabel> regionPath) {}
     public record Overview(String webKey, String coordinateSystem, Map<String,String> bindings, List<Pin> devices) {}
 }

@@ -55,6 +55,14 @@ public final class StartupOfflineDeviceExamples {
         }
     }
 
+    /** Explicit labels for these synthetic points, not a rule for real device IDs or coordinates. */
+    public static String seededRegion(String deviceId) {
+        if (GB.get(0).deviceId().equals(deviceId) || GB.get(2).deviceId().equals(deviceId)) return "310101";
+        if (GB.get(1).deviceId().equals(deviceId) || ONVIF.get(1).deviceId().equals(deviceId)
+            || ONVIF.get(2).deviceId().equals(deviceId)) return "310115";
+        return ONVIF.get(0).deviceId().equals(deviceId) ? "310000" : null;
+    }
+
     public static boolean reservedOnvifEndpoint(String id, String address) {
         return ONVIF.stream().anyMatch(row -> row.registryId().equals(id) && row.address().equals(address));
     }
