@@ -17,3 +17,19 @@ The JSON format uses keys schema (1), purpose (historical-synthetic-only), epoch
 Targeted Java 17 compile against the cached project dependency classes. The test runs the real existing controller and added source through Spring MVC DispatcherServlet and actual Tomcat loopback HTTP; a test AuthService adapter resolves principals using real temporary SQLite, not full product auth/session infrastructure. Anonymous, ordinary, disabled and unknown actors get 403, admin gets 200 no-store, POST gets 405. Valid signed summary returns existing 8 rows plus 4 marked historical entries, including explicit missing, without leaking paths/pins. Modified content or missing signature returns 8. The actual default Spring bean with no deployment settings returns 8. SQLite contents remained byte-identical, including task/event/statistic sentinel rows. A separate assertion group rejects changed epoch/catalog/key, duplicate keys, forbidden extra filename/location fields, a symbolic link and an untrusted mount. The positive HTTP fixture injects an explicit package-private read-only predicate in lieu of a privileged readonly mount; production code uses the actual filesystem read-only test. Deployment mount acceptance is not verified by this Java test; the preceding #168/#169 read-only container proofs are Python and do not replace it.
 
 No production or existing Mac service, registry/task stores, frontend, Compose, runtime, actual media, or tenant upload limits changed. Product UI recognition of the optional VISION rows, trusted production signing handoff, formal native mount, and first-start Compose are separate gates. Source and tests contain no generated release receipt, key, media, or dependency binary.
+
+## Mac Linux ARM64 follow-up: true read-only bind mount
+
+After the focused JUnit test above, the two #170 Java sources at `51b202b8ed1bad609f923f03316cb2b2614d760a` and four directly used Java sources at `dev a50455c554028875e070ad0c57ce5dd03544e2ee` were recompiled from verified Git blobs with JDK 17 in isolated Mac Docker containers. This exercised the production Spring verifier bean and its normal properties, not the test-only filesystem predicate. The fixed summary mount reported `RW=false` in Docker and `FileStore.isReadOnly()=true` in Java; an attempted write to a disposable sentinel returned kernel `EROFS`. The signer used a one-use local Ed25519 key deleted before the verifier started. No private key, receipt, binary, or media is attached.
+
+| Isolated test | Kernel read-only summary store | Admin GET sample count |
+| --- | --- | --- |
+| Valid signature | Yes | 12: old 8 + 4 historical synthetic summaries, including a missing-material marker |
+| Invalid signature | Yes | 8 |
+| Unconfigured (feature off) | Yes | 8 |
+| Missing fixed mount | No | 8 |
+| Writable bind mount | No | 8 |
+
+All five cases: admin HTTP 200, four unauthorized actor requests HTTP 403, GET and denial `Cache-Control: no-store`, POST HTTP 405, no filesystem path, URL or pins in the response, and entire temporary SQLite file byte-identical. Each container used `network=none`, UID/GID 65534, read-only root and no host port bindings; embedded Tomcat used only container-local loopback. No temporary containers remained after the runs. Production services and volumes were untouched.
+
+Re-run by compiling the two pinned controller/verifier files against the pinned direct sources and isolated dependencies; generate positive and deliberately wrong detached signatures with a disposable offline Ed25519 key; mount each fixture case at the fixed root; then start the existing controller in Spring MVC/Tomcat, exercise the real HTTP assertions and release the containers. Run the absent and writable cases separately without granting writes to any real root. This supplements the Java mounting evidence only. Full Compose, the trusted production signer and receipt pipeline, real-model execution and the plugin runner remain unverified here.
