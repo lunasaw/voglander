@@ -16,6 +16,12 @@
 
 [静态产品总览](docs/readme-assets/voglander-overview-preview.jpg) · [地图与事件特写](docs/readme-assets/voglander-map-preview.jpg)
 
+### 设备地图
+
+![设备地图 · 左侧行政区与 GB28181／ONVIF 设备列表，右侧高德地图定位浦东新区示例机位（1920×1080）](docs/readme-assets/voglander-device-map-1080p.png)
+
+*1920×1080 界面实拍。点击行政区可筛选并适配该区机位，地图使用高德真实底图，点位来自启动示例设备。*
+
 </div>
 
 > **20 秒，20 张真实界面截图，每秒一张。** 使用隔离环境中的合成视频和测试机位，不展示真人跟踪。红色点位表示带时间戳的机位事件；虚线是高德规划的参考路线，不是实际行走轨迹。
