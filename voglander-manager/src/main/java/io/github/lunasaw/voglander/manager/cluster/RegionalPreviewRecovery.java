@@ -2,6 +2,7 @@ package io.github.lunasaw.voglander.manager.cluster;
 
 import java.time.Duration;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -56,37 +57,41 @@ public class RegionalPreviewRecovery {
             return;
         }
         long now = nowMillis.getAsLong();
-        prior.values().removeIf(entry -> now - entry.time() > MAX_GAP_MS);
         var rows = store.manualPreviewsBefore(now - MIN_AGE_MS, cursor, PAGE_SIZE);
         cursor = rows.size() < PAGE_SIZE ? "" : rows.get(rows.size() - 1).leaseId();
+
+        // Confirm the previous page's misses independently of cursor rotation. Waiting to see the
+        // same lease in a second full scan can exceed MAX_GAP_MS and leave busy nodes permanently full.
+        var previouslyMissing = Map.copyOf(prior);
+        prior.clear();
+        var candidates = new LinkedHashMap<String, Allocation>();
+        for (Allocation row : rows) candidates.put(row.leaseId(), row);
+        for (Missing missing : previouslyMissing.values()) {
+            if (now - missing.time() <= MAX_GAP_MS) candidates.putIfAbsent(missing.row().leaseId(), missing.row());
+        }
+
         var inventories = new HashMap<String, Optional<Set<String>>>();
-        for (Allocation row : rows) {
+        for (Allocation row : candidates.values()) {
             if (!policy.get().nodes().containsKey(row.nodeId()) || !"ONVIF_PULL".equals(row.operation())
-                || !row.leaseId().matches("onvif:[a-f0-9]{32}")) {
-                prior.remove(row.leaseId());
-                continue;
-            }
+                || !row.leaseId().matches("onvif:[a-f0-9]{32}")) continue;
             MediaNodeDTO node = nodes.getDTOByServerId(row.nodeId());
-            if (node == null || !Boolean.TRUE.equals(node.getEnabled()) || health.health(node) != Health.READY) {
-                prior.remove(row.leaseId());
-                continue;
-            }
+            if (node == null || !Boolean.TRUE.equals(node.getEnabled()) || health.health(node) != Health.READY) continue;
             var present = inventories.computeIfAbsent(row.nodeId(), key -> health.previewStreams(node));
-            if (present.isEmpty() || present.get().contains(row.leaseId().substring(PREFIX.length()))) {
-                prior.remove(row.leaseId());
+            if (present.isEmpty() || present.get().contains(row.leaseId().substring(PREFIX.length()))) continue;
+            long observed = nowMillis.getAsLong();
+            var previous = previouslyMissing.get(row.leaseId());
+            if (previous == null || !previous.row().equals(row) || !Objects.equals(previous.host(), node.getHost())
+                || observed - previous.time() < MIN_GAP_MS || observed - previous.time() > MAX_GAP_MS) {
+                // Only a newly discovered page may contribute candidates for the next pass.
+                if (rows.contains(row)) prior.put(row.leaseId(), new Missing(row, node.getHost(), observed));
                 continue;
             }
-            long observed = nowMillis.getAsLong();
-            var previous = prior.put(row.leaseId(), new Missing(row, node.getHost(), observed));
-            if (previous == null || !previous.row().equals(row) || !Objects.equals(previous.host(), node.getHost())
-                || observed - previous.time() < MIN_GAP_MS || observed - previous.time() > MAX_GAP_MS) continue;
             var stillConfigured = nodes.getDTOByServerId(row.nodeId());
             if (stillConfigured != null && Boolean.TRUE.equals(stillConfigured.getEnabled())
                 && Objects.equals(stillConfigured.getHost(), node.getHost())
                 && Objects.equals(stillConfigured.getSecret(), node.getSecret())
                 && health.health(stillConfigured) == Health.READY) {
                 store.releaseAbsentManualPreview(row);
-                prior.remove(row.leaseId());
             }
         }
     }
