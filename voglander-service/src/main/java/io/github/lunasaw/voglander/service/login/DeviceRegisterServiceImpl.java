@@ -15,6 +15,7 @@ import io.github.lunasaw.voglander.client.domain.device.qo.DeviceRegisterReq;
 import io.github.lunasaw.voglander.client.service.device.DeviceCommandService;
 import io.github.lunasaw.voglander.client.service.device.DeviceRegisterService;
 import io.github.lunasaw.voglander.common.constant.device.DeviceConstant;
+import io.github.lunasaw.voglander.common.constant.device.StartupExampleIdentity;
 import io.github.lunasaw.voglander.common.domain.AjaxResult;
 import io.github.lunasaw.voglander.common.enums.DeviceAgreementEnum;
 import io.github.lunasaw.voglander.common.exception.ServiceException;
@@ -66,6 +67,9 @@ public class DeviceRegisterServiceImpl implements DeviceRegisterService {
         try {
             Assert.notNull(deviceRegisterReq, "设备注册请求不能为空");
             Assert.hasText(deviceRegisterReq.getDeviceId(), "设备ID不能为空");
+            if (StartupExampleIdentity.gbDevice(deviceRegisterReq.getDeviceId())) {
+                return AjaxResult.error(409, "启动示例设备不可注册");
+            }
 
             log.info("设备登录请求开始，设备ID：{}", deviceRegisterReq.getDeviceId());
 

@@ -92,6 +92,15 @@ public class ImageCollectionApplicationService {
     }
 
     public BizTaskDTO create(ImageCollectionCreateCommand command) {
+        return create(command, null);
+    }
+
+    /** Only the scheduler uses this immutable marker; it is not exposed in the public request. */
+    BizTaskDTO createRegionalChild(ImageCollectionCreateCommand command, String ruleId) {
+        return create(command, ruleId);
+    }
+
+    private BizTaskDTO create(ImageCollectionCreateCommand command, String regionRuleId) {
         Assert.notNull(command, "图像采集创建命令不能为空");
         validateBasic(command);
         String providedIdempotencyKey = IdempotencyKeyValidator.validateOptional(command.idempotencyKey());
@@ -103,6 +112,7 @@ public class ImageCollectionApplicationService {
         payload.put("deviceId", command.deviceId());
         payload.put("channelId", command.channelId());
         payload.put("collectionMode", mode.name());
+        if (regionRuleId != null) payload.put("regionRuleId", regionRuleId);
         boolean regional = ImageCollectionRegionService.hasSelection(command.regionCode(), command.regionVersion());
         if (regional) {
             // The client selection, not today's binding, is stable across retries.

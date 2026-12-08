@@ -134,26 +134,68 @@ public class MenuController {
                 "mdi:cog-outline", "/system/business-settings/index", 9988, true));
             // Navigation is available to the default site admin even before optional services are configured.
             // These badges are informational; the feature switches and service authorization stay unchanged.
-            menuVOList.add(adminModule("VisionTasks", "/synthetic-vision/tasks", "视觉任务",
-                "mdi:clipboard-play-outline", "/vision/synthetic/tasks", 9990, visionEnabled && visionTasksEnabled));
-            menuVOList.add(adminModule("SyntheticFaceRoute", "/synthetic-vision/face-route", "天眼演练",
-                "mdi:crosshairs-gps", "/vision/synthetic/face-route", 9991, visionEnabled && faceRouteEnabled));
-            menuVOList.add(adminModule("NationalDeviceMap", "/device-map", "设备地图",
-                "mdi:map-outline", "/device/map/index", 9992, deviceMapEnabled));
+            menuVOList.add(menuGroup("VisionOperations", "/vision-operations", "视觉与地图",
+                "mdi:map-search-outline", 9990, List.of(
+                    adminModule("VisionTasks", "/synthetic-vision/tasks", "视觉任务",
+                        "mdi:clipboard-play-outline", "/vision/synthetic/tasks", 9990, visionEnabled && visionTasksEnabled),
+                    adminModule("SyntheticFaceRoute", "/synthetic-vision/face-route", "天眼演练",
+                        "mdi:crosshairs-gps", "/vision/synthetic/face-route", 9991, visionEnabled && faceRouteEnabled),
+                    adminModule("VisionOffline", "/synthetic-vision/offline", "离线检索",
+                        "mdi:folder-search-outline", "/vision/synthetic/offline", 9992, visionEnabled),
+                    adminModule("NationalDeviceMap", "/device-map", "设备地图",
+                        "mdi:map-outline", "/device/map/index", 9993, deviceMapEnabled),
+                    adminModule("VisionOnline", "/synthetic-vision/online", "在线检索",
+                        "mdi:map-marker-radius-outline", "/vision/synthetic/online", 9994, visionEnabled))));
             menuVOList.add(adminModule("VisionPlugins", "/synthetic-vision/plugins", "插件管理",
                 "mdi:puzzle-outline", "/vision/synthetic/plugins", 9993, visionEnabled));
-            menuVOList.add(adminModule("VisionOnline", "/synthetic-vision/online", "在线检索",
-                "mdi:map-marker-radius-outline", "/vision/synthetic/online", 9994, visionEnabled));
-            menuVOList.add(adminModule("RegionalMediaWorkbench", "/media-orchestration", "集群编排",
-                "mdi:lan-connect", "/media/orchestration/index", 9989, regionalPreviewEnabled || (regionalMediaStore != null && regionalMediaStore.read().isPresent())));
-            menuVOList.add(adminModule("VisionOffline", "/synthetic-vision/offline", "离线检索",
-                "mdi:folder-search-outline", "/vision/synthetic/offline", 9995, visionEnabled));
+            addMediaOperations(menuVOList, adminModule("RegionalMediaWorkbench", "/media-orchestration", "集群编排",
+                "mdi:lan-connect", "/media/orchestration/index", 9989, regionalPreviewEnabled
+                    || (regionalMediaStore != null && regionalMediaStore.read().isPresent())));
         }
         return AjaxResult.success(menuVOList);
     }
 
     @Value("${voglander.media-orchestration.preview-enabled:false}")
     private boolean regionalPreviewEnabled;
+
+    private void addMediaOperations(List<MenuVO> menus, MenuVO orchestration) {
+        // Move only the node list already authorized by the menu manager; never synthesize access to it.
+        for (MenuVO media : menus) {
+            if (!"Media".equals(media.getName()) || !"/media".equals(media.getPath())) continue;
+            var original = media.getChildren() == null ? List.<MenuVO>of() : media.getChildren();
+            var siblings = new ArrayList<MenuVO>();
+            var children = new ArrayList<MenuVO>();
+            int insertAt = -1;
+            for (MenuVO entry : original) {
+                if ("MediaNode".equals(entry.getName()) && "/media/node".equals(entry.getPath())) {
+                    if (insertAt < 0) insertAt = siblings.size();
+                    children.add(entry);
+                } else {
+                    siblings.add(entry);
+                }
+            }
+            children.add(orchestration);
+            siblings.add(Math.max(0, insertAt), mediaGroup(children));
+            media.setChildren(siblings);
+            return;
+        }
+        // Existing admin orchestration remains discoverable on sites without a seeded Media section.
+        var fallback = mediaGroup(List.of(orchestration));
+        fallback.getMeta().setOrder(orchestration.getMeta().getOrder());
+        menus.add(fallback);
+    }
+
+    private MenuVO mediaGroup(List<MenuVO> children) {
+        return menuGroup("MediaNodeOperations", "/media/node-operations", "节点与编排",
+            "mdi:lan-connect", 1, children);
+    }
+
+    private MenuVO menuGroup(String name, String route, String title, String icon, int order, List<MenuVO> children) {
+        var parent = adminModule(name, route, title, icon, null, order, true);
+        parent.setChildren(children);
+        parent.setRedirect(children.get(0).getPath());
+        return parent;
+    }
 
     private MenuVO adminModule(String name, String route, String title, String icon, String component, int order, boolean enabled) {
         var meta = new MenuVO.Meta();

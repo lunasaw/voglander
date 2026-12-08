@@ -66,6 +66,7 @@ public class ImageCollectionTaskHandler implements LongTaskHandler {
     private final DeviceChannelManager channelManager;
     private final ImageOrphanRecorder orphanRecorder;
     private final ImageDomainMetrics metrics;
+    private ImageCollectionRegionExecutionPolicy regionPolicy;
     /** JVM-local competition guard; the durable execution claim remains authoritative across nodes. */
     private static final ConcurrentHashMap<String, Semaphore> CAMERA_GUARDS = new ConcurrentHashMap<>();
 
@@ -120,6 +121,18 @@ public class ImageCollectionTaskHandler implements LongTaskHandler {
         this.metrics = metrics;
     }
 
+    @Autowired
+    void setRegionPolicy(ImageCollectionRegionExecutionPolicy regionPolicy) {
+        this.regionPolicy = regionPolicy;
+    }
+
+    private void authorizeRegionChild(String taskId, ImageCollectionConfigDTO config) {
+        JSONObject options = config.getCaptureOptions();
+        if (options == null || !options.containsKey("regionRuleId")) return;
+        if (regionPolicy == null) throw ImageCollectionRegionExecutionPolicy.revoked();
+        regionPolicy.requireChild(taskId, options.getString("regionRuleId"), config.getDeviceId(), config.getChannelId());
+    }
+
     @Override public String taskType() { return ImageConstant.TASK_TYPE_IMAGE_COLLECTION; }
     @Override public int payloadVersion() { return ImageConstant.TASK_PAYLOAD_VERSION; }
     @Override public TaskCapabilities capabilities() { return new TaskCapabilities(true, true, true, true, true); }
@@ -152,6 +165,12 @@ public class ImageCollectionTaskHandler implements LongTaskHandler {
             || !config.getChannelId().equals(payload.getString("channelId"))) {
             throw new ServiceException(ServiceExceptionEnum.TASK_PAYLOAD_INVALID);
         }
+        var options = config.getCaptureOptions();
+        if (payload.containsKey("regionRuleId") != (options != null && options.containsKey("regionRuleId"))
+            || (payload.containsKey("regionRuleId")
+                && !Objects.equals(payload.getString("regionRuleId"), options.getString("regionRuleId")))) {
+            throw new ServiceException(ServiceExceptionEnum.TASK_PAYLOAD_INVALID);
+        }
         DeviceDTO device = deviceManager.getDtoByDeviceId(config.getDeviceId());
         DeviceChannelDTO channel = channelManager.getDtoByDeviceId(config.getDeviceId(), config.getChannelId());
         if (device == null || channel == null) throw new ServiceException(ServiceExceptionEnum.IMAGE_CAMERA_NOT_FOUND);
@@ -174,10 +193,12 @@ public class ImageCollectionTaskHandler implements LongTaskHandler {
             config.getDeviceId(), config.getChannelId(), null);
         String stage = "lease";
         try {
+            authorizeRegionChild(taskId, config);
             lease = leaseService.acquire(config.getDeviceId(), config.getChannelId());
             context.cancellationToken().throwIfCancellationRequested();
             stage = "snapshot";
             long snapshotStarted = System.nanoTime();
+            authorizeRegionChild(taskId, config);
             try (SnapshotContent snapshot = snapshotAdapter.capture(new MediaSnapshotCommand(lease.getNodeServerId(), lease.getSnapshotUrl(),
                 properties.getSnapshot().getTimeoutSeconds()))) {
                 stage = "stage_image";

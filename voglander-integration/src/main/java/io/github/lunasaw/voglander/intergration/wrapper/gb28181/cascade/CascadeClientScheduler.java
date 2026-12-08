@@ -1,5 +1,7 @@
 package io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade;
 
+import io.github.lunasaw.voglander.common.constant.device.StartupExampleIdentity;
+
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -122,6 +124,7 @@ public class CascadeClientScheduler {
 
     /** 运行时新增 / 重启单个平台的注册 + 保活任务（方案 4.4 / C1）。 */
     public void startPlatform(CascadePlatformDTO platform) {
+        if (StartupExampleIdentity.upstreamPlatform(platform.getPlatformId())) return;
         stopPlatform(platform.getId()); // 先取消旧任务（注册 + 保活）
         var heartbeat = new Heartbeat();
         heartbeats.put(platform.getPlatformId(), heartbeat);

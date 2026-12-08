@@ -171,7 +171,9 @@ public class SqliteSchemaInitializer {
     private void migrateRuntimeSettingsSchema() throws java.sql.SQLException {
         try (Connection connection = dataSource.getConnection()) {
             new ResourceDatabasePopulator(new ClassPathResource(
-                "db/migration/sqlite/1.0.21-business-runtime-settings.sql")).populate(connection);
+                "db/migration/sqlite/1.0.21-business-runtime-settings.sql"), new ClassPathResource(
+                "db/migration/sqlite/1.0.22-image-collection-region-rule.sql"), new ClassPathResource(
+                "db/migration/sqlite/1.0.23-image-collection-region-dispatch.sql")).populate(connection);
         }
     }
 

@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 
 import io.github.lunasaw.voglander.common.constant.ApiConstant;
+import io.github.lunasaw.voglander.common.constant.device.StartupExampleIdentity;
 import io.github.lunasaw.voglander.common.domain.AjaxResult;
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeClientScheduler;
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.config.properties.VoglanderSipClientProperties;
@@ -63,6 +64,7 @@ public class CascadePlatformController {
     @Operation(summary = "新增上级平台")
     public AjaxResult<Long> add(@RequestBody CascadePlatformCreateReq req) {
         CascadePlatformDTO dto = cascadeWebAssembler.toDTO(req);
+        if (StartupExampleIdentity.upstreamPlatform(dto.getPlatformId())) return reservedExample();
         fillLocalIpIfAbsent(dto);
         Long id = cascadePlatformManager.add(dto);
         return AjaxResult.success(id);
@@ -73,6 +75,9 @@ public class CascadePlatformController {
     public AjaxResult<Boolean> update(@PathVariable Long id, @RequestBody CascadePlatformUpdateReq req) {
         CascadePlatformDTO dto = cascadeWebAssembler.toDTO(req);
         dto.setId(id);
+        if (example(cascadePlatformManager.getById(id)) || StartupExampleIdentity.upstreamPlatform(dto.getPlatformId())) {
+            return reservedExample();
+        }
         boolean ok = cascadePlatformManager.update(dto);
         return AjaxResult.success(ok);
     }
@@ -115,6 +120,7 @@ public class CascadePlatformController {
     public AjaxResult<Boolean> enable(@PathVariable Long id) {
         /* 启用前检查 localIp：前端未填则用当前 SIP 客户端绑定 IP 回填并持久化 */
         CascadePlatformDTO platform = cascadePlatformManager.getById(id);
+        if (example(platform)) return reservedExample();
         if (platform != null && StringUtils.isBlank(platform.getLocalIp())) {
             CascadePlatformDTO patch = new CascadePlatformDTO();
             patch.setId(id);
@@ -128,6 +134,14 @@ public class CascadePlatformController {
             cascadeClientScheduler.startPlatform(platform);
         }
         return AjaxResult.success(ok);
+    }
+
+    private static boolean example(CascadePlatformDTO platform) {
+        return platform != null && StartupExampleIdentity.upstreamPlatform(platform.getPlatformId());
+    }
+
+    private static <T> AjaxResult<T> reservedExample() {
+        return AjaxResult.error(409, "启动示例平台不可编辑或启用，请添加实际平台");
     }
 
     /** 新增时若前端未填 localIp/localPort，回填 SIP 客户端实际绑定地址 */

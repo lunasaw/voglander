@@ -18,6 +18,7 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/api/v1/onvif/devices/{id}/presence")
 class OnvifPresence {
     record Status(String state, long checkedAt, Long lastSeenAt, int failedProbes, boolean monitoring) {}
+    private static final Status OFFLINE_EXAMPLE = new Status("offline", 0L, null, 0, false);
     private record Stored(String address, String node, Status status) {}
     private final OnvifRegistry registry;
     private final OnvifNetwork network;
@@ -48,6 +49,7 @@ class OnvifPresence {
     public AjaxResult<Status> probe(@PathVariable String id,
                             @RequestBody(required = false) OnvifSoap.Credentials oneOff) {
         var camera = registry.get(id);
+        if (camera.offlineExample()) return AjaxResult.success(OFFLINE_EXAMPLE);
         var auth = oneOff != null && oneOff.username() != null && !oneOff.username().isBlank()
             ? oneOff : trustedRule(camera);
         return AjaxResult.success(check(camera, auth));
@@ -67,6 +69,7 @@ class OnvifPresence {
         int attempted = 0;
         for (var camera : next) {
             cursor = camera.id();
+            if (camera.offlineExample()) continue;
             try {
                 var auth = trustedRule(camera);
                 if (auth == null) continue;
@@ -114,6 +117,7 @@ class OnvifPresence {
     }
 
     private Status read(OnvifRegistry.Camera camera) {
+        if (camera.offlineExample()) return OFFLINE_EXAMPLE;
         synchronized (samples) {
             var sample = samples.get(camera.id());
             if (sample != null && sample.address.equals(camera.address()) && sample.node.equals(camera.node())) return sample.status;
