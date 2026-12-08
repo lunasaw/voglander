@@ -681,11 +681,14 @@ try {
     let actualClips;
     for (let attempt = 0; attempt < 10; attempt++) {
       const [listed] = await Promise.all([
-        response(page, path + '/clips', 'GET'),
+        response(page, path + '/timeline', 'GET'),
         panel.getByRole('button', { name: '查询云录像' }).click(),
       ]);
       assert.equal(listed.status(), 200);
-      actualClips = (await listed.json()).data;
+      const timeline = await listed.json();
+      assert.equal(timeline.code, 0, 'product cloud recording timeline query');
+      assert.ok(Array.isArray(timeline.data?.segments), 'cloud timeline returns a segment array');
+      actualClips = timeline.data.segments;
       if (actualClips?.length) break;
       await new Promise(resolve => setTimeout(resolve, 500));
     }
