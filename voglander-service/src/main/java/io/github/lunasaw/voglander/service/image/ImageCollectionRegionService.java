@@ -146,6 +146,16 @@ public class ImageCollectionRegionService {
         return new Directory<>(catalog.version(), List.copyOf(result));
     }
 
+    /** Rule dispatch reads the same explicit assignments but checks fresh inventory in its own store. */
+    List<BoundCamera> boundCameras(String regionCode, String version) {
+        requireRegion(regionCode, version);
+        return activeBindings().entrySet().stream().filter(e -> e.getValue().lineage().contains(regionCode))
+            .map(e -> new BoundCamera(e.getKey().deviceId(), e.getKey().channelId()))
+            .sorted(Comparator.comparing(BoundCamera::deviceId).thenComparing(BoundCamera::channelId)).toList();
+    }
+
+    record BoundCamera(String deviceId, String channelId) {}
+
     public Snapshot snapshot(String deviceId, String channelId, String regionCode, String version) {
         requireRegion(regionCode, version);
         Snapshot binding = activeBindings().get(new CameraId(deviceId, channelId));
