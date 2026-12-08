@@ -18,3 +18,9 @@
 证据标记：`PASS isolated browser received and decoded actual FLV video`、`PASS browser controls, both SIP directions, actual BYE and media release`、`flv_decoded_frames=3`、`disabled_released_media=true`、`PASS_LOCAL_FULL_GB_PROTOCOL_AND_18080_UNCHANGED`。
 
 范围：不开放外部目标、宿主文件路径或语音广播；标记录像等收到的真实回调，不把本验收扩张为所有录像介质与设备型号互通。真实高德路线与 device-simulator 的 20,000 台长稳不是本报告的通过项。Mac 本机切换属于验收之后的独立步骤。
+
+## Mac 单实例切换复验
+
+- 最终用户入口为 `http://127.0.0.1:18080/#/protocol-lab/gb28181`，运行同一已验收的前后端镜像。现用 SQLite 应用数据卷保持原挂载；应用数据快照已读验，原账号登录和切换前 3 条设备记录逐条复验通过。
+- 媒体依赖重启后，原两台模拟相机和两个辅助服务已重新绑定并达到 healthy。最终 18080 Chrome 再验真实 FLV 出画、两侧 SIP 事件、云台、实际 BYE 和媒体释放，终态 `PASS_SINGLE_RUNNING_MAC_RELEASE_18080`。
+- 验收端口 18087、18089 只停容器，数据卷均未删除；最终不再并行留两套接入入口。真实高德路线不属于本签收项。
