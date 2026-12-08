@@ -25,6 +25,7 @@ public final class VisionPluginRuntimeTask {
     private static final long MAX_NATIVE_LEASE_MS = 300_000;
     private static final Pattern NAME = Pattern.compile("[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)*");
     private static final Pattern VERSION = Pattern.compile("[0-9]+\\.[0-9]+\\.[0-9]+(?:[-+][A-Za-z0-9.-]+)?");
+    private static final Pattern PROFILE = Pattern.compile("[a-z0-9][a-z0-9.-]{0,47}");
     private static final Pattern SHA = Pattern.compile("[a-f0-9]{64}");
 
     private final DataSource source;
@@ -51,7 +52,7 @@ public final class VisionPluginRuntimeTask {
     public record PublishedProfile(String pluginId, String version, String bundleSha256, String profile, String detector, String accelerator) {
         public PublishedProfile {
             if (!match(NAME,pluginId,100) || !match(VERSION,version,100) || !match(SHA,bundleSha256,64)
-                || !validId(profile) || profile.length() > 64 || !match(NAME,detector,100) || !"CPU".equals(accelerator))
+                || !match(PROFILE,profile,48) || !match(NAME,detector,100) || !"CPU".equals(accelerator))
                 throw new IllegalArgumentException("Invalid trust facts");
         }
     }
@@ -72,7 +73,7 @@ public final class VisionPluginRuntimeTask {
     /** Trusted scheduler/provisioning path only. Does not create or mutate the native task or launch a worker. */
     public void bind(long owner, String task, String pluginId, String version, String profile, String detector) throws SQLException {
         if (owner < 1 || !validId(task) || task.length() > 64 || !match(NAME,pluginId,100) || !match(VERSION,version,100)
-            || !validId(profile) || profile.length() > 64 || !match(NAME,detector,100)) throw new Denied();
+            || !match(PROFILE,profile,48) || !match(NAME,detector,100)) throw new Denied();
         var approved = catalog.find(site, pluginId, version, profile, detector)
             .filter(v -> v.pluginId.equals(pluginId) && v.version.equals(version) && v.profile.equals(profile)
                 && v.detector.equals(detector)).orElseThrow(Denied::new);
