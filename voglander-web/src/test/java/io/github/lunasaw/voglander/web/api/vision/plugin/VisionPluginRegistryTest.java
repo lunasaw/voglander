@@ -72,6 +72,35 @@ class VisionPluginRegistryTest {
         }
     }
 
+    @Test void sameKeyReplayWinsWhenTheFirstLookupRacesVersionCommit() throws Exception {
+        var store=store();
+        var observedMiss=new java.util.concurrent.CountDownLatch(1);
+        var firstCommit=new java.util.concurrent.CountDownLatch(1);
+        var delayed=new VisionPluginRegistry(store,(site,ref) -> {
+            observedMiss.countDown();
+            try {
+                if(!firstCommit.await(5,java.util.concurrent.TimeUnit.SECONDS)) throw new AssertionError("version did not commit");
+            } catch(InterruptedException failure) {
+                Thread.currentThread().interrupt();
+                throw new AssertionError(failure);
+            }
+            return new VisionPluginRegistry.ImportReceipt(site,"com.example.counter","1.0.0",ZIP,MANIFEST,List.of(CPU,GPU));
+        },null,"site-a");
+        var other=registry(store);
+        var executor=java.util.concurrent.Executors.newSingleThreadExecutor();
+        try {
+            var blocked=executor.submit(() -> delayed.register("request-key-1","upload-1",ZIP));
+            assertTrue(observedMiss.await(5,java.util.concurrent.TimeUnit.SECONDS));
+            var winner=other.register("request-key-1","upload-1",ZIP);
+            firstCommit.countDown();
+            assertEquals(winner,blocked.get(5,java.util.concurrent.TimeUnit.SECONDS));
+            assertStatus(HttpStatus.CONFLICT,() -> delayed.register("request-key-1","another-upload",ZIP));
+        } finally {
+            firstCommit.countDown();
+            executor.shutdownNow();
+        }
+    }
+
     @Test void absentTrustProvidersDoNotAcceptDirectPayload() {
         var service = new VisionPluginRegistry(store(), (VisionPluginRegistry.TrustedIntake) null, null, "site-a");
         assertStatus(HttpStatus.SERVICE_UNAVAILABLE, () -> service.register("request-key-1", "upload-1", ZIP));

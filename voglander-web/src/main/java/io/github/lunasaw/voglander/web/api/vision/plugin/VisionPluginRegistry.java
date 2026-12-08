@@ -76,7 +76,11 @@ public class VisionPluginRegistry {
             key(receipt.pluginId(), receipt.version()); digest(receipt.manifestSha256());
             String expected = profiles(receipt.profiles());
             var previous = store.find(site,receipt.pluginId(),receipt.version());
-            if (previous != null) throw conflict();
+            if (previous != null) {
+                // A concurrent write may win after byRequest() missed but before find() reads the version.
+                if (requestKey.equals(previous.requestKey())) return replay(previous,uploadRef,zipSha256);
+                throw conflict();
+            }
             var row = new VisionPluginStore.Row(site,receipt.pluginId(),receipt.version(),zipSha256,receipt.manifestSha256(),
                 expected,requestKey,uploadRef,"UPLOADED",0,System.currentTimeMillis(),null,null);
             try {
@@ -86,7 +90,11 @@ public class VisionPluginRegistry {
                 // SQLite drivers do not consistently translate unique violations to DuplicateKeyException.
                 var winning = store.byRequest(site,requestKey);
                 if (winning != null) return replay(winning,uploadRef,zipSha256);
-                if (store.find(site,receipt.pluginId(),receipt.version()) != null) throw conflict();
+                var existing = store.find(site,receipt.pluginId(),receipt.version());
+                if (existing != null) {
+                    if (requestKey.equals(existing.requestKey())) return replay(existing,uploadRef,zipSha256);
+                    throw conflict();
+                }
                 throw insertFailure;
             }
         });
