@@ -1,7 +1,15 @@
 FROM maven:3.9.11-eclipse-temurin-17 AS build
 WORKDIR /source
 COPY . .
-RUN mvn -B -Ponvif-lab -Dmaven.javadoc.skip=true -DskipTests -pl voglander-web -am package
+# Reuse only downloaded Maven artifacts; keep credential/config files out of the cache.
+ARG TARGETOS
+ARG TARGETARCH
+ARG TARGETVARIANT
+ARG VOG_MAVEN_CACHE_SCOPE=central
+RUN --mount=type=cache,id=voglander-single-site-maven17-v1-${VOG_MAVEN_CACHE_SCOPE}-${TARGETOS}-${TARGETARCH}${TARGETVARIANT},target=/root/.m2/repository,sharing=locked \
+    --mount=type=secret,id=vog_maven_settings,target=/run/secrets/vog_maven_settings \
+    set --; if [ -f /run/secrets/vog_maven_settings ]; then set -- -s /run/secrets/vog_maven_settings; fi; \
+    mvn "$@" -B -Dmaven.repo.local=/root/.m2/repository -Ponvif-lab -Dmaven.javadoc.skip=true -DskipTests -pl voglander-web -am package
 
 FROM eclipse-temurin:17-jre-jammy
 WORKDIR /data

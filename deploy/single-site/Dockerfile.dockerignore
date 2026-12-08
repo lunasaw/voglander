@@ -4,3 +4,5 @@
 **/*.db-*
 **/logs
 **/.env
+**/.m2
+**/settings.xml
