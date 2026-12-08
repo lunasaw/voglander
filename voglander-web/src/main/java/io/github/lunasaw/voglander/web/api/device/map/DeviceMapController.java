@@ -25,13 +25,14 @@ import org.springframework.web.server.ResponseStatusException;
 @ConditionalOnProperty(name = "voglander.device-map.enabled", havingValue = "true")
 public class DeviceMapController {
     /** Illustrative map pins only: never persisted, enrolled, or eligible for evidence lookup. */
+    private static final Instant SAMPLE_HISTORY_START = Instant.parse("2026-01-15T01:00:00Z");
     private static final List<SamplePin> SAMPLE_DEVICES = List.of(
-        sample("gb-01", "模拟国标 · 机位 01", "GB28181", 121.4893, 31.2377),
-        sample("gb-02", "模拟国标 · 机位 02", "GB28181", 121.5023, 31.2427),
-        sample("gb-03", "模拟国标 · 机位 03", "GB28181", 121.4784, 31.2304),
-        sample("onvif-01", "模拟 ONVIF · 机位 01", "ONVIF", 121.4832, 31.2490),
-        sample("onvif-02", "模拟 ONVIF · 机位 02", "ONVIF", 121.4989, 31.2293),
-        sample("onvif-03", "模拟 ONVIF · 机位 03", "ONVIF", 121.5075, 31.2339));
+        sample("gb-01", "模拟国标 · 机位 01", "GB28181", 121.4893, 31.2377, 0),
+        sample("gb-02", "模拟国标 · 机位 02", "GB28181", 121.5023, 31.2427, 1),
+        sample("gb-03", "模拟国标 · 机位 03", "GB28181", 121.4784, 31.2304, 2),
+        sample("onvif-01", "模拟 ONVIF · 机位 01", "ONVIF", 121.4832, 31.2490, 3),
+        sample("onvif-02", "模拟 ONVIF · 机位 02", "ONVIF", 121.4989, 31.2293, 4),
+        sample("onvif-03", "模拟 ONVIF · 机位 03", "ONVIF", 121.5075, 31.2339, 5));
 
     private final AuthService auth;
     private final JdbcTemplate data;
@@ -126,13 +127,30 @@ public class DeviceMapController {
 
     public record Pin(String deviceId, String name, int status, double[] raw, String reportedAt,
                       String receivedAt, String coordinateSystem) {}
-    private static SamplePin sample(String suffix, String name, String protocol, double lon, double lat) {
+    private static SamplePin sample(String suffix, String name, String protocol, double lon, double lat,
+                                    long hourOffset) {
         // These display-only coordinates are authored in GCJ02, independent of the runtime device datum.
-        return new SamplePin("sample-map-" + suffix, name, 0, List.of(lon, lat), null, null, "GCJ02", protocol);
+        var start = SAMPLE_HISTORY_START.plusSeconds(hourOffset * 3_600);
+        var history = "GB28181".equals(protocol) ? List.of(
+            event(SampleEventKind.REGISTER, start, 0, "模拟国标设备注册成功"),
+            event(SampleEventKind.CATALOG, start, 34, "模拟平台收到设备目录，包含 1 个视频通道"),
+            event(SampleEventKind.HEARTBEAT, start, 98, "模拟平台收到设备心跳"),
+            event(SampleEventKind.OFFLINE, start, 310, "模拟设备心跳超时，状态变为离线"))
+            : List.of(
+                event(SampleEventKind.DISCOVERY, start, 0, "模拟通过 ONVIF 发现设备"),
+                event(SampleEventKind.CATALOG, start, 42, "模拟读取 ONVIF 媒体配置，包含 1 个视频通道"),
+                event(SampleEventKind.OFFLINE, start, 270, "模拟设备探测超时，状态变为离线"));
+        return new SamplePin("sample-map-" + suffix, name, 0, List.of(lon, lat), null, null, "GCJ02", protocol, history);
     }
 
+    private static SampleEvent event(SampleEventKind kind, Instant start, long offset, String summary) {
+        return new SampleEvent(kind, start.plusSeconds(offset).toString(), summary);
+    }
+
+    public enum SampleEventKind { REGISTER, CATALOG, DISCOVERY, HEARTBEAT, OFFLINE }
+    public record SampleEvent(SampleEventKind kind, String at, String summary) {}
     public record SamplePin(String deviceId, String name, int status, List<Double> raw, String reportedAt,
-                            String receivedAt, String coordinateSystem, String protocol) {}
+                            String receivedAt, String coordinateSystem, String protocol, List<SampleEvent> history) {}
     public record Overview(String webKey, String coordinateSystem, Map<String,String> bindings, List<Pin> devices,
                            List<SamplePin> sampleDevices) {}
 }
