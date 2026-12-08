@@ -24,6 +24,15 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/api/v1/device-map")
 @ConditionalOnProperty(name = "voglander.device-map.enabled", havingValue = "true")
 public class DeviceMapController {
+    /** Illustrative map pins only: never persisted, enrolled, or eligible for evidence lookup. */
+    private static final List<SamplePin> SAMPLE_DEVICES = List.of(
+        sample("gb-01", "模拟国标 · 机位 01", "GB28181", 121.4893, 31.2377),
+        sample("gb-02", "模拟国标 · 机位 02", "GB28181", 121.5023, 31.2427),
+        sample("gb-03", "模拟国标 · 机位 03", "GB28181", 121.4784, 31.2304),
+        sample("onvif-01", "模拟 ONVIF · 机位 01", "ONVIF", 121.4832, 31.2490),
+        sample("onvif-02", "模拟 ONVIF · 机位 02", "ONVIF", 121.4989, 31.2293),
+        sample("onvif-03", "模拟 ONVIF · 机位 03", "ONVIF", 121.5075, 31.2339));
+
     private final AuthService auth;
     private final JdbcTemplate data;
     private final AmapBusinessSettings settings;
@@ -70,7 +79,7 @@ public class DeviceMapController {
             ORDER BY d.device_id LIMIT 500
             """, (rs, n) -> fromRow(rs));
         var config = settings.current();
-        return AjaxResult.success(new Overview(config.ready() ? config.webKey() : "", datum, bindings, rows));
+        return AjaxResult.success(new Overview(config.ready() ? config.webKey() : "", datum, bindings, rows, SAMPLE_DEVICES));
     }
 
     @GetMapping("/position-at")
@@ -117,5 +126,13 @@ public class DeviceMapController {
 
     public record Pin(String deviceId, String name, int status, double[] raw, String reportedAt,
                       String receivedAt, String coordinateSystem) {}
-    public record Overview(String webKey, String coordinateSystem, Map<String,String> bindings, List<Pin> devices) {}
+    private static SamplePin sample(String suffix, String name, String protocol, double lon, double lat) {
+        // These display-only coordinates are authored in GCJ02, independent of the runtime device datum.
+        return new SamplePin("sample-map-" + suffix, name, 0, List.of(lon, lat), null, null, "GCJ02", protocol);
+    }
+
+    public record SamplePin(String deviceId, String name, int status, List<Double> raw, String reportedAt,
+                            String receivedAt, String coordinateSystem, String protocol) {}
+    public record Overview(String webKey, String coordinateSystem, Map<String,String> bindings, List<Pin> devices,
+                           List<SamplePin> sampleDevices) {}
 }
