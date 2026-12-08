@@ -174,7 +174,8 @@ public class SqliteSchemaInitializer {
                 "db/migration/sqlite/1.0.21-business-runtime-settings.sql"), new ClassPathResource(
                 "db/migration/sqlite/1.0.22-image-collection-region-rule.sql"), new ClassPathResource(
                 "db/migration/sqlite/1.0.23-image-collection-region-dispatch.sql"), new ClassPathResource(
-                "db/migration/sqlite/1.0.24-onvif-network-settings.sql")).populate(connection);
+                "db/migration/sqlite/1.0.24-onvif-network-settings.sql"), new ClassPathResource(
+                "db/migration/sqlite/1.0.28-cascade-attempt-fence.sql")).populate(connection);
         }
     }
 
