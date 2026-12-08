@@ -42,7 +42,6 @@ public class OnvifMedia {
     private RegionalMediaAdmissions regional;
     private final MediaNodeManager nodes;
     private final OnvifNetwork network;
-    private final boolean discoveryEnabled;
     private final boolean nativeUriEnabled;
     private final Clock clock = Clock.systemUTC();
     private final Semaphore discoverySlots = new Semaphore(1);
@@ -50,11 +49,9 @@ public class OnvifMedia {
     private final Map<String, Lease> leases = new ConcurrentHashMap<>();
 
     OnvifMedia(MediaNodeManager nodes, OnvifNetwork network,
-        @Value("${voglander.onvif.discovery-enabled:false}") boolean discoveryEnabled,
         @Value("${voglander.onvif.native-uri-enabled:false}") boolean nativeUriEnabled) {
         this.nodes = nodes;
         this.network = network;
-        this.discoveryEnabled = discoveryEnabled;
         this.nativeUriEnabled = nativeUriEnabled;
     }
 
@@ -72,7 +69,7 @@ public class OnvifMedia {
             .map(n -> new NodeOption(n.getServerId(), label(n.getName(), n.getServerId()))).toList();
     }
 
-    boolean canDiscover() { return network.enabled() && discoveryEnabled; }
+    boolean canDiscover() { return network.canDiscover(); }
 
     List<Discovery> discover(String key) {
         if (!canDiscover()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "尚未配置允许网段或启用局域网发现");
@@ -81,6 +78,7 @@ public class OnvifMedia {
         try {
             // Multicast only; do not accept a caller-controlled subnet scan.
             JSONObject result = zlm(node, "searchOnvifDevice", Map.of("timeout_ms", 2500));
+            if (!canDiscover()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "局域网发现已停用");
             var rows = result.getJSONArray("data");
             if (rows == null) return List.of();
             Map<String, Discovery> devices = new LinkedHashMap<>();
@@ -139,6 +137,7 @@ public class OnvifMedia {
 
     private Preview start(OnvifRegistry.Camera camera, URI rtsp, OnvifSoap.Credentials auth, String owner, long leaseMs,
         boolean cascade) {
+        network.device(camera.address());
         if (!previewSlots.tryAcquire()) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "预览连接已满");
         String stream = UUID.randomUUID().toString().replace("-", "");
         long expires = clock.millis() + leaseMs;
