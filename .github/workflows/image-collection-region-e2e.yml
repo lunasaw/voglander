@@ -42,7 +42,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: lunasaw/voglander-vben-frontend
-          ref: 41ddd21b928e1a065837a1132d827ae4bf8cbef7
+          ref: cdf31e61915fc085e5c6c8fd650c3bf792393d2b
           path: frontend
           fetch-depth: 0
           persist-credentials: false
@@ -177,8 +177,34 @@ jobs:
           if command -v google-chrome >/dev/null; then export CHROMIUM_EXECUTABLE="$(command -v google-chrome)"; fi
           VOG_ADMIN_PASSWORD="$(cat "$VOG_E2E_PASSWORD_FILE")" VOG_SMOKE_OUTPUT="$RUNNER_TEMP/gb-device-smoke" \
             node "$RUNNER_TEMP/image-region-browser/gb28181-product-smoke.mjs"
-      - name: Verify GB28181 cloud recording and authorized HTTP Range playback
+      - name: Start a clean independent cloud recording fixture
+        id: clean_cloud_fixture
         if: ${{ !cancelled() && steps.image_capture.outcome == 'success' }}
+        working-directory: backend/deploy/single-site
+        run: |
+          compose=(docker compose -p voglander-image-ci -f compose.yml -f compose.simulator.yml -f "$RUNNER_TEMP/image-region-fixture.yml")
+          "${compose[@]}" down --volumes
+          "${compose[@]}" up --no-build -d --wait --wait-timeout 200
+          "${compose[@]}" exec -T backend bash /opt/voglander/seed-simulator.sh
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          import assert from 'node:assert/strict';
+          const password=fs.readFileSync(process.env.VOG_E2E_PASSWORD_FILE,'utf8').trim();
+          const base=process.env.VOG_E2E_URL+'/api';
+          const r=await fetch(base+'/auth/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({username:'admin',password}),signal:AbortSignal.timeout(8000)});
+          assert.equal(r.status,200);
+          const token=(await r.json()).data?.accessToken;
+          assert(token,'Missing isolated session');
+          let ready=false;
+          for(let i=0;i<30;i++){
+            const n=await fetch(base+'/api/v1/mediaNode/listOnline',{headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(8000)});
+            if(n.ok && JSON.stringify((await n.json()).data).includes('"zlm-product"')){ready=true;break;}
+            await new Promise(r=>setTimeout(r,2000));
+          }
+          assert(ready,'Independent cloud fixture did not receive ZLM heartbeat');
+          JS
+      - name: Verify GB28181 cloud recording and authorized HTTP Range playback
+        if: ${{ !cancelled() && steps.clean_cloud_fixture.outcome == 'success' }}
         run: |
           export TZ=Asia/Shanghai VOG_BASE_URL="$VOG_E2E_URL"
           if command -v google-chrome >/dev/null; then export CHROMIUM_EXECUTABLE="$(command -v google-chrome)"; fi
@@ -225,7 +251,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: lunasaw/voglander-vben-frontend
-          ref: 41ddd21b928e1a065837a1132d827ae4bf8cbef7
+          ref: cdf31e61915fc085e5c6c8fd650c3bf792393d2b
           path: frontend
           fetch-depth: 0
           persist-credentials: false
