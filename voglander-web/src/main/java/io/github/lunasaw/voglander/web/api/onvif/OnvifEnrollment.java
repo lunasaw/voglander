@@ -38,6 +38,9 @@ class OnvifEnrollment {
     }
 
     OnvifRegistry.Camera save(String id, String name, String node, String address) {
+        if (id != null && registry.get(id).offlineExample()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "启动示例设备不可编辑，请添加实际设备");
+        }
         URI endpoint = network.device(address);
         if (endpoint.getRawQuery() != null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "设备服务地址不能包含查询参数");
         media.node(node);

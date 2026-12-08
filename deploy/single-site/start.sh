@@ -34,6 +34,7 @@ args=(
   "--voglander.protocol-lab.enabled=${lab}"
   "--voglander.protocol-lab.managed-local=${managed}"
   "--voglander.bootstrap.stock-media-cluster=${VOG_BOOTSTRAP_STOCK_MEDIA_CLUSTER:-false}"
+  "--voglander.bootstrap.offline-device-examples=${VOG_BOOTSTRAP_OFFLINE_DEVICE_EXAMPLES:-true}"
   --voglander.bootstrap.local-media=true --springdoc.api-docs.enabled=false --springdoc.swagger-ui.enabled=false
   --logging.level.javax.sip=INFO --logging.level.io.github.lunasaw.gbproxy=INFO
 )

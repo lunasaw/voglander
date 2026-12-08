@@ -75,6 +75,7 @@ services:
       VOG_SQLITE_TRANSACTION_MODE: "${VOG_SQLITE_TRANSACTION_MODE:-IMMEDIATE}"
       VOG_DEVICE_MAP_ENABLED: "true"
       VOG_BOOTSTRAP_STOCK_MEDIA_CLUSTER: "true"
+      VOG_BOOTSTRAP_OFFLINE_DEVICE_EXAMPLES: "${VOG_BOOTSTRAP_OFFLINE_DEVICE_EXAMPLES:-true}"
     volumes:
       - app-data:/data
       - cloud-recordings:/recordings:ro
