@@ -92,6 +92,61 @@ class AdministrativeRegionLookupTest {
     }
 
     @Test
+    void offlineCoverageAddsProvincesAndChongqingWithoutBreakingPriorBindings() {
+        var catalog = new TianyanRegionCatalog(false, "", "", "", true);
+        var service = new AdministrativeRegionLookup(catalog, "", "", false);
+        assertEquals("offline-seed-v1", catalog.version());
+        assertEquals(34, catalog.administrativeChildren(null).size());
+        assertEquals(37, catalog.administrativeChildren("500000").size());
+        assertEquals("澳门特别行政区", catalog.administrativeRegion("820000").label());
+        assertEquals("渝中区", catalog.administrativeRegion("500103").label());
+        assertEquals("两江新区", catalog.administrativeRegion("500157").label());
+        assertNull(catalog.administrativeRegion("500105"));
+        assertNull(catalog.administrativeRegion("500112"));
+        assertNull(catalog.administrativeRegion("500100")); // No statistical grouping masquerading as a city.
+        assertEquals(List.of("500000", "500157"), catalog.administrativePath("500157").stream()
+            .map(TianyanRegionCatalog.RegionLabel::code).toList());
+
+        for (String keyword : List.of("重庆", "500000")) {
+            var result = service.lookup(keyword, "offline-seed-v1", "offline");
+            assertEquals("offline", result.source());
+            assertEquals("NOT_REQUESTED", result.providerStatus());
+            assertEquals("500000", result.items().get(0).code());
+        }
+
+        assertEquals("DISABLED", service.lookup("500000", "offline-seed-v1", "amap").providerStatus());
+        assertEquals(List.of("440305", "440300", "440000"), catalog.administrativeLineage("440305"));
+        assertEquals(List.of("469001", "460000"), catalog.administrativeLineage("469001"));
+        assertEquals("region-catalog:offline-seed-v1:64a36cf2dda9771a8fe30a0812f0b5ae0c3319274cf7a7983afed9a85d4d8d8f:legacy",
+            catalog.cursorScope("legacy"));
+    }
+
+    @Test
+    void coverageRevisionKeepsExistingImageBindingsActiveWithoutAnyDevices() {
+        var database = new org.springframework.jdbc.datasource.SingleConnectionDataSource("jdbc:sqlite::memory:", true);
+        try (database) {
+            new org.springframework.jdbc.datasource.init.ResourceDatabasePopulator(
+                new org.springframework.core.io.ClassPathResource("db/migration/sqlite/1.0.20-image-collection-region-settings.sql"))
+                .execute(database);
+            var store = new io.github.lunasaw.voglander.service.image.ImageCollectionRegionBindingStore(
+                new org.springframework.jdbc.core.JdbcTemplate(database));
+            assertTrue(store.replace(0, "offline-seed-v1", """
+                [{"deviceId":"legacy-device","channelId":"legacy-channel","regionCode":"440305"}]
+                """));
+            var catalog = new TianyanRegionCatalog(false, "", "", "", true);
+            var collection = new io.github.lunasaw.voglander.service.image.ImageCollectionRegionService(
+                catalog, null, null, store, "", "");
+            var binding = collection.snapshot("legacy-device", "legacy-channel", "440000", "offline-seed-v1");
+            assertEquals("440305", binding.regionCode());
+            assertEquals(List.of("440305", "440300", "440000"), binding.lineage());
+            assertEquals(1, collection.settings().revision());
+            assertEquals(1, collection.settings().bindings().size());
+            assertEquals(37, collection.directory("500000", "offline-seed-v1").items().size());
+            assertTrue(collection.candidates("500000", "offline-seed-v1").items().isEmpty());
+        }
+    }
+
+    @Test
     void onlineOnlyReceivesSelectedAdcodeAndVerifiesExactChildren() throws Exception {
         var catalog = TianyanRegionCatalog.builtIn();
         var calls = new AtomicInteger();

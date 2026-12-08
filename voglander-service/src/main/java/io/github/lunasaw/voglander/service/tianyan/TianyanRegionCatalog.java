@@ -28,6 +28,7 @@ import org.springframework.core.io.ClassPathResource;
 @Component
 public final class TianyanRegionCatalog {
     private static final String SEED_VERSION = "offline-seed-v1";
+    private static final String SEED_COVERAGE_REVISION = "offline-seed-v1-coverage-r2";
     private static final int MAX_BYTES=4*1024*1024, MAX_ROWS=12_000;
     // Matches the persisted task column in SQLite, MySQL and PostgreSQL.
     private static final int MAX_VERSION_LENGTH=32;
@@ -136,9 +137,25 @@ public final class TianyanRegionCatalog {
     }
 
     private static Catalog seed() {
-        try (var input = new ClassPathResource("tianyan/regions/offline-seed-v1.json").getInputStream()) {
-            return decode(input.readNBytes(MAX_BYTES + 1), SEED_VERSION,
-                "7d5371bc4b3e9017c24584faa476b99ae96dad7e1bec941e3e0b5095c9e5604e");
+        var base=embeddedSeed(SEED_VERSION,
+            "7d5371bc4b3e9017c24584faa476b99ae96dad7e1bec941e3e0b5095c9e5604e");
+        var expanded=embeddedSeed(SEED_COVERAGE_REVISION,
+            "64a36cf2dda9771a8fe30a0812f0b5ae0c3319274cf7a7983afed9a85d4d8d8f");
+        Map<String,TianyanCatalog.Region> expandedCodes=new HashMap<>();
+        expanded.regions().forEach(row -> expandedCodes.put(row.code(),row));
+        for(var previous:base.regions()) {
+            var row=expandedCodes.get(previous.code());
+            require(row!=null&&row.level().equals(previous.level())&&row.label().equals(previous.label())&&
+                java.util.Objects.equals(row.parentCode(),previous.parentCode()),"non-additive embedded coverage update");
+        }
+        // Existing tasks and device bindings key off this namespace. The coverage digest still invalidates
+        // cursors based on the earlier narrower result set; no task or binding record is rewritten.
+        return new Catalog(base.version(),expanded.digest(),expanded.regions());
+    }
+
+    private static Catalog embeddedSeed(String resourceVersion,String hash) {
+        try (var input = new ClassPathResource("tianyan/regions/"+resourceVersion+".json").getInputStream()) {
+            return decode(input.readNBytes(MAX_BYTES + 1),resourceVersion,hash);
         } catch (InvalidCatalog invalid) {
             throw invalid;
         } catch (Exception invalid) {
