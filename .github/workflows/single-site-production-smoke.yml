@@ -6,8 +6,6 @@ on:
       - 'deploy/single-site/**'
       - '**/ProtocolLabRuntimeSettings.java'
       - '**/StartupSamplesController.java'
-  push:
-    branches: [test/managed-gb-platform-recovery]
   workflow_dispatch:
 permissions:
   contents: read
