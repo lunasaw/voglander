@@ -45,7 +45,7 @@ jobs:
       - name: Assemble the exact production backend candidate
         id: candidate
         env:
-          PRODUCTION_SHA: f65e93f2f7baa5a8c0460758ce0595667808de54
+          PRODUCTION_SHA: 92f2a373cc9a2c7ce52812dcad84272c1e9519c7
         run: |
           git fetch --no-tags origin "$PRODUCTION_SHA"
           git -c user.name='Compose CI' -c user.email='compose-ci@users.noreply.github.com' merge --no-edit --no-commit --no-ff "$PRODUCTION_SHA"

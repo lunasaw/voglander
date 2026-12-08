@@ -34,7 +34,7 @@ jobs:
       - name: Assemble the exact production backend candidate in this test worktree
         working-directory: backend
         env:
-          PRODUCTION_SHA: f65e93f2f7baa5a8c0460758ce0595667808de54
+          PRODUCTION_SHA: 92f2a373cc9a2c7ce52812dcad84272c1e9519c7
         run: |
           git fetch --no-tags origin "$PRODUCTION_SHA"
           git -c user.name='Compose CI' -c user.email='compose-ci@users.noreply.github.com' merge --no-edit --no-commit --no-ff "$PRODUCTION_SHA"
@@ -49,7 +49,7 @@ jobs:
       - name: Assemble the exact production frontend candidate in this test worktree
         working-directory: frontend
         env:
-          PRODUCTION_FRONTEND_SHA: f69c1ae460310c612a3c9ed2f42b76cfd71e45e1
+          PRODUCTION_FRONTEND_SHA: d7685c8e866bd038448a9e9b08c72fb48cedb00f
         run: |
           git fetch --no-tags origin "$PRODUCTION_FRONTEND_SHA"
           git -c user.name='Compose CI' -c user.email='compose-ci@users.noreply.github.com' merge --no-edit --no-commit --no-ff "$PRODUCTION_FRONTEND_SHA"
@@ -243,7 +243,7 @@ jobs:
       - name: Assemble the exact production backend candidate in this test worktree
         working-directory: backend
         env:
-          PRODUCTION_SHA: f65e93f2f7baa5a8c0460758ce0595667808de54
+          PRODUCTION_SHA: 92f2a373cc9a2c7ce52812dcad84272c1e9519c7
         run: |
           git fetch --no-tags origin "$PRODUCTION_SHA"
           git -c user.name='Compose CI' -c user.email='compose-ci@users.noreply.github.com' merge --no-edit --no-commit --no-ff "$PRODUCTION_SHA"
@@ -258,7 +258,7 @@ jobs:
       - name: Assemble the exact production frontend candidate in this test worktree
         working-directory: frontend
         env:
-          PRODUCTION_FRONTEND_SHA: f69c1ae460310c612a3c9ed2f42b76cfd71e45e1
+          PRODUCTION_FRONTEND_SHA: d7685c8e866bd038448a9e9b08c72fb48cedb00f
         run: |
           git fetch --no-tags origin "$PRODUCTION_FRONTEND_SHA"
           git -c user.name='Compose CI' -c user.email='compose-ci@users.noreply.github.com' merge --no-edit --no-commit --no-ff "$PRODUCTION_FRONTEND_SHA"
