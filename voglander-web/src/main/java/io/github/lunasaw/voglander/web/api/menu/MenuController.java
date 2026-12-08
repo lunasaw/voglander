@@ -143,11 +143,11 @@ public class MenuController {
                     adminModule("VisionOffline", "/synthetic-vision/offline", "离线检索",
                         "mdi:folder-search-outline", "/vision/synthetic/offline", 9992, visionEnabled),
                     adminModule("NationalDeviceMap", "/device-map", "设备地图",
-                        "mdi:map-outline", "/device/map/index", 9993, deviceMapEnabled))));
+                        "mdi:map-outline", "/device/map/index", 9993, deviceMapEnabled),
+                    adminModule("VisionOnline", "/synthetic-vision/online", "在线检索",
+                        "mdi:map-marker-radius-outline", "/vision/synthetic/online", 9994, visionEnabled))));
             menuVOList.add(adminModule("VisionPlugins", "/synthetic-vision/plugins", "插件管理",
                 "mdi:puzzle-outline", "/vision/synthetic/plugins", 9993, visionEnabled));
-            menuVOList.add(adminModule("VisionOnline", "/synthetic-vision/online", "在线检索",
-                "mdi:map-marker-radius-outline", "/vision/synthetic/online", 9994, visionEnabled));
             addMediaOperations(menuVOList, adminModule("RegionalMediaWorkbench", "/media-orchestration", "集群编排",
                 "mdi:lan-connect", "/media/orchestration/index", 9989, regionalPreviewEnabled
                     || (regionalMediaStore != null && regionalMediaStore.read().isPresent())));

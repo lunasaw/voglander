@@ -38,22 +38,24 @@ class MenuControllerTopologyTest {
         assertEquals("未启用", cluster.getMeta().getBadge());
 
         var vision = route(groups, "VisionOperations").getChildren();
-        assertEquals(List.of("VisionTasks", "SyntheticFaceRoute", "VisionOffline", "NationalDeviceMap"), names(vision));
-        assertEquals(List.of("/synthetic-vision/tasks", "/synthetic-vision/face-route", "/synthetic-vision/offline", "/device-map"),
+        assertEquals(List.of("VisionTasks", "SyntheticFaceRoute", "VisionOffline", "NationalDeviceMap", "VisionOnline"), names(vision));
+        assertEquals(List.of("/synthetic-vision/tasks", "/synthetic-vision/face-route", "/synthetic-vision/offline", "/device-map", "/synthetic-vision/online"),
             vision.stream().map(MenuVO::getPath).toList());
-        assertEquals(List.of("/vision/synthetic/tasks", "/vision/synthetic/face-route", "/vision/synthetic/offline", "/device/map/index"),
+        assertEquals(List.of("/vision/synthetic/tasks", "/vision/synthetic/face-route", "/vision/synthetic/offline", "/device/map/index", "/vision/synthetic/online"),
             vision.stream().map(MenuVO::getComponent).toList());
         assertTrue(vision.stream().allMatch(v -> "未启用".equals(v.getMeta().getBadge())));
-        assertTrue(names(groups).containsAll(List.of("BusinessSettings", "StartupSamples", "VisionPlugins", "VisionOnline", "TianyanWorkbench")));
+        assertTrue(names(groups).containsAll(List.of("BusinessSettings", "StartupSamples", "VisionPlugins", "TianyanWorkbench")));
         assertFalse(names(groups).stream().anyMatch(names(vision)::contains));
         assertFalse(names(groups).contains("RegionalMediaWorkbench"));
 
         ReflectionTestUtils.setField(fixture.controller, "regionalPreviewEnabled", true);
         ReflectionTestUtils.setField(fixture.controller, "deviceMapEnabled", true);
+        ReflectionTestUtils.setField(fixture.controller, "visionEnabled", true);
         var enabled = fixture.controller.getUserPermissions(fixture.token).getData();
         assertNull(route(route(route(enabled, "Media").getChildren(), "MediaNodeOperations").getChildren(),
             "RegionalMediaWorkbench").getMeta().getBadge());
         assertNull(route(route(enabled, "VisionOperations").getChildren(), "NationalDeviceMap").getMeta().getBadge());
+        assertNull(route(route(enabled, "VisionOperations").getChildren(), "VisionOnline").getMeta().getBadge());
     }
 
     @Test
