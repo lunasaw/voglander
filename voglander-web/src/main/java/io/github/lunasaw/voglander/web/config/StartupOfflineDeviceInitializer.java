@@ -24,6 +24,7 @@ import static io.github.lunasaw.voglander.web.config.StartupOfflineDeviceExample
 @ConditionalOnProperty(name = "voglander.bootstrap.offline-device-examples", havingValue = "true")
 public class StartupOfflineDeviceInitializer {
     static final String MARKER = "bootstrap.startupDeviceExamples.v1";
+    static final String LOCATION_MARKER = "bootstrap.startupDeviceExampleLocations.v1";
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transaction;
 
@@ -34,29 +35,58 @@ public class StartupOfflineDeviceInitializer {
 
     @EventListener(ApplicationReadyEvent.class)
     public void seed() {
-        // A marker in the existing DB KV table survives deletes and upgrades. It is not exposed by the public
-        // typed preference whitelist. It commits atomically with all seeded inventory rows.
-        if (recorded()) return;
+        seedOnce(MARKER, () -> {
+            if (count("SELECT COUNT(*) FROM tb_device WHERE type IN (?, ?)",
+                GB_TYPE, DeviceAgreementEnum.GB28181_NVR.getType()) == 0) {
+                for (var row : GB) addGb(row);
+            }
+            if (count("SELECT COUNT(*) FROM tb_onvif_device") == 0
+                && count("SELECT COUNT(*) FROM tb_device WHERE type = ?", ONVIF_TYPE) == 0) {
+                for (var row : ONVIF) addOnvif(row);
+            }
+            if (count("SELECT COUNT(*) FROM tb_cascade_platform") == 0) addUpstreamPlatform();
+        });
+        seedOnce(LOCATION_MARKER, () -> {
+            for (var row : GB) addPosition(row, GB_TYPE);
+            for (var row : ONVIF) {
+                if (count("SELECT COUNT(*) FROM tb_onvif_device WHERE id = ? AND endpoint = ?",
+                    row.registryId(), row.address()) != 0) {
+                    addPosition(row, ONVIF_TYPE);
+                }
+            }
+        });
+    }
+
+    private void seedOnce(String marker, Runnable insert) {
+        // These markers survive deletes and upgrades and commit atomically with their respective data.
+        if (recorded(marker)) return;
         try {
             transaction.executeWithoutResult(ignored -> {
-                if (recorded()) return;
+                if (recorded(marker)) return;
                 jdbc.update("""
                     INSERT INTO tb_business_setting_kv (setting_key, boolean_value, revision, updated_epoch_ms)
                     VALUES (?, 1, 1, ?)
-                    """, MARKER, System.currentTimeMillis());
-                if (count("SELECT COUNT(*) FROM tb_device WHERE type IN (?, ?)", GB_TYPE, DeviceAgreementEnum.GB28181_NVR.getType()) == 0) {
-                    for (var row : GB) addGb(row);
-                }
-                if (count("SELECT COUNT(*) FROM tb_onvif_device") == 0
-                    && count("SELECT COUNT(*) FROM tb_device WHERE type = ?", ONVIF_TYPE) == 0) {
-                    for (var row : ONVIF) addOnvif(row);
-                }
-                if (count("SELECT COUNT(*) FROM tb_cascade_platform") == 0) addUpstreamPlatform();
+                    """, marker, System.currentTimeMillis());
+                insert.run();
             });
         } catch (DataAccessException concurrentOrFailed) {
-            // The other transaction may have installed the marker before this writer obtained the DB lock.
-            if (!recorded()) throw concurrentOrFailed;
+            if (!recorded(marker)) throw concurrentOrFailed;
         }
+    }
+
+    private void addPosition(Example row, int type) {
+        var metadata = jdbc.query("SELECT extend FROM tb_device WHERE device_id = ? AND type = ? AND status = 0",
+            (rs, n) -> rs.getString(1), row.deviceId(), type);
+        if (metadata.isEmpty() || readHistory(row.deviceId(), metadata.get(0)).isEmpty()) return;
+        var seen = Timestamp.from(row.seenAt());
+        // Do not add anything for a deleted device or override any position, even if its datum is unknown.
+        jdbc.update("""
+            INSERT INTO tb_device_position
+                (device_id, channel_id, longitude, latitude, position_time, create_time, extend)
+            SELECT ?, ?, ?, ?, ?, ?, ?
+            WHERE NOT EXISTS (SELECT 1 FROM tb_device_position WHERE device_id = ?)
+            """, row.deviceId(), row.channelId(), row.longitude(), row.latitude(), seen, seen,
+            row.positionMetadata(), row.deviceId());
     }
 
     private void addGb(Example row) {
@@ -98,7 +128,9 @@ public class StartupOfflineDeviceInitializer {
             row.metadata(), row.deviceId()) == 1;
     }
 
-    private boolean recorded() { return count("SELECT COUNT(*) FROM tb_business_setting_kv WHERE setting_key = ?", MARKER) != 0; }
+    private boolean recorded(String marker) {
+        return count("SELECT COUNT(*) FROM tb_business_setting_kv WHERE setting_key = ?", marker) != 0;
+    }
 
     private long count(String sql, Object... args) {
         Long result = jdbc.queryForObject(sql, Long.class, args);

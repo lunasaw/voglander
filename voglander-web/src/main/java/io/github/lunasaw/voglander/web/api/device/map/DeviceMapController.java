@@ -1,8 +1,11 @@
 package io.github.lunasaw.voglander.web.api.device.map;
 
+import io.github.lunasaw.voglander.common.constant.device.StartupExampleIdentity;
 import io.github.lunasaw.voglander.common.domain.AjaxResult;
 import io.github.lunasaw.voglander.manager.service.AuthService;
 import io.github.lunasaw.voglander.web.api.vision.VisionController;
+import io.github.lunasaw.voglander.web.config.StartupOfflineDeviceExamples;
+import io.github.lunasaw.voglander.web.config.StartupOfflineDeviceExamples.History;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
@@ -24,16 +27,6 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/api/v1/device-map")
 @ConditionalOnProperty(name = "voglander.device-map.enabled", havingValue = "true")
 public class DeviceMapController {
-    /** Illustrative map pins only: never persisted, enrolled, or eligible for evidence lookup. */
-    private static final Instant SAMPLE_HISTORY_START = Instant.parse("2026-01-15T01:00:00Z");
-    private static final List<SamplePin> SAMPLE_DEVICES = List.of(
-        sample("gb-01", "模拟国标 · 机位 01", "GB28181", 121.4893, 31.2377, 0),
-        sample("gb-02", "模拟国标 · 机位 02", "GB28181", 121.5023, 31.2427, 1),
-        sample("gb-03", "模拟国标 · 机位 03", "GB28181", 121.4784, 31.2304, 2),
-        sample("onvif-01", "模拟 ONVIF · 机位 01", "ONVIF", 121.4832, 31.2490, 3),
-        sample("onvif-02", "模拟 ONVIF · 机位 02", "ONVIF", 121.4989, 31.2293, 4),
-        sample("onvif-03", "模拟 ONVIF · 机位 03", "ONVIF", 121.5075, 31.2339, 5));
-
     private final AuthService auth;
     private final JdbcTemplate data;
     private final AmapBusinessSettings settings;
@@ -71,16 +64,20 @@ public class DeviceMapController {
     public AjaxResult<Overview> overview(@RequestHeader(value = "Authorization", required = false) String token) {
         authorize(token);
         var rows = data.query("""
-            SELECT d.device_id, d.name, d.status, p.longitude, p.latitude, p.position_time, p.create_time
+            SELECT d.device_id, d.name, d.type, d.status, d.extend AS device_extend,
+                   p.longitude, p.latitude, p.position_time, p.create_time, p.extend AS position_extend
             FROM tb_device d
             LEFT JOIN tb_device_position p ON p.id = (
                 SELECT p2.id FROM tb_device_position p2 WHERE p2.device_id = d.device_id
                 ORDER BY p2.position_time DESC, p2.id DESC LIMIT 1)
-            WHERE LENGTH(d.device_id) = 20
+            WHERE (d.type IN (1, 2) AND LENGTH(d.device_id) = 20)
+               OR (d.type = 3 AND SUBSTRING(d.device_id, 1, 6) = 'onvif-' AND EXISTS (
+                    SELECT 1 FROM tb_onvif_device o WHERE o.id = SUBSTRING(d.device_id, 7)
+               ))
             ORDER BY d.device_id LIMIT 500
             """, (rs, n) -> fromRow(rs));
         var config = settings.current();
-        return AjaxResult.success(new Overview(config.ready() ? config.webKey() : "", datum, bindings, rows, SAMPLE_DEVICES));
+        return AjaxResult.success(new Overview(config.ready() ? config.webKey() : "", datum, bindings, rows));
     }
 
     @GetMapping("/position-at")
@@ -88,12 +85,13 @@ public class DeviceMapController {
                              @RequestParam("source") String source, @RequestParam("millis") long millis) {
         authorize(token);
         String device = bindings.get(source);
-        if (device == null || millis < 0 || millis > System.currentTimeMillis()+60_000L) {
+        if (device == null || StartupExampleIdentity.gbDevice(device) || millis < 0 || millis > System.currentTimeMillis()+60_000L) {
             return AjaxResult.success((Pin) null);
         }
         var receivedBy = LocalDateTime.ofInstant(Instant.ofEpochMilli(millis), ZoneId.systemDefault());
         var rows = data.query("""
-            SELECT d.device_id, d.name, d.status, p.longitude, p.latitude, p.position_time, p.create_time
+            SELECT d.device_id, d.name, d.type, d.status, d.extend AS device_extend,
+                   p.longitude, p.latitude, p.position_time, p.create_time, p.extend AS position_extend
             FROM tb_device_position p JOIN tb_device d ON d.device_id = p.device_id
             WHERE p.device_id = ? AND p.create_time <= ?
             ORDER BY p.position_time DESC, p.id DESC LIMIT 1
@@ -105,11 +103,23 @@ public class DeviceMapController {
     }
 
     private Pin fromRow(ResultSet rs) throws SQLException {
-        String lon = rs.getString("longitude");
-        String lat = rs.getString("latitude");
-        var values = coordinates(lon, lat);
-        return new Pin(rs.getString("device_id"), rs.getString("name"), rs.getInt("status"),
-            values, rs.getString("position_time"), rs.getString("create_time"), datum);
+        String deviceId = rs.getString("device_id");
+        var history = StartupOfflineDeviceExamples.readHistory(deviceId, rs.getString("device_extend"));
+        boolean startup = !history.isEmpty();
+        boolean seededPosition = startup && StartupOfflineDeviceExamples.seededLocation(rs.getString("position_extend"));
+        boolean onvif = rs.getInt("type") == 3;
+        String reportedAt = time(rs, "position_time", seededPosition);
+        String receivedAt = time(rs, "create_time", seededPosition);
+        return new Pin(deviceId, rs.getString("name"), rs.getInt("status"),
+            coordinates(rs.getString("longitude"), rs.getString("latitude")), reportedAt,
+            receivedAt, seededPosition ? "GCJ02" : datum, onvif ? "ONVIF" : "GB28181",
+            onvif ? deviceId.substring(6) : null, startup, history);
+    }
+
+    private static String time(ResultSet rs, String column, boolean canonical) throws SQLException {
+        if (!canonical) return rs.getString(column);
+        var timestamp = rs.getTimestamp(column);
+        return timestamp == null ? null : timestamp.toInstant().toString();
     }
 
     static double[] coordinates(String lon, String lat) {
@@ -126,31 +136,7 @@ public class DeviceMapController {
     }
 
     public record Pin(String deviceId, String name, int status, double[] raw, String reportedAt,
-                      String receivedAt, String coordinateSystem) {}
-    private static SamplePin sample(String suffix, String name, String protocol, double lon, double lat,
-                                    long hourOffset) {
-        // These display-only coordinates are authored in GCJ02, independent of the runtime device datum.
-        var start = SAMPLE_HISTORY_START.plusSeconds(hourOffset * 3_600);
-        var history = "GB28181".equals(protocol) ? List.of(
-            event(SampleEventKind.REGISTER, start, 0, "模拟国标设备注册成功"),
-            event(SampleEventKind.CATALOG, start, 34, "模拟平台收到设备目录，包含 1 个视频通道"),
-            event(SampleEventKind.HEARTBEAT, start, 98, "模拟平台收到设备心跳"),
-            event(SampleEventKind.OFFLINE, start, 310, "模拟设备心跳超时，状态变为离线"))
-            : List.of(
-                event(SampleEventKind.DISCOVERY, start, 0, "模拟通过 ONVIF 发现设备"),
-                event(SampleEventKind.CATALOG, start, 42, "模拟读取 ONVIF 媒体配置，包含 1 个视频通道"),
-                event(SampleEventKind.OFFLINE, start, 270, "模拟设备探测超时，状态变为离线"));
-        return new SamplePin("sample-map-" + suffix, name, 0, List.of(lon, lat), null, null, "GCJ02", protocol, history);
-    }
-
-    private static SampleEvent event(SampleEventKind kind, Instant start, long offset, String summary) {
-        return new SampleEvent(kind, start.plusSeconds(offset).toString(), summary);
-    }
-
-    public enum SampleEventKind { REGISTER, CATALOG, DISCOVERY, HEARTBEAT, OFFLINE }
-    public record SampleEvent(SampleEventKind kind, String at, String summary) {}
-    public record SamplePin(String deviceId, String name, int status, List<Double> raw, String reportedAt,
-                            String receivedAt, String coordinateSystem, String protocol, List<SampleEvent> history) {}
-    public record Overview(String webKey, String coordinateSystem, Map<String,String> bindings, List<Pin> devices,
-                           List<SamplePin> sampleDevices) {}
+                      String receivedAt, String coordinateSystem, String protocol, String onvifId,
+                      boolean startupExample, List<History> startupHistory) {}
+    public record Overview(String webKey, String coordinateSystem, Map<String,String> bindings, List<Pin> devices) {}
 }

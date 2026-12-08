@@ -1,110 +1,176 @@
 package io.github.lunasaw.voglander.web.api.device.map;
 
+import io.github.lunasaw.voglander.common.constant.device.StartupExampleIdentity;
 import io.github.lunasaw.voglander.manager.domaon.dto.UserDTO;
 import io.github.lunasaw.voglander.manager.service.AuthService;
+import io.github.lunasaw.voglander.web.config.StartupOfflineDeviceExamples;
+import io.github.lunasaw.voglander.web.config.StartupOfflineDeviceInitializer;
 import java.lang.reflect.Proxy;
 import java.time.Instant;
-import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
+import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.everyItem;
 import static org.hamcrest.Matchers.is;
-import static org.hamcrest.Matchers.startsWith;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 class DeviceMapControllerTest {
     private static final String MAP = "/api/v1/device-map";
+    private static final String ADMIN = "Bearer admin";
 
     @Test
-    void servesClearlySeparatedSamplesWithoutKeyOrKnownRealDatum() throws Exception {
-        var source = new SingleConnectionDataSource("jdbc:sqlite::memory:", true);
-        try {
+    void mapUsesTheSamePersistedInventoryIdsAndKnownPositionReports() throws Exception {
+        try (var source = database()) {
             var data = new JdbcTemplate(source);
-            data.execute("CREATE TABLE tb_device (device_id TEXT PRIMARY KEY, name TEXT, status INTEGER)");
-            data.execute("""
-                CREATE TABLE tb_device_position (
-                    id INTEGER PRIMARY KEY, device_id TEXT, longitude TEXT, latitude TEXT,
-                    position_time TEXT, create_time TEXT
-                )
-                """);
-            var admin = new UserDTO();
-            admin.setId(1L);
-            admin.setStatus(1);
-            var auth = (AuthService) Proxy.newProxyInstance(AuthService.class.getClassLoader(),
-                new Class<?>[]{AuthService.class}, (proxy, method, arguments) -> {
-                    if ("getUserByToken".equals(method.getName())) {
-                        return "admin".equals(arguments[0]) ? admin : null;
-                    }
-                    throw new UnsupportedOperationException(method.getName());
-                });
-            var map = MockMvcBuilders.standaloneSetup(new DeviceMapController(
-                auth, data, new AmapBusinessSettings("", "", "", ""), "UNKNOWN", "")).build();
-
+            var controller = controller(data, "fixture=" + StartupExampleIdentity.GB_DEVICE_IDS.get(0));
+            var map = MockMvcBuilders.standaloneSetup(controller).build();
             map.perform(get(MAP)).andExpect(status().isForbidden());
-            map.perform(get(MAP).header("Authorization", "Bearer admin"))
+            map.perform(get(MAP).header("Authorization", ADMIN))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.webKey").value(""))
-                .andExpect(jsonPath("$.data.coordinateSystem").value("UNKNOWN"))
                 .andExpect(jsonPath("$.data.devices.length()").value(0))
-                .andExpect(jsonPath("$.data.sampleDevices.length()").value(6))
-                .andExpect(jsonPath("$.data.sampleDevices[*].protocol",
+                .andExpect(jsonPath("$.data.sampleDevices").doesNotExist());
+
+            var seed = new StartupOfflineDeviceInitializer(data);
+            seed.seed();
+            seed.seed();
+            map.perform(get(MAP).header("Authorization", ADMIN))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.coordinateSystem").value("UNKNOWN"))
+                .andExpect(jsonPath("$.data.devices.length()").value(6))
+                .andExpect(jsonPath("$.data.devices[*].protocol",
                     containsInAnyOrder("GB28181", "GB28181", "GB28181", "ONVIF", "ONVIF", "ONVIF")))
-                .andExpect(jsonPath("$.data.sampleDevices[*].coordinateSystem", everyItem(is("GCJ02"))))
-                .andExpect(jsonPath("$.data.sampleDevices[*].deviceId", everyItem(startsWith("sample-map-"))))
-                .andExpect(jsonPath("$.data.sampleDevices[*].name", everyItem(startsWith("模拟"))))
-                .andExpect(jsonPath("$.data.sampleDevices[0].raw[0]").isNumber())
-                .andExpect(jsonPath("$.data.sampleDevices[0].raw[1]").isNumber())
-                .andExpect(jsonPath("$.data.sampleDevices[0].history[0].kind").value("REGISTER"))
-                .andExpect(jsonPath("$.data.sampleDevices[3].history[0].kind").value("DISCOVERY"));
-            var controller = new DeviceMapController(auth, data, new AmapBusinessSettings("", "", "", ""), "UNKNOWN", "");
-            var samples = controller.overview("Bearer admin").getData().sampleDevices();
-            var ids = new HashSet<String>();
-            for (var sample : samples) {
-                assertTrue(ids.add(sample.deviceId()));
-                assertEquals(0, sample.status());
-                var history = sample.history();
-                var expected = "GB28181".equals(sample.protocol())
-                    ? List.of("REGISTER", "CATALOG", "HEARTBEAT", "OFFLINE")
-                    : List.of("DISCOVERY", "CATALOG", "OFFLINE");
-                assertEquals(expected, history.stream().map(event -> event.kind().name()).toList());
-                Instant previous = Instant.EPOCH;
-                for (var event : history) {
-                    assertNotNull(event.summary());
-                    assertTrue(event.summary().startsWith("模拟"));
-                    var at = Instant.parse(event.at());
-                    assertTrue(at.isAfter(previous), "History is ordered oldest to newest");
-                    previous = at;
+                .andExpect(jsonPath("$.data.devices[*].coordinateSystem", everyItem(is("GCJ02"))))
+                .andExpect(jsonPath("$.data.devices[*].startupExample", everyItem(is(true))))
+                .andExpect(jsonPath("$.data.devices[0].startupHistory[0].kind").value("REGISTER"))
+                .andExpect(jsonPath("$.data.devices[3].startupHistory[0].kind").value("DISCOVERY"));
+
+            Map<String, String> rows = data.query("""
+                SELECT d.device_id, p.longitude, p.latitude FROM tb_device d
+                JOIN tb_device_position p ON d.device_id=p.device_id
+                """, (rs, n) -> Map.entry(rs.getString(1), rs.getString(2) + "," + rs.getString(3)))
+                .stream().collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, Map.Entry::getValue));
+            assertEquals(6, rows.size());
+            var pins = controller.overview(ADMIN).getData().devices();
+            assertEquals(rows.keySet(), pins.stream().map(DeviceMapController.Pin::deviceId).collect(Collectors.toUnmodifiableSet()));
+            for (var pin : pins) {
+                assertEquals(0, pin.status());
+                var raw = rows.get(pin.deviceId()).split(",");
+                assertArrayEquals(new double[]{Double.parseDouble(raw[0]), Double.parseDouble(raw[1])}, pin.raw());
+                assertEquals(Instant.parse(pin.reportedAt()), Instant.parse(pin.receivedAt()));
+                assertTrue(Instant.parse(pin.reportedAt()).isBefore(Instant.parse(pin.startupHistory().get(pin.startupHistory().size() - 1).at())));
+                if ("ONVIF".equals(pin.protocol())) {
+                    assertEquals("onvif-" + pin.onvifId(), pin.deviceId());
+                    assertEquals(1, count(data, "SELECT COUNT(*) FROM tb_onvif_device WHERE id=?", pin.onvifId()));
+                } else {
+                    assertTrue(StartupExampleIdentity.gbDevice(pin.deviceId()));
+                    assertNull(pin.onvifId());
                 }
             }
-            assertEquals(samples, controller.overview("Bearer admin").getData().sampleDevices());
-            assertEquals(0, data.queryForObject("SELECT COUNT(*) FROM tb_device", Integer.class));
-            assertEquals(0, data.queryForObject("SELECT COUNT(*) FROM tb_device_position", Integer.class));
-
-            data.update("INSERT INTO tb_device VALUES ('34020000001320000001', '正式设备', 1)");
-            data.update("INSERT INTO tb_device_position VALUES (1, '34020000001320000001', '121.5', '31.24', '2026-12-08', '2026-12-08')");
-            map.perform(get(MAP).header("Authorization", "Bearer admin"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.devices.length()").value(1))
-                .andExpect(jsonPath("$.data.devices[0].deviceId").value("34020000001320000001"))
-                .andExpect(jsonPath("$.data.devices[0].coordinateSystem").value("UNKNOWN"))
-                .andExpect(jsonPath("$.data.devices[0].history").doesNotExist())
-                .andExpect(jsonPath("$.data.sampleDevices.length()").value(6));
-            map.perform(get(MAP + "/position-at").param("source", "sample-map-gb-01").param("millis", "1")
-                    .header("Authorization", "Bearer admin"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data").doesNotExist());
-        } finally {
-            source.destroy();
+            // A seeded position must never become historical evidence merely by configuring a binding.
+            map.perform(get(MAP + "/position-at").param("source", "fixture").param("millis", "1770000000000")
+                    .header("Authorization", ADMIN))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data").doesNotExist());
         }
+    }
+
+    @Test
+    void upgradingAddsMissingPositionsOncePreservingOperatorDataAndUnknownRealDatum() {
+        try (var source = database()) {
+            var data = new JdbcTemplate(source);
+            new StartupOfflineDeviceInitializer(data).seed();
+            // Recreate the exact shape of a previous version: offline assets migrated already, no location migration.
+            data.update("DELETE FROM tb_business_setting_kv WHERE setting_key = 'bootstrap.startupDeviceExampleLocations.v1'");
+            data.update("DELETE FROM tb_device_position");
+            String deleted = StartupExampleIdentity.GB_DEVICE_IDS.get(0);
+            String manual = StartupExampleIdentity.GB_DEVICE_IDS.get(1);
+            data.update("DELETE FROM tb_device WHERE device_id=?", deleted);
+            location(data, manual);
+            String realGb = "34020000001320001001";
+            String realOnvif = "onvif-existing";
+            data.update("""
+                INSERT INTO tb_device (device_id, type, status, name, ip, port, server_ip)
+                VALUES (?,1,1,'真实国标','127.0.0.1',5060,'local'), (?,3,0,'真实 ONVIF','127.0.0.1',80,'local')
+                """, realGb, realOnvif);
+            data.update("""
+                INSERT INTO tb_onvif_device (id, label, server_id, endpoint)
+                VALUES ('existing','真实 ONVIF','local','http://127.0.0.1/onvif/device_service')
+                """);
+            location(data, realGb);
+            location(data, realOnvif);
+
+            new StartupOfflineDeviceInitializer(data).seed();
+            assertEquals(0, count(data, "SELECT COUNT(*) FROM tb_device_position WHERE device_id=?", deleted));
+            assertEquals(1, count(data, "SELECT COUNT(*) FROM tb_device_position WHERE device_id=?", manual));
+            assertEquals(7, count(data, "SELECT COUNT(*) FROM tb_device_position"));
+            var controller = controller(data, "real=" + realGb);
+            var byId = controller.overview(ADMIN).getData().devices()
+                .stream().collect(Collectors.toUnmodifiableMap(DeviceMapController.Pin::deviceId, pin -> pin));
+            for (String id : List.of(manual, realGb, realOnvif)) {
+                var pin = byId.get(id);
+                assertEquals("UNKNOWN", pin.coordinateSystem());
+                assertArrayEquals(new double[]{121.5, 31.24}, pin.raw());
+            }
+            assertFalse(byId.get(realGb).startupExample());
+            assertFalse(byId.get(realOnvif).startupExample());
+            assertTrue(byId.get(manual).startupExample());
+            assertEquals("ONVIF", byId.get(realOnvif).protocol());
+            var result = controller.at(ADMIN, "real", 1770000000000L).getData();
+            assertNotNull(result);
+            assertEquals(realGb, result.deviceId());
+            assertEquals("UNKNOWN", result.coordinateSystem());
+
+            String erased = StartupExampleIdentity.GB_DEVICE_IDS.get(2);
+            data.update("DELETE FROM tb_device_position WHERE device_id=?", erased);
+            new StartupOfflineDeviceInitializer(data).seed();
+            assertEquals(0, count(data, "SELECT COUNT(*) FROM tb_device_position WHERE device_id=?", erased));
+            assertEquals(6, count(data, "SELECT COUNT(*) FROM tb_device_position"));
+            String extend = data.queryForObject("SELECT extend FROM tb_device_position WHERE device_id=?", String.class, realGb);
+            assertFalse(StartupOfflineDeviceExamples.seededLocation(extend));
+        }
+    }
+
+    private static void location(JdbcTemplate jdbc, String id) {
+        jdbc.update("""
+            INSERT INTO tb_device_position (device_id, longitude, latitude, position_time, create_time)
+            VALUES (?, '121.5', '31.24', '2026-01-14 00:00:00', '2026-01-14 00:00:00')
+            """, id);
+    }
+
+    private static int count(JdbcTemplate jdbc, String sql, Object... args) {
+        return jdbc.queryForObject(sql, Integer.class, args);
+    }
+
+    private static DeviceMapController controller(JdbcTemplate jdbc, String bindings) {
+        var admin = new UserDTO();
+        admin.setId(1L);
+        admin.setStatus(1);
+        var auth = (AuthService) Proxy.newProxyInstance(AuthService.class.getClassLoader(),
+            new Class<?>[]{AuthService.class}, (proxy, method, arguments) -> {
+                if ("getUserByToken".equals(method.getName())) {
+                    return "admin".equals(arguments[0]) ? admin : null;
+                }
+                throw new UnsupportedOperationException(method.getName());
+            });
+        return new DeviceMapController(auth, jdbc, new AmapBusinessSettings("", "", "", ""), "UNKNOWN", bindings);
+    }
+
+    private static SingleConnectionDataSource database() {
+        var source = new SingleConnectionDataSource("jdbc:sqlite::memory:", true);
+        new ResourceDatabasePopulator(new ClassPathResource("db/voglander-sqlite.sql"),
+            new ClassPathResource("db/migration/sqlite/1.0.12-onvif-devices.sql"),
+            new ClassPathResource("db/migration/sqlite/1.0.21-business-runtime-settings.sql")).execute(source);
+        return source;
     }
 }
