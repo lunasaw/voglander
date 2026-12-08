@@ -51,6 +51,9 @@ public class LabSipClient {
     @Value("${voglander.protocol-lab.device-password:}")
     private String                             labDevicePassword;
 
+    @Value("${voglander.protocol-lab.managed-local:false}")
+    private boolean managedLocal;
+
     /** 取非空覆盖，否则回退。 */
     private static String pick(String override, String fallback) {
         return StringUtils.isNotBlank(override) ? override : fallback;
@@ -77,8 +80,8 @@ public class LabSipClient {
     public ToDevice buildTo() {
         LabSessionHolder.Snapshot s = labSessionHolder.current();
         String  serverId  = pick(s != null ? s.getServerId()     : null, serverProps.getServerId());
-        String  ip        = pick(s != null ? s.getServerIp()     : null, serverProps.getIp());
-        int     port      = (s != null && s.getServerPort() != null) ? s.getServerPort() : serverProps.getPort();
+        String  ip        = managedLocal ? "127.0.0.1" : pick(s != null ? s.getServerIp() : null, serverProps.getIp());
+        int     port      = (!managedLocal && s != null && s.getServerPort() != null) ? s.getServerPort() : serverProps.getPort();
         String  domain    = pick(s != null ? s.getServerDomain() : null, serverProps.getDomain());
         String  transport = pick(s != null ? s.getTransport()    : null, clientProps.getTransport());
 

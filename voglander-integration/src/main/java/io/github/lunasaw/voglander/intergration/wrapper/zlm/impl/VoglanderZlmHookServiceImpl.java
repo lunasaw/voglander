@@ -58,6 +58,9 @@ public class VoglanderZlmHookServiceImpl extends AbstractZlmHookService {
      * 无人观看到点是否主动 BYE 回收（默认 true，按 SIP/GB28181 标准）。
      * 置 false 退回旧保守行为（不关流，回收交给 pending_close / GC 对账）。
      */
+    @Value("${voglander.bootstrap.stock-media-cluster:false}")
+    private boolean stockMediaCluster;
+
     @Value("${live.none-reader.reclaim-enabled:true}")
     private boolean                noneReaderReclaimEnabled;
 
@@ -72,12 +75,19 @@ public class VoglanderZlmHookServiceImpl extends AbstractZlmHookService {
     public void onServerKeepLive(OnServerKeepaliveHookParam param, HttpServletRequest request) {
         String serverId = param.getMediaServerId();
         try {
+            // The SDK dispatches on an executor after returning HTTP. Its servlet
+            // request may already be recycled; stock nodes use the synchronous callback.
+            if (isStockNode(serverId)) return;
             // 更新节点状态：在线状态，心跳时间为当前时间戳
             Long keepalive = System.currentTimeMillis();
             mediaNodeManager.saveOrUpdateNodeStatus(serverId, null, keepalive, null, null);
         } catch (Exception e) {
             log.error("处理心跳回调失败，节点ID: {}, 错误: {}", serverId, e.getMessage(), e);
         }
+    }
+
+    private boolean isStockNode(String id) {
+        return stockMediaCluster && ("zlm-product".equals(id) || "zlm-shanghai".equals(id));
     }
 
     @Override
@@ -259,6 +269,7 @@ public class VoglanderZlmHookServiceImpl extends AbstractZlmHookService {
 
     @Override
     public void onServerStarted(ServerNodeConfig param, HttpServletRequest request) {
+        if (isStockNode(param.getGeneralMediaServerId())) return;
         log.info("ZLM服务器启动回调 - 服务器配置: {}", param);
 
         try {
