@@ -9,7 +9,7 @@ const browser=await chromium.launch({channel:'chrome'});
 const u=(endpoint)=>new URL('/api/api/v1/lab/client/'+endpoint,site).pathname;
 try{
  const p=await browser.newPage({viewport:{width:1440,height:1000}});
- await p.goto(site,{waitUntil:'domcontentloaded'});
+ await p.goto(site.href,{waitUntil:'domcontentloaded'});
  await p.getByRole('textbox',{name:'请输入用户名'}).fill('admin');
  await p.locator('input[type=password]').fill(password);
  const login=p.waitForResponse(r=>new URL(r.url()).pathname==='/api/auth/login');
@@ -18,7 +18,7 @@ try{
  assert.equal(result.code,0);
  const auth={Authorization:'Bearer '+result.data.accessToken};
  await p.waitForURL(url=>!url.hash.startsWith('#/auth/'),{timeout:30000});
- await p.goto(new URL('/#/protocol-lab/gb28181',site),{waitUntil:'domcontentloaded'});
+ await p.goto(new URL('/#/protocol-lab/gb28181',site).href,{waitUntil:'domcontentloaded'});
  await p.getByTestId('managed-gb-lab').waitFor({state:'visible',timeout:30000});
  assert.equal((await fetch(new URL(u('platform/timeline'),site))).status,403);
  const click=async (selector,endpoint,action)=>{
