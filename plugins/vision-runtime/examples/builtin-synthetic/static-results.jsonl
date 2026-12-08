@@ -1,0 +1,2 @@
+{"bytes": 88358406, "corruptedModel": "REJECTED", "execution": "NOT_RUN", "id": "voglander.synthetic-person", "packageCount": 26, "publish": "NOT_AUTHORIZED", "sha256": "f6f0b79f56d9068543b887dd956e24a956fa8cfe8ebd4fcdb9699ad7ef3b049a", "static": "PASS", "static64MiBLimit": "REJECTED"}
+{"bytes": 75673196, "corruptedModel": "REJECTED", "execution": "NOT_RUN", "id": "voglander.synthetic-face", "packageCount": 26, "publish": "NOT_AUTHORIZED", "sha256": "0f6b66b75e5c0631e29e5210bc88b0f11206967dbdf9cfe2cab7bddf9dd94c0e", "static": "PASS", "static64MiBLimit": "REJECTED"}
