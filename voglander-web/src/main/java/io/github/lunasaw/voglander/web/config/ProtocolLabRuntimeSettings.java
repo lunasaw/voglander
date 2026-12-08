@@ -6,6 +6,7 @@ import io.github.lunasaw.voglander.intergration.wrapper.gb28181.lab.LabMediaPush
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.lab.LabSipClient;
 import io.github.lunasaw.voglander.manager.service.AuthService;
 import io.github.lunasaw.voglander.web.api.vision.VisionController;
+import io.github.lunasaw.voglander.web.api.lab.controller.ManagedGbPlatformController;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -20,7 +21,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
-import org.springframework.web.servlet.HandlerInterceptor;
+import org.springframework.web.servlet.AsyncHandlerInterceptor;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
@@ -28,6 +29,8 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 @RequestMapping("/business-settings/protocol-lab")
 public class ProtocolLabRuntimeSettings implements WebMvcConfigurer {
     private final AuthService auth;
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    private ManagedGbPlatformController managed;
     private final ObjectProvider<LabMediaPushService> media;
     private final ObjectProvider<LabKeepaliveScheduler> keepalive;
     private final ObjectProvider<LabSipClient> sip;
@@ -84,6 +87,7 @@ public class ProtocolLabRuntimeSettings implements WebMvcConfigurer {
                 write(setting.enabled());
                 if (!setting.enabled()) {
                     // Persist off before releasing work, so errors cannot reopen the entry point.
+                    if (managed != null) managed.disable();
                     keepalive.ifAvailable(s -> s.setAuto(false, 30));
                     media.ifAvailable(LabMediaPushService::stop);
                     sip.ifAvailable(c -> c.register(0));
@@ -127,7 +131,7 @@ public class ProtocolLabRuntimeSettings implements WebMvcConfigurer {
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
-        registry.addInterceptor(new HandlerInterceptor() {
+        registry.addInterceptor(new AsyncHandlerInterceptor() {
             @Override public boolean preHandle(HttpServletRequest req, HttpServletResponse res, Object handler) {
                 lock.readLock().lock();
                 try {
@@ -149,7 +153,16 @@ public class ProtocolLabRuntimeSettings implements WebMvcConfigurer {
                 }
             }
             @Override public void afterCompletion(HttpServletRequest req, HttpServletResponse res, Object handler, Exception failure) {
-                if (req.getAttribute(READ_LOCK) != null) lock.readLock().unlock();
+                release(req);
+            }
+            @Override public void afterConcurrentHandlingStarted(HttpServletRequest req, HttpServletResponse res, Object handler) {
+                release(req);
+            }
+            private void release(HttpServletRequest req) {
+                if (req.getAttribute(READ_LOCK) != null) {
+                    req.removeAttribute(READ_LOCK);
+                    lock.readLock().unlock();
+                }
             }
         }).addPathPatterns("/api/v1/lab/client/**");
     }

@@ -154,11 +154,11 @@ public class LabClientController {
         if (managedLocal && req != null && (req.getFfmpegPath() != null || req.getMediaFile() != null || req.getZlmMode() != null)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "本站协议验证台只允许使用内置素材和推流配置");
         }
-        return AjaxResult.success(labMediaPushService.startPush(
+        return AjaxResult.success(safePush(labMediaPushService.startPush(
             null,
             req != null ? req.getFfmpegPath() : null,
             req != null ? req.getMediaFile() : null,
-            req != null ? req.getZlmMode() : null));
+            req != null ? req.getZlmMode() : null)));
     }
 
     @GetMapping("/push/config")
@@ -184,14 +184,21 @@ public class LabClientController {
     @PostMapping("/push/stop")
     @Operation(summary = "停止模拟推流")
     public AjaxResult<Object> pushStop() {
-        return AjaxResult.success(labMediaPushService.stop());
+        return AjaxResult.success(safePush(labMediaPushService.stop()));
     }
 
     @GetMapping("/push/status")
     @Operation(summary = "查询当前模拟推流状态")
     public AjaxResult<Object> pushStatus() {
-        return AjaxResult.success(labMediaPushService.status());
+        return AjaxResult.success(safePush(labMediaPushService.status()));
     }
+
+    private Object safePush(LabMediaPushService.PushStatus state) {
+        if (!managedLocal || state == null) return state;
+        return new ManagedPushState(state.getState(), state.getStartMs());
+    }
+
+    record ManagedPushState(String state, long startMs) {}
 
     @GetMapping("/commands/status")
     @Operation(summary = "读取设备模拟器实际收到的控制指令和应用状态")

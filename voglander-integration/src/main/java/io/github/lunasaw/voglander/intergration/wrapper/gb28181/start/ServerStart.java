@@ -1,6 +1,8 @@
 package io.github.lunasaw.voglander.intergration.wrapper.gb28181.start;
 
 import javax.sip.SipListener;
+import io.github.lunasaw.voglander.intergration.wrapper.gb28181.lab.ManagedLabLoopbackDialogs;
+import org.springframework.beans.factory.annotation.Value;
 
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -59,10 +61,16 @@ public class ServerStart implements CommandLineRunner {
     @Autowired
     private ArchiveInfoTransport         archiveInfo;
 
+    @Value("${voglander.protocol-lab.managed-local:false}")
+    private boolean managedLab;
+
     @Override
     public void run(String... args) {
         // 服务端监听点：绑定地址用 listenIp（默认 0.0.0.0=全网卡），与对外通告 ip 解耦
-        var archiveAware = ArchiveInfoListenerConfiguration.wrap(sipListener, archiveInfo);
+        var archiveAware = managedLab
+            ? ArchiveInfoListenerConfiguration.wrap(sipListener,archiveInfo,
+                response->ManagedLabLoopbackDialogs.refresh(response,voglanderClientProperties.getClientId()))
+            : ArchiveInfoListenerConfiguration.wrap(sipListener,archiveInfo);
         String serverListenIp = resolveListenIp(voglanderServerProperties.getListenIp());
         sipLayer.addListeningPoint(serverListenIp, voglanderServerProperties.getPort(), archiveAware,
             sipServerConfig.getEnableLog());
