@@ -3,7 +3,7 @@ package io.github.lunasaw.voglander.web.api.onvif;
 import java.net.URI;
 import java.util.Arrays;
 import java.util.List;
-import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
@@ -11,24 +11,40 @@ import org.springframework.web.server.ResponseStatusException;
 /** Explicit operator-managed network boundary for camera-facing requests. */
 @Component
 public class OnvifNetwork {
-    private final List<Subnet> allowed;
+    private final List<Subnet> legacy;
+    private final OnvifNetworkSettings settings;
 
-    OnvifNetwork(@Value("${voglander.onvif.allowed-subnets:}") String ranges) {
-        allowed = Arrays.stream(ranges.split(",")).map(String::trim).filter(s -> !s.isEmpty()).map(Subnet::parse).toList();
+    @Autowired
+    OnvifNetwork(OnvifNetworkSettings settings) {
+        this.settings = settings;
+        this.legacy = List.of();
+    }
+
+    OnvifNetwork(String ranges) {
+        settings = null;
+        legacy = Arrays.stream(ranges.split(",")).map(String::trim).filter(s -> !s.isEmpty()).map(Subnet::parse).toList();
     }
 
     boolean enabled() {
-        return !allowed.isEmpty();
+        return !allowed().isEmpty();
+    }
+
+    boolean canDiscover() {
+        return settings != null && settings.read().discoveryEnabled();
+    }
+
+    private List<Subnet> allowed() {
+        return settings == null ? legacy : settings.read().allowedSubnets().stream().map(Subnet::parse).toList();
     }
 
     boolean permitsCredentialRange(OnvifCredentialPolicy.Range range) {
-        return allowed.stream().anyMatch(subnet -> (range.base() & subnet.mask()) == subnet.start()
+        return allowed().stream().anyMatch(subnet -> (range.base() & subnet.mask()) == subnet.start()
             && (range.mask() & subnet.mask()) == subnet.mask());
     }
 
     URI device(String value) {
         URI endpoint = parseUri(value);
-        if (!isHttp(endpoint.getScheme()) || !Subnet.isAllowedHost(endpoint.getHost(), allowed)
+        if (!isHttp(endpoint.getScheme()) || !Subnet.isAllowedHost(endpoint.getHost(), allowed())
             || endpoint.getUserInfo() != null || endpoint.getFragment() != null || endpoint.getPort() == 0 || endpoint.getPort() > 65535) {
             throw denied();
         }
@@ -46,7 +62,8 @@ public class OnvifNetwork {
 
     URI rtsp(URI device, String value) {
         URI target = parseUri(value);
-        if (!"rtsp".equals(target.getScheme()) || !device.getHost().equals(target.getHost())
+        if (!"rtsp".equals(target.getScheme()) || !Subnet.isAllowedHost(target.getHost(), allowed())
+            || !target.getHost().equals(device.getHost())
             || target.getUserInfo() != null || target.getFragment() != null || target.getPort() == 0 || target.getPort() > 65535) {
             throw denied();
         }
@@ -70,7 +87,7 @@ public class OnvifNetwork {
         return new ResponseStatusException(HttpStatus.BAD_REQUEST, "设备地址不在允许网段，或设备返回了不安全的服务地址");
     }
 
-    private record Subnet(long start, long mask) {
+    record Subnet(long start, long mask) {
         static Subnet parse(String value) {
             String[] parts = value.split("/", -1);
             long address = address(parts[0]);

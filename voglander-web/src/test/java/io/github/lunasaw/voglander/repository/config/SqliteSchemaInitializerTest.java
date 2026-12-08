@@ -95,18 +95,23 @@ class SqliteSchemaInitializerTest {
 
     private Set<String> authorityTables() throws IOException {
         // Discover declarations without executing the same SQL parser/initializer as the code under test.
-        try (var input = new ClassPathResource("db/voglander-sqlite.sql").getInputStream()) {
-            var declarations = AUTHORITY_TABLE.matcher(new String(input.readAllBytes(), StandardCharsets.UTF_8));
-            Set<String> names = new TreeSet<>();
-            while (declarations.find()) names.add(declarations.group(1));
-            assertTrue(names.size() >= LEGACY_MINIMUM_TABLES, "权威脚本不能少于旧版核心业务表数");
-            return names;
+        Set<String> names = new TreeSet<>();
+        for (String source : java.util.List.of("db/voglander-sqlite.sql",
+            "db/migration/sqlite/1.0.22-image-collection-region-rule.sql",
+            "db/migration/sqlite/1.0.23-image-collection-region-dispatch.sql")) {
+            try (var input = new ClassPathResource(source).getInputStream()) {
+                var declarations = AUTHORITY_TABLE.matcher(new String(input.readAllBytes(), StandardCharsets.UTF_8));
+                while (declarations.find()) names.add(declarations.group(1));
+            }
         }
+        assertTrue(names.size() >= LEGACY_MINIMUM_TABLES, "权威脚本不能少于旧版核心业务表数");
+        return names;
     }
 
     private void assertAuthoritySchema(String scenario) throws Exception {
         Set<String> actual = userTables(dataSource);
         assertTrue(actual.contains(BUSINESS_SETTINGS_TABLE), scenario + "必须包含业务设置表");
+        assertTrue(actual.contains("tb_onvif_network_setting"), scenario + "必须包含 ONVIF 运行设置表");
         assertEquals(authorityTables(), actual, scenario + "的业务表集合必须匹配权威脚本，防止建表中途中断");
     }
 
