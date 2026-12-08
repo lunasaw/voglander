@@ -1,0 +1,16 @@
+# Python 视觉插件：私有制品接收与可信回执
+
+依赖 Java registry #152；本阶段不包含 Python #151 源码及任何 Runner 部署。默认关闭，站点须同时配置 `voglander.vision-plugins.enabled=true` 与 `voglander.vision-plugins.intake.enabled=true`。启用前配置专用私有 POSIX 目录 `voglander.vision-plugins.intake.private-directory`（绝对路径，权限 0700，不是共享上传目录），隔离站点的 `site-key` 固定在部署中。SQLite 幂等自动迁移；MySQL / PostgreSQL 必须先执行相应 `1.0.26-vision-plugin-intake.sql`。
+
+## 当前可复跑
+
+- 站点管理员 `POST /api/v1/vision/plugin-imports`，只接原始 `application/zip` 字节及准确 `Content-Length`，单件 64 MiB，同站点持久配额 8 件（理论占用上限 512 MiB），不接 URL、文件名、路径、重定向或执行参数。响应 HTTP 202 与 Ajax `data:{ticket,state,compressedBytes,zipSha256,acceptedUntilEpochMs}`，其中初始状态为 `QUARANTINED`，不表示校验通过。管理员 `GET /api/v1/vision/plugin-imports/{ticket}` 查状态，不返回摘要导出的服务器路径或 ZIP 字节；普通用户及匿名拒绝。
+- SQL 先占用站点配额；服务端随机票据、私有文件、流式 SHA256、写入 fsync、0400 文件和原子移动。正常失败清理；崩溃或不确定清理时保留槽位，不自动释放并造成孤儿对象堆积。此预览没有管理员清理/超时扫描，配额满会返回 429。生产需验收可恢复的补偿和保留/清理策略，不能反复手删或重启清状态。
+- Validator bridge 使用同站点 `ticket + zipSha256` 获得只读、有界的字节流。桥接点目前是同包 Java 接口，不存在 HTTP 报告入口。运营方固定 validator 镜像/构建 SHA256（`validator-sha256`）与 Ed25519 X.509 SPKI 公开密钥的 Base64（`validator-public-key`）；私钥只能由外部可信校验服务保管。无密钥或未签证明一律不改变票据，不允许假或任意本地 checker 接管。
+- 签名串是 ASCII，行末为 LF（末尾也有 LF），依次为：`voglander.vision.intake.v1`、site、ticket、ZIP SHA256、原始 `plugin.yaml` SHA256、pluginId、version、ASCII 排序后 profile ID 的逗号列表、固定 validator SHA256、过期 UTC 毫秒十进制。最长有效期 10 分钟。接受前校验签名、所属站点、字节匹配、兼容契约并重算私有制品摘要；登记时同样重算。只读回执提供给 #152 `TrustedIntake.find()`，需另行登记生成 `UPLOADED` 版本，绝不直接推进构建、自检或发布。
+
+## 受信隔离接线 / 合并门槛
+
+接线器必须把票据流投送给独立无网、非特权、有 CPU/内存/时间上限的 validator，校验器用 #151 `validate_bundle()`，只解析已批准 ZIP，不执行其中的任何代码。对应字段为 `VerifiedBundle.sha256`、`files["plugin.yaml"]`、`manifest["id"] / ["version"]`、`profile_artifacts.keys()`；仅受信程序确认成功后签发回执。Cloud 现有无 Docker，`unshare -n` 及 bwrap 网络隔离返回 Operation not permitted，未绕过限制运行宿主 Python；因此当前没有跨进程生产桥，也不能用 Java 的测试私钥当正式签发配置。
+
+首批注册兼容是 #151 manifest 与 #152 表/API 的子集：稳定 ASCII `x.y.z`，版本每段最多 8 位；插件 ID 至少双段、至多 96 字符；profile ID 每项至多 48 字符、最多 8 个。正式联合验收前让 Python manifest 入口及用户文档使用同一版本的规则；预发布与宽 profile 不能只过 Python 静态校验就假称可登记。须用真实 ZIP → 外部隔离 Python → 签名回执 → Java 读取及登记做正负验收，包括错误密钥、错站点/摘要、重复回执、超时、过期、替换字节、超配额和重启。新选型不得退回应用进程/宿主执行。
