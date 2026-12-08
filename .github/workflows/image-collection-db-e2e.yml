@@ -60,23 +60,24 @@ jobs:
         run: |
           cat > "$RUNNER_TEMP/image-test.sh" <<'SH'
           set -Eeuo pipefail
-          dialect=$1 driver=$2 url=$3 connection_class=$4
+          dialect=$1 driver=$2 url=$3
           report=voglander-web/target/surefire-reports/TEST-io.github.lunasaw.voglander.service.image.ImageCollectionRegionalFlowIntegrationTest.xml
           rm -f "$report"
           mvn -B --no-transfer-progress -pl voglander-web -am \
             -Dtest=ImageCollectionRegionalFlowIntegrationTest -Dsurefire.failIfNoSpecifiedTests=false \
+            -Dvoglander.test.expected-database="$dialect" \
             -Dspring.datasource.dynamic.datasource.master.driver-class-name="$driver" \
             -Dspring.datasource.dynamic.datasource.master.url="$url" \
             -Dspring.datasource.dynamic.datasource.master.username=fixture \
             -Dspring.datasource.dynamic.datasource.master.password=ci-image-fixture test
-          python3 - "$report" "$dialect" "$connection_class" <<'PY'
+          python3 - "$report" "$dialect" <<'PY'
           import pathlib
           import sys
           import xml.etree.ElementTree as ET
-          file, dialect, hikari_marker = sys.argv[1:]
+          file, dialect = sys.argv[1:]
           root = ET.parse(file).getroot()
           assert all(root.get(k) == v for k, v in [('tests', '1'), ('errors', '0'), ('failures', '0'), ('skipped', '0')])
-          assert 'Added connection ' + hikari_marker in pathlib.Path(file).read_text(), 'Expected a live JDBC connection from the requested database engine'
+          assert f'Verified region-flow JDBC engine: {dialect}' in pathlib.Path(file).read_text()
           print(f'PASS {dialect}: fresh schema, migration replay, explicit binding, region filter, persisted history, stale write and owner scoping')
           PY
           SH
@@ -87,11 +88,12 @@ jobs:
         run: |
           mysql_ci() { docker exec -i -e MYSQL_PWD=ci-image-fixture "$DB_ID" mysql -u fixture image_region_ci; }
           mysql_ci < sql/voglander.sql
+          mysql_ci < sql/migrations/1.0.13-regional-media.mysql.sql
           for attempt in 1 2; do
             mysql_ci < sql/migration/mysql/1.0.20-image-collection-region-settings.sql
           done
           bash "$RUNNER_TEMP/image-test.sh" MySQL com.mysql.cj.jdbc.Driver \
-            "jdbc:mysql://127.0.0.1:$DB_PORT/image_region_ci?sslMode=DISABLED&allowPublicKeyRetrieval=true&serverTimezone=UTC" com.mysql.cj.jdbc.ConnectionImpl
+            "jdbc:mysql://127.0.0.1:$DB_PORT/image_region_ci?sslMode=DISABLED&allowPublicKeyRetrieval=true&serverTimezone=UTC"
       - name: Test region assignments and immutable task history on PostgreSQL
         if: ${{ !cancelled() && steps.candidate.outcome == 'success' && steps.command.outcome == 'success' }}
         env:
@@ -100,8 +102,9 @@ jobs:
         run: |
           pg_ci() { docker exec -i "$DB_ID" psql -X -v ON_ERROR_STOP=1 -U fixture -d image_region_ci; }
           pg_ci < sql/voglander-postgresql.sql
+          pg_ci < sql/migrations/1.0.13-regional-media.sql
           for attempt in 1 2; do
             pg_ci < sql/migration/postgresql/1.0.20-image-collection-region-settings.sql
           done
           bash "$RUNNER_TEMP/image-test.sh" PostgreSQL org.postgresql.Driver \
-            "jdbc:postgresql://127.0.0.1:$DB_PORT/image_region_ci" org.postgresql.jdbc.PgConnection
+            "jdbc:postgresql://127.0.0.1:$DB_PORT/image_region_ci"
