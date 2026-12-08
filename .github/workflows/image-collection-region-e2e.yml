@@ -1,0 +1,300 @@
+name: Image collection region Compose browser
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/image-collection-region-e2e.yml'
+      - 'docs/image-collection-regions.md'
+      - 'deploy/single-site/tests/image-collection-region-asset.mjs'
+      - 'sql/**'
+      - '**/ImageCollection*'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: image-region-compose-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+jobs:
+  paired-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      VOG_E2E_URL: http://127.0.0.1:18088
+      VOG_E2E_SYNTHETIC: '1'
+      VOG_E2E_DECODER_CONTAINER: voglander-image-ci-backend-1
+      VOG_E2E_REGION_VERSION: fixture-v1
+      VOG_E2E_REGION_PATH: '440000,440100'
+      VOG_E2E_DEVICE_ID: '34020000001320000011'
+      VOG_E2E_EXCLUDED_DEVICE_ID: '34020000001320000012'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: backend
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Assemble the exact production backend candidate in this test worktree
+        working-directory: backend
+        env:
+          PRODUCTION_SHA: 92f2a373cc9a2c7ce52812dcad84272c1e9519c7
+        run: |
+          git fetch --no-tags origin "$PRODUCTION_SHA"
+          git -c user.name='Compose CI' -c user.email='compose-ci@users.noreply.github.com' merge --no-edit --no-commit --no-ff "$PRODUCTION_SHA"
+          echo "Testing backend $(git rev-parse HEAD) with production $PRODUCTION_SHA"
+      - uses: actions/checkout@v4
+        with:
+          repository: lunasaw/voglander-vben-frontend
+          ref: cdf31e61915fc085e5c6c8fd650c3bf792393d2b
+          path: frontend
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Assemble the exact production frontend candidate in this test worktree
+        working-directory: frontend
+        env:
+          PRODUCTION_FRONTEND_SHA: d7685c8e866bd038448a9e9b08c72fb48cedb00f
+        run: |
+          git fetch --no-tags origin "$PRODUCTION_FRONTEND_SHA"
+          git -c user.name='Compose CI' -c user.email='compose-ci@users.noreply.github.com' merge --no-edit --no-commit --no-ff "$PRODUCTION_FRONTEND_SHA"
+          echo "Testing frontend $(git rev-parse HEAD) with production $PRODUCTION_FRONTEND_SHA"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Prepare disposable Compose and browser dependencies
+        working-directory: backend/deploy/single-site
+        run: |
+          umask 077
+          admin="$(openssl rand -hex 24)"
+          jwt="$(openssl rand -hex 32)"
+          zlm="$(openssl rand -hex 32)"
+          printf '::add-mask::%s\n' "$admin" "$jwt" "$zlm"
+          printf '%s\n' "$admin" > "$RUNNER_TEMP/image-region-admin"
+          printf 'VOG_E2E_PASSWORD_FILE=%s\n' "$RUNNER_TEMP/image-region-admin" >> "$GITHUB_ENV"
+          printf 'VOG_MEDIA_IP=127.0.0.1\nVOG_EDGE_PORT=18088\nVOG_ADMIN_PASSWORD=%s\nVOG_JWT_SECRET=%s\nVOG_ZLM_SECRET=%s\n' "$admin" "$jwt" "$zlm" > .env
+          cat > "$RUNNER_TEMP/image-region-fixture.yml" <<'YML'
+          services:
+            backend:
+              environment:
+                VOGLANDER_TIANYAN_ENABLED: "true"
+                VOGLANDER_TIANYAN_ACTORIDS: "1"
+                VOGLANDER_TIANYAN_FIXEDFIXTUREENABLED: "true"
+                VOGLANDER_TASK_ENABLED: "true"
+                VOGLANDER_TASK_RUNTIMEENABLED: "true"
+          YML
+          mkdir -p "$RUNNER_TEMP/image-region-browser"
+          cp "$GITHUB_WORKSPACE/frontend/apps/web-antd/tests/image-collection-region-acceptance.mjs" \
+             "$GITHUB_WORKSPACE/frontend/apps/web-antd/tests/gb28181-product-smoke.mjs" \
+             "$GITHUB_WORKSPACE/frontend/apps/web-antd/tests/gb28181-cloud-recording-smoke.mjs" \
+             "$RUNNER_TEMP/image-region-browser/"
+          cd "$RUNNER_TEMP/image-region-browser"
+          npm install --no-audit --no-fund @playwright/test@1.63.0
+          npx playwright install --with-deps chromium
+      - name: Cold start paired application
+        working-directory: backend/deploy/single-site
+        run: docker compose -p voglander-image-ci -f compose.yml -f compose.simulator.yml -f "$RUNNER_TEMP/image-region-fixture.yml" up --build -d --wait --wait-timeout 200
+      - name: Verify repeated health probes do not drain database connections
+        run: |
+          for i in $(seq 1 24); do
+            docker exec voglander-image-ci-backend-1 curl -fsS --max-time 4 http://127.0.0.1:18181/api/v1/health |
+              node -e 'const r=JSON.parse(require("node:fs").readFileSync(0,"utf8")); require("node:assert/strict").equal(r.data?.components?.db?.status,"UP")'
+          done
+          echo "PASS 24 database health probes retained a working pool"
+      - name: Prepare scoped synthetic fixture and run Chrome task creation
+        id: image_capture
+        working-directory: backend/deploy/single-site
+        run: |
+          docker exec voglander-image-ci-backend-1 bash /opt/voglander/seed-simulator.sh
+          docker run --rm --network none -i --user 10001:0 -v voglander-image-ci_app-data:/data --entrypoint node node:24-bookworm-slim --input-type=module <<'JS'
+          import { DatabaseSync } from 'node:sqlite';
+          const d=new DatabaseSync('/data/app.db');
+          d.exec('PRAGMA busy_timeout=5000');
+          d.prepare("INSERT OR IGNORE INTO tb_device (device_id,type,status,name,ip,port,server_ip) VALUES (?,1,1,?,'127.0.0.1',5060,'127.0.0.1')").run('34020000001320000012','SYNTHETIC outside region fixture');
+          d.prepare('INSERT OR IGNORE INTO tb_device_channel (channel_id,device_id,status,name) VALUES (?,?,1,?)').run('34020000001320000080','34020000001320000012','SYNTHETIC outside channel');
+          d.close();
+          JS
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          import assert from 'node:assert/strict';
+          const password=fs.readFileSync(process.env.VOG_E2E_PASSWORD_FILE,'utf8').trim();
+          const base=process.env.VOG_E2E_URL+'/api';
+          const dev=process.env.VOG_E2E_DEVICE_ID, outside=process.env.VOG_E2E_EXCLUDED_DEVICE_ID;
+          let token;
+          async function api(method,path,data){
+            const r=await fetch(base+path,{method,headers:{'content-type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},...(data?{body:JSON.stringify(data)}:{}),signal:AbortSignal.timeout(8000)});
+            assert.equal(r.status,200,path);const j=await r.json();assert.equal(j.code,0,path);return j.data;
+          }
+          token=(await api('POST','/auth/login',{username:'admin',password})).accessToken;
+          let mediaReady=false;
+          for(let i=0;i<45;i++){
+            const nodes=await api('GET','/api/v1/mediaNode/listOnline');
+            if (JSON.stringify(nodes).includes('"zlm-product"')) { mediaReady=true; break; }
+            await new Promise(r=>setTimeout(r,2000));
+          }
+          assert(mediaReady,'the disposable ZLM node did not become online before capture');
+          console.log('PASS the disposable ZLM node is online before starting the camera capture');
+          let found;
+          for(let i=0;i<15;i++){
+            const v=await api('POST','/api/v1/deviceChannel/getPage?page=1&size=100',{deviceId:dev});
+            found=v.items.find(r=>r.deviceId===dev&&r.channelId===dev.slice(0,18)+'01'&&r.name==='FFmpeg-1');
+            if(found)break;
+            await new Promise(r=>setTimeout(r,1000));
+          }
+          assert.ok(found,'simulator must register the exact FFmpeg-1 catalog channel');
+          console.log('PASS fixture channel matches the simulator channel ownership rule');
+          const path='/business-settings/image-collection-regions';
+          const existing=await api('GET',path);
+          const bindings=[{deviceId:dev,channelId:found.channelId,regionCode:'440100'},{deviceId:outside,channelId:'34020000001320000080',regionCode:'440300'}];
+          const saved=await api('PUT',path,{regionVersion:existing.regionVersion,revision:existing.revision,bindings});
+          assert.equal(saved.source,'DATABASE');
+          assert.equal(saved.bindings.length,2);
+          const there=await api('GET','/api/v1/image-collection-tasks/regions/440300/cameras?regionVersion='+saved.regionVersion);
+          assert(there.items.some(c=>c.deviceId===outside),'out-of-region fixture must be eligible in its own scope');
+          fs.writeFileSync(process.env.RUNNER_TEMP+'/image-region-channel',found.channelId);
+          JS
+          export VOG_E2E_CHANNEL_ID="$(cat "$RUNNER_TEMP/image-region-channel")"
+          # Capture only the disposable Compose project's loopback SIP traffic.
+          # Do not print packet data, identifiers, headers, or upload the capture.
+          netPid="$(docker inspect -f '{{.State.Pid}}' voglander-image-ci-media-1)"
+          trace="$RUNNER_TEMP/image-region-sip.pcap"
+          sudo -n nsenter -t "$netPid" -n tcpdump -i lo -U -s 2048 -w "$trace" 'udp and (port 5060 or port 5061)' > /dev/null 2>&1 &
+          tracePid=$!
+          summarize_sip() {
+            sudo -n kill -INT "$tracePid" 2>/dev/null || true
+            sleep 1
+            if sudo -n test -s "$trace"; then
+              sudo -n tcpdump -An -r "$trace" 2>/dev/null |
+                grep -Eo 'INVITE sip:|SIP/2.0 100 Trying|SIP/2.0 200 OK|CSeq: [0-9]+ INVITE|ACK sip:|SIP/2.0 [3456][0-9][0-9]|5060 > 127\.0\.0\.1\.5061|5061 > 127\.0\.0\.1\.5060' |
+                sed -E 's/CSeq: [0-9]+ INVITE/CSeq: INVITE/; s/127\.0\.0\.1\.//g' | sort | uniq -c || true
+            else
+              echo 'SIP trace unavailable on the disposable runner'
+            fi
+            sudo -n rm -f "$trace"
+          }
+          trap summarize_sip EXIT
+          node "$RUNNER_TEMP/image-region-browser/image-collection-region-acceptance.mjs"
+          node tests/image-collection-region-asset.mjs
+      - name: Verify real GB28181 live and device archive in Chrome
+        if: ${{ !cancelled() && steps.image_capture.outcome == 'success' }}
+        run: |
+          export TZ=Asia/Shanghai VOG_BASE_URL="$VOG_E2E_URL"
+          if command -v google-chrome >/dev/null; then export CHROMIUM_EXECUTABLE="$(command -v google-chrome)"; fi
+          VOG_ADMIN_PASSWORD="$(cat "$VOG_E2E_PASSWORD_FILE")" VOG_SMOKE_OUTPUT="$RUNNER_TEMP/gb-device-smoke" \
+            node "$RUNNER_TEMP/image-region-browser/gb28181-product-smoke.mjs"
+      - name: Start a clean independent cloud recording fixture
+        id: clean_cloud_fixture
+        if: ${{ !cancelled() && steps.image_capture.outcome == 'success' }}
+        working-directory: backend/deploy/single-site
+        run: |
+          compose=(docker compose -p voglander-image-ci -f compose.yml -f compose.simulator.yml -f "$RUNNER_TEMP/image-region-fixture.yml")
+          "${compose[@]}" down --volumes
+          "${compose[@]}" up --no-build -d --wait --wait-timeout 200
+          "${compose[@]}" exec -T backend bash /opt/voglander/seed-simulator.sh
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          import assert from 'node:assert/strict';
+          const password=fs.readFileSync(process.env.VOG_E2E_PASSWORD_FILE,'utf8').trim();
+          const base=process.env.VOG_E2E_URL+'/api';
+          const r=await fetch(base+'/auth/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({username:'admin',password}),signal:AbortSignal.timeout(8000)});
+          assert.equal(r.status,200);
+          const token=(await r.json()).data?.accessToken;
+          assert(token,'Missing isolated session');
+          let ready=false;
+          for(let i=0;i<30;i++){
+            const n=await fetch(base+'/api/v1/mediaNode/listOnline',{headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(8000)});
+            if(n.ok && JSON.stringify((await n.json()).data).includes('"zlm-product"')){ready=true;break;}
+            await new Promise(r=>setTimeout(r,2000));
+          }
+          assert(ready,'Independent cloud fixture did not receive ZLM heartbeat');
+          JS
+      - name: Verify GB28181 cloud recording and authorized HTTP Range playback
+        if: ${{ !cancelled() && steps.clean_cloud_fixture.outcome == 'success' }}
+        run: |
+          export TZ=Asia/Shanghai VOG_BASE_URL="$VOG_E2E_URL"
+          if command -v google-chrome >/dev/null; then export CHROMIUM_EXECUTABLE="$(command -v google-chrome)"; fi
+          VOG_ADMIN_PASSWORD="$(cat "$VOG_E2E_PASSWORD_FILE")" VOG_SMOKE_OUTPUT="$RUNNER_TEMP/gb-cloud-smoke" \
+            node "$RUNNER_TEMP/image-region-browser/gb28181-cloud-recording-smoke.mjs"
+      - name: Print sanitized image failure diagnostics
+        if: failure()
+        run: |
+          docker exec voglander-image-ci-backend-1 sh -c 'find /data/logs -type f -name "*-error.log" -exec cat {} +' 2>/dev/null |
+            grep -Eo 'Image capture failed: stage=[a-z_]+ code=[A-Z0-9_:-]+ exception=[A-Za-z0-9_]+ cause=[A-Za-z0-9_-]+ origin=[A-Za-z0-9_.$-]+' |
+            tail -n 15 || true
+          docker exec voglander-image-ci-backend-1 sh -c 'find /data/logs -type f -name "*-info.log" -exec cat {} +' 2>/dev/null |
+            grep -Eo '客户端收到INVITE请求|处理INVITE请求异常|checkDevice通道判定 - holder=(true|false), ownsChannel=(true|false)|Lab 收到 INVITE|Lab 已回 200 OK|Lab 自动推流启动失败|文件校验失败|Lab ZLM中继推流启动失败|Lab ZLM中继推流启动|Lab ZLM RTP推流成功|Lab ZLM RTP推流异常|Lab ZLM startSendRtp失败|Lab 等待流上线超时|Lab 收到流上线事件|Lab ffmpeg 启动失败|Lab ffmpeg 推流启动' |
+            sort | uniq -c || true
+          docker logs voglander-image-ci-media-1 2>&1 |
+            grep -Eio 'stream (registered|unregistered)|rtp process (created|released)|connection refused|protocol not found|address already in use|on_stream_changed|startSendRtp' |
+            sort | uniq -c || true
+      - name: Stop the isolated CI fixture
+        if: always()
+        working-directory: backend/deploy/single-site
+        run: |
+          docker compose -p voglander-image-ci -f compose.yml -f compose.simulator.yml -f "$RUNNER_TEMP/image-region-fixture.yml" ps || true
+          docker compose -p voglander-image-ci -f compose.yml -f compose.simulator.yml -f "$RUNNER_TEMP/image-region-fixture.yml" down || true
+  production-cold:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      VOG_ACCEPTANCE_PROJECT: voglander-acceptance-ci
+      VOG_ACCEPTANCE_SITE: http://127.0.0.1:18080
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: backend
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Assemble the exact production backend candidate in this test worktree
+        working-directory: backend
+        env:
+          PRODUCTION_SHA: 92f2a373cc9a2c7ce52812dcad84272c1e9519c7
+        run: |
+          git fetch --no-tags origin "$PRODUCTION_SHA"
+          git -c user.name='Compose CI' -c user.email='compose-ci@users.noreply.github.com' merge --no-edit --no-commit --no-ff "$PRODUCTION_SHA"
+          echo "Testing backend $(git rev-parse HEAD) with production $PRODUCTION_SHA"
+      - uses: actions/checkout@v4
+        with:
+          repository: lunasaw/voglander-vben-frontend
+          ref: cdf31e61915fc085e5c6c8fd650c3bf792393d2b
+          path: frontend
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Assemble the exact production frontend candidate in this test worktree
+        working-directory: frontend
+        env:
+          PRODUCTION_FRONTEND_SHA: d7685c8e866bd038448a9e9b08c72fb48cedb00f
+        run: |
+          git fetch --no-tags origin "$PRODUCTION_FRONTEND_SHA"
+          git -c user.name='Compose CI' -c user.email='compose-ci@users.noreply.github.com' merge --no-edit --no-commit --no-ff "$PRODUCTION_FRONTEND_SHA"
+          echo "Testing frontend $(git rev-parse HEAD) with production $PRODUCTION_FRONTEND_SHA"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Generate throwaway startup credentials
+        working-directory: backend/deploy/single-site
+        run: |
+          umask 077
+          admin="$(openssl rand -hex 24)"
+          jwt="$(openssl rand -hex 32)"
+          zlm="$(openssl rand -hex 32)"
+          printf '::add-mask::%s\n' "$admin" "$jwt" "$zlm"
+          printf '%s\n' "$admin" > "$RUNNER_TEMP/voglander-acceptance-password"
+          printf '%s\n' "VOG_ACCEPTANCE_PASSWORD_FILE=$RUNNER_TEMP/voglander-acceptance-password" >> "$GITHUB_ENV"
+          {
+            printf '%s\n' VOG_MEDIA_IP=127.0.0.1 VOG_EDGE_PORT=18080 VOG_EDGE_BIND=127.0.0.1 VOG_DEVICE_BIND=127.0.0.1
+            printf 'VOG_ADMIN_PASSWORD=%s\nVOG_JWT_SECRET=%s\nVOG_ZLM_SECRET=%s\n' "$admin" "$jwt" "$zlm"
+          } > .env
+      - name: Cold start with the production Compose file only
+        working-directory: backend/deploy/single-site
+        run: docker compose -p "$VOG_ACCEPTANCE_PROJECT" up --build -d --wait --wait-timeout 200
+      - name: Test first-run samples, real SIP isolation, access and ZLM health
+        working-directory: backend/deploy/single-site
+        run: node tests/production-startup-smoke.mjs first
+      - name: Stop and start with the same data volumes
+        working-directory: backend/deploy/single-site
+        run: |
+          docker compose -p "$VOG_ACCEPTANCE_PROJECT" stop
+          docker compose -p "$VOG_ACCEPTANCE_PROJECT" up --no-build -d --wait --wait-timeout 200
+          node tests/production-startup-smoke.mjs restarted
+      - name: Report service states and stop the test project
+        if: always()
+        working-directory: backend/deploy/single-site
+        run: |
+          docker compose -p "$VOG_ACCEPTANCE_PROJECT" ps || true
+          docker compose -p "$VOG_ACCEPTANCE_PROJECT" down || true

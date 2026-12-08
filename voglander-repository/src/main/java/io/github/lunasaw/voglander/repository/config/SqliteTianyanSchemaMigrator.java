@@ -24,7 +24,8 @@ public class SqliteTianyanSchemaMigrator {
             new ResourceDatabasePopulator(
                 new ClassPathResource("db/migration/sqlite/1.0.16-tianyan-demo.sql"),
                 new ClassPathResource("db/migration/sqlite/1.0.17-tianyan-fixed-fixture.sql"),
-                new ClassPathResource("db/migration/sqlite/1.0.18-tianyan-event-lifecycle.sql")).execute(dataSource);
+                new ClassPathResource("db/migration/sqlite/1.0.18-tianyan-event-lifecycle.sql"),
+                new ClassPathResource("db/migration/sqlite/1.0.21-tianyan-region-task-snapshot.sql")).execute(dataSource);
         }
     }
 }

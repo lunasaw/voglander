@@ -48,7 +48,14 @@ public class ImageCollectionConfigManager {
         if (config.getRetentionPolicy() == null) config.setRetentionPolicy(ImageConstant.RETENTION_PERMANENT);
         if (config.getVersion() == null) config.setVersion(0);
         ImageCollectionConfigDO target = ImageAssetAssembler.toDO(config);
-        if (configMapper.insertIfAbsent(target) == 0) target = configMapper.selectByTaskId(config.getTaskId());
+        if (configMapper.insertIfAbsent(target) == 0) {
+            target = configMapper.selectByTaskId(config.getTaskId());
+        } else if (config.getCaptureOptions() != null && config.getCaptureOptions().containsKey("regionLineage")) {
+            var options = config.getCaptureOptions();
+            for (Object region : options.getJSONArray("regionLineage")) {
+                configMapper.insertRegionScope(config.getTaskId(), options.getString("regionVersion"), region.toString());
+            }
+        }
         return ImageAssetAssembler.toDTO(target);
     }
 
@@ -74,9 +81,16 @@ public class ImageCollectionConfigManager {
 
     public Page<ImageCollectionEnrichedDTO> getEnrichedPage(BizTaskQueryDTO query, String deviceId,
         String channelId, BizTaskAccessScopeDTO scope, int page, int size) {
+        return getEnrichedPage(query, deviceId, channelId, scope, page, size, null, null);
+    }
+
+    public Page<ImageCollectionEnrichedDTO> getEnrichedPage(BizTaskQueryDTO query, String deviceId,
+        String channelId, BizTaskAccessScopeDTO scope, int page, int size, String regionCode, String regionVersion) {
         Assert.isTrue(page > 0, "page必须大于0");
         Assert.isTrue(size > 0 && size <= 1000, "size必须在1-1000之间");
         ImageCollectionTaskQueryCondition condition = condition(query, deviceId, channelId, scope);
+        condition.setRegionCode(regionCode);
+        condition.setRegionVersion(regionVersion);
         Page<ImageCollectionTaskDO> source = taskReadMapper.selectPageByCondition(
             new Page<ImageCollectionTaskDO>(page, size), condition);
         Page<ImageCollectionEnrichedDTO> result = new Page<ImageCollectionEnrichedDTO>(page, size,

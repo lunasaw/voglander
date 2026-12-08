@@ -10,6 +10,10 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.http.HttpTimeoutException;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Map;
@@ -19,7 +23,6 @@ import java.util.concurrent.Semaphore;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
@@ -31,19 +34,36 @@ public class TianyanReferenceRoutes {
     private static final Duration REQUEST_TIMEOUT=Duration.ofSeconds(12);
     private final HttpClient client=HttpClient.newBuilder().connectTimeout(CONNECT_TIMEOUT)
         .followRedirects(HttpClient.Redirect.NEVER).build();
-    private final String key;
+    private final AmapWebServiceCredentialResolver credentialResolver;
     private final Semaphore slots=new Semaphore(4);
     private final ConcurrentHashMap<String,Cached> cache=new ConcurrentHashMap<>();
-    private record Cached(long until,Map<String,Object> value) {}
+    private record Cached(long until,String credentialTag,Map<String,Object> value) {}
 
-    @Autowired
-    public TianyanReferenceRoutes(
-        @Value("${voglander.tianyan.amap-web-service-key:}") String key,
-        @Value("${voglander.tianyan.amap-web-service-key-file:${VOG_TY_AMAP_SERVICE_KEY_FILE:}}") String keyFile) {
-        this.key=loadServiceKey(key,keyFile);
+    public interface RuntimeCredential {
+        String routeServiceKey();
     }
 
-    TianyanReferenceRoutes(String key) { this(key,""); }
+    @Autowired
+    public TianyanReferenceRoutes(AmapWebServiceCredentialResolver credentialResolver) {
+        this.credentialResolver = credentialResolver;
+    }
+
+    TianyanReferenceRoutes(String key) { this(key,null); }
+
+    TianyanReferenceRoutes(String deploymentKey, RuntimeCredential runtimeCredential) {
+        this(new AmapWebServiceCredentialResolver(deploymentKey,"",runtimeCredential));
+    }
+
+    String effectiveKey() { return credentialResolver.effectiveKey(); }
+
+    private static String credentialTag(String credential) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                .digest(credential.getBytes(StandardCharsets.US_ASCII)));
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException("SHA-256 not available");
+        }
+    }
 
     static String loadServiceKey(String inline,String secretFile) {
         String key=inline.trim();
@@ -70,9 +90,16 @@ public class TianyanReferenceRoutes {
     }
 
     public Map<String,Object> resolve(TianyanApplication.RouteInput route) {
+        final String key;
+        try {
+            key=effectiveKey();
+        } catch (RuntimeException invalidSettings) {
+            return unavailable(route,"PROVIDER_UNAVAILABLE");
+        }
         if(key.isEmpty()) return unavailable(route,"PROVIDER_DISABLED");
+        String credentialTag=credentialTag(key);
         var cached=cache.get(route.key());
-        if(cached!=null&&cached.until()>TianyanApplication.now()) return cached.value();
+        if(cached!=null&&cached.until()>TianyanApplication.now()&&cached.credentialTag().equals(credentialTag)) return cached.value();
         if(!slots.tryAcquire()) return unavailable(route,"PROVIDER_BUSY");
         try {
             String style=route.mode().equals("WALKING")?"walking":"driving";
@@ -93,7 +120,7 @@ public class TianyanReferenceRoutes {
                 if(geometry.size()<3) return unavailable(route,"NO_REFERENCE_ROUTE");
                 var ready=fields("routeKey",route.key(),"mode",route.mode(),"status","READY","referenceOnly",true,"path",geometry);
                 if(cache.size()>=128) cache.clear();
-                cache.put(route.key(),new Cached(TianyanApplication.now()+60_000L,ready));
+                cache.put(route.key(),new Cached(TianyanApplication.now()+60_000L,credentialTag,ready));
                 return ready;
             }
         } catch(InterruptedException interrupted) {

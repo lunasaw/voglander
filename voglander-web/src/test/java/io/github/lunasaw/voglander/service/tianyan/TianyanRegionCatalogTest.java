@@ -68,6 +68,25 @@ class TianyanRegionCatalogTest {
             "\"label\":\"五指山市\",\"directDistricts\":true"),V,""));
     }
 
+    @Test void taskSnapshotSurvivesRenameAndCatalogVersionRotation() throws Exception {
+        var ds = new DriverManagerDataSource("jdbc:sqlite:" + dir.resolve("rotation.db"));
+        new ResourceDatabasePopulator(
+            new ClassPathResource("db/migration/sqlite/1.0.16-tianyan-demo.sql"),
+            new ClassPathResource("db/migration/sqlite/1.0.21-tianyan-region-task-snapshot.sql")).execute(ds);
+        var store = new TianyanStore(new JdbcTemplate(ds));
+        var tx = new TransactionTemplate(new DataSourceTransactionManager(ds));
+        var actors = new TianyanActors(true,true,true,"1");
+        var original = new TianyanApplication(store,tx,actors,false,read(DOC,V,""));
+        var request = new TianyanApplication.CreateTask("VEHICLE_DEMO","V-01","440100",V);
+        var created = original.create("1","stable-key-rotation",request);
+        assertEquals("广州市",created.get("regionLabel"));
+        var nextVersion = "operator-demo-2026-02";
+        var next = read(DOC.replace(V,nextVersion).replace("广州市","改名示例"),nextVersion,"");
+        var rotated = new TianyanApplication(store,tx,actors,false,next);
+        assertEquals("广州市",rotated.create("1","stable-key-rotation",request).get("regionLabel"));
+        assertEquals("广州市",((java.util.Map<?,?>)rotated.tasks("1",null,1,null).items().get(0)).get("regionLabel"));
+    }
+
     @Test
     @org.junit.jupiter.api.condition.EnabledIfSystemProperty(named="ty.qa.region-catalog-file",matches=".+")
     void completeSnapshotRetainsExplicitProvinceDirectChildren() {
@@ -117,6 +136,8 @@ class TianyanRegionCatalogTest {
         var context=new org.springframework.boot.test.context.runner.ApplicationContextRunner()
             .withUserConfiguration(TianyanRegionCatalog.class);
         context.withPropertyValues("voglander.tianyan.region-catalog-file=/missing/unused.json")
+            .run(ctx->assertEquals("offline-seed-v1",ctx.getBean(TianyanRegionCatalog.class).version()));
+        context.withPropertyValues("voglander.tianyan.region-catalog-seed-enabled=false")
             .run(ctx->assertEquals("fixture-v1",ctx.getBean(TianyanRegionCatalog.class).version()));
         context.withPropertyValues("voglander.tianyan.region-catalog-enabled=true",
             "voglander.tianyan.region-catalog-file="+path,"voglander.tianyan.region-catalog-version="+V)
@@ -128,7 +149,7 @@ class TianyanRegionCatalogTest {
 
     @Test void boundedKeysetScansPastNonMatchesAndDoesNotRepeatSameTimeRows() {
         var ds=new DriverManagerDataSource("jdbc:sqlite:"+dir.resolve("keyset-test.sqlite"));
-        new ResourceDatabasePopulator(new ClassPathResource("db/migration/sqlite/1.0.16-tianyan-demo.sql"), new ClassPathResource("db/migration/sqlite/1.0.17-tianyan-fixed-fixture.sql"))
+        new ResourceDatabasePopulator(new ClassPathResource("db/migration/sqlite/1.0.16-tianyan-demo.sql"), new ClassPathResource("db/migration/sqlite/1.0.17-tianyan-fixed-fixture.sql"), new ClassPathResource("db/migration/sqlite/1.0.21-tianyan-region-task-snapshot.sql"))
             .execute(ds);
         var store=new TianyanStore(new JdbcTemplate(ds));
         var tx=new TransactionTemplate(new DataSourceTransactionManager(ds));
@@ -160,7 +181,7 @@ class TianyanRegionCatalogTest {
     @Test void readEndpointsKeepOwnerAndCameraPolicyAndInvalidateOldCursors() throws Exception {
         var ds=new DriverManagerDataSource("jdbc:sqlite:"+dir.resolve("catalog-test.sqlite")+"?busy_timeout=5000");
         new ResourceDatabasePopulator(new ClassPathResource("db/migration/sqlite/1.0.16-tianyan-demo.sql"),
-            new ClassPathResource("db/migration/sqlite/1.0.17-tianyan-fixed-fixture.sql")).execute(ds);
+            new ClassPathResource("db/migration/sqlite/1.0.17-tianyan-fixed-fixture.sql"), new ClassPathResource("db/migration/sqlite/1.0.21-tianyan-region-task-snapshot.sql")).execute(ds);
         var store=new TianyanStore(new JdbcTemplate(ds));
         var tx=new TransactionTemplate(new DataSourceTransactionManager(ds));
         var actors=new TianyanActors(true,true,true,"1,2");

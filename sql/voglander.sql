@@ -1224,3 +1224,22 @@ FROM `tb_menu`
 WHERE `id` IN (800, 801, 80101, 80102);
 
 SET FOREIGN_KEY_CHECKS = 1;
+
+-- Versioned administrative ancestry of image collection tasks.
+CREATE TABLE IF NOT EXISTS tb_image_collection_region_scope (
+    task_id VARCHAR(64) NOT NULL,
+    region_version VARCHAR(32) NOT NULL,
+    region_code VARCHAR(6) NOT NULL,
+    PRIMARY KEY (region_version, region_code, task_id)
+);
+
+-- A single settings row uses an explicit revision so empty overrides and stale writes are distinguishable.
+CREATE TABLE IF NOT EXISTS tb_image_collection_region_setting (
+    id INTEGER PRIMARY KEY,
+    revision BIGINT NOT NULL DEFAULT 0,
+    region_version VARCHAR(32),
+    contents MEDIUMTEXT,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+INSERT INTO tb_image_collection_region_setting (id, revision)
+SELECT 1, 0 WHERE NOT EXISTS (SELECT 1 FROM tb_image_collection_region_setting WHERE id = 1);

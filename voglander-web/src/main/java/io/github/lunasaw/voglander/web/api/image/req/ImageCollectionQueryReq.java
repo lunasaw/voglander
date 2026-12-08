@@ -9,4 +9,6 @@ public class ImageCollectionQueryReq {
     private String state;
     private String deviceId;
     private String channelId;
+    private String regionCode;
+    private String regionVersion;
 }

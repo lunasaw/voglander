@@ -14,6 +14,19 @@ on:
       - pom.xml
       - voglander-web/pom.xml
   workflow_dispatch:
+    inputs:
+      backend_overlay:
+        description: Optional second backend commit to combine in the test worktree
+        required: false
+        type: string
+      frontend_candidate:
+        description: Optional exact frontend commit, replaces the default pin
+        required: false
+        type: string
+      frontend_overlay:
+        description: Optional second frontend commit to combine in the test worktree
+        required: false
+        type: string
 permissions:
   contents: read
 jobs:
@@ -23,18 +36,46 @@ jobs:
     env:
       COMPOSE_FILE: scripts/lab-e2e/compose.yml:scripts/onvif-lab/release-compose.yml
       LAB_PASSWORD: admin123
-      VOG_FRONTEND_SHA: d72ea87ab8e72b3ac0be24f92a8fd153a6ed5513
+      VOG_FRONTEND_SHA: ${{ inputs.frontend_candidate || ((github.head_ref == 'feat/image-collection-adcode-20261208' && github.event.pull_request.head.repo.full_name == github.repository) && 'cdf31e61915fc085e5c6c8fd650c3bf792393d2b') || 'd72ea87ab8e72b3ac0be24f92a8fd153a6ed5513' }}
+      BACKEND_OVERLAY: ${{ inputs.backend_overlay || ((github.head_ref == 'feat/image-collection-adcode-20261208' && github.event.pull_request.head.repo.full_name == github.repository) && '92f2a373cc9a2c7ce52812dcad84272c1e9519c7') || '' }}
+      FRONTEND_OVERLAY: ${{ inputs.frontend_overlay || ((github.head_ref == 'feat/image-collection-adcode-20261208' && github.event.pull_request.head.repo.full_name == github.repository) && 'd7685c8e866bd038448a9e9b08c72fb48cedb00f') || '' }}
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
           persist-credentials: false
+      - name: Verify input commit IDs
+        shell: bash
+        run: |
+          [[ "$VOG_FRONTEND_SHA" =~ ^[a-f0-9]{40}$ ]]
+          for sha in "$BACKEND_OVERLAY" "$FRONTEND_OVERLAY"; do
+            if [[ -n "$sha" ]]; then
+              [[ "$sha" =~ ^[a-f0-9]{40}$ ]] || exit 1
+            fi
+          done
+      - name: Assemble the exact backend test candidate
+        if: env.BACKEND_OVERLAY != ''
+        shell: bash
+        run: |
+          git fetch --no-tags origin "$BACKEND_OVERLAY"
+          git -c user.name='ONVIF CI' -c user.email='onvif-ci@users.noreply.github.com' merge --no-edit --no-commit --no-ff "$BACKEND_OVERLAY"
+          echo "Testing backend $(git rev-parse HEAD) with overlay $BACKEND_OVERLAY"
       - uses: actions/checkout@v4
         with:
           repository: lunasaw/voglander-vben-frontend
           ref: ${{ env.VOG_FRONTEND_SHA }}
           path: frontend-candidate
+          fetch-depth: 0
           persist-credentials: false
+      - name: Assemble the exact frontend test candidate
+        if: env.FRONTEND_OVERLAY != ''
+        working-directory: frontend-candidate
+        shell: bash
+        run: |
+          git fetch --no-tags origin "$FRONTEND_OVERLAY"
+          git -c user.name='ONVIF CI' -c user.email='onvif-ci@users.noreply.github.com' merge --no-edit --no-commit --no-ff "$FRONTEND_OVERLAY"
+          echo "Testing frontend $(git rev-parse HEAD) with overlay $FRONTEND_OVERLAY"
       - uses: actions/setup-node@v4
         with:
           node-version-file: frontend-candidate/.node-version
@@ -70,6 +111,10 @@ jobs:
       - name: Set up isolated ONVIF lab and browser
         run: |
           mkdir -p acceptance "$RUNNER_TEMP/vog-playwright"
+          {
+            printf 'backend=%s\nbackend_overlay=%s\n' "$(git rev-parse HEAD)" "$BACKEND_OVERLAY"
+            printf 'frontend=%s\nfrontend_overlay=%s\n' "$VOG_FRONTEND_SHA" "$FRONTEND_OVERLAY"
+          } > acceptance/candidate.txt
           npm install --prefix "$RUNNER_TEMP/vog-playwright" --no-audit --no-fund playwright-core@1.56.1
           manifest=https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions-with-downloads.json
           url=$(curl -fsSL --retry 3 --max-time 30 "$manifest" | jq -er '.channels.Stable.downloads["chrome-headless-shell"][] | select(.platform=="linux64") | .url')

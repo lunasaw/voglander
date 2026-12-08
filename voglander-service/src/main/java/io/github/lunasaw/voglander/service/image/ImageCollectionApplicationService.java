@@ -55,6 +55,10 @@ public class ImageCollectionApplicationService {
     private final io.github.lunasaw.voglander.intergration.wrapper.image.config.ImageProperties properties;
     private final LongTaskHandlerRegistry handlerRegistry;
     private final ImageCollectionCreateTransaction createTransaction;
+    private ImageCollectionRegionService regions;
+
+    @Autowired
+    void setRegions(ImageCollectionRegionService regions) { this.regions = regions; }
 
     public ImageCollectionApplicationService(io.github.lunasaw.voglander.service.task.BizTaskCreateService taskCreateService,
         ImageCollectionConfigManager configManager, DeviceManager deviceManager, DeviceChannelManager channelManager,
@@ -99,6 +103,12 @@ public class ImageCollectionApplicationService {
         payload.put("deviceId", command.deviceId());
         payload.put("channelId", command.channelId());
         payload.put("collectionMode", mode.name());
+        boolean regional = ImageCollectionRegionService.hasSelection(command.regionCode(), command.regionVersion());
+        if (regional) {
+            // The client selection, not today's binding, is stable across retries.
+            payload.put("requestedRegionCode", command.regionCode());
+            payload.put("requestedRegionVersion", command.regionVersion());
+        }
 
         String taskMode = mode == ImageCollectionModeEnum.ONCE ? TaskModeEnum.ONCE.name() : TaskModeEnum.FIXED_RATE.name();
         TaskCreateCommand taskCommand = new TaskCreateCommand(ImageConstant.TASK_TYPE_IMAGE_COLLECTION,
@@ -134,7 +144,27 @@ public class ImageCollectionApplicationService {
         config.setDeviceNameSnapshot(StringUtils.hasText(device.getName()) ? device.getName() : command.deviceId());
         config.setChannelNameSnapshot(StringUtils.hasText(channel.getName()) ? channel.getName() : command.channelId());
         config.setRetentionPolicy(ImageConstant.RETENTION_PERMANENT);
-        config.setCaptureOptions(payload);
+        if (regional) {
+            ImageCollectionRegionService.Snapshot snapshot;
+            try {
+                snapshot = regions.snapshot(command.deviceId(), command.channelId(),
+                    command.regionCode(), command.regionVersion());
+            } catch (ServiceException rejected) {
+                BizTaskCreateResultDTO concurrent = taskCreateService.findAcceptedReplayResult(taskCommand);
+                if (concurrent != null) return requireHistoricalConfig(concurrent.getAcceptedTask());
+                throw rejected;
+            }
+            JSONObject options = new JSONObject(payload);
+            options.put("regionCode", snapshot.regionCode());
+            options.put("regionVersion", snapshot.regionVersion());
+            options.put("regionLineage", snapshot.lineage());
+            var regionPath = regions.historyPath(snapshot.regionCode());
+            options.put("regionPath", regionPath);
+            if (!regionPath.isEmpty()) options.put("regionLabel", regionPath.get(regionPath.size() - 1).label());
+            config.setCaptureOptions(options);
+        } else {
+            config.setCaptureOptions(payload);
+        }
         if (createTransaction != null) {
             return createTransaction.create(taskCommand, config);
         }
@@ -177,6 +207,14 @@ public class ImageCollectionApplicationService {
 
     public Page<ImageCollectionEnrichedDTO> getEnrichedPage(String taskName, String mode, String state,
         String deviceId, String channelId, BizTaskAccessScopeDTO scope, int page, int size) {
+        return getEnrichedPage(taskName, mode, state, deviceId, channelId, scope, page, size, null, null);
+    }
+
+    public Page<ImageCollectionEnrichedDTO> getEnrichedPage(String taskName, String mode, String state,
+        String deviceId, String channelId, BizTaskAccessScopeDTO scope, int page, int size,
+        String regionCode, String regionVersion) {
+        boolean regional = ImageCollectionRegionService.hasSelection(regionCode, regionVersion);
+        if (regional) regions.requireHistoryRegion(regionCode, regionVersion);
         if (page <= 0 || size <= 0 || size > 1000) throw new ServiceException(ServiceExceptionEnum.PARAM_ERROR);
         BizTaskQueryDTO query = new BizTaskQueryDTO();
         query.setTaskType(ImageConstant.TASK_TYPE_IMAGE_COLLECTION);
@@ -185,8 +223,10 @@ public class ImageCollectionApplicationService {
         if (StringUtils.hasText(mode)) {
             query.setTaskMode(modeToTaskMode(mode));
         }
-        Page<ImageCollectionEnrichedDTO> result = configManager.getEnrichedPage(query, deviceId, channelId,
-            scope == null ? BizTaskAccessScopeDTO.global() : scope, page, size);
+        BizTaskAccessScopeDTO effective = scope == null ? BizTaskAccessScopeDTO.global() : scope;
+        Page<ImageCollectionEnrichedDTO> result = regional
+            ? configManager.getEnrichedPage(query, deviceId, channelId, effective, page, size, regionCode, regionVersion)
+            : configManager.getEnrichedPage(query, deviceId, channelId, effective, page, size);
         populateCapabilities(result.getRecords());
         return result;
     }
