@@ -2,12 +2,16 @@ package io.github.lunasaw.voglander.service.image;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.sql.SQLException;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 
+import javax.sql.DataSource;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.datasource.DataSourceUtils;
 
 import io.github.lunasaw.voglander.BaseTest;
 import io.github.lunasaw.voglander.common.exception.ServiceException;
@@ -25,9 +29,11 @@ class ImageCollectionRegionalFlowIntegrationTest extends BaseTest {
     @Autowired private ImageCollectionApplicationService collection;
     @Autowired private DeviceService devices;
     @Autowired private DeviceChannelService channels;
+    @Autowired private DataSource dataSource;
 
     @Test
-    void explicitBindingMakesChannelSelectableAndRemovalDoesNotRewriteTaskHistory() {
+    void explicitBindingMakesChannelSelectableAndRemovalDoesNotRewriteTaskHistory() throws SQLException {
+        assertDatabaseEngine();
         String deviceId = "test-region-" + UUID.randomUUID();
         String channelId = "test-channel";
         var now = LocalDateTime.now().withNano(0);
@@ -68,6 +74,18 @@ class ImageCollectionRegionalFlowIntegrationTest extends BaseTest {
         assertEquals(0, collection.getEnrichedPage(null, null, null, null, null, scope, 1, 20, "440600", version).getTotal());
         assertEquals(0, collection.getEnrichedPage(null, null, null, null, null,
             BizTaskAccessScopeDTO.owner("USER", "other"), 1, 20, "440000", version).getTotal());
+    }
+
+    private void assertDatabaseEngine() throws SQLException {
+        var connection = DataSourceUtils.getConnection(dataSource);
+        try {
+            String actual = connection.getMetaData().getDatabaseProductName();
+            assertEquals(System.getProperty("voglander.test.expected-database", "SQLite"), actual,
+                "Verify the actual JDBC engine used by this transaction");
+            System.out.println("Verified region-flow JDBC engine: " + actual);
+        } finally {
+            DataSourceUtils.releaseConnection(connection, dataSource);
+        }
     }
 
     private void seedCamera(String deviceId, String channelId, LocalDateTime now) {
