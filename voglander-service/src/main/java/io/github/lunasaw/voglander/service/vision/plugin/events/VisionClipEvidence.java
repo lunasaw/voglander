@@ -104,7 +104,7 @@ public final class VisionClipEvidence {
         catch(ArithmeticException overflow){return false;}
     }
 
-    private static boolean magic(String type,byte[] bytes){
+    static boolean magic(String type,byte[] bytes){
         if("video/webm".equals(type)){
             return bytes[0]==0x1a&&bytes[1]==0x45&&bytes[2]==(byte)0xdf&&bytes[3]==(byte)0xa3;
         }

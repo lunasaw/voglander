@@ -182,12 +182,12 @@ final class VisionClipEvidenceHttpTest {
     }
 
     @Configuration @EnableWebMvc static class Mvc {}
-    private static final class Server implements AutoCloseable {
+    static final class Server implements AutoCloseable {
         final AtomicBoolean allowed=new AtomicBoolean(true);
         private final Tomcat tomcat=new Tomcat();
         private final AnnotationConfigWebApplicationContext spring=new AnnotationConfigWebApplicationContext();
         private final URI uri;
-        Server(Path dir,SQLiteDataSource ds,Provider provider, boolean enabled)throws Exception{
+        Server(Path dir,SQLiteDataSource ds,VisionClipEvidence.ArchiveProvider provider, boolean enabled)throws Exception{
             spring.register(Mvc.class,VisionClipEvidenceController.class,NativeVisionPluginTaskReadAccess.class);
             spring.getEnvironment().getPropertySources().addFirst(new MapPropertySource("test",Map.of(
                 "voglander.vision.plugins.evidence-read-enabled",Boolean.toString(enabled),
