@@ -36,4 +36,4 @@
 - [生产启动与组合浏览器工作流](../../.github/workflows/image-collection-region-e2e.yml)
 - [ONVIF 浏览器工作流](../../.github/workflows/onvif-release-e2e.yml)
 - [图像双数据库工作流](../../.github/workflows/image-collection-db-e2e.yml)
-- [生产启动验收门槛](../../deploy/single-site/STARTUP-ACCEPTANCE.md)
+- [生产启动验收门槛](https://github.com/lunasaw/voglander/blob/f65e93f2f7baa5a8c0460758ce0595667808de54/deploy/single-site/STARTUP-ACCEPTANCE.md)
