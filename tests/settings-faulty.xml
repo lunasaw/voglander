@@ -1,0 +1,1 @@
+<settings><mirrors><mirror><id>faulty</id><url>http://host.docker.internal:18978</url><mirrorOf>*</mirrorOf></mirror></mirrors></settings>

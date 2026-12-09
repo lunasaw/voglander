@@ -2,3 +2,6 @@ cache/
 work/
 logs/
 src/
+store/
+tests/out/
+__pycache__/

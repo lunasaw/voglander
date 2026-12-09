@@ -2,14 +2,19 @@
 #
 # Shared JDK 17 / Maven build entry for the Voglander environment lab.
 #
-# It runs Maven inside a pinned ARM64 image, on top of a single named download
-# cache that several workspaces reuse. Each workspace gets its own private
-# Maven local repository, its own source copy and its own target/tmp trees.
+# Maven runs inside a pinned ARM64 image. Dependencies come from a generation
+# store: each `warm` resolves into a brand new staging repository from Maven
+# Central with strict checksums, verifies every file, seals it read-only and
+# only then swaps the `current` pointer with an atomic rename. Builds never
+# mount the store; they clone the published generation into a private,
+# writable repository and check the clone against the generation manifest.
 #
 # Subcommands:
-#   info            Show pinned versions, paths and cache statistics.
-#   warm            Populate the shared download cache. Single writer, exclusive lock.
-#   run             Build or test one workspace against a private copy of the cache.
+#   info            Show pinned versions, generations and the writer lock owner.
+#   warm            Build, verify and publish a new generation (single writer).
+#   run             Build or test one workspace against a private copy of `current`.
+#   verify          Re-verify a published generation against its manifest.
+#   rollback        Point `current` back at `previous` (single writer).
 #   clean           Remove the resources created by this entry point.
 #
 # Run `mvn-shared help` for usage.
@@ -17,17 +22,19 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+SELF="$ROOT/bin/mvn-shared"
+GENSTORE=(python3 -I "$ROOT/lib/genstore.py")
 
 # Pinned base image. The digest is the contract: the tag alone may be re-pushed.
 IMAGE_TAG="docker.m.daocloud.io/library/maven:3.9.11-eclipse-temurin-17"
 IMAGE_DIGEST="sha256:e4a7ace3dc0d645ed97f8d9ad0b0d3f0b14fa8d150138f27f116d7105a639b82"
 IMAGE="${MVN_SHARED_IMAGE:-${IMAGE_TAG}@${IMAGE_DIGEST}}"
 
-SETTINGS="${MVN_SHARED_SETTINGS:-$HOME/.m2/settings.xml}"
+# Central-only resolution settings that live in this entry point. The host
+# settings file is neither read nor modified.
+SETTINGS="${MVN_SHARED_SETTINGS:-$ROOT/conf/settings-central.xml}"
 
-CACHE_DIR="$ROOT/cache/m2repo"
-LOCK_DIR="$ROOT/cache/.warm.lock"
-WARM_MARK="$ROOT/cache/.warm-ok"
+STORE="${MVN_SHARED_STORE:-$ROOT/store}"
 WORK_ROOT="$ROOT/work"
 LOG_DIR="$ROOT/logs"
 
@@ -57,30 +64,35 @@ usage() {
 Usage: mvn-shared <subcommand> [options] [-- <maven args>]
 
 Subcommands
-  info                      Show pinned image, paths and cache statistics.
-  warm --source DIR         Populate the shared cache up to the `test` phase
-                            (tests skipped; plugins and dependencies resolved).
+  info                      Pinned image, generations, writer lock owner.
+  warm --source DIR         Resolve into a new staging generation, verify, publish.
        [--workspace NAME]   Warm workspace name (default: _warm).
-       [-- <maven args>]    Extra reactor scope, e.g. -- -pl voglander-web -am,
-                            or an explicit goal, e.g. -- dependency:go-offline.
+       [--from-current]     Start the staging repository from a verified copy of
+                            `current` instead of empty (adds to a generation).
+       [-- <maven args>]    Reactor scope or explicit goal, as for `run`.
   run  --workspace NAME --source DIR -- <maven args>
                             Build in an isolated workspace.
        [--sync]             Re-copy the source tree before building.
-       [--offline]          Pass -o to Maven (proves the cache is sufficient).
-       [--force-reseed]     Re-clone the private repository from the shared cache.
+       [--offline]          Pass -o to Maven (proves the generation is sufficient).
+       [--force-reseed]     Re-clone the private repository from `current`.
+  verify [--generation ID]  Re-check a published generation (default: current).
+  rollback                  Swap `current` and `previous`.
   clean --workspace NAME    Remove one workspace (source, private repo, tmp, logs).
-  clean --all               Remove every workspace created here.
-  clean --all --cache       ... and the shared download cache.
+  clean --failed            Remove staging directories of failed warms.
   help                      This text.
 
 Environment
-  MVN_SHARED_IMAGE          Override the pinned image reference (recorded in logs).
-  MVN_SHARED_SETTINGS       Maven settings file, mounted read-only.
+  MVN_SHARED_IMAGE          Override the pinned image reference.
+  MVN_SHARED_SETTINGS       Override the Central-only settings file (mounted ro).
+  MVN_SHARED_STORE          Override the generation store directory.
 
 Layout
-  cache/m2repo              shared download cache (single writer: `warm`)
+  store/.writer.lock        flock(2) writer lock; content = owner token record
+  store/staging/<id>        generation being built; never visible to readers
+  store/generations/<id>    sealed generation: repository/ MANIFEST.tsv GENERATION.json
+  store/current, previous   symlinks swapped with rename(2)
   work/<name>/src           private source copy, target/ lives here
-  work/<name>/m2repo        private Maven local repository
+  work/<name>/m2repo        private writable clone of one generation
   work/<name>/tmp           TMPDIR for surefire and tests
   logs/<name>-<timestamp>.log
 USAGE
@@ -91,46 +103,7 @@ require_cmd() { command -v "$1" >/dev/null 2>&1 || die "required command not fou
 check_prereqs() {
     require_cmd docker
     require_cmd python3
-    [ -f "$SETTINGS" ] || die "Maven settings not found: $SETTINGS (set MVN_SHARED_SETTINGS)"
     [ -r "$SETTINGS" ] || die "Maven settings not readable: $SETTINGS"
-}
-
-# ---------------------------------------------------------------------------
-# Shared cache
-# ---------------------------------------------------------------------------
-
-cache_is_empty() {
-    [ -z "$(find "$CACHE_DIR" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null)" ]
-}
-
-cache_size() {
-    du -sh "$CACHE_DIR" 2>/dev/null | awk '{print $1}'
-}
-
-# Explicit lock so that exactly one process writes the shared cache. A plain
-# volume or bind mount carries no locking, so the guard lives here.
-lock_acquire() {
-    local waited=0
-    while ! mkdir "$LOCK_DIR" 2>/dev/null; do
-        local holder
-        holder="$(cat "$LOCK_DIR/pid" 2>/dev/null || true)"
-        if [ -n "$holder" ] && ! kill -0 "$holder" 2>/dev/null; then
-            note "removing stale warm lock held by pid $holder"
-            rm -rf "$LOCK_DIR"
-            continue
-        fi
-        [ "$waited" -ge 1800 ] && die "warm lock busy for 30min (holder pid ${holder:-unknown})"
-        [ "$waited" -eq 0 ] && note "waiting for warm lock (holder pid ${holder:-unknown}) ..."
-        sleep 5
-        waited=$((waited + 5))
-    done
-    printf '%s' "$$" > "$LOCK_DIR/pid"
-    trap 'rm -rf "$LOCK_DIR"' EXIT INT TERM
-}
-
-lock_release() {
-    rm -rf "$LOCK_DIR"
-    trap - EXIT INT TERM
 }
 
 # ---------------------------------------------------------------------------
@@ -177,32 +150,39 @@ copy_source() {
     fi
 }
 
+# Make a writable private clone of one published generation and prove that the
+# clone is byte-identical to the generation manifest before Maven sees it.
+clone_generation() {
+    local gen_id="$1" gen_repo="$2" dest="$3"
+    mkdir -p "$dest"
+    # Empty in place: the directory inode stays stable for the bind mount.
+    find "$dest" -mindepth 1 -delete
+    clone_tree "$gen_repo" "$dest"
+    chmod -R u+w "$dest"
+    "${GENSTORE[@]}" verify-copy --store "$STORE" --id "$gen_id" --copy "$dest"
+}
+
+current_generation() {
+    "${GENSTORE[@]}" current --store "$STORE"
+}
+
 seed_private_repo() {
-    local name="$1" repo
+    local name="$1" force="$2" repo marker line gen_id gen_base
     repo="$(ws_repo "$name")"
-    mkdir -p "$repo"
-    # The shared cache is the authority: seed on first use, and re-seed when the
-    # cache has been warmed again since this workspace was seeded.
-    local reseed=0
-    if [ ! -f "$repo/.seeded-from-shared" ]; then
-        reseed=1
-    elif [ -f "$WARM_MARK" ] && [ "$WARM_MARK" -nt "$repo/.seeded-from-shared" ]; then
-        note "shared cache is newer than this workspace, re-seeding private repository"
-        reseed=1
-    fi
-    if [ "$reseed" -eq 0 ]; then
+    marker="$WORK_ROOT/$name/.seeded-generation"
+    line="$(current_generation)" || die "no usable published generation; run warm first"
+    gen_id="${line%%$'\t'*}"
+    gen_base="${line#*$'\t'}"
+    if [ "$force" -eq 0 ] && [ -f "$marker" ] && [ "$(cat "$marker")" = "$gen_id" ]; then
+        note "run: private repository already seeded from generation $gen_id"
+        SEEDED_GEN="$gen_id"
         return 0
     fi
-    if cache_is_empty; then
-        note "shared cache is empty; workspace starts cold and will download what it needs"
-    else
-        # Additive clone: files already in the private repository, such as this
-        # workspace's own installed SNAPSHOT modules, are kept. Use
-        # --force-reseed for a clean private repository.
-        note "seeding private repository from shared cache (copy-on-write)"
-        clone_tree "$CACHE_DIR" "$repo"
-    fi
-    stamp > "$repo/.seeded-from-shared"
+    note "run: seeding private repository from generation $gen_id (copy-on-write, then manifest check)"
+    rm -f "$marker"
+    clone_generation "$gen_id" "$gen_base/repository" "$repo"
+    printf '%s\n' "$gen_id" > "$marker"
+    SEEDED_GEN="$gen_id"
 }
 
 # ---------------------------------------------------------------------------
@@ -212,40 +192,26 @@ seed_private_repo() {
 run_maven() {
     local name="$1" src_dir="$2" repo_dir="$3" tmp_dir="$4"
     shift 4
-    local args=("$@")
     local container="${CONTAINER_PREFIX}-$(printf '%s' "$name" | tr -c 'a-zA-Z0-9_.-' '-')-$$"
 
-    local docker_args=(docker run --rm --name "$container"
-        --user "$(id -u):$(id -g)"
-        --workdir "$C_SRC"
-        --env HOME="$C_TMP/home"
-        --env MAVEN_CONFIG="$C_TMP/.m2"
-        --env TMPDIR="$C_TMP"
-        --env MAVEN_OPTS="-Djava.io.tmpdir=$C_TMP"
-        --mount "type=bind,source=$src_dir,target=$C_SRC"
-        --mount "type=bind,source=$repo_dir,target=$C_REPO"
-        --mount "type=bind,source=$tmp_dir,target=$C_TMP"
-        --mount "type=bind,source=$SETTINGS,target=$C_SETTINGS,readonly"
-        "$IMAGE"
-        mvn -B -ntp
-        -s "$C_SETTINGS"
-        "-Dmaven.repo.local=$C_REPO"
-        # The internal mirror intermittently refuses connections. Maven 3.9 uses
-        # the native resolver transport, so these are resolver settings (the
-        # older maven.wagon.* properties are ignored by this transport).
-        -Daether.connector.connectTimeout=30000
-        -Daether.connector.requestTimeout=180000
-        -Daether.connector.http.retryHandler.count=5
-        -Daether.connector.http.retryHandler.requestSentEnabled=true
-        # The host settings file carries a legacy jdk-1.8 profile marked
-        # activeByDefault, which would force -source 1.8 on this JDK 17 entry.
-        # Command-line properties win over profile properties, so the file
-        # stays untouched and read-only.
-        -Dmaven.compiler.source=17
-        -Dmaven.compiler.target=17
-    )
-
-    "${docker_args[@]}" "${args[@]}"
+    docker run --rm --name "$container" \
+        --user "$(id -u):$(id -g)" \
+        --workdir "$C_SRC" \
+        --env HOME="$C_TMP/home" \
+        --env MAVEN_CONFIG="$C_TMP/.m2" \
+        --env TMPDIR="$C_TMP" \
+        --env MAVEN_OPTS="-Djava.io.tmpdir=$C_TMP" \
+        --mount "type=bind,source=$src_dir,target=$C_SRC" \
+        --mount "type=bind,source=$repo_dir,target=$C_REPO" \
+        --mount "type=bind,source=$tmp_dir,target=$C_TMP" \
+        --mount "type=bind,source=$SETTINGS,target=$C_SETTINGS,readonly" \
+        "$IMAGE" \
+        mvn -B -ntp -C -s "$C_SETTINGS" "-Dmaven.repo.local=$C_REPO" \
+        -Daether.checksums.algorithms=SHA-1 \
+        -Daether.connector.connectTimeout=30000 \
+        -Daether.connector.requestTimeout=180000 \
+        -Daether.connector.http.retryHandler.count=5 \
+        "$@"
 }
 
 # ---------------------------------------------------------------------------
@@ -256,78 +222,110 @@ cmd_info() {
     note "entry point      : $ROOT"
     note "image (pinned)   : $IMAGE"
     note "settings (ro)    : $SETTINGS"
-    note "shared cache     : $CACHE_DIR ($(cache_size))"
-    if [ -f "$WARM_MARK" ]; then
-        note "warm marker      : $(cat "$WARM_MARK")"
+    note "store            : $STORE"
+    if [ -L "$STORE/current" ]; then
+        note "current          : $(readlink "$STORE/current")"
     else
-        note "warm marker      : absent (cache has not been warmed by this entry point)"
+        note "current          : none"
     fi
+    [ -L "$STORE/previous" ] && note "previous         : $(readlink "$STORE/previous")"
+    note "generations      : $(ls -1 "$STORE/generations" 2>/dev/null | tr '\n' ' ')"
+    note "failed staging   : $(ls -1 "$STORE/staging" 2>/dev/null | tr '\n' ' ')"
+    note "writer lock owner: $("${GENSTORE[@]}" owner --store "$STORE")"
     note "workspaces       : $(ls -1 "$WORK_ROOT" 2>/dev/null | tr '\n' ' ')"
-    note ""
-    note "image check:"
-    docker run --rm --entrypoint /bin/bash "$IMAGE" -lc 'mvn -v; java -version' 2>&1 | sed 's/^/  /'
+}
+
+new_generation_id() {
+    printf 'g%s-%s' "$(date -u '+%Y%m%dT%H%M%SZ')" "$(python3 -I -c 'import secrets; print(secrets.token_hex(3))')"
 }
 
 cmd_warm() {
-    local source="" name="_warm"
+    local source="" name="_warm" from_current=0
     local scope_args=()
     while [ $# -gt 0 ]; do
         case "$1" in
             --source) source="$2"; shift 2 ;;
             --workspace) name="$2"; shift 2 ;;
+            --from-current) from_current=1; shift ;;
             --) shift; scope_args=("$@"); break ;;
             *) die "warm: unknown argument $1 (Maven arguments go after --)" ;;
         esac
     done
     [ -n "$source" ] || die "warm: --source is required"
     check_prereqs
+    mkdir -p "$STORE/staging" "$STORE/generations" "$LOG_DIR"
+    [ -f "$source/pom.xml" ] || die "warm: source has no pom.xml: $source"
+    local head
+    head="$(git -C "$source" rev-parse HEAD 2>/dev/null || echo unknown)"
+    # Everything that writes the store runs under the owner-tagged writer lock.
+    exec "${GENSTORE[@]}" lock-exec --store "$STORE" --role "warm:$name" -- \
+        "$SELF" __warm-locked "$name" "$from_current" "$source" "$head" \
+        ${scope_args[@]+"${scope_args[@]}"}
+}
 
-    local src_dir repo_dir tmp_dir log
-    src_dir="$(ws_src "$name")"
-    repo_dir="$(ws_repo "$name")"
+cmd_warm_locked() {
+    local name="$1" from_current="$2" source="$3" head="$4"
+    shift 4
+    local scope_args=("$@")
+    local gen_id stage repo tmp_dir log
+    gen_id="$(new_generation_id)"
+    stage="$STORE/staging/$gen_id"
+    repo="$stage/repository"
     tmp_dir="$(ws_tmp "$name")"
-    mkdir -p "$LOG_DIR"
-    log="$LOG_DIR/warm-$(date -u '+%Y%m%dT%H%M%SZ').log"
-
-    note "warm: source   $source"
-    note "warm: cache    $CACHE_DIR"
-    note "warm: log      $log"
-
+    log="$LOG_DIR/warm-$gen_id.log"
+    mkdir -p "$repo"
     prepare_workspace_dirs "$name"
-    copy_source "$source" "$src_dir"
+    copy_source "$source" "$(ws_src "$name")"
 
-    # Extra arguments that name a goal replace the default `test` goal, so a
-    # descriptor outside this reactor (the SIP SDK, for instance) can warm the
-    # same cache without a full source tree.
-    local goal_args=() has_goal=0 arg
-    goal_args=(${scope_args[@]+"${scope_args[@]}"})
+    note "warm: generation $gen_id (staging, invisible to readers)"
+    note "warm: lock owner $("${GENSTORE[@]}" owner --store "$STORE")"
+    note "warm: source     $source @ $head"
+    note "warm: log        $log"
+
+    local base_gen="none"
+    if [ "$from_current" -eq 1 ]; then
+        local line
+        line="$(current_generation)" || die "warm --from-current: no published generation"
+        base_gen="${line%%$'\t'*}"
+        note "warm: starting from verified copy of $base_gen"
+        clone_generation "$base_gen" "${line#*$'\t'}/repository" "$repo"
+    fi
+
+    # A bare word is a goal unless it is the value of an option such as -pl.
+    local goal_args=(${scope_args[@]+"${scope_args[@]}"}) has_goal=0 arg skip=0
     for arg in ${scope_args[@]+"${scope_args[@]}"}; do
+        if [ "$skip" -eq 1 ]; then skip=0; continue; fi
         case "$arg" in
+            -pl|--projects|-P|--activate-profiles|-f|--file|-rf|--resume-from|-T|--threads) skip=1 ;;
             -*) ;;
             *) has_goal=1 ;;
         esac
     done
     [ "$has_goal" -eq 0 ] && goal_args+=("test")
 
-    lock_acquire
-    local start
+    local start rc=0
     start="$(now_ms)"
-    local rc=0
-    run_maven "$name" "$src_dir" "$CACHE_DIR" "$tmp_dir" \
-        -U -DskipTests -Dgpg.skip=true -Djacoco.skip=true -fae "${goal_args[@]}" 2>&1 | tee "$log" || rc=$?
-    printf 'exit_code=%s elapsed=%s\n' "$rc" "$(elapsed_s "$start")" | tee -a "$log"
-    if [ "$rc" -ne 0 ]; then
-        lock_release
-        die "warm failed (exit $rc); see $log"
-    fi
-    {
-        printf 'at=%s\n' "$(stamp)"
-        printf 'source=%s\n' "$source"
-        printf 'head=%s\n' "$(git -C "$source" rev-parse HEAD 2>/dev/null || echo unknown)"
-        printf 'size=%s\n' "$(cache_size)"
-    } > "$WARM_MARK"
-    lock_release
-    note "warm: complete, cache size $(cache_size)"
+    # run_maven always passes -C: a checksum mismatch fails the resolution.
+    run_maven "$name" "$(ws_src "$name")" "$repo" "$tmp_dir" -U \
+        -DskipTests -Dgpg.skip=true -Djacoco.skip=true "${goal_args[@]}" 2>&1 | tee "$log" || rc=$?
+    printf 'maven_exit_code=%s elapsed=%s\n' "$rc" "$(elapsed_s "$start")" | tee -a "$log"
+    [ "$rc" -eq 0 ] || die "warm failed (maven exit $rc); $gen_id left in staging, current unchanged"
+
+    # Strict mode must not have downgraded anything to a warning.
+    local suspicious
+    suspicious="$(grep -c -E 'ChecksumFailure|[Cc]hecksum validation|WARNING.*[Cc]hecksum|Could not transfer|lastUpdated' "$log" || true)"
+    [ "$suspicious" -eq 0 ] || die "warm log has $suspicious checksum/transfer lines; refusing to publish $gen_id"
+
+    local prov="$stage/provenance.json"
+    python3 -I - "$prov" "$IMAGE" "$source" "$head" "$base_gen" "${goal_args[*]}" <<'PY'
+import json, sys
+out, image, source, head, base, goals = sys.argv[1:]
+json.dump({"image": image, "upstream": "https://repo1.maven.org/maven2", "checksum_policy": "strict (-C), sha1",
+           "source": source, "source_head": head, "based_on": base, "maven_goals": goals},
+          open(out, "w"), indent=2)
+PY
+    "${GENSTORE[@]}" publish --store "$STORE" --id "$gen_id" --provenance "$prov" 2>&1 | tee -a "$log"
+    [ "${PIPESTATUS[0]}" -eq 0 ] || die "publish refused for $gen_id; current unchanged"
 }
 
 cmd_run() {
@@ -347,6 +345,7 @@ cmd_run() {
     done
 
     [ -n "$name" ] || die "run: --workspace is required"
+    case "$name" in _*|*/*|.*) die "run: workspace name $name is reserved or invalid" ;; esac
     [ "${#mvn_args[@]}" -gt 0 ] || die "run: Maven arguments are required after --"
     check_prereqs
 
@@ -365,65 +364,69 @@ cmd_run() {
     fi
     [ -f "$src_dir/pom.xml" ] || die "run: workspace $name has no source; pass --source DIR"
 
-    if [ "$reseed" -eq 1 ]; then
-        rm -rf "$repo_dir"
-        mkdir -p "$repo_dir"
-    fi
-    seed_private_repo "$name"
+    SEEDED_GEN=""
+    seed_private_repo "$name" "$reseed"
 
     local effective=("${mvn_args[@]}")
     [ "$offline" -eq 1 ] && effective=("-o" "${effective[@]}")
 
     note "run: workspace  $name"
-    note "run: source     $src_dir"
+    note "run: generation $SEEDED_GEN"
     note "run: repository $repo_dir"
-    note "run: tmpdir     $tmp_dir"
     note "run: log        $log"
     note "run: mvn        ${effective[*]}"
 
     local start rc=0
     start="$(now_ms)"
     run_maven "$name" "$src_dir" "$repo_dir" "$tmp_dir" "${effective[@]}" 2>&1 | tee "$log" || rc=$?
-    local took
-    took="$(elapsed_s "$start")"
-    printf 'workspace=%s exit_code=%s elapsed=%s offline=%s\n' "$name" "$rc" "$took" "$offline" | tee -a "$log"
+    printf 'workspace=%s generation=%s exit_code=%s elapsed=%s offline=%s\n' \
+        "$name" "$SEEDED_GEN" "$rc" "$(elapsed_s "$start")" "$offline" | tee -a "$log"
     return "$rc"
 }
 
+cmd_verify() {
+    local gen=""
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --generation) gen="$2"; shift 2 ;;
+            *) die "verify: unknown argument $1" ;;
+        esac
+    done
+    if [ -z "$gen" ]; then
+        local line
+        line="$(current_generation)" || exit 1
+        gen="${line%%$'\t'*}"
+    fi
+    local base="$STORE/generations/$gen"
+    "${GENSTORE[@]}" verify --label "$gen" --repo "$base/repository" --manifest "$base/MANIFEST.tsv"
+}
+
+cmd_rollback() {
+    mkdir -p "$STORE"
+    exec "${GENSTORE[@]}" lock-exec --store "$STORE" --role rollback -- \
+        "${GENSTORE[@]}" rollback --store "$STORE"
+}
+
 cmd_clean() {
-    local name="" all=0 cache=0
+    local name="" failed=0
     while [ $# -gt 0 ]; do
         case "$1" in
             --workspace) name="$2"; shift 2 ;;
-            --all) all=1; shift ;;
-            --cache) cache=1; shift ;;
+            --failed) failed=1; shift ;;
             *) die "clean: unknown argument $1" ;;
         esac
     done
-
     if [ -n "$name" ]; then
+        case "$name" in */*|.*|'') die "clean: invalid workspace name" ;; esac
         rm -rf "${WORK_ROOT:?}/$name"
         rm -f "$LOG_DIR/$name"-*.log
         note "removed workspace $name"
-    elif [ "$all" -eq 1 ]; then
-        local entry
-        for entry in "$WORK_ROOT"/*; do
-            [ -e "$entry" ] || continue
-            rm -rf "$entry"
-            note "removed workspace $(basename "$entry")"
-        done
-        rm -f "$LOG_DIR"/*.log "$LOG_DIR"/*.out 2>/dev/null || true
-        note "removed all workspaces and logs"
+    elif [ "$failed" -eq 1 ]; then
+        # Staging is only touched under the writer lock, so a running warm is never cut short.
+        exec "${GENSTORE[@]}" lock-exec --store "$STORE" --role clean-failed --timeout 0 -- \
+            /bin/bash -c 'for d in "$1"/staging/*; do [ -e "$d" ] || continue; rm -rf "$d"; echo "removed staging $(basename "$d")"; done' _ "$STORE"
     else
-        die "clean: pass --workspace NAME or --all"
-    fi
-
-    if [ "$cache" -eq 1 ]; then
-        [ -d "$CACHE_DIR" ] || die "cache directory missing: $CACHE_DIR"
-        rm -rf "$CACHE_DIR"
-        rm -f "$WARM_MARK"
-        mkdir -p "$CACHE_DIR"
-        note "removed shared cache"
+        die "clean: pass --workspace NAME or --failed (published generations are never removed by this tool)"
     fi
 }
 
@@ -435,7 +438,10 @@ main() {
     case "$sub" in
         info) cmd_info ;;
         warm) cmd_warm "$@" ;;
+        __warm-locked) cmd_warm_locked "$@" ;;
         run) cmd_run "$@" ;;
+        verify) cmd_verify "$@" ;;
+        rollback) cmd_rollback ;;
         clean) cmd_clean "$@" ;;
         help|-h|--help) usage ;;
         *) usage; exit 1 ;;
