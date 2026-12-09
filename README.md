@@ -44,6 +44,27 @@ work/<name>/m2repo          工作区私有可写副本（APFS 写时复制）
 - 把该代克隆进 `work/<name>/m2repo`，按清单逐文件核对 sha256 和大小，通过后才启动 Maven。日志记录 `generation=<id>`。
 - `mvn install` 只写私有副本，不会进入任何代。
 
+## 离线 test 的预热边界
+
+`warm` 默认带 `-DskipTests`，且没给目标时补 `test`。这样能拉到编译依赖、test 作用域依赖和 surefire 插件本身，但 surefire 只有真正执行测试时才按需解析 JUnit 平台的 provider（`org.apache.maven.surefire:surefire-junit-platform` 及其依赖的 `junit-platform-launcher`）。所以默认 warm 发布的代适合离线 `compile`/`dependency:resolve`；离线 `test` 会报 `surefire-junit-platform ... could not be resolved`。
+
+要让某个项目能离线 `test`，预热时必须真跑一次该项目的测试：
+
+```bash
+$E warm [--from-current] --source <项目> -- <范围参数> -DskipTests=false test
+```
+
+provider 版本跟随项目里的 surefire 版本和 JUnit 版本，另一个项目用了不同版本就要对它再预热一次；`--from-current` 可在现有代上追加。
+
+实测样例（`tests/probe` 是一个只有 1 个 JUnit 5 用例的最小项目，在独立 store 上跑）：
+
+| 步骤 | 命令 | 退出码 |
+|---|---|---|
+| 默认 warm | `$E warm --workspace _warm-probe --source ./tests/probe` | 0（446 个文件，无 `surefire-junit-platform`） |
+| 离线 test | `$E run --workspace probe-a --source ./tests/probe --offline -- test` | 1（`surefire-junit-platform:jar:3.2.5` 缺失） |
+| 带测试 warm | `$E warm --from-current --workspace _warm-probe --source ./tests/probe -- -DskipTests=false test` | 0（484 个文件，`Tests run: 1`） |
+| 离线 test | `$E run --workspace probe-a --offline -- test` | 0（`Tests run: 1`，2.1s） |
+
 ## 级联（LUNA-11）调用示例
 
 ```bash
@@ -89,7 +110,8 @@ $E rollback                     # current 与 previous 互换（需写锁）
 cd /Users/weidian/voglander-env-lab/shared-maven
 tests/inject-publish.sh          # 在 staging 篡改一个 .sha1：publish 必须拒绝，current 不变
 tests/concurrent.sh              # 一次 warm 与两个 Git worktree 并发；产物与 install 隔离
-tests/lock.sh                    # 写锁等待、kill -9 后释放、旧 token 不能改指针
+tests/lock.sh                    # 临时锁文件：空闲能跑、被占才 75、命令不存在 127、kill -9 后释放、旧 token 被拒
+tests/orphan.sh                  # 异常退出后的 Maven 容器：需要一个能离线 test 的代（见上）
 # 上游错摘要：tests/faulty_mirror.py 只监听 127.0.0.1，把一个 .sha1 改成全 0
 python3 -I tests/faulty_mirror.py --port 18978 --corrupt gb28181-server-1.8.10.pom &
 MVN_SHARED_SETTINGS=$PWD/tests/settings-faulty.xml \
@@ -107,7 +129,8 @@ kill %1
 | `writer lock busy, owner: {...}` | 另一个写者在跑 | 看 owner 里的 pid/role；锁随进程退出自动释放，不要删锁文件 |
 | `failed verification; current pointer unchanged` | staging 有摘要不符或缺 sidecar | 看日志 `PROBLEM` 行；换网络或上游后重新 `warm`，不要放宽校验 |
 | `Checksum validation failed`（warm） | 上游返回的文件与 sidecar 不符 | 同上；staging 保留做证据，`clean --failed` 清掉 |
-| `… has not been downloaded from it before`（离线） | 当前代缺插件或 provider | 用 `warm --from-current` 加上缺的范围 |
+| `… has not been downloaded from it before`（离线） | 当前代缺插件或 provider | 用 `warm --from-current` 加上缺的范围；离线 `test` 见“离线 test 的预热边界” |
+| `run` 退出码 75，`writer lock busy` | 同一工作区已有 `run` 在跑，或上一个 `run` 的子进程还活着 | 等它结束；`info` 看容器，不要删锁文件 |
 | `bind source path does not exist: /host_mnt/…` | 目录刚重建，Docker Desktop 文件共享未同步 | 等几秒重试 |
 
 ## 清理本任务资源
@@ -115,15 +138,26 @@ kill %1
 ```bash
 $E clean --workspace <name>      # 删除一个工作区
 $E clean --failed                # 删除失败的 staging（拿写锁，不会打断正在跑的 warm）
+$E clean --stale                 # 删除本检出目录下、拥有者已退出的 Maven 容器
 ```
 
 工具不提供删除已发布代的命令。需要释放空间时，确认目标不是 `current`/`previous` 后手动 `chmod -R u+w store/generations/<id> && rm -rf store/generations/<id>`。
 
 旧缓存 `cache/m2repo` 未通过校验（1,093 个构件中 20 个摘要不符、4 个缺 sidecar），新入口不再读取它，也没有修改或删除它。
 
+### 异常退出后的 Maven 容器
+
+每个 Maven 容器带这些标签：`lab.mvn-shared.instance`（本检出目录的摘要）、`lab.mvn-shared.lock`（拥有它的锁文件：warm 用 `store/.writer.lock`，run 用 `work/<name>/.run.lock`）、`lab.mvn-shared.token`（拿锁时的随机 token）、`lab.mvn-shared.role`。`run` 现在也要先拿工作区锁（`--timeout 0`，被占立刻返回 75）。
+
+- `TERM`、`INT`、`HUP`：脚本捕获后先 `docker rm -f` 自己的容器，再以 `128+信号号` 退出。
+- `SIGKILL` 不能被捕获，脚本没有机会清理。只杀父 shell 时，`docker run` 子进程继承了锁，仍算活着：`clean --stale` 保留它的容器，同一工作区的下一个 `run` 返回 75；子进程结束后下一个 `run` 正常运行。整组进程都被杀时，锁由内核释放，容器失去拥有者，`clean --stale` 或下一次拿到同一把锁的 `run`/`warm` 会删掉它。
+- 判定只看锁：锁空闲，或已被另一个 token 持有，才算拥有者已退出。锁文件找不到、标签缺失时一律保留。没有本检出 `instance` 标签的容器永远不碰。
+
 ## 未确认项
 
 - `voglander-web` 下的级联用例未预热、未跑（小范围回归）。
 - 完全断网的冷启动未验证；离线证明是“已发布代 + `-o`”。
+- 拥有者判定基于本机 `flock`；锁文件在网络文件系统上或 store 被多台机器共用时不适用。
+- 现役 store 里已有的 LUNA-11 代是带测试预热的，含 provider；这次没有对它重新验证。
 - Central 的 `.sha1` 和构件来自同一来源，只能防传输损坏和缓存污染，不能防上游被投毒；没有做 PGP 签名校验。
 - Mac 上 Docker（linuxkit aarch64）的耗时不代表生产 Linux。

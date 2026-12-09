@@ -27,6 +27,12 @@ MANIFEST = "MANIFEST.tsv"
 META = "GENERATION.json"
 REPO = "repository"
 
+# lock-exec exit codes, distinct from anything the wrapped command reports
+# for itself: busy lock (EX_TEMPFAIL) and the shell conventions for exec errors.
+EXIT_LOCK_BUSY = 75
+EXIT_CANNOT_EXEC = 126
+EXIT_NOT_FOUND = 127
+
 
 def fail(msg):
     print(f"genstore: error: {msg}", file=sys.stderr)
@@ -168,6 +174,8 @@ def print_report(label, counts, problems, limit=40):
 # ---------------------------------------------------------------------------
 
 def lock_exec(lockfile, role, timeout_s, argv):
+    if not argv:
+        fail("lock-exec: no command given")
     fd = os.open(lockfile, os.O_RDWR | os.O_CREAT, 0o644)
     waited = 0.0
     while True:
@@ -178,7 +186,9 @@ def lock_exec(lockfile, role, timeout_s, argv):
             if waited == 0.0:
                 print(f"genstore: writer lock busy, owner: {read_owner(lockfile)}", flush=True)
             if waited >= timeout_s:
-                fail(f"writer lock still busy after {int(waited)}s, owner: {read_owner(lockfile)}")
+                print(f"genstore: error: writer lock still busy after {int(waited)}s,"
+                      f" owner: {read_owner(lockfile)}", file=sys.stderr)
+                sys.exit(EXIT_LOCK_BUSY)
             time.sleep(2)
             waited += 2
     token = uuid.uuid4().hex
@@ -191,7 +201,13 @@ def lock_exec(lockfile, role, timeout_s, argv):
     env = dict(os.environ, MVN_SHARED_LOCK_TOKEN=token, MVN_SHARED_LOCK_FD=str(fd))
     # exec keeps the pid and the open file description, so the lock lives
     # exactly as long as the writer process tree.
-    os.execvpe(argv[0], argv, env)
+    try:
+        os.execvpe(argv[0], argv, env)
+    except OSError as exc:
+        # The lock is released when this process exits; the owner record stays
+        # as the last-holder trace, like after any other exit.
+        print(f"genstore: error: cannot exec {argv[0]!r}: {exc.strerror}", file=sys.stderr)
+        sys.exit(EXIT_NOT_FOUND if isinstance(exc, FileNotFoundError) else EXIT_CANNOT_EXEC)
 
 
 def read_owner(lockfile):
@@ -369,8 +385,49 @@ def cmd_rollback(args):
     print(f"current={os.path.basename(prev_target)} previous={os.path.basename(cur_target)}")
 
 
+def lock_path(args):
+    return args.lock or os.path.join(args.store, ".writer.lock")
+
+
 def cmd_lock_exec(args):
-    lock_exec(os.path.join(args.store, ".writer.lock"), args.role, args.timeout, args.argv)
+    lock_exec(lock_path(args), args.role, args.timeout, args.argv)
+
+
+def cmd_assert_owner(args):
+    assert_lock_owner(lock_path(args), os.environ.get("MVN_SHARED_LOCK_TOKEN", ""))
+
+
+def cmd_lock_state(args):
+    """Exit 0 when the run that owned `token` is gone, 3 when it may still be alive.
+
+    A token is written only after its run acquired the lock, so a free lock or
+    a lock recorded under another token means that run's process tree exited.
+    A holder that has not written its record yet still shows the old token and
+    is treated as alive, which errs on the side of not removing anything.
+    """
+    lockfile = lock_path(args)
+    if not os.path.isabs(lockfile) or not os.path.exists(lockfile):
+        # Cannot prove the owner exited, so the container is kept.
+        print(f"unknown (lock file not found: {lockfile})")
+        sys.exit(3)
+    probe = os.open(lockfile, os.O_RDWR)
+    try:
+        fcntl.flock(probe, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        try:
+            holder = json.loads(read_owner(lockfile)).get("token")
+        except json.JSONDecodeError:
+            holder = None
+        if holder == args.token or holder is None:
+            print(f"alive (lock held, owner token {holder})")
+            sys.exit(3)
+        print(f"gone (lock now held by token {holder})")
+        return
+    else:
+        fcntl.flock(probe, fcntl.LOCK_UN)
+        print("gone (lock free)")
+    finally:
+        os.close(probe)
 
 
 def cmd_owner(args):
@@ -400,15 +457,27 @@ def main():
     s = sub.add_parser("rollback"); s.add_argument("--store", required=True)
     s.set_defaults(fn=cmd_rollback)
 
-    s = sub.add_parser("lock-exec"); s.add_argument("--store", required=True)
+    s = sub.add_parser("lock-exec"); s.add_argument("--store")
+    s.add_argument("--lock", help="lock file (default: <store>/.writer.lock)")
     s.add_argument("--role", default="warm"); s.add_argument("--timeout", type=int, default=1800)
     s.add_argument("argv", nargs=argparse.REMAINDER)
     s.set_defaults(fn=cmd_lock_exec)
+
+    s = sub.add_parser("assert-owner"); s.add_argument("--store")
+    s.add_argument("--lock", help="lock file (default: <store>/.writer.lock)")
+    s.set_defaults(fn=cmd_assert_owner)
+
+    s = sub.add_parser("lock-state"); s.add_argument("--store")
+    s.add_argument("--lock", help="lock file (default: <store>/.writer.lock)")
+    s.add_argument("--token", required=True)
+    s.set_defaults(fn=cmd_lock_state)
 
     s = sub.add_parser("owner"); s.add_argument("--store", required=True)
     s.set_defaults(fn=cmd_owner)
 
     args = p.parse_args()
+    if hasattr(args, "lock") and not (args.lock or args.store):
+        p.error(f"{args.cmd}: --store or --lock is required")
     if getattr(args, "argv", None) and args.argv[0] == "--":
         args.argv = args.argv[1:]
     args.fn(args)

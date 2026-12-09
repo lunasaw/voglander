@@ -35,6 +35,8 @@ IMAGE="${MVN_SHARED_IMAGE:-${IMAGE_TAG}@${IMAGE_DIGEST}}"
 SETTINGS="${MVN_SHARED_SETTINGS:-$ROOT/conf/settings-central.xml}"
 
 STORE="${MVN_SHARED_STORE:-$ROOT/store}"
+# Absolute, because the lock path is recorded in container labels.
+case "$STORE" in /*) ;; *) STORE="$PWD/$STORE" ;; esac
 WORK_ROOT="$ROOT/work"
 LOG_DIR="$ROOT/logs"
 
@@ -46,6 +48,16 @@ C_SETTINGS="/etc/mvn/settings.xml"
 C_TMP="/var/tmp/build"
 
 CONTAINER_PREFIX="luna14-mvn"
+
+# Every Maven container carries these labels. The instance label scopes cleanup
+# to containers started from this checkout; the lock and token labels name the
+# run that owns the container, so `clean --stale` can ask the kernel lock
+# whether that run is still alive instead of guessing from age or name.
+L_INSTANCE="lab.mvn-shared.instance"
+L_LOCK="lab.mvn-shared.lock"
+L_TOKEN="lab.mvn-shared.token"
+L_ROLE="lab.mvn-shared.role"
+INSTANCE="$(python3 -I -c 'import hashlib,sys; print(hashlib.sha256(sys.argv[1].encode()).hexdigest()[:16])' "$ROOT")"
 
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
 note() { printf '%s\n' "$*"; }
@@ -79,6 +91,8 @@ Subcommands
   rollback                  Swap `current` and `previous`.
   clean --workspace NAME    Remove one workspace (source, private repo, tmp, logs).
   clean --failed            Remove staging directories of failed warms.
+  clean --stale             Remove Maven containers of this checkout whose owning
+                            run has exited; containers of live runs are kept.
   help                      This text.
 
 Environment
@@ -88,6 +102,7 @@ Environment
 
 Layout
   store/.writer.lock        flock(2) writer lock; content = owner token record
+  work/<name>/.run.lock     flock(2) lock of one workspace, held by `run`
   store/staging/<id>        generation being built; never visible to readers
   store/generations/<id>    sealed generation: repository/ MANIFEST.tsv GENERATION.json
   store/current, previous   symlinks swapped with rename(2)
@@ -113,6 +128,7 @@ check_prereqs() {
 ws_src()  { printf '%s/%s/src' "$WORK_ROOT" "$1"; }
 ws_repo() { printf '%s/%s/m2repo' "$WORK_ROOT" "$1"; }
 ws_tmp()  { printf '%s/%s/tmp' "$WORK_ROOT" "$1"; }
+ws_lock() { printf '%s/%s/.run.lock' "$WORK_ROOT" "$1"; }
 
 prepare_workspace_dirs() {
     local name="$1"
@@ -189,12 +205,29 @@ seed_private_repo() {
 # Docker invocation
 # ---------------------------------------------------------------------------
 
+# Runs Maven in a container owned by the lock this process holds. The caller
+# must run under `genstore lock-exec`; LOCK_FILE names that lock.
+#
+# Catchable signals (TERM, INT, HUP) remove the container before exiting.
+# SIGKILL of this shell cannot be caught: the container and any surviving
+# children are then left behind and are removed by `clean --stale`, or by the
+# next holder of the same lock, once no process holds the lock any more.
 run_maven() {
-    local name="$1" src_dir="$2" repo_dir="$3" tmp_dir="$4"
-    shift 4
-    local container="${CONTAINER_PREFIX}-$(printf '%s' "$name" | tr -c 'a-zA-Z0-9_.-' '-')-$$"
+    local name="$1" src_dir="$2" repo_dir="$3" tmp_dir="$4" log="$5"
+    shift 5
+    local token="${MVN_SHARED_LOCK_TOKEN:?run_maven must run under the lock}"
+    local role="${name%%:*}"
+    MAVEN_CONTAINER="${CONTAINER_PREFIX}-$(printf '%s' "$name" | tr -c 'a-zA-Z0-9_.-' '-')-${token:0:12}"
 
-    docker run --rm --name "$container" \
+    trap 'on_signal 1 HUP' HUP
+    trap 'on_signal 2 INT' INT
+    trap 'on_signal 15 TERM' TERM
+    # Backgrounded so that `wait` returns as soon as a trapped signal arrives.
+    docker run --rm --name "$MAVEN_CONTAINER" \
+        --label "$L_INSTANCE=$INSTANCE" \
+        --label "$L_LOCK=$LOCK_FILE" \
+        --label "$L_TOKEN=$token" \
+        --label "$L_ROLE=$role" \
         --user "$(id -u):$(id -g)" \
         --workdir "$C_SRC" \
         --env HOME="$C_TMP/home" \
@@ -211,7 +244,41 @@ run_maven() {
         -Daether.connector.connectTimeout=30000 \
         -Daether.connector.requestTimeout=180000 \
         -Daether.connector.http.retryHandler.count=5 \
-        "$@"
+        "$@" 2>&1 | tee "$log" &
+    local rc=0
+    wait "$!" || rc=$?
+    trap - HUP INT TERM
+    return "$rc"
+}
+
+on_signal() {
+    local num="$1" sig="$2"
+    trap - HUP INT TERM
+    printf 'signal %s: removing container %s\n' "$sig" "$MAVEN_CONTAINER" >&2
+    docker rm -f "$MAVEN_CONTAINER" >/dev/null 2>&1 || true
+    exit $((128 + num))
+}
+
+# Remove Maven containers of this checkout whose owning run has exited.
+# With LOCK, only containers owned through that lock file are considered.
+reap_containers() {
+    local only="${1:-}" id fields cname lock token state rc kept=0
+    for id in $(docker ps -aq --filter "label=$L_INSTANCE=$INSTANCE"); do
+        fields="$(docker inspect -f "{{.Name}}|{{index .Config.Labels \"$L_LOCK\"}}|{{index .Config.Labels \"$L_TOKEN\"}}" "$id")" || continue
+        cname="${fields%%|*}"; cname="${cname#/}"
+        fields="${fields#*|}"; lock="${fields%%|*}"; token="${fields#*|}"
+        [ -n "$only" ] && [ "$lock" != "$only" ] && continue
+        if [ -z "$lock" ] || [ -z "$token" ]; then
+            note "reap: keep $cname (owner labels missing)"; kept=$((kept + 1)); continue
+        fi
+        rc=0; state="$("${GENSTORE[@]}" lock-state --lock "$lock" --token "$token")" || rc=$?
+        if [ "$rc" -eq 0 ]; then
+            docker rm -f "$id" >/dev/null && note "reap: removed $cname, owner $state"
+        else
+            note "reap: keep $cname, owner $state"; kept=$((kept + 1))
+        fi
+    done
+    REAP_KEPT="$kept"
 }
 
 # ---------------------------------------------------------------------------
@@ -233,6 +300,7 @@ cmd_info() {
     note "failed staging   : $(ls -1 "$STORE/staging" 2>/dev/null | tr '\n' ' ')"
     note "writer lock owner: $("${GENSTORE[@]}" owner --store "$STORE")"
     note "workspaces       : $(ls -1 "$WORK_ROOT" 2>/dev/null | tr '\n' ' ')"
+    note "containers       : $(docker ps -a --filter "label=$L_INSTANCE=$INSTANCE" --format '{{.Names}}({{.State}})' 2>/dev/null | tr '\n' ' ')"
 }
 
 new_generation_id() {
@@ -273,6 +341,10 @@ cmd_warm_locked() {
     repo="$stage/repository"
     tmp_dir="$(ws_tmp "$name")"
     log="$LOG_DIR/warm-$gen_id.log"
+    LOCK_FILE="$STORE/.writer.lock"
+    # Holding the writer lock proves that no earlier writer is alive, so any
+    # container it left behind is an orphan and must not keep writing.
+    reap_containers "$LOCK_FILE"
     mkdir -p "$repo"
     prepare_workspace_dirs "$name"
     copy_source "$source" "$(ws_src "$name")"
@@ -306,8 +378,8 @@ cmd_warm_locked() {
     local start rc=0
     start="$(now_ms)"
     # run_maven always passes -C: a checksum mismatch fails the resolution.
-    run_maven "$name" "$(ws_src "$name")" "$repo" "$tmp_dir" -U \
-        -DskipTests -Dgpg.skip=true -Djacoco.skip=true "${goal_args[@]}" 2>&1 | tee "$log" || rc=$?
+    run_maven "warm:$name" "$(ws_src "$name")" "$repo" "$tmp_dir" "$log" -U \
+        -DskipTests -Dgpg.skip=true -Djacoco.skip=true "${goal_args[@]}" || rc=$?
     printf 'maven_exit_code=%s elapsed=%s\n' "$rc" "$(elapsed_s "$start")" | tee -a "$log"
     [ "$rc" -eq 0 ] || die "warm failed (maven exit $rc); $gen_id left in staging, current unchanged"
 
@@ -328,7 +400,23 @@ PY
     [ "${PIPESTATUS[0]}" -eq 0 ] || die "publish refused for $gen_id; current unchanged"
 }
 
+# Validate the workspace name, then re-enter under the workspace lock so that
+# the run and its container have an owner token.
 cmd_run() {
+    local name="" prev=""
+    for arg in "$@"; do
+        [ "$arg" = "--" ] && break
+        [ "$prev" = "--workspace" ] && name="$arg"
+        prev="$arg"
+    done
+    [ -n "$name" ] || die "run: --workspace is required"
+    case "$name" in _*|*/*|.*) die "run: workspace name $name is reserved or invalid" ;; esac
+    mkdir -p "$WORK_ROOT/$name"
+    exec "${GENSTORE[@]}" lock-exec --lock "$(ws_lock "$name")" --role "run:$name" --timeout 0 -- \
+        "$SELF" __run-locked "$@"
+}
+
+cmd_run_locked() {
     local name="" source="" sync=0 offline=0 reseed=0
     local mvn_args=()
 
@@ -376,9 +464,12 @@ cmd_run() {
     note "run: log        $log"
     note "run: mvn        ${effective[*]}"
 
+    LOCK_FILE="$(ws_lock "$name")"
+    reap_containers "$LOCK_FILE"
+
     local start rc=0
     start="$(now_ms)"
-    run_maven "$name" "$src_dir" "$repo_dir" "$tmp_dir" "${effective[@]}" 2>&1 | tee "$log" || rc=$?
+    run_maven "run:$name" "$src_dir" "$repo_dir" "$tmp_dir" "$log" "${effective[@]}" || rc=$?
     printf 'workspace=%s generation=%s exit_code=%s elapsed=%s offline=%s\n' \
         "$name" "$SEEDED_GEN" "$rc" "$(elapsed_s "$start")" "$offline" | tee -a "$log"
     return "$rc"
@@ -408,15 +499,21 @@ cmd_rollback() {
 }
 
 cmd_clean() {
-    local name="" failed=0
+    local name="" failed=0 stale=0
     while [ $# -gt 0 ]; do
         case "$1" in
             --workspace) name="$2"; shift 2 ;;
             --failed) failed=1; shift ;;
+            --stale) stale=1; shift ;;
             *) die "clean: unknown argument $1" ;;
         esac
     done
-    if [ -n "$name" ]; then
+    if [ "$stale" -eq 1 ]; then
+        require_cmd docker
+        REAP_KEPT=0
+        reap_containers
+        note "reap: kept $REAP_KEPT container(s) of live runs"
+    elif [ -n "$name" ]; then
         case "$name" in */*|.*|'') die "clean: invalid workspace name" ;; esac
         rm -rf "${WORK_ROOT:?}/$name"
         rm -f "$LOG_DIR/$name"-*.log
@@ -426,7 +523,7 @@ cmd_clean() {
         exec "${GENSTORE[@]}" lock-exec --store "$STORE" --role clean-failed --timeout 0 -- \
             /bin/bash -c 'for d in "$1"/staging/*; do [ -e "$d" ] || continue; rm -rf "$d"; echo "removed staging $(basename "$d")"; done' _ "$STORE"
     else
-        die "clean: pass --workspace NAME or --failed (published generations are never removed by this tool)"
+        die "clean: pass --workspace NAME, --failed or --stale (published generations are never removed by this tool)"
     fi
 }
 
@@ -440,6 +537,7 @@ main() {
         warm) cmd_warm "$@" ;;
         __warm-locked) cmd_warm_locked "$@" ;;
         run) cmd_run "$@" ;;
+        __run-locked) cmd_run_locked "$@" ;;
         verify) cmd_verify "$@" ;;
         rollback) cmd_rollback ;;
         clean) cmd_clean "$@" ;;
