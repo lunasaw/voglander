@@ -30,6 +30,7 @@ store/generations/<id>/     已发布代，整棵树只读（文件 0444，目�
 store/current -> generations/<id>    rename(2) 原子切换
 store/previous -> generations/<id>   上一代，用于回滚
 work/<name>/m2repo          工作区私有可写副本（APFS 写时复制）
+work/.locks/<name>.lock     工作区锁；在工作区目录之外，`clean` 不删它
 ```
 
 **写者（`warm`）**
@@ -43,6 +44,30 @@ work/<name>/m2repo          工作区私有可写副本（APFS 写时复制）
 - 只解析 `current` 指向的已发布代（元数据 `state=published`，清单摘要一致），从不挂载 store。
 - 把该代克隆进 `work/<name>/m2repo`，按清单逐文件核对 sha256 和大小，通过后才启动 Maven。日志记录 `generation=<id>`。
 - `mvn install` 只写私有副本，不会进入任何代。
+
+## 工作区锁与 `clean --workspace`
+
+`run` 和 `clean --workspace` 共用同一把内核 `flock`：`work/.locks/<name>.lock`。
+
+锁文件放在工作区**外面**。原先锁是 `work/<name>/.run.lock`，而 `clean --workspace` 直接删掉 `work/<name>`：既不持锁，也把锁文件一起 unlink 了。这有三层后果：
+
+1. 正在跑的 `run` 的 `src`、`m2repo`、`tmp` 从容器挂载点下面被抽走，构建中断。
+2. 同名的下一个 `run` 在同一个路径新建一把锁，与仍在世的旧持有者各持一把，互不排斥，即锁分裂。
+3. 锁文件消失后 `clean --stale` 无法证明拥有者已退出，只报 `owner unknown (lock file not found: …)` 并保留容器，遗留容器从此回收不掉。
+
+现在的行为：
+
+| 情况 | `clean --workspace NAME` |
+|---|---|
+| 同名 `run` 还持有锁 | 立刻返回 **75** 并打印 `workspace … is busy, nothing was removed`；工作区、日志、锁、容器一律不动 |
+| 同名锁空闲 | 持锁后删除 `work/<name>` 和该工作区的日志，再释放锁 |
+| 另一个工作区在跑 | 不受影响，每个工作区各有一把锁 |
+| 旧版本留在 `work/<name>/.run.lock` 的锁还活着 | 同样返回 75，不删任何东西 |
+| 工作区本来就不存在 | 返回 0 |
+
+`clean --workspace` 从不删锁文件：锁在工作区之外，`rm -rf` 碰不到它。所以清理和随后的重启用的是同一个 inode，不会出现两把锁。锁文件按工作区名保留（约 160 字节的持有者记录），供下一个同名 `run` 复用。
+
+`run` 用 `--timeout 0` 拿锁，被占立刻 75，不排队。所以在“清理中”的窗口里新的 `run` 会失败而不是和清理交错，重试即可。
 
 ## 离线 test 的预热边界
 
@@ -111,6 +136,8 @@ cd /Users/weidian/voglander-env-lab/shared-maven
 tests/inject-publish.sh          # 在 staging 篡改一个 .sha1：publish 必须拒绝，current 不变
 tests/concurrent.sh              # 一次 warm 与两个 Git worktree 并发；产物与 install 隔离
 tests/lock.sh                    # 临时锁文件：空闲能跑、被占才 75、命令不存在 127、kill -9 后释放、旧 token 被拒
+tests/clean-gate.sh              # 工作区锁 vs clean --workspace：在跑拒绝 75、异名不受影响、空闲清理、锁 inode 不变
+tests/clean-containers.sh        # 容器与标签：在跑容器保留、遗留容器回收、外来容器永不触碰（需镜像和代）
 tests/orphan.sh                  # 异常退出后的 Maven 容器：需要一个能离线 test 的代（见上）
 # 上游错摘要：tests/faulty_mirror.py 只监听 127.0.0.1，把一个 .sha1 改成全 0
 python3 -I tests/faulty_mirror.py --port 18978 --corrupt gb28181-server-1.8.10.pom &
@@ -131,12 +158,13 @@ kill %1
 | `Checksum validation failed`（warm） | 上游返回的文件与 sidecar 不符 | 同上；staging 保留做证据，`clean --failed` 清掉 |
 | `… has not been downloaded from it before`（离线） | 当前代缺插件或 provider | 用 `warm --from-current` 加上缺的范围；离线 `test` 见“离线 test 的预热边界” |
 | `run` 退出码 75，`writer lock busy` | 同一工作区已有 `run` 在跑，或上一个 `run` 的子进程还活着 | 等它结束；`info` 看容器，不要删锁文件 |
+| `clean --workspace` 退出码 75，`workspace … is busy` | 同名工作区还有 `run`（或旧版本锁）持有者 | 等它结束再清理；此时什么都没删，不要手工 `rm -rf work/<name>` |
 | `bind source path does not exist: /host_mnt/…` | 目录刚重建，Docker Desktop 文件共享未同步 | 等几秒重试 |
 
 ## 清理本任务资源
 
 ```bash
-$E clean --workspace <name>      # 删除一个工作区
+$E clean --workspace <name>      # 删除一个工作区（持该工作区的锁；在跑则 75 且不删）
 $E clean --failed                # 删除失败的 staging（拿写锁，不会打断正在跑的 warm）
 $E clean --stale                 # 删除本检出目录下、拥有者已退出的 Maven 容器
 ```
@@ -147,14 +175,18 @@ $E clean --stale                 # 删除本检出目录下、拥有者已退出
 
 ### 异常退出后的 Maven 容器
 
-每个 Maven 容器带这些标签：`lab.mvn-shared.instance`（本检出目录的摘要）、`lab.mvn-shared.lock`（拥有它的锁文件：warm 用 `store/.writer.lock`，run 用 `work/<name>/.run.lock`）、`lab.mvn-shared.token`（拿锁时的随机 token）、`lab.mvn-shared.role`。`run` 现在也要先拿工作区锁（`--timeout 0`，被占立刻返回 75）。
+每个 Maven 容器带这些标签：`lab.mvn-shared.instance`（本检出目录的摘要）、`lab.mvn-shared.lock`（拥有它的锁文件：warm 用 `store/.writer.lock`，run 用 `work/.locks/<name>.lock`）、`lab.mvn-shared.token`（拿锁时的随机 token）、`lab.mvn-shared.role`。`run` 现在也要先拿工作区锁（`--timeout 0`，被占立刻返回 75）。
 
 - `TERM`、`INT`、`HUP`：脚本捕获后先 `docker rm -f` 自己的容器，再以 `128+信号号` 退出。
 - `SIGKILL` 不能被捕获，脚本没有机会清理。只杀父 shell 时，`docker run` 子进程继承了锁，仍算活着：`clean --stale` 保留它的容器，同一工作区的下一个 `run` 返回 75；子进程结束后下一个 `run` 正常运行。整组进程都被杀时，锁由内核释放，容器失去拥有者，`clean --stale` 或下一次拿到同一把锁的 `run`/`warm` 会删掉它。
 - 判定只看锁：锁空闲，或已被另一个 token 持有，才算拥有者已退出。锁文件找不到、标签缺失时一律保留。没有本检出 `instance` 标签的容器永远不碰。
+- `clean --workspace` 删除工作区后锁文件仍在，所以它遗留的容器仍能被 `clean --stale` 判成“拥有者已退出”并回收。锁在建在工作区里面时这一步做不到，只会留下 `lock file not found` 的永久残留。
+- `clean --workspace` 本身不动容器：在跑的容器不归它管（它已返回 75），已失去拥有者的容器留给 `clean --stale` 或同一把锁的下一个 `run`。
 
 ## 未确认项
 
+- `clean --workspace` 之后再立刻 `run` 同一个工作区，Mac 上的 Docker Desktop 可能还没同步重建出来的挂载源，报 `bind source path does not exist`。这是既有的文件共享延迟，与锁无关；`tests/clean-containers.sh` 只断言重启拿到同一把锁，容器侧的树用另一个从未被删过的名字跑。
+- `tests/orphan.sh` 的“整组 SIGKILL”一步依赖容器在 `kill` 时仍活着。`tests/probe` 只有 1 个用例，离线 `test` 约 2s，这一步在本机连 base 版本也会失败；锁和回收逻辑本身由 `tests/lock.sh` 与 `tests/clean-containers.sh` 覆盖。
 - `voglander-web` 下的级联用例未预热、未跑（小范围回归）。
 - 完全断网的冷启动未验证；离线证明是“已发布代 + `-o`”。
 - 拥有者判定基于本机 `flock`；锁文件在网络文件系统上或 store 被多台机器共用时不适用。

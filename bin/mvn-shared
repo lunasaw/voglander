@@ -90,6 +90,7 @@ Subcommands
   verify [--generation ID]  Re-check a published generation (default: current).
   rollback                  Swap `current` and `previous`.
   clean --workspace NAME    Remove one workspace (source, private repo, tmp, logs).
+                            Refuses with 75 while a run still holds it.
   clean --failed            Remove staging directories of failed warms.
   clean --stale             Remove Maven containers of this checkout whose owning
                             run has exited; containers of live runs are kept.
@@ -102,7 +103,8 @@ Environment
 
 Layout
   store/.writer.lock        flock(2) writer lock; content = owner token record
-  work/<name>/.run.lock     flock(2) lock of one workspace, held by `run`
+  work/.locks/<name>.lock   flock(2) lock of one workspace, held by `run` and by
+                            `clean --workspace`; never removed with the workspace
   store/staging/<id>        generation being built; never visible to readers
   store/generations/<id>    sealed generation: repository/ MANIFEST.tsv GENERATION.json
   store/current, previous   symlinks swapped with rename(2)
@@ -128,7 +130,17 @@ check_prereqs() {
 ws_src()  { printf '%s/%s/src' "$WORK_ROOT" "$1"; }
 ws_repo() { printf '%s/%s/m2repo' "$WORK_ROOT" "$1"; }
 ws_tmp()  { printf '%s/%s/tmp' "$WORK_ROOT" "$1"; }
-ws_lock() { printf '%s/%s/.run.lock' "$WORK_ROOT" "$1"; }
+
+# The workspace lock is never stored inside the workspace it guards: removing a
+# workspace would unlink the lock together with it, and the next `run` would
+# create a second lock file at the same path while the first holder was still
+# alive. Keeping it beside the workspaces means `clean` can hold the lock while
+# it removes the tree, and both the removal and the restart use one inode.
+WS_LOCK_ROOT="$WORK_ROOT/.locks"
+ws_lock_root() { printf '%s' "$WS_LOCK_ROOT"; }
+ws_lock()      { printf '%s/%s.lock' "$WS_LOCK_ROOT" "$1"; }
+# Where an entry point that kept its lock in the tree left it.
+ws_lock_legacy() { printf '%s/%s/.run.lock' "$WORK_ROOT" "$1"; }
 
 prepare_workspace_dirs() {
     local name="$1"
@@ -299,7 +311,8 @@ cmd_info() {
     note "generations      : $(ls -1 "$STORE/generations" 2>/dev/null | tr '\n' ' ')"
     note "failed staging   : $(ls -1 "$STORE/staging" 2>/dev/null | tr '\n' ' ')"
     note "writer lock owner: $("${GENSTORE[@]}" owner --store "$STORE")"
-    note "workspaces       : $(ls -1 "$WORK_ROOT" 2>/dev/null | tr '\n' ' ')"
+    note "workspaces       : $(ls -1 "$WORK_ROOT" 2>/dev/null | grep -v '^\.' | tr '\n' ' ')"
+    note "workspace locks  : $(ls -1 "$WS_LOCK_ROOT" 2>/dev/null | tr '\n' ' ')"
     note "containers       : $(docker ps -a --filter "label=$L_INSTANCE=$INSTANCE" --format '{{.Names}}({{.State}})' 2>/dev/null | tr '\n' ' ')"
 }
 
@@ -411,7 +424,7 @@ cmd_run() {
     done
     [ -n "$name" ] || die "run: --workspace is required"
     case "$name" in _*|*/*|.*) die "run: workspace name $name is reserved or invalid" ;; esac
-    mkdir -p "$WORK_ROOT/$name"
+    mkdir -p "$(ws_lock_root)"
     exec "${GENSTORE[@]}" lock-exec --lock "$(ws_lock "$name")" --role "run:$name" --timeout 0 -- \
         "$SELF" __run-locked "$@"
 }
@@ -498,6 +511,42 @@ cmd_rollback() {
         "${GENSTORE[@]}" rollback --store "$STORE"
 }
 
+# Remove one workspace under the same lock `run` takes for it. The lock is held
+# across the removal and is not part of what is removed, so a run either keeps
+# the whole workspace or finds it gone and rebuilds it; it never sees a lock
+# that was replaced underneath it. A live holder is reported as busy (75) and
+# the workspace, its logs and its lock are left exactly as they were.
+clean_workspace() {
+    local name="$1" lock rc=0
+    lock="$(ws_lock "$name")"
+    mkdir -p "$(ws_lock_root)"
+    "${GENSTORE[@]}" lock-exec --lock "$lock" --role "clean:$name" --timeout 0 -- \
+        "$SELF" __clean-workspace-locked "$name" || rc=$?
+    if [ "$rc" -eq 75 ]; then
+        printf 'clean: workspace %s is busy, nothing was removed\n' "$name" >&2
+    fi
+    return "$rc"
+}
+
+cmd_clean_workspace_locked() {
+    local name="$1" legacy rc=0
+    legacy="$(ws_lock_legacy "$name")"
+    # A run started by an entry point that kept its lock inside the workspace is
+    # still a live owner of that tree; refuse rather than remove it underneath.
+    if [ -f "$legacy" ]; then
+        "${GENSTORE[@]}" lock-exec --lock "$legacy" --role "clean-probe:$name" --timeout 0 -- true >/dev/null 2>&1 || rc=$?
+        if [ "$rc" -eq 75 ]; then
+            printf 'clean: workspace %s is busy (a run still holds %s), nothing was removed\n' \
+                "$name" "$legacy" >&2
+            exit 75
+        fi
+        [ "$rc" -eq 0 ] || die "clean: cannot probe $legacy (exit $rc); nothing was removed"
+    fi
+    rm -rf "${WORK_ROOT:?}/$name"
+    rm -f "$LOG_DIR/$name"-*.log
+    note "removed workspace $name"
+}
+
 cmd_clean() {
     local name="" failed=0 stale=0
     while [ $# -gt 0 ]; do
@@ -515,9 +564,7 @@ cmd_clean() {
         note "reap: kept $REAP_KEPT container(s) of live runs"
     elif [ -n "$name" ]; then
         case "$name" in */*|.*|'') die "clean: invalid workspace name" ;; esac
-        rm -rf "${WORK_ROOT:?}/$name"
-        rm -f "$LOG_DIR/$name"-*.log
-        note "removed workspace $name"
+        clean_workspace "$name" || exit $?
     elif [ "$failed" -eq 1 ]; then
         # Staging is only touched under the writer lock, so a running warm is never cut short.
         exec "${GENSTORE[@]}" lock-exec --store "$STORE" --role clean-failed --timeout 0 -- \
@@ -541,6 +588,7 @@ main() {
         verify) cmd_verify "$@" ;;
         rollback) cmd_rollback ;;
         clean) cmd_clean "$@" ;;
+        __clean-workspace-locked) cmd_clean_workspace_locked "$@" ;;
         help|-h|--help) usage ;;
         *) usage; exit 1 ;;
     esac
