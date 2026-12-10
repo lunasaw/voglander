@@ -25,7 +25,7 @@ import re
 from typing import List, Tuple
 
 
-# Marker pattern: "候选 SHA:" followed by the candidate field.
+# Marker pattern: the candidate SHA label followed by a colon.
 MARKER = re.compile(r'候选\s*SHA\s*[:：]')
 
 # A candidate must be exactly 40 hexadecimal characters, nothing more.
@@ -82,13 +82,13 @@ def extract_candidate_shas(text: str) -> Tuple[int, List[str], str]:
     matches = list(MARKER.finditer(text))
 
     if not matches:
-        return EXIT_MISSING, [], "ERROR: Missing '候选 SHA:' marker or SHA field"
+        return EXIT_MISSING, [], "ERROR: Missing candidate SHA marker or value"
 
     shas: List[str] = []
     for match in matches:
         token = _trim_boundaries(_first_token_after(text, match.end()))
         if not token:
-            return EXIT_MISSING, [], "ERROR: Missing '候选 SHA:' marker or SHA field"
+            return EXIT_MISSING, [], "ERROR: Missing candidate SHA marker or value"
 
         normalized = normalize_sha(token)
         if not FULL_SHA.match(normalized):
