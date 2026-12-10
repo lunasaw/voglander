@@ -17,7 +17,9 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -28,8 +30,17 @@ import org.springframework.web.server.ResponseStatusException;
 
 import io.github.lunasaw.voglander.repository.cascade.CascadeAttemptStore.Leg;
 import jakarta.servlet.http.HttpServletRequest;
+import lombok.extern.slf4j.Slf4j;
 
-/** Registration only. Does not attest media, authorize SIP, or release any resource. */
+/**
+ * Registration only. Does not attest media, authorize SIP, or release any resource.
+ *
+ * <p>The peer decides whether to emit an INVITE from this response alone, so every rejection and
+ * every unverifiable dependency is answered with its own non-2xx status. The shared advice in
+ * {@code GlobalExceptionHandler} renders domain exceptions as a 200 envelope, which would read as
+ * a successful registration, so this endpoint keeps its own handlers.
+ */
+@Slf4j
 @RestController
 @RequestMapping("/internal/cascade/v1/attempts")
 @ConditionalOnProperty(name = "voglander.cascade.managed-peer.enabled", havingValue = "true")
@@ -115,6 +126,32 @@ public class ManagedCascadeAttemptController {
         throw new ResponseStatusException(HttpStatus.FORBIDDEN);
     }
 
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<Rejection> rejected(ResponseStatusException error) {
+        return ResponseEntity.status(error.getStatusCode()).header("Cache-Control", "no-store")
+            .body(new Rejection("REJECTED"));
+    }
+
+    @ExceptionHandler(DataAccessException.class)
+    public ResponseEntity<Rejection> unavailable(DataAccessException error) {
+        log.error("Managed cascade attempt registration is unavailable", error);
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).header("Cache-Control", "no-store")
+            .body(new Rejection("UNAVAILABLE"));
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<Rejection> unreadable(HttpMessageNotReadableException error) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).header("Cache-Control", "no-store")
+            .body(new Rejection("REJECTED"));
+    }
+
+    @ExceptionHandler(RuntimeException.class)
+    public ResponseEntity<Rejection> failed(RuntimeException error) {
+        log.error("Managed cascade attempt registration failed", error);
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).header("Cache-Control", "no-store")
+            .body(new Rejection("UNAVAILABLE"));
+    }
+
     private static UUID canonicalUuid(String text) {
         try {
             UUID id = UUID.fromString(text);
@@ -132,4 +169,6 @@ public class ManagedCascadeAttemptController {
     }
 
     public record Registration(String registration) {}
+
+    public record Rejection(String rejection) {}
 }
