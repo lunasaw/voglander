@@ -54,6 +54,18 @@ class TianyanMapConfigTest {
             .andExpect(status().isNotFound());
     }
 
+    @Test
+    void bothLookupAliasesAreOfflineAndKeepEnrollmentGate() throws Exception {
+        var mvc = mvc(null, true);
+        for (String base : new String[]{"/api/tianyan/v1", "/tianyan/v1"}) {
+            mvc.perform(get(base + "/regions/lookup").header("Authorization", "Bearer enrolled").param("q", "110101"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.regionVersion").value("offline-seed-v1"))
+                .andExpect(jsonPath("$.data.items[0].parentCode").value("110000"));
+            mvc.perform(get(base + "/regions/lookup").header("Authorization", "Bearer admin").param("q", "110101"))
+                .andExpect(status().isNotFound());
+        }
+    }
+
     private MockMvc mvc(AmapProxyController proxy, boolean enabled) {
         var beans = new StaticListableBeanFactory();
         if (proxy != null) beans.addBean("proxy", proxy);
@@ -65,7 +77,11 @@ class TianyanMapConfigTest {
         when(auth.getUserByToken("enrolled")).thenReturn(enrolled);
         when(auth.getUserByToken("admin")).thenReturn(admin);
         var app = new TianyanApplication(null, null, new TianyanActors(enabled, false, false, "2"), false);
-        return MockMvcBuilders.standaloneSetup(new TianyanController(new AuthenticatedUserResolver(auth), app,
-            null, null, beans.getBeanProvider(AmapProxyController.class))).build();
+        var controller = new TianyanController(new AuthenticatedUserResolver(auth), app,
+            null, null, beans.getBeanProvider(AmapProxyController.class));
+        var catalog = new io.github.lunasaw.voglander.service.tianyan.TianyanRegionCatalog(false, "", "", "", true);
+        var lookup = new io.github.lunasaw.voglander.service.tianyan.AdministrativeRegionLookup(catalog, "", "", false);
+        org.springframework.test.util.ReflectionTestUtils.setField(controller, "regionLookup", lookup);
+        return MockMvcBuilders.standaloneSetup(controller).build();
     }
 }

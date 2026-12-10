@@ -7,6 +7,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.charset.StandardCharsets;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.regex.Pattern;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.Statement;
@@ -17,18 +21,18 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /**
- * D3 红线测试：把 SQLite 全量脚本和运行时 initializer 的 26 表契约钉成 CI 失败。
- * 这一差异钉成 CI 失败。
+ * D3 红线测试：校验运行时 SQLite initializer 完整实现全量脚本声明的业务表。
  * <p>
  * 纯单元测试（不起 Spring 上下文）：对一个全新临时 SQLite 文件运行<b>真实</b>的
  * {@link SqliteSchemaInitializer#initSchemaIfEmpty()}（加载 classpath {@code db/voglander-sqlite.sql}），
  * 断言：
  * <ol>
- *   <li>建出全 26 张 {@code tb_} 业务表；</li>
+ *   <li>建出全量脚本声明的 {@code tb_} 业务表，包括业务设置；</li>
  *   <li>admin 种子（id=1）存在；</li>
  *   <li>建表后校验生效：sentinel 在但表残缺时 fail-fast，不留隐性坏库；</li>
  *   <li>已初始化库（sentinel 在且表齐全）二次调用直接跳过，幂等。</li>
@@ -39,8 +43,11 @@ import org.springframework.test.util.ReflectionTestUtils;
 @DisplayName("D3 — SQLite clone-and-run 建表完整性")
 class SqliteSchemaInitializerTest {
 
-    /** 脚本权威 tb_ 业务表数（sequence 表不在 tb_% 过滤内） */
-    private static final int EXPECTED_TABLE_COUNT = 26;
+    private static final int LEGACY_MINIMUM_TABLES = 26;
+    private static final String BUSINESS_SETTINGS_TABLE = "tb_business_setting_kv";
+    private static final Pattern AUTHORITY_TABLE = Pattern.compile(
+        "(?im)^\\s*CREATE[ \\t]+TABLE[ \\t]+(?:IF[ \\t]+NOT[ \\t]+EXISTS[ \\t]+)?"
+            + "[`\"\\[]?(tb_[a-z0-9_]+)[`\"\\]]?(?=\\s|\\()");
 
     private Path             dbFile;
     private DataSource       dataSource;
@@ -71,14 +78,42 @@ class SqliteSchemaInitializerTest {
         return initializer;
     }
 
-    private int countUserTables(DataSource ds) throws Exception {
-        String sql = "SELECT count(*) FROM sqlite_master WHERE type='table' AND name LIKE 'tb_%'";
+    private Set<String> userTables(DataSource ds) throws Exception {
+        Set<String> tables = new TreeSet<>();
+        String sql = "SELECT name FROM sqlite_master WHERE type='table' AND substr(name, 1, 3)='tb_'";
         try (Connection conn = ds.getConnection();
             Statement stmt = conn.createStatement();
             ResultSet rs = stmt.executeQuery(sql)) {
-            rs.next();
-            return rs.getInt(1);
+            while (rs.next()) tables.add(rs.getString(1));
         }
+        return tables;
+    }
+
+    private int countUserTables(DataSource ds) throws Exception {
+        return userTables(ds).size();
+    }
+
+    private Set<String> authorityTables() throws IOException {
+        // Discover declarations without executing the same SQL parser/initializer as the code under test.
+        Set<String> names = new TreeSet<>();
+        for (String source : java.util.List.of("db/voglander-sqlite.sql",
+            "db/migration/sqlite/1.0.22-image-collection-region-rule.sql",
+            "db/migration/sqlite/1.0.23-image-collection-region-dispatch.sql",
+            "db/migration/sqlite/1.0.28-cascade-attempt-fence.sql")) {
+            try (var input = new ClassPathResource(source).getInputStream()) {
+                var declarations = AUTHORITY_TABLE.matcher(new String(input.readAllBytes(), StandardCharsets.UTF_8));
+                while (declarations.find()) names.add(declarations.group(1));
+            }
+        }
+        assertTrue(names.size() >= LEGACY_MINIMUM_TABLES, "权威脚本不能少于旧版核心业务表数");
+        return names;
+    }
+
+    private void assertAuthoritySchema(String scenario) throws Exception {
+        Set<String> actual = userTables(dataSource);
+        assertTrue(actual.contains(BUSINESS_SETTINGS_TABLE), scenario + "必须包含业务设置表");
+        assertTrue(actual.contains("tb_onvif_network_setting"), scenario + "必须包含 ONVIF 运行设置表");
+        assertEquals(authorityTables(), actual, scenario + "的业务表集合必须匹配权威脚本，防止建表中途中断");
     }
 
     private boolean tableExists(DataSource ds, String table) throws Exception {
@@ -91,14 +126,11 @@ class SqliteSchemaInitializerTest {
     }
 
     @Test
-    @DisplayName("全新空库 → 真实建表流程 → 建出全 26 张 tb_ 表")
-    void freshDb_shouldBuildAll26Tables() throws Exception {
+    @DisplayName("全新空库 → 真实建表流程 → 业务表集合符合权威脚本")
+    void freshDb_shouldBuildAuthorityTables() throws Exception {
         newInitializer(dataSource).initSchemaIfEmpty();
 
-        int actual = countUserTables(dataSource);
-        assertEquals(EXPECTED_TABLE_COUNT, actual,
-            "期望建出 " + EXPECTED_TABLE_COUNT + " 张 tb_ 表，实际 " + actual
-                + "（Spring ResourceDatabasePopulator 语句切分中断的回归红线）");
+        assertAuthoritySchema("全新数据库");
     }
 
     @Test
@@ -153,7 +185,7 @@ class SqliteSchemaInitializerTest {
     }
 
     @Test
-    @DisplayName("旧坏库自愈（sentinel 改判核心）：旧 tb_user 在但末表缺失 → 重新建表至 26 张")
+    @DisplayName("旧坏库自愈（sentinel 改判核心）：旧 tb_user 在但末表缺失 → 重新建出权威脚本业务表")
     void oldBrokenStateWithLegacySentinel_shouldSelfHeal() throws Exception {
         // 模拟 D3 历史坏库：旧 sentinel tb_user 已建（建表序列靠前），但脚本在末尾中断，
         // 真正最后一张 tb_cascade_channel 缺失。旧实现以 tb_user 为 sentinel 会误判已初始化、永久残缺。
@@ -162,11 +194,10 @@ class SqliteSchemaInitializerTest {
             stmt.execute("CREATE TABLE tb_user (id INTEGER PRIMARY KEY, username VARCHAR(64))");
         }
 
-        // 新 sentinel = tb_cascade_channel 缺失 → 应重新执行建表 → 自愈到 26 张
+        // 新 sentinel = tb_cascade_channel 缺失 → 应重新执行建表 → 恢复全量脚本定义
         newInitializer(dataSource).initSchemaIfEmpty();
 
-        assertEquals(EXPECTED_TABLE_COUNT, countUserTables(dataSource),
-            "旧坏库（仅 tb_user 在）应被 sentinel 改判识别并重建至 26 张");
+        assertAuthoritySchema("旧坏库自愈后的数据库");
         assertTrue(tableExists(dataSource, "tb_cascade_channel"), "自愈后末表 tb_cascade_channel 应存在");
     }
 }

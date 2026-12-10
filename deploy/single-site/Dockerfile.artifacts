@@ -1,0 +1,6 @@
+# Runtime-only packaging from the exact artifacts that passed acceptance.
+# Build context must contain only voglander.jar and onvif-server.jar.
+ARG VOG_RUNTIME_BASE_IMAGE
+FROM ${VOG_RUNTIME_BASE_IMAGE}
+COPY --chmod=0444 voglander.jar /opt/voglander/voglander.jar
+COPY --chmod=0444 onvif-server.jar /opt/voglander/onvif-server.jar

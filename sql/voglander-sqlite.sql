@@ -1029,3 +1029,39 @@ FROM tb_menu
 WHERE id IN (700, 701, 702, 70101, 70102, 70103, 70104, 70105, 70201, 70202, 70203);
 
 PRAGMA foreign_keys = ON;
+
+-- Versioned administrative ancestry of image collection tasks.
+CREATE TABLE IF NOT EXISTS tb_image_collection_region_scope (
+    task_id VARCHAR(64) NOT NULL,
+    region_version VARCHAR(32) NOT NULL,
+    region_code VARCHAR(6) NOT NULL,
+    PRIMARY KEY (region_version, region_code, task_id)
+);
+
+-- A single settings row uses an explicit revision so empty overrides and stale writes are distinguishable.
+CREATE TABLE IF NOT EXISTS tb_image_collection_region_setting (
+    id INTEGER PRIMARY KEY,
+    revision BIGINT NOT NULL DEFAULT 0,
+    region_version VARCHAR(32),
+    contents TEXT,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+INSERT INTO tb_image_collection_region_setting (id, revision)
+SELECT 1, 0 WHERE NOT EXISTS (SELECT 1 FROM tb_image_collection_region_setting WHERE id = 1);
+
+-- Runtime business preferences only; no credentials, seed rows, drops, or implicit data changes.
+CREATE TABLE IF NOT EXISTS tb_business_setting_kv (
+    setting_key VARCHAR(64) PRIMARY KEY,
+    boolean_value SMALLINT NOT NULL CHECK (boolean_value IN (0, 1)),
+    revision BIGINT NOT NULL CHECK (revision > 0),
+    updated_epoch_ms BIGINT NOT NULL
+);
+
+-- ONVIF network policy only. Empty policy denies all; existing deployments have no new row.
+CREATE TABLE IF NOT EXISTS tb_onvif_network_setting (
+    id SMALLINT PRIMARY KEY CHECK (id = 1),
+    allowed_subnets VARCHAR(1024) NOT NULL,
+    discovery_enabled SMALLINT NOT NULL CHECK (discovery_enabled IN (0, 1)),
+    revision BIGINT NOT NULL CHECK (revision > 0),
+    updated_epoch_ms BIGINT NOT NULL
+);

@@ -13,6 +13,7 @@ import io.github.lunasaw.voglander.service.tianyan.TianyanApplication;
 import io.github.lunasaw.voglander.service.tianyan.TianyanApplication.CreateTask;
 import io.github.lunasaw.voglander.service.tianyan.TianyanApplication.Failure;
 import io.github.lunasaw.voglander.service.tianyan.TianyanApplication.Filters;
+import io.github.lunasaw.voglander.service.tianyan.AdministrativeRegionLookup;
 import io.github.lunasaw.voglander.service.tianyan.TianyanReferenceRoutes;
 import io.github.lunasaw.voglander.web.api.auth.AuthenticatedUserResolver;
 import io.github.lunasaw.voglander.web.api.device.map.AmapProxyController;
@@ -68,6 +69,16 @@ public class TianyanController {
         @RequestParam(required=false) String parentCode,@RequestParam(required=false) String q,
         @RequestParam(required=false) String version,@RequestParam(required=false) Integer limit,@RequestParam(required=false) String cursor) {
         return AjaxResult.success(app.regions(owner(bearer),parentCode,q,version,limit,cursor));
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    private AdministrativeRegionLookup regionLookup;
+
+    @GetMapping("/regions/lookup")
+    public AjaxResult<AdministrativeRegionLookup.Result> lookup(@RequestHeader(value="Authorization",required=false) String bearer,
+        @RequestParam String q, @RequestParam(required=false) String regionVersion, @RequestParam(required=false) String source) {
+        app.admit(owner(bearer));
+        return AjaxResult.success(regionLookup.lookup(q,regionVersion,source));
     }
 
     @GetMapping("/regions/{code}/neighbors")

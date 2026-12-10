@@ -65,6 +65,45 @@ public class RegionalMediaStore {
 
     @Transactional
     public RegionalMediaTopology replace(RegionalMediaTopology proposed, String operator) {
+        // Take the same writer lock first, including on SQLite DEFERRED transactions.
+        lockAdmission();
+        var current = requireRevision(proposed.revision());
+        if (proposed.regionTags() != null && !proposed.regionTags().equals(current.regionTags())) {
+            throw new IllegalArgumentException("请在区域标签页单独维护标签");
+        }
+        return persist(proposed.withRegionTags(current.regionTags()), operator, false);
+    }
+
+    @Transactional
+    public RegionalMediaTopology replaceRegionTags(long revision, Map<String, RegionalMediaTopology.RegionTag> proposed, String operator) {
+        if (proposed == null) throw new IllegalArgumentException("区域标签列表不能为空");
+        // Serialize against allocations just like the existing regional reservation path.
+        lockAdmission();
+        var current = requireRevision(revision);
+        if (!proposed.keySet().containsAll(current.regionTags().keySet())) {
+            throw new IllegalArgumentException("区域标签标识不可删除，请停用不再引用的标签");
+        }
+        var tags = new java.util.LinkedHashMap<String, RegionalMediaTopology.RegionTag>();
+        proposed.forEach((id, tag) -> tags.put(id, tag == null || tag.name() == null ? tag
+            : new RegionalMediaTopology.RegionTag(tag.name().strip(), tag.active())));
+        var candidate = current.withRegionTags(tags).validate();
+        for (String used : jdbc.queryForList("SELECT DISTINCT region FROM tb_regional_media_lease", String.class)) {
+            var tag = tags.get(used);
+            // A lease may predate the migration; do not create an inactive alias for that live region either.
+            if (tag != null && !tag.active()) {
+                throw new IllegalArgumentException("区域仍有活动会话，不能停用：" + used);
+            }
+        }
+        return persist(candidate, operator, true);
+    }
+
+    private RegionalMediaTopology requireRevision(long revision) {
+        var current = read().orElseThrow(() -> new IllegalStateException("区域调度存储未就绪"));
+        if (current.revision() != revision) throw new IllegalStateException("区域调度策略已变更，请刷新后重试");
+        return current;
+    }
+
+    private RegionalMediaTopology persist(RegionalMediaTopology proposed, String operator, boolean tagChange) {
         proposed.validate();
         RegionalMediaTopology next = proposed.next();
         String serialized = encode(next);
@@ -73,7 +112,7 @@ public class RegionalMediaStore {
             next.revision(), serialized, proposed.revision());
         if (changed != 1) throw new IllegalStateException("区域调度策略已变更，请刷新后重试");
         jdbc.update("INSERT INTO tb_regional_media_audit(revision, operator_id, changed_at, summary) VALUES (?,?,?,?)",
-            next.revision(), operator, System.currentTimeMillis(), "调度 " + (next.dispatchEnabled() ? "启用" : "停用")
+            next.revision(), operator, System.currentTimeMillis(), tagChange ? "更新区域标签 " + next.regionTags().size() : "调度 " + (next.dispatchEnabled() ? "启用" : "停用")
                 + "；设备 " + next.deviceRegions().size() + "；节点 " + next.nodes().size() + "；回退区域 " + next.fallbacks().size());
         return next;
     }
@@ -145,7 +184,7 @@ public class RegionalMediaStore {
 
     private RegionalMediaTopology decode(String value) {
         if (value.isBlank()) return RegionalMediaTopology.empty();
-        try { return json.readValue(value, RegionalMediaTopology.class).validate(); }
+        try { return json.readValue(value, RegionalMediaTopology.class).normalizeStoredTags().validate(); }
         catch (JsonProcessingException ex) { throw new IllegalStateException("区域调度策略损坏"); }
     }
 

@@ -19,7 +19,7 @@ public class TianyanStore {
     public record EventReceipt(String digest, String event, long revision, boolean removed) {}
     public record Task(String owner, String id, String digest, String type, String target, String region, String version,
                        String cameras, String state, String cleanup, long fence, long revision, long step, long window,
-                       String child, long created, long updated) {}
+                       String child, long created, long updated, String regionPath) {}
     public record Observation(String id, String task, long step, String kind, String camera, long observed, long received,
                               String evidence, long revision) {}
     public record Evidence(String id, String camera, long capture, long expiry) {}
@@ -168,14 +168,14 @@ public class TianyanStore {
     }
 
     public Task task(String owner, String id) {
-        return one(db.query("SELECT * FROM ty_track_task WHERE owner_id=? AND task_id=?", TianyanStore::task,owner,id));
+        return one(db.query("SELECT t.*, s.region_path FROM ty_track_task t LEFT JOIN ty_task_region_snapshot s ON s.owner_id=t.owner_id AND s.task_id=t.task_id WHERE t.owner_id=? AND t.task_id=?", TianyanStore::task,owner,id));
     }
 
     public List<Task> tasks(String owner, String state, long beforeMs, String beforeId, int limit) {
         return db.query("""
-            SELECT * FROM ty_track_task WHERE owner_id=? AND (state=? OR ?='ALL')
-            AND (updated_ms<? OR (updated_ms=? AND task_id<?))
-            ORDER BY updated_ms DESC,task_id DESC LIMIT ?
+            SELECT t.*, s.region_path FROM ty_track_task t LEFT JOIN ty_task_region_snapshot s ON s.owner_id=t.owner_id AND s.task_id=t.task_id WHERE t.owner_id=? AND (state=? OR ?='ALL')
+            AND (updated_ms<? OR (updated_ms=? AND t.task_id<?))
+            ORDER BY updated_ms DESC,t.task_id DESC LIMIT ?
             """,TianyanStore::task,owner,state,state,beforeMs,beforeMs,beforeId,limit);
     }
 
@@ -185,15 +185,15 @@ public class TianyanStore {
     }
 
     public List<Task> active() {
-        return db.query("SELECT * FROM ty_track_task WHERE state IN ('STARTING','RUNNING','STOPPING') "
-            + "ORDER BY updated_ms,owner_id,task_id LIMIT 64",TianyanStore::task);
+        return db.query("SELECT t.*, s.region_path FROM ty_track_task t LEFT JOIN ty_task_region_snapshot s ON s.owner_id=t.owner_id AND s.task_id=t.task_id WHERE state IN ('STARTING','RUNNING','STOPPING') "
+            + "ORDER BY updated_ms,t.owner_id,t.task_id LIMIT 64",TianyanStore::task);
     }
 
     private static Task task(ResultSet r,int n) throws SQLException {
         return new Task(r.getString("owner_id"),r.getString("task_id"),r.getString("request_digest"),r.getString("target_type"),
             r.getString("target_ref"),r.getString("region_code"),r.getString("region_version"),r.getString("camera_ids"),
             r.getString("state"),r.getString("cleanup_state"),r.getLong("fence"),r.getLong("revision"),
-            r.getLong("next_step"),r.getLong("window_num"),r.getString("window_id"),r.getLong("created_ms"),r.getLong("updated_ms"));
+            r.getLong("next_step"),r.getLong("window_num"),r.getString("window_id"),r.getLong("created_ms"),r.getLong("updated_ms"),r.getString("region_path"));
     }
 
     public void addTask(Task t) {
@@ -203,6 +203,10 @@ public class TianyanStore {
             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             """,t.owner,t.id,t.digest,t.type,t.target,t.region,t.version,t.cameras,t.state,t.cleanup,t.fence,t.revision,t.step,
             t.window,t.child,t.created,t.updated);
+        if (t.regionPath()!=null) {
+            db.update("INSERT INTO ty_task_region_snapshot(owner_id,task_id,region_path) VALUES(?,?,?)",
+                t.owner(),t.id(),t.regionPath());
+        }
     }
 
     public boolean attachWindow(Task t, String child, long now) {

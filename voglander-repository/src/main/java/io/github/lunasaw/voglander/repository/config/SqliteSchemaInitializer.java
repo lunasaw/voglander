@@ -105,6 +105,7 @@ public class SqliteSchemaInitializer {
                 verifyLegacySchemaComplete();
                 migrateBusinessTaskSchema();
                 migrateImageSchema();
+                migrateRuntimeSettingsSchema();
                 verifySchemaComplete();
                 log.debug("SQLite 已存在 sentinel 表 {} 且迁移后表数达标，跳过全量建表", SENTINEL_TABLE);
                 return;
@@ -122,6 +123,7 @@ public class SqliteSchemaInitializer {
             // 空库全量脚本已含图像表；仍运行幂等 migration 以登记 history 并验证关键索引。
             migrateBusinessTaskSchema();
             migrateImageSchema();
+            migrateRuntimeSettingsSchema();
             verifySchemaComplete();
             log.info("SQLite schema 初始化完成（建表 {} 张 + 默认 admin/角色/菜单种子）", EXPECTED_TABLE_COUNT);
         } catch (RuntimeException e) {
@@ -163,6 +165,18 @@ public class SqliteSchemaInitializer {
             migrator.setDataSource(dataSource);
         }
         migrator.migrate();
+    }
+
+    /** Additive and replay-safe, including existing single-site SQLite volumes. */
+    private void migrateRuntimeSettingsSchema() throws java.sql.SQLException {
+        try (Connection connection = dataSource.getConnection()) {
+            new ResourceDatabasePopulator(new ClassPathResource(
+                "db/migration/sqlite/1.0.21-business-runtime-settings.sql"), new ClassPathResource(
+                "db/migration/sqlite/1.0.22-image-collection-region-rule.sql"), new ClassPathResource(
+                "db/migration/sqlite/1.0.23-image-collection-region-dispatch.sql"), new ClassPathResource(
+                "db/migration/sqlite/1.0.24-onvif-network-settings.sql"), new ClassPathResource(
+                "db/migration/sqlite/1.0.28-cascade-attempt-fence.sql")).populate(connection);
+        }
     }
 
     private void migrateBusinessTaskSchema() {

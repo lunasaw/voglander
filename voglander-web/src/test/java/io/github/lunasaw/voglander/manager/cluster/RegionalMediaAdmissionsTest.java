@@ -33,7 +33,8 @@ class RegionalMediaAdmissionsTest {
     @Test
     void dbTransactionPreventsCrossInstanceOverbookingAndPlacementSurvivesPolicyEdit() throws Exception {
         var fixture = fixture();
-        fixture.firstStore.replace(policy(0,true,true,false),"1");
+        seedLabels(fixture.firstStore);
+        fixture.firstStore.replace(policy(1,true,true,false),"1");
         var pool=Executors.newFixedThreadPool(2);
         RegionalMediaAdmissions.Claim one;
         RegionalMediaAdmissions.Claim two;
@@ -53,10 +54,10 @@ class RegionalMediaAdmissionsTest {
         assertEquals(Map.of("east",1,"west",1),fixture.secondStore.counts());
         assertThrows(IllegalStateException.class, () -> fixture.claim("overbook", fixture.second, fixture.secondTx));
 
-        var committed=fixture.firstStore.replace(policy(1,true,false,true),"1");
-        assertEquals(2,committed.revision());
-        assertThrows(IllegalStateException.class, () -> fixture.secondStore.replace(policy(1,true,true,false),"1"));
-        assertEquals(2,fixture.secondStore.audit(10).size());
+        var committed=fixture.firstStore.replace(policy(2,true,false,true),"1");
+        assertEquals(3,committed.revision());
+        assertThrows(IllegalStateException.class, () -> fixture.secondStore.replace(policy(2,true,true,false),"1"));
+        assertEquals(3,fixture.secondStore.audit(10).size());
         assertEquals(2,fixture.secondStore.allocations(10).size());
         assertThrows(IllegalStateException.class, () -> fixture.claim("draining", fixture.second, fixture.secondTx));
         fixture.first.release(one);
@@ -76,7 +77,8 @@ class RegionalMediaAdmissionsTest {
     @Test
     void explicitFallbackOnlyAndUnsupportedCapabilitiesFailClosed() {
         var fixture = fixture();
-        fixture.firstStore.replace(policy(0,true,false,false),"1");
+        seedLabels(fixture.firstStore);
+        fixture.firstStore.replace(policy(1,true,false,false),"1");
         var first=fixture.claim("one", fixture.first, fixture.firstTx);
         assertEquals("east",first.nodeId());
         assertThrows(IllegalStateException.class, () -> fixture.claim("no-fallback", fixture.second, fixture.secondTx));
@@ -109,6 +111,13 @@ class RegionalMediaAdmissionsTest {
         }
         return new Fixture(first, second, new RegionalMediaAdmissions(first,nodes,health), new RegionalMediaAdmissions(second,nodes,health),
             new TransactionTemplate(new DataSourceTransactionManager(one)),new TransactionTemplate(new DataSourceTransactionManager(two)));
+    }
+
+    private static void seedLabels(RegionalMediaStore store) {
+        var tags = new java.util.HashMap<>(store.read().orElseThrow().regionTags());
+        tags.put("east", new RegionalMediaTopology.RegionTag("东部", true));
+        tags.put("west", new RegionalMediaTopology.RegionTag("西部", true));
+        store.replaceRegionTags(0, tags, "1");
     }
 
     private static RegionalMediaTopology policy(long rev,boolean enabled,boolean fallback,boolean drain) {

@@ -90,6 +90,8 @@ Web 服务类型 Key**。JS Key 或 JS 安全密钥都不能替代；错配的�
 `USERKEY_PLAT_NOMATCH (10009)`。域名限制应配置在 JS Key，服务端 Key 按环境和
 高德控制台支持的策略限制。切勿把 Web 服务 Key 放进前端环境变量。
 
+单站点管理员也可直接在「业务设置 → 高德地图 → 路线规划 Web 服务 Key」保存、换发或移除该 Key。业务设置独立加密落盘，只显示是否已保存，不回显 Key，下次路线请求即生效，无需重启。若部署层已有显式路线 Key 或挂载文件，以部署层为准。
+
 有批准的隔离环境时，由密钥管理系统把 Web 服务 Key 挂载成仅应用可读的文件，
 只给 `TY_AMAP_WEB_KEY_SECRET_FILE` 配置文件路径，不给它填 Key 内容。进行部署
 编排时按站点既有 Compose 文件列表添加 `compose.tianyan-route.yml`；此叠加只挂载
@@ -100,3 +102,30 @@ Web 服务类型 Key**。JS Key 或 JS 安全密钥都不能替代；错配的�
 
 在获准的隔离演练环境使用 `TY_REQUIRE_ACTUAL_AMAP_ROUTES=1` 验证 A→C、C→A
 驾车和 A→B 步行；凭据、上游完整请求 URL 和会话令牌不进入日志或验收产物。
+
+### 双节点开箱集群
+
+默认 `docker compose up` 同时启动两个生产媒体节点：`zlm-product`（北京，
+`beijing`）和 `zlm-shanghai`（上海，`shanghai`）。注册时写入离线元数据；
+只有各自容器实际发出的心跳才更新在线状态，媒体 API/Hook 不对宿主机公开。
+启动不会创建设备、媒体流或调度租约。独立协议验证台另有内部媒体容器和
+独立数据域，不进入生产节点列表。
+
+首次启动初始化两个区域及其节点，调用集群页能力/协议检查即可确认各节点
+实际可连接。区域调度默认关闭；管理员可在区域编排配置页面绑定真实设备
+和启用调度，服务重启不会覆盖已保存的编排策略或已有节点资料。北京保留
+既有节点标识、录像挂载和普通播放优先权；上海有独立录像数据卷，当前
+单站云录像索引仍以原北京地址为准，不把上海节点加入既有索引冒充可回放。
+
+生产建议按默认映射保留 SIP 5060、北京 RTC 18000/RTP 31000–31063、上海
+RTC 18001/RTP 31100–31163，通过 `VOG_MEDIA_IP` 宣告设备可访问的 IPv4。
+Mac 与 Linux Docker 均需使用相应宿主架构的 ZLM 镜像；检查镜像平台，
+如镜像仓库提供的平台不匹配，用 `VOG_ZLM_IMAGE` 指向可信的同架构固定镜像。
+项目级镜像前缀不修改 Docker 全局设置。仅并行验收时可用
+`VOG_SIP_HOST_PORT`、`VOG_PRIMARY_RTC_HOST_PORT`、`VOG_PRIMARY_RTP_HOST_RANGE`、
+`VOG_SHANGHAI_RTC_HOST_PORT`、`VOG_SHANGHAI_RTP_HOST_RANGE` 和 `VOG_EDGE_PORT`
+移开宿主端口；这些覆写不改容器内监听/SDP 端口，不用于宣称实际跨 NAT 播放。
+
+只在测试栈上执行 `python3 deploy/single-site/tests/stock-media-cluster-smoke.py
+--project vg-stock-<test> --port <edge-port>`。探针要求 Docker 原生架构、两个不同
+真实节点、各至少两次新心跳增长、独立协议台不泄露进生产，以及真实集群能力查询。

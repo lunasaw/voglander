@@ -47,15 +47,18 @@ class SqliteImageSchemaMigratorTest {
     }
 
     @Test
-    @DisplayName("旧 21 表 app.db 启动后迁移为通用任务加图像三表")
+    @DisplayName("旧 21 表 app.db 启动后补齐通用任务、图像及区划设置")
     void legacyDatabase_shouldUpgradeToImageSchema() throws Exception {
         prepareLegacyDatabase();
         assertEquals(21, countBusinessTables());
 
         newInitializer().initSchemaIfEmpty();
 
-        assertEquals(26, countBusinessTables());
+        assertEquals(28, countBusinessTables());
         assertTrue(tableExists("tb_image_asset"));
+        assertTrue(tableExists("tb_image_collection_region_scope"));
+        assertTrue(tableExists("tb_image_collection_region_setting"));
+        assertEquals(1, scalar("SELECT count(*) FROM tb_image_collection_region_setting WHERE id=1 AND revision=0"));
         assertTrue(tableExists("tb_biz_task_execution"));
         assertTrue(indexExists("idx_image_collection_config_camera"));
         assertEquals(1, countMigrationHistory());
@@ -68,9 +71,13 @@ class SqliteImageSchemaMigratorTest {
         SqliteSchemaInitializer initializer = newInitializer();
 
         initializer.initSchemaIfEmpty();
+        try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
+            statement.executeUpdate("UPDATE tb_image_collection_region_setting SET revision=1, region_version='fixture-v1', contents='[]' WHERE id=1");
+        }
         initializer.initSchemaIfEmpty();
+        assertEquals(1, scalar("SELECT count(*) FROM tb_image_collection_region_setting WHERE id=1 AND revision=1 AND contents='[]'"));
 
-        assertEquals(26, countBusinessTables());
+        assertEquals(28, countBusinessTables());
         assertEquals(1, countMigrationHistory());
     }
 
@@ -159,6 +166,8 @@ class SqliteImageSchemaMigratorTest {
             populator.populate(connection);
             try (Statement statement = connection.createStatement()) {
                 statement.execute("DROP TABLE tb_image_collection_config");
+                statement.execute("DROP TABLE tb_image_collection_region_scope");
+                statement.execute("DROP TABLE tb_image_collection_region_setting");
                 statement.execute("DROP TABLE tb_image_asset_source");
                 statement.execute("DROP TABLE tb_image_asset");
                 statement.execute("DROP TABLE tb_biz_task_event");

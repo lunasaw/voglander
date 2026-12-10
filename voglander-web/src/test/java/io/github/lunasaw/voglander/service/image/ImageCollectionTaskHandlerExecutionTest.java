@@ -172,6 +172,39 @@ class ImageCollectionTaskHandlerExecutionTest {
     }
 
     @Test
+    void regionRevokedWhilstOpeningLeaseNeverCallsSnapshotAndReleasesLease() throws Exception {
+        var handler = new ImageCollectionTaskHandler(configManager, leaseService, snapshotAdapter,
+            storage, validation, new ImageProperties(), participant, deviceManager, channelManager);
+        var policy = mock(ImageCollectionRegionExecutionPolicy.class);
+        handler.setRegionPolicy(policy);
+        var captureOptions = new JSONObject(); captureOptions.put("regionRuleId", "rule-1");
+        var config = new ImageCollectionConfigDTO();
+        config.setTaskId("btask-region"); config.setDeviceId("regional-device"); config.setChannelId("regional-channel");
+        config.setCaptureOptions(captureOptions);
+        when(configManager.getByTaskId("btask-region")).thenReturn(config);
+        var device = new DeviceDTO(); device.setStatus(DeviceConstant.Status.ONLINE);
+        var channel = new DeviceChannelDTO(); channel.setStatus(DeviceConstant.Status.ONLINE);
+        when(deviceManager.getDtoByDeviceId("regional-device")).thenReturn(device);
+        when(channelManager.getDtoByDeviceId("regional-device", "regional-channel")).thenReturn(channel);
+        var media = mock(io.github.lunasaw.voglander.service.live.MediaPlayService.class);
+        when(leaseService.acquire("regional-device", "regional-channel"))
+            .thenReturn(new CaptureStreamLease(media, "regional-stream", "node-1", "rtsp://localhost/fake"));
+        org.mockito.Mockito.doNothing().doThrow(ImageCollectionRegionExecutionPolicy.revoked()).when(policy)
+            .requireChild("btask-region", "rule-1", "regional-device", "regional-channel");
+
+        var payload = new JSONObject(); payload.put("payloadVersion", 1);
+        payload.put("regionRuleId", "rule-1");
+        payload.put("deviceId", "regional-device"); payload.put("channelId", "regional-channel");
+        ServiceException result = assertThrows(ServiceException.class,
+            () -> handler.execute(context("btask-region", "bexec-region"), payload));
+        assertEquals(ServiceExceptionEnum.IMAGE_PERMISSION_DENIED.getCode(), result.getCode());
+        verify(policy, org.mockito.Mockito.times(2))
+            .requireChild("btask-region", "rule-1", "regional-device", "regional-channel");
+        org.mockito.Mockito.verifyNoInteractions(snapshotAdapter, storage);
+        verify(media).stopLive("regional-stream");
+    }
+
+    @Test
     void execute_shouldReturnRetryableBusyFailureWhenCameraGuardIsHeld() throws Exception {
         ImageCollectionTaskHandler handler = new ImageCollectionTaskHandler(configManager, leaseService, snapshotAdapter,
             storage, validation, new ImageProperties(), participant, deviceManager, channelManager);

@@ -207,7 +207,6 @@ public class TianyanApplication {
         prepare(owner);key(idempotency);
         if(!actors.runtime()) throw new Failure(503,"TEMPORARILY_UNAVAILABLE","任务运行时未启用");
         if(request==null||request.regionVersion==null) throw bad("需要区域版本");
-        version(request.regionVersion);
         if(!("VEHICLE_DEMO".equals(request.targetType)&&"V-01".equals(request.targetRef)
             || "PERSON_DEMO".equals(request.targetType)&&Set.of("P-01","P-02").contains(Objects.toString(request.targetRef,"")))) {
             throw bad("仅接受登记的合成演练对象");
@@ -223,10 +222,12 @@ public class TianyanApplication {
                 if(!old.digest().equals(digest)) throw new Failure(409,"IDEMPOTENCY_MISMATCH","同一请求键对应了不同请求");
                 return taskView(old,cursor(owner,id,store.actor(owner).head()),false);
             }
+            version(request.regionVersion);
             if(store.activeCount(owner)>=6) throw new Failure(429,"QUOTA_EXCEEDED","演练任务数量已达上限");
             long now=now();
             var task=new Task(owner,id,digest,request.targetType,request.targetRef,request.regionCode,request.regionVersion,
-                String.join(",",cameras.stream().map(TianyanCatalog.Camera::id).toList()),"STARTING","PENDING",1,1,0,0,null,now,now);
+                String.join(",",cameras.stream().map(TianyanCatalog.Camera::id).toList()),"STARTING","PENDING",1,1,0,0,null,now,now,
+                JSONObject.toJSONString(regions.administrativePath(request.regionCode)));
             store.addTask(task);
             if(fixedFixture&&TianyanFixedFixture.REGION.equals(task.region())) {
                 store.addFixtureProfile(owner,id,TianyanFixedFixture.PROFILE);
@@ -395,6 +396,11 @@ public class TianyanApplication {
             "regionVersion",t.version(),"state",t.state(),"revision",t.revision(),"collectionHealth",
             t.state().equals("RUNNING")?"HEALTHY":t.state().equals("STARTING")?"STARTING":"INACTIVE",
             "cleanupState",t.cleanup(),"createdAt",iso(t.created()),"updatedAt",iso(t.updated()));
+        if(t.regionPath()!=null) {
+            var path=com.alibaba.fastjson2.JSON.parseArray(t.regionPath());
+            view.put("regionPath",path);
+            if(!path.isEmpty()) view.put("regionLabel",path.getJSONObject(path.size()-1).getString("label"));
+        }
         if(snapshot!=null) view.put("snapshotCursor",snapshot);
         if(expanded) {
             var last=store.latestHit(t.owner(),t.id(),"ALL");

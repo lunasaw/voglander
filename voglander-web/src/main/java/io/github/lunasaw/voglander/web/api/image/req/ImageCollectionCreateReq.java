@@ -13,6 +13,8 @@ public class ImageCollectionCreateReq {
     private String collectionMode;
     private String deviceId;
     private String channelId;
+    private String regionCode;
+    private String regionVersion;
     private Long scheduleStartTime;
     private Long scheduleEndTime;
     private Long intervalSeconds;

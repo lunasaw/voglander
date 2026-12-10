@@ -1,5 +1,6 @@
 package io.github.lunasaw.voglander.intergration.wrapper.gb28181.supplier;
 
+import io.github.lunasaw.voglander.common.constant.device.StartupExampleIdentity;
 import javax.sip.RequestEvent;
 import javax.sip.message.Response;
 
@@ -109,6 +110,7 @@ public class VoglanderServerDeviceSupplier implements ServerDeviceSupplier {
                 return false;
             }
 
+            if (StartupExampleIdentity.gbDevice(fromUserId)) return false;
             DeviceDTO deviceDTO = deviceManager.getDtoByDeviceId(fromUserId);
             if (deviceDTO == null) {
                 log.warn("发送方设备不存在或未注册: {}", fromUserId);
@@ -131,6 +133,7 @@ public class VoglanderServerDeviceSupplier implements ServerDeviceSupplier {
 
     @Override
     public Device getDevice(String deviceId) {
+        if (StartupExampleIdentity.gbDevice(deviceId)) return null;
         try {
             DeviceDTO deviceDTO = deviceManager.getDtoByDeviceId(deviceId);
             if (deviceDTO == null) {
@@ -147,6 +150,7 @@ public class VoglanderServerDeviceSupplier implements ServerDeviceSupplier {
 
     @Override
     public ToDevice getToDevice(String deviceId) {
+        if (StartupExampleIdentity.gbDevice(deviceId)) return null;
         try {
             DeviceDTO deviceDTO = deviceManager.getDtoByDeviceId(deviceId);
             if (deviceDTO == null) {
@@ -166,7 +170,7 @@ public class VoglanderServerDeviceSupplier implements ServerDeviceSupplier {
      */
     @Override
     public ToDevice getToDevice(Device device) {
-        if (device == null) {
+        if (device == null || StartupExampleIdentity.gbDevice(device.getUserId())) {
             return null;
         }
 

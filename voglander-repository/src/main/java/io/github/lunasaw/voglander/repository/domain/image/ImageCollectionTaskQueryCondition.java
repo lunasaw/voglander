@@ -15,6 +15,8 @@ public class ImageCollectionTaskQueryCondition implements Serializable {
     private String state;
     private String deviceId;
     private String channelId;
+    private String regionCode;
+    private String regionVersion;
     private String filterOwnerType;
     private String filterOwnerId;
     private String filterOrganizationId;

@@ -4,9 +4,11 @@ import io.github.lunasaw.voglander.common.enums.DeviceAgreementEnum;
 import io.github.lunasaw.voglander.common.enums.DeviceSubTypeEnum;
 import io.github.lunasaw.voglander.common.enums.DeviceProtocolEnum;
 import io.github.lunasaw.voglander.manager.domaon.dto.DeviceDTO;
+import io.github.lunasaw.voglander.web.config.StartupOfflineDeviceExamples;
 import lombok.Data;
 
 import java.io.Serializable;
+import java.util.List;
 
 /**
  * 设备 VO 模型
@@ -97,6 +99,9 @@ public class DeviceVO implements Serializable {
     //扩展信息
     private ExtendInfoVO extendInfo;
 
+    private Boolean startupExample;
+    private List<StartupOfflineDeviceExamples.History> startupHistory;
+
     public static DeviceVO convertVO(DeviceDTO dto) {
         if (dto == null) {
             return null;
@@ -127,6 +132,11 @@ public class DeviceVO implements Serializable {
         }
 
         deviceVO.setExtend(dto.getExtend());
+        var history = StartupOfflineDeviceExamples.readHistory(dto.getDeviceId(), dto.getExtend());
+        if (!history.isEmpty()) {
+            deviceVO.setStartupExample(true);
+            deviceVO.setStartupHistory(history);
+        }
 
         if (dto.getExtendInfo() != null) {
             ExtendInfoVO extendInfoVO = new ExtendInfoVO();

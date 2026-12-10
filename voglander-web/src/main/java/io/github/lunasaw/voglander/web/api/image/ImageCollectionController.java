@@ -85,7 +85,8 @@ public class ImageCollectionController {
         if (request == null || actor.getId() == null) throw new ServiceException(ServiceExceptionEnum.PARAM_ERROR);
         ImageCollectionCreateCommand command = new ImageCollectionCreateCommand(request.getTaskName(), request.getCollectionMode(),
             request.getDeviceId(), request.getChannelId(), request.scheduleStart(), request.scheduleEnd(), request.getIntervalSeconds(),
-            request.getRetentionPolicy(), "USER", actor.getId().toString(), null, idempotencyKey);
+            request.getRetentionPolicy(), "USER", actor.getId().toString(), null, idempotencyKey,
+            request.getRegionCode(), request.getRegionVersion());
         return AjaxResult.success(assembler.toCreateVO(applicationService.create(command)));
     }
 
@@ -95,10 +96,14 @@ public class ImageCollectionController {
         @RequestBody(required = false) ImageCollectionQueryReq request,
         @RequestParam(defaultValue = "1") int page, @RequestParam(defaultValue = "20") int size) {
         UserDTO actor = actorResolver.resolve(authorization); actorResolver.require(actor, ImageConstant.PERMISSION_COLLECTION_QUERY);
-        Page<ImageCollectionEnrichedDTO> source = applicationService.getEnrichedPage(request == null ? null : request.getTaskName(),
-            request == null ? null : request.getCollectionMode(), request == null ? null : request.getState(),
-            request == null ? null : request.getDeviceId(), request == null ? null : request.getChannelId(),
-            taskAuthorizationService.imageCollectionQueryScope(actor), page, size);
+        if (request == null) request = new ImageCollectionQueryReq();
+        var scope = taskAuthorizationService.imageCollectionQueryScope(actor);
+        Page<ImageCollectionEnrichedDTO> source = request.getRegionCode() == null && request.getRegionVersion() == null
+            ? applicationService.getEnrichedPage(request.getTaskName(), request.getCollectionMode(), request.getState(),
+                request.getDeviceId(), request.getChannelId(), scope, page, size)
+            : applicationService.getEnrichedPage(request.getTaskName(), request.getCollectionMode(), request.getState(),
+                request.getDeviceId(), request.getChannelId(), scope, page, size,
+                request.getRegionCode(), request.getRegionVersion());
         List<ImageCollectionVO> items = new ArrayList<>(); for (ImageCollectionEnrichedDTO item : source.getRecords()) items.add(assembler.toVO(item));
         Map<String, Object> response = new LinkedHashMap<>(); response.put("total", source.getTotal()); response.put("items", items);
         return AjaxResult.success(response);

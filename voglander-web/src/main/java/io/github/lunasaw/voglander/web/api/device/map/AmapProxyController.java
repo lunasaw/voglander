@@ -17,7 +17,7 @@ import java.util.Optional;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
@@ -40,30 +40,33 @@ public class AmapProxyController {
         "v4/map/styles", "webapi.amap.com");
     private final HttpClient client = HttpClient.newBuilder()
         .connectTimeout(Duration.ofSeconds(4)).followRedirects(HttpClient.Redirect.NEVER).build();
-    private final String key;
-    private final String securityCode;
+    private final AmapBusinessSettings settings;
 
-    public AmapProxyController(@Value("${voglander.device-map.amap-web-key:}") String key,
-        @Value("${voglander.device-map.amap-security-code:}") String securityCode) {
-        this.key = key.strip();
-        this.securityCode = securityCode.strip();
+    @Autowired
+    public AmapProxyController(AmapBusinessSettings settings) {
+        this.settings = settings;
     }
 
-    /** Browser bootstrap configuration; the service security code never leaves this controller. */
+    public AmapProxyController(String key, String securityCode) {
+        this(new AmapBusinessSettings(key, securityCode, "", ""));
+    }
+
+    /** Browser bootstrap configuration never includes the service security code. */
     public Optional<String> browserKey() {
-        return key.matches("[A-Za-z0-9_]{8,128}") && securityCode.matches("[a-fA-F0-9]{32}")
-            ? Optional.of(key) : Optional.empty();
+        var config = settings.current();
+        return config.ready() ? Optional.of(config.webKey()) : Optional.empty();
     }
 
     @GetMapping({PREFIX + "v3/log/init", PREFIX + "v3/direction/walking",
         PREFIX + "v3/assistant/coordinate/convert", PREFIX + "v4/map/styles"})
     public ResponseEntity<byte[]> get(HttpServletRequest request) {
-        if (browserKey().isEmpty()) {
+        var config = settings.current();
+        if (!config.ready()) {
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
         }
         try {
             String path = request.getRequestURI().substring(request.getContextPath().length() + PREFIX.length());
-            URI target = upstream(path, request.getQueryString(), key, securityCode);
+            URI target = upstream(path, request.getQueryString(), config.webKey(), config.securityCode());
             var outbound = HttpRequest.newBuilder(target).timeout(Duration.ofSeconds(10))
                 .header("Accept", "application/javascript, application/json, */*").GET();
             copyBrowserOrigin(request, outbound);

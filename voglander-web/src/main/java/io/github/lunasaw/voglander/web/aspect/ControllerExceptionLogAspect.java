@@ -38,7 +38,13 @@ public class ControllerExceptionLogAspect {
     // These endpoints handle HTTP status locally. Do not serialize credentials, bearer headers, or media tickets.
     @Around("execution(* io.github.lunasaw.voglander.web.api..*.*(..))"
         + " && !within(io.github.lunasaw.voglander.web.api.onvif..*)"
+        + " && !within(io.github.lunasaw.voglander.web.api.lab..*)"
+        + " && !within(io.github.lunasaw.voglander.web.api.business.sample..*)"
+        + " && !within(io.github.lunasaw.voglander.web.api.device.map.AmapBusinessSettings)"
+        + " && !within(io.github.lunasaw.voglander.web.api.device.map.AmapBusinessSettingsController)"
+        + " && !within(io.github.lunasaw.voglander.web.api.device.map.AmapProxyController)"
         + " && !within(io.github.lunasaw.voglander.web.api.tianyan..*)"
+        + " && !within(io.github.lunasaw.voglander.web.api.image.ImageCollectionRegionSettingsController)"
         + " && !within(io.github.lunasaw.voglander.web.api.auth.AuthenticatedUserResolver)"
         + " && !within(io.github.lunasaw.voglander.web.api.live.controller.GbTalkController)"
         + " && !within(io.github.lunasaw.voglander.web.api.medianode.MediaPreviewController)")

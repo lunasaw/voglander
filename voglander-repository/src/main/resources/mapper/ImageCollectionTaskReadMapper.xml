@@ -68,6 +68,10 @@
         <if test="condition.state != null and condition.state != ''">AND t.state=#{condition.state}</if>
         <if test="condition.deviceId != null and condition.deviceId != ''">AND c.device_id=#{condition.deviceId}</if>
         <if test="condition.channelId != null and condition.channelId != ''">AND c.channel_id=#{condition.channelId}</if>
+        <if test="condition.regionCode != null">
+            AND EXISTS (SELECT 1 FROM tb_image_collection_region_scope r WHERE r.task_id=c.task_id
+                AND r.region_version=#{condition.regionVersion} AND r.region_code=#{condition.regionCode})
+        </if>
         <if test="condition.filterOwnerType != null and condition.filterOwnerType != ''">AND t.owner_type=#{condition.filterOwnerType}</if>
         <if test="condition.filterOwnerId != null and condition.filterOwnerId != ''">AND t.owner_id=#{condition.filterOwnerId}</if>
         <if test="condition.filterOrganizationId != null and condition.filterOrganizationId != ''">AND t.organization_id=#{condition.filterOrganizationId}</if>
