@@ -60,12 +60,12 @@ work/.locks/<name>.lock     工作区锁；在工作区目录之外，`clean` �
 | 情况 | `clean --workspace NAME` |
 |---|---|
 | 同名 `run` 还持有锁 | 立刻返回 **75** 并打印 `workspace … is busy, nothing was removed`；工作区、日志、锁、容器一律不动 |
-| 同名锁空闲 | 持锁后删除 `work/<name>` 和该工作区的日志，再释放锁 |
+| 同名锁空闲 | 持锁清空源码、私有仓库、临时文件、种子标记及同名工作区日志；保留工作区及 `src`、`m2repo`、`tmp` 目录 inode |
 | 另一个工作区在跑 | 不受影响，每个工作区各有一把锁 |
 | 旧版本留在 `work/<name>/.run.lock` 的锁还活着 | 同样返回 75，不删任何东西 |
 | 工作区本来就不存在 | 返回 0 |
 
-`clean --workspace` 从不删锁文件：锁在工作区之外，`rm -rf` 碰不到它。所以清理和随后的重启用的是同一个 inode，不会出现两把锁。锁文件按工作区名保留（约 160 字节的持有者记录），供下一个同名 `run` 复用。
+`clean --workspace` 保留外置锁文件；如果存在旧版的内置锁，则同时取得并保留旧锁 inode，以免新旧脚本锁分裂。清理不跟随符号链接、不进入挂载点，发现绑定根被重定向或存在非当前用户拥有的条目时拒绝清理。所以清理和随后的重启用的是同一个 inode，不会出现两把锁。锁文件按工作区名保留（约 160 字节的持有者记录），供下一个同名 `run` 复用。
 
 `run` 用 `--timeout 0` 拿锁，被占立刻 75，不排队。所以在“清理中”的窗口里新的 `run` 会失败而不是和清理交错，重试即可。
 
@@ -164,7 +164,7 @@ kill %1
 ## 清理本任务资源
 
 ```bash
-$E clean --workspace <name>      # 删除一个工作区（持该工作区的锁；在跑则 75 且不删）
+$E clean --workspace <name>      # 持锁清空工作区数据；不删 Docker 挂载目录，运行中返回 75
 $E clean --failed                # 删除失败的 staging（拿写锁，不会打断正在跑的 warm）
 $E clean --stale                 # 删除本检出目录下、拥有者已退出的 Maven 容器
 ```
@@ -180,12 +180,12 @@ $E clean --stale                 # 删除本检出目录下、拥有者已退出
 - `TERM`、`INT`、`HUP`：脚本捕获后先 `docker rm -f` 自己的容器，再以 `128+信号号` 退出。
 - `SIGKILL` 不能被捕获，脚本没有机会清理。只杀父 shell 时，`docker run` 子进程继承了锁，仍算活着：`clean --stale` 保留它的容器，同一工作区的下一个 `run` 返回 75；子进程结束后下一个 `run` 正常运行。整组进程都被杀时，锁由内核释放，容器失去拥有者，`clean --stale` 或下一次拿到同一把锁的 `run`/`warm` 会删掉它。
 - 判定只看锁：锁空闲，或已被另一个 token 持有，才算拥有者已退出。锁文件找不到、标签缺失时一律保留。没有本检出 `instance` 标签的容器永远不碰。
-- `clean --workspace` 删除工作区后锁文件仍在，所以它遗留的容器仍能被 `clean --stale` 判成“拥有者已退出”并回收。锁在建在工作区里面时这一步做不到，只会留下 `lock file not found` 的永久残留。
+- `clean --workspace` 清空工作区数据后锁文件仍在，所以它遗留的容器仍能被 `clean --stale` 判成“拥有者已退出”并回收。锁在建在工作区里面时这一步做不到，只会留下 `lock file not found` 的永久残留。
 - `clean --workspace` 本身不动容器：在跑的容器不归它管（它已返回 75），已失去拥有者的容器留给 `clean --stale` 或同一把锁的下一个 `run`。
 
 ## 未确认项
 
-- `clean --workspace` 之后再立刻 `run` 同一个工作区，Mac 上的 Docker Desktop 可能还没同步重建出来的挂载源，报 `bind source path does not exist`。这是既有的文件共享延迟，与锁无关；`tests/clean-containers.sh` 只断言重启拿到同一把锁，容器侧的树用另一个从未被删过的名字跑。
+- Docker Desktop：删除后立即按同名重建 bind 源可能产生 `bind source path does not exist`。现在清空而不删除 bind 目录；`tests/clean-containers.sh` 验证真实的同名即时重跑、三处挂载可见、四个目录和外置锁 inode 不变，第三方容器不受影响。测试容器以 sleep 替代 Maven，验证的是锁、挂载和重建，不是业务项目编译。
 - `tests/orphan.sh` 的“整组 SIGKILL”一步依赖容器在 `kill` 时仍活着。`tests/probe` 只有 1 个用例，离线 `test` 约 2s，这一步在本机连 base 版本也会失败；锁和回收逻辑本身由 `tests/lock.sh` 与 `tests/clean-containers.sh` 覆盖。
 - `voglander-web` 下的级联用例未预热、未跑（小范围回归）。
 - 完全断网的冷启动未验证；离线证明是“已发布代 + `-o`”。

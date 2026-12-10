@@ -3,7 +3,7 @@
 #
 #   live run          -> clean --workspace returns 75, the container keeps
 #                        running and clean --stale keeps it (owner alive)
-#   clean after TERM  -> the workspace is removed, a later run restarts on the
+#   clean after TERM  -> the workspace is emptied in place, a real same-name run restarts on the
 #                        same lock and works
 #   orphan            -> a container whose run group was killed is removed by
 #                        clean --stale
@@ -28,8 +28,8 @@ check() {
 }
 ours() { docker ps -aq --filter "label=lab.mvn-shared.instance=$INSTANCE" | wc -l | tr -d ' '; }
 label() { docker inspect -f "{{index .Config.Labels \"$2\"}}" "$1" 2>/dev/null; }
-container_of() { docker ps -aq --filter "label=lab.mvn-shared.instance=$INSTANCE" | head -1; }
-wait_container() { local i; for i in $(seq 1 200); do [ "$(ours)" -ge 1 ] && { CID="$(container_of)"; return 0; }; sleep 0.5; done; return 1; }
+container_of() { docker ps -q --filter "label=lab.mvn-shared.instance=$INSTANCE" | head -1; }
+wait_container() { local i; for i in $(seq 1 100); do CID="$(container_of)"; [ -n "$CID" ] && return 0; kill -0 "$RUN" 2>/dev/null || return 1; sleep 0.25; done; return 1; }
 ino() { python3 -I -c 'import os,sys; print(os.stat(sys.argv[1]).st_ino)' "$1"; }
 stop_run() { [ -n "$RUN" ] || return 0; kill -TERM "$RUN" 2>/dev/null; wait "$RUN" 2>/dev/null; RUN=""; }
 cleanup() {
@@ -38,7 +38,7 @@ cleanup() {
     for c in $(docker ps -aq --filter "label=lab.mvn-shared.instance=$INSTANCE"); do docker rm -f "$c" >/dev/null 2>&1; done
     docker rmi -f "$STUB" >/dev/null 2>&1
     rm -rf "$WORK/$WS" "$WORK/$ORPHAN"; rm -f "$ROOT/logs/$WS"-*.log "$ROOT/logs/$ORPHAN"-*.log
-    rm -f "$WORK/.locks/$WS.lock" "$WORK/.locks/$ORPHAN.lock"
+    rm -f "$WORK/.locks/$WS.lock" "$WORK/.locks/$ORPHAN.lock" /tmp/probe-cont-*-"$TAG".out
 }
 trap cleanup EXIT
 
@@ -64,6 +64,8 @@ check "container points at the stable lock" "$WORK/.locks/$WS.lock" "$(label "$C
 check "container role" "run" "$(label "$CID" lab.mvn-shared.role)"
 [ -n "$(label "$CID" lab.mvn-shared.token)" ] && echo "PASS container carries an owner token" || { echo "FAIL container has no token"; fails=$((fails + 1)); }
 ino_before="$(ino "$WORK/.locks/$WS.lock")"
+bind_inodes() { for d in "$WORK/$WS" "$WORK/$WS/"{src,m2repo,tmp}; do ino "$d" 2>/dev/null || echo missing; done; }
+mounts_before="$(bind_inodes)"
 
 "$E" clean --workspace "$WS" > "/tmp/probe-cont-clean-$TAG.out" 2>&1
 check "clean of a running workspace is busy" 75 $?
@@ -81,17 +83,24 @@ sleep 1
 check "TERM leaves no container" 0 "$(ours)"
 "$E" clean --workspace "$WS" > "/tmp/probe-cont-clean2-$TAG.out" 2>&1
 check "clean after the run ended" 0 $?
-[ -e "$WORK/$WS" ] && { echo "FAIL workspace survived an idle clean"; fails=$((fails + 1)); } || echo "PASS idle clean removed the workspace"
-[ -f "$WORK/.locks/$WS.lock" ] && echo "PASS workspace lock outlived the workspace" || { echo "FAIL workspace lock was removed"; fails=$((fails + 1)); }
-[ "$(ino "$WORK/.locks/$WS.lock")" = "$ino_before" ] && echo "PASS clean did not replace the lock inode" || { echo "FAIL clean replaced the lock inode"; fails=$((fails + 1)); }
-# The restart reaches the very same lock file, so clean and restart cannot end
-# up on two locks. The rebuilt tree itself needs a container run, which Docker
-# Desktop may refuse until it has seen the recreated bind source (known issue),
-# so the lock contract is checked here and the tree is exercised under a name
-# that was never removed.
-"${G[@]}" lock-exec --lock "$WORK/.locks/$WS.lock" --role "restart:$WS" --timeout 0 -- true >/dev/null 2>&1
-check "restart after clean takes the lock" 0 $?
-[ "$(ino "$WORK/.locks/$WS.lock")" = "$ino_before" ] && echo "PASS restart took the same lock file" || { echo "FAIL restart took a new lock file"; fails=$((fails + 1)); }
+check "all bind and workspace inodes preserved by clean" "$mounts_before" "$(bind_inodes)"
+check "idle clean left only the three empty mount directories" 3 "$(find "$WORK/$WS" -mindepth 1 -print 2>/dev/null | wc -l | tr -d ' ')"
+[ -f "$WORK/.locks/$WS.lock" ] && echo "PASS workspace lock survived" || { echo "FAIL workspace lock was removed"; fails=$((fails + 1)); }
+check "clean did not replace the lock inode" "$ino_before" "$(ino "$WORK/.locks/$WS.lock")"
+# No alternate name, retry, or delay between cleaning and launching same-name run.
+"$E" run --workspace "$WS" --source ./tests/probe --offline -- test > "/tmp/probe-cont-rerun-$TAG.out" 2>&1 & RUN=$!
+if wait_container; then
+    check "same-name container sees fresh source, repo and tmp" 0 "$(docker exec "$CID" sh -c 'test -f /workspace/pom.xml && test -n "$(ls -A /var/m2/repository)" && test -d /var/tmp/build/home'; echo $?)"
+    check "same-name restart kept all four inodes" "$mounts_before" "$(bind_inodes)"
+    check "same-name restart took the same lock file" "$ino_before" "$(ino "$WORK/.locks/$WS.lock")"
+    "$E" clean --workspace "$WS" >/dev/null 2>&1
+    check "clean during same-name rerun refuses" 75 $?
+else
+    echo "FAIL same-name run container did not start"; tail -10 "/tmp/probe-cont-rerun-$TAG.out"
+    fails=$((fails + 1))
+fi
+stop_run
+check "same-name rerun stopped with no own container left" 0 "$(ours)"
 
 # --- a killed process group orphans the container ----------------------------
 "$E" run --workspace "$ORPHAN" --source ./tests/probe --offline -- test > "/tmp/probe-cont-orphan-$TAG.out" 2>&1 & RUN=$!

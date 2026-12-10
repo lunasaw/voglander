@@ -89,7 +89,7 @@ Subcommands
        [--force-reseed]     Re-clone the private repository from `current`.
   verify [--generation ID]  Re-check a published generation (default: current).
   rollback                  Swap `current` and `previous`.
-  clean --workspace NAME    Remove one workspace (source, private repo, tmp, logs).
+  clean --workspace NAME    Clear workspace data/logs in place; keep bind directories.
                             Refuses with 75 while a run still holds it.
   clean --failed            Remove staging directories of failed warms.
   clean --stale             Remove Maven containers of this checkout whose owning
@@ -135,7 +135,7 @@ ws_tmp()  { printf '%s/%s/tmp' "$WORK_ROOT" "$1"; }
 # workspace would unlink the lock together with it, and the next `run` would
 # create a second lock file at the same path while the first holder was still
 # alive. Keeping it beside the workspaces means `clean` can hold the lock while
-# it removes the tree, and both the removal and the restart use one inode.
+# it clears workspace data, and both cleanup and restart use one lock inode.
 WS_LOCK_ROOT="$WORK_ROOT/.locks"
 ws_lock_root() { printf '%s' "$WS_LOCK_ROOT"; }
 ws_lock()      { printf '%s/%s.lock' "$WS_LOCK_ROOT" "$1"; }
@@ -511,14 +511,15 @@ cmd_rollback() {
         "${GENSTORE[@]}" rollback --store "$STORE"
 }
 
-# Remove one workspace under the same lock `run` takes for it. The lock is held
-# across the removal and is not part of what is removed, so a run either keeps
-# the whole workspace or finds it gone and rebuilds it; it never sees a lock
-# that was replaced underneath it. A live holder is reported as busy (75) and
-# the workspace, its logs and its lock are left exactly as they were.
+# Clear one workspace under the same external lock used by `run`. Keep the
+# workspace and bind-source inodes stable for Docker Desktop's file sharing.
+# A live holder is reported as busy (75); no payload or log is touched.
 clean_workspace() {
     local name="$1" lock rc=0
     lock="$(ws_lock "$name")"
+    if [ -L "$WORK_ROOT" ] || [ -L "$(ws_lock_root)" ] || [ -L "$lock" ]; then
+        die "clean: work or external lock path is a symlink; nothing was removed"
+    fi
     mkdir -p "$(ws_lock_root)"
     "${GENSTORE[@]}" lock-exec --lock "$lock" --role "clean:$name" --timeout 0 -- \
         "$SELF" __clean-workspace-locked "$name" || rc=$?
@@ -529,22 +530,31 @@ clean_workspace() {
 }
 
 cmd_clean_workspace_locked() {
-    local name="$1" legacy rc=0
+    local name="$1" legacy work rc=0
+    case "$name" in */*|.*|'') die "clean: invalid workspace name" ;; esac
+    "${GENSTORE[@]}" assert-owner --lock "$(ws_lock "$name")"
+    work="${WORK_ROOT:?}/$name"
     legacy="$(ws_lock_legacy "$name")"
-    # A run started by an entry point that kept its lock inside the workspace is
-    # still a live owner of that tree; refuse rather than remove it underneath.
-    if [ -f "$legacy" ]; then
-        "${GENSTORE[@]}" lock-exec --lock "$legacy" --role "clean-probe:$name" --timeout 0 -- true >/dev/null 2>&1 || rc=$?
-        if [ "$rc" -eq 75 ]; then
-            printf 'clean: workspace %s is busy (a run still holds %s), nothing was removed\n' \
-                "$name" "$legacy" >&2
-            exit 75
-        fi
-        [ "$rc" -eq 0 ] || die "clean: cannot probe $legacy (exit $rc); nothing was removed"
+    # Never probe a lock through a redirected directory/leaf. The cleanup
+    # helper independently validates all targets before removing contents.
+    if [ -L "$WORK_ROOT" ] || [ -L "$work" ] || [ -L "$legacy" ]; then
+        die "clean: workspace or legacy lock is a symlink; nothing was removed"
     fi
-    rm -rf "${WORK_ROOT:?}/$name"
-    rm -f "$LOG_DIR/$name"-*.log
-    note "removed workspace $name"
+    local clear=(python3 -I "$ROOT/lib/clean_workspace.py" "$WORK_ROOT" "$LOG_DIR" "$name")
+    if [ -e "$legacy" ]; then
+        [ -f "$legacy" ] || die "clean: legacy lock is not a regular file"
+        # Check legacy path ownership/mountpoint before opening it for locking.
+        "${clear[@]}" --check-legacy
+        # Keep both locks throughout the cleanup; retain the legacy lock inode.
+        "${GENSTORE[@]}" lock-exec --lock "$legacy" --role "clean-legacy:$name" --timeout 0 -- "${clear[@]}" || rc=$?
+        if [ "$rc" -eq 75 ]; then
+            printf 'clean: workspace %s is busy (legacy run lock), nothing was removed\n' "$name" >&2
+        fi
+        [ "$rc" -eq 0 ] || exit "$rc"
+    else
+        "${clear[@]}"
+    fi
+    note "cleared workspace data for $name"
 }
 
 cmd_clean() {

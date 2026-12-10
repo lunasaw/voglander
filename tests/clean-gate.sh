@@ -4,8 +4,8 @@
 #   run holds the workspace lock -> clean refuses with 75 and changes nothing:
 #                                   workspace, payload, logs and lock survive
 #   the lock is held by another workspace -> that workspace is unaffected
-#   the lock is released         -> clean removes the workspace and its logs
-#   the lock file itself         -> outside the removed tree and never unlinked,
+#   the lock is released         -> clean empties workspace payload and removes its logs
+#   the lock file itself         -> outside the workspace and never unlinked,
 #                                   so a restart cannot observe a split lock
 #   an old-version run           -> its in-tree lock is still honoured
 #
@@ -28,6 +28,7 @@ cleanup() {
     release
     for w in "$A" "$B" "$C" "$OLD"; do rm -rf "$WORK/$w"; done
     rm -f "$LOGS/$A"*.log "$LOGS/$B"*.log "$LOGS/$C"*.log "$LOGS/$OLD"*.log "$LOGS/probe-gate-other-$TAG.log"
+    rm -f /tmp/probe-gate-*-"$TAG".out
     rm -f "$WORK/.locks/$A.lock" "$WORK/.locks/$B.lock" "$WORK/.locks/$C.lock" "$WORK/.locks/$OLD.lock"
 }
 trap cleanup EXIT
@@ -62,9 +63,18 @@ check "restart while the holder is alive is refused" 75 $?
 
 # --- another workspace is not affected ----------------------------------------
 seed "$B"
+mkdir -p "$WORK/$B/src/subdir"; touch "$WORK/$B/.seeded-generation"
+ln -s "$WORK/$A" "$WORK/$B/src/subdir/foreign"
+printf 'other workspace log
+' > "$LOGS/$B-other-20260101T000000Z.log"
+inodes() { for d in "$WORK/$1" "$WORK/$1/"{src,m2repo,tmp}; do ino "$d" 2>/dev/null || echo missing; done; }
+before_b="$(inodes "$B")"
 "$E" clean --workspace "$B" > "/tmp/probe-gate-b-$TAG.out" 2>&1
 check "clean of an idle workspace" 0 $?
-[ -e "$WORK/$B" ] && { echo "FAIL idle clean kept the workspace"; fails=$((fails + 1)); } || echo "PASS idle clean removed the workspace"
+check "idle workspace and three bind inodes preserved" "$before_b" "$(inodes "$B")"
+check "empty after cleanup (three empty mount directories)" 3 "$(find "$WORK/$B" -mindepth 1 -print | wc -l | tr -d ' ')"
+test -f "$LOGS/$B-other-20260101T000000Z.log"; check "prefixed but unrelated workspace log kept" 0 $?
+rm -f "$LOGS/$B-other-20260101T000000Z.log"
 [ -f "$WORK/$A/src/pom.xml" ] && echo "PASS the other running workspace is untouched" || { echo "FAIL the running workspace was touched"; fails=$((fails + 1)); }
 
 # --- the lock path survives the workspace it guards ---------------------------
@@ -72,9 +82,11 @@ ino_a2="$(ino "$LOCK_A")"
 [ "$ino_a2" = "$ino_before" ] && echo "PASS unrelated clean did not replace the lock" || { echo "FAIL lock inode moved"; fails=$((fails + 1)); }
 
 release
+before_a="$(inodes "$A")"
 "$E" clean --workspace "$A" > "/tmp/probe-gate-a2-$TAG.out" 2>&1
 check "clean after the holder exits" 0 $?
-[ -e "$WORK/$A" ] && { echo "FAIL released clean kept the workspace"; fails=$((fails + 1)); } || echo "PASS released clean removed the workspace"
+check "released clean preserved all bind directories" "$before_a" "$(inodes "$A")"
+test ! -e "$WORK/$A/src/pom.xml"; check "released clean removed source" 0 $?
 [ -e "$LOGS/$A-20260101T000000Z.log" ] && { echo "FAIL released clean kept the workspace log"; fails=$((fails + 1)); } || echo "PASS released clean removed the workspace log"
 [ -f "$LOGS/probe-gate-other-$TAG.log" ] && echo "PASS unrelated log kept" || { echo "FAIL unrelated log removed"; fails=$((fails + 1)); }
 [ -f "$LOCK_A" ] && echo "PASS lock file outlived the workspace" || { echo "FAIL lock file was removed"; fails=$((fails + 1)); }
@@ -94,6 +106,19 @@ for i in $(seq 1 100); do grep -q "run:$OLD-legacy" "$WORK/$OLD/.run.lock" 2>/de
 check "clean refuses a legacy in-tree lock" 75 $?
 [ -f "$WORK/$OLD/src/pom.xml" ] && echo "PASS legacy workspace kept" || { echo "FAIL legacy workspace removed"; fails=$((fails + 1)); }
 release
+legacy_ino="$(ino "$WORK/$OLD/.run.lock")"
+"$E" clean --workspace "$OLD" >/dev/null
+check "clean after legacy owner exits" 0 $?
+check "legacy inode kept to prevent split lock" "$legacy_ino" "$(ino "$WORK/$OLD/.run.lock")"
+test ! -e "$WORK/$OLD/src/pom.xml"; check "legacy payload removed" 0 $?
+
+# A bind-root symlink is rejected before any payload or logs change.
+seed "$C"
+rmdir "$WORK/$C/m2repo"; ln -s "$WORK/$A/src" "$WORK/$C/m2repo"
+"$E" clean --workspace "$C" >/dev/null 2>&1
+check "redirected bind root rejected" 1 $?
+test -f "$WORK/$C/src/pom.xml"; check "preflight left all payload intact" 0 $?
+rm -rf "$WORK/$C" # disposable test seed only; no container mounted it
 
 # --- published state is never a target ---------------------------------------
 "$E" clean --workspace "$C" > "/tmp/probe-gate-c-$TAG.out" 2>&1
