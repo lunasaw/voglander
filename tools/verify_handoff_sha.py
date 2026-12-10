@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """
-Offline SHA handoff verification tool for HiFox delivery comments.
+Offline SHA handoff verification tool for delivery receipts.
 
-Validates that the candidate SHA in a delivery comment matches the expected PR head.
-No network calls, no task dispatching, no deployment.
+Validates that the candidate SHA in a delivery comment matches the expected
+PR head. The candidate field is checked as a whole token: it must be exactly
+40 hexadecimal characters, so truncated, over-long, or text-suffixed values
+are rejected. No network calls, no task dispatching, no deployment.
 
 Usage:
   python3 verify_handoff_sha.py <expected_sha> <comment_file>
@@ -11,54 +13,94 @@ Usage:
 
 Exit codes:
   0 - SHA matches
-  1 - Missing marker or SHA field
-  2 - Invalid SHA format
+  1 - Missing marker or empty candidate field
+  2 - Invalid candidate SHA format (not exactly 40 hexadecimal characters)
   3 - SHA mismatch
-  4 - Multiple conflicting SHAs
-  5 - Invalid arguments
+  4 - Multiple distinct candidate SHAs
+  5 - Invalid arguments or unreadable input
 """
 
 import sys
 import re
-from typing import Optional, Tuple
+from typing import List, Tuple
 
 
-# SHA marker pattern: "候选 SHA:" followed by hex string
-SHA_MARKER = r'候选\s*SHA\s*[:：]\s*([0-9a-fA-F]{40})'
+# Marker pattern: "候选 SHA:" followed by the candidate field.
+MARKER = re.compile(r'候选\s*SHA\s*[:：]')
+
+# A candidate must be exactly 40 hexadecimal characters, nothing more.
+FULL_SHA = re.compile(r'^[0-9a-f]{40}$')
+
+# Punctuation that may legally delimit a field value in prose or Markdown.
+# Only these characters are trimmed from the token edges before validation,
+# so a value glued to a letter is never silently accepted.
+BOUNDARY_CHARS = "|,;:!?()[]{}<>'\"`*_~、，；：。！？（）【】「」『』“”‘’"
+
+EXIT_OK = 0
+EXIT_MISSING = 1
+EXIT_INVALID_FORMAT = 2
+EXIT_MISMATCH = 3
+EXIT_CONFLICT = 4
+EXIT_USAGE = 5
 
 
 def normalize_sha(sha: str) -> str:
-    """Normalize SHA to lowercase."""
-    return sha.lower().strip()
+    """Normalize SHA to lowercase without surrounding whitespace."""
+    return sha.strip().lower()
 
 
-def extract_candidate_sha(text: str) -> Tuple[Optional[str], str]:
+def _first_token_after(text: str, start: int) -> str:
+    """Return the first whitespace-delimited token after ``start``.
+
+    A backslash starts a shell escape (for example ``\\n`` inside a quoted
+    ``printf`` example), so it terminates the field rather than becoming
+    glued text. Alphanumeric characters never terminate the field.
     """
-    Extract candidate SHA from comment text.
+    remainder = text[start:]
+    if not remainder:
+        return ""
+    first_line = remainder.splitlines()[0]
+    tokens = first_line.split()
+    if not tokens:
+        return ""
+    return tokens[0].split("\\", 1)[0]
+
+
+def _trim_boundaries(token: str) -> str:
+    """Trim only legal delimiter punctuation from both token edges."""
+    return token.strip(BOUNDARY_CHARS)
+
+
+def extract_candidate_shas(text: str) -> Tuple[int, List[str], str]:
+    """
+    Extract and validate every candidate SHA field in ``text``.
 
     Returns:
-        (sha, error_message) - sha is None if error occurred
+        (exit_code, shas, error_message) - ``shas`` holds normalized values
+        only when the return code is ``EXIT_OK``.
     """
-    matches = re.findall(SHA_MARKER, text)
+    matches = list(MARKER.finditer(text))
 
     if not matches:
-        return None, "ERROR: Missing '候选 SHA:' marker or SHA field"
+        return EXIT_MISSING, [], "ERROR: Missing '候选 SHA:' marker or SHA field"
 
-    # Normalize all found SHAs
-    normalized = [normalize_sha(m) for m in matches]
+    shas: List[str] = []
+    for match in matches:
+        token = _trim_boundaries(_first_token_after(text, match.end()))
+        if not token:
+            return EXIT_MISSING, [], "ERROR: Missing '候选 SHA:' marker or SHA field"
 
-    # Check for conflicts
-    unique_shas = set(normalized)
-    if len(unique_shas) > 1:
-        return None, f"ERROR: Multiple conflicting SHAs found: {len(unique_shas)} different values"
+        normalized = normalize_sha(token)
+        if not FULL_SHA.match(normalized):
+            return (
+                EXIT_INVALID_FORMAT,
+                [],
+                "ERROR: Invalid candidate SHA format "
+                "(expected exactly 40 hexadecimal characters)",
+            )
+        shas.append(normalized)
 
-    sha = normalized[0]
-
-    # Validate SHA format (should be caught by regex, but double-check)
-    if not re.match(r'^[0-9a-f]{40}$', sha):
-        return None, f"ERROR: Invalid SHA format: {sha}"
-
-    return sha, ""
+    return EXIT_OK, shas, ""
 
 
 def verify_sha(expected: str, comment_text: str) -> Tuple[int, str]:
@@ -68,31 +110,39 @@ def verify_sha(expected: str, comment_text: str) -> Tuple[int, str]:
     Returns:
         (exit_code, message)
     """
-    # Normalize expected SHA
     expected = normalize_sha(expected)
 
-    # Validate expected SHA format
-    if not re.match(r'^[0-9a-f]{40}$', expected):
-        return 5, f"ERROR: Invalid expected SHA format: {expected}"
+    if not FULL_SHA.match(expected):
+        return (
+            EXIT_USAGE,
+            "ERROR: Invalid expected SHA format "
+            "(expected exactly 40 hexadecimal characters)",
+        )
 
-    # Extract candidate SHA
-    candidate, error = extract_candidate_sha(comment_text)
+    candidate_code, candidates, error = extract_candidate_shas(comment_text)
 
-    if candidate is None:
-        return 1 if "Missing" in error else 4, error
+    if candidate_code != EXIT_OK:
+        return candidate_code, error
 
-    # Compare SHAs (case-insensitive)
+    unique_shas = set(candidates)
+    if len(unique_shas) > 1:
+        return (
+            EXIT_CONFLICT,
+            f"ERROR: Multiple conflicting SHAs found: {len(unique_shas)} different values",
+        )
+
+    candidate = candidates[0]
     if candidate != expected:
-        return 3, f"ERROR: SHA mismatch (expected: {expected[:8]}..., found: {candidate[:8]}...)"
+        return EXIT_MISMATCH, f"ERROR: SHA mismatch (expected: {expected[:8]}...)"
 
-    return 0, f"OK: SHA verified ({expected[:8]}...)"
+    return EXIT_OK, f"OK: SHA verified ({expected[:8]}...)"
 
 
-def main():
+def main() -> int:
     """Main entry point."""
     if len(sys.argv) != 3:
         print("Usage: verify_handoff_sha.py <expected_sha> <comment_file|->", file=sys.stderr)
-        return 5
+        return EXIT_USAGE
 
     expected_sha = sys.argv[1]
     comment_source = sys.argv[2]
@@ -106,16 +156,16 @@ def main():
                 comment_text = f.read()
     except FileNotFoundError:
         print(f"ERROR: File not found: {comment_source}", file=sys.stderr)
-        return 5
+        return EXIT_USAGE
     except Exception as e:
         print(f"ERROR: Failed to read input: {e}", file=sys.stderr)
-        return 5
+        return EXIT_USAGE
 
     # Verify SHA
     exit_code, message = verify_sha(expected_sha, comment_text)
 
     # Print message to appropriate stream
-    if exit_code == 0:
+    if exit_code == EXIT_OK:
         print(message)
     else:
         print(message, file=sys.stderr)
