@@ -31,7 +31,7 @@ permissions:
   contents: read
 jobs:
   browser:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 32
     env:
       COMPOSE_FILE: scripts/lab-e2e/compose.yml:scripts/onvif-lab/release-compose.yml
