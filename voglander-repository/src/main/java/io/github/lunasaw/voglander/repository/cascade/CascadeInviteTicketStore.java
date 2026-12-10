@@ -6,9 +6,11 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.HexFormat;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 
 import io.github.lunasaw.voglander.repository.cascade.CascadeAttemptStore.Binding;
@@ -112,6 +114,39 @@ public final class CascadeInviteTicketStore {
         }
         bindings.bind(conn, localResource);
         return true;
+    }
+
+    /** A ticket backed by the persisted UPPER offer, with its current use state. */
+    public record IssuedTicket(PeerOffer offer, boolean used) {
+    }
+
+    /**
+     * Read-only lookup of the ticket for exactly this INVITE identity. Only a ticket whose
+     * attempt, sites and owner epoch still match a persisted UPPER offer is returned.
+     */
+    public Optional<IssuedTicket> find(Connection conn, String localSite, String peerSite, InitialInvite received)
+        throws SQLException {
+        try (PreparedStatement stmt = conn.prepareStatement("""
+            SELECT t.attempt_id, t.peer_owner_epoch, t.used_ms
+            FROM tb_cascade_invite_ticket t
+            JOIN tb_cascade_peer_offer o
+                ON o.attempt_id=t.attempt_id AND o.local_site=t.local_site
+                AND o.peer_site=t.peer_site AND o.peer_owner_epoch=t.peer_owner_epoch
+            WHERE t.local_site=? AND t.peer_site=? AND t.invite_digest=? AND o.peer_role='UPPER'
+            """)) {
+            stmt.setString(1, localSite);
+            stmt.setString(2, peerSite);
+            stmt.setString(3, received.digest());
+            try (ResultSet rows = stmt.executeQuery()) {
+                if (!rows.next()) {
+                    return Optional.empty();
+                }
+                PeerOffer offer = new PeerOffer(UUID.fromString(rows.getString(1)), localSite, peerSite,
+                    UUID.fromString(rows.getString(2)));
+                boolean used = rows.getObject(3) != null;
+                return Optional.of(new IssuedTicket(offer, used));
+            }
+        }
     }
 
     private static void identity(PreparedStatement stmt, int offset, PeerOffer offer) throws SQLException {
