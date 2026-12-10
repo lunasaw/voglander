@@ -98,7 +98,8 @@ class SqliteSchemaInitializerTest {
         Set<String> names = new TreeSet<>();
         for (String source : java.util.List.of("db/voglander-sqlite.sql",
             "db/migration/sqlite/1.0.22-image-collection-region-rule.sql",
-            "db/migration/sqlite/1.0.23-image-collection-region-dispatch.sql")) {
+            "db/migration/sqlite/1.0.23-image-collection-region-dispatch.sql",
+            "db/migration/sqlite/1.0.28-cascade-attempt-fence.sql")) {
             try (var input = new ClassPathResource(source).getInputStream()) {
                 var declarations = AUTHORITY_TABLE.matcher(new String(input.readAllBytes(), StandardCharsets.UTF_8));
                 while (declarations.find()) names.add(declarations.group(1));
