@@ -4,6 +4,7 @@ import io.github.lunasaw.voglander.common.constant.task.TaskConstant;
 import io.github.lunasaw.voglander.manager.domaon.dto.UserDTO;
 import io.github.lunasaw.voglander.service.vision.plugin.events.VisionPluginRuntimeTask;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
@@ -18,6 +19,14 @@ import java.util.Optional;
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnProperty(prefix = "voglander.vision.plugins", name = "native-runtime-binding-enabled", havingValue = "true")
 public class NativeVisionPluginTaskReadAccess {
+    @Bean
+    VisionPlanExecutionScope visionPlanExecutionScope(
+        @Value("${voglander.vision-plugins.site-key:single-site}") String site,
+        ObjectProvider<VisionPlanExecutionScope.CurrentAssignments> assignments,
+        @Qualifier("nativeVisionPluginTaskEvents") VisionPluginTaskEventAccess access) {
+        return new VisionPlanExecutionScope(site, assignments.getIfUnique(), access);
+    }
+
     @Bean
     public VisionPluginRuntimeTask nativeVisionPluginRuntime(DataSource source,
         @Value("${voglander.vision-plugins.site-key:single-site}") String site,
