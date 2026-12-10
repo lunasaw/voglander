@@ -3,30 +3,42 @@ set -e
 
 echo "=== PostgreSQL 迁移验证 ==="
 
-# 检查是否有运行的 PostgreSQL 容器
-if docker ps --format '{{.Names}}' | grep -q "^pg-cascade-test$"; then
-    echo "停止现有测试容器..."
-    docker stop pg-cascade-test >/dev/null 2>&1 || true
-    docker rm pg-cascade-test >/dev/null 2>&1 || true
-fi
+run_dir=$(mktemp -d)
+cid_file="$run_dir/container.id"
+cleanup() {
+    local cid
+    if [[ -s "$cid_file" ]]; then
+        cid=$(cat "$cid_file")
+        if [[ ! "$cid" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "Invalid Docker container ID" >&2
+            return 1
+        fi
+        docker rm -fv "$cid" >/dev/null || return 1
+        rm "$cid_file"
+    fi
+    rmdir "$run_dir"
+}
+trap 'cleanup || exit 1' EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
-echo "启动 PostgreSQL 测试容器..."
-docker run -d \
-    --name pg-cascade-test \
-    -e POSTGRES_PASSWORD=testpass \
-    -e POSTGRES_DB=voglander_test \
-    -p 54321:5432 \
-    postgres:16
+POSTGRES_PASSWORD=$(openssl rand -hex 24)
+export POSTGRES_PASSWORD
+docker run -d --cidfile "$cid_file" --network none \
+    -e POSTGRES_PASSWORD -e POSTGRES_DB=voglander_test postgres:16 >/dev/null
+unset POSTGRES_PASSWORD
+container_id=$(cat "$cid_file")
 
 echo "等待 PostgreSQL 启动..."
 for i in {1..30}; do
-    if docker exec pg-cascade-test pg_isready -U postgres 2>/dev/null; then
+    if docker exec "$container_id" pg_isready -U postgres 2>/dev/null; then
         echo "PostgreSQL 已就绪"
         break
     fi
     if [ $i -eq 30 ]; then
         echo "错误: PostgreSQL 启动超时"
-        docker logs pg-cascade-test
+        docker logs "$container_id"
         exit 1
     fi
     sleep 2
@@ -34,15 +46,15 @@ done
 
 echo ""
 echo "=== 执行迁移脚本 ==="
-docker exec -i pg-cascade-test psql -U postgres -d voglander_test < sql/migration/postgresql/1.0.28-cascade-attempt-fence.sql
+docker exec -i "$container_id" psql -v ON_ERROR_STOP=1 -U postgres -d voglander_test < sql/migration/postgresql/1.0.28-cascade-attempt-fence.sql
 
 echo ""
 echo "=== 验证表结构 ==="
-docker exec pg-cascade-test psql -U postgres -d voglander_test -c "\d tb_cascade_attempt_fence"
+docker exec "$container_id" psql -v ON_ERROR_STOP=1 -U postgres -d voglander_test -c "\d tb_cascade_attempt_fence"
 
 echo ""
 echo "=== 验证索引 ==="
-docker exec pg-cascade-test psql -U postgres -d voglander_test -c "
+docker exec "$container_id" psql -v ON_ERROR_STOP=1 -U postgres -d voglander_test -c "
 SELECT
     indexname,
     indexdef
@@ -53,7 +65,7 @@ WHERE schemaname = 'public'
 
 echo ""
 echo "=== 测试插入数据 ==="
-docker exec pg-cascade-test psql -U postgres -d voglander_test -c "
+docker exec "$container_id" psql -v ON_ERROR_STOP=1 -U postgres -d voglander_test -c "
 INSERT INTO tb_cascade_attempt_fence
     (attempt_id, leg, site_id, peer_id, owner_epoch, node_id, node_epoch, media_vhost, media_app, stream_id, lease_id, revision)
 VALUES
@@ -64,7 +76,7 @@ SELECT * FROM tb_cascade_attempt_fence;
 
 echo ""
 echo "=== 测试唯一约束 ==="
-if docker exec pg-cascade-test psql -U postgres -d voglander_test -c "
+if docker exec "$container_id" psql -v ON_ERROR_STOP=1 -U postgres -d voglander_test -c "
 INSERT INTO tb_cascade_attempt_fence
     (attempt_id, leg, site_id, peer_id, owner_epoch, node_id, node_epoch, media_vhost, media_app, stream_id, lease_id, revision)
 VALUES
@@ -79,12 +91,12 @@ fi
 
 echo ""
 echo "=== 测试重复执行（幂等性）==="
-docker exec -i pg-cascade-test psql -U postgres -d voglander_test < sql/migration/postgresql/1.0.28-cascade-attempt-fence.sql
+docker exec -i "$container_id" psql -v ON_ERROR_STOP=1 -U postgres -d voglander_test < sql/migration/postgresql/1.0.28-cascade-attempt-fence.sql
 echo "✓ 重复执行成功（CREATE TABLE IF NOT EXISTS 生效）"
 
 echo ""
 echo "=== 测试 128 字符边界 ==="
-docker exec pg-cascade-test psql -U postgres -d voglander_test -c "
+docker exec "$container_id" psql -v ON_ERROR_STOP=1 -U postgres -d voglander_test -c "
 INSERT INTO tb_cascade_attempt_fence
     (attempt_id, leg, site_id, peer_id, owner_epoch, node_id, node_epoch, media_vhost, media_app, stream_id, lease_id, revision)
 VALUES
@@ -94,11 +106,6 @@ VALUES
      'lease-003', 0);
 "
 echo "✓ 128 字符长度插入成功"
-
-echo ""
-echo "=== 清理 ==="
-docker stop pg-cascade-test >/dev/null
-docker rm pg-cascade-test >/dev/null
 
 echo ""
 echo "=== PostgreSQL 验证通过 ✓ ==="

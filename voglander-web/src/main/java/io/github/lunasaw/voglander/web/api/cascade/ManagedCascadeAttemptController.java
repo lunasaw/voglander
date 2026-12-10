@@ -12,12 +12,16 @@ import java.util.regex.Pattern;
 
 import javax.sql.DataSource;
 
+import org.sqlite.SQLiteErrorCode;
+import org.sqlite.SQLiteException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.dao.DataAccessException;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.jdbc.UncategorizedSQLException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -86,6 +90,9 @@ public class ManagedCascadeAttemptController {
             jdbc.update("INSERT INTO tb_cascade_peer_offer (attempt_id,local_site,peer_site,peer_role,peer_owner_epoch)"
                 + " VALUES (?,?,?,?,?)", id.toString(), localSite, peerSite, peerRole.name(), owner.toString());
         } catch (DataAccessException writeError) {
+            if (!isDuplicateInsert(writeError)) {
+                throw writeError;
+            }
             Optional<UUID> stored = storedOwner(id);
             if (stored.isEmpty()) {
                 throw writeError;
@@ -101,6 +108,16 @@ public class ManagedCascadeAttemptController {
     public ResponseEntity<Registration> status(HttpServletRequest request, @PathVariable("attempt") String attempt) {
         authenticate(request);
         return receipt(storedOwner(canonicalUuid(attempt)).isPresent() ? "REGISTERED" : "UNKNOWN");
+    }
+
+    private static boolean isDuplicateInsert(DataAccessException error) {
+        if (error instanceof DuplicateKeyException) {
+            return true;
+        }
+        return error instanceof UncategorizedSQLException uncategorized
+            && uncategorized.getSQLException() instanceof SQLiteException sqlite
+            && (sqlite.getResultCode() == SQLiteErrorCode.SQLITE_CONSTRAINT_PRIMARYKEY
+                || sqlite.getResultCode() == SQLiteErrorCode.SQLITE_CONSTRAINT_UNIQUE);
     }
 
     private Optional<UUID> storedOwner(UUID id) {
