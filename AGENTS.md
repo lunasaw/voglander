@@ -18,7 +18,7 @@ SQLite is the local default. Redis tests skip when Redis is unavailable.
 
 ## Project Delivery Skill
 
-For Voglander-family work involving project dispatch, GitHub/HiFox handoff, independent acceptance, dev integration, or Mac deployment, read [Voglander delivery loop](.agents/skills/voglander-delivery-loop/SKILL.md) before acting. It complements the development workflow below and does not waive its checkpoints.
+For Voglander-family work involving project dispatch, GitHub/HiFox handoff, independent acceptance, dev integration, or Mac deployment, read [Development delivery loop](.agents/skills/development-delivery-loop/SKILL.md) before acting. Use the Voglander service profile where relevant; device-simulator and SDK repositories retain independent profiles. The shared loop complements the development workflow below and does not waive its checkpoints.
 
 ## Architecture & Development Workflow
 
