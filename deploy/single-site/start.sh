@@ -5,6 +5,9 @@ set -Eeuo pipefail
   echo "JWT/ZLM 密钥各至少 32 字符；管理员密码至少 16 字符" >&2; exit 2;
 }
 sim=${VOG_SIMULATOR:-false}
+managed=${VOG_MANAGED_PROTOCOL_LAB:-false}
+lab=false
+if [[ "$sim" == true || "$managed" == true ]]; then lab=true; fi
 data=${VOG_DATA_DIR:-/data}
 jar=${VOG_JAR_PATH:-/opt/voglander/voglander.jar}
 fixtures=${VOG_FIXTURES_DIR:-/sim}
@@ -24,11 +27,14 @@ args=(
   --local.gateway.gb28181.store.type=memory
   "--spring.datasource.dynamic.datasource.master.url=jdbc:sqlite:$data/app.db?journal_mode=WAL&busy_timeout=5000&transaction_mode=$sqlite_tx_mode"
   --local.sip.enable=true --local.sip.enable-log=false --local.sip.server.enabled=true
-  "--local.sip.server.ip=${VOG_MEDIA_IP}" "--local.sip.client.enabled=${sim}"
+  "--local.sip.server.ip=${VOG_MEDIA_IP}" "--local.sip.client.enabled=${lab}"
   --local.zlm.host=127.0.0.1 --local.zlm.port=18082 --local.zlm.server-id=zlm-product
   "--voglander.media.sdp-ip=${VOG_MEDIA_IP}"
   --live.reuse-verify-enabled=true
-  "--voglander.protocol-lab.enabled=${sim}"
+  "--voglander.protocol-lab.enabled=${lab}"
+  "--voglander.protocol-lab.managed-local=${managed}"
+  "--voglander.bootstrap.stock-media-cluster=${VOG_BOOTSTRAP_STOCK_MEDIA_CLUSTER:-false}"
+  "--voglander.bootstrap.offline-device-examples=${VOG_BOOTSTRAP_OFFLINE_DEVICE_EXAMPLES:-true}"
   --voglander.bootstrap.local-media=true --springdoc.api-docs.enabled=false --springdoc.swagger-ui.enabled=false
   --logging.level.javax.sip=INFO --logging.level.io.github.lunasaw.gbproxy=INFO
 )
@@ -49,6 +55,8 @@ fi
 # Bind secrets via environment, not the process argument list.
 if [[ "$sim" == true ]]; then
   [[ "$VOG_MEDIA_IP" == 127.0.0.1 ]] || { echo '验收模拟器只支持回环模式' >&2; exit 2; }
+fi
+if [[ "$lab" == true ]]; then
   args+=(
     --local.sip.client.domain=127.0.0.1 --local.sip.client.listen-ip=127.0.0.1
     --local.sip.client.clientId=34020000001320000011

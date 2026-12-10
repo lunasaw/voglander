@@ -3,6 +3,7 @@ package io.github.lunasaw.voglander.web.api.cascade.vo;
 import java.io.Serializable;
 
 import io.github.lunasaw.voglander.manager.domaon.dto.cascade.CascadePlatformDTO;
+import io.github.lunasaw.voglander.common.constant.device.StartupExampleIdentity;
 import lombok.Data;
 
 /**
@@ -37,6 +38,8 @@ public class CascadePlatformVO implements Serializable {
      * 上级平台国标 ID（20 位）
      */
     private String  platformId;
+    private String  name;
+    private Boolean startupExample;
 
     /**
      * 上级平台 IP
@@ -133,6 +136,10 @@ public class CascadePlatformVO implements Serializable {
         vo.setCreateTime(dto.createTimeToEpochMilli());
         vo.setUpdateTime(dto.updateTimeToEpochMilli());
         vo.setPlatformId(dto.getPlatformId());
+        if (StartupExampleIdentity.upstreamPlatform(dto.getPlatformId())) {
+            vo.setStartupExample(true);
+            vo.setName("启动示例 · 上级平台");
+        }
         vo.setPlatformIp(dto.getPlatformIp());
         vo.setPlatformPort(dto.getPlatformPort());
         vo.setPlatformDomain(dto.getPlatformDomain());

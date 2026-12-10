@@ -1,25 +1,48 @@
 name: voglander
 services:
   media:
-    image: zlmediakit/zlmediakit@sha256:ed337b74d493cd618362327bf0ecbdfa4f6431a2d389b433fe3ee0fcc8fcee12
+    image: "${VOG_ZLM_IMAGE:-zlmediakit/zlmediakit@sha256:ed337b74d493cd618362327bf0ecbdfa4f6431a2d389b433fe3ee0fcc8fcee12}"
     entrypoint: ["/bin/sh", "/product/zlm-entrypoint.sh"]
     environment:
       TZ: "${VOG_TZ:-Asia/Shanghai}"
       VOG_MEDIA_IP: "${VOG_MEDIA_IP:?set VOG_MEDIA_IP}"
       VOG_ZLM_SECRET: "${VOG_ZLM_SECRET:?set VOG_ZLM_SECRET}"
+      VOG_ZLM_STOCK_KEEPALIVE: "true"
     volumes:
       - cloud-recordings:/recordings
       - ./zlm.ini:/product/zlm.ini:ro
       - ./zlm-entrypoint.sh:/product/zlm-entrypoint.sh:ro
     ports:
-      - "${VOG_DEVICE_BIND:-127.0.0.1}:5060:5060/udp"
-      - "${VOG_DEVICE_BIND:-127.0.0.1}:18000:18000/udp"
-      - "${VOG_DEVICE_BIND:-127.0.0.1}:18000:18000/tcp"
-      - "${VOG_DEVICE_BIND:-127.0.0.1}:31000-31063:31000-31063/udp"
-      - "${VOG_DEVICE_BIND:-127.0.0.1}:31000-31063:31000-31063/tcp"
+      - "${VOG_DEVICE_BIND:-127.0.0.1}:${VOG_SIP_HOST_PORT:-5060}:5060/udp"
+      - "${VOG_DEVICE_BIND:-127.0.0.1}:${VOG_PRIMARY_RTC_HOST_PORT:-18000}:18000/udp"
+      - "${VOG_DEVICE_BIND:-127.0.0.1}:${VOG_PRIMARY_RTC_HOST_PORT:-18000}:18000/tcp"
+      - "${VOG_DEVICE_BIND:-127.0.0.1}:${VOG_PRIMARY_RTP_HOST_RANGE:-31000-31063}:31000-31063/udp"
+      - "${VOG_DEVICE_BIND:-127.0.0.1}:${VOG_PRIMARY_RTP_HOST_RANGE:-31000-31063}:31000-31063/tcp"
+    restart: unless-stopped
+  media-shanghai:
+    image: "${VOG_ZLM_IMAGE:-zlmediakit/zlmediakit@sha256:ed337b74d493cd618362327bf0ecbdfa4f6431a2d389b433fe3ee0fcc8fcee12}"
+    entrypoint: ["/bin/sh", "/product/zlm-entrypoint.sh"]
+    environment:
+      TZ: "${VOG_TZ:-Asia/Shanghai}"
+      VOG_MEDIA_IP: "${VOG_MEDIA_IP:?set VOG_MEDIA_IP}"
+      VOG_ZLM_SECRET: "${VOG_ZLM_SECRET:?set VOG_ZLM_SECRET}"
+      VOG_ZLM_STOCK_KEEPALIVE: "true"
+      VOG_ZLM_SERVER_ID: zlm-shanghai
+      VOG_ZLM_HOOK_HOST: media
+      VOG_ZLM_RTC_PORT: "18001"
+      VOG_ZLM_RTP_RANGE: "31100-31163"
+    volumes:
+      - shanghai-recordings:/recordings
+      - ./zlm.ini:/product/zlm.ini:ro
+      - ./zlm-entrypoint.sh:/product/zlm-entrypoint.sh:ro
+    ports:
+      - "${VOG_DEVICE_BIND:-127.0.0.1}:${VOG_SHANGHAI_RTC_HOST_PORT:-18001}:18001/udp"
+      - "${VOG_DEVICE_BIND:-127.0.0.1}:${VOG_SHANGHAI_RTC_HOST_PORT:-18001}:18001/tcp"
+      - "${VOG_DEVICE_BIND:-127.0.0.1}:${VOG_SHANGHAI_RTP_HOST_RANGE:-31100-31163}:31100-31163/udp"
+      - "${VOG_DEVICE_BIND:-127.0.0.1}:${VOG_SHANGHAI_RTP_HOST_RANGE:-31100-31163}:31100-31163/tcp"
     restart: unless-stopped
   redis:
-    image: redis:7.2.11-alpine
+    image: ${VOG_DOCKERHUB_PREFIX:-}redis:7.2.11-alpine
     network_mode: service:media
     depends_on: [media]
     command: ["redis-server", "--bind", "127.0.0.1", "--port", "16379", "--appendonly", "yes"]
@@ -32,9 +55,12 @@ services:
       retries: 15
     restart: unless-stopped
   backend:
+    image: "${COMPOSE_PROJECT_NAME:-voglander}-backend"
     build:
       context: ../..
       dockerfile: deploy/single-site/Dockerfile
+      args:
+        VOG_DOCKERHUB_PREFIX: "${VOG_DOCKERHUB_PREFIX:-}"
     network_mode: service:media
     depends_on:
       redis:
@@ -47,9 +73,62 @@ services:
       VOG_ZLM_SECRET: "${VOG_ZLM_SECRET:?set VOG_ZLM_SECRET}"
       VOG_CLOUD_RECORDINGS_ENABLED: "${VOG_CLOUD_RECORDINGS_ENABLED:-true}"
       VOG_SQLITE_TRANSACTION_MODE: "${VOG_SQLITE_TRANSACTION_MODE:-IMMEDIATE}"
+      VOG_DEVICE_MAP_ENABLED: "true"
+      VOG_BOOTSTRAP_STOCK_MEDIA_CLUSTER: "true"
+      VOG_BOOTSTRAP_OFFLINE_DEVICE_EXAMPLES: "${VOG_BOOTSTRAP_OFFLINE_DEVICE_EXAMPLES:-true}"
     volumes:
       - app-data:/data
       - cloud-recordings:/recordings:ro
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:18181/api/v1/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+      start_period: 30s
+    restart: unless-stopped
+  lab-media:
+    image: "${VOG_ZLM_IMAGE:-zlmediakit/zlmediakit@sha256:ed337b74d493cd618362327bf0ecbdfa4f6431a2d389b433fe3ee0fcc8fcee12}"
+    entrypoint: ["/bin/sh", "/product/zlm-entrypoint.sh"]
+    environment:
+      TZ: "${VOG_TZ:-Asia/Shanghai}"
+      VOG_MEDIA_IP: "127.0.0.1"
+      VOG_ZLM_SECRET: "${VOG_ZLM_SECRET:?set VOG_ZLM_SECRET}"
+    volumes:
+      - lab-recordings:/recordings
+      - ./zlm.ini:/product/zlm.ini:ro
+      - ./zlm-entrypoint.sh:/product/zlm-entrypoint.sh:ro
+    networks: [lab]
+    restart: unless-stopped
+  lab-redis:
+    image: ${VOG_DOCKERHUB_PREFIX:-}redis:7.2.11-alpine
+    network_mode: service:lab-media
+    depends_on: [lab-media]
+    command: ["redis-server", "--bind", "127.0.0.1", "--port", "16379", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "-p", "16379", "ping"]
+      interval: 3s
+      timeout: 2s
+      retries: 15
+    restart: unless-stopped
+  lab-backend:
+    image: "${COMPOSE_PROJECT_NAME:-voglander}-backend"
+    pull_policy: never
+    network_mode: service:lab-media
+    depends_on:
+      backend:
+        condition: service_healthy
+      lab-redis:
+        condition: service_healthy
+    environment:
+      TZ: "${VOG_TZ:-Asia/Shanghai}"
+      VOG_MEDIA_IP: "127.0.0.1"
+      VOG_ADMIN_PASSWORD: "${VOG_ADMIN_PASSWORD:?set VOG_ADMIN_PASSWORD}"
+      VOG_JWT_SECRET: "${VOG_JWT_SECRET:?set VOG_JWT_SECRET}"
+      VOG_ZLM_SECRET: "${VOG_ZLM_SECRET:?set VOG_ZLM_SECRET}"
+      VOG_MANAGED_PROTOCOL_LAB: "true"
+      VOG_CLOUD_RECORDINGS_ENABLED: "false"
+    volumes:
+      - lab-app-data:/data
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:18181/api/v1/health"]
       interval: 5s
@@ -61,9 +140,14 @@ services:
     build:
       context: "${VOG_FRONTEND_DIR:-../../../frontend}"
       dockerfile: scripts/deploy/Dockerfile.single-site
+      args:
+        VOG_DOCKERHUB_PREFIX: "${VOG_DOCKERHUB_PREFIX:-}"
     depends_on:
       backend:
         condition: service_healthy
+      lab-backend:
+        condition: service_healthy
+    networks: [default, lab]
     ports:
       - "${VOG_EDGE_BIND:-127.0.0.1}:${VOG_EDGE_PORT:-8080}:8080"
     restart: unless-stopped
@@ -71,3 +155,9 @@ volumes:
   app-data:
   redis-data:
   cloud-recordings:
+  shanghai-recordings:
+  lab-app-data:
+  lab-recordings:
+networks:
+  lab:
+    internal: true

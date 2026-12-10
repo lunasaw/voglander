@@ -28,7 +28,7 @@ class TianyanLoadFixtureTest {
         var ds=new DriverManagerDataSource("jdbc:sqlite:"+dir.resolve("load-fixture.sqlite")+"?busy_timeout=5000");
         new ResourceDatabasePopulator(
             new ClassPathResource("db/migration/sqlite/1.0.16-tianyan-demo.sql"),
-            new ClassPathResource("db/migration/sqlite/1.0.17-tianyan-fixed-fixture.sql"))
+            new ClassPathResource("db/migration/sqlite/1.0.17-tianyan-fixed-fixture.sql"), new ClassPathResource("db/migration/sqlite/1.0.21-tianyan-region-task-snapshot.sql"))
             .execute(ds);
         var jdbc=new JdbcTemplate(ds);
         jdbc.execute("PRAGMA journal_mode=WAL");

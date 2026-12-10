@@ -71,6 +71,23 @@ class ImageCollectionCreateReplayTest {
     }
 
     @Test
+    void regionalReplayUsesRequestedScopeWithoutRecheckingCurrentBinding() {
+        var parameters = new ImageCollectionCreateCommand("collect", "ONCE", "device-1", "channel-1",
+            null, null, null, null, "USER", "owner-1", "org-1", "region-key", "440000", "old-v1");
+        var accepted = task("btask-region");
+        when(taskCreateService.findAcceptedReplayResult(any(TaskCreateCommand.class))).thenAnswer(invocation -> {
+            TaskCreateCommand command = invocation.getArgument(0);
+            assertEquals("440000", command.payload().getString("requestedRegionCode"));
+            assertEquals("old-v1", command.payload().getString("requestedRegionVersion"));
+            return replay(accepted);
+        });
+        when(configManager.getByTaskId("btask-region")).thenReturn(config("btask-region"));
+        assertSame(accepted, service.create(parameters));
+        verify(deviceManager, never()).getDtoByDeviceId(any());
+        verify(channelManager, never()).getDtoByDeviceId(any(), any());
+    }
+
+    @Test
     void acceptedReplay_shouldRunBeforeCurrentScheduleAndRetentionConstraints() {
         ImageProperties properties = new ImageProperties();
         properties.getCollection().setMinIntervalSeconds(300);

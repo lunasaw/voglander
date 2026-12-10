@@ -1,0 +1,79 @@
+name: Single-site production Compose smoke
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/single-site-production-smoke.yml'
+      - 'deploy/single-site/**'
+      - '**/ProtocolLabRuntimeSettings.java'
+      - '**/StartupSamplesController.java'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      VOG_ACCEPTANCE_PROJECT: voglander-acceptance-ci
+      VOG_ACCEPTANCE_SITE: http://127.0.0.1:18080
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: backend
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: lunasaw/voglander-vben-frontend
+          ref: b91ec6ff1f8f2cef6a17b1f2f901a84af7716f5f
+          path: frontend
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Generate throwaway startup credentials
+        working-directory: backend/deploy/single-site
+        run: |
+          umask 077
+          admin="$(openssl rand -hex 24)"
+          jwt="$(openssl rand -hex 32)"
+          zlm="$(openssl rand -hex 32)"
+          printf '::add-mask::%s\n' "$admin" "$jwt" "$zlm"
+          printf '%s\n' "$admin" > "$RUNNER_TEMP/voglander-acceptance-password"
+          printf '%s\n' "VOG_ACCEPTANCE_PASSWORD_FILE=$RUNNER_TEMP/voglander-acceptance-password" >> "$GITHUB_ENV"
+          {
+            printf '%s\n' VOG_MEDIA_IP=127.0.0.1 VOG_EDGE_PORT=18080 VOG_EDGE_BIND=127.0.0.1 VOG_DEVICE_BIND=127.0.0.1
+            printf 'VOG_ADMIN_PASSWORD=%s\nVOG_JWT_SECRET=%s\nVOG_ZLM_SECRET=%s\n' "$admin" "$jwt" "$zlm"
+          } > .env
+      - name: Cold start with the production Compose file only
+        working-directory: backend/deploy/single-site
+        run: docker compose -p "$VOG_ACCEPTANCE_PROJECT" up --build -d --wait --wait-timeout 200
+      - name: Exercise fixed commands, real SIP events, and teardown through the edge
+        working-directory: backend/deploy/single-site
+        run: |
+          export VOG_ADMIN_PASSWORD="$(cat "$VOG_ACCEPTANCE_PASSWORD_FILE")"
+          export GB_LAB_BASE_URL="$VOG_ACCEPTANCE_SITE" GB_LAB_API_PREFIX=api/
+          command -v ffmpeg >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
+          python3 tests/managed-gb-platform-http.py
+      - name: Install isolated browser test dependencies
+        working-directory: backend/deploy/single-site
+        run: |
+          npm install --no-save --no-package-lock playwright@1.62.1
+          if ! command -v google-chrome >/dev/null; then npx playwright install --with-deps chrome; fi
+      - name: Verify full managed controls and actual browser decode
+        working-directory: backend/deploy/single-site
+        run: node tests/managed-gb-browser.mjs
+      - name: Test first-run samples, real SIP isolation, access and ZLM health
+        working-directory: backend/deploy/single-site
+        run: node tests/production-startup-smoke.mjs first
+      - name: Stop and start with the same data volumes
+        working-directory: backend/deploy/single-site
+        run: |
+          docker compose -p "$VOG_ACCEPTANCE_PROJECT" stop
+          docker compose -p "$VOG_ACCEPTANCE_PROJECT" up --no-build -d --wait --wait-timeout 200
+          node tests/production-startup-smoke.mjs restarted
+      - name: Report service states and stop the test project
+        if: always()
+        working-directory: backend/deploy/single-site
+        run: |
+          docker compose -p "$VOG_ACCEPTANCE_PROJECT" ps || true
+          docker compose -p "$VOG_ACCEPTANCE_PROJECT" down || true

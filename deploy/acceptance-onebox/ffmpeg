@@ -1,0 +1,2 @@
+#!/bin/sh
+exec env LD_LIBRARY_PATH=/opt/ffmpeg/lib /opt/ffmpeg/bin/ffmpeg "$@"

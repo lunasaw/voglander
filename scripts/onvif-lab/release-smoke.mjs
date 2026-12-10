@@ -244,6 +244,12 @@ try {
     'ONVIF Devices must not be duplicated under Media');
   assert.ok(menus.find(menu => menu.path === '/protocol-lab')?.children?.some(item => item.path === '/protocol-lab/onvif'),
     'ONVIF Lab stays under Protocol Lab');
+  const visionGroup = menus.find(menu => menu.path === '/vision-operations');
+  assert.ok(visionGroup, 'Vision and Map menu group exists');
+  const deviceMapEntry = page.getByText('设备地图', { exact: true }).filter({ visible: true });
+  if (!(await deviceMapEntry.isVisible())) {
+    await page.getByText('视觉与地图', { exact: true }).filter({ visible: true }).click();
+  }
   for (const [route, title] of [
     ['/device-map', '设备地图'],
     ['/synthetic-vision/plugins', '插件管理'],
@@ -252,8 +258,11 @@ try {
     ['/synthetic-vision/tasks', '视觉任务'],
     ['/synthetic-vision/face-route', '天眼演练'],
   ]) {
+    if (route !== '/synthetic-vision/plugins') {
+      assert.ok(visionGroup.children?.some(item => item.path === route), route + ' belongs to Vision and Map');
+    }
     assert.equal(indexed.get(route)?.meta?.badge, '未启用', route);
-    await page.getByText(title, { exact: true }).first().waitFor({ state: 'visible' });
+    await page.getByText(title, { exact: true }).filter({ visible: true }).waitFor({ state: 'visible' });
   }
   for (const path of ['/api/v1/device-map', '/api/v1/synthetic-vision/status']) {
     const disabled = await fetch(direct + path, { headers: { Authorization: 'Bearer ' + token } });
@@ -272,7 +281,7 @@ try {
     serverId: 'zlm-lab', name: '本机闭环验收', host: 'http://127.0.0.1:18082',
     secret: 'voglander-local-lab', enabled: true, hookEnabled: true, weight: 1,
   });
-  const sidebarEntry = page.getByText('ONVIF 设备', { exact: true }).first();
+  const sidebarEntry = page.getByText(/^ONVIF(?:设备列表| 设备)$/).filter({ visible: true });
   if (!(await sidebarEntry.isVisible())) await page.getByText('设备管理', { exact: true }).first().click();
   await sidebarEntry.click();
   await page.waitForURL(url => url.hash === '#/media/onvif');
@@ -681,11 +690,14 @@ try {
     let actualClips;
     for (let attempt = 0; attempt < 10; attempt++) {
       const [listed] = await Promise.all([
-        response(page, path + '/clips', 'GET'),
+        response(page, path + '/timeline', 'GET'),
         panel.getByRole('button', { name: '查询云录像' }).click(),
       ]);
       assert.equal(listed.status(), 200);
-      actualClips = (await listed.json()).data;
+      const timeline = await listed.json();
+      assert.equal(timeline.code, 0, 'product cloud recording timeline query');
+      assert.ok(Array.isArray(timeline.data?.segments), 'cloud timeline returns a segment array');
+      actualClips = timeline.data.segments;
       if (actualClips?.length) break;
       await new Promise(resolve => setTimeout(resolve, 500));
     }

@@ -65,12 +65,14 @@ public class CacheTestConfig {
     @PostConstruct
     public void enableSqliteWal() {
         if (dataSource == null) return;
-        try (Connection conn = dataSource.getConnection();
-             Statement stmt = conn.createStatement()) {
-            stmt.execute("PRAGMA journal_mode=WAL");
-            try (ResultSet rs = stmt.executeQuery("PRAGMA journal_mode")) {
-                if (rs.next()) {
-                    log.info("SQLite journal_mode = {} (WAL 模式已启用)", rs.getString(1));
+        try (Connection conn = dataSource.getConnection()) {
+            if (!"SQLite".equalsIgnoreCase(conn.getMetaData().getDatabaseProductName())) return;
+            try (Statement stmt = conn.createStatement()) {
+                stmt.execute("PRAGMA journal_mode=WAL");
+                try (ResultSet rs = stmt.executeQuery("PRAGMA journal_mode")) {
+                    if (rs.next()) {
+                        log.info("SQLite journal_mode = {} (WAL 模式已启用)", rs.getString(1));
+                    }
                 }
             }
         } catch (Exception e) {

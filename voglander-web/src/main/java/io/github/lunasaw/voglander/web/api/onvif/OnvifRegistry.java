@@ -12,11 +12,20 @@ import org.springframework.jdbc.UncategorizedSQLException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import io.github.lunasaw.voglander.common.enums.DeviceAgreementEnum;
+import io.github.lunasaw.voglander.web.config.StartupOfflineDeviceExamples;
+import io.github.lunasaw.voglander.web.config.StartupOfflineDeviceExamples.History;
 import org.springframework.web.server.ResponseStatusException;
 
 @Component
 class OnvifRegistry {
-    record Camera(String id, String name, String node, String address) {}
+    record Camera(String id, String name, String node, String address, Boolean startupExample,
+                  String status, List<History> startupHistory) {
+        Camera(String id, String name, String node, String address) {
+            this(id, name, node, address, null, null, null);
+        }
+
+        boolean offlineExample() { return Boolean.TRUE.equals(startupExample); }
+    }
     private final JdbcTemplate jdbc;
     OnvifRegistry(JdbcTemplate jdbc) { this.jdbc = jdbc; }
 
@@ -28,13 +37,24 @@ class OnvifRegistry {
 
     List<Camera> list() {
         return jdbc.query("SELECT id, label, server_id, endpoint FROM tb_onvif_device ORDER BY label, id",
-            (rs, n) -> new Camera(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4)));
+            (rs, n) -> new Camera(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4)))
+            .stream().map(this::withStartupHistory).toList();
     }
 
     Camera get(String id) {
         return jdbc.query("SELECT id, label, server_id, endpoint FROM tb_onvif_device WHERE id = ?",
             (rs, n) -> new Camera(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4)), id)
-            .stream().findFirst().orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "ONVIF 设备不存在"));
+            .stream().findFirst().map(this::withStartupHistory)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "ONVIF 设备不存在"));
+    }
+
+    private Camera withStartupHistory(Camera camera) {
+        if (!StartupOfflineDeviceExamples.reservedOnvifEndpoint(camera.id(), camera.address())) return camera;
+        String id = "onvif-" + camera.id();
+        var metadata = jdbc.query("SELECT extend FROM tb_device WHERE device_id = ? AND type = ?",
+            (rs, n) -> rs.getString(1), id, DeviceAgreementEnum.ONVIF_IPC.getType());
+        var history = StartupOfflineDeviceExamples.readHistory(id, metadata.isEmpty() ? null : metadata.get(0));
+        return new Camera(camera.id(), camera.name(), camera.node(), camera.address(), true, "offline", history);
     }
 
     @Transactional

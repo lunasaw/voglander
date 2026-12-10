@@ -68,7 +68,7 @@ jobs:
           db() { docker exec -i "$DB_ID" psql -X -v ON_ERROR_STOP=1 -U fixture -d tianyan_smoke "$@"; }
           db < postgres-bootstrap/sql/voglander-postgresql.sql
           for count in 1 2; do
-            for file in paired-backend/sql/migration/postgresql/{1.0.16-tianyan-demo,1.0.17-tianyan-fixed-fixture,1.0.18-tianyan-event-lifecycle}.sql; do
+            for file in paired-backend/sql/migration/postgresql/{1.0.16-tianyan-demo,1.0.17-tianyan-fixed-fixture,1.0.18-tianyan-event-lifecycle,1.0.21-tianyan-region-task-snapshot}.sql; do
               db < "$file"
             done
           done
