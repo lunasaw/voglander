@@ -33,7 +33,7 @@ public final class CascadeAttemptStore {
             check(nodeEpoch, 128);
             check(vhost, 128);
             check(app, 128);
-            check(streamId, 192);
+            check(streamId, 128);
             if (siteId.equals(peerId) || (leg == Leg.UPPER && leaseId != null)) {
                 throw new IllegalArgumentException("Inconsistent cascade leg");
             }
