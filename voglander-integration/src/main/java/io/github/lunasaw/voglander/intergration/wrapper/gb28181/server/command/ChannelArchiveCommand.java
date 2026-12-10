@@ -47,6 +47,8 @@ public class ChannelArchiveCommand {
         InviteRequest invite = new InviteRequest(channelId, mode, ip, port, startTime, endTime);
         var command = address(deviceId, channelId, "INVITE").content(invite.getBackContent()).build();
         command.getToDevice().setStreamMode(mode.name());
+        // An initial playback INVITE leaves the remote dialog tag to the answering device.
+        command.getToDevice().setToTag(null);
         return sender.send(command);
     }
 
