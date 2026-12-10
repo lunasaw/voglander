@@ -177,6 +177,18 @@ class TestExtractCandidateShas(unittest.TestCase):
         self.assertEqual(code, EXIT_OK)
         self.assertEqual(shas, [SHA])
 
+    def test_unknown_escape_is_invalid(self):
+        code, shas, _ = extract_candidate_shas(f"候选 SHA: {SHA}\\note")
+        self.assertEqual((code, shas), (EXIT_INVALID_FORMAT, []))
+
+    def test_trailing_text_after_escaped_newline_is_invalid(self):
+        code, shas, _ = extract_candidate_shas(f"候选 SHA: {SHA}\\nextra")
+        self.assertEqual((code, shas), (EXIT_INVALID_FORMAT, []))
+
+    def test_dangling_escape_is_invalid(self):
+        code, shas, _ = extract_candidate_shas(f"候选 SHA: {SHA}\\")
+        self.assertEqual((code, shas), (EXIT_INVALID_FORMAT, []))
+
     def test_shell_escape_does_not_excuse_sticky_text(self):
         code, _, _ = extract_candidate_shas(f"候选 SHA: {SHA}xyz\\n")
         self.assertEqual(code, EXIT_INVALID_FORMAT)

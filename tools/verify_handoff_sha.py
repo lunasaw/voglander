@@ -52,9 +52,8 @@ def normalize_sha(sha: str) -> str:
 def _first_token_after(text: str, start: int) -> str:
     """Return the first whitespace-delimited token after ``start``.
 
-    A backslash starts a shell escape (for example ``\\n`` inside a quoted
-    ``printf`` example), so it terminates the field rather than becoming
-    glued text. Alphanumeric characters never terminate the field.
+    Shell examples may end the token with a literal newline escape and
+    an optional closing quote. Preserve all other escapes for validation.
     """
     remainder = text[start:]
     if not remainder:
@@ -63,7 +62,11 @@ def _first_token_after(text: str, start: int) -> str:
     tokens = first_line.split()
     if not tokens:
         return ""
-    return tokens[0].split("\\", 1)[0]
+    token = tokens[0]
+    value, separator, suffix = token.partition("\\")
+    if value and separator and suffix in ("n", "n'", 'n"'):
+        return value
+    return token
 
 
 def _trim_boundaries(token: str) -> str:
