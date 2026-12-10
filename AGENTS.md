@@ -16,6 +16,10 @@ Use `src/main/java` for code and `src/main/resources` for configuration. Place a
 
 SQLite is the local default. Redis tests skip when Redis is unavailable.
 
+## Project Delivery Skill
+
+For Voglander-family work involving project dispatch, GitHub/HiFox handoff, independent acceptance, dev integration, or Mac deployment, read [Voglander delivery loop](.agents/skills/voglander-delivery-loop/SKILL.md) before acting. It complements the development workflow below and does not waive its checkpoints.
+
 ## Architecture & Development Workflow
 
 Read `doc/architecture/current/ARCHITECTURE-OVERVIEW.md` before structural changes. Keep Web limited to validation/model conversion, Integration to external adaptation, and persistence in Repository. Extend protocols through `ProtocolEventHandler` (inbound), `DeviceCommandService` (outbound), or `MediaProtocolHandler` (media). Preserve sharded event ordering, `callId`-centred SIP state, Manager cache invalidation, and event-driven SSE.
