@@ -140,6 +140,9 @@
     </sql>
 
     <sql id="Execution_Scope_Conditions">
+        <if test="condition.excludedPrivateTaskType != null">
+            AND (t.task_type IS NULL OR UPPER(TRIM(t.task_type)) &lt;&gt; #{condition.excludedPrivateTaskType})
+        </if>
         <if test="condition.allowedTaskTypes != null">
             AND t.task_type IN
             <foreach collection="condition.allowedTaskTypes" item="taskType" open="(" separator="," close=")">

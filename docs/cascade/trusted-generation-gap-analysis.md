@@ -1,5 +1,7 @@
 # Trusted Generation Gap Analysis — Production Path Missing Node Epoch
 
+> **历史方案记录，不是当前运行路径。** 本次冲突收拢只保留这份代际缺口分析和不接入生产的纯租约判定；下文所述旧 `CascadeManagedAdmission`、监听器改造和票据读取路径未合入。不修改现有 SIP 准入，也不会自动发令或释放租约。真实代际、事务队列执行与跨站验收仍由 #177 跟踪。
+
 ## Executive Summary
 
 **Baseline**: Voglander #159 commit `495e5bb2` staged one-use SIP binding contract and admission gate.  

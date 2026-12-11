@@ -363,6 +363,9 @@ public class BizTaskManager {
         Assert.isTrue(scope.getAllowedTaskTypes() == null || !scope.getAllowedTaskTypes().isEmpty(),
             "任务类型访问范围不能为空集合");
         wrapper.in(scope.getAllowedTaskTypes() != null, BizTaskDO::getTaskType, scope.getAllowedTaskTypes());
+        if (scope.isExcludePrivateVisionPlugin()) {
+            wrapper.apply("(task_type IS NULL OR UPPER(TRIM(task_type)) <> {0})", TaskConstant.PRIVATE_VISION_PLUGIN_TYPE);
+        }
         if (scope.isGlobalScope()) {
             return;
         }

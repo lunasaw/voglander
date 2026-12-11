@@ -1,0 +1,8 @@
+*
+!Dockerfile
+!ffmpeg
+!frontend.conf
+!nginx.conf
+!start-onebox.sh
+!zlm-entrypoint.sh
+!zlm.ini

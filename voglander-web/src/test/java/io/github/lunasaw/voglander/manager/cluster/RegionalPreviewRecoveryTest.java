@@ -1,14 +1,17 @@
 package io.github.lunasaw.voglander.manager.cluster;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.stream.IntStream;
 
 import io.github.lunasaw.voglander.manager.cluster.RegionalMediaPlanner.Health;
 import io.github.lunasaw.voglander.manager.cluster.RegionalMediaPlanner.Operation;
@@ -47,6 +50,28 @@ class RegionalPreviewRecoveryTest {
         verify(store, never()).releaseAbsentManualPreview(any());
         tick();
         verify(store).releaseAbsentManualPreview(row);
+    }
+
+    @Test void confirmsAbsenceOnTheFollowingPassEvenWhenTheLeaseInventorySpansManyPages() {
+        var leases = new ArrayList<>(IntStream.range(0, 80).mapToObj(i ->
+            new Allocation("onvif:" + String.format("%032x", i), "onvif-lab", "test-zlm", "east",
+                "ONVIF_PULL", "LOCAL", Instant.EPOCH)).toList());
+        var active = leases.get(leases.size() - 1);
+        when(health.previewStreams(node)).thenReturn(Optional.of(Set.of(active.leaseId().substring("onvif:".length()))));
+        when(store.manualPreviewsBefore(anyLong(), anyString(), anyInt())).thenAnswer(call -> {
+            String after = call.getArgument(1);
+            int limit = call.getArgument(2);
+            return leases.stream().filter(lease -> lease.leaseId().compareTo(after) > 0).limit(limit).toList();
+        });
+        when(store.releaseAbsentManualPreview(any())).thenAnswer(call -> leases.remove((Allocation) call.getArgument(0)));
+
+        recovery.recover();
+        assertEquals(80, leases.size(), "one inventory observation cannot reclaim any lease");
+        tick();
+        assertEquals(72, leases.size(), "follow-up observations cannot wait for a complete cursor wrap");
+        verify(health, times(2)).previewStreams(node);
+        for (int i = 0; i < 20; ++i) tick();
+        assertEquals(List.of(active), leases, "reclaim every orphan without releasing the visible source");
     }
 
     @Test void retainsPlayingAndReconnectingStreamsReportedInEitherRegistry() {

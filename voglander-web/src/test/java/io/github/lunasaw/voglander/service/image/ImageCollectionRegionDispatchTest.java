@@ -135,6 +135,7 @@ class ImageCollectionRegionDispatchTest {
     }
 
     private static final class Fixture {
+        final String catalogIdentity;
         final AtomicLong now = new AtomicLong(SLOT_START + 1000);
         final JdbcTemplate db;
         final ImageCollectionRegionExecutionPolicy policy;
@@ -154,6 +155,7 @@ class ImageCollectionRegionDispatchTest {
             db = new JdbcTemplate(source);
             db.execute("CREATE TABLE IF NOT EXISTS capture_fixture (child_key VARCHAR(128) UNIQUE, task_id VARCHAR(64))");
             var catalog = new TianyanRegionCatalog(false, "", "", "", true);
+            catalogIdentity = catalog.bindingIdentity();
             var regions = new ImageCollectionRegionService(catalog, null, null, new ImageCollectionRegionBindingStore(db), "", "");
             var store = new ImageCollectionRegionDispatchStore(db);
             var rules = new ImageCollectionRegionRuleStore(db);
@@ -190,7 +192,7 @@ class ImageCollectionRegionDispatchTest {
                 new ImageCollectionRegionService.Binding("different-region", CHANNEL, FOREIGN));
             db.update("""
                 UPDATE tb_image_collection_region_setting SET revision=revision+1,region_version=?,contents=? WHERE id=1
-                """, VERSION, JSON.toJSONString(bindings));
+                """, "@identity-v1", JSON.toJSONString(java.util.Map.of("identity", catalogIdentity, "bindings", bindings)));
         }
     }
 }

@@ -37,6 +37,9 @@ public class ControllerExceptionLogAspect {
      */
     // These endpoints handle HTTP status locally. Do not serialize credentials, bearer headers, or media tickets.
     @Around("execution(* io.github.lunasaw.voglander.web.api..*.*(..))"
+        + " && !within(io.github.lunasaw.voglander.web.api.vision.plugin.VisionPluginRegistryController)"
+        + " && !within(io.github.lunasaw.voglander.web.api.vision.plugin.VisionPluginRegistry)"
+        + " && !within(io.github.lunasaw.voglander.web.api.vision.plugin.VisionPluginStore)"
         + " && !within(io.github.lunasaw.voglander.web.api.onvif..*)"
         + " && !within(io.github.lunasaw.voglander.web.api.lab..*)"
         + " && !within(io.github.lunasaw.voglander.web.api.business.sample..*)"

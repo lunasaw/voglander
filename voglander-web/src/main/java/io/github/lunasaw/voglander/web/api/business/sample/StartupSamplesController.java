@@ -3,7 +3,9 @@ package io.github.lunasaw.voglander.web.api.business.sample;
 import io.github.lunasaw.voglander.common.domain.AjaxResult;
 import io.github.lunasaw.voglander.manager.service.AuthService;
 import io.github.lunasaw.voglander.web.api.vision.VisionController;
+import java.util.ArrayList;
 import java.util.List;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -37,9 +39,16 @@ public class StartupSamplesController {
     ));
 
     private final AuthService auth;
+    private final StartupHistoricalVisionSummary historical;
 
     public StartupSamplesController(AuthService auth) {
+        this(auth, StartupHistoricalVisionSummary.disabled());
+    }
+
+    @Autowired
+    public StartupSamplesController(AuthService auth, StartupHistoricalVisionSummary historical) {
         this.auth = auth;
+        this.historical = historical;
     }
 
     @GetMapping
@@ -50,7 +59,14 @@ public class StartupSamplesController {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).cacheControl(CacheControl.noStore())
                 .body(AjaxResult.error(HttpStatus.FORBIDDEN.value(), "仅站点管理员可查看启动示例"));
         }
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(AjaxResult.success(SAMPLES));
+        var extra = historical.rows();
+        if (extra.isEmpty()) {
+            return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(AjaxResult.success(SAMPLES));
+        }
+        var rows = new ArrayList<>(SAMPLES.items());
+        rows.addAll(extra);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+            .body(AjaxResult.success(new Samples(SAMPLES.schemaVersion(), SAMPLES.source(), List.copyOf(rows))));
     }
 
     public record Samples(int schemaVersion, String source, List<Example> items) {}

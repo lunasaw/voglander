@@ -64,7 +64,7 @@ public final class AdministrativeRegionLookup {
 
     record VerifiedCode(String code, String parent, String level) {}
     @FunctionalInterface interface Provider { Set<VerifiedCode> lookup(String code, String credential) throws Exception; }
-    public record Result(String regionVersion, String source, String providerStatus, List<AdministrativeRegion> items) {}
+    public record Result(String regionVersion, String catalogReviewStatus, String catalogIdentity, String source, String providerStatus, List<AdministrativeRegion> items) {}
 
     public Result lookup(String query, String version, String requestedSource) {
         if (version != null && !catalog.version().equals(version)) {
@@ -83,17 +83,17 @@ public final class AdministrativeRegionLookup {
         var offline = new ArrayList<AdministrativeRegion>();
         offline.add(selected);
         offline.addAll(children.stream().limit(LIMIT - 1).toList());
-        if (online == null) return new Result(catalog.version(), "offline", "DISABLED", List.copyOf(offline));
+        if (online == null) return new Result(catalog.version(), catalog.reviewStatus(), catalog.bindingIdentity(), "offline", "DISABLED", List.copyOf(offline));
         final String key;
         try {
             key = credentials.effectiveKey();
         } catch (RuntimeException unavailable) {
-            return new Result(catalog.version(), "offline", "UNAVAILABLE", List.copyOf(offline));
+            return new Result(catalog.version(), catalog.reviewStatus(), catalog.bindingIdentity(), "offline", "UNAVAILABLE", List.copyOf(offline));
         }
-        if (key.isEmpty()) return new Result(catalog.version(), "offline", "DISABLED", List.copyOf(offline));
+        if (key.isEmpty()) return new Result(catalog.version(), catalog.reviewStatus(), catalog.bindingIdentity(), "offline", "DISABLED", List.copyOf(offline));
         long now = nanos.getAsLong(), last = lastRequest.get();
         if ((last != Long.MIN_VALUE && now - last < TimeUnit.SECONDS.toNanos(2)) || !lastRequest.compareAndSet(last, now)) {
-            return new Result(catalog.version(), "offline", "UNAVAILABLE", List.copyOf(offline));
+            return new Result(catalog.version(), catalog.reviewStatus(), catalog.bindingIdentity(), "offline", "UNAVAILABLE", List.copyOf(offline));
         }
         try {
             var codes = online.lookup(q, key);
@@ -105,19 +105,19 @@ public final class AdministrativeRegionLookup {
                     .limit(LIMIT - 1).forEach(verified::add);
             }
             if (!parentVerified || (selected.hasChildren() && verified.size() == 1)) {
-                return new Result(catalog.version(), "offline", "NO_MATCH", List.copyOf(offline));
+                return new Result(catalog.version(), catalog.reviewStatus(), catalog.bindingIdentity(), "offline", "NO_MATCH", List.copyOf(offline));
             }
-            return new Result(catalog.version(), "amap", "MATCHED", List.copyOf(verified));
+            return new Result(catalog.version(), catalog.reviewStatus(), catalog.bindingIdentity(), "amap", "MATCHED", List.copyOf(verified));
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
-            return new Result(catalog.version(), "offline", "UNAVAILABLE", List.copyOf(offline));
+            return new Result(catalog.version(), catalog.reviewStatus(), catalog.bindingIdentity(), "offline", "UNAVAILABLE", List.copyOf(offline));
         } catch (Exception unavailable) {
-            return new Result(catalog.version(), "offline", "UNAVAILABLE", List.copyOf(offline));
+            return new Result(catalog.version(), catalog.reviewStatus(), catalog.bindingIdentity(), "offline", "UNAVAILABLE", List.copyOf(offline));
         }
     }
 
     private Result fallback(String q, String status) {
-        return new Result(catalog.version(), "offline", status, catalog.administrativeSearch(q, null, LIMIT));
+        return new Result(catalog.version(), catalog.reviewStatus(), catalog.bindingIdentity(), "offline", status, catalog.administrativeSearch(q, null, LIMIT));
     }
 
     private static Provider amap() {

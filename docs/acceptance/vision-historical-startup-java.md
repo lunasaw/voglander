@@ -1,0 +1,35 @@
+# Signed historical vision summaries on the existing startup endpoint
+
+Prototype based directly on Voglander dev a50455c554028875e070ad0c57ce5dd03544e2ee. It reuses the existing admin-only GET /business-settings/startup-samples and its six public item fields, cache-control no-store, schemaVersion=1 and STARTUP_SAMPLE source, and the eight unchanged example rows. It does not add an endpoint or allow operation/start of any sample. Feature defaults to false. When disabled, no target filesystem read occurs. Existing startup devices, tasks, reports and menus are not modified.
+
+## Receipt handoff and trust
+
+This Java module is a read-only verifier, not a signer/installer. After the separate trusted #168/#169 verification flow, release operations may independently review and sign the small display projection. No direct trust in those scripts' stdout or arbitrary JSON flags. Product integration requires a reviewed producer that only emits a receipt from trusted evidence; no production issuer is implemented here. The hardware profile tested by those probes was ARM64, not formal runtime eligibility.
+
+Deployments opt in with the settings under voglander.startup.vision-history: enabled, public-key-x509 (Base64 X.509 Ed25519 public key), summary-sha256, catalog-sha256 and epoch (>0). Keep the private key offline/out of the app and mounts. A distinct signature purpose and exact catalog/summary digests bind the current reviewed static summary to operator policy; a trusted signed old receipt with a different epoch/digest is not accepted. Rotate/replace explicitly; do not auto-discover a replacement key, digest, epoch or directory. Public API cannot set these properties.
+
+Fixed directory /var/lib/voglander/startup-vision-summary must be on a read-only, platform-admin-managed mount. Files are exactly summary.json (max 4096 bytes) and summary.ed25519 (64-byte detached signature over exact receipt bytes). The reader opens descriptor-relative from the filesystem root without following directory or file symlinks and refuses unsupported filesystems. Unapproved mounts, bad signature/pin, missing receipt, duplicates, unknown fields and malformed documents all revert to old eight rows. Only explicitly signed per-sample ABSENT can produce a visible “缺少历史素材” row. VISION labels and descriptions are fixed by server code; no input-provided text, local file path, URL, keys, evidence digest or publication/runtime grant is serialized.
+
+The JSON format uses keys schema (1), purpose (historical-synthetic-only), epoch, catalogSha256, reportSha256 (the exact #165 acceptance report, SHA pinned in code), and rows (exactly four entries in fixed face/offline, face/online, person/offline, person/online order). Each entry contains the exact ID from the Java allowlist and status AVAILABLE or ABSENT. The value AVAILABLE describes summary/static historical artifact readiness only; Chinese response still says historical synthetic, runtime not enabled and no publication implied. An invalid row disables the whole block rather than allowing partial signed injection. Paths and media playback require a separately reviewed authenticated route.
+
+## Test evidence and limits
+
+Targeted Java 17 compile against the cached project dependency classes. The test runs the real existing controller and added source through Spring MVC DispatcherServlet and actual Tomcat loopback HTTP; a test AuthService adapter resolves principals using real temporary SQLite, not full product auth/session infrastructure. Anonymous, ordinary, disabled and unknown actors get 403, admin gets 200 no-store, POST gets 405. Valid signed summary returns existing 8 rows plus 4 marked historical entries, including explicit missing, without leaking paths/pins. Modified content or missing signature returns 8. The actual default Spring bean with no deployment settings returns 8. SQLite contents remained byte-identical, including task/event/statistic sentinel rows. A separate assertion group rejects changed epoch/catalog/key, duplicate keys, forbidden extra filename/location fields, a symbolic link and an untrusted mount. The positive HTTP fixture injects an explicit package-private read-only predicate in lieu of a privileged readonly mount; production code uses the actual filesystem read-only test. Deployment mount acceptance is not verified by this Java test; the preceding #168/#169 read-only container proofs are Python and do not replace it.
+
+No production or existing Mac service, registry/task stores, frontend, Compose, runtime, actual media, or tenant upload limits changed. Product UI recognition of the optional VISION rows, trusted production signing handoff, formal native mount, and first-start Compose are separate gates. Source and tests contain no generated release receipt, key, media, or dependency binary.
+
+## Mac Linux ARM64 follow-up: true read-only bind mount
+
+After the focused JUnit test above, the two #170 Java sources at `51b202b8ed1bad609f923f03316cb2b2614d760a` and four directly used Java sources at `dev a50455c554028875e070ad0c57ce5dd03544e2ee` were recompiled from verified Git blobs with JDK 17 in isolated Mac Docker containers. This exercised the production Spring verifier bean and its normal properties, not the test-only filesystem predicate. The fixed summary mount reported `RW=false` in Docker and `FileStore.isReadOnly()=true` in Java; an attempted write to a disposable sentinel returned kernel `EROFS`. The signer used a one-use local Ed25519 key deleted before the verifier started. No private key, receipt, binary, or media is attached.
+
+| Isolated test | Kernel read-only summary store | Admin GET sample count |
+| --- | --- | --- |
+| Valid signature | Yes | 12: old 8 + 4 historical synthetic summaries, including a missing-material marker |
+| Invalid signature | Yes | 8 |
+| Unconfigured (feature off) | Yes | 8 |
+| Missing fixed mount | No | 8 |
+| Writable bind mount | No | 8 |
+
+All five cases: admin HTTP 200, four unauthorized actor requests HTTP 403, GET and denial `Cache-Control: no-store`, POST HTTP 405, no filesystem path, URL or pins in the response, and entire temporary SQLite file byte-identical. Each container used `network=none`, UID/GID 65534, read-only root and no host port bindings; embedded Tomcat used only container-local loopback. No temporary containers remained after the runs. Production services and volumes were untouched.
+
+Re-run by compiling the two pinned controller/verifier files against the pinned direct sources and isolated dependencies; generate positive and deliberately wrong detached signatures with a disposable offline Ed25519 key; mount each fixture case at the fixed root; then start the existing controller in Spring MVC/Tomcat, exercise the real HTTP assertions and release the containers. Run the absent and writable cases separately without granting writes to any real root. This supplements the Java mounting evidence only. Full Compose, the trusted production signer and receipt pipeline, real-model execution and the plugin runner remain unverified here.

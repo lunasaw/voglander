@@ -62,7 +62,6 @@ public class CascadeMediaInviteListener {
     private ZlmIntegrationConfig              zlmConfig;
 
     @Autowired private CascadeInviteAuthorization inviteAuthorization;
-    @Autowired(required = false) private CascadeManagedAdmission managedAdmission;
     @Autowired private CascadeRtpDestinationPolicy rtpDestinations;
     @Autowired private DeviceManager devices;
     @Autowired private VoglanderSipClientProperties sipClient;
@@ -105,19 +104,6 @@ public class CascadeMediaInviteListener {
             if (channel == null) {
                 log.debug("级联 INVITE过滤: platformId={}, cascadeChannelId={} 不是级联通道", platformId, cascadeChannelId);
                 return; // 不是级联通道，不处理（可能是Lab设备）
-            }
-
-            /* Managed peers are admitted and bound before any media resource is acquired. */
-            if (managedAdmission != null) {
-                var decision = managedAdmission.admit(managedRequest(request, callId, cascadeChannelId, platformId, sdp));
-                if (decision == CascadeManagedAdmission.Decision.REJECTED) {
-                    ResponseCmd.sendResponse(Response.FORBIDDEN, ctx.getOriginalEvent(), ctx.getServerTransaction());
-                    return;
-                }
-                if (decision == CascadeManagedAdmission.Decision.REPLAY) {
-                    log.info("Managed INVITE replay ignored without new allocation: callId={}", callId);
-                    return;
-                }
             }
 
             boolean playback = isPlayback(sdp);
@@ -433,15 +419,6 @@ public class CascadeMediaInviteListener {
             .serverTransaction(ctx.getServerTransaction())
             .content(sdpBody).contentType(ContentTypeEnum.APPLICATION_SDP.getContentTypeHeader())
             .header(contact).send();
-    }
-
-    /** Facts of the received INVITE taken from the transaction and the exact SDP octets. */
-    private static CascadeManagedAdmission.Request managedRequest(SIPRequest request, String callId,
-        String channelId, String platformId, GbSessionDescription sdp) {
-        byte[] raw = request.getRawContent();
-        return new CascadeManagedAdmission.Request(platformId, channelId, callId, request.getFromTag(),
-            request.getRemoteAddress() == null ? "" : request.getRemoteAddress().getHostAddress(), sdp.getAddress(),
-            sdp.getPort() == null ? 0 : sdp.getPort(), sdp.getSsrc(), raw == null ? new byte[0] : raw);
     }
 
     private void sendInviteError(ClientInviteEvent event) {
