@@ -36,5 +36,8 @@ jobs:
         run: mvn -B -pl voglander-web -am -Djacoco.skip=true -Dsurefire.failIfNoSpecifiedTests=false
           -Donvif.ptz.simulator.jar="$ONVIF_EVENT_TEST_SERVER_JAR"
           -Dtest=OnvifSdkAdapterTest,OnvifNetworkTest,OnvifLabSseIsolationTest,OnvifMenuPlacementTest,OnvifCredentialPolicyTest,OnvifCredentialDiscoveryTest,OnvifCredentialBookTest,OnvifPresenceTest,OnvifLabControlParityTest,OnvifLabCloudRecordingControllerTest,OnvifDeviceRecordingWindowTest,OnvifLabDeviceArchiveTest,OnvifLabPersonWorkerTest,OnvifPtzTest,OnvifEventServiceTest,OnvifPersonEventTest,OnvifPersonRequestTest,CloudRecordingServiceTest,CloudRecordingControllerTest,MediaPlayServiceReuseVerifyTest,MediaPreviewControllerTest,RegionalMediaPlannerTest,RegionalMediaAdmissionsTest,RegionalMediaHealthTest,RegionalMediaControllerTest,MediaPlayServiceCloseStreamTest,io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeClientSchedulerTest,io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeKeepaliveSenderTest,io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeRtpDestinationPolicyTest,io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeArchiveTimeTest test
+      - name: Verify plugin registry HTTP errors and publication gates
+        run: mvn -B -pl voglander-web -am -Dsurefire.failIfNoSpecifiedTests=false
+          -Dtest=VisionPluginRegistryHttpTest,VisionPluginRegistryControllerTest,VisionPluginRegistryTest test
       - name: Build with Maven
         run: mvn -Ponvif-lab clean package -DskipTests=true -Dmaven.javadoc.skip=true -B -V

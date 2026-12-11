@@ -18,6 +18,7 @@ import io.github.lunasaw.voglander.manager.domaon.dto.task.BizTaskAccessScopeDTO
 public class BusinessTaskAuthorizationService {
 
     public BizTaskAccessScopeDTO queryScope(UserDTO actor, String requestedTaskType) {
+        if (TaskConstant.isPrivateVisionPluginType(requestedTaskType)) throw denied();
         if (hasPermission(actor, TaskConstant.PERMISSION_QUERY)) {
             return globalScope(StringUtils.hasText(requestedTaskType)
                 ? Collections.singleton(requestedTaskType) : null);
@@ -36,14 +37,15 @@ public class BusinessTaskAuthorizationService {
     }
 
     public void requireControl(UserDTO actor, String taskType) {
-        if (!hasPermission(actor, TaskConstant.PERMISSION_CONTROL)) throw denied();
+        if (TaskConstant.isPrivateVisionPluginType(taskType)
+            || !hasPermission(actor, TaskConstant.PERMISSION_CONTROL)) throw denied();
         if (ImageConstant.TASK_TYPE_IMAGE_COLLECTION.equals(taskType)
             && !hasPermission(actor, ImageConstant.PERMISSION_COLLECTION_CONTROL)) throw denied();
     }
 
     public BizTaskAccessScopeDTO controlLookupScope(UserDTO actor) {
         if (!hasPermission(actor, TaskConstant.PERMISSION_CONTROL)) throw denied();
-        if (hasPermission(actor, ImageConstant.PERMISSION_COLLECTION_CONTROL)) return BizTaskAccessScopeDTO.global();
+        if (hasPermission(actor, ImageConstant.PERMISSION_COLLECTION_CONTROL)) return globalScope(null);
         Set<String> nonImageTypes = new java.util.LinkedHashSet<>();
         for (io.github.lunasaw.voglander.common.enums.task.BusinessTaskTypeEnum value
             : io.github.lunasaw.voglander.common.enums.task.BusinessTaskTypeEnum.values()) {
@@ -66,6 +68,7 @@ public class BusinessTaskAuthorizationService {
     private BizTaskAccessScopeDTO globalScope(Set<String> allowedTaskTypes) {
         BizTaskAccessScopeDTO scope = BizTaskAccessScopeDTO.global();
         scope.setAllowedTaskTypes(allowedTaskTypes);
+        scope.setExcludePrivateVisionPlugin(true);
         return scope;
     }
 

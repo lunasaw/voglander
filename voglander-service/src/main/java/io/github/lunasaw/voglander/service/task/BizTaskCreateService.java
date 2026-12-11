@@ -83,6 +83,9 @@ public class BizTaskCreateService {
     public BizTaskDTO manualRetry(BizTaskDTO originalTask, BizTaskExecutionDTO failedExecution,
         String idempotencyKey) {
         Assert.notNull(originalTask, "原任务不能为空");
+        if (TaskConstant.isPrivateVisionPluginType(originalTask.getTaskType())) {
+            throw new ServiceException(ServiceExceptionEnum.TASK_PERMISSION_DENIED);
+        }
         Assert.notNull(failedExecution, "失败执行不能为空");
         IdempotencyKeyValidator.validateRequired(idempotencyKey);
         boolean imageCollection = io.github.lunasaw.voglander.common.constant.image.ImageConstant
@@ -177,6 +180,9 @@ public class BizTaskCreateService {
         String originExecutionId) {
         Assert.notNull(command, "任务创建命令不能为空");
         Assert.hasText(command.taskType(), "taskType不能为空");
+        if (TaskConstant.isPrivateVisionPluginType(command.taskType())) {
+            throw new ServiceException(ServiceExceptionEnum.TASK_PERMISSION_DENIED);
+        }
         IdempotencyKeyValidator.validateOptional(command.idempotencyKey());
         String payloadSnapshot = TaskPayloadValidator.validateAndSerialize(command.payload());
         TaskCanonicalSnapshot snapshot = TaskCanonicalSnapshot.fromCommand(command, payloadSnapshot,

@@ -9,7 +9,7 @@ CREATE TABLE IF NOT EXISTS tb_cascade_attempt_fence (
     node_epoch VARCHAR(128) NOT NULL,
     media_vhost VARCHAR(128) NOT NULL,
     media_app VARCHAR(128) NOT NULL,
-    stream_id VARCHAR(192) NOT NULL,
+    stream_id VARCHAR(128) NOT NULL,
     lease_id VARCHAR(160),
     revision BIGINT NOT NULL DEFAULT 0,
     PRIMARY KEY (attempt_id, leg),

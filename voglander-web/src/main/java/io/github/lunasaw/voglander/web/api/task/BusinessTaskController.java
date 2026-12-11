@@ -20,6 +20,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import io.github.lunasaw.voglander.client.service.task.LongTaskHandler;
 import io.github.lunasaw.voglander.client.domain.task.TaskCapabilities;
 import io.github.lunasaw.voglander.common.constant.ApiConstant;
+import io.github.lunasaw.voglander.common.constant.task.TaskConstant;
 import io.github.lunasaw.voglander.common.exception.ServiceException;
 import io.github.lunasaw.voglander.common.exception.ServiceExceptionEnum;
 import io.github.lunasaw.voglander.manager.domaon.dto.task.BizTaskAccessScopeDTO;
@@ -333,7 +334,8 @@ public class BusinessTaskController {
     }
 
     private boolean isTaskTypeAllowed(BizTaskAccessScopeDTO scope, String taskType) {
-        return scope.getAllowedTaskTypes() == null || scope.getAllowedTaskTypes().contains(taskType);
+        return !(scope.isExcludePrivateVisionPlugin() && TaskConstant.isPrivateVisionPluginType(taskType))
+            && (scope.getAllowedTaskTypes() == null || scope.getAllowedTaskTypes().contains(taskType));
     }
 
     private void requireCapability(BizTaskDTO task, String capability) {
