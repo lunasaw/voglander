@@ -46,7 +46,9 @@ public class ImageCollectionRegionService {
         this.legacyBindings = parseBindings(bindingVersion, configuredBindings);
     }
 
-    public record Directory<T>(String regionVersion, List<T> items) {}
+    public record Directory<T>(String regionVersion, List<T> items, String catalogIdentity) {
+        public Directory(String regionVersion, List<T> items) { this(regionVersion, items, null); }
+    }
     public record Camera(String deviceId, String deviceName, String channelId, String channelName,
                          String protocol, String regionCode) {}
     public record Snapshot(String regionCode, String regionVersion, List<String> lineage) {}
@@ -95,7 +97,7 @@ public class ImageCollectionRegionService {
             throw error("请提供区划绑定、目录版本和有效修订号");
         }
         requireVersion(replacement.regionVersion());
-        if (!replacement.bindings().isEmpty() && !(replacement.catalogIdentity() == null && catalog.hasReservedFixtureVersion())
+        if (!replacement.bindings().isEmpty()
             && !catalog.bindingIdentity().equals(replacement.catalogIdentity())) {
             throw new ServiceException(409, "目录身份已变化，请重新加载并确认绑定");
         }
@@ -149,7 +151,7 @@ public class ImageCollectionRegionService {
     public Directory<AdministrativeRegion> directory(String parentCode, String version) {
         if (version != null) requireVersion(version);
         if (parentCode != null) requireRegion(parentCode, catalog.version());
-        return new Directory<>(catalog.version(), catalog.administrativeChildren(parentCode));
+        return new Directory<>(catalog.version(), catalog.administrativeChildren(parentCode), catalog.bindingIdentity());
     }
 
     public Directory<Camera> candidates(String regionCode, String version) {
@@ -169,7 +171,7 @@ public class ImageCollectionRegionService {
                 result.add(new Camera(id.deviceId(), name(device.getName(), id.deviceId()), id.channelId(),
                     name(channel.getName(), id.channelId()), protocol == null ? null : protocol.getCode(), e.getValue().regionCode()));
             });
-        return new Directory<>(catalog.version(), List.copyOf(result));
+        return new Directory<>(catalog.version(), List.copyOf(result), catalog.bindingIdentity());
     }
 
     /** Rule dispatch reads the same explicit assignments but checks fresh inventory in its own store. */
