@@ -135,6 +135,13 @@ public final class TianyanRegionCatalog {
         return new AdministrativeRegion(row.code(),row.parentCode(),row.level(),row.label(),row.hasChildren());
     }
 
+    /** Derived from the loaded bytes and mode, never from a request or a file path. */
+    public String bindingIdentity() {
+        return reviewStatus + ":" + catalog.version() + ":" + catalog.digest();
+    }
+
+    public boolean hasReservedFixtureVersion() { return TianyanCatalog.VERSION.equals(version()); }
+
     public String version() {return catalog.version();}
     TianyanCatalog.Region region(String code) {return code==null?null:byCode.get(code);}
     List<TianyanCatalog.Region> children(String parent) {return byParent.getOrDefault(parent==null?"":parent,List.of());}

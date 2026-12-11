@@ -122,7 +122,7 @@ class AdministrativeRegionLookupTest {
     }
 
     @Test
-    void coverageRevisionKeepsExistingImageBindingsActiveWithoutAnyDevices() {
+    void unqualifiedStoredSeedBindingsRequireReconfirmation() {
         var database = new org.springframework.jdbc.datasource.SingleConnectionDataSource("jdbc:sqlite::memory:", true);
         try (database) {
             new org.springframework.jdbc.datasource.init.ResourceDatabasePopulator(
@@ -136,11 +136,9 @@ class AdministrativeRegionLookupTest {
             var catalog = new TianyanRegionCatalog(false, "", "", "", true);
             var collection = new io.github.lunasaw.voglander.service.image.ImageCollectionRegionService(
                 catalog, null, null, store, "", "");
-            var binding = collection.snapshot("legacy-device", "legacy-channel", "440000", "offline-seed-v1");
-            assertEquals("440305", binding.regionCode());
-            assertEquals(List.of("440305", "440300", "440000"), binding.lineage());
+            assertThrows(ServiceException.class, () -> collection.snapshot("legacy-device", "legacy-channel", "440000", "offline-seed-v1"));
             assertEquals(1, collection.settings().revision());
-            assertEquals(1, collection.settings().bindings().size());
+            assertTrue(collection.settings().bindings().isEmpty());
             assertEquals(37, collection.directory("500000", "offline-seed-v1").items().size());
             assertTrue(collection.candidates("500000", "offline-seed-v1").items().isEmpty());
         }
