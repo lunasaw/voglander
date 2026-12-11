@@ -26,6 +26,7 @@ import io.github.lunasaw.voglander.service.tianyan.TianyanRegionCatalog.Administ
 /** Same administrative directory as Tianyan, no shared grants or synthetic-camera binding. */
 @Service
 public class ImageCollectionRegionService {
+    private static final String IDENTITY_FORMAT = "@identity-v1";
     private static final int MAX_BINDINGS = 256;
     private static final String ID = "[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}";
     private final TianyanRegionCatalog catalog;
@@ -45,13 +46,37 @@ public class ImageCollectionRegionService {
         this.legacyBindings = parseBindings(bindingVersion, configuredBindings);
     }
 
-    public record Directory<T>(String regionVersion, List<T> items) {}
+    public record Directory<T>(String regionVersion, List<T> items, String catalogIdentity) {
+        public Directory(String regionVersion, List<T> items) { this(regionVersion, items, null); }
+    }
     public record Camera(String deviceId, String deviceName, String channelId, String channelName,
                          String protocol, String regionCode) {}
     public record Snapshot(String regionCode, String regionVersion, List<String> lineage) {}
     public record Binding(String deviceId, String channelId, String regionCode) {}
-    public record Settings(String regionVersion, long revision, String source, List<Binding> bindings) {}
-    public record Replacement(String regionVersion, Long revision, List<Binding> bindings) {}
+    public record Settings(String regionVersion, long revision, String source, List<Binding> bindings, String catalogIdentity) {
+        public Settings(String regionVersion, long revision, String source, List<Binding> bindings) {
+            this(regionVersion, revision, source, bindings, null);
+        }
+    }
+    public record Replacement(String regionVersion, Long revision, List<Binding> bindings, String catalogIdentity) {
+        public Replacement(String regionVersion, Long revision, List<Binding> bindings) {
+            this(regionVersion, revision, bindings, null);
+        }
+    }
+
+    private record StoredBindings(String identity, List<Binding> bindings) {}
+
+    private List<Binding> currentBindings(ImageCollectionRegionBindingStore.Row row) {
+        if (IDENTITY_FORMAT.equals(row.regionVersion())) {
+            var saved = JSON.parseObject(row.contents(), StoredBindings.class);
+            return catalog.bindingIdentity().equals(saved.identity()) ? saved.bindings() : List.of();
+        }
+        // This version is reserved by the loader and cannot be supplied by an external file.
+        if (catalog.hasReservedFixtureVersion() && catalog.version().equals(row.regionVersion())) {
+            return JSON.parseArray(row.contents(), Binding.class);
+        }
+        return List.of();
+    }
     private record CameraId(String deviceId, String channelId) {}
 
     public Settings settings() {
@@ -59,10 +84,10 @@ public class ImageCollectionRegionService {
         if (row.revision() == 0) {
             var legacy = legacyBindings.entrySet().stream()
                 .map(e -> new Binding(e.getKey().deviceId(), e.getKey().channelId(), e.getValue().regionCode())).toList();
-            return new Settings(catalog.version(), 0, legacy.isEmpty() ? "NONE" : "LEGACY", sorted(legacy));
+            return new Settings(catalog.version(), 0, legacy.isEmpty() ? "NONE" : "LEGACY", sorted(legacy), catalog.bindingIdentity());
         }
-        var items = catalog.version().equals(row.regionVersion()) ? JSON.parseArray(row.contents(), Binding.class) : List.<Binding>of();
-        return new Settings(catalog.version(), row.revision(), "DATABASE", sorted(items));
+        var items = currentBindings(row);
+        return new Settings(catalog.version(), row.revision(), "DATABASE", sorted(items), catalog.bindingIdentity());
     }
 
     public Settings replace(Replacement replacement) {
@@ -72,6 +97,10 @@ public class ImageCollectionRegionService {
             throw error("请提供区划绑定、目录版本和有效修订号");
         }
         requireVersion(replacement.regionVersion());
+        if (!replacement.bindings().isEmpty()
+            && !catalog.bindingIdentity().equals(replacement.catalogIdentity())) {
+            throw new ServiceException(409, "目录身份已变化，请重新加载并确认绑定");
+        }
         var seen = new HashMap<CameraId, Snapshot>();
         for (Binding item : replacement.bindings()) {
             if (item == null || !validId(item.deviceId()) || !validId(item.channelId())) {
@@ -91,18 +120,17 @@ public class ImageCollectionRegionService {
             }
         }
         var bindings = sorted(replacement.bindings());
-        if (!store.replace(replacement.revision(), catalog.version(), JSON.toJSONString(bindings))) {
+        if (!store.replace(replacement.revision(), IDENTITY_FORMAT, JSON.toJSONString(new StoredBindings(catalog.bindingIdentity(), bindings)))) {
             throw new ServiceException(409, "机位区划绑定已更新，请重新加载");
         }
-        return new Settings(catalog.version(), replacement.revision() + 1, "DATABASE", bindings);
+        return new Settings(catalog.version(), replacement.revision() + 1, "DATABASE", bindings, catalog.bindingIdentity());
     }
 
     private Map<CameraId, Snapshot> activeBindings() {
         var row = store.current();
         if (row.revision() == 0) return legacyBindings;
-        if (!catalog.version().equals(row.regionVersion())) return Map.of();
         var result = new HashMap<CameraId, Snapshot>();
-        for (var item : JSON.parseArray(row.contents(), Binding.class)) {
+        for (var item : currentBindings(row)) {
             result.put(new CameraId(item.deviceId(), item.channelId()), snapshotFor(item.regionCode()));
         }
         return result;
@@ -123,7 +151,7 @@ public class ImageCollectionRegionService {
     public Directory<AdministrativeRegion> directory(String parentCode, String version) {
         if (version != null) requireVersion(version);
         if (parentCode != null) requireRegion(parentCode, catalog.version());
-        return new Directory<>(catalog.version(), catalog.administrativeChildren(parentCode));
+        return new Directory<>(catalog.version(), catalog.administrativeChildren(parentCode), catalog.bindingIdentity());
     }
 
     public Directory<Camera> candidates(String regionCode, String version) {
@@ -143,7 +171,7 @@ public class ImageCollectionRegionService {
                 result.add(new Camera(id.deviceId(), name(device.getName(), id.deviceId()), id.channelId(),
                     name(channel.getName(), id.channelId()), protocol == null ? null : protocol.getCode(), e.getValue().regionCode()));
             });
-        return new Directory<>(catalog.version(), List.copyOf(result));
+        return new Directory<>(catalog.version(), List.copyOf(result), catalog.bindingIdentity());
     }
 
     /** Rule dispatch reads the same explicit assignments but checks fresh inventory in its own store. */
@@ -194,7 +222,7 @@ public class ImageCollectionRegionService {
     }
 
     private Map<CameraId, Snapshot> parseBindings(String bindingVersion, String config) {
-        if (!StringUtils.hasText(config) || !catalog.version().equals(bindingVersion)) return Map.of();
+        if (!StringUtils.hasText(config) || !catalog.hasReservedFixtureVersion() || !catalog.version().equals(bindingVersion)) return Map.of();
         if (config.length() > 70_000) {
             throw new IllegalArgumentException("图像采集机位区划绑定配置超长");
         }

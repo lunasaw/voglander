@@ -41,6 +41,7 @@ public final class TianyanRegionCatalog {
     private record Node(String code,String parent,String level,String label,boolean directDistricts) {}
     private record Catalog(String version,String digest,List<TianyanCatalog.Region> regions) {}
     private final Catalog catalog;
+    private final String reviewStatus;
     private final Map<String,TianyanCatalog.Region> byCode;
     private final Map<String,List<TianyanCatalog.Region>> byParent;
 
@@ -49,15 +50,35 @@ public final class TianyanRegionCatalog {
         @Value("${voglander.tianyan.region-catalog-file:}") String path,
         @Value("${voglander.tianyan.region-catalog-version:}") String version,
         @Value("${voglander.tianyan.region-catalog-sha256:}") String hash,
-        @Value("${voglander.tianyan.region-catalog-seed-enabled:true}") boolean seedEnabled) {
-        this(enabled ? load(path,version,hash) : seedEnabled ? seed() : fixture());
+        @Value("${voglander.tianyan.region-catalog-seed-enabled:true}") boolean seedEnabled,
+        @Value("${voglander.tianyan.region-catalog-reviewed-source:}") String reviewedSource,
+        @Value("${voglander.tianyan.region-catalog-site-use-evidence:}") String siteUseEvidence,
+        @Value("${voglander.tianyan.region-catalog-review-required:false}") boolean reviewRequired) {
+        this(configuredCatalog(enabled, seedEnabled, reviewRequired, path, version, hash, reviewedSource, siteUseEvidence),
+            reviewRequired ? "SITE_EVIDENCE_BOUND" : enabled ? "UNREVIEWED_LOCAL" : "BUILT_IN");
+    }
+
+    private static Catalog configuredCatalog(boolean enabled, boolean seedEnabled, boolean reviewRequired,
+        String path, String version, String hash, String reviewedSource, String siteUseEvidence) {
+        if (reviewRequired) {
+            require(enabled && !reviewedSource.isBlank() && !siteUseEvidence.isBlank() && !hash.isBlank(),
+                "review-required mode needs an external catalog, source, evidence and digest");
+        }
+        return enabled ? load(path, version, hash, reviewedSource, siteUseEvidence) : seedEnabled ? seed() : fixture();
+    }
+
+    public TianyanRegionCatalog(boolean enabled, String path, String version, String hash, boolean seedEnabled) {
+        this(enabled, path, version, hash, seedEnabled, "", "", false);
     }
 
     public TianyanRegionCatalog(boolean enabled, String path, String version, String hash) {
         this(enabled,path,version,hash,false);
     }
 
-    private TianyanRegionCatalog(Catalog catalog) {
+    String reviewStatus() { return reviewStatus; }
+
+    private TianyanRegionCatalog(Catalog catalog, String reviewStatus) {
+        this.reviewStatus = reviewStatus;
         this.catalog=catalog;
         Map<String,TianyanCatalog.Region> codes=new HashMap<>();
         Map<String,List<TianyanCatalog.Region>> children=new HashMap<>();
@@ -70,7 +91,7 @@ public final class TianyanRegionCatalog {
         byParent=Map.copyOf(children);
     }
 
-    static TianyanRegionCatalog builtIn() {return new TianyanRegionCatalog(fixture());}
+    static TianyanRegionCatalog builtIn() {return new TianyanRegionCatalog(fixture(), "BUILT_IN");}
     private static Catalog fixture() {return new Catalog(TianyanCatalog.VERSION,"",TianyanCatalog.REGIONS);}
 
     /** Read-only directory view for other domains; no actors or fixture cameras. */
@@ -114,6 +135,13 @@ public final class TianyanRegionCatalog {
         return new AdministrativeRegion(row.code(),row.parentCode(),row.level(),row.label(),row.hasChildren());
     }
 
+    /** Derived from the loaded bytes and mode, never from a request or a file path. */
+    public String bindingIdentity() {
+        return reviewStatus + ":" + catalog.version() + ":" + catalog.digest();
+    }
+
+    public boolean hasReservedFixtureVersion() { return TianyanCatalog.VERSION.equals(version()); }
+
     public String version() {return catalog.version();}
     TianyanCatalog.Region region(String code) {return code==null?null:byCode.get(code);}
     List<TianyanCatalog.Region> children(String parent) {return byParent.getOrDefault(parent==null?"":parent,List.of());}
@@ -155,7 +183,7 @@ public final class TianyanRegionCatalog {
 
     private static Catalog embeddedSeed(String resourceVersion,String hash) {
         try (var input = new ClassPathResource("tianyan/regions/"+resourceVersion+".json").getInputStream()) {
-            return decode(input.readNBytes(MAX_BYTES + 1),resourceVersion,hash);
+            return decode(input.readNBytes(MAX_BYTES + 1),resourceVersion,hash,"","");
         } catch (InvalidCatalog invalid) {
             throw invalid;
         } catch (Exception invalid) {
@@ -163,7 +191,7 @@ public final class TianyanRegionCatalog {
         }
     }
 
-    private static Catalog load(String location,String expectedVersion,String expectedHash) {
+    private static Catalog load(String location,String expectedVersion,String expectedHash, String reviewedSource, String siteUseEvidence) {
         require(!location.isBlank()&&versionSyntax(expectedVersion)&&
             (expectedHash.isEmpty()||expectedHash.matches("[a-fA-F0-9]{64}")),"configuration");
         try {
@@ -173,7 +201,7 @@ public final class TianyanRegionCatalog {
             try(var input=Files.newInputStream(path,LinkOption.NOFOLLOW_LINKS)) {
                 bytes=input.readNBytes(MAX_BYTES+1);
             }
-            return decode(bytes,expectedVersion,expectedHash);
+            return decode(bytes,expectedVersion,expectedHash,reviewedSource,siteUseEvidence);
         } catch(InvalidCatalog invalid) {
             throw invalid;
         } catch(Exception invalid) {
@@ -182,7 +210,7 @@ public final class TianyanRegionCatalog {
         }
     }
 
-    private static Catalog decode(byte[] bytes, String expectedVersion, String expectedHash) throws Exception {
+    private static Catalog decode(byte[] bytes, String expectedVersion, String expectedHash, String reviewedSource, String siteUseEvidence) throws Exception {
         require(bytes.length>0&&bytes.length<=MAX_BYTES,"file limit");
         String hash=HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
         require(expectedHash.isEmpty()||hash.equalsIgnoreCase(expectedHash),"SHA-256 mismatch");
@@ -198,6 +226,12 @@ public final class TianyanRegionCatalog {
             &&!LocalDate.parse(date).isAfter(LocalDate.now(java.time.Clock.systemUTC())),"as-of date");
         https(root,"publicationUri");
         https(root,"reuseReference");
+        if (!reviewedSource.isEmpty() || !siteUseEvidence.isEmpty()) {
+            require(!expectedHash.isEmpty() && !reviewedSource.isBlank() && !siteUseEvidence.isBlank(),
+                "reviewed import requires source, digest and site-use evidence");
+            require(reviewedSource.equals(root.get("publicationUri").textValue()), "reviewed source mismatch");
+            require(siteUseEvidence.equals(root.get("reuseReference").textValue()), "site-use evidence mismatch");
+        }
         return new Catalog(version,hash,parseRegions(root.get("regions")));
     }
 

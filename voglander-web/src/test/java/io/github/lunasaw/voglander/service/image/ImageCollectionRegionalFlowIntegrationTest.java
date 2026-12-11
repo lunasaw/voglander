@@ -59,10 +59,10 @@ class ImageCollectionRegionalFlowIntegrationTest extends BaseTest {
         assertFalse(active.candidates("440100", version).items().stream().anyMatch(item -> deviceId.equals(item.deviceId())));
         var binding = new Binding(deviceId, channelId, "440106");
         assertThrows(ServiceException.class,
-            () -> active.replace(new Replacement(version, before, List.of(binding, binding))));
+            () -> active.replace(new Replacement(version, before, List.of(binding, binding), active.settings().catalogIdentity())));
         assertThrows(ServiceException.class,
-            () -> active.replace(new Replacement(version, before, List.of(new Binding(deviceId, "wrong-channel", "440100")))));
-        var saved = active.replace(new Replacement(version, before, List.of(binding)));
+            () -> active.replace(new Replacement(version, before, List.of(new Binding(deviceId, "wrong-channel", "440100")), active.settings().catalogIdentity())));
+        var saved = active.replace(new Replacement(version, before, List.of(binding), active.settings().catalogIdentity()));
         assertEquals(before + 1, saved.revision());
         assertEquals(saved, active.settings());
         assertEquals(channelId, active.candidates("440000", version).items().get(0).channelId());
@@ -119,6 +119,71 @@ class ImageCollectionRegionalFlowIntegrationTest extends BaseTest {
         } finally {
             collection.setRegions(active);
         }
+    }
+
+    @Test
+    void bindingsRequireCurrentCatalogIdentity() throws Exception {
+        assertDatabaseEngine();
+        String code = "990101", version = "annual-2025";
+        String device = "probe-" + UUID.randomUUID(), channel = "one";
+        var now = LocalDateTime.now().withNano(0);
+        seedCamera(device, channel, now);
+        var a = probeCatalog("alpha", version);
+        collection.setRegions(a);
+        try {
+            var saved = a.replace(new Replacement(version, a.settings().revision(), List.of(new Binding(device, channel, code)), a.settings().catalogIdentity()));
+            assertEquals(1, probeCatalog("alpha", version).candidates(code, version).items().size());
+            var start = now.plusHours(1);
+            var request = new ImageCollectionCreateCommand("probe", "SCHEDULED", device, channel, start,
+                start.plusMinutes(5), 300L, "PERMANENT", "USER", device, null, UUID.randomUUID().toString(), code, version);
+            var task = collection.create(request);
+            for (String next : List.of("beta-2025", version)) {
+                var b = probeCatalog("beta", next);
+                collection.setRegions(b);
+                boolean collision = version.equals(next);
+                assertEquals(saved.revision(), b.settings().revision());
+                assertTrue(b.candidates(code, next).items().isEmpty());
+                assertTrue(b.settings().bindings().isEmpty());
+                if (collision) {
+                    var assignment = List.of(new Binding(device, channel, code));
+                    assertThrows(ServiceException.class, () -> b.replace(new Replacement(next, saved.revision(), assignment, saved.catalogIdentity())));
+                    assertThrows(ServiceException.class, () -> b.replace(new Replacement(next, saved.revision(), assignment)));
+                    var rebound = b.replace(new Replacement(next, saved.revision(), assignment, b.settings().catalogIdentity()));
+                    assertEquals(1, b.candidates(code, next).items().size());
+                    b.replace(new Replacement(next, rebound.revision(), List.of()));
+                    assertTrue(b.candidates(code, next).items().isEmpty());
+                }
+                if (collision) assertEquals("beta-zone", b.directory("990000", next).items().get(0).label());
+                var history = collection.getEnrichedPage(null, null, null, null, null,
+                    BizTaskAccessScopeDTO.owner("USER", device), 1, 20, code, version);
+                assertEquals(1, history.getTotal());
+                var row = history.getRecords().get(0);
+                assertEquals(task.getTaskId(), row.getTask().getTaskId());
+                var view = new io.github.lunasaw.voglander.web.api.image.assembler.ImageCollectionWebAssembler().toVO(row);
+                assertEquals("alpha-zone", view.getRegionLabel());
+                assertEquals(3, view.getRegionPath().size());
+            }
+        } finally { collection.setRegions(regions); }
+    }
+
+    private ImageCollectionRegionService probeCatalog(String source, String version) throws Exception {
+        boolean a = source.equals("alpha");
+        var json = """
+            {"version":"%s","asOf":"2025-01-01","publicationUri":"https://%s.invalid/source","reuseReference":"https://%s.invalid/demo",
+            "regions":[{"code":"440000","parentCode":null,"level":"PROVINCE","label":"fixture-root"},
+            {"code":"440100","parentCode":"440000","level":"CITY","label":"fixture-one"},
+            {"code":"440300","parentCode":"440000","level":"CITY","label":"fixture-two"},
+            {"code":"440600","parentCode":"440000","level":"CITY","label":"fixture-three"},
+            {"code":"990000","parentCode":null,"level":"PROVINCE","label":"%s-root","municipality":%s},
+            %s{"code":"990101","parentCode":"%s","level":"DISTRICT","label":"%s-zone"}]}
+            """.formatted(version,source,source,source,!a,
+                a ? "{\"code\":\"990100\",\"parentCode\":\"990000\",\"level\":\"CITY\",\"label\":\"alpha-city\"}," : "",
+                a ? "990100" : "990000", source);
+        var file = java.nio.file.Files.writeString(fixtureDir.resolve(source+".json"),json);
+        String digest = java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(java.nio.file.Files.readAllBytes(file)));
+        var catalog = new io.github.lunasaw.voglander.service.tianyan.TianyanRegionCatalog(true, file.toString(),version,digest,true,
+            "https://"+source+".invalid/source","https://"+source+".invalid/demo",true);
+        return new ImageCollectionRegionService(catalog, deviceManager, channelManager, bindings, "", "");
     }
 
     private void assertDatabaseEngine() throws SQLException {

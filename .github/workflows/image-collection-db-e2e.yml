@@ -52,8 +52,15 @@ jobs:
           import xml.etree.ElementTree as ET
           file, dialect = sys.argv[1:]
           root = ET.parse(file).getroot()
-          assert all(root.get(k) == v for k, v in [('tests', '1'), ('errors', '0'), ('failures', '0'), ('skipped', '0')])
-          assert f'Verified region-flow JDBC engine: {dialect}' in pathlib.Path(file).read_text()
+          required = {'explicitBindingMakesChannelSelectableAndRemovalDoesNotRewriteTaskHistory',
+                      'bindingsRequireCurrentCatalogIdentity'}
+          cases = root.findall('testcase')
+          assert required <= {case.get('name') for case in cases}, 'missing required region-flow test'
+          assert int(root.get('tests')) == len(cases)
+          assert all(root.get(key) == '0' for key in ('errors', 'failures', 'skipped'))
+          for case in cases:
+              if case.get('name') in required:
+                  assert f'Verified region-flow JDBC engine: {dialect}' in case.findtext('system-out', '')
           print(f'PASS {dialect}: fresh schema, migration replay, explicit binding, region filter, persisted history, stale write and owner scoping')
           PY
           SH
