@@ -1,0 +1,14 @@
+# Only for the trusted, networked artifact preparation step (not the offline runner).
+# Official mirror setup: https://mirrors.tuna.tsinghua.edu.cn/help/anaconda/
+# Example: CONDARC="$PWD/plugins/vision-runtime/runner/condarc.tuna.yml" \
+#   conda create --download-only --override-channels \
+#   -c https://mirrors.tuna.tsinghua.edu.cn/anaconda/cloud/conda-forge \
+#   --prefix /path/to/temporary-staging-prefix python=3.11 pip
+# Resolve each target platform separately; record and verify the artifact hashes.
+# Package the approved archives; the offline runner never loads this config.
+channels:
+  - https://mirrors.tuna.tsinghua.edu.cn/anaconda/cloud/conda-forge
+  - nodefaults
+channel_priority: strict
+show_channel_urls: true
+ssl_verify: true
