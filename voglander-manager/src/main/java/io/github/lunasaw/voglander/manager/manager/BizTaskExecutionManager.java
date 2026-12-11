@@ -288,6 +288,7 @@ public class BizTaskExecutionManager {
         condition.setOwnerId(scope.getOwnerId());
         condition.setOrganizationId(scope.getOrganizationId());
         condition.setAllowedTaskTypes(scope.getAllowedTaskTypes());
+        condition.setExcludedPrivateTaskType(scope.isExcludePrivateVisionPlugin() ? TaskConstant.PRIVATE_VISION_PLUGIN_TYPE : null);
         condition.setSortAscending("ASC".equalsIgnoreCase(source.getSortDirection()));
         return condition;
     }
@@ -381,12 +382,16 @@ public class BizTaskExecutionManager {
             return;
         }
         BizTaskDO task = findTask(execution.getTaskId());
+        // With no parent row this cannot safely be classified for the legacy public task bus.
+        if (task == null || TaskConstant.isPrivateVisionPluginType(task.getTaskType())) {
+            return;
+        }
         BusinessTaskSseEvent event = new BusinessTaskSseEvent();
         event.setTopic(topic);
         event.setTaskId(execution.getTaskId());
         event.setExecutionId(execution.getExecutionId());
-        event.setTaskType(task == null ? null : task.getTaskType());
-        event.setTaskState(task == null ? null : task.getState());
+        event.setTaskType(task.getTaskType());
+        event.setTaskState(task.getState());
         event.setExecutionState(execution.getState());
         event.setEventType(eventType);
         event.setFailureCode(failureCode);
