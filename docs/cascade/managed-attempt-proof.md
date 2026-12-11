@@ -129,3 +129,31 @@ a regional claim before opening the proxy but does not yet perform the new
 ticket, lease and resource binding in the same transaction. Neither adapter is
 connected in this draft; do not enable recovery. A valid ticket cannot prove
 that older in-flight ZLM methods are fenced or that either media leg is absent.
+
+## Durable preflight and crash uncertainty (follow-up draft)
+
+1.0.35 stages a durable local state without making media requests:
+- RESERVED: the immutable binding has been staged. For LOWER, the same
+  original reserve/bind JDBC transaction must pin the exact pending combined
+  lease so the legacy pending-expiry delete cannot take it.
+- MUTATION_POSSIBLE: one owner/revision CAS committed the sole initial media
+  slot before a request could begin. A kill before send, interrupted write,
+  timeout or response loss all leave this state uncertain after restart.
+  A committed slot is never reissued by this primitive, even to the same owner.
+- EVIDENCE_PENDING: after failure/stop intent, resources still need independent
+  proof. This is not terminal and cannot release a lease.
+
+Only the first two transitions are provided. There is no VERIFIED_TERMINAL
+writer or cleanup API, no interpretation of ticket validity as evidence, and
+no use of elapsed time, restart, serverId or configured endpoint address as
+a media-node generation. A future verified terminal implementation requires
+a media-side generation fence that actually prevents pending old commands from
+recreating state, and authoritative dual observations with CAS. If that proof
+is missing, the reservation remains pinned and is an operator-visible exception
+in the future; no automatic capacity-change action is hooked up here.
+
+Production remains unwired. In particular the service must use the actual
+Spring transaction-bound connection for existing regional capacity reservation,
+ticket, resource binding and staging. It must commit before placing the
+mutation record or starting external media. A matching test row and a fixture
+node generation do not prove existing production reserve or ZLM are wired.
