@@ -49,8 +49,14 @@ public final class TianyanRegionCatalog {
         @Value("${voglander.tianyan.region-catalog-file:}") String path,
         @Value("${voglander.tianyan.region-catalog-version:}") String version,
         @Value("${voglander.tianyan.region-catalog-sha256:}") String hash,
-        @Value("${voglander.tianyan.region-catalog-seed-enabled:true}") boolean seedEnabled) {
-        this(enabled ? load(path,version,hash) : seedEnabled ? seed() : fixture());
+        @Value("${voglander.tianyan.region-catalog-seed-enabled:true}") boolean seedEnabled,
+        @Value("${voglander.tianyan.region-catalog-reviewed-source:}") String reviewedSource,
+        @Value("${voglander.tianyan.region-catalog-site-use-evidence:}") String siteUseEvidence) {
+        this(enabled ? load(path, version, hash, reviewedSource, siteUseEvidence) : seedEnabled ? seed() : fixture());
+    }
+
+    public TianyanRegionCatalog(boolean enabled, String path, String version, String hash, boolean seedEnabled) {
+        this(enabled, path, version, hash, seedEnabled, "", "");
     }
 
     public TianyanRegionCatalog(boolean enabled, String path, String version, String hash) {
@@ -155,7 +161,7 @@ public final class TianyanRegionCatalog {
 
     private static Catalog embeddedSeed(String resourceVersion,String hash) {
         try (var input = new ClassPathResource("tianyan/regions/"+resourceVersion+".json").getInputStream()) {
-            return decode(input.readNBytes(MAX_BYTES + 1),resourceVersion,hash);
+            return decode(input.readNBytes(MAX_BYTES + 1),resourceVersion,hash,"","");
         } catch (InvalidCatalog invalid) {
             throw invalid;
         } catch (Exception invalid) {
@@ -163,7 +169,7 @@ public final class TianyanRegionCatalog {
         }
     }
 
-    private static Catalog load(String location,String expectedVersion,String expectedHash) {
+    private static Catalog load(String location,String expectedVersion,String expectedHash, String reviewedSource, String siteUseEvidence) {
         require(!location.isBlank()&&versionSyntax(expectedVersion)&&
             (expectedHash.isEmpty()||expectedHash.matches("[a-fA-F0-9]{64}")),"configuration");
         try {
@@ -173,7 +179,7 @@ public final class TianyanRegionCatalog {
             try(var input=Files.newInputStream(path,LinkOption.NOFOLLOW_LINKS)) {
                 bytes=input.readNBytes(MAX_BYTES+1);
             }
-            return decode(bytes,expectedVersion,expectedHash);
+            return decode(bytes,expectedVersion,expectedHash,reviewedSource,siteUseEvidence);
         } catch(InvalidCatalog invalid) {
             throw invalid;
         } catch(Exception invalid) {
@@ -182,7 +188,7 @@ public final class TianyanRegionCatalog {
         }
     }
 
-    private static Catalog decode(byte[] bytes, String expectedVersion, String expectedHash) throws Exception {
+    private static Catalog decode(byte[] bytes, String expectedVersion, String expectedHash, String reviewedSource, String siteUseEvidence) throws Exception {
         require(bytes.length>0&&bytes.length<=MAX_BYTES,"file limit");
         String hash=HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
         require(expectedHash.isEmpty()||hash.equalsIgnoreCase(expectedHash),"SHA-256 mismatch");
@@ -198,6 +204,12 @@ public final class TianyanRegionCatalog {
             &&!LocalDate.parse(date).isAfter(LocalDate.now(java.time.Clock.systemUTC())),"as-of date");
         https(root,"publicationUri");
         https(root,"reuseReference");
+        if (!reviewedSource.isEmpty() || !siteUseEvidence.isEmpty()) {
+            require(!expectedHash.isEmpty() && !reviewedSource.isBlank() && !siteUseEvidence.isBlank(),
+                "reviewed import requires source, digest and site-use evidence");
+            require(reviewedSource.equals(root.get("publicationUri").textValue()), "reviewed source mismatch");
+            require(siteUseEvidence.equals(root.get("reuseReference").textValue()), "site-use evidence mismatch");
+        }
         return new Catalog(version,hash,parseRegions(root.get("regions")));
     }
 

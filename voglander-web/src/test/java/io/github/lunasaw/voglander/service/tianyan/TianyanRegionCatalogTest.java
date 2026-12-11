@@ -55,6 +55,25 @@ class TianyanRegionCatalogTest {
         assertEquals("440000",catalog.bucket(null,"440106"));
     }
 
+    @Test void reviewedImportBindsSiteApprovalToExactCatalog() throws Exception {
+        var file = Files.writeString(dir.resolve("site.json"), DOC);
+        var digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(file)));
+        var prefix = "voglander.tianyan.region-catalog-";
+        var base = new org.springframework.boot.test.context.runner.ApplicationContextRunner()
+            .withUserConfiguration(TianyanRegionCatalog.class)
+            .withPropertyValues(prefix + "enabled=true", prefix + "file=" + file, prefix + "version=" + V,
+                prefix + "reviewed-source=https://example.invalid/regions",
+                prefix + "site-use-evidence=https://example.invalid/reuse");
+        base.run(ctx -> assertNotNull(ctx.getStartupFailure()));
+        var pinned = base.withPropertyValues(prefix + "sha256=" + digest);
+        pinned.run(ctx -> assertEquals("440100", ctx.getBean(TianyanRegionCatalog.class)
+            .administrativeRegion("440106").parentCode()));
+        for (var mismatch : List.of("reviewed-source=https://example.invalid/other",
+            "site-use-evidence=https://example.invalid/other", "site-use-evidence=")) {
+            pinned.withPropertyValues(prefix + mismatch).run(ctx -> assertNotNull(ctx.getStartupFailure()));
+        }
+    }
+
     @Test void allowsExplicitProvinceAdministeredDistrictsWithoutTreatingProvincesAsCities() throws Exception {
         var direct=DOC.replace("\"municipality\":true","\"directDistricts\":true")
             .replace("110000","460000").replace("110101","469001").replace("示例直辖市","海南省").replace("演练区","五指山市");

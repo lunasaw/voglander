@@ -66,3 +66,17 @@ This third-party snapshot is not bundled or automatically downloaded by the
 product. Its 3,212-item count describes this normalized compilation only. It
 is for repeatable acceptance, is not the original Ministry dataset and does
 not certify current production geography, boundary geometry or redistribution rights.
+
+### 部署方自备正式目录
+
+审核人先核对原始发布批次与覆盖，记录允许的站点、用途、期限及历史快照保留范围。
+在实例私有配置中设置上述本地文件、版本和 SHA-256，同时设置
+`voglander.tianyan.region-catalog-reviewed-source`（准确发布页，对应 JSON 的
+`publicationUri`）和 `voglander.tianyan.region-catalog-site-use-evidence`
+（人工核准本站离线用途的 HTTPS 档案引用，对应 `reuseReference`）。
+引用使用稳定地址，不含令牌。启用外部目录且配置任一审核字段时，两项和摘要都必须齐全；
+逐字匹配，失配则拒绝启动。应用只校验引用与文件绑定，审核人负责核实档案内容。
+对外 API、客户交付和镜像分发须逐项核对授权范围。
+
+切换时保留旧文件和旧配置，以新版本、摘要和审核引用启动。历史任务沿用创建时保存的标签。
+未提供正式文件时关闭外部导入，使用随附的部分离线目录；地图 Key 可留空。
