@@ -41,6 +41,7 @@ public final class TianyanRegionCatalog {
     private record Node(String code,String parent,String level,String label,boolean directDistricts) {}
     private record Catalog(String version,String digest,List<TianyanCatalog.Region> regions) {}
     private final Catalog catalog;
+    private final String reviewStatus;
     private final Map<String,TianyanCatalog.Region> byCode;
     private final Map<String,List<TianyanCatalog.Region>> byParent;
 
@@ -51,19 +52,33 @@ public final class TianyanRegionCatalog {
         @Value("${voglander.tianyan.region-catalog-sha256:}") String hash,
         @Value("${voglander.tianyan.region-catalog-seed-enabled:true}") boolean seedEnabled,
         @Value("${voglander.tianyan.region-catalog-reviewed-source:}") String reviewedSource,
-        @Value("${voglander.tianyan.region-catalog-site-use-evidence:}") String siteUseEvidence) {
-        this(enabled ? load(path, version, hash, reviewedSource, siteUseEvidence) : seedEnabled ? seed() : fixture());
+        @Value("${voglander.tianyan.region-catalog-site-use-evidence:}") String siteUseEvidence,
+        @Value("${voglander.tianyan.region-catalog-review-required:false}") boolean reviewRequired) {
+        this(configuredCatalog(enabled, seedEnabled, reviewRequired, path, version, hash, reviewedSource, siteUseEvidence),
+            reviewRequired ? "SITE_EVIDENCE_BOUND" : enabled ? "UNREVIEWED_LOCAL" : "BUILT_IN");
+    }
+
+    private static Catalog configuredCatalog(boolean enabled, boolean seedEnabled, boolean reviewRequired,
+        String path, String version, String hash, String reviewedSource, String siteUseEvidence) {
+        if (reviewRequired) {
+            require(enabled && !reviewedSource.isBlank() && !siteUseEvidence.isBlank() && !hash.isBlank(),
+                "review-required mode needs an external catalog, source, evidence and digest");
+        }
+        return enabled ? load(path, version, hash, reviewedSource, siteUseEvidence) : seedEnabled ? seed() : fixture();
     }
 
     public TianyanRegionCatalog(boolean enabled, String path, String version, String hash, boolean seedEnabled) {
-        this(enabled, path, version, hash, seedEnabled, "", "");
+        this(enabled, path, version, hash, seedEnabled, "", "", false);
     }
 
     public TianyanRegionCatalog(boolean enabled, String path, String version, String hash) {
         this(enabled,path,version,hash,false);
     }
 
-    private TianyanRegionCatalog(Catalog catalog) {
+    String reviewStatus() { return reviewStatus; }
+
+    private TianyanRegionCatalog(Catalog catalog, String reviewStatus) {
+        this.reviewStatus = reviewStatus;
         this.catalog=catalog;
         Map<String,TianyanCatalog.Region> codes=new HashMap<>();
         Map<String,List<TianyanCatalog.Region>> children=new HashMap<>();
@@ -76,7 +91,7 @@ public final class TianyanRegionCatalog {
         byParent=Map.copyOf(children);
     }
 
-    static TianyanRegionCatalog builtIn() {return new TianyanRegionCatalog(fixture());}
+    static TianyanRegionCatalog builtIn() {return new TianyanRegionCatalog(fixture(), "BUILT_IN");}
     private static Catalog fixture() {return new Catalog(TianyanCatalog.VERSION,"",TianyanCatalog.REGIONS);}
 
     /** Read-only directory view for other domains; no actors or fixture cameras. */

@@ -62,13 +62,20 @@ class TianyanRegionCatalogTest {
         var base = new org.springframework.boot.test.context.runner.ApplicationContextRunner()
             .withUserConfiguration(TianyanRegionCatalog.class)
             .withPropertyValues(prefix + "enabled=true", prefix + "file=" + file, prefix + "version=" + V,
-                prefix + "reviewed-source=https://example.invalid/regions",
+                prefix + "review-required=true", prefix + "reviewed-source=https://example.invalid/regions",
                 prefix + "site-use-evidence=https://example.invalid/reuse");
+        base.withPropertyValues(prefix + "reviewed-source=", prefix + "site-use-evidence=")
+            .run(ctx -> assertNotNull(ctx.getStartupFailure(), "required mode accepted an unreviewed file"));
         base.run(ctx -> assertNotNull(ctx.getStartupFailure()));
         var pinned = base.withPropertyValues(prefix + "sha256=" + digest);
         pinned.run(ctx -> assertEquals("440100", ctx.getBean(TianyanRegionCatalog.class)
             .administrativeRegion("440106").parentCode()));
-        for (var mismatch : List.of("reviewed-source=https://example.invalid/other",
+        pinned.run(ctx -> assertEquals("SITE_EVIDENCE_BOUND", new AdministrativeRegionLookup(
+            ctx.getBean(TianyanRegionCatalog.class), "", "", false).lookup("440106", V, null).catalogReviewStatus()));
+        base.withPropertyValues(prefix + "review-required=false", prefix + "reviewed-source=", prefix + "site-use-evidence=")
+            .run(ctx -> assertEquals("UNREVIEWED_LOCAL", new AdministrativeRegionLookup(
+                ctx.getBean(TianyanRegionCatalog.class), "", "", false).lookup("440106", V, null).catalogReviewStatus()));
+        for (var mismatch : List.of("enabled=false", "version=", "sha256=", "reviewed-source=https://example.invalid/other",
             "site-use-evidence=https://example.invalid/other", "site-use-evidence=")) {
             pinned.withPropertyValues(prefix + mismatch).run(ctx -> assertNotNull(ctx.getStartupFailure()));
         }
