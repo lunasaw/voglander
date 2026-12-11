@@ -55,6 +55,32 @@ class TianyanRegionCatalogTest {
         assertEquals("440000",catalog.bucket(null,"440106"));
     }
 
+    @Test void reviewedImportBindsSiteApprovalToExactCatalog() throws Exception {
+        var file = Files.writeString(dir.resolve("site.json"), DOC);
+        var digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(file)));
+        var prefix = "voglander.tianyan.region-catalog-";
+        var base = new org.springframework.boot.test.context.runner.ApplicationContextRunner()
+            .withUserConfiguration(TianyanRegionCatalog.class)
+            .withPropertyValues(prefix + "enabled=true", prefix + "file=" + file, prefix + "version=" + V,
+                prefix + "review-required=true", prefix + "reviewed-source=https://example.invalid/regions",
+                prefix + "site-use-evidence=https://example.invalid/reuse");
+        base.withPropertyValues(prefix + "reviewed-source=", prefix + "site-use-evidence=")
+            .run(ctx -> assertNotNull(ctx.getStartupFailure(), "required mode accepted an unreviewed file"));
+        base.run(ctx -> assertNotNull(ctx.getStartupFailure()));
+        var pinned = base.withPropertyValues(prefix + "sha256=" + digest);
+        pinned.run(ctx -> assertEquals("440100", ctx.getBean(TianyanRegionCatalog.class)
+            .administrativeRegion("440106").parentCode()));
+        pinned.run(ctx -> assertEquals("SITE_EVIDENCE_BOUND", new AdministrativeRegionLookup(
+            ctx.getBean(TianyanRegionCatalog.class), "", "", false).lookup("440106", V, null).catalogReviewStatus()));
+        base.withPropertyValues(prefix + "review-required=false", prefix + "reviewed-source=", prefix + "site-use-evidence=")
+            .run(ctx -> assertEquals("UNREVIEWED_LOCAL", new AdministrativeRegionLookup(
+                ctx.getBean(TianyanRegionCatalog.class), "", "", false).lookup("440106", V, null).catalogReviewStatus()));
+        for (var mismatch : List.of("enabled=false", "version=", "sha256=", "reviewed-source=https://example.invalid/other",
+            "site-use-evidence=https://example.invalid/other", "site-use-evidence=")) {
+            pinned.withPropertyValues(prefix + mismatch).run(ctx -> assertNotNull(ctx.getStartupFailure()));
+        }
+    }
+
     @Test void allowsExplicitProvinceAdministeredDistrictsWithoutTreatingProvincesAsCities() throws Exception {
         var direct=DOC.replace("\"municipality\":true","\"directDistricts\":true")
             .replace("110000","460000").replace("110101","469001").replace("示例直辖市","海南省").replace("演练区","五指山市");

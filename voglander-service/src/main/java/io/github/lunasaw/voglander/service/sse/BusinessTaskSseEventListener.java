@@ -4,6 +4,7 @@ import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
 import io.github.lunasaw.voglander.common.event.BusinessTaskSseEvent;
+import io.github.lunasaw.voglander.common.constant.task.TaskConstant;
 import lombok.RequiredArgsConstructor;
 
 /** Bridges committed task facts to the existing local/cross-node SSE bus. */
@@ -15,7 +16,8 @@ public class BusinessTaskSseEventListener {
 
     @EventListener
     public void onCommitted(BusinessTaskSseEvent event) {
-        if (event == null || event.getTopic() == null) {
+        if (event == null || event.getTopic() == null
+            || TaskConstant.isPrivateVisionPluginType(event.getTaskType())) {
             return;
         }
         sseEventBus.publish(new SseEvent(event.getTopic(), event.toData()));

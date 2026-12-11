@@ -98,7 +98,9 @@ class SqliteSchemaInitializerTest {
         Set<String> names = new TreeSet<>();
         for (String source : java.util.List.of("db/voglander-sqlite.sql",
             "db/migration/sqlite/1.0.22-image-collection-region-rule.sql",
-            "db/migration/sqlite/1.0.23-image-collection-region-dispatch.sql")) {
+            "db/migration/sqlite/1.0.23-image-collection-region-dispatch.sql",
+            "db/migration/sqlite/1.0.28-cascade-attempt-fence.sql",
+            "db/migration/sqlite/1.0.30-cascade-invite-ticket.sql")) {
             try (var input = new ClassPathResource(source).getInputStream()) {
                 var declarations = AUTHORITY_TABLE.matcher(new String(input.readAllBytes(), StandardCharsets.UTF_8));
                 while (declarations.find()) names.add(declarations.group(1));
@@ -106,6 +108,27 @@ class SqliteSchemaInitializerTest {
         }
         assertTrue(names.size() >= LEGACY_MINIMUM_TABLES, "权威脚本不能少于旧版核心业务表数");
         return names;
+    }
+
+    @Test
+    void upgradesPreviousCascadeSchemaAndPreservesOfferAndPreparedTicketOnRestart() throws Exception {
+        // Construct the previous production schema directly, before applying the new initializer.
+        var scripts = new org.springframework.jdbc.datasource.init.ResourceDatabasePopulator(
+            new ClassPathResource("db/voglander-sqlite.sql"),
+            new ClassPathResource("db/migration/sqlite/1.0.28-cascade-attempt-fence.sql"));
+        scripts.execute(dataSource);
+        var db = new org.springframework.jdbc.core.JdbcTemplate(dataSource);
+        db.update("INSERT INTO tb_cascade_peer_offer VALUES (?,?,?,?,?)", "attempt","lower","upper","UPPER","owner");
+        var offer = db.queryForMap("SELECT * FROM tb_cascade_peer_offer");
+        assertTrue(!tableExists(dataSource, "tb_cascade_invite_ticket"));
+        newInitializer(dataSource).initSchemaIfEmpty();
+        assertEquals(0, db.queryForObject("SELECT count(*) FROM tb_cascade_invite_ticket", Integer.class));
+        db.update("INSERT INTO tb_cascade_invite_ticket VALUES (?,?,?,?,?,?,NULL)",
+            "attempt","lower","upper","owner","a".repeat(64),100);
+        var ticket = db.queryForMap("SELECT * FROM tb_cascade_invite_ticket");
+        newInitializer(dataSource).initSchemaIfEmpty();
+        assertEquals(offer, db.queryForMap("SELECT * FROM tb_cascade_peer_offer"));
+        assertEquals(ticket, db.queryForMap("SELECT * FROM tb_cascade_invite_ticket"));
     }
 
     private void assertAuthoritySchema(String scenario) throws Exception {

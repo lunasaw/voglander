@@ -12,30 +12,6 @@ jobs:
   image-region-db:
     runs-on: ubuntu-latest
     timeout-minutes: 22
-    services:
-      mysql:
-        image: mysql:8.4
-        env:
-          MYSQL_ROOT_PASSWORD: ci-image-root
-          MYSQL_DATABASE: image_region_ci
-          MYSQL_USER: fixture
-          MYSQL_PASSWORD: ci-image-fixture
-        ports:
-          - 3306/tcp
-        options: >-
-          --health-cmd "mysqladmin ping -h 127.0.0.1 -uroot -pci-image-root"
-          --health-interval 5s --health-timeout 5s --health-retries 20
-      postgres:
-        image: postgres:17.11
-        env:
-          POSTGRES_DB: image_region_ci
-          POSTGRES_USER: fixture
-          POSTGRES_PASSWORD: ci-image-fixture
-        ports:
-          - 5432/tcp
-        options: >-
-          --health-cmd "pg_isready -h 127.0.0.1 -U fixture -d image_region_ci"
-          --health-interval 5s --health-timeout 3s --health-retries 16
     steps:
       - uses: actions/checkout@v4
         with:
@@ -69,24 +45,48 @@ jobs:
             -Dspring.datasource.dynamic.datasource.master.driver-class-name="$driver" \
             -Dspring.datasource.dynamic.datasource.master.url="$url" \
             -Dspring.datasource.dynamic.datasource.master.username=fixture \
-            -Dspring.datasource.dynamic.datasource.master.password=ci-image-fixture test
+            test
           python3 - "$report" "$dialect" <<'PY'
           import pathlib
           import sys
           import xml.etree.ElementTree as ET
           file, dialect = sys.argv[1:]
           root = ET.parse(file).getroot()
-          assert all(root.get(k) == v for k, v in [('tests', '1'), ('errors', '0'), ('failures', '0'), ('skipped', '0')])
-          assert f'Verified region-flow JDBC engine: {dialect}' in pathlib.Path(file).read_text()
+          required = {'explicitBindingMakesChannelSelectableAndRemovalDoesNotRewriteTaskHistory',
+                      'bindingsRequireCurrentCatalogIdentity'}
+          cases = root.findall('testcase')
+          assert required <= {case.get('name') for case in cases}, 'missing required region-flow test'
+          assert int(root.get('tests')) == len(cases)
+          assert all(root.get(key) == '0' for key in ('errors', 'failures', 'skipped'))
+          for case in cases:
+              if case.get('name') in required:
+                  assert f'Verified region-flow JDBC engine: {dialect}' in case.findtext('system-out', '')
           print(f'PASS {dialect}: fresh schema, migration replay, explicit binding, region filter, persisted history, stale write and owner scoping')
           PY
           SH
       - name: Test region assignments and immutable task history on MySQL
-        env:
-          DB_ID: ${{ job.services.mysql.id }}
-          DB_PORT: ${{ job.services.mysql.ports[3306] }}
         run: |
-          mysql_ci() { docker exec -i -e MYSQL_PWD=ci-image-fixture "$DB_ID" mysql -u fixture image_region_ci; }
+          set -euo pipefail
+          db_password=$(openssl rand -hex 32)
+          echo "::add-mask::$db_password"
+          export SPRING_DATASOURCE_DYNAMIC_DATASOURCE_MASTER_PASSWORD="$db_password"
+          export MYSQL_PASSWORD="$db_password"
+          MYSQL_ROOT_PASSWORD=$(openssl rand -hex 32)
+          export MYSQL_ROOT_PASSWORD
+          echo "::add-mask::$MYSQL_ROOT_PASSWORD"
+          DB_ID=$(docker run -d --rm -p 127.0.0.1::3306 -e MYSQL_ROOT_PASSWORD -e MYSQL_PASSWORD \
+            -e MYSQL_USER=fixture -e MYSQL_DATABASE=image_region_ci mysql:8.4)
+          trap 'docker rm -f "$DB_ID" >/dev/null' EXIT
+          unset MYSQL_ROOT_PASSWORD MYSQL_PASSWORD
+          unset db_password
+          binding=$(docker port "$DB_ID" 3306/tcp)
+          DB_PORT=${binding##*:}
+          mysql_ci() { docker exec -i "$DB_ID" sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" exec mysql -h 127.0.0.1 -u fixture image_region_ci'; }
+          for attempt in {1..20}; do
+            if mysql_ci <<< "SELECT 1" >/dev/null 2>&1; then break; fi
+            if (( attempt == 20 )); then echo "Database readiness timed out" >&2; exit 1; fi
+            sleep 5
+          done
           mysql_ci < sql/voglander.sql
           mysql_ci < sql/migrations/1.0.13-regional-media.mysql.sql
           for attempt in 1 2; do
@@ -96,11 +96,25 @@ jobs:
             "jdbc:mysql://127.0.0.1:$DB_PORT/image_region_ci?sslMode=DISABLED&allowPublicKeyRetrieval=true&serverTimezone=UTC"
       - name: Test region assignments and immutable task history on PostgreSQL
         if: ${{ !cancelled() && steps.candidate.outcome == 'success' && steps.command.outcome == 'success' }}
-        env:
-          DB_ID: ${{ job.services.postgres.id }}
-          DB_PORT: ${{ job.services.postgres.ports[5432] }}
         run: |
-          pg_ci() { docker exec -i "$DB_ID" psql -X -v ON_ERROR_STOP=1 -U fixture -d image_region_ci; }
+          set -euo pipefail
+          db_password=$(openssl rand -hex 32)
+          echo "::add-mask::$db_password"
+          export SPRING_DATASOURCE_DYNAMIC_DATASOURCE_MASTER_PASSWORD="$db_password"
+          export POSTGRES_PASSWORD="$db_password"
+          DB_ID=$(docker run -d --rm -p 127.0.0.1::5432 -e POSTGRES_PASSWORD \
+            -e POSTGRES_USER=fixture -e POSTGRES_DB=image_region_ci postgres:17.11)
+          trap 'docker rm -f "$DB_ID" >/dev/null' EXIT
+          unset POSTGRES_PASSWORD
+          unset db_password
+          binding=$(docker port "$DB_ID" 5432/tcp)
+          DB_PORT=${binding##*:}
+          pg_ci() { docker exec -i "$DB_ID" sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" exec psql -h 127.0.0.1 -X -v ON_ERROR_STOP=1 -U fixture -d image_region_ci'; }
+          for attempt in {1..20}; do
+            if pg_ci <<< "SELECT 1" >/dev/null 2>&1; then break; fi
+            if (( attempt == 20 )); then echo "Database readiness timed out" >&2; exit 1; fi
+            sleep 5
+          done
           pg_ci < sql/voglander-postgresql.sql
           pg_ci < sql/migrations/1.0.13-regional-media.sql
           for attempt in 1 2; do

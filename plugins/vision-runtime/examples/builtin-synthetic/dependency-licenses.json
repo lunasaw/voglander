@@ -1,0 +1,302 @@
+{
+  "conda": [
+    {
+      "embeddedNotices": [],
+      "filename": "libgomp-15.1.0-he277a41_3.conda",
+      "license": "GPL-3.0-only WITH GCC-exception-3.1",
+      "licenseFamily": null,
+      "name": "libgomp",
+      "sha256": "a6654342666271da9c396a41ea745dc6e56574806b42abb2be61511314f5cc40",
+      "version": "15.1.0"
+    },
+    {
+      "embeddedNotices": [
+        "info/licenses/LICENSE"
+      ],
+      "filename": "_openmp_mutex-4.5-2_gnu.tar.bz2",
+      "license": "BSD-3-Clause",
+      "licenseFamily": null,
+      "name": "_openmp_mutex",
+      "sha256": "3702bef2f0a4d38bd8288bbe54aace623602a1343c2cfbefd3fa188e015bebf0",
+      "version": "4.5"
+    },
+    {
+      "embeddedNotices": [],
+      "filename": "libgcc-15.1.0-he277a41_3.conda",
+      "license": "GPL-3.0-only WITH GCC-exception-3.1",
+      "licenseFamily": null,
+      "name": "libgcc",
+      "sha256": "a08e3f89d4cd7c5e18a7098419e378a8506ebfaf4dc1eaac59bf7b962ca66cdb",
+      "version": "15.1.0"
+    },
+    {
+      "embeddedNotices": [],
+      "filename": "libgcc-ng-15.1.0-he9431aa_3.conda",
+      "license": "GPL-3.0-only WITH GCC-exception-3.1",
+      "licenseFamily": null,
+      "name": "libgcc-ng",
+      "sha256": "222eedd38467f7af8fb703c16cc1abf83038e7b6a09f707bbb4340e8ed589e14",
+      "version": "15.1.0"
+    },
+    {
+      "embeddedNotices": [],
+      "filename": "bzip2-1.0.8-h68df207_7.conda",
+      "license": "bzip2-1.0.6",
+      "licenseFamily": "BSD",
+      "name": "bzip2",
+      "sha256": "2258b0b33e1cb3a9852d47557984abb6e7ea58e3d7f92706ec1f8e879290c4cb",
+      "version": "1.0.8"
+    },
+    {
+      "embeddedNotices": [],
+      "filename": "ld_impl_linux-aarch64-2.44-h5e2c951_1.conda",
+      "license": "GPL-3.0-only",
+      "licenseFamily": null,
+      "name": "ld_impl_linux-aarch64",
+      "sha256": "80e75aed7ea8af589b9171e90d042a20f111bbb21f62d06f32ec124ec9fd1f58",
+      "version": "2.44"
+    },
+    {
+      "embeddedNotices": [],
+      "filename": "libexpat-2.7.1-hfae3067_0.conda",
+      "license": "MIT",
+      "licenseFamily": "MIT",
+      "name": "libexpat",
+      "sha256": "378cabff44ea83ce4d9f9c59f47faa8d822561d39166608b3e65d1e06c927415",
+      "version": "2.7.1"
+    },
+    {
+      "embeddedNotices": [],
+      "filename": "libffi-3.4.6-he21f813_1.conda",
+      "license": "MIT",
+      "licenseFamily": null,
+      "name": "libffi",
+      "sha256": "608b8c8b0315423e524b48733d91edd43f95cb3354a765322ac306a858c2cd2e",
+      "version": "3.4.6"
+    },
+    {
+      "embeddedNotices": [],
+      "filename": "liblzma-5.8.1-h86ecc28_2.conda",
+      "license": "0BSD",
+      "licenseFamily": null,
+      "name": "liblzma",
+      "sha256": "498ea4b29155df69d7f20990a7028d75d91dbea24d04b2eb8a3d6ef328806849",
+      "version": "5.8.1"
+    },
+    {
+      "embeddedNotices": [],
+      "filename": "libnsl-2.0.1-h86ecc28_1.conda",
+      "license": "LGPL-2.1-only",
+      "licenseFamily": "GPL",
+      "name": "libnsl",
+      "sha256": "c0dc4d84198e3eef1f37321299e48e2754ca83fd12e6284754e3cb231357c3a5",
+      "version": "2.0.1"
+    },
+    {
+      "embeddedNotices": [],
+      "filename": "libzlib-1.3.1-h86ecc28_2.conda",
+      "license": "Zlib",
+      "licenseFamily": "Other",
+      "name": "libzlib",
+      "sha256": "5a2c1eeef69342e88a98d1d95bff1603727ab1ff4ee0e421522acd8813439b84",
+      "version": "1.3.1"
+    },
+    {
+      "embeddedNotices": [],
+      "filename": "libsqlite-3.50.3-h022381a_1.conda",
+      "license": "blessing",
+      "licenseFamily": null,
+      "name": "libsqlite",
+      "sha256": "06abaa4f960cd16395213b02da66d2cc3d48b26106d8b363b51c616a94a0d663",
+      "version": "3.50.3"
+    },
+    {
+      "embeddedNotices": [],
+      "filename": "libuuid-2.38.1-hb4cce97_0.conda",
+      "license": "BSD-3-Clause",
+      "licenseFamily": null,
+      "name": "libuuid",
+      "sha256": "616277b0c5f7616c2cdf36f6c316ea3f9aa5bb35f2d4476a349ab58b9b91675f",
+      "version": "2.38.1"
+    },
+    {
+      "embeddedNotices": [],
+      "filename": "libxcrypt-4.4.36-h31becfc_1.conda",
+      "license": "LGPL-2.1-or-later",
+      "licenseFamily": null,
+      "name": "libxcrypt",
+      "sha256": "6b46c397644091b8a26a3048636d10b989b1bf266d4be5e9474bf763f828f41f",
+      "version": "4.4.36"
+    },
+    {
+      "embeddedNotices": [],
+      "filename": "ncurses-6.5-ha32ae93_3.conda",
+      "license": "X11 AND BSD-3-Clause",
+      "licenseFamily": null,
+      "name": "ncurses",
+      "sha256": "91cfb655a68b0353b2833521dc919188db3d8a7f4c64bea2c6a7557b24747468",
+      "version": "6.5"
+    },
+    {
+      "embeddedNotices": [],
+      "filename": "ca-certificates-2025.7.14-hbd8a1cb_0.conda",
+      "license": "ISC",
+      "licenseFamily": null,
+      "name": "ca-certificates",
+      "sha256": "29defbd83c7829788358678ec996adeee252fa4d4274b7cd386c1ed73d2b201e",
+      "version": "2025.7.14"
+    },
+    {
+      "embeddedNotices": [],
+      "filename": "openssl-3.5.1-hd08dc88_0.conda",
+      "license": "Apache-2.0",
+      "licenseFamily": "Apache",
+      "name": "openssl",
+      "sha256": "0b4f88052fc9c14aa17c844d1e92a9a76277aa980a445a47d2dbc6590d60a991",
+      "version": "3.5.1"
+    },
+    {
+      "embeddedNotices": [],
+      "filename": "readline-8.2-h8382b9d_2.conda",
+      "license": "GPL-3.0-only",
+      "licenseFamily": null,
+      "name": "readline",
+      "sha256": "54bed3a3041befaa9f5acde4a37b1a02f44705b7796689574bcf9d7beaad2959",
+      "version": "8.2"
+    },
+    {
+      "embeddedNotices": [],
+      "filename": "tk-8.6.13-noxft_h5688188_102.conda",
+      "license": "TCL",
+      "licenseFamily": "BSD",
+      "name": "tk",
+      "sha256": "46e10488e9254092c655257c18fcec0a9864043bdfbe935a9fbf4fb2028b8514",
+      "version": "8.6.13"
+    },
+    {
+      "embeddedNotices": [],
+      "filename": "tzdata-2025b-h78e105d_0.conda",
+      "license": "LicenseRef-Public-Domain",
+      "licenseFamily": null,
+      "name": "tzdata",
+      "sha256": "5aaa366385d716557e365f0a4e9c3fca43ba196872abbbe3d56bb610d131e192",
+      "version": "2025b"
+    },
+    {
+      "embeddedNotices": [],
+      "filename": "python-3.12.11-h1683364_0_cpython.conda",
+      "license": "Python-2.0",
+      "licenseFamily": null,
+      "name": "python",
+      "sha256": "dceb45dbec8612bf55fd9f4823cac89c4a2e08e9069b37efdc142e398d910e88",
+      "version": "3.12.11"
+    },
+    {
+      "embeddedNotices": [],
+      "filename": "setuptools-80.9.0-pyhff2d567_0.conda",
+      "license": "MIT",
+      "licenseFamily": "MIT",
+      "name": "setuptools",
+      "sha256": "972560fcf9657058e3e1f97186cc94389144b46dbdf58c807ce62e83f977e863",
+      "version": "80.9.0"
+    },
+    {
+      "embeddedNotices": [],
+      "filename": "wheel-0.45.1-pyhd8ed1ab_1.conda",
+      "license": "MIT",
+      "licenseFamily": null,
+      "name": "wheel",
+      "sha256": "1b34021e815ff89a4d902d879c3bd2040bc1bd6169b32e9427497fa05c55f1ce",
+      "version": "0.45.1"
+    },
+    {
+      "embeddedNotices": [],
+      "filename": "pip-25.1.1-pyh8b19718_0.conda",
+      "license": "MIT",
+      "licenseFamily": "MIT",
+      "name": "pip",
+      "sha256": "ebfa591d39092b111b9ebb3210eb42251be6da89e26c823ee03e5e838655a43e",
+      "version": "25.1.1"
+    }
+  ],
+  "wheels": [
+    {
+      "classifiers": [
+        "Development Status :: 5 - Production/Stable",
+        "Environment :: Console",
+        "Intended Audience :: Developers",
+        "Intended Audience :: Education",
+        "Intended Audience :: Information Technology",
+        "Intended Audience :: Science/Research",
+        "License :: OSI Approved :: Apache Software License",
+        "Operating System :: MacOS",
+        "Operating System :: Microsoft :: Windows",
+        "Operating System :: POSIX",
+        "Operating System :: Unix",
+        "Programming Language :: Python",
+        "Programming Language :: Python :: 3",
+        "Programming Language :: Python :: 3 :: Only",
+        "Programming Language :: Python :: 3.6",
+        "Programming Language :: Python :: 3.7",
+        "Programming Language :: Python :: 3.8",
+        "Programming Language :: Python :: 3.9",
+        "Programming Language :: Python :: 3.10",
+        "Programming Language :: Python :: 3.11",
+        "Programming Language :: Python :: 3.12",
+        "Programming Language :: Python :: 3.13",
+        "Programming Language :: C++",
+        "Programming Language :: Python :: Implementation :: CPython",
+        "Topic :: Scientific/Engineering",
+        "Topic :: Scientific/Engineering :: Image Recognition",
+        "Topic :: Software Development"
+      ],
+      "embeddedNotices": [
+        "cv2/LICENSE-3RD-PARTY.txt",
+        "cv2/LICENSE.txt",
+        "cv2/data/haarcascade_license_plate_rus_16stages.xml",
+        "opencv_python_headless-4.12.0.88.dist-info/LICENSE-3RD-PARTY.txt",
+        "opencv_python_headless-4.12.0.88.dist-info/LICENSE.txt"
+      ],
+      "filename": "opencv_python_headless-4.12.0.88-cp37-abi3-manylinux2014_aarch64.manylinux_2_17_aarch64.whl",
+      "license": "Apache 2.0",
+      "licenseExpression": null,
+      "metadataLicenseSha256": "cf989ea142f203f532233fa944ee1d8d5acfe6f6875e4d611f515ee108ba26df",
+      "sha256": "aeb4b13ecb8b4a0beb2668ea07928160ea7c2cd2d9b5ef571bbee6bafe9cc8d0"
+    },
+    {
+      "classifiers": [
+        "Development Status :: 5 - Production/Stable",
+        "Intended Audience :: Science/Research",
+        "Intended Audience :: Developers",
+        "License :: OSI Approved :: BSD License",
+        "Programming Language :: C",
+        "Programming Language :: Python",
+        "Programming Language :: Python :: 3",
+        "Programming Language :: Python :: 3.10",
+        "Programming Language :: Python :: 3.11",
+        "Programming Language :: Python :: 3.12",
+        "Programming Language :: Python :: 3.13",
+        "Programming Language :: Python :: 3 :: Only",
+        "Programming Language :: Python :: Implementation :: CPython",
+        "Topic :: Software Development",
+        "Topic :: Scientific/Engineering",
+        "Typing :: Typed",
+        "Operating System :: Microsoft :: Windows",
+        "Operating System :: POSIX",
+        "Operating System :: Unix",
+        "Operating System :: MacOS"
+      ],
+      "embeddedNotices": [
+        "numpy/_core/include/numpy/random/LICENSE.txt",
+        "numpy/ma/LICENSE",
+        "numpy/random/LICENSE.md",
+        "numpy-2.2.6.dist-info/LICENSE.txt"
+      ],
+      "filename": "numpy-2.2.6-cp312-cp312-manylinux_2_17_aarch64.manylinux2014_aarch64.whl",
+      "license": "Copyright (c) 2005-2024, NumPy Developers.",
+      "licenseExpression": null,
+      "metadataLicenseSha256": "ef535a0807f50b90b20a3efd9982607dcd2a0b003bd9e5c7e826eee16103fdae",
+      "sha256": "f2618db89be1b4e05f7a1a847a9c1c0abd63e63a1607d892dd54668dd92faf87"
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{"case": "valid", "entries": [{"artifactCount": 26, "id": "voglander.synthetic-face", "status": "AVAILABLE", "version": "0.1.0"}, {"artifactCount": 26, "id": "voglander.synthetic-person", "status": "AVAILABLE", "version": "0.1.0"}], "publication": "NOT_EVALUATED", "status": "AVAILABLE"}
+{"case": "bad-sig", "reason": "INDEX_UNTRUSTED", "status": "REJECTED"}
+{"case": "bad-pin", "reason": "INDEX_UNTRUSTED", "status": "REJECTED"}
+{"case": "stale-epoch", "reason": "INDEX_UNTRUSTED", "status": "REJECTED"}
+{"case": "extra-location", "reason": "INDEX_UNTRUSTED", "status": "REJECTED"}
+{"case": "wrong-version", "reason": "INDEX_UNTRUSTED", "status": "REJECTED"}
+{"case": "oversize", "reason": "INDEX_UNTRUSTED", "status": "REJECTED"}
+{"case": "missing-zip", "entries": [{"id": "voglander.synthetic-face", "reason": "ARTIFACT_NOT_PROVISIONED", "status": "ABSENT", "version": "0.1.0"}, {"artifactCount": 26, "id": "voglander.synthetic-person", "status": "AVAILABLE", "version": "0.1.0"}], "publication": "NOT_EVALUATED", "status": "ABSENT"}
+{"case": "symlink", "entries": [{"id": "voglander.synthetic-face", "reason": "ARTIFACT_UNTRUSTED", "status": "REJECTED", "version": "0.1.0"}, {"artifactCount": 26, "id": "voglander.synthetic-person", "status": "AVAILABLE", "version": "0.1.0"}], "publication": "NOT_EVALUATED", "status": "REJECTED"}
+{"case": "replaced-zip", "entries": [{"id": "voglander.synthetic-face", "reason": "ARTIFACT_UNTRUSTED", "status": "REJECTED", "version": "0.1.0"}, {"artifactCount": 26, "id": "voglander.synthetic-person", "status": "AVAILABLE", "version": "0.1.0"}], "publication": "NOT_EVALUATED", "status": "REJECTED"}
+{"case": "bad-sbom", "entries": [{"id": "voglander.synthetic-face", "reason": "ARTIFACT_UNTRUSTED", "status": "REJECTED", "version": "0.1.0"}, {"artifactCount": 26, "id": "voglander.synthetic-person", "status": "AVAILABLE", "version": "0.1.0"}], "publication": "NOT_EVALUATED", "status": "REJECTED"}
+{"case": "bad-manifest", "entries": [{"id": "voglander.synthetic-face", "reason": "ARTIFACT_UNTRUSTED", "status": "REJECTED", "version": "0.1.0"}, {"artifactCount": 26, "id": "voglander.synthetic-person", "status": "AVAILABLE", "version": "0.1.0"}], "publication": "NOT_EVALUATED", "status": "REJECTED"}
+{"case": "disabled/absent-mount/writable-mount", "pass": true}

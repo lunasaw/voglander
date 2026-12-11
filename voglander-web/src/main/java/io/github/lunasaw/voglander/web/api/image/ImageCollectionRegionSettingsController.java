@@ -44,6 +44,16 @@ public class ImageCollectionRegionSettingsController {
     public ResponseEntity<AjaxResult<Settings>> put(@RequestHeader(value = "Authorization", required = false) String token,
         @RequestBody Replacement body) {
         requireAdmin(token);
+        if (body.bindings() != null && !body.bindings().isEmpty()) {
+            throw new ServiceException(409, "请刷新管理页面，重新确认目录后保存绑定");
+        }
+        return view(service.replace(body));
+    }
+
+    @PutMapping("/confirmed")
+    public ResponseEntity<AjaxResult<Settings>> confirmed(@RequestHeader(value = "Authorization", required = false) String token,
+        @RequestBody Replacement body) {
+        requireAdmin(token);
         return view(service.replace(body));
     }
 

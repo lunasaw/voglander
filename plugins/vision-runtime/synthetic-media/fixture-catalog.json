@@ -1,0 +1,14 @@
+{
+  "schema": "voglander.synthetic-acceptance-catalog.v1",
+  "bundle": "safe.synthetic",
+  "version": "1.0.0",
+  "profile": "linux.cpu",
+  "defaultFor": "synthetic-acceptance-only",
+  "runtimePublication": "NOT_PUBLISHED",
+  "detectors": [
+    {"id":"fixture.person-shape","label":"合成人形（几何假人）","inputOrigins":["PROGRAM_GENERATED"]},
+    {"id":"fixture.face-shape","label":"合成人脸（几何头像，仅有无）","inputOrigins":["PROGRAM_GENERATED"]}
+  ],
+  "modes": ["online-paced-mpegts","offline-mp4"],
+  "identityRecognition": false
+}

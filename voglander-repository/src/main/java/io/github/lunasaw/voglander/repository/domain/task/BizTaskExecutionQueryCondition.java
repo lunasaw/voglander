@@ -24,6 +24,7 @@ public class BizTaskExecutionQueryCondition implements Serializable {
     private String ownerId;
     private String organizationId;
     private Set<String> allowedTaskTypes;
+    private String excludedPrivateTaskType;
     private String sortField;
     private boolean sortAscending;
 }

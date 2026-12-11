@@ -1,0 +1,13 @@
+# Build only from a digest-pinned, reviewed Python base and preverified wheelhouse.
+ARG BASE_IMAGE
+FROM ${BASE_IMAGE}
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+WORKDIR /opt/vision
+COPY intake-wheelhouse /intake-wheelhouse
+RUN --network=none /usr/local/bin/python3 -m pip install --no-cache-dir --no-index \
+    --only-binary=:all: --require-hashes --find-links=/intake-wheelhouse -r /intake-wheelhouse/requirements.lock \
+    && /usr/local/bin/python3 -m pip check
+COPY artifact_validation.py /opt/vision/artifact_validation.py
+COPY schemas /opt/vision/schemas
+COPY intake/broker_wire.py intake/receipt_projection.py intake/validator_child.py /opt/vision/intake/
+USER 65534:65534
