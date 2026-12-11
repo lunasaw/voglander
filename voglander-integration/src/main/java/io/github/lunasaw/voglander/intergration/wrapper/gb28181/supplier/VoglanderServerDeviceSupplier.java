@@ -85,6 +85,18 @@ public class VoglanderServerDeviceSupplier implements ServerDeviceSupplier {
     }
 
     @Override
+    public boolean authenticate(String deviceId, SIPRequest request) {
+        String password = serverProperties.getPassword();
+        if (password == null) {
+            // Do not alter deployments which have not opted into password validation.
+            return !serverProperties.isRequireRegistrationPassword();
+        }
+        // The simulator removes trailing whitespace (including the file newline).
+        password = password.stripTrailing();
+        return !password.isEmpty() && SipRegistrationDigest.matches(deviceId, request, password);
+    }
+
+    @Override
     public boolean checkDevice(RequestEvent evt) {
         try {
             SIPRequest request = (SIPRequest)evt.getRequest();

@@ -1,0 +1,19 @@
+# syntax=docker/dockerfile:1.7
+ARG VOG_DOCKERHUB_PREFIX=""
+FROM ${VOG_DOCKERHUB_PREFIX}maven:3.9.11-eclipse-temurin-17 AS build
+WORKDIR /src
+# Verified master merge of device-simulator PR #8. Do not build a floating branch.
+ADD --checksum=sha256:ef6b9b4f3e86c1ee3db556e00ccaf32f627e1d5f15cace4600328fab58f8f556 https://codeload.github.com/lunasaw/device-simulator/tar.gz/81d9c3c00db59a61cd2851b3f351b1d943bf3beb /tmp/simulator.tar.gz
+RUN tar -xzf /tmp/simulator.tar.gz --strip-components=1 -C /src
+RUN --mount=type=cache,target=/root/.m2/repository,sharing=locked mvn -B package \
+    && cp target/device-simulator-*.jar /tmp/device-simulator.jar
+
+# Resolve through Compose's backend build context. That image already includes
+# Java and FFmpeg, avoiding a second package download for this optional service.
+FROM voglander_runtime
+RUN --network=none command -v java && command -v ffmpeg
+WORKDIR /opt/external-simulator
+COPY --from=build /tmp/device-simulator.jar ./device-simulator.jar
+COPY --from=build /src/target/lib/ ./lib/
+COPY --chmod=755 external-simulator-start.sh ./start.sh
+ENTRYPOINT ["/opt/external-simulator/start.sh"]

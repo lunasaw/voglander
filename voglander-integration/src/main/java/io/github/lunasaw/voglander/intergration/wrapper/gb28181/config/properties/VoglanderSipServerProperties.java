@@ -4,6 +4,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 
 import lombok.Data;
+import lombok.ToString;
 
 /**
  * Voglander SIP服务端配置属性
@@ -70,6 +71,17 @@ public class VoglanderSipServerProperties {
      * 服务器ID
      */
     private String  serverId      = "34020000002000000001";
+
+    /**
+     * Shared REGISTER secret. Configure through the environment or a Spring config tree.
+     */
+    @ToString.Exclude
+    private String  password;
+
+    /**
+     * Reject registration even when the password setting is absent (required in the isolated overlay).
+     */
+    private boolean requireRegistrationPassword;
 
     /**
      * 服务器名称
