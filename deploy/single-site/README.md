@@ -33,7 +33,8 @@ docker compose ps
 ## 外置 GB28181 模拟设备（单台隔离联调）
 
 `compose.external-simulator.yml` 额外启动独立的 `external-simulator` 容器，
-源码锁定到 [device-simulator #8 的主干提交](https://github.com/lunasaw/device-simulator/commit/81d9c3c00db59a61cd2851b3f351b1d943bf3beb)。
+复用本套 Compose 后端镜像已有的 Java 和 FFmpeg，不为外置服务再下载系统包。
+模拟器源码锁定到 [device-simulator #8 的主干提交](https://github.com/lunasaw/device-simulator/commit/81d9c3c00db59a61cd2851b3f351b1d943bf3beb)。
 **仅在新的 Compose 项目启用**，不要对已经运行的现场项目叠加本文件，
 也不要与启用内置模拟设备的 `compose.simulator.yml` 混用。普通 `docker compose up` 不变。
 需要 Compose v2.24.4 及以上（支持 `!override`、`!reset`）。

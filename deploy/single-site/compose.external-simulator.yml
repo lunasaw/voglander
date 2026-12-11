@@ -31,6 +31,8 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.external-simulator
+      additional_contexts:
+        voglander_runtime: service:backend
       args:
         VOG_DOCKERHUB_PREFIX: "${VOG_DOCKERHUB_PREFIX:-}"
     # Backend and primary media already share this namespace; it is not host networking.

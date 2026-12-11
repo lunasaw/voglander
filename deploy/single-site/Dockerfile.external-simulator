@@ -8,9 +8,10 @@ RUN tar -xzf /tmp/simulator.tar.gz --strip-components=1 -C /src
 RUN --mount=type=cache,target=/root/.m2/repository,sharing=locked mvn -B package \
     && cp target/device-simulator-*.jar /tmp/device-simulator.jar
 
-FROM ${VOG_DOCKERHUB_PREFIX}eclipse-temurin:17-jre-jammy
-RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg \
-    && rm -rf /var/lib/apt/lists/*
+# Resolve through Compose's backend build context. That image already includes
+# Java and FFmpeg, avoiding a second package download for this optional service.
+FROM voglander_runtime
+RUN --network=none command -v java && command -v ffmpeg
 WORKDIR /opt/external-simulator
 COPY --from=build /tmp/device-simulator.jar ./device-simulator.jar
 COPY --from=build /src/target/lib/ ./lib/

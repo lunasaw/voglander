@@ -32,6 +32,10 @@ with tempfile.TemporaryDirectory() as tmp:
     assert sim["network_mode"] == backend["network_mode"] == "service:media"
     assert sim["depends_on"]["backend"]["condition"] == "service_healthy"
     assert not sim.get("ports") and not sim.get("volumes")
+    assert sim["build"].get("additional_contexts") == {"voglander_runtime": "service:backend"}, \
+        "external simulator must reuse the Compose backend runtime"
+    dockerfile = (root / "Dockerfile.external-simulator").read_text()
+    assert "FROM voglander_runtime" in dockerfile and "apt-get" not in dockerfile
     assert sim["environment"]["DEVICE_SIMULATOR_UPSTREAM"] == "127.0.0.1"
     assert sim["command"] == [marker, "5060", "31000", "32090"]
     assert sim["environment"]["DEVICE_SIMULATOR_RTP_RECEIVER_MAX"] == "31063"
