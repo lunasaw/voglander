@@ -1,6 +1,9 @@
 package io.github.lunasaw.voglander.web.api.vision.plugin;
 
 import java.lang.reflect.Proxy;
+import io.github.lunasaw.voglander.web.api.business.runtime.PythonPluginManagementSettings;
+import io.github.lunasaw.voglander.web.api.business.runtime.RuntimeSettingsStore;
+
 import io.github.lunasaw.voglander.manager.domaon.dto.UserDTO;
 import io.github.lunasaw.voglander.manager.service.AuthService;
 import org.junit.jupiter.api.Test;
@@ -44,6 +47,7 @@ class VisionPluginManagementCapabilityControllerTest {
 
     private ApplicationContextRunner context() {
         return new ApplicationContextRunner().withUserConfiguration(CapabilityOnly.class)
+            .withBean(RuntimeSettingsStore.class, () -> org.mockito.Mockito.mock(RuntimeSettingsStore.class))
             .withBean(AuthService.class, () -> (AuthService) Proxy.newProxyInstance(
                 AuthService.class.getClassLoader(), new Class<?>[]{AuthService.class}, (proxy, method, args) -> {
                     if (!"getUserByToken".equals(method.getName())) {
@@ -82,7 +86,7 @@ class VisionPluginManagementCapabilityControllerTest {
     }
 
     @Configuration(proxyBeanMethods = false)
-    @Import(VisionPluginManagementCapabilityController.class)
+    @Import({VisionPluginManagementCapabilityController.class, PythonPluginManagementSettings.class})
     static class CapabilityOnly {}
 
     @Configuration(proxyBeanMethods = false)

@@ -10,14 +10,13 @@ import java.util.regex.Pattern;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
-@ConditionalOnProperty(name = "voglander.vision-plugins.enabled", havingValue = "true")
+@org.springframework.context.annotation.Lazy
 public class VisionPluginRegistry {
     private static final Pattern PLUGIN = Pattern.compile("[a-z0-9]+(?:[.-][a-z0-9]+){1,9}");
     private static final Pattern VERSION = Pattern.compile("(?:0|[1-9][0-9]{0,7})(?:\\.(?:0|[1-9][0-9]{0,7})){2}");

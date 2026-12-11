@@ -16,14 +16,19 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/business-settings/runtime")
 public class RuntimeSettingsController {
     private final ProtocolLabRuntimeSettings protocol;
-    public RuntimeSettingsController(ProtocolLabRuntimeSettings protocol) { this.protocol = protocol; }
+    private final PythonPluginManagementSettings plugins;
+
+    public RuntimeSettingsController(ProtocolLabRuntimeSettings protocol, PythonPluginManagementSettings plugins) {
+        this.protocol = protocol;
+        this.plugins = plugins;
+    }
 
     public record Item(String key, String type, boolean value, long version, String source, @JsonFormat(shape = JsonFormat.Shape.STRING) Instant updatedAt) {}
     public record Items(List<Item> items) {}
 
     @GetMapping
     public ResponseEntity<AjaxResult<Items>> list(@RequestHeader(value="Authorization", required=false) String token) {
-        return result(new Items(List.of(protocol.readRuntime(token))));
+        return result(new Items(List.of(protocol.readRuntime(token), plugins.read())));
     }
 
     @PutMapping("/{key}")
@@ -31,7 +36,8 @@ public class RuntimeSettingsController {
         @PathVariable("key") String key, @RequestBody JsonNode request) {
         // Authenticate before disclosing definitions or validation details.
         protocol.requireAdmin(token);
-        if (!RuntimeSettingsStore.Definition.PROTOCOL_LAB_ENABLED.id().equals(key)) {
+        boolean pluginKey = RuntimeSettingsStore.Definition.PYTHON_PLUGIN_MANAGEMENT_ENABLED.id().equals(key);
+        if (!pluginKey && !RuntimeSettingsStore.Definition.PROTOCOL_LAB_ENABLED.id().equals(key)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "未知运行设置");
         }
         if (!request.isObject() || request.size() != 2 || !request.path("value").isBoolean()
@@ -39,8 +45,9 @@ public class RuntimeSettingsController {
             || request.path("expectedVersion").longValue() < 0 || request.path("expectedVersion").longValue() == Long.MAX_VALUE) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "设置需要布尔值和合法版本");
         }
-        return result(protocol.updateRuntime(token, request.path("value").booleanValue(),
-            request.path("expectedVersion").longValue()));
+        boolean value = request.path("value").booleanValue();
+        long version = request.path("expectedVersion").longValue();
+        return result(pluginKey ? plugins.update(value, version) : protocol.updateRuntime(token, value, version));
     }
 
     @ExceptionHandler(ResponseStatusException.class)

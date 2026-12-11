@@ -5,7 +5,8 @@ import io.github.lunasaw.voglander.manager.service.AuthService;
 import io.github.lunasaw.voglander.web.api.vision.VisionController;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.beans.factory.annotation.Value;
+import io.github.lunasaw.voglander.web.api.business.runtime.PythonPluginManagementSettings;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -19,14 +20,14 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
 public class VisionPluginManagementCapabilityController {
     private final AuthService auth;
     private static final String REGISTRY_LIST = "/api/v1/vision/plugin-versions";
-    private final boolean configured;
+    private final PythonPluginManagementSettings settings;
     private final ObjectProvider<RequestMappingHandlerMapping> webMappings;
 
     public VisionPluginManagementCapabilityController(AuthService auth,
-        @Value("${voglander.vision-plugins.enabled:false}") boolean configured,
+        PythonPluginManagementSettings settings,
         @Qualifier("requestMappingHandlerMapping") ObjectProvider<RequestMappingHandlerMapping> webMappings) {
         this.auth = auth;
-        this.configured = configured;
+        this.settings = settings;
         this.webMappings = webMappings;
     }
 
@@ -36,7 +37,12 @@ public class VisionPluginManagementCapabilityController {
             return ResponseEntity.status(403).cacheControl(CacheControl.noStore())
                 .body(AjaxResult.error(403, "仅站点管理员可管理插件版本"));
         }
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new Capability(configured && hasRegistryReadHandler(), false));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new Capability(enabled(), false));
+    }
+
+    private boolean enabled() {
+        try { return settings.read().value() && hasRegistryReadHandler(); }
+        catch (ResponseStatusException cannotRead) { return false; }
     }
 
     private boolean hasRegistryReadHandler() {

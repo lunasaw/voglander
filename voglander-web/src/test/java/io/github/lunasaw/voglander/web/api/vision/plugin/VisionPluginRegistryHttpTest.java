@@ -1,6 +1,12 @@
 package io.github.lunasaw.voglander.web.api.vision.plugin;
 
 import java.net.URI;
+import io.github.lunasaw.voglander.web.api.business.runtime.PythonPluginManagementSettings;
+import io.github.lunasaw.voglander.web.api.business.runtime.RuntimeSettingsStore;
+import io.github.lunasaw.voglander.web.api.business.runtime.RuntimeSettingsController;
+import io.github.lunasaw.voglander.web.config.ProtocolLabRuntimeSettings;
+import io.github.lunasaw.voglander.repository.config.SqliteVisionPluginSchemaMigrator;
+import org.junit.jupiter.api.Test;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -42,7 +48,9 @@ class VisionPluginRegistryHttpTest {
     @EnableWebMvc
     @EnableAspectJAutoProxy(proxyTargetClass = true)
     @Import({HealthCheckController.class, ControllerExceptionLogAspect.class, VisionPluginRegistryController.class,
-        VisionPluginRegistry.class, VisionPluginStore.class})
+        VisionPluginRegistry.class, VisionPluginStore.class, PythonPluginManagementSettings.class,
+        RuntimeSettingsStore.class, RuntimeSettingsController.class, ProtocolLabRuntimeSettings.class,
+        VisionPluginManagementCapabilityController.class, SqliteVisionPluginSchemaMigrator.class})
     static class Server {
         @Bean TomcatServletWebServerFactory factory() throws Exception {
             var factory = new TomcatServletWebServerFactory(0);
@@ -78,6 +86,7 @@ class VisionPluginRegistryHttpTest {
         var source = new SQLiteDataSource();
         source.setUrl("jdbc:sqlite:" + directory.resolve("registry.db"));
         new ResourceDatabasePopulator(new ClassPathResource("db/migration/sqlite/1.0.25-vision-plugin-registry.sql")).execute(source);
+        new ResourceDatabasePopulator(new ClassPathResource("db/migration/sqlite/1.0.21-business-runtime-settings.sql")).execute(source);
         var jdbc = new JdbcTemplate(source);
         jdbc.update("INSERT INTO tb_vision_plugin_version VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
             "single-site","com.example.qa","1.0.0","a".repeat(64),"b".repeat(64),"cpu","seed","seed",
@@ -87,6 +96,7 @@ class VisionPluginRegistryHttpTest {
         try (var context = new AnnotationConfigServletWebServerApplicationContext()) {
             context.getEnvironment().getPropertySources().addFirst(new MapPropertySource("qa",
                 java.util.Map.of("voglander.vision-plugins.enabled", "true")));
+            context.getBeanFactory().registerSingleton("dataSource", source);
             context.getBeanFactory().registerSingleton("jdbcTemplate", jdbc);
             context.register(Server.class);
             context.refresh();
@@ -105,4 +115,88 @@ class VisionPluginRegistryHttpTest {
             assertEquals("no-store", response.headers().firstValue("Cache-Control").orElseThrow());
         }
     }
+    @Test
+    void runtimePreferencePersistsAndGatesOnlyRegistryOnBothAliases() throws Exception {
+        var source = new SQLiteDataSource();
+        source.setUrl("jdbc:sqlite:" + directory.resolve("switch.db"));
+        new ResourceDatabasePopulator(new ClassPathResource("db/migration/sqlite/1.0.21-business-runtime-settings.sql")).execute(source);
+        try (var context = start(source, false)) {
+            var jdbc=context.getBean(JdbcTemplate.class);
+            assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM tb_vision_plugin_version",Integer.class));
+            var listed=request(context,"GET","/business-settings/runtime",1,null,200);
+            assertEquals("pythonPluginManagementEnabled",listed.at("/data/items/1/key").asText());
+            assertEquals("BOOLEAN",listed.at("/data/items/1/type").asText());
+            assertEquals("DEFAULT",listed.at("/data/items/1/source").asText());
+            assertFalse(listed.at("/data/items/1/value").asBoolean());
+            assertEquals(0,listed.at("/data/items/1/version").asInt());
+            request(context,"GET","/business-settings/runtime",2,null,403);
+            request(context,"PUT",SETTING,2,"{\"value\":true,\"expectedVersion\":0}",403);
+            verifyRegistryOff(context);
+            verifyCapability(context,false);
+            var enabled=request(context,"PUT",SETTING,1,"{\"value\":true,\"expectedVersion\":0}",200);
+            assertTrue(enabled.at("/data/value").asBoolean());
+            assertEquals("DATABASE",enabled.at("/data/source").asText());
+            assertEquals(1,enabled.at("/data/version").asInt());
+            request(context,"PUT",SETTING,1,"{\"value\":false,\"expectedVersion\":0}",409);
+            request(context,"GET","/api/v1/vision/plugin-versions",1,null,200);
+            request(context,"GET","/v1/vision/plugin-versions",1,null,200);
+            request(context,"GET","/api/v1/vision/plugin-versions",2,null,403);
+            verifyCapability(context,true);
+            assertEquals(0,jdbc.queryForObject("SELECT COUNT(*) FROM tb_vision_plugin_version",Integer.class));
+        }
+        try (var context = start(source, false)) {
+            assertTrue(request(context,"GET","/business-settings/runtime",1,null,200).at("/data/items/1/value").asBoolean());
+            var disabled=request(context,"PUT",SETTING,1,"{\"value\":false,\"expectedVersion\":1}",200);
+            assertEquals(2,disabled.at("/data/version").asInt());
+            verifyRegistryOff(context);
+        }
+        try (var context = start(source, true)) {
+            verifyRegistryOff(context);
+            verifyCapability(context,false);
+        }
+    }
+
+    private static final String SETTING="/business-settings/runtime/pythonPluginManagementEnabled";
+
+    private AnnotationConfigServletWebServerApplicationContext start(SQLiteDataSource source, boolean defaultOn) {
+        var context=new AnnotationConfigServletWebServerApplicationContext();
+        context.getEnvironment().getPropertySources().addFirst(new MapPropertySource("qa",
+            java.util.Map.of("voglander.vision-plugins.enabled", Boolean.toString(defaultOn),
+                "user.home",directory.toString())));
+        context.getBeanFactory().registerSingleton("dataSource",source);
+        context.getBeanFactory().registerSingleton("jdbcTemplate",new JdbcTemplate(source));
+        context.register(Server.class);
+        context.refresh();
+        return context;
+    }
+
+    private static void verifyRegistryOff(AnnotationConfigServletWebServerApplicationContext context) throws Exception {
+        for (String prefix : new String[]{"/api/v1/vision/plugin-versions","/v1/vision/plugin-versions"}) {
+            request(context,"GET",prefix,1,null,403);
+            request(context,"GET",prefix+"/com.example.qa/1.0.0",1,null,403);
+            request(context,"POST",prefix,1,REGISTER,403);
+            for (String action : new String[]{"approve","publish","revoke"}) {
+                request(context,"POST",prefix+"/com.example.qa/1.0.0/"+action,1,"{\"expectedRevision\":0}",403);
+            }
+        }
+    }
+
+    private static void verifyCapability(AnnotationConfigServletWebServerApplicationContext context, boolean enabled) throws Exception {
+        var capability=request(context,"GET","/api/v1/vision/plugin-management/capabilities",1,null,200);
+        assertEquals(enabled,capability.required("enabled").asBoolean());
+        assertFalse(capability.required("runtimeAvailable").asBoolean());
+        request(context,"GET","/api/v1/vision/plugin-management/capabilities",2,null,403);
+    }
+
+    private static com.fasterxml.jackson.databind.JsonNode request(AnnotationConfigServletWebServerApplicationContext context,
+        String method,String path,int actor,String body,int status) throws Exception {
+        var uri=URI.create("http://127.0.0.1:"+context.getWebServer().getPort()+path);
+        var builder=HttpRequest.newBuilder(uri).header("Authorization","Bearer qa-"+actor);
+        if (body!=null) builder.header("Content-Type","application/json");
+        var req=builder.method(method,body==null?HttpRequest.BodyPublishers.noBody():HttpRequest.BodyPublishers.ofString(body)).build();
+        var response=HttpClient.newHttpClient().send(req,HttpResponse.BodyHandlers.ofString());
+        assertEquals(status,response.statusCode(),response.body());
+        return new ObjectMapper().readTree(response.body());
+    }
+
 }
