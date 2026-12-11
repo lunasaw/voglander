@@ -18,7 +18,7 @@ services:
       VOG_BOOTSTRAP_OFFLINE_DEVICE_EXAMPLES: "false"
       SPRING_CONFIG_IMPORT: "configtree:/run/secrets/"
       SPRING_APPLICATION_JSON: >-
-        {"sip":{"server":{"listen-ip":"127.0.0.1","port":5060},
+        {"sip":{"server":{"listen-ip":"127.0.0.1","port":5060,"require-registration-password":true},
         "client":{"listen-ip":"127.0.0.1","port":5060}},
         "local":{"sip":{"client":{"port":5060}}}}
     secrets:

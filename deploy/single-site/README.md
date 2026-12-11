@@ -58,6 +58,9 @@ docker compose -p voglander-external-lab -f compose.yml -f compose.external-simu
 ```
 
 密码文件由模拟器和这一套 Voglander 的 SIP 服务共享，不要复用真实设备口令。
+叠加配置强制校验 REGISTER 口令，缺失、空白或错误口令不会注册成功；
+基础 Compose 和内置验证台不启用这个叠加配置。这里的口令校验沿用当前国标 SDK
+的 Digest 握手，不等同于传输加密或完整的重放防护。
 日志中的 `Registered` 只表示注册成功；需要确认目录和实际出画时，再从正式 API
 查询通道并点播。该配置只验证单台合成设备的国标 UDP 直播，不包含 WebRTC、
 录像、ONVIF 或压测；如果独立启动 `frontend`，网页默认只绑定宿主机 `127.0.0.1:28080`。

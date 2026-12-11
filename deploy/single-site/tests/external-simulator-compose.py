@@ -43,6 +43,9 @@ with tempfile.TemporaryDirectory() as tmp:
     props = json.loads(backend["environment"]["SPRING_APPLICATION_JSON"])
     assert props["local"]["sip"]["client"]["port"] == 5060
     assert props["sip"]["server"]["listen-ip"] == "127.0.0.1"
+    assert props["sip"]["server"]["require-registration-password"] is True
+    assert backend["environment"]["SPRING_CONFIG_IMPORT"] == "configtree:/run/secrets/"
+    assert backend["secrets"][0]["target"] == "sip.server.password"
     assert backend["environment"]["VOG_SIMULATOR"] == "false"
     assert backend["environment"]["VOG_CLOUD_RECORDINGS_ENABLED"] == "false"
     assert backend["environment"]["VOG_BOOTSTRAP_STOCK_MEDIA_CLUSTER"] == "false"
