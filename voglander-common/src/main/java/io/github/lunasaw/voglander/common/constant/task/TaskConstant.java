@@ -3,6 +3,13 @@ package io.github.lunasaw.voglander.common.constant.task;
 /** Shared constants for the durable business-task engine. */
 public final class TaskConstant {
 
+    public static final String PRIVATE_VISION_PLUGIN_TYPE = "VISION_PLUGIN";
+
+    /** Reserved for the dedicated, site/owner-scoped vision path, not the legacy task center. */
+    public static boolean isPrivateVisionPluginType(String taskType) {
+        return taskType != null && PRIVATE_VISION_PLUGIN_TYPE.equalsIgnoreCase(taskType.strip());
+    }
+
     public static final String TASK_ID_PREFIX = "btask_";
     public static final String EXECUTION_ID_PREFIX = "bexec_";
     public static final String EVENT_ID_PREFIX = "bevt_";

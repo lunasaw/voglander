@@ -1,0 +1,2 @@
+{"cap64MiB": "REJECTED", "id": "voglander.synthetic-face", "memberDigestsUnchanged": true, "omittedWheel": "REJECTED", "productionRuntimeExecuted": false, "sharedIdenticalArtifacts": 26, "staticDeflate": "PASS", "unrecognizedExternalRef": "REJECTED"}
+{"cap64MiB": "REJECTED", "id": "voglander.synthetic-person", "memberDigestsUnchanged": true, "omittedWheel": "REJECTED", "productionRuntimeExecuted": false, "sharedIdenticalArtifacts": 26, "staticDeflate": "PASS", "unrecognizedExternalRef": "REJECTED"}
