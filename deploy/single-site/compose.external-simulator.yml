@@ -1,0 +1,60 @@
+# Use only with a separate Compose project and synthetic data. The original
+# compose.yml and the built-in protocol lab are unchanged.
+services:
+  media:
+    environment:
+      VOG_MEDIA_IP: "127.0.0.1"
+    ports: !reset []
+  media-shanghai:
+    environment:
+      VOG_MEDIA_IP: "127.0.0.1"
+    ports: !reset []
+  backend:
+    environment:
+      VOG_MEDIA_IP: "127.0.0.1"
+      VOG_SIMULATOR: "false"
+      VOG_CLOUD_RECORDINGS_ENABLED: "false"
+      VOG_BOOTSTRAP_STOCK_MEDIA_CLUSTER: "false"
+      VOG_BOOTSTRAP_OFFLINE_DEVICE_EXAMPLES: "false"
+      SPRING_CONFIG_IMPORT: "configtree:/run/secrets/"
+      SPRING_APPLICATION_JSON: >-
+        {"sip":{"server":{"listen-ip":"127.0.0.1","port":5060},
+        "client":{"listen-ip":"127.0.0.1","port":5060}},
+        "local":{"sip":{"client":{"port":5060}}}}
+    secrets:
+      - source: external-simulator-sip-password
+        target: sip.server.password
+  frontend:
+    ports: !override
+      - "127.0.0.1:${VOG_EXTERNAL_SIM_EDGE_PORT:-28080}:8080"
+  external-simulator:
+    build:
+      context: .
+      dockerfile: Dockerfile.external-simulator
+      args:
+        VOG_DOCKERHUB_PREFIX: "${VOG_DOCKERHUB_PREFIX:-}"
+    # Backend and primary media already share this namespace; it is not host networking.
+    network_mode: service:media
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      DEVICE_SIMULATOR_UPSTREAM: "${VOG_EXTERNAL_SIM_UPSTREAM:-127.0.0.1}"
+      DEVICE_SIMULATOR_SIP_PASSWORD_FILE: /run/secrets/external-simulator-sip-password
+      DEVICE_SIMULATOR_VOGLANDER_COMPAT: "true"
+      DEVICE_SIMULATOR_RTP_RECEIVER_MAX: "31063"
+    command: ["34020000001320000190", "5060", "31000", "32090"]
+    secrets:
+      - external-simulator-sip-password
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    stop_grace_period: 15s
+    restart: "no"
+secrets:
+  external-simulator-sip-password:
+    file: "${VOG_EXTERNAL_SIM_SIP_PASSWORD_FILE:?set a dedicated SIP password file for the isolated external simulator}"
+networks:
+  default:
+    internal: true

@@ -1,0 +1,18 @@
+# syntax=docker/dockerfile:1.7
+ARG VOG_DOCKERHUB_PREFIX=""
+FROM ${VOG_DOCKERHUB_PREFIX}maven:3.9.11-eclipse-temurin-17 AS build
+WORKDIR /src
+# Verified master merge of device-simulator PR #8. Do not build a floating branch.
+ADD --checksum=sha256:ef6b9b4f3e86c1ee3db556e00ccaf32f627e1d5f15cace4600328fab58f8f556 https://codeload.github.com/lunasaw/device-simulator/tar.gz/81d9c3c00db59a61cd2851b3f351b1d943bf3beb /tmp/simulator.tar.gz
+RUN tar -xzf /tmp/simulator.tar.gz --strip-components=1 -C /src
+RUN --mount=type=cache,target=/root/.m2/repository,sharing=locked mvn -B package \
+    && cp target/device-simulator-*.jar /tmp/device-simulator.jar
+
+FROM ${VOG_DOCKERHUB_PREFIX}eclipse-temurin:17-jre-jammy
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /opt/external-simulator
+COPY --from=build /tmp/device-simulator.jar ./device-simulator.jar
+COPY --from=build /src/target/lib/ ./lib/
+COPY --chmod=755 external-simulator-start.sh ./start.sh
+ENTRYPOINT ["/opt/external-simulator/start.sh"]

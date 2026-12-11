@@ -30,6 +30,37 @@ docker compose ps
 3. 将设备 SIP 平台设为宿主机地址、UDP 5060、平台 ID `34020000002000000001`；按所用设备注册模式预置设备凭证。设备状态与目录在设备列表出现后，点击通道数进入通道列表。WebRTC 先验收 H.264；不能从模拟验证推断 H.265、厂家私有协议、NAT 穿透或跨门店可用。
 4. 点击「实时点播」。切到「录像回放」，按设备当地时间选择不超过 24 小时的范围。页面区分无录像、媒体未就绪、WebRTC 协商失败和未收到首帧。该版本不包含倍速、拖拽定位或多画面值守。
 
+## 外置 GB28181 模拟设备（单台隔离联调）
+
+`compose.external-simulator.yml` 额外启动独立的 `external-simulator` 容器，
+源码锁定到 [device-simulator #8 的主干提交](https://github.com/lunasaw/device-simulator/commit/81d9c3c00db59a61cd2851b3f351b1d943bf3beb)。
+**仅在新的 Compose 项目启用**，不要对已经运行的现场项目叠加本文件，
+也不要与启用内置模拟设备的 `compose.simulator.yml` 混用。普通 `docker compose up` 不变。
+需要 Compose v2.24.4 及以上（支持 `!override`、`!reset`）。
+
+默认上游是 **Voglander SIP `127.0.0.1:5060/UDP`**。这里的 `127.0.0.1` 是共享给
+Voglander 后端、主媒体节点和外置模拟器的容器网络命名空间，不是 Mac 的地址，
+也不是网页端口。上游地址变量 `VOG_EXTERNAL_SIM_UPSTREAM` 只接受 `127.0.0.1`；
+当前模拟器版本不支持跨容器网络或跨主机上游。直播走主媒体节点的 UDP 31000–31063，
+不向宿主机发布 SIP、RTP 或 RTC 端口。隔离实例关闭云端录制，不接入正式设备和数据卷。
+
+```sh
+# 在 deploy/single-site 的独立验收签出目录执行，.env 使用独立的测试值。
+umask 077
+mkdir -p "$HOME/.config/voglander-external-lab"
+export VOG_EXTERNAL_SIM_SIP_PASSWORD_FILE="$HOME/.config/voglander-external-lab/sip-password"
+test -s "$VOG_EXTERNAL_SIM_SIP_PASSWORD_FILE" || openssl rand -hex 24 > "$VOG_EXTERNAL_SIM_SIP_PASSWORD_FILE"
+docker compose -p voglander-external-lab -f compose.yml -f compose.external-simulator.yml \
+  up -d --build --wait external-simulator
+docker compose -p voglander-external-lab -f compose.yml -f compose.external-simulator.yml \
+  logs --tail=20 external-simulator
+```
+
+密码文件由模拟器和这一套 Voglander 的 SIP 服务共享，不要复用真实设备口令。
+日志中的 `Registered` 只表示注册成功；需要确认目录和实际出画时，再从正式 API
+查询通道并点播。该配置只验证单台合成设备的国标 UDP 直播，不包含 WebRTC、
+录像、ONVIF 或压测；如果独立启动 `frontend`，网页默认只绑定宿主机 `127.0.0.1:28080`。
+
 ## FFmpeg 验收（独立实例）
 
 保留 `.env` 的回环地址，避免和生产同时占用端口：
