@@ -151,7 +151,13 @@ jobs:
           const existing=await api('GET',path);
           assert.equal(existing.regionVersion,process.env.VOG_E2E_REGION_VERSION,'cold Compose must use the built-in offline region catalog');
           const bindings=[{deviceId:dev,channelId:found.channelId,regionCode:'440100'},{deviceId:outside,channelId:'34020000001320000080',regionCode:'440300'}];
-          const saved=await api('PUT',path,{regionVersion:existing.regionVersion,revision:existing.revision,bindings});
+          const directory=await api('GET','/api/v1/image-collection-tasks/regions?parentCode=440000&regionVersion='+encodeURIComponent(existing.regionVersion));
+          assert.ok(existing.catalogIdentity?.trim(),'settings must identify the fixture catalog');
+          assert.equal(directory.catalogIdentity,existing.catalogIdentity);
+          assert.equal(directory.regionVersion,existing.regionVersion);
+          for(const binding of bindings) assert.ok(directory.items.some(item=>item.code===binding.regionCode));
+          const saved=await api('PUT',path+'/confirmed',{regionVersion:directory.regionVersion,catalogIdentity:directory.catalogIdentity,revision:existing.revision,bindings});
+          assert.equal(saved.catalogIdentity,directory.catalogIdentity);
           assert.equal(saved.source,'DATABASE');
           assert.equal(saved.bindings.length,2);
           const there=await api('GET','/api/v1/image-collection-tasks/regions/440300/cameras?regionVersion='+saved.regionVersion);
