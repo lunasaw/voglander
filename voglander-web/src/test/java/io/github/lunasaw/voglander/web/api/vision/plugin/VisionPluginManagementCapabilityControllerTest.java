@@ -9,14 +9,13 @@ import io.github.lunasaw.voglander.manager.service.AuthService;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Profile;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -45,8 +44,30 @@ class VisionPluginManagementCapabilityControllerTest {
             .run(app -> verify(app.getBean(VisionPluginManagementCapabilityController.class), true));
     }
 
+    @Test
+    void reportsInstalledDemoRegardlessOfPythonSwitchOrWorkerReadiness() {
+        context().withUserConfiguration(MappedWritesOnly.class, DemoWorkspace.class)
+            .run(app -> {
+                var mvc = standaloneSetup(app.getBean(VisionPluginManagementCapabilityController.class)).build();
+                mvc.perform(get(API).header("Authorization", "Bearer synthetic-admin"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.syntheticVisionEnabled").value(true))
+                    .andExpect(jsonPath("$.enabled").value(false))
+                    .andExpect(jsonPath("$.runtimeAvailable").value(false));
+            });
+    }
+
+    @Profile("plugin-capability-fixtures")
+    @RestController
+    static class DemoWorkspace {
+        @GetMapping("/api/v1/synthetic-vision/workspace") String read() { return "fixture"; }
+    }
+
     private ApplicationContextRunner context() {
-        return new ApplicationContextRunner().withUserConfiguration(CapabilityOnly.class)
+        // Keep mock routes out of the full application component scan.
+        return new ApplicationContextRunner()
+            .withInitializer(app -> app.getEnvironment().addActiveProfile("plugin-capability-fixtures"))
+            .withUserConfiguration(CapabilityOnly.class)
             .withBean(RuntimeSettingsStore.class, () -> org.mockito.Mockito.mock(RuntimeSettingsStore.class))
             .withBean(AuthService.class, () -> (AuthService) Proxy.newProxyInstance(
                 AuthService.class.getClassLoader(), new Class<?>[]{AuthService.class}, (proxy, method, args) -> {
@@ -78,35 +99,36 @@ class VisionPluginManagementCapabilityControllerTest {
                 .andExpect(status().isForbidden()).andExpect(jsonPath("$.enabled").doesNotExist());
         }
         for (String route : new String[]{API, "/v1/vision/plugin-management/capabilities"}) {
-            var response = mvc.perform(get(route).header("Authorization", "Bearer synthetic-admin"))
-                .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store")).andReturn().getResponse();
-            assertThat(response.getContentAsString()).isEqualTo("{\"enabled\":" + expected + ",\"runtimeAvailable\":false}");
+            mvc.perform(get(route).header("Authorization", "Bearer synthetic-admin"))
+                .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.enabled").value(expected))
+                .andExpect(jsonPath("$.runtimeAvailable").value(false))
+                .andExpect(jsonPath("$.syntheticVisionEnabled").value(false));
         }
         mvc.perform(post(API).header("Authorization", "Bearer synthetic-admin")).andExpect(status().isMethodNotAllowed());
     }
 
-    @Configuration(proxyBeanMethods = false)
     @Import({VisionPluginManagementCapabilityController.class, PythonPluginManagementSettings.class})
     static class CapabilityOnly {}
 
-    @Configuration(proxyBeanMethods = false)
     static class MappedWritesOnly {
         @Bean RequestMappingHandlerMapping requestMappingHandlerMapping() { return new RequestMappingHandlerMapping(); }
         @Bean WritesOnly writesOnly() { return new WritesOnly(); }
     }
 
-    @Configuration(proxyBeanMethods = false)
     @Import(MappedWritesOnly.class)
     static class MappedRegistryRead {
         @Bean RegistryRead registryRead() { return new RegistryRead(); }
     }
 
+    @Profile("plugin-capability-fixtures")
     @RestController
     static class WritesOnly {
         @PostMapping("/api/v1/vision/plugin-versions") String write() { return "fixture"; }
         @GetMapping("/api/v1/vision/plugin-versions/{id}") String details() { return "fixture"; }
     }
 
+    @Profile("plugin-capability-fixtures")
     @RestController
     static class RegistryRead {
         @GetMapping("/api/v1/vision/plugin-versions") String read() { return "fixture"; }

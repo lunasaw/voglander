@@ -2,10 +2,10 @@ package io.github.lunasaw.voglander.web.api.vision.plugin;
 
 import io.github.lunasaw.voglander.common.domain.AjaxResult;
 import io.github.lunasaw.voglander.manager.service.AuthService;
+import io.github.lunasaw.voglander.web.api.business.runtime.PythonPluginManagementSettings;
 import io.github.lunasaw.voglander.web.api.vision.VisionController;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
-import io.github.lunasaw.voglander.web.api.business.runtime.PythonPluginManagementSettings;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
@@ -15,11 +15,12 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
-/** Discovery of the management switch, not of worker or media readiness. */
+/** The registry switch and installed demo routes are independent of worker health. */
 @RestController
 public class VisionPluginManagementCapabilityController {
     private final AuthService auth;
     private static final String REGISTRY_LIST = "/api/v1/vision/plugin-versions";
+    private static final String DEMO_WORKSPACE = "/api/v1/synthetic-vision/workspace";
     private final PythonPluginManagementSettings settings;
     private final ObjectProvider<RequestMappingHandlerMapping> webMappings;
 
@@ -37,20 +38,23 @@ public class VisionPluginManagementCapabilityController {
             return ResponseEntity.status(403).cacheControl(CacheControl.noStore())
                 .body(AjaxResult.error(403, "仅站点管理员可管理插件版本"));
         }
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new Capability(enabled(), false));
+        final boolean configured;
+        try {
+            configured = settings.read().value();
+        } catch (ResponseStatusException unavailable) {
+            return ResponseEntity.status(unavailable.getStatusCode()).cacheControl(CacheControl.noStore())
+                .body(AjaxResult.error(unavailable.getStatusCode().value(), "插件管理设置暂不可读"));
+        }
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+            .body(new Capability(configured && hasReadHandler(REGISTRY_LIST), false, hasReadHandler(DEMO_WORKSPACE)));
     }
 
-    private boolean enabled() {
-        try { return settings.read().value() && hasRegistryReadHandler(); }
-        catch (ResponseStatusException cannotRead) { return false; }
-    }
-
-    private boolean hasRegistryReadHandler() {
+    private boolean hasReadHandler(String path) {
         var mapping = webMappings.getIfAvailable();
         return mapping != null && mapping.getHandlerMethods().keySet().stream().anyMatch(route ->
-            route.getPatternValues().contains(REGISTRY_LIST)
+            route.getPatternValues().contains(path)
                 && route.getMethodsCondition().getMethods().contains(RequestMethod.GET));
     }
 
-    public record Capability(boolean enabled, boolean runtimeAvailable) {}
+    public record Capability(boolean enabled, boolean runtimeAvailable, boolean syntheticVisionEnabled) {}
 }

@@ -20,7 +20,6 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.sqlite.SQLiteDataSource;
 import org.springframework.boot.autoconfigure.web.servlet.DispatcherServletRegistrationBean;
-import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.web.embedded.tomcat.TomcatServletWebServerFactory;
 import org.springframework.boot.web.servlet.context.AnnotationConfigServletWebServerApplicationContext;
 import org.springframework.context.annotation.*;
@@ -44,7 +43,8 @@ class VisionPluginRegistryHttpTest {
     private static final String REGISTER = "{\"uploadRef\":\"qa-upload\",\"zipSha256\":\"" + "a".repeat(64) + "\"}";
     @TempDir Path directory;
 
-    @TestConfiguration
+    // Registered explicitly below. ApplicationWeb's broad scan must not install this
+    // isolated Tomcat factory or its duplicate DispatcherServlet in application tests.
     @EnableWebMvc
     @EnableAspectJAutoProxy(proxyTargetClass = true)
     @Import({HealthCheckController.class, ControllerExceptionLogAspect.class, VisionPluginRegistryController.class,
@@ -156,6 +156,27 @@ class VisionPluginRegistryHttpTest {
         }
     }
 
+    @Test
+    void unreadableRegistrySwitchReturnsUnavailableInsteadOfReportingDisabled() throws Exception {
+        var source = new SQLiteDataSource();
+        source.setUrl("jdbc:sqlite:" + directory.resolve("unavailable.db"));
+        new ResourceDatabasePopulator(new ClassPathResource(
+            "db/migration/sqlite/1.0.21-business-runtime-settings.sql")).execute(source);
+        try (var context = start(source, true)) {
+            verifyCapability(context, true);
+            context.getBean(JdbcTemplate.class).execute("DROP TABLE tb_business_setting_kv");
+            for (String base : new String[]{"/api/v1/vision", "/v1/vision"}) {
+                String path = base + "/plugin-management/capabilities";
+                request(context, "GET", path, 2, null, 403);
+                var failure = request(context, "GET", path, 1, null, 503);
+                assertEquals(503, failure.required("code").asInt());
+                assertFalse(failure.has("enabled"));
+                assertFalse(failure.toString().contains("tb_business_setting_kv"));
+                request(context, "GET", base + "/plugin-versions", 1, null, 503);
+            }
+        }
+    }
+
     private static final String SETTING="/business-settings/runtime/pythonPluginManagementEnabled";
 
     private AnnotationConfigServletWebServerApplicationContext start(SQLiteDataSource source, boolean defaultOn) {
@@ -185,6 +206,7 @@ class VisionPluginRegistryHttpTest {
         var capability=request(context,"GET","/api/v1/vision/plugin-management/capabilities",1,null,200);
         assertEquals(enabled,capability.required("enabled").asBoolean());
         assertFalse(capability.required("runtimeAvailable").asBoolean());
+        assertFalse(capability.required("syntheticVisionEnabled").asBoolean());
         request(context,"GET","/api/v1/vision/plugin-management/capabilities",2,null,403);
     }
 
@@ -196,6 +218,9 @@ class VisionPluginRegistryHttpTest {
         var req=builder.method(method,body==null?HttpRequest.BodyPublishers.noBody():HttpRequest.BodyPublishers.ofString(body)).build();
         var response=HttpClient.newHttpClient().send(req,HttpResponse.BodyHandlers.ofString());
         assertEquals(status,response.statusCode(),response.body());
+        if (path.endsWith("/plugin-management/capabilities")) {
+            assertEquals("no-store", response.headers().firstValue("Cache-Control").orElseThrow());
+        }
         return new ObjectMapper().readTree(response.body());
     }
 
