@@ -133,6 +133,13 @@ class BusinessTaskMapperIntegrationTest extends BaseTest {
         running.setLeaseUntil(now.minusSeconds(1));
         executionMapper.insert(running);
 
+        // A due SCHEDULED parent is not yet claimable. The scheduler must advance it first.
+        assertEquals("SCHEDULED", earlier.getState());
+        List<BizTaskExecutionDO> beforeStart = executionMapper.selectRunnable(now, 100);
+        assertTrue(beforeStart.stream().noneMatch(row -> row.getExecutionId().equals("bexec_pending_" + suffix)));
+        assertTrue(beforeStart.stream().noneMatch(row -> row.getExecutionId().equals("bexec_retry_" + suffix)));
+        assertEquals(1, taskMapper.advanceCursor(earlier.getTaskId(), 0, now.plusMinutes(1), "RUNNING", now));
+
         assertTrue(executionMapper.selectRunnable(now, 100).stream()
             .anyMatch(row -> row.getExecutionId().equals("bexec_pending_" + suffix)));
         assertTrue(executionMapper.selectRunnable(now, 100).stream()
