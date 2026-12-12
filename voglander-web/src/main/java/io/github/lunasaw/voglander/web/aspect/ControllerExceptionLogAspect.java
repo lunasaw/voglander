@@ -52,6 +52,7 @@ public class ControllerExceptionLogAspect {
         + " && !within(io.github.lunasaw.voglander.web.api.image.ImageCollectionRegionSettingsController)"
         + " && !within(io.github.lunasaw.voglander.web.api.auth.AuthenticatedUserResolver)"
         + " && !within(io.github.lunasaw.voglander.web.api.live.controller.GbTalkController)"
+        + " && !within(io.github.lunasaw.voglander.web.api.live.controller.CloudRecordingController)"
         + " && !within(io.github.lunasaw.voglander.web.api.medianode.MediaPreviewController)")
     public Object around(ProceedingJoinPoint joinPoint) throws Throwable {
         try {

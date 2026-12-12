@@ -14,6 +14,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
+import org.springframework.transaction.support.TransactionOperations;
 
 import io.github.lunasaw.voglander.client.service.image.ImageStorageService;
 import io.github.lunasaw.voglander.common.enums.image.ImageAssetStatusEnum;
@@ -30,7 +31,7 @@ class ImageAssetLifecycleServiceTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        service = new ImageAssetLifecycleService(assetManager, storage);
+        service = new ImageAssetLifecycleService(assetManager, storage, TransactionOperations.withoutTransaction());
     }
 
     @Test
@@ -97,6 +98,8 @@ class ImageAssetLifecycleServiceTest {
         when(assetManager.getByAssetId("img_1", "USER", "7")).thenReturn(asset("AVAILABLE", 3));
         when(assetManager.markDeleting(eq("img_1"), eq(3), any())).thenReturn(true);
         when(assetManager.getByAssetId("img_1")).thenReturn(asset("DELETING", 4));
+        when(assetManager.markDeleteFailed(eq("img_1"), eq(4), eq("STORAGE_DELETE_FAILED"),
+            eq("provider deletion failed"), any())).thenReturn(true);
         when(storage.delete("images/a.jpg")).thenThrow(new java.io.IOException("/srv/secret\r\nkey"));
 
         ServiceException exception = assertThrows(ServiceException.class,

@@ -294,7 +294,7 @@ public class BusinessTaskController {
         }
         BizTaskDTO retry;
         try {
-            retry = createService.manualRetry(task, execution, request.getIdempotencyKey());
+            retry = createService.manualRetry(task, execution, request.getIdempotencyKey(), scope);
         } catch (ServiceException exception) {
             auditRejected(taskId, request.getExecutionId(), "MANUAL_RETRY", resultCode(exception));
             throw exception;

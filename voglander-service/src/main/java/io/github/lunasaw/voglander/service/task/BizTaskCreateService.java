@@ -2,31 +2,37 @@ package io.github.lunasaw.voglander.service.task;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.util.Objects;
 import java.util.UUID;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.util.Assert;
+import org.springframework.util.StringUtils;
 
 import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONException;
 import com.alibaba.fastjson2.JSONObject;
 
 import io.github.lunasaw.voglander.client.domain.task.TaskCreateCommand;
 import io.github.lunasaw.voglander.client.domain.task.TaskCreateContext;
 import io.github.lunasaw.voglander.client.domain.task.TaskCapabilities;
 import io.github.lunasaw.voglander.client.service.task.LongTaskHandler;
+import io.github.lunasaw.voglander.common.constant.image.ImageConstant;
 import io.github.lunasaw.voglander.common.constant.task.TaskConstant;
 import io.github.lunasaw.voglander.common.enums.task.TaskExecutionStateEnum;
 import io.github.lunasaw.voglander.common.enums.task.TaskModeEnum;
 import io.github.lunasaw.voglander.common.enums.task.TaskStateEnum;
 import io.github.lunasaw.voglander.common.exception.ServiceException;
 import io.github.lunasaw.voglander.common.exception.ServiceExceptionEnum;
+import io.github.lunasaw.voglander.manager.domaon.dto.task.BizTaskAccessScopeDTO;
 import io.github.lunasaw.voglander.manager.domaon.dto.task.BizTaskDTO;
 import io.github.lunasaw.voglander.manager.domaon.dto.task.BizTaskCreateResultDTO;
 import io.github.lunasaw.voglander.manager.domaon.dto.task.BizTaskExecutionDTO;
 import io.github.lunasaw.voglander.manager.manager.BizTaskManager;
 import io.github.lunasaw.voglander.service.idempotency.IdempotencyKeyValidator;
 import io.github.lunasaw.voglander.service.idempotency.IdempotencyMetrics;
+import io.github.lunasaw.voglander.service.image.ImageCollectionRetryTransaction;
 
 /** Trusted internal API for accepting domain-validated durable tasks. */
 @Service
@@ -36,6 +42,7 @@ public class BizTaskCreateService {
     private final BizTaskManager bizTaskManager;
     private final Clock clock;
     private final IdempotencyMetrics idempotencyMetrics;
+    private final ImageCollectionRetryTransaction imageRetries;
 
     public BizTaskCreateService(LongTaskHandlerRegistry handlerRegistry, BizTaskManager bizTaskManager) {
         this(handlerRegistry, bizTaskManager, Clock.systemDefaultZone(), null);
@@ -43,8 +50,8 @@ public class BizTaskCreateService {
 
     @Autowired
     public BizTaskCreateService(LongTaskHandlerRegistry handlerRegistry, BizTaskManager bizTaskManager,
-        IdempotencyMetrics idempotencyMetrics) {
-        this(handlerRegistry, bizTaskManager, Clock.systemDefaultZone(), idempotencyMetrics);
+        IdempotencyMetrics idempotencyMetrics, ImageCollectionRetryTransaction imageRetries) {
+        this(handlerRegistry, bizTaskManager, Clock.systemDefaultZone(), idempotencyMetrics, imageRetries);
     }
 
     BizTaskCreateService(LongTaskHandlerRegistry handlerRegistry, BizTaskManager bizTaskManager, Clock clock) {
@@ -53,6 +60,12 @@ public class BizTaskCreateService {
 
     BizTaskCreateService(LongTaskHandlerRegistry handlerRegistry, BizTaskManager bizTaskManager, Clock clock,
         IdempotencyMetrics idempotencyMetrics) {
+        this(handlerRegistry, bizTaskManager, clock, idempotencyMetrics, null);
+    }
+
+    BizTaskCreateService(LongTaskHandlerRegistry handlerRegistry, BizTaskManager bizTaskManager, Clock clock,
+        IdempotencyMetrics idempotencyMetrics, ImageCollectionRetryTransaction imageRetries) {
+        this.imageRetries = imageRetries;
         this.handlerRegistry = handlerRegistry;
         this.bizTaskManager = bizTaskManager;
         this.clock = clock;
@@ -79,8 +92,31 @@ public class BizTaskCreateService {
         return createPrepared(command, prepared, null, null);
     }
 
+    /** Re-read the authorized task in the same scope. Internal payloads never leave this service. */
+    public BizTaskDTO manualRetry(BizTaskDTO authorized, BizTaskExecutionDTO execution,
+        String idempotencyKey, BizTaskAccessScopeDTO scope) {
+        if (TaskConstant.isPrivateVisionPluginType(authorized.getTaskType())) {
+            throw new ServiceException(ServiceExceptionEnum.TASK_PERMISSION_DENIED);
+        }
+        BizTaskDTO original = bizTaskManager.getForManualRetry(authorized.getTaskId(), scope);
+        if (original == null || !Objects.equals(original.getTaskId(), authorized.getTaskId())
+            || !Objects.equals(original.getTaskType(), authorized.getTaskType())
+            || !Objects.equals(original.getOwnerType(), authorized.getOwnerType())
+            || !Objects.equals(original.getOwnerId(), authorized.getOwnerId())
+            || !Objects.equals(original.getOrganizationId(), authorized.getOrganizationId())
+            || !Objects.equals(original.getVersion(), authorized.getVersion())
+            || !Objects.equals(original.getPayloadVersion(), authorized.getPayloadVersion())
+            || !Objects.equals(original.getState(), authorized.getState())) {
+            throw new ServiceException(ServiceExceptionEnum.TASK_RETRY_NOT_ALLOWED);
+        }
+        BizTaskDTO accepted = manualRetry(original, execution, idempotencyKey);
+        BizTaskDTO safe = bizTaskManager.getByTaskId(accepted.getTaskId(), scope);
+        if (safe == null) throw new ServiceException(ServiceExceptionEnum.TASK_NOT_FOUND);
+        return safe;
+    }
+
     /** Creates a new ONCE task from a terminal failed execution without mutating its original history. */
-    public BizTaskDTO manualRetry(BizTaskDTO originalTask, BizTaskExecutionDTO failedExecution,
+    BizTaskDTO manualRetry(BizTaskDTO originalTask, BizTaskExecutionDTO failedExecution,
         String idempotencyKey) {
         Assert.notNull(originalTask, "原任务不能为空");
         if (TaskConstant.isPrivateVisionPluginType(originalTask.getTaskType())) {
@@ -88,8 +124,7 @@ public class BizTaskCreateService {
         }
         Assert.notNull(failedExecution, "失败执行不能为空");
         IdempotencyKeyValidator.validateRequired(idempotencyKey);
-        boolean imageCollection = io.github.lunasaw.voglander.common.constant.image.ImageConstant
-            .TASK_TYPE_IMAGE_COLLECTION.equals(originalTask.getTaskType());
+        boolean imageCollection = ImageConstant.TASK_TYPE_IMAGE_COLLECTION.equals(originalTask.getTaskType());
         if (!TaskStateEnum.FAILED.name().equals(originalTask.getState())
             && (imageCollection || !TaskStateEnum.PARTIAL_COMPLETED.name().equals(originalTask.getState()))) {
             throw new ServiceException(ServiceExceptionEnum.TASK_RETRY_NOT_ALLOWED);
@@ -100,12 +135,21 @@ public class BizTaskCreateService {
         if (!originalTask.getTaskId().equals(failedExecution.getTaskId())) {
             throw new ServiceException(ServiceExceptionEnum.TASK_RETRY_NOT_ALLOWED);
         }
-        Assert.hasText(originalTask.getPayload(), "原任务payload不能为空");
+        JSONObject payload;
+        try {
+            payload = JSON.parseObject(originalTask.getPayload());
+        } catch (JSONException malformedPayload) {
+            throw new ServiceException(ServiceExceptionEnum.TASK_RETRY_NOT_ALLOWED);
+        }
+        if (payload == null || originalTask.getPayloadVersion() == null
+            || !StringUtils.hasText(failedExecution.getExecutionId())) {
+            throw new ServiceException(ServiceExceptionEnum.TASK_RETRY_NOT_ALLOWED);
+        }
         int maxAttempts = failedExecution.getMaxAttempts() == null || failedExecution.getMaxAttempts() <= 0
             ? 1 : failedExecution.getMaxAttempts();
         TaskCreateCommand command = new TaskCreateCommand(originalTask.getTaskType(), originalTask.getTaskName(),
             originalTask.getDescription(), TaskModeEnum.ONCE.name(), null, null, null,
-            JSON.parseObject(originalTask.getPayload()), originalTask.getPayloadVersion(), originalTask.getBizKey(),
+            payload, originalTask.getPayloadVersion(), originalTask.getBizKey(),
             originalTask.getSubjectType(), originalTask.getSubjectId(), originalTask.getOwnerType(),
             originalTask.getOwnerId(), originalTask.getOrganizationId(), idempotencyKey, maxAttempts);
         return createResult(command, originalTask.getTaskId(), failedExecution.getExecutionId(), true)
@@ -117,11 +161,20 @@ public class BizTaskCreateService {
         boolean manualRetry) {
         ReplayPreflight preflight = replayPreflight(command, originTaskId, originExecutionId);
         BizTaskCreateResultDTO replay = findReplay(preflight);
+        boolean imageRetry = manualRetry && ImageConstant.TASK_TYPE_IMAGE_COLLECTION.equals(command.taskType());
         if (replay != null) {
+            if (imageRetry) {
+                var source = imageRetries.snapshot(originTaskId, command.payload());
+                imageRetries.requireSnapshot(replay.getAcceptedTask().getTaskId(), source);
+            }
             return replay;
         }
 
         PreparedCreate prepared = prepare(command, originTaskId, originExecutionId, manualRetry, preflight);
+        if (imageRetry) {
+            var source = imageRetries.snapshot(originTaskId, command.payload());
+            return imageRetries.create(source, () -> createPrepared(command, prepared, originTaskId, originExecutionId));
+        }
         return createPrepared(command, prepared, originTaskId, originExecutionId);
     }
 

@@ -28,10 +28,13 @@ import io.github.lunasaw.voglander.client.service.task.LongTaskHandler;
 import io.github.lunasaw.voglander.common.enums.task.TaskExecutionStateEnum;
 import io.github.lunasaw.voglander.common.exception.ServiceException;
 import io.github.lunasaw.voglander.common.exception.ServiceExceptionEnum;
+import io.github.lunasaw.voglander.manager.domaon.dto.image.ImageCollectionConfigDTO;
+import io.github.lunasaw.voglander.manager.domaon.dto.task.BizTaskAccessScopeDTO;
 import io.github.lunasaw.voglander.manager.domaon.dto.task.BizTaskDTO;
 import io.github.lunasaw.voglander.manager.domaon.dto.task.BizTaskCreateResultDTO;
 import io.github.lunasaw.voglander.manager.domaon.dto.task.BizTaskExecutionDTO;
 import io.github.lunasaw.voglander.manager.manager.BizTaskManager;
+import io.github.lunasaw.voglander.service.image.ImageCollectionRetryTransaction;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("Durable business-task manual retry")
@@ -46,6 +49,9 @@ class BizTaskManualRetryTest {
     @Mock
     private LongTaskHandler handler;
 
+    @Mock
+    private ImageCollectionRetryTransaction imageRetries;
+
     @Test
     @DisplayName("失败执行的手动重试应创建新 ONCE 事实并记录 origin")
     void manualRetry_shouldCreateNewOnceTaskWithoutMutatingOriginalFacts() {
@@ -57,8 +63,13 @@ class BizTaskManualRetryTest {
             .thenAnswer(invocation -> new BizTaskCreateResultDTO(true, invocation.getArgument(0),
                 invocation.getArgument(1)));
 
+        ImageCollectionConfigDTO snapshot = new ImageCollectionConfigDTO();
+        when(imageRetries.snapshot(eq(originalTask.getTaskId()), any())).thenReturn(snapshot);
+        when(imageRetries.create(eq(snapshot), any())).thenAnswer(call ->
+            call.<java.util.function.Supplier<BizTaskCreateResultDTO>>getArgument(1).get());
         BizTaskCreateService service = new BizTaskCreateService(handlerRegistry, bizTaskManager,
-            java.time.Clock.fixed(java.time.Instant.parse("2026-07-15T13:00:00Z"), java.time.ZoneOffset.UTC));
+            java.time.Clock.fixed(java.time.Instant.parse("2026-07-15T13:00:00Z"), java.time.ZoneOffset.UTC),
+            null, imageRetries);
         BizTaskDTO retry = service.manualRetry(originalTask, failedExecution, "manual-retry-1");
 
         assertNotSame(originalTask, retry);
@@ -95,11 +106,14 @@ class BizTaskManualRetryTest {
         when(bizTaskManager.findCreateResultByIdempotency("USER", "owner-1", "IMAGE_COLLECTION",
             "manual-retry-1")).thenReturn(new BizTaskCreateResultDTO(false, acceptedRetry, acceptedExecution));
 
+        ImageCollectionConfigDTO snapshot = new ImageCollectionConfigDTO();
+        when(imageRetries.snapshot(eq(originalTask.getTaskId()), any())).thenReturn(snapshot);
         BizTaskCreateService service = new BizTaskCreateService(handlerRegistry, bizTaskManager,
-            java.time.Clock.systemUTC());
+            java.time.Clock.systemUTC(), null, imageRetries);
         BizTaskDTO replay = service.manualRetry(originalTask, failedExecution, "manual-retry-1");
 
         assertSame(acceptedRetry, replay);
+        verify(imageRetries).requireSnapshot(acceptedRetry.getTaskId(), snapshot);
         verify(bizTaskManager).findCreateResultByIdempotency("USER", "owner-1", "IMAGE_COLLECTION",
             "manual-retry-1");
         verify(bizTaskManager, never()).create(any(BizTaskDTO.class), any(BizTaskExecutionDTO.class));
@@ -191,6 +205,27 @@ class BizTaskManualRetryTest {
         assertEquals(ServiceExceptionEnum.TASK_RETRY_NOT_ALLOWED.getCode(), error.getCode());
         verify(bizTaskManager, never()).create(any(BizTaskDTO.class), any(BizTaskExecutionDTO.class));
         verify(handler, never()).validate(any(), any());
+    }
+
+    @Test
+    void scopeOrVersionChangeAfterAuthorizationRejectsBeforeReadingConfiguration() {
+        var visible = originalTask();
+        visible.setPayload(null);
+        visible.setVersion(2);
+        var scope = BizTaskAccessScopeDTO.owner("USER", visible.getOwnerId());
+        var stale = originalTask();
+        stale.setVersion(3);
+        var changed = originalTask();
+        changed.setVersion(2);
+        changed.setOwnerId("other");
+        when(bizTaskManager.getForManualRetry(visible.getTaskId(), scope)).thenReturn(null, stale, changed);
+        for (int attempt = 0; attempt < 3; attempt++) {
+            var error = assertThrows(ServiceException.class, () -> newService().manualRetry(
+                visible, failedExecution(visible.getTaskId()), "scoped-retry", scope));
+            assertEquals(ServiceExceptionEnum.TASK_RETRY_NOT_ALLOWED.getCode(), error.getCode());
+        }
+        verifyNoPersistenceForRejectedRetry();
+        verifyNoInteractions(imageRetries);
     }
 
     private BizTaskCreateService newService() {

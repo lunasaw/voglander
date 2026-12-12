@@ -159,11 +159,20 @@ public class BizTaskManager {
 
     /** Returns null for both missing and out-of-scope task identities. */
     public BizTaskDTO getByTaskId(String taskId, BizTaskAccessScopeDTO scope) {
+        return bizTaskAssembler.doToSafeDto(findScopedTask(taskId, scope));
+    }
+
+    /** Internal retry input only. Apply the same restrictions as the authorized control lookup. */
+    public BizTaskDTO getForManualRetry(String taskId, BizTaskAccessScopeDTO scope) {
+        return bizTaskAssembler.doToDto(findScopedTask(taskId, scope));
+    }
+
+    private BizTaskDO findScopedTask(String taskId, BizTaskAccessScopeDTO scope) {
         Assert.hasText(taskId, "taskId不能为空");
         LambdaQueryWrapper<BizTaskDO> wrapper = new LambdaQueryWrapper<BizTaskDO>()
             .eq(BizTaskDO::getTaskId, taskId);
         applyScope(wrapper, scope);
-        return bizTaskAssembler.doToSafeDto(bizTaskService.getOne(wrapper.last("LIMIT 1")));
+        return bizTaskService.getOne(wrapper.last("LIMIT 1"));
     }
 
     /** Returns due tasks with internal schedule/version facts for the trusted scheduler boundary. */

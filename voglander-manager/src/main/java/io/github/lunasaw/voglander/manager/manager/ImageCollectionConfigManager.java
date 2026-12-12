@@ -1,6 +1,7 @@
 package io.github.lunasaw.voglander.manager.manager;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -61,6 +62,10 @@ public class ImageCollectionConfigManager {
 
     public ImageCollectionConfigDTO getByTaskId(String taskId) {
         return ImageAssetAssembler.toDTO(configMapper.selectByTaskId(taskId));
+    }
+
+    public List<String> getRegionScope(String taskId, String regionVersion) {
+        return configMapper.selectRegionScope(taskId, regionVersion);
     }
 
     public Page<ImageCollectionConfigDTO> getPageByCamera(String deviceId, String channelId, long page, long size) {
