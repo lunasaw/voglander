@@ -1,6 +1,8 @@
 package io.github.lunasaw.voglander.web.api.zlm.assembler;
 
+import com.alibaba.fastjson2.JSONException;
 import com.alibaba.fastjson2.JSONReader;
+import org.springframework.util.Assert;
 import io.github.lunasaw.voglander.manager.domaon.dto.StreamProxyDTO;
 import io.github.lunasaw.voglander.web.api.zlm.req.StreamProxyCreateReq;
 import io.github.lunasaw.voglander.web.api.zlm.req.StreamProxyQueryReq;
@@ -10,7 +12,6 @@ import org.springframework.stereotype.Component;
 import com.alibaba.fastjson2.JSON;
 
 import java.time.ZoneOffset;
-import java.util.HashMap;
 import java.util.Map;
 
 /**
@@ -47,10 +48,43 @@ public class StreamProxyWebAssembler {
         dto.setStatus(createReq.getStatus());
         dto.setServerId(createReq.getServerId());
         // 构建ZLM扩展参数模型
-        StreamProxyDTO.ExtendObj extendObj = JSON.parseObject(JSON.toJSONString(createReq.getStreamProxyExtendReq()), StreamProxyDTO.ExtendObj.class);
-        dto.setExtendObj(extendObj);
-        dto.setExtend(JSON.toJSONString(dto.getExtendObj()));
+        if (createReq.getStreamProxyExtendReq() != null) {
+            StreamProxyDTO.ExtendObj extendObj = JSON.parseObject(JSON.toJSONString(createReq.getStreamProxyExtendReq()), StreamProxyDTO.ExtendObj.class);
+            dto.setExtendObj(extendObj);
+            dto.setExtend(JSON.toJSONString(dto.getExtendObj()));
+        }
 
+        return dto;
+    }
+
+    /** 批删保留原始扩展的精确匹配，拒绝会在绑定时被丢弃的条件。 */
+    public StreamProxyDTO batchDeleteToDto(Map<String, Object> filters) {
+        Assert.notEmpty(filters, "请指定批量删除条件");
+        Assert.isTrue(!filters.containsKey("extend") || !filters.containsKey("streamProxyExtendReq"),
+            "不能同时指定两种扩展条件");
+        filters.forEach((key, value) -> {
+            switch (key) {
+                case "id", "status" -> Assert.isTrue(value != null && value.toString().matches("-?[0-9]+"),
+                    "批量删除编号和状态必须为整数");
+                case "app", "stream", "url", "description", "serverId", "extend" ->
+                    Assert.isTrue(value instanceof String text && !text.isBlank(), "批量删除条件必须为非空字符串");
+                case "streamProxyExtendReq" ->
+                    Assert.isTrue(value instanceof Map<?, ?> nested && !nested.isEmpty() && nested.values().stream().noneMatch(java.util.Objects::isNull),
+                        "结构化扩展条件必须为非空对象");
+                default -> throw new IllegalArgumentException("不支持的批量删除条件");
+            }
+        });
+        StreamProxyUpdateReq request;
+        try {
+            request = JSON.parseObject(JSON.toJSONString(filters), StreamProxyUpdateReq.class,
+                JSONReader.Feature.ErrorOnUnknownProperties);
+        } catch (JSONException ex) {
+            throw new IllegalArgumentException("批量删除条件包含不支持的字段或格式", ex);
+        }
+        StreamProxyDTO dto = updateReqToDto(request);
+        if (request.getExtend() != null) {
+            dto.setExtend(request.getExtend());
+        }
         return dto;
     }
 
@@ -73,10 +107,12 @@ public class StreamProxyWebAssembler {
         dto.setDescription(updateReq.getDescription());
         dto.setStatus(updateReq.getStatus());
         dto.setServerId(updateReq.getServerId());
-        StreamProxyDTO.ExtendObj extendObj = JSON.parseObject(JSON.toJSONString(updateReq.getStreamProxyExtendReq()), StreamProxyDTO.ExtendObj.class,
-            JSONReader.Feature.SupportSmartMatch);
-        dto.setExtendObj(extendObj);
-        dto.setExtend(JSON.toJSONString(dto.getExtendObj()));
+        if (updateReq.getStreamProxyExtendReq() != null) {
+            StreamProxyDTO.ExtendObj extendObj = JSON.parseObject(JSON.toJSONString(updateReq.getStreamProxyExtendReq()), StreamProxyDTO.ExtendObj.class,
+                JSONReader.Feature.SupportSmartMatch);
+            dto.setExtendObj(extendObj);
+            dto.setExtend(JSON.toJSONString(dto.getExtendObj()));
+        }
         return dto;
     }
 
@@ -95,7 +131,7 @@ public class StreamProxyWebAssembler {
         vo.setId(dto.getId());
         vo.setApp(dto.getApp());
         vo.setStream(dto.getStream());
-        vo.setSchema(dto.getExtendObj().getSchema());
+        vo.setSchema(dto.getExtendObj() == null ? null : dto.getExtendObj().getSchema());
         vo.setUrl(dto.getUrl());
         vo.setStatus(dto.getStatus());
         vo.setOnlineStatus(dto.getOnlineStatus());

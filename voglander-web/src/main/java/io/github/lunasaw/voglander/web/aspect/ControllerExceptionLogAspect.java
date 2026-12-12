@@ -22,7 +22,7 @@ import jakarta.servlet.http.HttpServletRequest;
 /**
  * Controller层异常日志切面
  * 用于记录所有Controller方法执行过程中的异常信息，包括入参数和异常堆栈
- * 捕获异常并封装成AjaxResult返回，避免异常继续传播
+ * 任务和图像业务异常由 MVC 处理器映射 HTTP 状态，其余接口保留原有响应约定。
  *
  * @author luna
  */
@@ -58,6 +58,15 @@ public class ControllerExceptionLogAspect {
             // 正常执行方法
             return joinPoint.proceed();
         } catch (Throwable throwable) {
+            // MVC handles these domain errors, including the region rule controller's local handler.
+            // Do not log bearer headers or upload arguments while propagating them.
+            if (throwable instanceof ServiceException) {
+                String packageName = joinPoint.getSignature().getDeclaringType().getPackageName();
+                if (packageName.equals("io.github.lunasaw.voglander.web.api.task")
+                    || packageName.equals("io.github.lunasaw.voglander.web.api.image")) {
+                    throw throwable;
+                }
+            }
             // 异常时记录详细日志
             logException(joinPoint, throwable);
 
