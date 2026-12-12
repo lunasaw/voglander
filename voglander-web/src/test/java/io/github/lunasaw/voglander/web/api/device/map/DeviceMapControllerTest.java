@@ -189,4 +189,24 @@ class DeviceMapControllerTest {
             new ClassPathResource("db/migration/sqlite/1.0.21-business-runtime-settings.sql")).execute(source);
         return source;
     }
+
+    @Test void degradedMapPreservesInventory(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
+        try (var source = database()) {
+            var jdbc = new JdbcTemplate(source);
+            new StartupOfflineDeviceInitializer(jdbc).seed();
+            var controller = controller(jdbc, "fixture=" + StartupExampleIdentity.GB_DEVICE_IDS.get(0));
+            var settings = AmapBusinessSettingsTest.settings(dir, "A");
+            settings.save("fixture_browser", "e".repeat(32));
+            for (String material : List.of("A", "B")) {
+                org.springframework.test.util.ReflectionTestUtils.setField(controller, "settings",
+                    AmapBusinessSettingsTest.settings(dir, material));
+                MockMvcBuilders.standaloneSetup(controller).build().perform(get(MAP).header("Authorization", ADMIN))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.webKey").value(material.equals("A") ? "fixture_browser" : ""))
+                    .andExpect(jsonPath("$.data.bindings.fixture").value(StartupExampleIdentity.GB_DEVICE_IDS.get(0)))
+                    .andExpect(jsonPath("$.data.coordinateSystem").value("UNKNOWN"))
+                    .andExpect(jsonPath("$.data.devices.length()").value(6));
+            }
+        }
+    }
 }
