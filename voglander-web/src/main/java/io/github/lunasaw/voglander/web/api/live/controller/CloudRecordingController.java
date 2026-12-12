@@ -13,6 +13,7 @@ import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -26,10 +27,20 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/api/v1/cloud-recordings")
 @ConditionalOnProperty(name = "voglander.cloud-recordings.enabled", havingValue = "true")
 public class CloudRecordingController {
+    private static final String INVALID_WINDOW = "无效的录像日期或设备";
+    private static final String CLIP_NOT_FOUND = "录像不存在或不属于该通道";
     private final CloudRecordingService recordings;
 
     public CloudRecordingController(CloudRecordingService recordings) {
         this.recordings = recordings;
+    }
+
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<AjaxResult<Void>> rejected(ResponseStatusException error) {
+        var status = error.getStatusCode();
+        String reason = HttpStatus.NOT_FOUND.equals(status) ? CLIP_NOT_FOUND : INVALID_WINDOW;
+        return ResponseEntity.status(status).cacheControl(CacheControl.noStore())
+            .body(AjaxResult.error(status.value(), reason));
     }
 
     @GetMapping("/list")
@@ -40,7 +51,7 @@ public class CloudRecordingController {
         try {
             return AjaxResult.success(recordings.list(device, channel, Instant.ofEpochMilli(from), Instant.ofEpochMilli(to)));
         } catch (IllegalArgumentException e) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "无效的录像日期或设备", e);
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, INVALID_WINDOW, e);
         }
     }
 
@@ -50,7 +61,7 @@ public class CloudRecordingController {
         try {
             return AjaxResult.success(recordings.timeline(device, channel, Instant.ofEpochMilli(from), Instant.ofEpochMilli(to)));
         } catch (IllegalArgumentException e) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "无效的录像日期或设备", e);
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, INVALID_WINDOW, e);
         }
     }
 
@@ -60,7 +71,7 @@ public class CloudRecordingController {
             return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(
                 AjaxResult.success(Map.of("ticket", recordings.grant(request.deviceId(), request.channelId(), request.key()))));
         } catch (IllegalArgumentException e) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "录像不存在或不属于该通道");
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, CLIP_NOT_FOUND);
         }
     }
 
