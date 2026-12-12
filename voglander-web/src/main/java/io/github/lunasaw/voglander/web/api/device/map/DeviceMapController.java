@@ -23,7 +23,9 @@ import java.util.Locale;
 import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
@@ -66,8 +68,21 @@ public class DeviceMapController {
         bindings = Map.copyOf(parsed);
     }
 
+    // Settings failures also extend ResponseStatusException. Only map this controller's authorization denial.
+    private static final class MapAccessDenied extends ResponseStatusException {
+        MapAccessDenied() {
+            super(HttpStatus.FORBIDDEN);
+        }
+    }
+
     private void authorize(String value) {
-        if (!VisionController.canManage(auth, value)) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        if (!VisionController.canManage(auth, value)) throw new MapAccessDenied();
+    }
+
+    @ExceptionHandler(MapAccessDenied.class)
+    public ResponseEntity<AjaxResult<Void>> forbidden() {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).cacheControl(CacheControl.noStore())
+            .body(AjaxResult.error(HttpStatus.FORBIDDEN.value(), "无权限执行此操作"));
     }
 
     @GetMapping

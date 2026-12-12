@@ -48,6 +48,7 @@ public class ControllerExceptionLogAspect {
         + " && !within(io.github.lunasaw.voglander.web.api.device.map.AmapBusinessSettings)"
         + " && !within(io.github.lunasaw.voglander.web.api.device.map.AmapBusinessSettingsController)"
         + " && !within(io.github.lunasaw.voglander.web.api.device.map.AmapProxyController)"
+        + " && !within(io.github.lunasaw.voglander.web.api.device.map.DeviceMapController)"
         + " && !within(io.github.lunasaw.voglander.web.api.tianyan..*)"
         + " && !within(io.github.lunasaw.voglander.web.api.image.ImageCollectionRegionSettingsController)"
         + " && !within(io.github.lunasaw.voglander.web.api.auth.AuthenticatedUserResolver)"
