@@ -76,18 +76,18 @@ public class StreamProxyAssembler {
         dto.setOnlineStatus(streamProxyDO.getOnlineStatus());
         dto.setProxyKey(streamProxyDO.getProxyKey());
         dto.setDescription(streamProxyDO.getDescription());
-        dto.setExtend(streamProxyDO.getExtend());
+
         dto.setServerId(streamProxyDO.getServerId());
-        // Parse extend string to ExtendObj if extend is not null and not empty
-        if (streamProxyDO.getExtend() != null && !streamProxyDO.getExtend().trim().isEmpty()) {
+        // 旧版本可能将缺省扩展序列化为 JSON 字面量 null。
+        String extend = streamProxyDO.getExtend();
+        if (extend != null && !extend.isBlank() && !"null".equals(extend.trim())) {
+            dto.setExtend(extend);
             try {
-                dto.setExtendObj(JSON.parseObject(streamProxyDO.getExtend(), StreamProxyDTO.ExtendObj.class));
+                dto.setExtendObj(JSON.parseObject(extend, StreamProxyDTO.ExtendObj.class));
             } catch (Exception e) {
                 // If parsing fails, set extendObj to null but keep the original extend string
                 dto.setExtendObj(null);
             }
-        } else {
-            dto.setExtendObj(null);
         }
 
         return dto;
