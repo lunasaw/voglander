@@ -79,10 +79,10 @@ public class LabSipClient {
     /** Lab 目标：holder 优先，回退本进程平台（5060 自环）。 */
     public ToDevice buildTo() {
         LabSessionHolder.Snapshot s = labSessionHolder.current();
-        String  serverId  = pick(s != null ? s.getServerId()     : null, serverProps.getServerId());
+        String  serverId  = managedLocal ? serverProps.getServerId() : pick(s != null ? s.getServerId() : null, serverProps.getServerId());
         String  ip        = managedLocal ? "127.0.0.1" : pick(s != null ? s.getServerIp() : null, serverProps.getIp());
         int     port      = (!managedLocal && s != null && s.getServerPort() != null) ? s.getServerPort() : serverProps.getPort();
-        String  domain    = pick(s != null ? s.getServerDomain() : null, serverProps.getDomain());
+        String  domain    = managedLocal ? serverProps.getDomain() : pick(s != null ? s.getServerDomain() : null, serverProps.getDomain());
         String  transport = pick(s != null ? s.getTransport()    : null, clientProps.getTransport());
 
         ToDevice to = new ToDevice();

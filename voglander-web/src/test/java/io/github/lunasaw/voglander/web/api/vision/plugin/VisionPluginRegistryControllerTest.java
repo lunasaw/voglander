@@ -1,6 +1,9 @@
 package io.github.lunasaw.voglander.web.api.vision.plugin;
 
 import java.lang.reflect.Proxy;
+import io.github.lunasaw.voglander.web.api.business.runtime.PythonPluginManagementSettings;
+import io.github.lunasaw.voglander.web.api.business.runtime.RuntimeSettingsStore;
+
 import java.nio.file.Path;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -15,6 +18,7 @@ import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import io.github.lunasaw.voglander.manager.domaon.dto.UserDTO;
 import io.github.lunasaw.voglander.manager.service.AuthService;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -24,17 +28,23 @@ class VisionPluginRegistryControllerTest {
     private static final String API = "/api/v1/vision/plugin-versions";
     @TempDir Path home;
 
-    @Test void defaultFlagRegistersNeitherControlPlaneNorPersistentBeans() {
-        new ApplicationContextRunner().withUserConfiguration(RegistryBeans.class).run(context -> {
-            assertTrue(context.getBeansOfType(VisionPluginRegistryController.class).isEmpty());
-            assertTrue(context.getBeansOfType(VisionPluginRegistry.class).isEmpty());
-            assertTrue(context.getBeansOfType(VisionPluginStore.class).isEmpty());
-            org.junit.jupiter.api.Assertions.assertNull(context.getStartupFailure());
-        });
+    @Test void defaultFlagWiresRegistryButDoesNotEnableManagement() {
+        new ApplicationContextRunner().withUserConfiguration(RegistryBeans.class)
+            .withBean(AuthService.class, () -> org.mockito.Mockito.mock(AuthService.class))
+            .withBean(JdbcTemplate.class, () -> org.mockito.Mockito.mock(JdbcTemplate.class))
+            .withBean(RuntimeSettingsStore.class, () -> org.mockito.Mockito.mock(RuntimeSettingsStore.class))
+            .run(context -> {
+                org.junit.jupiter.api.Assertions.assertNull(context.getStartupFailure());
+                assertTrue(context.getBeansOfType(VisionPluginRegistryController.class).size() == 1);
+                assertTrue(context.getBeansOfType(VisionPluginRegistry.class).size() == 1);
+                assertTrue(context.getBeansOfType(VisionPluginStore.class).size() == 1);
+                assertFalse(context.getBean(PythonPluginManagementSettings.class).read().value());
+            });
     }
 
     @Configuration(proxyBeanMethods=false)
-    @Import({VisionPluginRegistryController.class, VisionPluginRegistry.class, VisionPluginStore.class})
+    @Import({VisionPluginRegistryController.class, VisionPluginRegistry.class, VisionPluginStore.class,
+        PythonPluginManagementSettings.class})
     static class RegistryBeans {}
 
     @Test void adminsReadAndImportButNoEndpointCanInjectTrustedReports() throws Exception {
@@ -52,7 +62,8 @@ class VisionPluginRegistryControllerTest {
             user.setId("admin".equals(args[0]) ? 1L : 2L);
             return user;
         });
-        var mvc = standaloneSetup(new VisionPluginRegistryController(auth,registry)).build();
+        var mvc = standaloneSetup(new VisionPluginRegistryController(auth,registry,
+            new PythonPluginManagementSettings(org.mockito.Mockito.mock(RuntimeSettingsStore.class),true))).build();
         String body = "{\"uploadRef\":\"upload-1\",\"zipSha256\":\"" + digest + "\"}";
         mvc.perform(get(API)).andExpect(status().isForbidden());
         mvc.perform(get(API).header("Authorization","Bearer viewer")).andExpect(status().isForbidden());

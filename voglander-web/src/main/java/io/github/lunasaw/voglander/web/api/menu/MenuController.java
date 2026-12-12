@@ -146,8 +146,9 @@ public class MenuController {
                         "mdi:map-outline", "/device/map/index", 9993, deviceMapEnabled),
                     adminModule("VisionOnline", "/synthetic-vision/online", "在线检索",
                         "mdi:map-marker-radius-outline", "/vision/synthetic/online", 9994, visionEnabled))));
+            // Registration and the optional demo report their own state inside the admin page.
             menuVOList.add(adminModule("VisionPlugins", "/synthetic-vision/plugins", "插件管理",
-                "mdi:puzzle-outline", "/vision/synthetic/plugins", 9993, visionEnabled));
+                "mdi:puzzle-outline", "/vision/synthetic/plugins", 9993, true));
             addMediaOperations(menuVOList, adminModule("RegionalMediaWorkbench", "/media-orchestration", "集群编排",
                 "mdi:lan-connect", "/media/orchestration/index", 9989, regionalPreviewEnabled
                     || (regionalMediaStore != null && regionalMediaStore.read().isPresent())));
