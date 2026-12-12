@@ -37,4 +37,15 @@ class AmapProxyControllerTest {
         assertThrows(IllegalArgumentException.class,
             () -> AmapProxyController.upstream("v3/config/district","key=fixture_public123",KEY,SECRET));
     }
+
+    @Test void degradedCredentialsNeverReachProvider(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) {
+        var old = AmapBusinessSettingsTest.settings(dir, "A");
+        old.save(KEY, SECRET);
+        assertTrue(new AmapProxyController(old).browserKey().isPresent());
+        var proxy = new AmapProxyController(AmapBusinessSettingsTest.settings(dir, "B"));
+        var request = org.mockito.Mockito.mock(jakarta.servlet.http.HttpServletRequest.class);
+        assertAll(() -> assertTrue(proxy.browserKey().isEmpty()),
+            () -> assertEquals(503, proxy.get(request).getStatusCode().value()));
+        org.mockito.Mockito.verifyNoInteractions(request);
+    }
 }
