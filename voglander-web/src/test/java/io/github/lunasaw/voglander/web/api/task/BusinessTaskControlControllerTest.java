@@ -15,6 +15,7 @@ import java.util.Arrays;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -24,6 +25,7 @@ import io.github.lunasaw.voglander.common.constant.image.ImageConstant;
 import io.github.lunasaw.voglander.common.exception.ServiceException;
 import io.github.lunasaw.voglander.common.exception.ServiceExceptionEnum;
 import io.github.lunasaw.voglander.manager.domaon.dto.UserDTO;
+import io.github.lunasaw.voglander.manager.domaon.dto.task.BizTaskAccessScopeDTO;
 import io.github.lunasaw.voglander.manager.domaon.dto.task.BizTaskDTO;
 import io.github.lunasaw.voglander.manager.domaon.dto.task.BizTaskExecutionDTO;
 import io.github.lunasaw.voglander.manager.manager.BizTaskEventManager;
@@ -210,7 +212,7 @@ class BusinessTaskControlControllerTest {
             () -> controller().retry("btask_1", "Bearer token", commandWithExecution("bexec_1")));
 
         assertEquals(ServiceExceptionEnum.TASK_RETRY_NOT_ALLOWED.getCode(), error.getCode());
-        verify(createService, never()).manualRetry(any(), any(), any());
+        verify(createService, never()).manualRetry(any(), any(), any(), any());
     }
 
     @Test
@@ -224,11 +226,15 @@ class BusinessTaskControlControllerTest {
         when(executionManager.getByExecutionId(eq("bexec_1"), any())).thenReturn(execution);
         when(handlerRegistry.require("IMAGE_COLLECTION", 1)).thenReturn(handler);
         when(handler.capabilities()).thenReturn(new TaskCapabilities(false, true, true, true, false));
-        when(createService.manualRetry(task, execution, "retry-1")).thenReturn(retry);
+        when(createService.manualRetry(eq(task), eq(execution), eq("retry-1"), any())).thenReturn(retry);
 
         controller().retry("btask_1", "Bearer token", commandWithExecution("bexec_1"));
 
-        verify(createService).manualRetry(task, execution, "retry-1");
+        ArgumentCaptor<BizTaskAccessScopeDTO> lookup = ArgumentCaptor.forClass(BizTaskAccessScopeDTO.class);
+        verify(taskManager).getByTaskId(eq("btask_1"), lookup.capture());
+        verify(executionManager).getByExecutionId(eq("bexec_1"), org.mockito.ArgumentMatchers.same(lookup.getValue()));
+        verify(createService).manualRetry(eq(task), eq(execution), eq("retry-1"),
+            org.mockito.ArgumentMatchers.same(lookup.getValue()));
     }
 
     private BusinessTaskController controller() {
