@@ -184,7 +184,7 @@ public class VoglanderZlmHookServiceImpl extends AbstractZlmHookService {
             // 流上线：唤醒首播等待 future，推 SSE live.ready
             // 流下线：对称清直播缓存（不依赖 StreamProxy 表，rtp 直播流也覆盖）
             if (param.isRegist()) {
-                eventPublisher.publishEvent(new StreamReadyEvent(param.getStream()));
+                eventPublisher.publishEvent(new StreamReadyEvent(param.getStream(), param.getMediaServerId(), param.getApp()));
             } else {
                 eventPublisher.publishEvent(new StreamOfflineEvent(param.getStream(), param.getMediaServerId()));
             }

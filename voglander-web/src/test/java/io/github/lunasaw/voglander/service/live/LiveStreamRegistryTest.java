@@ -136,6 +136,24 @@ public class LiveStreamRegistryTest extends BaseAsyncTest {
     }
 
     @Test
+    void replacementRejectsStaleCompletion() {
+        var old = new CompletableFuture<Void>();
+        var current = new CompletableFuture<Void>();
+        liveStreamRegistry.registerFuture(STREAM_ID, "A", "rtp", old);
+        liveStreamRegistry.registerFuture(STREAM_ID, "B", "rtp", current);
+
+        assertFalse(liveStreamRegistry.completeFromHook(STREAM_ID, "A", "rtp"));
+        assertFalse(liveStreamRegistry.completeFromHook(STREAM_ID, "B", "proxy"));
+        assertFalse(liveStreamRegistry.completeFromHook(STREAM_ID, "B", null));
+        assertFalse(liveStreamRegistry.completeFromHook(STREAM_ID + "-other", "B", "rtp"));
+        assertFalse(old.isDone());
+        assertFalse(current.isDone());
+        assertTrue(liveStreamRegistry.completeFromHook(STREAM_ID, "B", "rtp"));
+        assertTrue(current.isDone());
+        assertFalse(liveStreamRegistry.completeFromHook(STREAM_ID, "B", "rtp"));
+    }
+
+    @Test
     public void testRemove_ClearsRefAndSession() {
         liveStreamRegistry.incRef(STREAM_ID);
         LiveSessionInfo info = new LiveSessionInfo();

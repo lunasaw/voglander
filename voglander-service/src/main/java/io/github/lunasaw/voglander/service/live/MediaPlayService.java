@@ -1,5 +1,7 @@
 package io.github.lunasaw.voglander.service.live;
 
+import java.util.List;
+
 import io.github.lunasaw.voglander.service.live.dto.LivePlayDTO;
 import io.github.lunasaw.voglander.service.live.dto.LiveStartDTO;
 
@@ -54,6 +56,9 @@ public interface MediaPlayService {
      * @return 播放信息，不存在抛 {@code LIVE_STREAM_NOT_FOUND}
      */
     LivePlayDTO getLive(String streamId);
+
+    /** 查询活跃直播，未指定设备时返回全部设备的直播。 */
+    List<LivePlayDTO> listActiveLiveSessions(String deviceId);
 
     /**
      * 心跳续约（防误回收）。

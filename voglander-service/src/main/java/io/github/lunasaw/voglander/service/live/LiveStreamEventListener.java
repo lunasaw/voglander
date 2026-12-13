@@ -46,9 +46,10 @@ public class LiveStreamEventListener {
     @EventListener
     public void onStreamReady(StreamReadyEvent event) {
         String streamId = event.getStreamId();
-        log.info("流上线事件, streamId={}", streamId);
-        liveStreamRegistry.completeFuture(streamId);
-        sseEventBus.publish(new SseEvent("live.ready", Map.of("streamId", streamId)));
+        if (liveStreamRegistry.completeFromHook(streamId, event.getServerId(), event.getApp())) {
+            log.info("首播就绪, streamId={}, serverId={}, app={}", streamId, event.getServerId(), event.getApp());
+            sseEventBus.publish(new SseEvent("live.ready", Map.of("streamId", streamId)));
+        }
     }
 
     /**

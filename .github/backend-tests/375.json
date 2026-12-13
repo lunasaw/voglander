@@ -1,0 +1,21 @@
+{
+  "files": [
+    "voglander-manager/src/main/java/io/github/lunasaw/voglander/manager/manager/DeviceManager.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/manager/manager/DeviceHeartbeatWindowTest.java"
+  ],
+  "reason": "复现 #375 拒绝旧心跳后立即上线、合并窗口中最新时间回读，验证 SQL 单调条件、Redis 缓存与延迟清理、路由续期、下线及同号重建。",
+  "fixture": "redis",
+  "tests": [
+    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.handler.Gb28181ProtocolHandlerTest#testKeepaliveRoutesToKeepalive",
+    "io.github.lunasaw.voglander.manager.manager.DeviceHeartbeatWindowTest#rejectedHeartbeatDoesNotBlockOnline",
+    "io.github.lunasaw.voglander.manager.manager.DeviceHeartbeatWindowTest#latestHeartbeatSurvivesDelayedEviction",
+    "io.github.lunasaw.voglander.manager.manager.DeviceHeartbeatWindowTest#offlineAndRecreationDiscardWindow",
+    "io.github.lunasaw.voglander.manager.manager.DeviceHeartbeatWindowTest#expiredWindowAcceptsOnlyNewerHeartbeat",
+    "io.github.lunasaw.voglander.manager.manager.DeviceHeartbeatWindowTest#metadataKeepsWindowButStatusChangeDoesNot",
+    "io.github.lunasaw.voglander.manager.manager.DeviceLivenessCoalescerTest#testCoalescedHeartbeatSkipsDb",
+    "io.github.lunasaw.voglander.manager.manager.DeviceLivenessCoalescerTest#testHeartbeatAfterCoalesceWindowWritesToDb",
+    "io.github.lunasaw.voglander.manager.manager.DeviceLivenessCoalescerTest#testCoalescingPreservesMonotonicity",
+    "io.github.lunasaw.voglander.manager.manager.DeviceManagerLivenessR4Test#shouldAllowOnlineAfterOfflineTerminalViaHeartbeat",
+    "io.github.lunasaw.voglander.manager.manager.DeviceManagerLivenessR4Test#shouldAllowOnlineWhenStatusNotOffline"
+  ]
+}

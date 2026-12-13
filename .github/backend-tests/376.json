@@ -1,0 +1,16 @@
+{
+  "files": [
+    "voglander-manager/src/main/java/io/github/lunasaw/voglander/manager/manager/DeviceChannelManager.java",
+    "voglander-manager/src/main/java/io/github/lunasaw/voglander/manager/service/DeviceChannelService.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/manager/manager/CatalogBatchTransactionTest.java"
+  ],
+  "reason": "同设备目录批次先更新后新增，用 SQLite 触发器拒绝第二次写入。核对有无外层事务时的回滚、正常提交、可恢复冲突兜底、设备锁释放和列表缓存失效时机。",
+  "fixture": "redis",
+  "tests": [
+    "io.github.lunasaw.voglander.manager.manager.CatalogBatchTransactionTest#insertFailureRollsBackEarlierUpdate",
+    "io.github.lunasaw.voglander.manager.manager.CatalogBatchTransactionTest#outerTransactionRollsBackOnInsertFailure",
+    "io.github.lunasaw.voglander.manager.manager.CatalogBatchTransactionTest#mixedBatchCommitsBothChanges",
+    "io.github.lunasaw.voglander.manager.manager.CatalogBatchTransactionTest#recoveredDuplicateDoesNotRollBackBatch",
+    "io.github.lunasaw.voglander.manager.manager.CatalogBatchTransactionTest#outerTransactionKeepsLockUntilCompletion"
+  ]
+}

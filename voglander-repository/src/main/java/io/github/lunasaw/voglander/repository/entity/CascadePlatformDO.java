@@ -3,6 +3,7 @@ package io.github.lunasaw.voglander.repository.entity;
 import java.io.Serializable;
 import java.time.LocalDateTime;
 
+import com.baomidou.mybatisplus.annotation.FieldStrategy;
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
@@ -25,7 +26,8 @@ public class CascadePlatformDO implements Serializable {
     private LocalDateTime createTime;
     private LocalDateTime updateTime;
 
-    /** 上级国标ID (SIP Server ID) */
+    /** 上级国标ID (SIP Server ID)，创建后作为通道关联键，不随编辑变更 */
+    @TableField(updateStrategy = FieldStrategy.NEVER)
     private String        platformId;
     private String        platformIp;
     private Integer       platformPort;

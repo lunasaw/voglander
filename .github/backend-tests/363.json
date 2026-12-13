@@ -1,0 +1,13 @@
+{
+  "files": [
+    "voglander-manager/src/main/java/io/github/lunasaw/voglander/manager/manager/CascadeSubscribeManager.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/manager/manager/CascadeSubscribeCleanupTest.java"
+  ],
+  "reason": "复现目录订阅清理写入前完成续订的时序，回读订阅及通知，核对未续订、截止边界与实际清理计数。",
+  "fixture": "redis",
+  "tests": [
+    "io.github.lunasaw.voglander.manager.manager.CascadeSubscribeCleanupTest#renewalBeforeCleanupWriteSurvives",
+    "io.github.lunasaw.voglander.manager.manager.CascadeSubscribeCleanupTest#unrenewedCatalogExpiresOnce",
+    "io.github.lunasaw.voglander.manager.manager.CascadeSubscribeCleanupTest#countsOnlyActiveRowsStrictlyBeforeCutoff"
+  ]
+}
