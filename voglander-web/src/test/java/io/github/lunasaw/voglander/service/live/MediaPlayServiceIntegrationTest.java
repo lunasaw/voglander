@@ -213,6 +213,8 @@ public class MediaPlayServiceIntegrationTest extends BaseAsyncTest {
         liveStreamRegistry.putSession(STREAM_ID, info);
         liveStreamRegistry.incRef(STREAM_ID);
         liveStreamRegistry.incRef(STREAM_ID); // ref=2
+        // 引用归零会留下延迟关流标记，先取消标记，再由通用清理移除会话和计数。
+        cleanup.push(() -> mediaPlayService.keepAlive(STREAM_ID));
 
         boolean r1 = mediaPlayService.stopLive(STREAM_ID);
         assertTrue(r1);
