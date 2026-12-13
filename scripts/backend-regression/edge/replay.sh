@@ -13,6 +13,11 @@ id=bs-edge-$(openssl rand -hex 8)
 out=${1:?choose a new evidence directory}
 mkdir -m 700 "$out"
 cd "$out"
+reporter="$kit/run.cjs"
+if [[ ${VOG_APIFOX_CAPTURE_SHAPES:-0} = 1 ]]; then
+  reporter="$PWD/observe.cjs"
+  python3 -B "$kit/../runner/observe.py" edge "$reporter"
+fi
 echo "Evidence: $PWD"
 printf '%s\n' "$digest" > artifact.sha256
 cp "$kit/scenarios.json" .
@@ -20,7 +25,7 @@ node "$kit/compile.cjs" scenarios.json
 cmp collection.json "$kit/collection.json"
 python_image=python:3.12-alpine
 java_image=maven:3.9.11-eclipse-temurin-17
-node_image=node:24-bookworm-slim
+node_image=${VGL_NODE:-node:24-bookworm-slim}
 redis_image=redis:7.2.11-alpine
 for image in "$python_image" "$java_image" "$node_image" "$redis_image"; do
   docker image inspect -f '{{.Id}}' "$image" >> image-digests.txt
@@ -125,7 +130,7 @@ fixture seed > fixture.json
 echo 'Fixture primary keys, image data and metadata recorded.'
 docker run --rm "${shared[@]}" --name "$id-run" --read-only --volume "$volume:/runtime:ro" \
   -v "$PWD/scenarios.json:/work/scenarios.json:ro" -v "$PWD/collection.json:/work/collection.json:ro" \
-  -v "$newman:/work/node_modules:ro" -v "$kit/run.cjs:/work/run.cjs:ro" -w /work \
+  -v "$newman:/work/node_modules:ro" -v "$reporter:/work/run.cjs:ro" -w /work \
   --tmpfs /tmp:rw,nosuid,noexec,size=32m -e QA_PASSWORD -e MAP_MEMBER -e MAP_A \
   "$node_image" node run.cjs > result.json
 echo 'Newman completed. Verifying persisted state and clearing synthetic data.'

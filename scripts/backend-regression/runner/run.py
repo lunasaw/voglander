@@ -4,6 +4,7 @@ All services live in disposable, unexposed Docker networks. No existing site is 
 """
 from pathlib import Path
 from compare import fingerprint
+from observe import capture_kit, select_node
 import argparse, hashlib, json, os, re, secrets, shutil, subprocess, sys, time, traceback
 from datetime import datetime, timezone
 
@@ -163,6 +164,9 @@ def main():
     selected=a.only.split(',')
     check(len(set(selected))==len(selected) and set(selected)<=set(SIZES),'suite list')
     verify_inputs()
+    node=os.getenv('VGL_NODE')
+    capture=os.getenv('VOG_APIFOX_CAPTURE_SHAPES','0')
+    check(capture in ('0','1'),'VOG_APIFOX_CAPTURE_SHAPES must be 0 or 1')
     jar=a.jar.resolve(strict=True)
     modules=a.newman.resolve(strict=True)
     check(re.fullmatch('[a-f0-9]{40}',revision),'full git revision required')
@@ -180,7 +184,8 @@ def main():
     work.mkdir()
     shutil.copytree(KITS/'coverage-1213',out/'coverage-1213')
     summary=dict(started=stamp(),commit=a.commit,tree=a.tree,jarSHA256=a.sha256,contractSHA256=CONTRACT,
-                 runnerSHA256=sha(ROOT/'checksums.json'),selected=selected,results={},passed=False)
+                 runnerSHA256=sha(ROOT/'checksums.json'),selected=selected,results={},passed=False,
+                 captureShapes=capture=='1', nodeImage=node)
     index=out/'summary.json'
     save(index,summary)
     for key in selected:
@@ -192,6 +197,15 @@ def main():
         try:
             check(sha(jar)==a.sha256,'candidate changed')
             shutil.copytree(KITS/key.split('-')[0],d)
+            if node:
+                check(select_node(d,node)>0,'Missing Node launcher: '+key)
+            if capture=='1':
+                capture_kit(d)
+            if key=='cloud':
+                # The media fixture container reads these immutable files as a non-root user.
+                (d/'clips').chmod(0o755)
+                for clip in (d/'clips').glob('*.mp4'):
+                    clip.chmod(0o644)
             if key=='gb':
                 (d/'media-peer').chmod(0o700)
             env={k:v for k,v in os.environ.items() if k in ('VGL_RUNTIME','HOME','PATH','TMPDIR','LANG','LC_ALL','USER','DOCKER_HOST','DOCKER_CONTEXT','DOCKER_CONFIG','DOCKER_CERT_PATH','DOCKER_TLS_VERIFY')}

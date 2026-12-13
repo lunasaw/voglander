@@ -11,6 +11,11 @@ id=bs-map-$(openssl rand -hex 6)
 out=${1:-"$kit/$id"}
 mkdir -m 700 "$out"
 cd "$out"
+reporter="$kit/summarize.cjs"
+if [[ ${VOG_APIFOX_CAPTURE_SHAPES:-0} = 1 ]]; then
+  reporter="$PWD/observe.cjs"
+  python3 -B "$kit/../runner/observe.py" map "$reporter"
+fi
 echo "Evidence: $PWD"
 mkdir -m 700 tls node_modules
 echo "$digest" > artifact.sha256
@@ -19,7 +24,7 @@ node "$kit/compile.cjs" scenarios.json
 cmp collection.json "$kit/collection.json"
 docker_python=python:3.12-alpine
 docker_java=maven:3.9.11-eclipse-temurin-17
-docker_node=node:24-bookworm-slim
+docker_node=${VGL_NODE:-node:24-bookworm-slim}
 docker_redis=redis:7.2.11-alpine
 for image in "$docker_python" "$docker_java" "$docker_node" "$docker_redis";do
  docker image inspect -f '{{.Id}}' "$image" >> image-digests.txt
@@ -90,7 +95,7 @@ fixture(){
  docker run --rm "${shared[@]}" --volumes-from "$id" -v "$kit/fixtures.py:/fixtures.py:ro" -e ISOLATION_TAG -e MAP_A -e MAP_B -e MAP_ROUTE "$docker_python" python -B /fixtures.py "$1"
 }
 fixture seed > fixture.json
-docker run --rm "${shared[@]}" --name "$id-run" --volumes-from "$id:ro" -v "$PWD/scenarios.json:/work/scenarios.json:ro" -v "$PWD/collection.json:/work/collection.json:ro" -v "$newman:/work/node_modules:ro" -v "$kit/summarize.cjs:/summarize.cjs:ro" -w /work --tmpfs /report:rw,noexec,nosuid,size=128m -e QA_PASSWORD -e MAP_MEMBER -e MAP_A -e MAP_B -e MAP_ROUTE "$docker_node" sh -ec '
+docker run --rm "${shared[@]}" --name "$id-run" --volumes-from "$id:ro" -v "$PWD/scenarios.json:/work/scenarios.json:ro" -v "$PWD/collection.json:/work/collection.json:ro" -v "$newman:/work/node_modules:ro" -v "$reporter:/summarize.cjs:ro" -w /work --tmpfs /report:rw,noexec,nosuid,size=128m -e QA_PASSWORD -e MAP_MEMBER -e MAP_A -e MAP_B -e MAP_ROUTE "$docker_node" sh -ec '
   rc=0
   node_modules/.bin/newman run collection.json --env-var qaPassword="$QA_PASSWORD" --env-var mapMember="$MAP_MEMBER" --env-var mapSecA="$MAP_A" --env-var mapSecB="$MAP_B" --env-var mapRoute="$MAP_ROUTE" --reporters json --reporter-json-export /report/data.json --timeout-request 25000 --timeout-script 10000 --ignore-redirects >/dev/null 2>&1 || rc=$?
   node /summarize.cjs /report/data.json "$rc"
