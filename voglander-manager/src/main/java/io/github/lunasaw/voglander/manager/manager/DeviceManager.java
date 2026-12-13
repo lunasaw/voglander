@@ -402,6 +402,10 @@ public class DeviceManager {
      * 分页实现：使用LambdaQueryWrapper + 默认排序（创建时间降序）
      */
     public Page<DeviceDTO> getPage(DeviceDTO deviceDTO, int page, int size) {
+        return queryDevicePage(deviceQuery(deviceDTO), page, size);
+    }
+
+    private Page<DeviceDTO> queryDevicePage(LambdaQueryWrapper<DeviceDO> query, int page, int size) {
         if (page < 1)
             throw new IllegalArgumentException("页码必须大于0");
         if (size < 1 || size > 1000)
@@ -409,7 +413,7 @@ public class DeviceManager {
 
         try {
             Page<DeviceDO> pageQuery = new Page<>(page, size);
-            Page<DeviceDO> doPage = deviceService.page(pageQuery, deviceQuery(deviceDTO));
+            Page<DeviceDO> doPage = deviceService.page(pageQuery, query);
 
             // 转换为DTO分页结果
             Page<DeviceDTO> dtoPage = new Page<>(page, size);
@@ -969,8 +973,10 @@ public class DeviceManager {
     }
 
     public Page<DeviceDTO> pageQuery(int page, int size, QueryWrapper<DeviceDO> queryWrapper) {
-        // 为了兼容性保留，但建议使用新的getPage方法
-        return getPage(new DeviceDTO(), page, size);
+        if (queryWrapper == null) {
+            return pageQuerySimple(page, size);
+        }
+        return queryDevicePage(queryWrapper.lambda().orderByDesc(DeviceDO::getCreateTime), page, size);
     }
 
     public List<DeviceDO> list() {
