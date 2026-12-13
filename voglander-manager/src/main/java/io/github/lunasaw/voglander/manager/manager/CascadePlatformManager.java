@@ -108,7 +108,7 @@ public class CascadePlatformManager {
             qw.eq(query.getEnabled() != null, CascadePlatformDO::getEnabled, query.getEnabled());
             qw.eq(query.getRegisterStatus() != null, CascadePlatformDO::getRegisterStatus, query.getRegisterStatus());
         }
-        qw.orderByDesc(CascadePlatformDO::getCreateTime);
+        qw.orderByDesc(CascadePlatformDO::getCreateTime).orderByDesc(CascadePlatformDO::getId);
         Page<CascadePlatformDO> doPage = cascadePlatformService.page(new Page<>(page, size), qw);
         Page<CascadePlatformDTO> result = new Page<>(doPage.getCurrent(), doPage.getSize(), doPage.getTotal());
         result.setRecords(doPage.getRecords().stream().map(CascadeAssembler::toDTO).toList());
