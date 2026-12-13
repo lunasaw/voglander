@@ -49,6 +49,12 @@ public interface MediaPlayService {
      */
     void closeIfIdle(String streamId);
 
+    /** 对账探活开始时的会话身份。同名流可以在同一节点多次建立。 */
+    record ProbeTarget(String streamId, Long sessionId, String serverId, String callId) {}
+
+    /** 仅供周期对账使用。探活明确离线后，在建流和关流锁内确认仍是原 ACTIVE 会话才收尾。 */
+    void closeAfterOfflineProbe(ProbeTarget target);
+
     /**
      * 查询直播状态（轮询兜底）。
      *

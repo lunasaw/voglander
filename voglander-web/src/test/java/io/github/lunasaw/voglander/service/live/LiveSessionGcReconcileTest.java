@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.time.LocalDateTime;
@@ -33,7 +34,7 @@ import io.github.lunasaw.zlm.node.service.NodeService;
 /**
  * S2 红线：GC 以 ZLM {@code isMediaOnline} 为准对账 ACTIVE 会话。
  * <ul>
- * <li>ZLM 查无（online=false）→ 委托 {@code closeStream} 幂等收尾。</li>
+ * <li>ZLM 查无（online=false）→ 按探活前的会话身份委托收尾。</li>
  * <li>ZLM 在线（online=true）→ 不动。</li>
  * <li>查询异常 → 保守保留，不误杀。</li>
  * <li>宽限期内（createTime 太近）→ 跳过对账。</li>
@@ -69,6 +70,7 @@ class LiveSessionGcReconcileTest {
     private MediaSessionDTO activeSession() {
         MediaSessionDTO dto = new MediaSessionDTO();
         dto.setId(42L);
+        dto.setCallId("call-42");
         dto.setStreamId(STREAM_ID);
         dto.setNodeServerId(SERVER_ID);
         dto.setStatus(MediaSessionConstant.Status.ACTIVE);
@@ -107,20 +109,28 @@ class LiveSessionGcReconcileTest {
     }
 
     @Test
-    @DisplayName("ZLM 查无(online=false) → 委托 closeStream(streamId)")
+    @DisplayName("ZLM 查无(online=false) → 委托关流时携带探活开始前的会话身份")
     void reconcile_streamDead_closesStream() {
         lockAcquired();
-        when(mediaSessionManager.getActiveSessions()).thenReturn(List.of(activeSession()));
+        var scanned = activeSession();
+        when(mediaSessionManager.getActiveSessions()).thenReturn(List.of(scanned));
         when(nodeService.getAvailableNode(SERVER_ID)).thenReturn(node());
 
         try (MockedStatic<ZlmRestService> zlm = mockStatic(ZlmRestService.class)) {
             zlm.when(() -> ZlmRestService.isMediaOnline(any(), any(), any(Map.class)))
-                .thenReturn(online(false));
+                .thenAnswer(invocation -> {
+                    scanned.setId(43L);
+                    scanned.setCallId("call-43");
+                    scanned.setNodeServerId("zlm-2");
+                    return online(false);
+                });
 
             gcService.reconcileActiveSessions();
         }
 
-        verify(mediaPlayService).closeStream(STREAM_ID);
+        verify(mediaPlayService).closeAfterOfflineProbe(
+            new MediaPlayService.ProbeTarget(STREAM_ID, 42L, SERVER_ID, "call-42"));
+        verify(mediaPlayService, never()).closeStream(any());
         verify(redisLockUtil).unLock(LOCK_KEY, "v1");
     }
 
@@ -140,7 +150,7 @@ class LiveSessionGcReconcileTest {
             zlm.verify(() -> ZlmRestService.isMediaOnline("http://10.0.0.5:9092", "sec", params));
         }
 
-        verify(mediaPlayService, never()).closeStream(any());
+        verifyNoInteractions(mediaPlayService);
     }
 
     @Test
@@ -157,7 +167,7 @@ class LiveSessionGcReconcileTest {
             gcService.reconcileActiveSessions();
         }
 
-        verify(mediaPlayService, never()).closeStream(any());
+        verifyNoInteractions(mediaPlayService);
     }
 
     @Test
@@ -174,11 +184,11 @@ class LiveSessionGcReconcileTest {
             gcService.reconcileActiveSessions();
         }
 
-        verify(mediaPlayService, never()).closeStream(any());
+        verifyNoInteractions(mediaPlayService);
     }
 
     @Test
-    @DisplayName("宽限期内(createTime 太近) → 跳过对账，不调 isMediaOnline / closeStream")
+    @DisplayName("宽限期内(createTime 太近) → 跳过对账，不探活或关流")
     void reconcile_withinGrace_skips() {
         lockAcquired();
         MediaSessionDTO fresh = activeSession();
@@ -191,7 +201,7 @@ class LiveSessionGcReconcileTest {
         }
 
         verify(nodeService, never()).getAvailableNode(any());
-        verify(mediaPlayService, never()).closeStream(any());
+        verifyNoInteractions(mediaPlayService);
     }
 
     @Test
@@ -218,6 +228,6 @@ class LiveSessionGcReconcileTest {
             zlm.verifyNoInteractions();
         }
 
-        verify(mediaPlayService, never()).closeStream(any());
+        verifyNoInteractions(mediaPlayService);
     }
 }

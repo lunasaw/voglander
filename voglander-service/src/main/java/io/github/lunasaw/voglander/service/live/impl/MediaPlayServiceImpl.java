@@ -10,6 +10,7 @@ import io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeL
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.Predicate;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -511,11 +512,45 @@ public class MediaPlayServiceImpl implements MediaPlayService {
         }
     }
 
+    @Override
+    public void closeAfterOfflineProbe(ProbeTarget target) {
+        // 慢探活不占用建流锁。返回后若流正忙，由下轮对账重新探活。
+        String lockKey = LOCK_PREFIX + target.streamId();
+        String owner = redisLockUtil.generateLockValue();
+        if (!Boolean.TRUE.equals(redisLockUtil.lock(lockKey, owner, LOCK_HOLD_SEC))) {
+            return;
+        }
+        try {
+            tryCloseWhen(target.streamId(), "idle_gc", session -> matchesProbe(target, session));
+        } finally {
+            redisLockUtil.unLock(lockKey, owner);
+        }
+    }
+
+    private boolean matchesProbe(ProbeTarget target, MediaSessionDTO session) {
+        if (session == null || !isActive(session.getStatus())
+            || target.sessionId() == null || !target.sessionId().equals(session.getId())
+            || !target.serverId().equals(session.getNodeServerId())
+            || target.callId() == null || target.callId().isBlank() || !target.callId().equals(session.getCallId())) {
+            return false;
+        }
+        // 缓存过期仍需清理 DB 幽灵会话。缓存存在时不能误删另一通话的详情和引用。
+        LiveSessionInfo cached = liveStreamRegistry.getSession(target.streamId());
+        return cached == null || (isActive(cached.getStatus())
+            && target.serverId().equals(cached.getNodeServerId())
+            && target.callId().equals(cached.getCallId()));
+    }
+
     private boolean tryCloseStream(String streamId, String sseReason) {
-        return tryCloseStream(streamId, sseReason, null);
+        return tryCloseWhen(streamId, sseReason, session -> true);
     }
 
     private boolean tryCloseStream(String streamId, String reason, String serverId) {
+        return tryCloseWhen(streamId, reason, session -> serverId == null || serverId.isBlank()
+            || ownsStream(streamId, serverId, session));
+    }
+
+    private boolean tryCloseWhen(String streamId, String reason, Predicate<MediaSessionDTO> canClose) {
         String sseReason = (reason == null || reason.isBlank()) ? "idle_gc" : reason;
         // 关流去重：ZLM 多 schema 并发回调下，仅首个抢到锁的线程执行真实收尾，其余短路。
         // 抢锁失败即视为"已有线程在关"，直接返回（幂等：真正的 BYE/forceClose 只发一次）。
@@ -530,8 +565,8 @@ public class MediaPlayServiceImpl implements MediaPlayService {
         }
         try {
             MediaSessionDTO session = mediaSessionManager.getByStreamId(streamId);
-            if (serverId != null && !serverId.isBlank() && !ownsStream(streamId, serverId, session)) {
-                log.debug("忽略不属于当前会话的下线回调, streamId={}, serverId={}", streamId, serverId);
+            if (!canClose.test(session)) {
+                log.debug("忽略与当前会话不符的关流请求, streamId={}, reason={}", streamId, sseReason);
                 return false;
             }
             // 旧版本重复停止可能留下零引用和待回收键。关流锁内复核，只清残留，不再发 BYE 和通知。
