@@ -9,6 +9,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.util.Assert;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 
 import io.github.lunasaw.voglander.common.constant.cascade.CascadeConstant;
 import io.github.lunasaw.voglander.manager.assembler.CascadeAssembler;
@@ -94,17 +95,13 @@ public class CascadeSubscribeManager {
     /** 过期清理：将 expire_time 早于 now 的 ACTIVE 记录标为 EXPIRED，返回清理条数 */
     public int cleanExpired(LocalDateTime now) {
         LocalDateTime cutoff = now != null ? now : LocalDateTime.now();
-        LambdaQueryWrapper<CascadeSubscribeDO> qw = new LambdaQueryWrapper<>();
-        qw.eq(CascadeSubscribeDO::getStatus, CascadeConstant.SubStatus.ACTIVE)
-          .isNotNull(CascadeSubscribeDO::getExpireTime)
-          .lt(CascadeSubscribeDO::getExpireTime, cutoff);
-        List<CascadeSubscribeDO> expired = cascadeSubscribeService.list(qw);
-        if (expired.isEmpty()) {
-            return 0;
-        }
-        expired.forEach(d -> d.setStatus(CascadeConstant.SubStatus.EXPIRED));
-        cascadeSubscribeService.updateBatchById(expired);
-        return expired.size();
+        // 写入时再判断是否到期，避免旧快照覆盖并发续订的 SN 和有效期。
+        LambdaUpdateWrapper<CascadeSubscribeDO> update = new LambdaUpdateWrapper<>();
+        update.eq(CascadeSubscribeDO::getStatus, CascadeConstant.SubStatus.ACTIVE)
+            .isNotNull(CascadeSubscribeDO::getExpireTime)
+            .lt(CascadeSubscribeDO::getExpireTime, cutoff)
+            .set(CascadeSubscribeDO::getStatus, CascadeConstant.SubStatus.EXPIRED);
+        return cascadeSubscribeService.getBaseMapper().update(null, update);
     }
 
     private CascadeSubscribeDO getDOByPlatformAndType(String platformId, CascadeConstant.SubType type) {
