@@ -1,0 +1,31 @@
+"""Summarize the seven production modules and the tests that actually ran."""
+import sys
+from pathlib import Path
+from xml.etree import ElementTree as ET
+
+
+def summarize(xml, reports):
+    counters = ET.parse(xml).getroot()
+    modules = {g.get('name') for g in counters.findall('group') if g.find('package') is not None}
+    expected = {'voglander-' + m for m in ('client', 'common', 'integration', 'manager', 'repository', 'service', 'web')}
+    if modules != expected:
+        raise ValueError(f'Unexpected JaCoCo module set: {sorted(modules)}')
+    results = {'tests': 0, 'skipped': 0, 'failures': 0, 'errors': 0}
+    for file in reports.glob('TEST-*.xml'):
+        suite = ET.parse(file).getroot()
+        for key in results:
+            results[key] += int(suite.attrib[key])
+    print('Surefire', results)
+    if results['failures'] or results['errors'] or results['tests'] <= results['skipped']:
+        raise ValueError('No successful test run')
+    for kind in ('LINE', 'BRANCH'):
+        counter = counters.find(f"counter[@type='{kind}']")
+        hit = int(counter.attrib['covered'])
+        if hit <= 0:
+            raise ValueError(f'No {kind} execution data')
+        total = hit + int(counter.attrib['missed'])
+        print(f'{kind} {hit}/{total} ({hit/total:.2%})')
+
+
+if __name__ == '__main__':
+    summarize(Path(sys.argv[1]), Path(sys.argv[2]))

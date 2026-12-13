@@ -1,0 +1,3373 @@
+{
+  "version": "onvif-4.0",
+  "project": 6629203,
+  "branch": 6336767,
+  "groups": {
+    "ONVIF 发现确认与信任清理": [
+      {
+        "label": "管理员登录",
+        "method": "POST",
+        "path": "/auth/login",
+        "route": "/auth/login",
+        "status": 200,
+        "script": "pm.test(\"管理员登录\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d.accessToken).to.be.a(\"string\").and.not.empty;save(\"qaToken\",d.accessToken);});",
+        "code": 0,
+        "body": "{\"username\":\"admin\",\"password\":\"{{qaPassword}}\"}"
+      },
+      {
+        "label": "确认无占用节点",
+        "method": "GET",
+        "path": "/api/v1/onvif/nodes",
+        "route": "/api/v1/onvif/nodes",
+        "status": 200,
+        "script": "pm.test(\"确认无占用节点\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql([]);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "创建隔离节点",
+        "method": "POST",
+        "path": "/api/v1/mediaNode/insert",
+        "route": "/api/v1/mediaNode/insert",
+        "status": 200,
+        "script": "pm.test(\"创建隔离节点\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(Number(d)).to.be.above(0);save(\"onNode\",String(d));});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"name\":\"V4 isolated ZLM\",\"serverId\":\"zlm-product\",\"host\":\"http://127.0.0.1:19192\",\"secret\":\"synthetic\",\"enabled\":true,\"hookEnabled\":false,\"weight\":1}"
+      },
+      {
+        "label": "核对节点身份",
+        "method": "GET",
+        "path": "/api/v1/onvif/nodes",
+        "route": "/api/v1/onvif/nodes",
+        "status": 200,
+        "script": "pm.test(\"核对节点身份\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql([{id:\"zlm-product\",name:\"V4 isolated ZLM\"}]);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "读取网络配置",
+        "method": "GET",
+        "path": "/api/v1/onvif/state",
+        "route": "/api/v1/onvif/state",
+        "status": 200,
+        "script": "pm.test(\"读取网络配置\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql({enabled:true,discovery:true,nativeUri:true,credentialManagement:true});});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "发现去重与地址过滤",
+        "method": "POST",
+        "path": "/api/v1/onvif/discovery?node=zlm-product",
+        "route": "/api/v1/onvif/discovery",
+        "status": 200,
+        "script": "pm.test(\"发现去重与地址过滤\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql([{name:\"V4 Synthetic Camera\",address:\"http://127.0.0.1:19193/onvif/device_service\",hardware:\"SYNTH-1\"}]);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "创建规则不回显凭据",
+        "method": "POST",
+        "path": "/api/v1/onvif/credential-discovery/rules",
+        "route": "/api/v1/onvif/credential-discovery/rules",
+        "status": 200,
+        "script": "pm.test(\"创建规则不回显凭据\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d.id).to.match(/^[0-9a-f]{32}$/);e(d.label).to.eql(\"V4 Rule\");e(d.manufacturer).to.eql(\"voglander lab\");e(d).not.to.have.property(\"username\");e(d).not.to.have.property(\"password\");save(\"onRule\",d.id);e(pm.response.text()).not.to.include(v(\"qaCameraPassword\"));e(pm.response.text()).not.to.include(\"sealed_password\");});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"label\":\"V4 Rule\",\"node\":\"zlm-product\",\"cidr\":\"127.0.0.1/32\",\"manufacturer\":\"Voglander Lab\",\"username\":\"synthetic\",\"password\":\"{{qaCameraPassword}}\"}"
+      },
+      {
+        "label": "更名保留已存凭据",
+        "method": "PUT",
+        "path": "/api/v1/onvif/credential-discovery/rules/{{onRule}}",
+        "route": "/api/v1/onvif/credential-discovery/rules/{id}",
+        "status": 200,
+        "script": "pm.test(\"更名保留已存凭据\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql({id:v(\"onRule\"),label:\"V4 Edited\",node:\"zlm-product\",cidr:\"127.0.0.1/32\",manufacturer:\"voglander lab\"});e(pm.response.text()).not.to.include(v(\"qaCameraPassword\"));e(pm.response.text()).not.to.include(\"sealed_password\");});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"label\":\"V4 Edited\",\"node\":\"zlm-product\",\"cidr\":\"127.0.0.1/32\",\"manufacturer\":\"Voglander Lab\"}"
+      },
+      {
+        "label": "核对规则唯一且脱敏",
+        "method": "GET",
+        "path": "/api/v1/onvif/credential-discovery/rules",
+        "route": "/api/v1/onvif/credential-discovery/rules",
+        "status": 200,
+        "script": "pm.test(\"核对规则唯一且脱敏\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql({available:true,items:[{id:v(\"onRule\"),label:\"V4 Edited\",node:\"zlm-product\",cidr:\"127.0.0.1/32\",manufacturer:\"voglander lab\"}]});e(pm.response.text()).not.to.include(v(\"qaCameraPassword\"));e(pm.response.text()).not.to.include(\"sealed_password\");});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "首次发现待确认",
+        "method": "POST",
+        "path": "/api/v1/onvif/credential-discovery/scan?node=zlm-product",
+        "route": "/api/v1/onvif/credential-discovery/scan",
+        "status": 200,
+        "script": "pm.test(\"首次发现待确认\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.have.length(1);e(d[0]).to.include({address:\"http://127.0.0.1:19193/onvif/device_service\",state:\"pending\",info:null,rule:null});});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "确认并核对相机身份",
+        "method": "POST",
+        "path": "/api/v1/onvif/credential-discovery/confirm",
+        "route": "/api/v1/onvif/credential-discovery/confirm",
+        "status": 200,
+        "script": "pm.test(\"确认并核对相机身份\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d.camera).to.include({\"name\":\"V4 Camera\",\"node\":\"zlm-product\",\"address\":\"http://127.0.0.1:19193/onvif/device_service\"});e(d.camera.id).to.match(/^[0-9a-f-]{36}$/);e(d.info.manufacturer).to.eql(\"Voglander Lab\");e(d.info.serial).to.match(/^[0-9a-f]{12}$/);save(\"onCam\",d.camera.id);save(\"onSerial\",d.info.serial);e(pm.response.text()).not.to.include(v(\"qaCameraPassword\"));e(pm.response.text()).not.to.include(\"sealed_password\");});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"name\":\"V4 Camera\",\"node\":\"zlm-product\",\"address\":\"http://127.0.0.1:19193/onvif/device_service\",\"manufacturer\":\"Voglander Lab\",\"ruleId\":\"{{onRule}}\"}"
+      },
+      {
+        "label": "复查信任与凭据复用",
+        "method": "POST",
+        "path": "/api/v1/onvif/credential-discovery/scan?node=zlm-product",
+        "route": "/api/v1/onvif/credential-discovery/scan",
+        "status": 200,
+        "script": "pm.test(\"复查信任与凭据复用\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.have.length(1);e(d[0]).to.include({state:\"verified\",rule:\"V4 Edited\"});e(d[0].info.serial).to.eql(v(\"onSerial\"));e(d[0].info.profiles.map(x=>x.token)).to.eql([\"main\",\"sub\"]);e(pm.response.text()).not.to.include(v(\"qaCameraPassword\"));e(pm.response.text()).not.to.include(\"sealed_password\");});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "授权后在线检测",
+        "method": "POST",
+        "path": "/api/v1/onvif/devices/{{onCam}}/presence/probe",
+        "route": "/api/v1/onvif/devices/{id}/presence/probe",
+        "status": 200,
+        "script": "pm.test(\"授权后在线检测\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d.state).to.eql(\"online\");e(d.lastSeenAt).to.eql(d.checkedAt);e(d.failedProbes).to.eql(0);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "删除凭据规则",
+        "method": "DELETE",
+        "path": "/api/v1/onvif/credential-discovery/rules/{{onRule}}",
+        "route": "/api/v1/onvif/credential-discovery/rules/{id}",
+        "status": 200,
+        "script": "pm.test(\"删除凭据规则\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(r.msg).to.eql(\"操作成功\");e(r).not.to.have.property(\"data\");});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "确认规则已移除",
+        "method": "GET",
+        "path": "/api/v1/onvif/credential-discovery/rules",
+        "route": "/api/v1/onvif/credential-discovery/rules",
+        "status": 200,
+        "script": "pm.test(\"确认规则已移除\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql({items:[],available:true});});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "删除已登记相机",
+        "method": "DELETE",
+        "path": "/api/v1/onvif/devices/{{onCam}}",
+        "route": "/api/v1/onvif/devices/{id}",
+        "status": 200,
+        "script": "pm.test(\"删除已登记相机\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(r.msg).to.eql(\"操作成功\");e(r).not.to.have.property(\"data\");});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "设备详情确已删除",
+        "method": "GET",
+        "path": "/api/v1/onvif/devices/{{onCam}}",
+        "route": "/api/v1/onvif/devices/{id}",
+        "status": 404,
+        "script": "pm.test(\"设备详情确已删除\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(r).not.to.have.property(\"data\");});",
+        "code": 404,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "msg": "ONVIF 设备不存在"
+      },
+      {
+        "label": "设备列表清空",
+        "method": "GET",
+        "path": "/api/v1/onvif/devices",
+        "route": "/api/v1/onvif/devices",
+        "status": 200,
+        "script": "pm.test(\"设备列表清空\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql([]);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "删除本次节点",
+        "method": "DELETE",
+        "path": "/api/v1/mediaNode/delete/{{onNode}}",
+        "route": "/api/v1/mediaNode/delete/{id}",
+        "status": 200,
+        "script": "pm.test(\"删除本次节点\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(r.msg).to.eql(\"删除成功\");e(r).not.to.have.property(\"data\");});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "节点清空",
+        "method": "GET",
+        "path": "/api/v1/onvif/nodes",
+        "route": "/api/v1/onvif/nodes",
+        "status": 200,
+        "script": "pm.test(\"节点清空\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql([]);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "登出并销毁本地令牌",
+        "method": "POST",
+        "path": "/auth/logout",
+        "route": "/auth/logout",
+        "status": 200,
+        "script": "pm.test(\"登出并销毁本地令牌\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(r.msg).to.eql(\"操作成功\");e(r).not.to.have.property(\"data\");pm.variables.unset(\"qaToken\");e(v(\"qaToken\")).to.eql(undefined);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      }
+    ],
+    "ONVIF 相机编辑在线状态与预览": [
+      {
+        "label": "管理员登录",
+        "method": "POST",
+        "path": "/auth/login",
+        "route": "/auth/login",
+        "status": 200,
+        "script": "pm.test(\"管理员登录\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d.accessToken).to.be.a(\"string\").and.not.empty;save(\"qaToken\",d.accessToken);});",
+        "code": 0,
+        "body": "{\"username\":\"admin\",\"password\":\"{{qaPassword}}\"}"
+      },
+      {
+        "label": "确认无占用节点",
+        "method": "GET",
+        "path": "/api/v1/onvif/nodes",
+        "route": "/api/v1/onvif/nodes",
+        "status": 200,
+        "script": "pm.test(\"确认无占用节点\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql([]);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "创建隔离节点",
+        "method": "POST",
+        "path": "/api/v1/mediaNode/insert",
+        "route": "/api/v1/mediaNode/insert",
+        "status": 200,
+        "script": "pm.test(\"创建隔离节点\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(Number(d)).to.be.above(0);save(\"onNode\",String(d));});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"name\":\"V4 isolated ZLM\",\"serverId\":\"zlm-product\",\"host\":\"http://127.0.0.1:19192\",\"secret\":\"synthetic\",\"enabled\":true,\"hookEnabled\":false,\"weight\":1}"
+      },
+      {
+        "label": "核对节点身份",
+        "method": "GET",
+        "path": "/api/v1/onvif/nodes",
+        "route": "/api/v1/onvif/nodes",
+        "status": 200,
+        "script": "pm.test(\"核对节点身份\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql([{id:\"zlm-product\",name:\"V4 isolated ZLM\"}]);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "登记合成相机",
+        "method": "POST",
+        "path": "/api/v1/onvif/devices",
+        "route": "/api/v1/onvif/devices",
+        "status": 200,
+        "script": "pm.test(\"登记合成相机\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.include({\"name\":\"V4 Camera\",\"node\":\"zlm-product\",\"address\":\"http://127.0.0.1:19193/onvif/device_service\"});e(d.id).to.match(/^[0-9a-f-]{36}$/);save(\"onCam\",d.id);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"name\":\"V4 Camera\",\"node\":\"zlm-product\",\"address\":\"http://127.0.0.1:19193/onvif/device_service\"}"
+      },
+      {
+        "label": "回读设备",
+        "method": "GET",
+        "path": "/api/v1/onvif/devices/{{onCam}}",
+        "route": "/api/v1/onvif/devices/{id}",
+        "status": 200,
+        "script": "pm.test(\"回读设备\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.include({\"name\":\"V4 Camera\",\"node\":\"zlm-product\",\"address\":\"http://127.0.0.1:19193/onvif/device_service\"});e(d.id).to.match(/^[0-9a-f-]{36}$/);e(d.id).to.eql(v(\"onCam\"));});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "拒绝重复登记",
+        "method": "POST",
+        "path": "/api/v1/onvif/devices",
+        "route": "/api/v1/onvif/devices",
+        "status": 409,
+        "script": "pm.test(\"拒绝重复登记\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(r).not.to.have.property(\"data\");});",
+        "code": 409,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"name\":\"V4 Camera\",\"node\":\"zlm-product\",\"address\":\"http://127.0.0.1:19193/onvif/device_service\"}",
+        "msg": "该媒体节点已添加此设备"
+      },
+      {
+        "label": "重复登记未新增设备",
+        "method": "GET",
+        "path": "/api/v1/onvif/devices",
+        "route": "/api/v1/onvif/devices",
+        "status": 200,
+        "script": "pm.test(\"重复登记未新增设备\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d.map(x=>x.id)).to.eql([v(\"onCam\")]);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "更改相机显示名",
+        "method": "PUT",
+        "path": "/api/v1/onvif/devices/{{onCam}}",
+        "route": "/api/v1/onvif/devices/{id}",
+        "status": 200,
+        "script": "pm.test(\"更改相机显示名\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.include({\"name\":\"V4 Edited\",\"node\":\"zlm-product\",\"address\":\"http://127.0.0.1:19193/onvif/device_service\"});e(d.id).to.match(/^[0-9a-f-]{36}$/);e(d.id).to.eql(v(\"onCam\"));});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"name\":\"V4 Edited\",\"node\":\"zlm-product\",\"address\":\"http://127.0.0.1:19193/onvif/device_service\"}"
+      },
+      {
+        "label": "核对更名不改变地址",
+        "method": "GET",
+        "path": "/api/v1/onvif/devices/{{onCam}}",
+        "route": "/api/v1/onvif/devices/{id}",
+        "status": 200,
+        "script": "pm.test(\"核对更名不改变地址\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.include({\"name\":\"V4 Edited\",\"node\":\"zlm-product\",\"address\":\"http://127.0.0.1:19193/onvif/device_service\"});e(d.id).to.match(/^[0-9a-f-]{36}$/);e(d.id).to.eql(v(\"onCam\"));});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "初始未检测",
+        "method": "GET",
+        "path": "/api/v1/onvif/devices/{{onCam}}/presence",
+        "route": "/api/v1/onvif/devices/{id}/presence",
+        "status": 200,
+        "script": "pm.test(\"初始未检测\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql({state:\"unknown\",checkedAt:0,lastSeenAt:null,failedProbes:0,monitoring:false});});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "人工检测设备在线",
+        "method": "POST",
+        "path": "/api/v1/onvif/devices/{{onCam}}/presence/probe",
+        "route": "/api/v1/onvif/devices/{id}/presence/probe",
+        "status": 200,
+        "script": "pm.test(\"人工检测设备在线\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.include({state:\"online\",failedProbes:0,monitoring:false});e(d.checkedAt).to.be.above(0);e(d.lastSeenAt).to.eql(d.checkedAt);save(\"onChecked\",d.checkedAt);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"username\":\"synthetic\",\"password\":\"{{qaCameraPassword}}\"}"
+      },
+      {
+        "label": "读取最新检测记录",
+        "method": "GET",
+        "path": "/api/v1/onvif/devices/{{onCam}}/presence",
+        "route": "/api/v1/onvif/devices/{id}/presence",
+        "status": 200,
+        "script": "pm.test(\"读取最新检测记录\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql({state:\"online\",failedProbes:0,monitoring:false,checkedAt:v(\"onChecked\"),lastSeenAt:v(\"onChecked\")});});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "核验双码流配置",
+        "method": "POST",
+        "path": "/api/v1/onvif/devices/{{onCam}}/information",
+        "route": "/api/v1/onvif/devices/{id}/information",
+        "status": 200,
+        "script": "pm.test(\"核验双码流配置\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.include({manufacturer:\"Voglander Lab\",model:\"V4 Synthetic Camera\",firmware:\"1.0\"});e(d.profiles).to.eql([{token:\"main\",name:\"Main\",codec:\"H264\",width:\"640\",height:\"360\",fps:\"15\"},{token:\"sub\",name:\"Sub\",codec:\"H264\",width:\"320\",height:\"180\",fps:\"10\"}]);e(pm.response.text()).not.to.include(v(\"qaCameraPassword\"));e(pm.response.text()).not.to.include(\"sealed_password\");});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"username\":\"synthetic\",\"password\":\"{{qaCameraPassword}}\"}"
+      },
+      {
+        "label": "回读选定辅码流",
+        "method": "POST",
+        "path": "/api/v1/onvif/devices/{{onCam}}/stream-uri",
+        "route": "/api/v1/onvif/devices/{id}/stream-uri",
+        "status": 200,
+        "script": "pm.test(\"回读选定辅码流\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql({address:\"rtsp://127.0.0.1:18554/synth/sub\",parametersHidden:false});e(pm.response.text()).not.to.include(v(\"qaCameraPassword\"));e(pm.response.text()).not.to.include(\"sealed_password\");});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"profile\":\"sub\",\"credentials\":{\"username\":\"synthetic\",\"password\":\"{{qaCameraPassword}}\"}}"
+      },
+      {
+        "label": "默认码流屏蔽敏感查询串",
+        "method": "POST",
+        "path": "/api/v1/onvif/devices/{{onCam}}/stream-uri",
+        "route": "/api/v1/onvif/devices/{id}/stream-uri",
+        "status": 200,
+        "script": "pm.test(\"默认码流屏蔽敏感查询串\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql({address:\"rtsp://127.0.0.1:18554/synth/main\",parametersHidden:true});e(pm.response.text()).not.to.include(\"fixture=\");e(pm.response.text()).not.to.include(v(\"qaCameraPassword\"));e(pm.response.text()).not.to.include(\"sealed_password\");});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"credentials\":{\"username\":\"synthetic\",\"password\":\"{{qaCameraPassword}}\"}}"
+      },
+      {
+        "label": "申请临时预览",
+        "method": "POST",
+        "path": "/api/v1/onvif/devices/{{onCam}}/preview",
+        "route": "/api/v1/onvif/devices/{id}/preview",
+        "status": 200,
+        "script": "pm.test(\"申请临时预览\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.include({node:\"zlm-product\",app:\"onvif-preview\",vhost:\"__defaultVhost__\"});e(d.stream).to.match(/^[a-f0-9]{32}$/);e(d.expiresAt).to.be.within(Date.now()+240000,Date.now()+305000);save(\"onStream\",d.stream);e(pm.response.text()).not.to.include(v(\"qaCameraPassword\"));e(pm.response.text()).not.to.include(\"sealed_password\");});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"profile\":\"main\",\"credentials\":{\"username\":\"synthetic\",\"password\":\"{{qaCameraPassword}}\"}}"
+      },
+      {
+        "label": "释放已开启预览",
+        "method": "DELETE",
+        "path": "/api/v1/onvif/devices/{{onCam}}/preview/{{onStream}}",
+        "route": "/api/v1/onvif/devices/{id}/preview/{stream}",
+        "status": 200,
+        "script": "pm.test(\"释放已开启预览\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(r.msg).to.eql(\"操作成功\");e(r).not.to.have.property(\"data\");});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "重复释放幂等",
+        "method": "DELETE",
+        "path": "/api/v1/onvif/devices/{{onCam}}/preview/{{onStream}}",
+        "route": "/api/v1/onvif/devices/{id}/preview/{stream}",
+        "status": 200,
+        "script": "pm.test(\"重复释放幂等\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(r.msg).to.eql(\"操作成功\");e(r).not.to.have.property(\"data\");});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "删除已登记相机",
+        "method": "DELETE",
+        "path": "/api/v1/onvif/devices/{{onCam}}",
+        "route": "/api/v1/onvif/devices/{id}",
+        "status": 200,
+        "script": "pm.test(\"删除已登记相机\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(r.msg).to.eql(\"操作成功\");e(r).not.to.have.property(\"data\");});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "设备详情确已删除",
+        "method": "GET",
+        "path": "/api/v1/onvif/devices/{{onCam}}",
+        "route": "/api/v1/onvif/devices/{id}",
+        "status": 404,
+        "script": "pm.test(\"设备详情确已删除\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(r).not.to.have.property(\"data\");});",
+        "code": 404,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "msg": "ONVIF 设备不存在"
+      },
+      {
+        "label": "设备列表清空",
+        "method": "GET",
+        "path": "/api/v1/onvif/devices",
+        "route": "/api/v1/onvif/devices",
+        "status": 200,
+        "script": "pm.test(\"设备列表清空\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql([]);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "删除本次节点",
+        "method": "DELETE",
+        "path": "/api/v1/mediaNode/delete/{{onNode}}",
+        "route": "/api/v1/mediaNode/delete/{id}",
+        "status": 200,
+        "script": "pm.test(\"删除本次节点\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(r.msg).to.eql(\"删除成功\");e(r).not.to.have.property(\"data\");});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "节点清空",
+        "method": "GET",
+        "path": "/api/v1/onvif/nodes",
+        "route": "/api/v1/onvif/nodes",
+        "status": 200,
+        "script": "pm.test(\"节点清空\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql([]);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "登出并销毁本地令牌",
+        "method": "POST",
+        "path": "/auth/logout",
+        "route": "/auth/logout",
+        "status": 200,
+        "script": "pm.test(\"登出并销毁本地令牌\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(r.msg).to.eql(\"操作成功\");e(r).not.to.have.property(\"data\");pm.variables.unset(\"qaToken\");e(v(\"qaToken\")).to.eql(undefined);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      }
+    ],
+    "ONVIF 云台移动与预置位恢复": [
+      {
+        "label": "管理员登录",
+        "method": "POST",
+        "path": "/auth/login",
+        "route": "/auth/login",
+        "status": 200,
+        "script": "pm.test(\"管理员登录\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d.accessToken).to.be.a(\"string\").and.not.empty;save(\"qaToken\",d.accessToken);});",
+        "code": 0,
+        "body": "{\"username\":\"admin\",\"password\":\"{{qaPassword}}\"}"
+      },
+      {
+        "label": "确认无占用节点",
+        "method": "GET",
+        "path": "/api/v1/onvif/nodes",
+        "route": "/api/v1/onvif/nodes",
+        "status": 200,
+        "script": "pm.test(\"确认无占用节点\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql([]);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "创建隔离节点",
+        "method": "POST",
+        "path": "/api/v1/mediaNode/insert",
+        "route": "/api/v1/mediaNode/insert",
+        "status": 200,
+        "script": "pm.test(\"创建隔离节点\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(Number(d)).to.be.above(0);save(\"onNode\",String(d));});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"name\":\"V4 isolated ZLM\",\"serverId\":\"zlm-product\",\"host\":\"http://127.0.0.1:19192\",\"secret\":\"synthetic\",\"enabled\":true,\"hookEnabled\":false,\"weight\":1}"
+      },
+      {
+        "label": "核对节点身份",
+        "method": "GET",
+        "path": "/api/v1/onvif/nodes",
+        "route": "/api/v1/onvif/nodes",
+        "status": 200,
+        "script": "pm.test(\"核对节点身份\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql([{id:\"zlm-product\",name:\"V4 isolated ZLM\"}]);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "登记合成相机",
+        "method": "POST",
+        "path": "/api/v1/onvif/devices",
+        "route": "/api/v1/onvif/devices",
+        "status": 200,
+        "script": "pm.test(\"登记合成相机\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.include({\"name\":\"V4 Camera\",\"node\":\"zlm-product\",\"address\":\"http://127.0.0.1:19193/onvif/device_service\"});e(d.id).to.match(/^[0-9a-f-]{36}$/);save(\"onCam\",d.id);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"name\":\"V4 Camera\",\"node\":\"zlm-product\",\"address\":\"http://127.0.0.1:19193/onvif/device_service\"}"
+      },
+      {
+        "label": "回读设备",
+        "method": "GET",
+        "path": "/api/v1/onvif/devices/{{onCam}}",
+        "route": "/api/v1/onvif/devices/{id}",
+        "status": 200,
+        "script": "pm.test(\"回读设备\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.include({\"name\":\"V4 Camera\",\"node\":\"zlm-product\",\"address\":\"http://127.0.0.1:19193/onvif/device_service\"});e(d.id).to.match(/^[0-9a-f-]{36}$/);e(d.id).to.eql(v(\"onCam\"));});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "初始位置",
+        "method": "POST",
+        "path": "/api/v1/onvif/devices/{{onCam}}/ptz/status",
+        "route": "/api/v1/onvif/devices/{id}/ptz/status",
+        "status": 200,
+        "script": "pm.test(\"初始位置\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.include({panTiltState:\"IDLE\",zoomState:\"IDLE\"});e(Date.parse(d.utc)).to.be.above(0);e(d.position).to.eql({pan:0,tilt:0,zoom:0});});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"profile\":\"main\",\"credentials\":{\"username\":\"synthetic\",\"password\":\"{{qaCameraPassword}}\"}}"
+      },
+      {
+        "label": "初始预置位为空",
+        "method": "POST",
+        "path": "/api/v1/onvif/devices/{{onCam}}/ptz/presets",
+        "route": "/api/v1/onvif/devices/{id}/ptz/presets",
+        "status": 200,
+        "script": "pm.test(\"初始预置位为空\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql([]);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"profile\":\"main\",\"credentials\":{\"username\":\"synthetic\",\"password\":\"{{qaCameraPassword}}\"}}"
+      },
+      {
+        "label": "记录原始位置",
+        "method": "POST",
+        "path": "/api/v1/onvif/devices/{{onCam}}/ptz/presets/set",
+        "route": "/api/v1/onvif/devices/{id}/ptz/presets/set",
+        "status": 200,
+        "script": "pm.test(\"记录原始位置\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d.token).to.match(/^preset-[a-f0-9-]{36}$/);save(\"onPreset\",d.token);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"profile\":\"main\",\"credentials\":{\"username\":\"synthetic\",\"password\":\"{{qaCameraPassword}}\"},\"name\":\"Home\"}"
+      },
+      {
+        "label": "核对返回位置",
+        "method": "POST",
+        "path": "/api/v1/onvif/devices/{{onCam}}/ptz/presets",
+        "route": "/api/v1/onvif/devices/{id}/ptz/presets",
+        "status": 200,
+        "script": "pm.test(\"核对返回位置\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql([{token:v(\"onPreset\"),name:\"Home\",position:{pan:0,tilt:0,zoom:0}}]);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"profile\":\"main\",\"credentials\":{\"username\":\"synthetic\",\"password\":\"{{qaCameraPassword}}\"}}"
+      },
+      {
+        "label": "移动模拟云台",
+        "method": "POST",
+        "path": "/api/v1/onvif/devices/{{onCam}}/ptz/move",
+        "route": "/api/v1/onvif/devices/{id}/ptz/move",
+        "status": 200,
+        "script": "pm.test(\"移动模拟云台\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(r.msg).to.eql(\"操作成功\");e(r).not.to.have.property(\"data\");});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"profile\":\"main\",\"credentials\":{\"username\":\"synthetic\",\"password\":\"{{qaCameraPassword}}\"},\"mode\":\"absolute\",\"pan\":0.25,\"tilt\":-0.25,\"zoom\":0.5}"
+      },
+      {
+        "label": "停止移动",
+        "method": "POST",
+        "path": "/api/v1/onvif/devices/{{onCam}}/ptz/stop",
+        "route": "/api/v1/onvif/devices/{id}/ptz/stop",
+        "status": 200,
+        "script": "pm.test(\"停止移动\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(r.msg).to.eql(\"操作成功\");e(r).not.to.have.property(\"data\");});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"profile\":\"main\",\"credentials\":{\"username\":\"synthetic\",\"password\":\"{{qaCameraPassword}}\"}}"
+      },
+      {
+        "label": "回读坐标及停止状态",
+        "method": "POST",
+        "path": "/api/v1/onvif/devices/{{onCam}}/ptz/status",
+        "route": "/api/v1/onvif/devices/{id}/ptz/status",
+        "status": 200,
+        "script": "pm.test(\"回读坐标及停止状态\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.include({panTiltState:\"IDLE\",zoomState:\"IDLE\"});e(Date.parse(d.utc)).to.be.above(0);e(d.position).to.eql({pan:0.25,tilt:-0.25,zoom:0.5});});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"profile\":\"main\",\"credentials\":{\"username\":\"synthetic\",\"password\":\"{{qaCameraPassword}}\"}}"
+      },
+      {
+        "label": "返回预置位",
+        "method": "POST",
+        "path": "/api/v1/onvif/devices/{{onCam}}/ptz/presets/goto",
+        "route": "/api/v1/onvif/devices/{id}/ptz/presets/goto",
+        "status": 200,
+        "script": "pm.test(\"返回预置位\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(r.msg).to.eql(\"操作成功\");e(r).not.to.have.property(\"data\");});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"profile\":\"main\",\"credentials\":{\"username\":\"synthetic\",\"password\":\"{{qaCameraPassword}}\"},\"preset\":\"{{onPreset}}\"}"
+      },
+      {
+        "label": "核对恢复原位",
+        "method": "POST",
+        "path": "/api/v1/onvif/devices/{{onCam}}/ptz/status",
+        "route": "/api/v1/onvif/devices/{id}/ptz/status",
+        "status": 200,
+        "script": "pm.test(\"核对恢复原位\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.include({panTiltState:\"IDLE\",zoomState:\"IDLE\"});e(Date.parse(d.utc)).to.be.above(0);e(d.position).to.eql({pan:0,tilt:0,zoom:0});});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"profile\":\"main\",\"credentials\":{\"username\":\"synthetic\",\"password\":\"{{qaCameraPassword}}\"}}"
+      },
+      {
+        "label": "移除本次预置位",
+        "method": "POST",
+        "path": "/api/v1/onvif/devices/{{onCam}}/ptz/presets/remove",
+        "route": "/api/v1/onvif/devices/{id}/ptz/presets/remove",
+        "status": 200,
+        "script": "pm.test(\"移除本次预置位\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(r.msg).to.eql(\"操作成功\");e(r).not.to.have.property(\"data\");});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"profile\":\"main\",\"credentials\":{\"username\":\"synthetic\",\"password\":\"{{qaCameraPassword}}\"},\"preset\":\"{{onPreset}}\"}"
+      },
+      {
+        "label": "确认预置位已清理",
+        "method": "POST",
+        "path": "/api/v1/onvif/devices/{{onCam}}/ptz/presets",
+        "route": "/api/v1/onvif/devices/{id}/ptz/presets",
+        "status": 200,
+        "script": "pm.test(\"确认预置位已清理\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql([]);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"profile\":\"main\",\"credentials\":{\"username\":\"synthetic\",\"password\":\"{{qaCameraPassword}}\"}}"
+      },
+      {
+        "label": "删除已登记相机",
+        "method": "DELETE",
+        "path": "/api/v1/onvif/devices/{{onCam}}",
+        "route": "/api/v1/onvif/devices/{id}",
+        "status": 200,
+        "script": "pm.test(\"删除已登记相机\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(r.msg).to.eql(\"操作成功\");e(r).not.to.have.property(\"data\");});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "设备详情确已删除",
+        "method": "GET",
+        "path": "/api/v1/onvif/devices/{{onCam}}",
+        "route": "/api/v1/onvif/devices/{id}",
+        "status": 404,
+        "script": "pm.test(\"设备详情确已删除\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(r).not.to.have.property(\"data\");});",
+        "code": 404,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "msg": "ONVIF 设备不存在"
+      },
+      {
+        "label": "设备列表清空",
+        "method": "GET",
+        "path": "/api/v1/onvif/devices",
+        "route": "/api/v1/onvif/devices",
+        "status": 200,
+        "script": "pm.test(\"设备列表清空\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql([]);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "删除本次节点",
+        "method": "DELETE",
+        "path": "/api/v1/mediaNode/delete/{{onNode}}",
+        "route": "/api/v1/mediaNode/delete/{id}",
+        "status": 200,
+        "script": "pm.test(\"删除本次节点\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(r.msg).to.eql(\"删除成功\");e(r).not.to.have.property(\"data\");});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "节点清空",
+        "method": "GET",
+        "path": "/api/v1/onvif/nodes",
+        "route": "/api/v1/onvif/nodes",
+        "status": 200,
+        "script": "pm.test(\"节点清空\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql([]);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "登出并销毁本地令牌",
+        "method": "POST",
+        "path": "/auth/logout",
+        "route": "/auth/logout",
+        "status": 200,
+        "script": "pm.test(\"登出并销毁本地令牌\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(r.msg).to.eql(\"操作成功\");e(r).not.to.have.property(\"data\");pm.variables.unset(\"qaToken\");e(v(\"qaToken\")).to.eql(undefined);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      }
+    ],
+    "ONVIF 事件订阅、拉取与释放": [
+      {
+        "label": "管理员登录",
+        "method": "POST",
+        "path": "/auth/login",
+        "route": "/auth/login",
+        "status": 200,
+        "script": "pm.test(\"管理员登录\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d.accessToken).to.be.a(\"string\").and.not.empty;save(\"qaToken\",d.accessToken);});",
+        "code": 0,
+        "body": "{\"username\":\"admin\",\"password\":\"{{qaPassword}}\"}"
+      },
+      {
+        "label": "确认无占用节点",
+        "method": "GET",
+        "path": "/api/v1/onvif/nodes",
+        "route": "/api/v1/onvif/nodes",
+        "status": 200,
+        "script": "pm.test(\"确认无占用节点\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql([]);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "创建隔离节点",
+        "method": "POST",
+        "path": "/api/v1/mediaNode/insert",
+        "route": "/api/v1/mediaNode/insert",
+        "status": 200,
+        "script": "pm.test(\"创建隔离节点\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(Number(d)).to.be.above(0);save(\"onNode\",String(d));});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"name\":\"V4 isolated ZLM\",\"serverId\":\"zlm-product\",\"host\":\"http://127.0.0.1:19192\",\"secret\":\"synthetic\",\"enabled\":true,\"hookEnabled\":false,\"weight\":1}"
+      },
+      {
+        "label": "核对节点身份",
+        "method": "GET",
+        "path": "/api/v1/onvif/nodes",
+        "route": "/api/v1/onvif/nodes",
+        "status": 200,
+        "script": "pm.test(\"核对节点身份\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql([{id:\"zlm-product\",name:\"V4 isolated ZLM\"}]);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "登记合成相机",
+        "method": "POST",
+        "path": "/api/v1/onvif/devices",
+        "route": "/api/v1/onvif/devices",
+        "status": 200,
+        "script": "pm.test(\"登记合成相机\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.include({\"name\":\"V4 Camera\",\"node\":\"zlm-product\",\"address\":\"http://127.0.0.1:19193/onvif/device_service\"});e(d.id).to.match(/^[0-9a-f-]{36}$/);save(\"onCam\",d.id);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"name\":\"V4 Camera\",\"node\":\"zlm-product\",\"address\":\"http://127.0.0.1:19193/onvif/device_service\"}"
+      },
+      {
+        "label": "回读设备",
+        "method": "GET",
+        "path": "/api/v1/onvif/devices/{{onCam}}",
+        "route": "/api/v1/onvif/devices/{id}",
+        "status": 200,
+        "script": "pm.test(\"回读设备\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.include({\"name\":\"V4 Camera\",\"node\":\"zlm-product\",\"address\":\"http://127.0.0.1:19193/onvif/device_service\"});e(d.id).to.match(/^[0-9a-f-]{36}$/);e(d.id).to.eql(v(\"onCam\"));});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "尚未订阅",
+        "method": "GET",
+        "path": "/api/v1/onvif/devices/{{onCam}}/events",
+        "route": "/api/v1/onvif/devices/{id}/events",
+        "status": 200,
+        "script": "pm.test(\"尚未订阅\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql({status:\"IDLE\",expiresAt:0,lastPulledAt:0,notices:[]});});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "建立事件订阅",
+        "method": "POST",
+        "path": "/api/v1/onvif/devices/{{onCam}}/events/subscribe",
+        "route": "/api/v1/onvif/devices/{id}/events/subscribe",
+        "status": 200,
+        "script": "pm.test(\"建立事件订阅\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d.status).to.eql(\"ACTIVE\");e(d.expiresAt).to.be.above(Date.now());e(d.notices).to.eql([]);save(\"onExpiry\",d.expiresAt);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"username\":\"synthetic\",\"password\":\"{{qaCameraPassword}}\"}"
+      },
+      {
+        "label": "拒绝重复订阅",
+        "method": "POST",
+        "path": "/api/v1/onvif/devices/{{onCam}}/events/subscribe",
+        "route": "/api/v1/onvif/devices/{id}/events/subscribe",
+        "status": 409,
+        "script": "pm.test(\"拒绝重复订阅\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(r).not.to.have.property(\"data\");});",
+        "code": 409,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"username\":\"synthetic\",\"password\":\"{{qaCameraPassword}}\"}",
+        "msg": "已有活跃的事件订阅"
+      },
+      {
+        "label": "确认订阅未被覆盖",
+        "method": "GET",
+        "path": "/api/v1/onvif/devices/{{onCam}}/events",
+        "route": "/api/v1/onvif/devices/{id}/events",
+        "status": 200,
+        "script": "pm.test(\"确认订阅未被覆盖\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d.status).to.eql(\"ACTIVE\");e(d.expiresAt).to.be.above(Date.now());e(d.expiresAt).to.eql(v(\"onExpiry\"));});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "回读两条模拟事件",
+        "method": "POST",
+        "path": "/api/v1/onvif/devices/{{onCam}}/events/pull",
+        "route": "/api/v1/onvif/devices/{id}/events/pull",
+        "status": 200,
+        "script": "pm.test(\"回读两条模拟事件\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d.status).to.eql(\"ACTIVE\");e(d.expiresAt).to.be.above(Date.now());e(d.lastPulledAt).to.be.above(0);e(d.notices.map(n=>[n.sequence,n.data.IsMotion])).to.eql([[2,\"false\"],[1,\"true\"]]);d.notices.forEach(n=>{e(n.topic).to.eql(\"tns1:RuleEngine/CellMotionDetector/Motion\");e(n.receivedAt).to.eql(d.lastPulledAt);e(Date.parse(n.sourceUtc)).to.be.above(0);});save(\"onNotices\",JSON.stringify(d.notices));save(\"onExpiry\",d.expiresAt);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"username\":\"synthetic\",\"password\":\"{{qaCameraPassword}}\"}"
+      },
+      {
+        "label": "续订且保留事件",
+        "method": "POST",
+        "path": "/api/v1/onvif/devices/{{onCam}}/events/renew",
+        "route": "/api/v1/onvif/devices/{id}/events/renew",
+        "status": 200,
+        "script": "pm.test(\"续订且保留事件\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d.status).to.eql(\"ACTIVE\");e(d.expiresAt).to.be.above(Date.now());e(d.expiresAt).to.be.above(v(\"onExpiry\"));e(d.notices).to.eql(JSON.parse(v(\"onNotices\")));save(\"onExpiry\",d.expiresAt);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"username\":\"synthetic\",\"password\":\"{{qaCameraPassword}}\"}",
+        "pre": "setTimeout(function(){},150);"
+      },
+      {
+        "label": "核对续期结果",
+        "method": "GET",
+        "path": "/api/v1/onvif/devices/{{onCam}}/events",
+        "route": "/api/v1/onvif/devices/{id}/events",
+        "status": 200,
+        "script": "pm.test(\"核对续期结果\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d.status).to.eql(\"ACTIVE\");e(d.expiresAt).to.be.above(Date.now());e(d.expiresAt).to.eql(v(\"onExpiry\"));e(d.notices).to.eql(JSON.parse(v(\"onNotices\")));});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "主动取消订阅",
+        "method": "POST",
+        "path": "/api/v1/onvif/devices/{{onCam}}/events/unsubscribe",
+        "route": "/api/v1/onvif/devices/{id}/events/unsubscribe",
+        "status": 200,
+        "script": "pm.test(\"主动取消订阅\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.include({status:\"CLOSED\",expiresAt:0});e(d.notices).to.eql(JSON.parse(v(\"onNotices\")));});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"username\":\"synthetic\",\"password\":\"{{qaCameraPassword}}\"}"
+      },
+      {
+        "label": "核对订阅关闭",
+        "method": "GET",
+        "path": "/api/v1/onvif/devices/{{onCam}}/events",
+        "route": "/api/v1/onvif/devices/{id}/events",
+        "status": 200,
+        "script": "pm.test(\"核对订阅关闭\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.include({status:\"CLOSED\",expiresAt:0});e(d.notices).to.eql(JSON.parse(v(\"onNotices\")));});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "关闭后不再拉取",
+        "method": "POST",
+        "path": "/api/v1/onvif/devices/{{onCam}}/events/pull",
+        "route": "/api/v1/onvif/devices/{id}/events/pull",
+        "status": 409,
+        "script": "pm.test(\"关闭后不再拉取\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(r).not.to.have.property(\"data\");});",
+        "code": 409,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"username\":\"synthetic\",\"password\":\"{{qaCameraPassword}}\"}",
+        "msg": "当前没有活跃的事件订阅"
+      },
+      {
+        "label": "删除已登记相机",
+        "method": "DELETE",
+        "path": "/api/v1/onvif/devices/{{onCam}}",
+        "route": "/api/v1/onvif/devices/{id}",
+        "status": 200,
+        "script": "pm.test(\"删除已登记相机\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(r.msg).to.eql(\"操作成功\");e(r).not.to.have.property(\"data\");});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "设备详情确已删除",
+        "method": "GET",
+        "path": "/api/v1/onvif/devices/{{onCam}}",
+        "route": "/api/v1/onvif/devices/{id}",
+        "status": 404,
+        "script": "pm.test(\"设备详情确已删除\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(r).not.to.have.property(\"data\");});",
+        "code": 404,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "msg": "ONVIF 设备不存在"
+      },
+      {
+        "label": "设备列表清空",
+        "method": "GET",
+        "path": "/api/v1/onvif/devices",
+        "route": "/api/v1/onvif/devices",
+        "status": 200,
+        "script": "pm.test(\"设备列表清空\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql([]);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "删除本次节点",
+        "method": "DELETE",
+        "path": "/api/v1/mediaNode/delete/{{onNode}}",
+        "route": "/api/v1/mediaNode/delete/{id}",
+        "status": 200,
+        "script": "pm.test(\"删除本次节点\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(r.msg).to.eql(\"删除成功\");e(r).not.to.have.property(\"data\");});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "节点清空",
+        "method": "GET",
+        "path": "/api/v1/onvif/nodes",
+        "route": "/api/v1/onvif/nodes",
+        "status": 200,
+        "script": "pm.test(\"节点清空\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql([]);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "登出并销毁本地令牌",
+        "method": "POST",
+        "path": "/auth/logout",
+        "route": "/auth/logout",
+        "status": 200,
+        "script": "pm.test(\"登出并销毁本地令牌\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(r.msg).to.eql(\"操作成功\");e(r).not.to.have.property(\"data\");pm.variables.unset(\"qaToken\");e(v(\"qaToken\")).to.eql(undefined);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      }
+    ],
+    "ONVIF 设备录像、搜索与回放": [
+      {
+        "label": "管理员登录",
+        "method": "POST",
+        "path": "/auth/login",
+        "route": "/auth/login",
+        "status": 200,
+        "script": "pm.test(\"管理员登录\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d.accessToken).to.be.a(\"string\").and.not.empty;save(\"qaToken\",d.accessToken);});",
+        "code": 0,
+        "body": "{\"username\":\"admin\",\"password\":\"{{qaPassword}}\"}"
+      },
+      {
+        "label": "确认无占用节点",
+        "method": "GET",
+        "path": "/api/v1/onvif/nodes",
+        "route": "/api/v1/onvif/nodes",
+        "status": 200,
+        "script": "pm.test(\"确认无占用节点\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql([]);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "创建隔离节点",
+        "method": "POST",
+        "path": "/api/v1/mediaNode/insert",
+        "route": "/api/v1/mediaNode/insert",
+        "status": 200,
+        "script": "pm.test(\"创建隔离节点\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(Number(d)).to.be.above(0);save(\"onNode\",String(d));});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"name\":\"V4 isolated ZLM\",\"serverId\":\"zlm-product\",\"host\":\"http://127.0.0.1:19192\",\"secret\":\"synthetic\",\"enabled\":true,\"hookEnabled\":false,\"weight\":1}"
+      },
+      {
+        "label": "核对节点身份",
+        "method": "GET",
+        "path": "/api/v1/onvif/nodes",
+        "route": "/api/v1/onvif/nodes",
+        "status": 200,
+        "script": "pm.test(\"核对节点身份\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql([{id:\"zlm-product\",name:\"V4 isolated ZLM\"}]);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "登记合成相机",
+        "method": "POST",
+        "path": "/api/v1/onvif/devices",
+        "route": "/api/v1/onvif/devices",
+        "status": 200,
+        "script": "pm.test(\"登记合成相机\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.include({\"name\":\"V4 Camera\",\"node\":\"zlm-product\",\"address\":\"http://127.0.0.1:19193/onvif/device_service\"});e(d.id).to.match(/^[0-9a-f-]{36}$/);save(\"onCam\",d.id);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"name\":\"V4 Camera\",\"node\":\"zlm-product\",\"address\":\"http://127.0.0.1:19193/onvif/device_service\"}"
+      },
+      {
+        "label": "回读设备",
+        "method": "GET",
+        "path": "/api/v1/onvif/devices/{{onCam}}",
+        "route": "/api/v1/onvif/devices/{id}",
+        "status": 200,
+        "script": "pm.test(\"回读设备\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.include({\"name\":\"V4 Camera\",\"node\":\"zlm-product\",\"address\":\"http://127.0.0.1:19193/onvif/device_service\"});e(d.id).to.match(/^[0-9a-f-]{36}$/);e(d.id).to.eql(v(\"onCam\"));});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "确认录像搜索回放均可用",
+        "method": "POST",
+        "path": "/api/v1/onvif/devices/{{onCam}}/recordings/capabilities",
+        "route": "/api/v1/onvif/devices/{id}/recordings/capabilities",
+        "status": 200,
+        "script": "pm.test(\"确认录像搜索回放均可用\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql({recording:true,search:true,replay:true});});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"username\":\"synthetic\",\"password\":\"{{qaCameraPassword}}\"}"
+      },
+      {
+        "label": "读取唯一录像任务",
+        "method": "POST",
+        "path": "/api/v1/onvif/devices/{{onCam}}/recordings/jobs",
+        "route": "/api/v1/onvif/devices/{id}/recordings/jobs",
+        "status": 200,
+        "script": "pm.test(\"读取唯一录像任务\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql([{token:\"lab-record-job\",recordingToken:\"lab-replay\",mode:\"Idle\"}]);save(\"onJob\",d[0].token);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"username\":\"synthetic\",\"password\":\"{{qaCameraPassword}}\"}"
+      },
+      {
+        "label": "初始闲置",
+        "method": "POST",
+        "path": "/api/v1/onvif/devices/{{onCam}}/recordings/jobs/state",
+        "route": "/api/v1/onvif/devices/{id}/recordings/jobs/state",
+        "status": 200,
+        "script": "pm.test(\"初始闲置\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql({recordingToken:\"lab-replay\",state:\"Idle\"});});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"credentials\":{\"username\":\"synthetic\",\"password\":\"{{qaCameraPassword}}\"},\"job\":\"{{onJob}}\"}"
+      },
+      {
+        "label": "录制前无归档",
+        "method": "POST",
+        "path": "/api/v1/onvif/devices/{{onCam}}/recordings/search",
+        "route": "/api/v1/onvif/devices/{id}/recordings/search",
+        "status": 200,
+        "script": "pm.test(\"录制前无归档\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql([]);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"credentials\":{\"username\":\"synthetic\",\"password\":\"{{qaCameraPassword}}\"},\"from\":\"{{onFrom}}\",\"to\":\"{{onTo}}\"}",
+        "pre": "pm.variables.set(\"onFrom\",new Date(Date.now()-120000).toISOString());pm.variables.set(\"onTo\",new Date(Date.now()+120000).toISOString());"
+      },
+      {
+        "label": "提交录制指令",
+        "method": "PUT",
+        "path": "/api/v1/onvif/devices/{{onCam}}/recordings/jobs/mode",
+        "route": "/api/v1/onvif/devices/{id}/recordings/jobs/mode",
+        "status": 200,
+        "script": "pm.test(\"提交录制指令\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d.recordingToken).to.eql(\"lab-replay\");e([\"Idle\",\"Active\"]).to.include(d.state);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"credentials\":{\"username\":\"synthetic\",\"password\":\"{{qaCameraPassword}}\"},\"job\":\"{{onJob}}\",\"mode\":\"Active\"}"
+      },
+      {
+        "label": "核实录像已启动",
+        "method": "POST",
+        "path": "/api/v1/onvif/devices/{{onCam}}/recordings/jobs/state",
+        "route": "/api/v1/onvif/devices/{id}/recordings/jobs/state",
+        "status": 200,
+        "script": "pm.test(\"核实录像已启动\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql({recordingToken:\"lab-replay\",state:\"Active\"});});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"credentials\":{\"username\":\"synthetic\",\"password\":\"{{qaCameraPassword}}\"},\"job\":\"{{onJob}}\"}",
+        "pre": "setTimeout(function(){},2200);"
+      },
+      {
+        "label": "结束录制并封存",
+        "method": "PUT",
+        "path": "/api/v1/onvif/devices/{{onCam}}/recordings/jobs/mode",
+        "route": "/api/v1/onvif/devices/{id}/recordings/jobs/mode",
+        "status": 200,
+        "script": "pm.test(\"结束录制并封存\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql({recordingToken:\"lab-replay\",state:\"Idle\"});});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"credentials\":{\"username\":\"synthetic\",\"password\":\"{{qaCameraPassword}}\"},\"job\":\"{{onJob}}\",\"mode\":\"Idle\"}"
+      },
+      {
+        "label": "回读已停止",
+        "method": "POST",
+        "path": "/api/v1/onvif/devices/{{onCam}}/recordings/jobs/state",
+        "route": "/api/v1/onvif/devices/{id}/recordings/jobs/state",
+        "status": 200,
+        "script": "pm.test(\"回读已停止\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql({recordingToken:\"lab-replay\",state:\"Idle\"});});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"credentials\":{\"username\":\"synthetic\",\"password\":\"{{qaCameraPassword}}\"},\"job\":\"{{onJob}}\"}"
+      },
+      {
+        "label": "读取封存片段",
+        "method": "POST",
+        "path": "/api/v1/onvif/devices/{{onCam}}/recordings/search",
+        "route": "/api/v1/onvif/devices/{id}/recordings/search",
+        "status": 200,
+        "script": "pm.test(\"读取封存片段\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.have.length(1);e(d[0]).to.include({token:\"lab-replay\",status:\"Stopped\",content:\"Read-only archive\"});const start=Date.parse(d[0].earliest),end=Date.parse(d[0].latest);e(start).to.be.above(Date.parse(v(\"onFrom\")));e(end).to.be.above(start);e(end).to.be.below(Date.parse(v(\"onTo\")));save(\"onRecording\",d[0].token);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"credentials\":{\"username\":\"synthetic\",\"password\":\"{{qaCameraPassword}}\"},\"from\":\"{{onFrom}}\",\"to\":\"{{onTo}}\"}"
+      },
+      {
+        "label": "拒绝不匹配的录像令牌",
+        "method": "POST",
+        "path": "/api/v1/onvif/devices/{{onCam}}/recordings/playback",
+        "route": "/api/v1/onvif/devices/{id}/recordings/playback",
+        "status": 404,
+        "script": "pm.test(\"拒绝不匹配的录像令牌\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(r).not.to.have.property(\"data\");});",
+        "code": 404,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"credentials\":{\"username\":\"synthetic\",\"password\":\"{{qaCameraPassword}}\"},\"from\":\"{{onFrom}}\",\"to\":\"{{onTo}}\",\"recordingToken\":\"unrelated-recording\"}",
+        "msg": "此时间段未找到所选录像"
+      },
+      {
+        "label": "按检索结果开启回放",
+        "method": "POST",
+        "path": "/api/v1/onvif/devices/{{onCam}}/recordings/playback",
+        "route": "/api/v1/onvif/devices/{id}/recordings/playback",
+        "status": 200,
+        "script": "pm.test(\"按检索结果开启回放\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.include({node:\"zlm-product\",app:\"onvif-preview\",vhost:\"__defaultVhost__\"});e(d.stream).to.match(/^[a-f0-9]{32}$/);e(d.expiresAt).to.be.within(Date.now()+240000,Date.now()+305000);save(\"onStream\",d.stream);e(pm.response.text()).not.to.include(v(\"qaCameraPassword\"));e(pm.response.text()).not.to.include(\"sealed_password\");});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"credentials\":{\"username\":\"synthetic\",\"password\":\"{{qaCameraPassword}}\"},\"from\":\"{{onFrom}}\",\"to\":\"{{onTo}}\",\"recordingToken\":\"{{onRecording}}\"}"
+      },
+      {
+        "label": "停止归档回放",
+        "method": "DELETE",
+        "path": "/api/v1/onvif/devices/{{onCam}}/recordings/playback/{{onStream}}",
+        "route": "/api/v1/onvif/devices/{id}/recordings/playback/{stream}",
+        "status": 200,
+        "script": "pm.test(\"停止归档回放\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(r.msg).to.eql(\"操作成功\");e(r).not.to.have.property(\"data\");});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "删除已登记相机",
+        "method": "DELETE",
+        "path": "/api/v1/onvif/devices/{{onCam}}",
+        "route": "/api/v1/onvif/devices/{id}",
+        "status": 200,
+        "script": "pm.test(\"删除已登记相机\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(r.msg).to.eql(\"操作成功\");e(r).not.to.have.property(\"data\");});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "设备详情确已删除",
+        "method": "GET",
+        "path": "/api/v1/onvif/devices/{{onCam}}",
+        "route": "/api/v1/onvif/devices/{id}",
+        "status": 404,
+        "script": "pm.test(\"设备详情确已删除\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(r).not.to.have.property(\"data\");});",
+        "code": 404,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "msg": "ONVIF 设备不存在"
+      },
+      {
+        "label": "设备列表清空",
+        "method": "GET",
+        "path": "/api/v1/onvif/devices",
+        "route": "/api/v1/onvif/devices",
+        "status": 200,
+        "script": "pm.test(\"设备列表清空\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql([]);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "删除本次节点",
+        "method": "DELETE",
+        "path": "/api/v1/mediaNode/delete/{{onNode}}",
+        "route": "/api/v1/mediaNode/delete/{id}",
+        "status": 200,
+        "script": "pm.test(\"删除本次节点\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(r.msg).to.eql(\"删除成功\");e(r).not.to.have.property(\"data\");});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "节点清空",
+        "method": "GET",
+        "path": "/api/v1/onvif/nodes",
+        "route": "/api/v1/onvif/nodes",
+        "status": 200,
+        "script": "pm.test(\"节点清空\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql([]);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "登出并销毁本地令牌",
+        "method": "POST",
+        "path": "/auth/logout",
+        "route": "/auth/logout",
+        "status": 200,
+        "script": "pm.test(\"登出并销毁本地令牌\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(r.msg).to.eql(\"操作成功\");e(r).not.to.have.property(\"data\");pm.variables.unset(\"qaToken\");e(v(\"qaToken\")).to.eql(undefined);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      }
+    ],
+    "ONVIF 设备云端录像、时间轴与签名读取": [
+      {
+        "label": "管理员登录",
+        "method": "POST",
+        "path": "/auth/login",
+        "route": "/auth/login",
+        "status": 200,
+        "script": "pm.test(\"管理员登录\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d.accessToken).to.be.a(\"string\").and.not.empty;save(\"qaToken\",d.accessToken);});",
+        "code": 0,
+        "body": "{\"username\":\"admin\",\"password\":\"{{qaPassword}}\"}"
+      },
+      {
+        "label": "确认无占用节点",
+        "method": "GET",
+        "path": "/api/v1/onvif/nodes",
+        "route": "/api/v1/onvif/nodes",
+        "status": 200,
+        "script": "pm.test(\"确认无占用节点\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql([]);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "创建隔离节点",
+        "method": "POST",
+        "path": "/api/v1/mediaNode/insert",
+        "route": "/api/v1/mediaNode/insert",
+        "status": 200,
+        "script": "pm.test(\"创建隔离节点\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(Number(d)).to.be.above(0);save(\"onNode\",String(d));});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"name\":\"V4 isolated ZLM\",\"serverId\":\"zlm-product\",\"host\":\"http://127.0.0.1:19192\",\"secret\":\"synthetic\",\"enabled\":true,\"hookEnabled\":false,\"weight\":1}"
+      },
+      {
+        "label": "核对节点身份",
+        "method": "GET",
+        "path": "/api/v1/onvif/nodes",
+        "route": "/api/v1/onvif/nodes",
+        "status": 200,
+        "script": "pm.test(\"核对节点身份\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql([{id:\"zlm-product\",name:\"V4 isolated ZLM\"}]);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "登记合成相机",
+        "method": "POST",
+        "path": "/api/v1/onvif/devices",
+        "route": "/api/v1/onvif/devices",
+        "status": 200,
+        "script": "pm.test(\"登记合成相机\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.include({\"name\":\"V4 Camera\",\"node\":\"zlm-product\",\"address\":\"http://127.0.0.1:19193/onvif/device_service\"});e(d.id).to.match(/^[0-9a-f-]{36}$/);save(\"onCam\",d.id);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"name\":\"V4 Camera\",\"node\":\"zlm-product\",\"address\":\"http://127.0.0.1:19193/onvif/device_service\"}"
+      },
+      {
+        "label": "回读设备",
+        "method": "GET",
+        "path": "/api/v1/onvif/devices/{{onCam}}",
+        "route": "/api/v1/onvif/devices/{id}",
+        "status": 200,
+        "script": "pm.test(\"回读设备\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.include({\"name\":\"V4 Camera\",\"node\":\"zlm-product\",\"address\":\"http://127.0.0.1:19193/onvif/device_service\"});e(d.id).to.match(/^[0-9a-f-]{36}$/);e(d.id).to.eql(v(\"onCam\"));});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "初始未录制",
+        "method": "GET",
+        "path": "/api/v1/onvif/devices/{{onCam}}/cloud-recording?profile=main",
+        "route": "/api/v1/onvif/devices/{id}/cloud-recording",
+        "status": 200,
+        "script": "pm.test(\"初始未录制\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql({available:true,recording:false,reason:\"\"});});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "开启云端录像",
+        "method": "POST",
+        "path": "/api/v1/onvif/devices/{{onCam}}/cloud-recording/start",
+        "route": "/api/v1/onvif/devices/{id}/cloud-recording/start",
+        "status": 200,
+        "script": "pm.test(\"开启云端录像\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql({available:true,recording:true,reason:\"\"});});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"profile\":\"main\",\"credentials\":{\"username\":\"synthetic\",\"password\":\"{{qaCameraPassword}}\"}}"
+      },
+      {
+        "label": "确认持续录制",
+        "method": "GET",
+        "path": "/api/v1/onvif/devices/{{onCam}}/cloud-recording?profile=main",
+        "route": "/api/v1/onvif/devices/{id}/cloud-recording",
+        "status": 200,
+        "script": "pm.test(\"确认持续录制\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql({available:true,recording:true,reason:\"\"});});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "重复启动保持单路",
+        "method": "POST",
+        "path": "/api/v1/onvif/devices/{{onCam}}/cloud-recording/start",
+        "route": "/api/v1/onvif/devices/{id}/cloud-recording/start",
+        "status": 200,
+        "script": "pm.test(\"重复启动保持单路\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql({available:true,recording:true,reason:\"\"});});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"profile\":\"main\",\"credentials\":{\"username\":\"synthetic\",\"password\":\"{{qaCameraPassword}}\"}}"
+      },
+      {
+        "label": "辅码流未被录制",
+        "method": "GET",
+        "path": "/api/v1/onvif/devices/{{onCam}}/cloud-recording?profile=sub",
+        "route": "/api/v1/onvif/devices/{id}/cloud-recording",
+        "status": 200,
+        "script": "pm.test(\"辅码流未被录制\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql({available:true,recording:false,reason:\"\"});});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "停止云端录像",
+        "method": "POST",
+        "path": "/api/v1/onvif/devices/{{onCam}}/cloud-recording/stop",
+        "route": "/api/v1/onvif/devices/{id}/cloud-recording/stop",
+        "status": 200,
+        "script": "pm.test(\"停止云端录像\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql({available:true,recording:false,reason:\"\"});});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"profile\":\"main\"}"
+      },
+      {
+        "label": "确认录像停止",
+        "method": "GET",
+        "path": "/api/v1/onvif/devices/{{onCam}}/cloud-recording?profile=main",
+        "route": "/api/v1/onvif/devices/{id}/cloud-recording",
+        "status": 200,
+        "script": "pm.test(\"确认录像停止\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql({available:true,recording:false,reason:\"\"});});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "读取合成片段",
+        "method": "GET",
+        "path": "/api/v1/onvif/devices/{{onCam}}/cloud-recording/clips?profile=main&from=1735732800000&to=1735732802000",
+        "route": "/api/v1/onvif/devices/{id}/cloud-recording/clips",
+        "status": 200,
+        "script": "pm.test(\"读取合成片段\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.have.length(1);e(d[0]).to.include({startedAt:\"2025-01-01T12:00:00Z\",closedAt:\"2025-01-01T12:00:02Z\"});e(d[0].key).to.match(/^[a-zA-Z0-9_-]{30,}$/);e(d[0].bytes).to.be.above(1000);save(\"onBytes\",d[0].bytes);save(\"onClip\",d[0].key);save(\"onSegment\",JSON.stringify(d[0]));});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "时间轴无空档",
+        "method": "GET",
+        "path": "/api/v1/onvif/devices/{{onCam}}/cloud-recording/timeline?profile=main&from=1735732800000&to=1735732802000",
+        "route": "/api/v1/onvif/devices/{id}/cloud-recording/timeline",
+        "status": 200,
+        "script": "pm.test(\"时间轴无空档\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql({complete:true,segments:[JSON.parse(v(\"onSegment\"))],gaps:[]});});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "拒绝跨码流授权",
+        "method": "POST",
+        "path": "/api/v1/onvif/devices/{{onCam}}/cloud-recording/grant",
+        "route": "/api/v1/onvif/devices/{id}/cloud-recording/grant",
+        "status": 404,
+        "script": "pm.test(\"拒绝跨码流授权\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(r).not.to.have.property(\"data\");e(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\");});",
+        "code": 404,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"profile\":\"sub\",\"key\":\"{{onClip}}\"}",
+        "msg": "录像不存在或不属于该设备码流"
+      },
+      {
+        "label": "申请限时播放许可",
+        "method": "POST",
+        "path": "/api/v1/onvif/devices/{{onCam}}/cloud-recording/grant",
+        "route": "/api/v1/onvif/devices/{id}/cloud-recording/grant",
+        "status": 200,
+        "script": "pm.test(\"申请限时播放许可\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d.ticket).to.match(/^[0-9]{10}\\.[a-zA-Z0-9_-]{43}$/);e(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\");save(\"onTicket\",d.ticket);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"profile\":\"main\",\"key\":\"{{onClip}}\"}"
+      },
+      {
+        "label": "无票据禁止下载",
+        "method": "GET",
+        "path": "/api/v1/cloud-recordings/file/{{onClip}}",
+        "route": "/api/v1/cloud-recordings/file/{key}",
+        "status": 404,
+        "script": "pm.test(\"无票据禁止下载\",function(){const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\");e(pm.response.text()).to.eql(\"\");});"
+      },
+      {
+        "label": "凭票核对真实片段字节",
+        "method": "GET",
+        "path": "/api/v1/cloud-recordings/file/{{onClip}}?ticket={{onTicket}}",
+        "route": "/api/v1/cloud-recordings/file/{key}",
+        "status": 200,
+        "script": "pm.test(\"凭票核对真实片段字节\",function(){const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(pm.response.headers.get(\"Content-Type\")).to.include(\"video/mp4\");e(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\");e(pm.response.headers.get(\"Referrer-Policy\")).to.eql(\"no-referrer\");e(Number(pm.response.headers.get(\"Content-Length\"))).to.eql(v(\"onBytes\"));e(pm.response.stream.length).to.eql(v(\"onBytes\"));e(pm.response.stream.slice(4,8).toString()).to.eql(\"ftyp\");pm.variables.unset(\"onTicket\");});"
+      },
+      {
+        "label": "删除已登记相机",
+        "method": "DELETE",
+        "path": "/api/v1/onvif/devices/{{onCam}}",
+        "route": "/api/v1/onvif/devices/{id}",
+        "status": 200,
+        "script": "pm.test(\"删除已登记相机\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(r.msg).to.eql(\"操作成功\");e(r).not.to.have.property(\"data\");});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "设备详情确已删除",
+        "method": "GET",
+        "path": "/api/v1/onvif/devices/{{onCam}}",
+        "route": "/api/v1/onvif/devices/{id}",
+        "status": 404,
+        "script": "pm.test(\"设备详情确已删除\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(r).not.to.have.property(\"data\");});",
+        "code": 404,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "msg": "ONVIF 设备不存在"
+      },
+      {
+        "label": "设备列表清空",
+        "method": "GET",
+        "path": "/api/v1/onvif/devices",
+        "route": "/api/v1/onvif/devices",
+        "status": 200,
+        "script": "pm.test(\"设备列表清空\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql([]);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "删除本次节点",
+        "method": "DELETE",
+        "path": "/api/v1/mediaNode/delete/{{onNode}}",
+        "route": "/api/v1/mediaNode/delete/{id}",
+        "status": 200,
+        "script": "pm.test(\"删除本次节点\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(r.msg).to.eql(\"删除成功\");e(r).not.to.have.property(\"data\");});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "节点清空",
+        "method": "GET",
+        "path": "/api/v1/onvif/nodes",
+        "route": "/api/v1/onvif/nodes",
+        "status": 200,
+        "script": "pm.test(\"节点清空\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql([]);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "登出并销毁本地令牌",
+        "method": "POST",
+        "path": "/auth/logout",
+        "route": "/auth/logout",
+        "status": 200,
+        "script": "pm.test(\"登出并销毁本地令牌\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(r.msg).to.eql(\"操作成功\");e(r).not.to.have.property(\"data\");pm.variables.unset(\"qaToken\");e(v(\"qaToken\")).to.eql(undefined);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      }
+    ],
+    "ONVIF 演练台客户端、预览与检测": [
+      {
+        "label": "管理员登录",
+        "method": "POST",
+        "path": "/auth/login",
+        "route": "/auth/login",
+        "status": 200,
+        "script": "pm.test(\"管理员登录\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d.accessToken).to.be.a(\"string\").and.not.empty;save(\"qaToken\",d.accessToken);});",
+        "code": 0,
+        "body": "{\"username\":\"admin\",\"password\":\"{{qaPassword}}\"}"
+      },
+      {
+        "label": "确认无占用节点",
+        "method": "GET",
+        "path": "/api/v1/onvif/nodes",
+        "route": "/api/v1/onvif/nodes",
+        "status": 200,
+        "script": "pm.test(\"确认无占用节点\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql([]);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "创建隔离节点",
+        "method": "POST",
+        "path": "/api/v1/mediaNode/insert",
+        "route": "/api/v1/mediaNode/insert",
+        "status": 200,
+        "script": "pm.test(\"创建隔离节点\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(Number(d)).to.be.above(0);save(\"onNode\",String(d));});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"name\":\"V4 isolated ZLM\",\"serverId\":\"zlm-product\",\"host\":\"http://127.0.0.1:19192\",\"secret\":\"synthetic\",\"enabled\":true,\"hookEnabled\":false,\"weight\":1}"
+      },
+      {
+        "label": "核对节点身份",
+        "method": "GET",
+        "path": "/api/v1/onvif/nodes",
+        "route": "/api/v1/onvif/nodes",
+        "status": 200,
+        "script": "pm.test(\"核对节点身份\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql([{id:\"zlm-product\",name:\"V4 isolated ZLM\"}]);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "未开启模拟服务",
+        "method": "GET",
+        "path": "/api/v1/onvif/lab/server",
+        "route": "/api/v1/onvif/lab/server",
+        "status": 200,
+        "script": "pm.test(\"未开启模拟服务\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql({configured:true,running:false,owned:false,endpoint:null});});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "启动本人模拟相机",
+        "method": "POST",
+        "path": "/api/v1/onvif/lab/server",
+        "route": "/api/v1/onvif/lab/server",
+        "status": 200,
+        "script": "pm.test(\"启动本人模拟相机\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.include({configured:true,running:true,owned:true});e(d.endpoint).to.match(/^http:\\/\\/127\\.0\\.0\\.1:\\d+\\/onvif\\/device_service$/);save(\"onLab\",d.endpoint);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "校验会话归属",
+        "method": "GET",
+        "path": "/api/v1/onvif/lab/server",
+        "route": "/api/v1/onvif/lab/server",
+        "status": 200,
+        "script": "pm.test(\"校验会话归属\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql({configured:true,running:true,owned:true,endpoint:v(\"onLab\")});});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "客户端选择主码流",
+        "method": "POST",
+        "path": "/api/v1/onvif/lab/client",
+        "route": "/api/v1/onvif/lab/client",
+        "status": 200,
+        "script": "pm.test(\"客户端选择主码流\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql({model:\"ONVIF synthetic test camera\",profiles:2,selected:\"Main\",streamResolved:true});});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"address\":\"{{onLab}}\"}"
+      },
+      {
+        "label": "验证模拟转动、预置位与事件",
+        "method": "POST",
+        "path": "/api/v1/onvif/lab/client/verify-controls",
+        "route": "/api/v1/onvif/lab/client/verify-controls",
+        "status": 200,
+        "script": "pm.test(\"验证模拟转动、预置位与事件\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql({ptzMovementAndStop:true,presetLifecycle:true,pullPointLifecycle:true});});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "开启辅码流预览",
+        "method": "POST",
+        "path": "/api/v1/onvif/lab/server/preview/sub",
+        "route": "/api/v1/onvif/lab/server/preview/{lane}",
+        "status": 200,
+        "script": "pm.test(\"开启辅码流预览\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.include({node:\"zlm-product\",app:\"onvif-preview\",vhost:\"__defaultVhost__\"});e(d.stream).to.match(/^[a-f0-9]{32}$/);e(d.expiresAt).to.be.within(Date.now()+240000,Date.now()+305000);save(\"onStream\",d.stream);e(pm.response.text()).not.to.include(v(\"qaCameraPassword\"));e(pm.response.text()).not.to.include(\"sealed_password\");});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "回收本次预览",
+        "method": "DELETE",
+        "path": "/api/v1/onvif/lab/server/preview/{{onStream}}",
+        "route": "/api/v1/onvif/lab/server/preview/{stream}",
+        "status": 200,
+        "script": "pm.test(\"回收本次预览\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(r.msg).to.eql(\"操作成功\");e(r).not.to.have.property(\"data\");});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "确认演练检测可用",
+        "method": "GET",
+        "path": "/api/v1/onvif/lab/person",
+        "route": "/api/v1/onvif/lab/person",
+        "status": 200,
+        "script": "pm.test(\"确认演练检测可用\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql({enabled:true,owned:true});});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "核验合成图像检测结果",
+        "method": "POST",
+        "path": "/api/v1/onvif/lab/person?substream=true",
+        "route": "/api/v1/onvif/lab/person",
+        "status": 200,
+        "script": "pm.test(\"核验合成图像检测结果\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d.verdict).to.eql(\"HIT\");e(d.score).to.eql(0.9);e(d.box).to.eql({x:8,y:9,width:24,height:40});e(Date.parse(d.capturedAt)).to.be.above(0);e(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\");e(d).not.to.have.property(\"clip\");e(d).not.to.have.property(\"still\");});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "关闭本次模拟服务",
+        "method": "DELETE",
+        "path": "/api/v1/onvif/lab/server",
+        "route": "/api/v1/onvif/lab/server",
+        "status": 200,
+        "script": "pm.test(\"关闭本次模拟服务\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(r.msg).to.eql(\"操作成功\");e(r).not.to.have.property(\"data\");});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "确认关闭与会话清除",
+        "method": "GET",
+        "path": "/api/v1/onvif/lab/server",
+        "route": "/api/v1/onvif/lab/server",
+        "status": 200,
+        "script": "pm.test(\"确认关闭与会话清除\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql({configured:true,running:false,owned:false,endpoint:null});});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "模拟服务未落设备表",
+        "method": "GET",
+        "path": "/api/v1/onvif/devices",
+        "route": "/api/v1/onvif/devices",
+        "status": 200,
+        "script": "pm.test(\"模拟服务未落设备表\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql([]);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "删除本次节点",
+        "method": "DELETE",
+        "path": "/api/v1/mediaNode/delete/{{onNode}}",
+        "route": "/api/v1/mediaNode/delete/{id}",
+        "status": 200,
+        "script": "pm.test(\"删除本次节点\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(r.msg).to.eql(\"删除成功\");e(r).not.to.have.property(\"data\");});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "节点清空",
+        "method": "GET",
+        "path": "/api/v1/onvif/nodes",
+        "route": "/api/v1/onvif/nodes",
+        "status": 200,
+        "script": "pm.test(\"节点清空\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql([]);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "登出并销毁本地令牌",
+        "method": "POST",
+        "path": "/auth/logout",
+        "route": "/auth/logout",
+        "status": 200,
+        "script": "pm.test(\"登出并销毁本地令牌\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(r.msg).to.eql(\"操作成功\");e(r).not.to.have.property(\"data\");pm.variables.unset(\"qaToken\");e(v(\"qaToken\")).to.eql(undefined);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      }
+    ],
+    "ONVIF 演练台云端录像与签名读取": [
+      {
+        "label": "管理员登录",
+        "method": "POST",
+        "path": "/auth/login",
+        "route": "/auth/login",
+        "status": 200,
+        "script": "pm.test(\"管理员登录\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d.accessToken).to.be.a(\"string\").and.not.empty;save(\"qaToken\",d.accessToken);});",
+        "code": 0,
+        "body": "{\"username\":\"admin\",\"password\":\"{{qaPassword}}\"}"
+      },
+      {
+        "label": "确认无占用节点",
+        "method": "GET",
+        "path": "/api/v1/onvif/nodes",
+        "route": "/api/v1/onvif/nodes",
+        "status": 200,
+        "script": "pm.test(\"确认无占用节点\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql([]);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "创建隔离节点",
+        "method": "POST",
+        "path": "/api/v1/mediaNode/insert",
+        "route": "/api/v1/mediaNode/insert",
+        "status": 200,
+        "script": "pm.test(\"创建隔离节点\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(Number(d)).to.be.above(0);save(\"onNode\",String(d));});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"name\":\"V4 isolated ZLM\",\"serverId\":\"zlm-product\",\"host\":\"http://127.0.0.1:19192\",\"secret\":\"synthetic\",\"enabled\":true,\"hookEnabled\":false,\"weight\":1}"
+      },
+      {
+        "label": "核对节点身份",
+        "method": "GET",
+        "path": "/api/v1/onvif/nodes",
+        "route": "/api/v1/onvif/nodes",
+        "status": 200,
+        "script": "pm.test(\"核对节点身份\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql([{id:\"zlm-product\",name:\"V4 isolated ZLM\"}]);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "未开启模拟服务",
+        "method": "GET",
+        "path": "/api/v1/onvif/lab/server",
+        "route": "/api/v1/onvif/lab/server",
+        "status": 200,
+        "script": "pm.test(\"未开启模拟服务\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql({configured:true,running:false,owned:false,endpoint:null});});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "启动本人模拟相机",
+        "method": "POST",
+        "path": "/api/v1/onvif/lab/server",
+        "route": "/api/v1/onvif/lab/server",
+        "status": 200,
+        "script": "pm.test(\"启动本人模拟相机\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.include({configured:true,running:true,owned:true});e(d.endpoint).to.match(/^http:\\/\\/127\\.0\\.0\\.1:\\d+\\/onvif\\/device_service$/);save(\"onLab\",d.endpoint);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "校验会话归属",
+        "method": "GET",
+        "path": "/api/v1/onvif/lab/server",
+        "route": "/api/v1/onvif/lab/server",
+        "status": 200,
+        "script": "pm.test(\"校验会话归属\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql({configured:true,running:true,owned:true,endpoint:v(\"onLab\")});});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "初始未录制",
+        "method": "GET",
+        "path": "/api/v1/onvif/lab/cloud-recording?profile=main",
+        "route": "/api/v1/onvif/lab/cloud-recording",
+        "status": 200,
+        "script": "pm.test(\"初始未录制\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql({available:true,recording:false,reason:\"\"});});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "开启云端录像",
+        "method": "POST",
+        "path": "/api/v1/onvif/lab/cloud-recording/start",
+        "route": "/api/v1/onvif/lab/cloud-recording/start",
+        "status": 200,
+        "script": "pm.test(\"开启云端录像\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql({available:true,recording:true,reason:\"\"});});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"profile\":\"main\"}"
+      },
+      {
+        "label": "确认持续录制",
+        "method": "GET",
+        "path": "/api/v1/onvif/lab/cloud-recording?profile=main",
+        "route": "/api/v1/onvif/lab/cloud-recording",
+        "status": 200,
+        "script": "pm.test(\"确认持续录制\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql({available:true,recording:true,reason:\"\"});});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "重复启动保持单路",
+        "method": "POST",
+        "path": "/api/v1/onvif/lab/cloud-recording/start",
+        "route": "/api/v1/onvif/lab/cloud-recording/start",
+        "status": 200,
+        "script": "pm.test(\"重复启动保持单路\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql({available:true,recording:true,reason:\"\"});});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"profile\":\"main\"}"
+      },
+      {
+        "label": "辅码流未被录制",
+        "method": "GET",
+        "path": "/api/v1/onvif/lab/cloud-recording?profile=sub",
+        "route": "/api/v1/onvif/lab/cloud-recording",
+        "status": 200,
+        "script": "pm.test(\"辅码流未被录制\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql({available:true,recording:false,reason:\"\"});});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "停止云端录像",
+        "method": "POST",
+        "path": "/api/v1/onvif/lab/cloud-recording/stop",
+        "route": "/api/v1/onvif/lab/cloud-recording/stop",
+        "status": 200,
+        "script": "pm.test(\"停止云端录像\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql({available:true,recording:false,reason:\"\"});});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"profile\":\"main\"}"
+      },
+      {
+        "label": "确认录像停止",
+        "method": "GET",
+        "path": "/api/v1/onvif/lab/cloud-recording?profile=main",
+        "route": "/api/v1/onvif/lab/cloud-recording",
+        "status": 200,
+        "script": "pm.test(\"确认录像停止\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql({available:true,recording:false,reason:\"\"});});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "读取合成片段",
+        "method": "GET",
+        "path": "/api/v1/onvif/lab/cloud-recording/clips?profile=main&from=1735732800000&to=1735732802000",
+        "route": "/api/v1/onvif/lab/cloud-recording/clips",
+        "status": 200,
+        "script": "pm.test(\"读取合成片段\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.have.length(1);e(d[0]).to.include({startedAt:\"2025-01-01T12:00:00Z\",closedAt:\"2025-01-01T12:00:02Z\"});e(d[0].key).to.match(/^[a-zA-Z0-9_-]{30,}$/);e(d[0].bytes).to.be.above(1000);save(\"onBytes\",d[0].bytes);save(\"onClip\",d[0].key);save(\"onSegment\",JSON.stringify(d[0]));});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "拒绝跨码流授权",
+        "method": "POST",
+        "path": "/api/v1/onvif/lab/cloud-recording/grant",
+        "route": "/api/v1/onvif/lab/cloud-recording/grant",
+        "status": 404,
+        "script": "pm.test(\"拒绝跨码流授权\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(r).not.to.have.property(\"data\");e(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\");});",
+        "code": 404,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"profile\":\"sub\",\"key\":\"{{onClip}}\"}",
+        "msg": "录像不存在或不属于本次模拟设备码流"
+      },
+      {
+        "label": "申请限时播放许可",
+        "method": "POST",
+        "path": "/api/v1/onvif/lab/cloud-recording/grant",
+        "route": "/api/v1/onvif/lab/cloud-recording/grant",
+        "status": 200,
+        "script": "pm.test(\"申请限时播放许可\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d.ticket).to.match(/^[0-9]{10}\\.[a-zA-Z0-9_-]{43}$/);e(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\");save(\"onTicket\",d.ticket);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"profile\":\"main\",\"key\":\"{{onClip}}\"}"
+      },
+      {
+        "label": "无票据禁止下载",
+        "method": "GET",
+        "path": "/api/v1/cloud-recordings/file/{{onClip}}",
+        "route": "/api/v1/cloud-recordings/file/{key}",
+        "status": 404,
+        "script": "pm.test(\"无票据禁止下载\",function(){const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\");e(pm.response.text()).to.eql(\"\");});"
+      },
+      {
+        "label": "凭票核对真实片段字节",
+        "method": "GET",
+        "path": "/api/v1/cloud-recordings/file/{{onClip}}?ticket={{onTicket}}",
+        "route": "/api/v1/cloud-recordings/file/{key}",
+        "status": 200,
+        "script": "pm.test(\"凭票核对真实片段字节\",function(){const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(pm.response.headers.get(\"Content-Type\")).to.include(\"video/mp4\");e(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\");e(pm.response.headers.get(\"Referrer-Policy\")).to.eql(\"no-referrer\");e(Number(pm.response.headers.get(\"Content-Length\"))).to.eql(v(\"onBytes\"));e(pm.response.stream.length).to.eql(v(\"onBytes\"));e(pm.response.stream.slice(4,8).toString()).to.eql(\"ftyp\");pm.variables.unset(\"onTicket\");});"
+      },
+      {
+        "label": "关闭本次模拟服务",
+        "method": "DELETE",
+        "path": "/api/v1/onvif/lab/server",
+        "route": "/api/v1/onvif/lab/server",
+        "status": 200,
+        "script": "pm.test(\"关闭本次模拟服务\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(r.msg).to.eql(\"操作成功\");e(r).not.to.have.property(\"data\");});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "确认关闭与会话清除",
+        "method": "GET",
+        "path": "/api/v1/onvif/lab/server",
+        "route": "/api/v1/onvif/lab/server",
+        "status": 200,
+        "script": "pm.test(\"确认关闭与会话清除\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql({configured:true,running:false,owned:false,endpoint:null});});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "模拟服务未落设备表",
+        "method": "GET",
+        "path": "/api/v1/onvif/devices",
+        "route": "/api/v1/onvif/devices",
+        "status": 200,
+        "script": "pm.test(\"模拟服务未落设备表\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql([]);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "删除本次节点",
+        "method": "DELETE",
+        "path": "/api/v1/mediaNode/delete/{{onNode}}",
+        "route": "/api/v1/mediaNode/delete/{id}",
+        "status": 200,
+        "script": "pm.test(\"删除本次节点\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(r.msg).to.eql(\"删除成功\");e(r).not.to.have.property(\"data\");});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "节点清空",
+        "method": "GET",
+        "path": "/api/v1/onvif/nodes",
+        "route": "/api/v1/onvif/nodes",
+        "status": 200,
+        "script": "pm.test(\"节点清空\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql([]);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "登出并销毁本地令牌",
+        "method": "POST",
+        "path": "/auth/logout",
+        "route": "/auth/logout",
+        "status": 200,
+        "script": "pm.test(\"登出并销毁本地令牌\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(r.msg).to.eql(\"操作成功\");e(r).not.to.have.property(\"data\");pm.variables.unset(\"qaToken\");e(v(\"qaToken\")).to.eql(undefined);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      }
+    ],
+    "ONVIF 演练台本地归档与回放": [
+      {
+        "label": "管理员登录",
+        "method": "POST",
+        "path": "/auth/login",
+        "route": "/auth/login",
+        "status": 200,
+        "script": "pm.test(\"管理员登录\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d.accessToken).to.be.a(\"string\").and.not.empty;save(\"qaToken\",d.accessToken);});",
+        "code": 0,
+        "body": "{\"username\":\"admin\",\"password\":\"{{qaPassword}}\"}"
+      },
+      {
+        "label": "确认无占用节点",
+        "method": "GET",
+        "path": "/api/v1/onvif/nodes",
+        "route": "/api/v1/onvif/nodes",
+        "status": 200,
+        "script": "pm.test(\"确认无占用节点\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql([]);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "创建隔离节点",
+        "method": "POST",
+        "path": "/api/v1/mediaNode/insert",
+        "route": "/api/v1/mediaNode/insert",
+        "status": 200,
+        "script": "pm.test(\"创建隔离节点\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(Number(d)).to.be.above(0);save(\"onNode\",String(d));});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"name\":\"V4 isolated ZLM\",\"serverId\":\"zlm-product\",\"host\":\"http://127.0.0.1:19192\",\"secret\":\"synthetic\",\"enabled\":true,\"hookEnabled\":false,\"weight\":1}"
+      },
+      {
+        "label": "核对节点身份",
+        "method": "GET",
+        "path": "/api/v1/onvif/nodes",
+        "route": "/api/v1/onvif/nodes",
+        "status": 200,
+        "script": "pm.test(\"核对节点身份\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql([{id:\"zlm-product\",name:\"V4 isolated ZLM\"}]);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "未开启模拟服务",
+        "method": "GET",
+        "path": "/api/v1/onvif/lab/server",
+        "route": "/api/v1/onvif/lab/server",
+        "status": 200,
+        "script": "pm.test(\"未开启模拟服务\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql({configured:true,running:false,owned:false,endpoint:null});});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "启动本人模拟相机",
+        "method": "POST",
+        "path": "/api/v1/onvif/lab/server",
+        "route": "/api/v1/onvif/lab/server",
+        "status": 200,
+        "script": "pm.test(\"启动本人模拟相机\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.include({configured:true,running:true,owned:true});e(d.endpoint).to.match(/^http:\\/\\/127\\.0\\.0\\.1:\\d+\\/onvif\\/device_service$/);save(\"onLab\",d.endpoint);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "校验会话归属",
+        "method": "GET",
+        "path": "/api/v1/onvif/lab/server",
+        "route": "/api/v1/onvif/lab/server",
+        "status": 200,
+        "script": "pm.test(\"校验会话归属\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql({configured:true,running:true,owned:true,endpoint:v(\"onLab\")});});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "确认录像搜索回放均可用",
+        "method": "POST",
+        "path": "/api/v1/onvif/lab/device-recording/capabilities",
+        "route": "/api/v1/onvif/lab/device-recording/capabilities",
+        "status": 200,
+        "script": "pm.test(\"确认录像搜索回放均可用\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql({recording:true,search:true,replay:true});});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "读取唯一录像任务",
+        "method": "POST",
+        "path": "/api/v1/onvif/lab/device-recording/jobs",
+        "route": "/api/v1/onvif/lab/device-recording/jobs",
+        "status": 200,
+        "script": "pm.test(\"读取唯一录像任务\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql([{token:\"lab-record-job\",recordingToken:\"lab-replay\",mode:\"Idle\"}]);save(\"onJob\",d[0].token);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "初始闲置",
+        "method": "POST",
+        "path": "/api/v1/onvif/lab/device-recording/jobs/state",
+        "route": "/api/v1/onvif/lab/device-recording/jobs/state",
+        "status": 200,
+        "script": "pm.test(\"初始闲置\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql({recordingToken:\"lab-replay\",state:\"Idle\"});});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"job\":\"{{onJob}}\"}"
+      },
+      {
+        "label": "录制前无归档",
+        "method": "POST",
+        "path": "/api/v1/onvif/lab/device-recording/search",
+        "route": "/api/v1/onvif/lab/device-recording/search",
+        "status": 200,
+        "script": "pm.test(\"录制前无归档\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql([]);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"from\":\"{{onFrom}}\",\"to\":\"{{onTo}}\"}",
+        "pre": "pm.variables.set(\"onFrom\",new Date(Date.now()-120000).toISOString());pm.variables.set(\"onTo\",new Date(Date.now()+120000).toISOString());"
+      },
+      {
+        "label": "提交录制指令",
+        "method": "PUT",
+        "path": "/api/v1/onvif/lab/device-recording/jobs/mode",
+        "route": "/api/v1/onvif/lab/device-recording/jobs/mode",
+        "status": 200,
+        "script": "pm.test(\"提交录制指令\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d.recordingToken).to.eql(\"lab-replay\");e([\"Idle\",\"Active\"]).to.include(d.state);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"job\":\"{{onJob}}\",\"mode\":\"Active\"}"
+      },
+      {
+        "label": "核实录像已启动",
+        "method": "POST",
+        "path": "/api/v1/onvif/lab/device-recording/jobs/state",
+        "route": "/api/v1/onvif/lab/device-recording/jobs/state",
+        "status": 200,
+        "script": "pm.test(\"核实录像已启动\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql({recordingToken:\"lab-replay\",state:\"Active\"});});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"job\":\"{{onJob}}\"}",
+        "pre": "setTimeout(function(){},2200);"
+      },
+      {
+        "label": "结束录制并封存",
+        "method": "PUT",
+        "path": "/api/v1/onvif/lab/device-recording/jobs/mode",
+        "route": "/api/v1/onvif/lab/device-recording/jobs/mode",
+        "status": 200,
+        "script": "pm.test(\"结束录制并封存\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql({recordingToken:\"lab-replay\",state:\"Idle\"});});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"job\":\"{{onJob}}\",\"mode\":\"Idle\"}"
+      },
+      {
+        "label": "回读已停止",
+        "method": "POST",
+        "path": "/api/v1/onvif/lab/device-recording/jobs/state",
+        "route": "/api/v1/onvif/lab/device-recording/jobs/state",
+        "status": 200,
+        "script": "pm.test(\"回读已停止\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql({recordingToken:\"lab-replay\",state:\"Idle\"});});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"job\":\"{{onJob}}\"}"
+      },
+      {
+        "label": "读取封存片段",
+        "method": "POST",
+        "path": "/api/v1/onvif/lab/device-recording/search",
+        "route": "/api/v1/onvif/lab/device-recording/search",
+        "status": 200,
+        "script": "pm.test(\"读取封存片段\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.have.length(1);e(d[0]).to.include({token:\"lab-replay\",status:\"Stopped\",content:\"Read-only archive\"});const start=Date.parse(d[0].earliest),end=Date.parse(d[0].latest);e(start).to.be.above(Date.parse(v(\"onFrom\")));e(end).to.be.above(start);e(end).to.be.below(Date.parse(v(\"onTo\")));save(\"onRecording\",d[0].token);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"from\":\"{{onFrom}}\",\"to\":\"{{onTo}}\"}"
+      },
+      {
+        "label": "拒绝不匹配的录像令牌",
+        "method": "POST",
+        "path": "/api/v1/onvif/lab/device-recording/playback",
+        "route": "/api/v1/onvif/lab/device-recording/playback",
+        "status": 404,
+        "script": "pm.test(\"拒绝不匹配的录像令牌\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(r).not.to.have.property(\"data\");});",
+        "code": 404,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"from\":\"{{onFrom}}\",\"to\":\"{{onTo}}\",\"recordingToken\":\"unrelated-recording\"}",
+        "msg": "此时间段未找到所选录像"
+      },
+      {
+        "label": "按检索结果开启回放",
+        "method": "POST",
+        "path": "/api/v1/onvif/lab/device-recording/playback",
+        "route": "/api/v1/onvif/lab/device-recording/playback",
+        "status": 200,
+        "script": "pm.test(\"按检索结果开启回放\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.include({node:\"zlm-product\",app:\"onvif-preview\",vhost:\"__defaultVhost__\"});e(d.stream).to.match(/^[a-f0-9]{32}$/);e(d.expiresAt).to.be.within(Date.now()+240000,Date.now()+305000);save(\"onStream\",d.stream);e(pm.response.text()).not.to.include(v(\"qaCameraPassword\"));e(pm.response.text()).not.to.include(\"sealed_password\");});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"from\":\"{{onFrom}}\",\"to\":\"{{onTo}}\",\"recordingToken\":\"{{onRecording}}\"}"
+      },
+      {
+        "label": "停止归档回放",
+        "method": "DELETE",
+        "path": "/api/v1/onvif/lab/device-recording/playback/{{onStream}}",
+        "route": "/api/v1/onvif/lab/device-recording/playback/{stream}",
+        "status": 200,
+        "script": "pm.test(\"停止归档回放\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(r.msg).to.eql(\"操作成功\");e(r).not.to.have.property(\"data\");});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "关闭本次模拟服务",
+        "method": "DELETE",
+        "path": "/api/v1/onvif/lab/server",
+        "route": "/api/v1/onvif/lab/server",
+        "status": 200,
+        "script": "pm.test(\"关闭本次模拟服务\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(r.msg).to.eql(\"操作成功\");e(r).not.to.have.property(\"data\");});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "确认关闭与会话清除",
+        "method": "GET",
+        "path": "/api/v1/onvif/lab/server",
+        "route": "/api/v1/onvif/lab/server",
+        "status": 200,
+        "script": "pm.test(\"确认关闭与会话清除\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql({configured:true,running:false,owned:false,endpoint:null});});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "模拟服务未落设备表",
+        "method": "GET",
+        "path": "/api/v1/onvif/devices",
+        "route": "/api/v1/onvif/devices",
+        "status": 200,
+        "script": "pm.test(\"模拟服务未落设备表\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql([]);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "删除本次节点",
+        "method": "DELETE",
+        "path": "/api/v1/mediaNode/delete/{{onNode}}",
+        "route": "/api/v1/mediaNode/delete/{id}",
+        "status": 200,
+        "script": "pm.test(\"删除本次节点\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(r.msg).to.eql(\"删除成功\");e(r).not.to.have.property(\"data\");});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "节点清空",
+        "method": "GET",
+        "path": "/api/v1/onvif/nodes",
+        "route": "/api/v1/onvif/nodes",
+        "status": 200,
+        "script": "pm.test(\"节点清空\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql([]);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "登出并销毁本地令牌",
+        "method": "POST",
+        "path": "/auth/logout",
+        "route": "/auth/logout",
+        "status": 200,
+        "script": "pm.test(\"登出并销毁本地令牌\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(r.msg).to.eql(\"操作成功\");e(r).not.to.have.property(\"data\");pm.variables.unset(\"qaToken\");e(v(\"qaToken\")).to.eql(undefined);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      }
+    ]
+  }
+}

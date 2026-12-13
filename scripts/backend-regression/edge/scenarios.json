@@ -1,0 +1,416 @@
+{
+  "version": "edge-errors-1.0",
+  "commit": "f585ea0a8dc8ab021e35f0bcfeb395f11db902d9",
+  "groups": {
+    "地图代理 · 不匹配标识拒绝与配置保持": [
+      {
+        "label": "管理员登录",
+        "path": "/auth/login",
+        "route": "/auth/login",
+        "method": "POST",
+        "status": 200,
+        "headers": [],
+        "code": 0,
+        "body": "{\"username\":\"{{qaUsername}}\",\"password\":\"{{qaPassword}}\"}",
+        "script": "pm.test(\"管理员登录\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),h=k=>pm.response.headers.get(k)||\"\";const j=pm.response.json(),d=j.data;e(d.accessToken).to.be.a(\"string\").and.not.empty;set(\"qaToken\",d.accessToken);});"
+      },
+      {
+        "label": "确认初始配置为空",
+        "path": "/business-settings/amap",
+        "route": "/business-settings/amap",
+        "method": "GET",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "code": 0,
+        "script": "pm.test(\"确认初始配置为空\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),h=k=>pm.response.headers.get(k)||\"\";const j=pm.response.json(),d=j.data;e(h(\"Cache-Control\")).to.include(\"no-store\");e(d).to.eql({\"webKey\":\"\",\"securityCodeConfigured\":false,\"mapEnabled\":true,\"ready\":false,\"securityCodeUnreadable\":false});e(v(\"mapSecA\")).to.match(/^[0-9a-fA-F]{32}$/);e(pm.response.text().includes(v(\"mapSecA\"))).to.eql(false);});"
+      },
+      {
+        "label": "保存临时地图配置",
+        "path": "/business-settings/amap",
+        "route": "/business-settings/amap",
+        "method": "PUT",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "code": 0,
+        "body": "{\"webKey\":\"edge_map_test_A\",\"securityCode\":\"{{mapSecA}}\"}",
+        "script": "pm.test(\"保存临时地图配置\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),h=k=>pm.response.headers.get(k)||\"\";const j=pm.response.json(),d=j.data;e(h(\"Cache-Control\")).to.include(\"no-store\");e(d).to.eql({\"webKey\":\"edge_map_test_A\",\"securityCodeConfigured\":true,\"mapEnabled\":true,\"ready\":true,\"securityCodeUnreadable\":false});e(v(\"mapSecA\")).to.match(/^[0-9a-fA-F]{32}$/);e(pm.response.text().includes(v(\"mapSecA\"))).to.eql(false);});"
+      },
+      {
+        "label": "确认启用且不回显安全码",
+        "path": "/business-settings/amap",
+        "route": "/business-settings/amap",
+        "method": "GET",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "code": 0,
+        "script": "pm.test(\"确认启用且不回显安全码\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),h=k=>pm.response.headers.get(k)||\"\";const j=pm.response.json(),d=j.data;e(h(\"Cache-Control\")).to.include(\"no-store\");e(d).to.eql({\"webKey\":\"edge_map_test_A\",\"securityCodeConfigured\":true,\"mapEnabled\":true,\"ready\":true,\"securityCodeUnreadable\":false});e(v(\"mapSecA\")).to.match(/^[0-9a-fA-F]{32}$/);e(pm.response.text().includes(v(\"mapSecA\"))).to.eql(false);});"
+      },
+      {
+        "label": "初始化拒绝不匹配标识",
+        "path": "/_AMapService/v3/log/init?key=edge_wrong_key&platform=JS",
+        "route": "/_AMapService/v3/log/init",
+        "method": "GET",
+        "status": 400,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          },
+          {
+            "name": "Referer",
+            "value": "http://127.0.0.1:19091/map?view=sample",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"初始化拒绝不匹配标识\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),h=k=>pm.response.headers.get(k)||\"\";e(pm.response.text()).to.eql(\"\");e(h(\"Cache-Control\")).to.eql(\"\");e(h(\"ETag\")).to.eql(\"\");e(h(\"Location\")).to.eql(\"\");e(h(\"Content-Type\")).to.eql(\"\");});"
+      },
+      {
+        "label": "坐标转换拒绝不匹配标识",
+        "path": "/_AMapService/v3/assistant/coordinate/convert?key=edge_wrong_key&locations=121.43%2C31.21&coordsys=gps",
+        "route": "/_AMapService/v3/assistant/coordinate/convert",
+        "method": "GET",
+        "status": 400,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          },
+          {
+            "name": "Referer",
+            "value": "http://127.0.0.1:19091/map?view=sample",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"坐标转换拒绝不匹配标识\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),h=k=>pm.response.headers.get(k)||\"\";e(pm.response.text()).to.eql(\"\");e(h(\"Cache-Control\")).to.eql(\"\");e(h(\"ETag\")).to.eql(\"\");e(h(\"Location\")).to.eql(\"\");e(h(\"Content-Type\")).to.eql(\"\");});"
+      },
+      {
+        "label": "样式请求拒绝不匹配标识",
+        "path": "/_AMapService/v4/map/styles?key=edge_wrong_key&style=night&callback=audit.styles",
+        "route": "/_AMapService/v4/map/styles",
+        "method": "GET",
+        "status": 400,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          },
+          {
+            "name": "Referer",
+            "value": "http://127.0.0.1:19091/map?view=sample",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"样式请求拒绝不匹配标识\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),h=k=>pm.response.headers.get(k)||\"\";e(pm.response.text()).to.eql(\"\");e(h(\"Cache-Control\")).to.eql(\"\");e(h(\"ETag\")).to.eql(\"\");e(h(\"Location\")).to.eql(\"\");e(h(\"Content-Type\")).to.eql(\"\");});"
+      },
+      {
+        "label": "拒绝之后配置完整",
+        "path": "/business-settings/amap",
+        "route": "/business-settings/amap",
+        "method": "GET",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "code": 0,
+        "script": "pm.test(\"拒绝之后配置完整\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),h=k=>pm.response.headers.get(k)||\"\";const j=pm.response.json(),d=j.data;e(h(\"Cache-Control\")).to.include(\"no-store\");e(d).to.eql({\"webKey\":\"edge_map_test_A\",\"securityCodeConfigured\":true,\"mapEnabled\":true,\"ready\":true,\"securityCodeUnreadable\":false});e(v(\"mapSecA\")).to.match(/^[0-9a-fA-F]{32}$/);e(pm.response.text().includes(v(\"mapSecA\"))).to.eql(false);});"
+      },
+      {
+        "label": "管理员注销",
+        "path": "/auth/logout",
+        "route": "/auth/logout",
+        "method": "POST",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "code": 0,
+        "script": "pm.test(\"管理员注销\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),h=k=>pm.response.headers.get(k)||\"\";const j=pm.response.json(),d=j.data;e(j.msg).to.eql(\"操作成功\");pm.variables.unset(\"qaToken\");});"
+      }
+    ],
+    "图像缩略图 · 规格权限与资产状态": [
+      {
+        "label": "管理员登录",
+        "path": "/auth/login",
+        "route": "/auth/login",
+        "method": "POST",
+        "status": 200,
+        "headers": [],
+        "code": 0,
+        "body": "{\"username\":\"{{qaUsername}}\",\"password\":\"{{qaPassword}}\"}",
+        "script": "pm.test(\"管理员登录\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),h=k=>pm.response.headers.get(k)||\"\";const j=pm.response.json(),d=j.data;e(d.accessToken).to.be.a(\"string\").and.not.empty;set(\"qaToken\",d.accessToken);});"
+      },
+      {
+        "label": "创建无角色的临时账号",
+        "path": "/user",
+        "route": "/user",
+        "method": "POST",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "code": 0,
+        "body": "{\"username\":\"EdgeQA{{mapStamp}}\",\"password\":\"{{mapMember}}\",\"nickname\":\"EdgeQA{{mapStamp}}\",\"status\":1,\"roleIds\":[]}",
+        "pre": "pm.variables.set(\"mapStamp\",String(Date.now()));",
+        "script": "pm.test(\"创建无角色的临时账号\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),h=k=>pm.response.headers.get(k)||\"\";const j=pm.response.json(),d=j.data;e(Number(d)).to.be.above(1);set(\"mapUser\",d);});"
+      },
+      {
+        "label": "普通账号登录",
+        "path": "/auth/login",
+        "route": "/auth/login",
+        "method": "POST",
+        "status": 200,
+        "headers": [],
+        "code": 0,
+        "body": "{\"username\":\"EdgeQA{{mapStamp}}\",\"password\":\"{{mapMember}}\"}",
+        "script": "pm.test(\"普通账号登录\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),h=k=>pm.response.headers.get(k)||\"\";const j=pm.response.json(),d=j.data;e(d.accessToken).to.be.a(\"string\").and.not.empty;set(\"memberToken\",d.accessToken);});"
+      },
+      {
+        "label": "确认普通账号身份",
+        "path": "/user/info",
+        "route": "/user/info",
+        "method": "GET",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{memberToken}}",
+            "enable": true
+          }
+        ],
+        "code": 0,
+        "script": "pm.test(\"确认普通账号身份\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),h=k=>pm.response.headers.get(k)||\"\";const j=pm.response.json(),d=j.data;e(d.username).to.eql(\"EdgeQA\"+v(\"mapStamp\"));});"
+      },
+      {
+        "label": "无权账号禁止读取现有图片",
+        "path": "/api/v1/images/edge-ready/thumbnail?profile=table",
+        "route": "/api/v1/images/{assetId}/thumbnail",
+        "method": "GET",
+        "status": 403,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{memberToken}}",
+            "enable": true
+          }
+        ],
+        "code": 710018,
+        "msg": "没有图像资源操作权限",
+        "script": "pm.test(\"无权账号禁止读取现有图片\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),h=k=>pm.response.headers.get(k)||\"\";const j=pm.response.json(),d=j.data;e(j).to.eql({\"code\":710018,\"msg\":\"没有图像资源操作权限\"});e(h(\"Content-Type\")).to.include(\"application/json\");[\"Cache-Control\",\"ETag\",\"Content-Disposition\",\"Location\"].forEach(k=>e(h(k)).to.eql(\"\"));e(pm.response.text()).not.to.match(/storageKey|storageNode|workerNode|internalUrl|exception|stackTrace|edge-private|Bearer /i);});"
+      },
+      {
+        "label": "权限检查先于规格和资产查询",
+        "path": "/api/v1/images/edge-absent/thumbnail?profile=invalid",
+        "route": "/api/v1/images/{assetId}/thumbnail",
+        "method": "GET",
+        "status": 403,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{memberToken}}",
+            "enable": true
+          }
+        ],
+        "code": 710018,
+        "msg": "没有图像资源操作权限",
+        "script": "pm.test(\"权限检查先于规格和资产查询\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),h=k=>pm.response.headers.get(k)||\"\";const j=pm.response.json(),d=j.data;e(j).to.eql({\"code\":710018,\"msg\":\"没有图像资源操作权限\"});e(h(\"Content-Type\")).to.include(\"application/json\");[\"Cache-Control\",\"ETag\",\"Content-Disposition\",\"Location\"].forEach(k=>e(h(k)).to.eql(\"\"));e(pm.response.text()).not.to.match(/storageKey|storageNode|workerNode|internalUrl|exception|stackTrace|edge-private|Bearer /i);});"
+      },
+      {
+        "label": "普通账号注销",
+        "path": "/auth/logout",
+        "route": "/auth/logout",
+        "method": "POST",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{memberToken}}",
+            "enable": true
+          }
+        ],
+        "code": 0,
+        "script": "pm.test(\"普通账号注销\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),h=k=>pm.response.headers.get(k)||\"\";const j=pm.response.json(),d=j.data;e(j.msg).to.eql(\"操作成功\");pm.variables.unset(\"memberToken\");});"
+      },
+      {
+        "label": "删除临时账号",
+        "path": "/user/{{mapUser}}",
+        "route": "/user/{id}",
+        "method": "DELETE",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "code": 0,
+        "script": "pm.test(\"删除临时账号\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),h=k=>pm.response.headers.get(k)||\"\";const j=pm.response.json(),d=j.data;e(d).to.eql(true);});"
+      },
+      {
+        "label": "验证临时用户名已释放",
+        "path": "/user/check-username/EdgeQA{{mapStamp}}?excludeId=0",
+        "route": "/user/check-username/{username}",
+        "method": "GET",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "code": 0,
+        "script": "pm.test(\"验证临时用户名已释放\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),h=k=>pm.response.headers.get(k)||\"\";const j=pm.response.json(),d=j.data;e(d).to.eql(false);});"
+      },
+      {
+        "label": "同一非法规格先于不存在资产检查",
+        "path": "/api/v1/images/edge-absent/thumbnail?profile=invalid",
+        "route": "/api/v1/images/{assetId}/thumbnail",
+        "method": "GET",
+        "status": 400,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "code": 710010,
+        "msg": "缩略图规格无效",
+        "script": "pm.test(\"同一非法规格先于不存在资产检查\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),h=k=>pm.response.headers.get(k)||\"\";const j=pm.response.json(),d=j.data;e(j).to.eql({\"code\":710010,\"msg\":\"缩略图规格无效\"});e(h(\"Content-Type\")).to.include(\"application/json\");[\"Cache-Control\",\"ETag\",\"Content-Disposition\",\"Location\"].forEach(k=>e(h(k)).to.eql(\"\"));e(pm.response.text()).not.to.match(/storageKey|storageNode|workerNode|internalUrl|exception|stackTrace|edge-private|Bearer /i);});"
+      },
+      {
+        "label": "不可读状态返回冲突",
+        "path": "/api/v1/images/edge-conflict/thumbnail?profile=gallery",
+        "route": "/api/v1/images/{assetId}/thumbnail",
+        "method": "GET",
+        "status": 409,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "code": 710005,
+        "msg": "图像资产状态不允许该操作",
+        "script": "pm.test(\"不可读状态返回冲突\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),h=k=>pm.response.headers.get(k)||\"\";const j=pm.response.json(),d=j.data;e(j).to.eql({\"code\":710005,\"msg\":\"图像资产状态不允许该操作\"});e(h(\"Content-Type\")).to.include(\"application/json\");[\"Cache-Control\",\"ETag\",\"Content-Disposition\",\"Location\"].forEach(k=>e(h(k)).to.eql(\"\"));e(pm.response.text()).not.to.match(/storageKey|storageNode|workerNode|internalUrl|exception|stackTrace|edge-private|Bearer /i);});"
+      },
+      {
+        "label": "已删除资产返回已失效",
+        "path": "/api/v1/images/edge-gone/thumbnail?profile=table",
+        "route": "/api/v1/images/{assetId}/thumbnail",
+        "method": "GET",
+        "status": 410,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "code": 710009,
+        "msg": "图像资产已删除",
+        "script": "pm.test(\"已删除资产返回已失效\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),h=k=>pm.response.headers.get(k)||\"\";const j=pm.response.json(),d=j.data;e(j).to.eql({\"code\":710009,\"msg\":\"图像资产已删除\"});e(h(\"Content-Type\")).to.include(\"application/json\");[\"Cache-Control\",\"ETag\",\"Content-Disposition\",\"Location\"].forEach(k=>e(h(k)).to.eql(\"\"));e(pm.response.text()).not.to.match(/storageKey|storageNode|workerNode|internalUrl|exception|stackTrace|edge-private|Bearer /i);});"
+      },
+      {
+        "label": "合成图片正常生成私有缩略图",
+        "path": "/api/v1/images/edge-ready/thumbnail?profile=table",
+        "route": "/api/v1/images/{assetId}/thumbnail",
+        "method": "GET",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"合成图片正常生成私有缩略图\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),h=k=>pm.response.headers.get(k)||\"\";e(h(\"Content-Type\")).to.include(\"image/jpeg\");e(Number(h(\"Content-Length\"))).to.be.within(1,65536);e(h(\"ETag\")).to.match(/^\"sha256:[a-f0-9]{64}\"$/);e(h(\"Cache-Control\")).to.include(\"private\");e(h(\"Cache-Control\")).to.include(\"max-age=300\");e(h(\"X-Content-Type-Options\")).to.eql(\"nosniff\");});"
+      },
+      {
+        "label": "同一源图零宽度元数据不可派生",
+        "path": "/api/v1/images/edge-zero/thumbnail?profile=table",
+        "route": "/api/v1/images/{assetId}/thumbnail",
+        "method": "GET",
+        "status": 503,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "code": 710013,
+        "msg": "缩略图暂时不可用",
+        "script": "pm.test(\"同一源图零宽度元数据不可派生\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),h=k=>pm.response.headers.get(k)||\"\";const j=pm.response.json(),d=j.data;e(j).to.eql({\"code\":710013,\"msg\":\"缩略图暂时不可用\"});e(h(\"Content-Type\")).to.include(\"application/json\");[\"Cache-Control\",\"ETag\",\"Content-Disposition\",\"Location\"].forEach(k=>e(h(k)).to.eql(\"\"));e(pm.response.text()).not.to.match(/storageKey|storageNode|workerNode|internalUrl|exception|stackTrace|edge-private|Bearer /i);});"
+      },
+      {
+        "label": "合法元数据但独立存储对象缺失",
+        "path": "/api/v1/images/edge-missing-object/thumbnail?profile=gallery",
+        "route": "/api/v1/images/{assetId}/thumbnail",
+        "method": "GET",
+        "status": 503,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "code": 710007,
+        "msg": "图像存储读取失败",
+        "script": "pm.test(\"合法元数据但独立存储对象缺失\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),h=k=>pm.response.headers.get(k)||\"\";const j=pm.response.json(),d=j.data;e(j).to.eql({\"code\":710007,\"msg\":\"图像存储读取失败\"});e(h(\"Content-Type\")).to.include(\"application/json\");[\"Cache-Control\",\"ETag\",\"Content-Disposition\",\"Location\"].forEach(k=>e(h(k)).to.eql(\"\"));e(pm.response.text()).not.to.match(/storageKey|storageNode|workerNode|internalUrl|exception|stackTrace|edge-private|Bearer /i);});"
+      },
+      {
+        "label": "管理员注销",
+        "path": "/auth/logout",
+        "route": "/auth/logout",
+        "method": "POST",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "code": 0,
+        "script": "pm.test(\"管理员注销\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),h=k=>pm.response.headers.get(k)||\"\";const j=pm.response.json(),d=j.data;e(j.msg).to.eql(\"操作成功\");pm.variables.unset(\"qaToken\");});"
+      }
+    ]
+  }
+}
