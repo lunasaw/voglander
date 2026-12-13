@@ -425,10 +425,32 @@ public class MediaPlayServiceImpl implements MediaPlayService {
     @Override
     public void closeStream(String streamId, String reason) {
         Assert.hasText(streamId, "streamId不能为空");
-        tryCloseStream(streamId, (reason == null || reason.isBlank()) ? "idle_gc" : reason);
+        tryCloseStream(streamId, reason);
+    }
+
+    @Override
+    public void closeStreamFromNode(String streamId, String serverId, String reason) {
+        Assert.hasText(streamId, "streamId不能为空");
+        // 与建流时清理 stale_media 顺序一致：先持建流锁，再取关流锁。只在回调入口获取，避免重入。
+        String lockKey = LOCK_PREFIX + streamId;
+        String token = redisLockUtil.generateLockValue();
+        if (!Boolean.TRUE.equals(redisLockUtil.tryLock(lockKey, token, LOCK_HOLD_SEC, LOCK_WAIT_SEC))) {
+            log.warn("下线回调等待建流锁超时，跳过关流, streamId={}, serverId={}", streamId, serverId);
+            return;
+        }
+        try {
+            tryCloseStream(streamId, reason, serverId);
+        } finally {
+            redisLockUtil.unLock(lockKey, token);
+        }
     }
 
     private boolean tryCloseStream(String streamId, String sseReason) {
+        return tryCloseStream(streamId, sseReason, null);
+    }
+
+    private boolean tryCloseStream(String streamId, String reason, String serverId) {
+        String sseReason = (reason == null || reason.isBlank()) ? "idle_gc" : reason;
         // 关流去重：ZLM 多 schema 并发回调下，仅首个抢到锁的线程执行真实收尾，其余短路。
         // 抢锁失败即视为"已有线程在关"，直接返回（幂等：真正的 BYE/forceClose 只发一次）。
         // 用单次非阻塞 lock（非 tryLock 退避重试），抢不到立即放弃。
@@ -441,19 +463,33 @@ public class MediaPlayServiceImpl implements MediaPlayService {
             return false;
         }
         try {
-            doCloseStream(streamId, sseReason);
+            MediaSessionDTO session = mediaSessionManager.getByStreamId(streamId);
+            if (serverId != null && !serverId.isBlank() && !ownsStream(streamId, serverId, session)) {
+                log.debug("忽略不属于当前会话的下线回调, streamId={}, serverId={}", streamId, serverId);
+                return false;
+            }
+            doCloseStream(streamId, sseReason, session);
             return true;
         } finally {
             redisLockUtil.unLock(closeLockKey, closeLockValue);
         }
     }
 
-    /**
-     * 关流真实收尾（已被 {@link #closeStream(String, String)} 的去重锁保护，单次执行）。
-     */
-    private void doCloseStream(String streamId, String sseReason) {
-        MediaSessionDTO session = mediaSessionManager.getByStreamId(streamId);
+    // 数据库决定协议终止目标，Redis 决定实际被清理的播放会话。二者存在时均须匹配。
+    private boolean ownsStream(String streamId, String serverId, MediaSessionDTO session) {
+        if (session != null && !serverId.equals(session.getNodeServerId())) {
+            return false;
+        }
+        LiveSessionInfo cached = liveStreamRegistry.getSession(streamId);
+        if (cached != null) {
+            return serverId.equals(cached.getNodeServerId());
+        }
+        // 重复回调可能在上一次收尾释放建流锁后才进入，避免再次终止已关会话。
+        return session != null && !Integer.valueOf(MediaSessionConstant.Status.CLOSED).equals(session.getStatus());
+    }
 
+    /** 在关流锁内沿用刚核对的会话，不能再次按可复用的 streamId 选择终止目标。 */
+    private void doCloseStream(String streamId, String sseReason, MediaSessionDTO session) {
         // 1. 协议特定收尾：关收流端 + 终止协议会话（GB28181: closeRtpServer + sendBye）。
         //    按设备协议解析 handler；解析失败（设备已删等）跳过协议收尾，不阻断后续幂等清理。
         if (session != null) {

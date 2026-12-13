@@ -1,0 +1,32 @@
+{
+  "files": [
+    "voglander-service/src/main/java/io/github/lunasaw/voglander/service/live/LiveStreamEventListener.java",
+    "voglander-service/src/main/java/io/github/lunasaw/voglander/service/live/MediaPlayService.java",
+    "voglander-service/src/main/java/io/github/lunasaw/voglander/service/live/impl/MediaPlayServiceImpl.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/service/live/LiveStreamEventListenerOfflineTest.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/service/live/StreamOfflineOwnershipTest.java"
+  ],
+  "reason": "同一直播流从 A 切到 B，迟到下线与无人观看回调不得误关 B。验证取锁前换流、关流期间互斥、数据库与 Redis 归属冲突或缺失、无来源兼容及当前节点收尾。监听器透传与通用关流共用判定路径，核对空流、默认原因、空会话和锁冲突。",
+  "fixture": "redis",
+  "tests": [
+    "io.github.lunasaw.voglander.service.live.StreamOfflineOwnershipTest#lateOfflineKeepsReplacement",
+    "io.github.lunasaw.voglander.service.live.StreamOfflineOwnershipTest#lateNoneReaderKeepsPendingReplacement",
+    "io.github.lunasaw.voglander.service.live.StreamOfflineOwnershipTest#currentOfflineClosesOnlyReplacement",
+    "io.github.lunasaw.voglander.service.live.StreamOfflineOwnershipTest#currentNoneReaderClosesReplacement",
+    "io.github.lunasaw.voglander.service.live.StreamOfflineOwnershipTest#switchBeforeLockRechecksTarget",
+    "io.github.lunasaw.voglander.service.live.StreamOfflineOwnershipTest#redisOnlySessionChecksOwner",
+    "io.github.lunasaw.voglander.service.live.StreamOfflineOwnershipTest#conflictingOwnersPreventTeardown",
+    "io.github.lunasaw.voglander.service.live.StreamOfflineOwnershipTest#databaseOnlySessionChecksOwner",
+    "io.github.lunasaw.voglander.service.live.StreamOfflineOwnershipTest#busyEstablishLockPreventsTeardown",
+    "io.github.lunasaw.voglander.service.live.StreamOfflineOwnershipTest#missingSourceRetainsLegacyClose",
+    "io.github.lunasaw.voglander.service.live.StreamOfflineOwnershipTest#blankSourceRetainsLegacyClose",
+    "io.github.lunasaw.voglander.service.live.LiveStreamEventListenerOfflineTest#onStreamOffline_delegatesCloseStream_streamOffline",
+    "io.github.lunasaw.voglander.service.live.LiveStreamEventListenerOfflineTest#onStreamOffline_delegatesCloseStream_noneReader",
+    "io.github.lunasaw.voglander.service.live.LiveStreamEventListenerOfflineTest#onStreamOffline_blankStreamId_noop",
+    "io.github.lunasaw.voglander.service.live.impl.MediaPlayServiceCloseStreamTest#closeStream_realClose",
+    "io.github.lunasaw.voglander.service.live.impl.MediaPlayServiceCloseStreamTest#closeStream_noSession_stillCleansUp",
+    "io.github.lunasaw.voglander.service.live.impl.MediaPlayServiceCloseStreamTest#closeStream_withReason_propagatesToSse",
+    "io.github.lunasaw.voglander.service.live.impl.MediaPlayServiceCloseStreamTest#closeStream_default_reasonIdleGc",
+    "io.github.lunasaw.voglander.service.live.impl.MediaPlayServiceCloseStreamTest#closeStream_lockHeld_skipsAllTeardown"
+  ]
+}
