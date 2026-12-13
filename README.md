@@ -101,7 +101,7 @@
   </tr>
   <tr>
     <td align="center"><img src="docs/readme-assets/screens/17-v11-timeline-evidence-replay.png" alt="事件时间轴与证据录像" /><br/><b>事件时间轴与证据录像回看（V11 离线验收）</b></td>
-    <td align="center"><img src="doc/1.0.6/image.png" alt="GB28181 协议验证台" /><br/><b>GB28181 协议验证台（同进程 SIP 自环）</b></td>
+    <td align="center"><img src="docs/readme-assets/screens/15-gb28181-protocol-lab.png" alt="GB28181 协议验证台" /><br/><b>GB28181 协议验证台（同进程 SIP 自环）</b></td>
   </tr>
 </table>
 
@@ -252,7 +252,7 @@ mvn spring-boot:run -pl voglander-web -Dspring-boot.run.profiles=dev,repo,inte,l
 
 ## 🏗️ 系统架构与技术栈
 
-![系统架构（1.0.7 快照）](doc/1.0.7/ARCHITECTURE.png)
+![系统架构（1.0.7 快照）](docs/readme-assets/architecture-1.0.7.png)
 
 | 类别 | 选型 | 版本 |
 | --- | --- | --- |
@@ -269,10 +269,10 @@ mvn spring-boot:run -pl voglander-web -Dspring-boot.run.profiles=dev,repo,inte,l
 
 | 主题 | 文档入口 |
 | --- | --- |
-| 文档索引 | [文档总览](docs/README.md) · [版本档案](doc/README.md) · [测试规范](doc/1.0.10/README.md) · [验收记录](docs/acceptance/README.md) · [压测报告](docs/benchmarks/README.md) |
-| 架构与开发 | [系统架构总览](doc/architecture/current/ARCHITECTURE-OVERVIEW.md) · [区域媒体编排](docs/architecture/regional-media-workbench.md) · [开发工作流](doc/DEVELOPMENT_WORKFLOW.md) · [Apifox 接口文档](https://oiwwkhlq1a.apifox.cn/) |
+| 文档索引 | [文档总览](docs/README.md) · [开发指南](docs/development/README.md) · [测试规范](docs/development/testing/README.md) · [验收记录](docs/acceptance/README.md) · [压测报告](docs/benchmarks/README.md) |
+| 架构与开发 | [系统架构总览](docs/architecture/overview.md) · [区域媒体编排](docs/architecture/regional-media-workbench.md) · [开发工作流](docs/development/workflow.md) · [Apifox 接口文档](https://oiwwkhlq1a.apifox.cn/) |
 | 部署与插件 | [单站点 Docker 部署](deploy/single-site/README.md) · [AI 算法插件示例](plugins/synthetic-vision/README.md) |
-| 协议与验收 | [协议验证台](scripts/lab-e2e/README.md) · [2万设备压测报告](docs/benchmarks/gb28181-pg12-20k-20261206/README.md) · [双平台级联演练](scripts/cascade-e2e/README.md) · [独立信令验证](deploy/single-site/tests/SIGNALING-INDEPENDENT.md) · [国标位置与地图验收](doc/GB28181-MAP-ACCEPTANCE.md) |
+| 协议与验收 | [协议验证台](scripts/lab-e2e/README.md) · [2万设备压测报告](docs/benchmarks/gb28181-pg12-20k-20261206/README.md) · [双平台级联演练](scripts/cascade-e2e/README.md) · [独立信令验证](deploy/single-site/tests/SIGNALING-INDEPENDENT.md) · [国标位置与地图验收](docs/acceptance/gb28181-map.md) |
 | 前端与发布 | [视觉工作台演示](https://github.com/lunasaw/voglander-vben-frontend/tree/dev/docs/vision-mission-console) · [跨段回放验收](https://github.com/lunasaw/voglander-vben-frontend/tree/dev/docs/acceptance/47098910413) · [Releases](https://github.com/lunasaw/voglander/releases) · [Issues](https://github.com/lunasaw/voglander/issues) |
 
 常用测试命令：

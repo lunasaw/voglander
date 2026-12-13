@@ -10,8 +10,8 @@
 | --- | --- | --- |
 | 运行设置与集群 | [Mac 启动与双区域验收](mac-startup-cluster-20261208.md) | 启动诊断、业务开关、北京与上海节点 |
 | GB28181 | [托管协议台本机验收](mac-managed-gb-lab-20261208.md) · [独立信令验证](../../deploy/single-site/tests/SIGNALING-INDEPENDENT.md) | 候选版本、模拟设备、信令和媒体边界 |
-| 国标地图 | [设备地图与识别事件](../../doc/GB28181-MAP-ACCEPTANCE.md) | 坐标基准、位置上报、事件发生时的机位 |
-| 图像采集 | [1.0.9 本地证据](../../doc/1.0.9/IMAGE-ASSET-COLLECTION-ACCEPTANCE.md) · [启动与图像采集候选](production-image-candidate-20261208.md) | 区分早期本地测试和后续候选的实测范围 |
+| 国标地图 | [设备地图与识别事件](gb28181-map.md) | 坐标基准、位置上报、事件发生时的机位 |
+| 图像采集 | [启动与图像采集候选](production-image-candidate-20261208.md) | 候选版本、实测范围、未验证项和复跑入口 |
 | 共享区划 | [行政区划与实际产图](shared-administrative-regions-local-20261208.md) · [区划配置](../image-collection-regions.md) | 区划选择、设备绑定与历史任务快照 |
 
 ## ONVIF

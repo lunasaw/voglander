@@ -1,7 +1,7 @@
 # Voglander 需求开发规范 — AI Agent 工作流
 
 > 本文档面向 **AI Agent（Claude / Cursor / Codex 等）**，描述在 voglander 工程中处理一项需求从接收到交付的完整执行规范。  
-> 编码规则与架构约定以 [CLAUDE.md](../CLAUDE.md) 为唯一真相源，本文档仅定义**过程**，不重复规则。
+> 编码规则与架构约定以 [CLAUDE.md](../../CLAUDE.md) 为唯一真相源，本文档仅定义**过程**，不重复规则。
 
 ---
 

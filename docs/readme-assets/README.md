@@ -2,7 +2,7 @@
 
 [文档总览](../README.md) · [首页截图展示](../../README.md#-界面截图) · [验收记录](../acceptance/README.md)
 
-首页截图取自隔离验收环境，使用模拟设备和合成视频。下表链接到原文件，便于按界面选图。查找历史架构图请使用[版本档案](../../doc/README.md)。
+首页截图取自隔离验收环境，使用模拟设备和合成视频。下表链接到原文件，便于按界面选图。首页使用的[架构图](architecture-1.0.7.png)是 1.0.7 快照，模块和时序图见[架构总览](../architecture/overview.md)。
 
 ## 概览与地图
 
@@ -15,7 +15,7 @@
 
 | 界面 | 截图 |
 | --- | --- |
-| GB28181 | [设备注册](screens/02-gb28181-device-registration.png) · [级联点播](screens/03-gb28181-cascade-live.png) · [1.0.6 协议验证台](../../doc/1.0.6/image.png) |
+| GB28181 | [设备注册](screens/02-gb28181-device-registration.png) · [级联点播](screens/03-gb28181-cascade-live.png) · [1.0.6 协议验证台](screens/15-gb28181-protocol-lab.png) |
 | 实时预览 | [HTTP-FLV](screens/06-http-flv-live.png) · [WebRTC](screens/07-webrtc-live.png) · [双向对讲](screens/11-gb28181-two-way-talk.png) |
 | 录像 | [设备录像](screens/08-device-side-recording.png) · [云端回看](screens/09-cloud-recording-playback.png) · [跨段续播](screens/10-cross-segment-recording.png) |
 | ZLM 多中心 | [区域策略](screens/18-zlm-regional-policy-1080p.webp) · [会话绑定与策略审计](screens/18b-zlm-allocation-audit-1080p.webp) |

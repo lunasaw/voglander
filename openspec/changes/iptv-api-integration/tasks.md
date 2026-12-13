@@ -191,7 +191,7 @@
 
 ## 20. 技术文档
 
-- [ ] 20.1 在 `doc/1.10.0/` 下创建 `IPTV-API-INTEGRATION-TECH-PLAN.md`
+- [ ] 20.1 创建 `docs/architecture/iptv-api-integration.md` 并更新专题架构索引
 - [ ] 20.2 编写需求背景章节
 - [ ] 20.3 编写架构设计章节（模块划分、分层职责、数据流图）
 - [ ] 20.4 编写接口设计章节（API 端点列表、请求响应示例）

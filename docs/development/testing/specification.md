@@ -1436,10 +1436,10 @@ public class XxxE2eTest extends BaseE2eTest {
 
 ### 12.1 相关文档
 
-- [测试文档索引与检查清单](README.md) · [快速参考](TESTING_QUICK_REFERENCE.md)
+- [测试文档索引与检查清单](README.md) · [快速参考](quick-reference.md)
 - [测试命令矩阵](#81-测试命令矩阵) · [故障排查指南](#85-故障排查指南)
 - [同步与异步测试基类](#44-manager-层集成测试) · [测试数据清理策略](#72-测试数据清理策略)
-- [Redis、PostgreSQL 等外部依赖的本地开发配置](EXTERNAL_DEPENDENCY_TESTING.md#7-本地开发最佳实践)
+- [Redis、PostgreSQL 等外部依赖的本地开发配置](external-dependencies.md#7-本地开发最佳实践)
 
 ### 12.2 关键类路径
 
@@ -1613,5 +1613,5 @@ public class PostgreSQLIntegrationTest extends BaseTest {
 - [ ] `mvn test -Pintegration-tests` 必须通过（有外部服务）
 - [ ] 测试报告中显示跳过原因
 
-**详细文档**：参见 [EXTERNAL_DEPENDENCY_TESTING.md](./EXTERNAL_DEPENDENCY_TESTING.md)
+详见[外部依赖测试过滤机制](external-dependencies.md)。
 
