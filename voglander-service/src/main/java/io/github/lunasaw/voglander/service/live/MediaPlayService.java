@@ -2,6 +2,7 @@ package io.github.lunasaw.voglander.service.live;
 
 import java.util.List;
 
+import io.github.lunasaw.voglander.manager.domaon.dto.MediaSessionDTO;
 import io.github.lunasaw.voglander.service.live.dto.LivePlayDTO;
 import io.github.lunasaw.voglander.service.live.dto.LiveStartDTO;
 
@@ -54,6 +55,11 @@ public interface MediaPlayService {
 
     /** 仅供周期对账使用。探活明确离线后，在建流和关流锁内确认仍是原 ACTIVE 会话才收尾。 */
     void closeAfterOfflineProbe(ProbeTarget target);
+
+    /**
+     * 节点退出时仅清理枚举到的原会话。节点已不可用，沿用本地收尾语义，不发 BYE。
+     */
+    void closeOnNodeExit(MediaSessionDTO snapshot);
 
     /**
      * 查询直播状态（轮询兜底）。

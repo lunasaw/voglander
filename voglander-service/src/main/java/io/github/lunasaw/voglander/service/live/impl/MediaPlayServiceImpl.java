@@ -429,6 +429,51 @@ public class MediaPlayServiceImpl implements MediaPlayService {
         }
     }
 
+    @Override
+    public void closeOnNodeExit(MediaSessionDTO snapshot) {
+        String streamId = snapshot.getStreamId();
+        if (streamId == null || streamId.isBlank()) {
+            mediaSessionManager.forceClose(snapshot.getId());
+            return;
+        }
+        // 与下线回调保持相同顺序：先建流锁，再关流锁。节点已退出，不走协议终止路径。
+        withStreamLock(streamId, () -> {
+            String closeKey = CLOSE_LOCK_PREFIX + streamId;
+            String owner = redisLockUtil.generateLockValue();
+            if (!Boolean.TRUE.equals(redisLockUtil.lock(closeKey, owner, CLOSE_LOCK_HOLD_SEC))) {
+                return;
+            }
+            try {
+                if (!matchesExitingSession(snapshot, MediaSessionConstant.Status.ACTIVE)) {
+                    return;
+                }
+                mediaSessionManager.forceClose(snapshot.getId());
+                // 写库期间可能停顿超过锁租期。按流名删除引用、等待者和发布事件前再次确认归属。
+                if (!matchesExitingSession(snapshot, MediaSessionConstant.Status.CLOSED)) {
+                    return;
+                }
+                liveStreamRegistry.remove(streamId);
+                sseEventBus.publish(new SseEvent("live.closed",
+                    java.util.Map.of("streamId", streamId, "reason", "node_exited")));
+            } finally {
+                redisLockUtil.unLock(closeKey, owner);
+            }
+        });
+    }
+
+    private boolean matchesExitingSession(MediaSessionDTO snapshot, int expectedStatus) {
+        MediaSessionDTO current = mediaSessionManager.getByStreamId(snapshot.getStreamId());
+        if (current == null || !Objects.equals(expectedStatus, current.getStatus())
+            || !Objects.equals(snapshot.getId(), current.getId())
+            || !Objects.equals(snapshot.getNodeServerId(), current.getNodeServerId())
+            || !Objects.equals(snapshot.getCallId(), current.getCallId())) {
+            return false;
+        }
+        LiveSessionInfo cached = liveStreamRegistry.getSession(snapshot.getStreamId());
+        return cached == null || (Objects.equals(snapshot.getNodeServerId(), cached.getNodeServerId())
+            && Objects.equals(snapshot.getCallId(), cached.getCallId()));
+    }
+
     private void withStreamLock(String streamId, Runnable action) {
         String lockKey = LOCK_PREFIX + streamId;
         String owner = redisLockUtil.generateLockValue();
