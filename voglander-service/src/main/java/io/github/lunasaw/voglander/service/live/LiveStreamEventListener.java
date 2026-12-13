@@ -61,17 +61,12 @@ public class LiveStreamEventListener {
         List<MediaSessionDTO> activeSessions = mediaSessionManager.getActiveSessionsByNode(serverId);
         for (MediaSessionDTO session : activeSessions) {
             try {
-                mediaSessionManager.forceClose(session.getId());
-                if (session.getStreamId() != null) {
-                    liveStreamRegistry.remove(session.getStreamId());
-                    sseEventBus.publish(new SseEvent("live.closed",
-                        Map.of("streamId", session.getStreamId(), "reason", "node_exited")));
-                }
+                mediaPlayService.closeOnNodeExit(session);
             } catch (Exception e) {
                 log.warn("关闭节点退出会话失败, sessionId={}: {}", session.getId(), e.getMessage());
             }
         }
-        log.info("节点退出处理完成, serverId={}, 关闭会话数={}", serverId, activeSessions.size());
+        log.info("节点退出处理完成, serverId={}, 候选会话数={}", serverId, activeSessions.size());
     }
 
     /**

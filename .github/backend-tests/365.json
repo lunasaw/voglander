@@ -1,0 +1,18 @@
+{
+  "files": [
+    "voglander-service/src/main/java/io/github/lunasaw/voglander/service/live/LiveStreamEventListener.java",
+    "voglander-service/src/main/java/io/github/lunasaw/voglander/service/live/MediaPlayService.java",
+    "voglander-service/src/main/java/io/github/lunasaw/voglander/service/live/impl/MediaPlayServiceImpl.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/service/live/NodeExitOwnershipTest.java"
+  ],
+  "reason": "节点退出按旧快照收尾时须保护同名重播的缓存、引用、详情、等待者和关闭通知。覆盖写库后暂停、同节点重开、缓存身份冲突、关流锁占用、正常及缓存已过期的退出。",
+  "fixture": "redis",
+  "tests": [
+    "io.github.lunasaw.voglander.service.live.NodeExitOwnershipTest#exitThreadKeepsReplacement",
+    "io.github.lunasaw.voglander.service.live.NodeExitOwnershipTest#delayedExitKeepsSameNodeReplay",
+    "io.github.lunasaw.voglander.service.live.NodeExitOwnershipTest#currentExitCleansOnlyOnce",
+    "io.github.lunasaw.voglander.service.live.NodeExitOwnershipTest#conflictingCacheKeepsNewViewer",
+    "io.github.lunasaw.voglander.service.live.NodeExitOwnershipTest#exitWithoutCachedSessionClosesRow",
+    "io.github.lunasaw.voglander.service.live.NodeExitOwnershipTest#busyCloseLockSkipsCleanup"
+  ]
+}
