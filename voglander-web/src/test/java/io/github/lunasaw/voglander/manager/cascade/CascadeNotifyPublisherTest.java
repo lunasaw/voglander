@@ -66,18 +66,21 @@ class CascadeNotifyPublisherTest {
         ch.setPlatformId(platformId);
         ch.setLocalChannelId(local);
         ch.setCascadeChannelId(cascade);
+        ch.setEnabled(1);
         return ch;
     }
 
-    private void stubEndpoint(String platformId) {
+    private CascadePlatformDTO stubEndpoint(String platformId) {
         CascadePlatformDTO p = new CascadePlatformDTO();
         p.setPlatformId(platformId);
+        p.setEnabled(1);
         p.setLocalClientId("340200000013200000" + platformId.hashCode());
         when(cascadePlatformManager.getByPlatformId(platformId)).thenReturn(p);
         when(cascadeDeviceSupplier.buildFromDevice(p)).thenReturn(new FromDevice());
         ToDevice to = new ToDevice();
         to.setUserId(platformId);
         when(cascadeDeviceSupplier.buildToDevice(p)).thenReturn(to);
+        return p;
     }
 
     @Test
@@ -151,6 +154,74 @@ class CascadeNotifyPublisherTest {
         try (MockedStatic<ClientCommandSender> mocked = mockStatic(ClientCommandSender.class)) {
             publisher.pushAlarm("DEV", "LOCAL01", "1", "1", "t");
             mocked.verify(() -> ClientCommandSender.sendAlarmNotify(any(), any(), any()), never());
+        }
+    }
+
+    private void subscribeToChannel(CascadeChannelDTO ch) {
+        String pf = ch.getPlatformId();
+        when(cascadeSubscribeManager.listActiveByType(SubType.CATALOG)).thenReturn(List.of(sub(pf, "10")));
+        when(cascadeSubscribeManager.listActiveByType(SubType.ALARM)).thenReturn(List.of(sub(pf, "20")));
+        when(cascadeChannelManager.getByPlatformAndChannel(pf, ch.getLocalChannelId())).thenReturn(ch);
+    }
+
+    private void publishChannelEvents() {
+        publisher.pushCatalogChange("DEV", "LOCAL01", "ON");
+        publisher.pushAlarm("DEV", "LOCAL01", "1", "1", "2026-06-14T10:00:00");
+    }
+
+    private void verifyChannelEvents(MockedStatic<ClientCommandSender> sender) {
+        sender.verify(() -> ClientCommandSender.sendCatalogChangeNotify(any(), any(), eq("10"), any()));
+        sender.verify(() -> ClientCommandSender.sendAlarmNotify(any(), any(), any()));
+        sender.verifyNoMoreInteractions();
+    }
+
+    @Test
+    @DisplayName("通道停用时不发送目录和告警，恢复后按原订阅发送")
+    void disabled_channel_blocks_notifications_until_reenabled() {
+        CascadeChannelDTO ch = channel("PF1", "LOCAL01", "CASCADE01");
+        subscribeToChannel(ch);
+        stubEndpoint("PF1");
+        try (MockedStatic<ClientCommandSender> sender = mockStatic(ClientCommandSender.class)) {
+            ch.setEnabled(0);
+            publishChannelEvents();
+            sender.verifyNoInteractions();
+
+            ch.setEnabled(1);
+            publishChannelEvents();
+            verifyChannelEvents(sender);
+        }
+    }
+
+    @Test
+    @DisplayName("平台停用时即使通道启用也不发目录和告警，恢复后按原订阅发送")
+    void disabled_platform_blocks_notifications_until_reenabled() {
+        subscribeToChannel(channel("PF1", "LOCAL01", "CASCADE01"));
+        CascadePlatformDTO platform = stubEndpoint("PF1");
+        try (MockedStatic<ClientCommandSender> sender = mockStatic(ClientCommandSender.class)) {
+            platform.setEnabled(0);
+            publishChannelEvents();
+            sender.verifyNoInteractions();
+
+            platform.setEnabled(1);
+            publishChannelEvents();
+            verifyChannelEvents(sender);
+        }
+    }
+
+    @Test
+    @DisplayName("设备级告警无需通道映射，仅发给已启用的订阅平台")
+    void device_alarm_requires_enabled_platform() {
+        when(cascadeSubscribeManager.listActiveByType(SubType.ALARM)).thenReturn(List.of(sub("PF1", "20")));
+        CascadePlatformDTO platform = stubEndpoint("PF1");
+        try (MockedStatic<ClientCommandSender> sender = mockStatic(ClientCommandSender.class)) {
+            platform.setEnabled(0);
+            publisher.pushAlarm("DEV", null, "1", "1", "2026-06-14T10:00:00");
+            sender.verifyNoInteractions();
+
+            platform.setEnabled(1);
+            publisher.pushAlarm("DEV", null, "1", "1", "2026-06-14T10:00:00");
+            sender.verify(() -> ClientCommandSender.sendAlarmNotify(any(), any(), any()));
+            sender.verifyNoMoreInteractions();
         }
     }
 }

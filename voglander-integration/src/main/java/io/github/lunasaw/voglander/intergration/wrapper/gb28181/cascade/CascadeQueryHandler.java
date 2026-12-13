@@ -56,11 +56,11 @@ public class CascadeQueryHandler implements QueryListener {
     public DeviceResponse onCatalogQuery(String platformId, DeviceQuery query) {
         List<CascadeChannelDTO> channels = cascadeChannelManager.listByPlatformId(platformId);
         DeviceResponse resp = new DeviceResponse(CmdTypeEnum.CATALOG.getType(), query.getSn(), query.getDeviceId());
-        resp.setSumNum(channels.size());
         List<DeviceItem> items = channels.stream()
             .filter(c -> c.getEnabled() != null && c.getEnabled() == 1)
             .map(this::toDeviceItem)
             .collect(Collectors.toList());
+        resp.setSumNum(items.size());
         resp.setDeviceItemList(items);
         log.info("响应目录查询: platformId={}, channelCount={}", platformId, items.size());
         return resp;
