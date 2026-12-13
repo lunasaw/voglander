@@ -33,14 +33,19 @@ class OnvifPresenceTest {
         when(registry.get(camera.id())).thenReturn(camera);
         var control = new OnvifPresence(registry, network, credentials, new OnvifSoap(network), false);
         try {
-            assertEquals("unknown", control.get(camera.id()).getData().state());
+            var initial = control.get(camera.id()).getData();
+            assertEquals("unknown", initial.state());
+            assertNull(initial.lastSeenAt());
             var online = control.probe(camera.id(), null).getData();
             assertEquals("online", online.state());
             assertNotNull(online.lastSeenAt());
+            assertEquals(online.checkedAt(), online.lastSeenAt());
+            assertEquals(online, control.get(camera.id()).getData());
             denied.set(true);
             var reject = control.probe(camera.id(), null).getData();
             assertEquals("authentication-required", reject.state());
             assertEquals(0, reject.failedProbes());
+            assertEquals(online.lastSeenAt(), reject.lastSeenAt());
         } finally {
             service.stop(0);
         }

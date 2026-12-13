@@ -131,4 +131,39 @@ class BusinessTaskWebAssemblerTest {
         assertEquals(Arrays.asList("MANUAL_RETRY"), constraints.getCapabilities().get("IMAGE_COLLECTION"));
         assertFalse(constraints.getTaskStates().contains("PAYLOAD"));
     }
+
+    @Test
+    void executionDetailReportsOnlyKnownRetryAndResultFacts() {
+        var execution = new BizTaskExecutionDTO();
+        execution.setExecutionId("execution-2");
+        var original = assembler.toExecutionDetailVO(execution, Collections.emptyList());
+        assertNull(original.getRetryOriginExecutionId());
+        assertNull(original.getNextAttemptTime());
+        assertNull(original.getFailureMessage());
+        assertNull(original.getResultRefId());
+
+        var at = LocalDateTime.of(2026, 7, 15, 10, 0);
+        execution.setRetryOriginExecutionId("execution-1");
+        execution.setDeadlineAt(at.plusHours(1));
+        execution.setHeartbeatAt(at);
+        execution.setNextAttemptTime(at.plusMinutes(1));
+        execution.setProgressMessage("Waiting");
+        execution.setFailureMessage("Timeout");
+        var retry = assembler.toExecutionDetailVO(execution, Collections.emptyList());
+        assertEquals("execution-1", retry.getRetryOriginExecutionId());
+        assertEquals("Timeout", retry.getFailureMessage());
+        assertEquals("Waiting", retry.getProgressMessage());
+        var time = at.atZone(ZoneId.systemDefault()).toInstant();
+        assertEquals(time.toEpochMilli(), retry.getHeartbeatAt());
+        assertEquals(time.plusSeconds(60).toEpochMilli(), retry.getNextAttemptTime());
+        assertEquals(time.plusSeconds(3600).toEpochMilli(), retry.getDeadlineAt());
+
+        var completed = new BizTaskExecutionDTO();
+        completed.setResultRefType("IMAGE_ASSET");
+        completed.setResultRefId("asset-1");
+        var detail = assembler.toExecutionDetailVO(completed, Collections.emptyList());
+        assertEquals("IMAGE_ASSET", detail.getResultRefType());
+        assertEquals("asset-1", detail.getResultRefId());
+        assertNull(detail.getFailureMessage());
+    }
 }
