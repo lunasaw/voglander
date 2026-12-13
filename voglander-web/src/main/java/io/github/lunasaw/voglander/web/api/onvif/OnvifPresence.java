@@ -1,5 +1,6 @@
 package io.github.lunasaw.voglander.web.api.onvif;
 
+import io.github.lunasaw.voglander.common.anno.TechnicalScheduler;
 import io.github.lunasaw.voglander.common.domain.AjaxResult;
 import java.time.Clock;
 import java.util.List;
@@ -14,6 +15,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
 /** Active GetDeviceInformation probes: not a SIP heartbeat or an inference from discovery. */
+@TechnicalScheduler(category = TechnicalScheduler.Category.PROTOCOL)
 @RestController
 @RequestMapping("/api/v1/onvif/devices/{id}/presence")
 class OnvifPresence {

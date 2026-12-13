@@ -1,5 +1,6 @@
 package io.github.lunasaw.voglander.web.api.onvif;
 
+import io.github.lunasaw.voglander.common.anno.TechnicalScheduler;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import io.github.lunasaw.voglander.manager.domaon.dto.MediaNodeDTO;
@@ -25,6 +26,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
+@TechnicalScheduler(category = TechnicalScheduler.Category.MAINTENANCE)
 @Component
 public class OnvifMedia {
     static final String APP = "onvif-preview";

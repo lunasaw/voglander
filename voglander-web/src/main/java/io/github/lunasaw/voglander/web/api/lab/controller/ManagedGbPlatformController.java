@@ -1,5 +1,6 @@
 package io.github.lunasaw.voglander.web.api.lab.controller;
 
+import io.github.lunasaw.voglander.common.anno.TechnicalScheduler;
 import com.luna.common.dto.ResultDTO;
 import io.github.lunasaw.voglander.client.domain.device.qo.DevicePtzReq;
 import io.github.lunasaw.voglander.client.domain.device.qo.DeviceRecordQueryReq;
@@ -33,6 +34,7 @@ import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
 /** Sidecar only. Caller cannot choose target, SIP body, upstream URL, command or filesystem paths. */
+@TechnicalScheduler(category = TechnicalScheduler.Category.MAINTENANCE)
 @RestController
 @RequestMapping("/api/v1/lab/client/platform")
 @ConditionalOnProperty(prefix="voglander.protocol-lab",name={"enabled","managed-local"},havingValue="true")

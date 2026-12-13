@@ -37,7 +37,7 @@ public class SseController {
     @GetMapping(value = "/events", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     @Operation(summary = "订阅实时事件流")
     public SseEmitter subscribe(
-            @Parameter(description = "逗号分隔的已授权事件主题或主题前缀")
+            @Parameter(description = "登录用户可订阅任意非空主题或主题前缀，多个值用逗号分隔。onviflab 主题需额外权限，事件按用户授权投递。")
             @RequestParam(defaultValue = "device,live,alarm") String topics,
             @RequestParam(required = false) String token) {
         UserDTO actor = authenticatedUserResolver.resolveToken(token);

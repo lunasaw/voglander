@@ -1,5 +1,6 @@
 package io.github.lunasaw.voglander.web.api.onvif;
 
+import io.github.lunasaw.voglander.common.anno.TechnicalScheduler;
 import java.net.URI;
 import java.util.Arrays;
 import java.util.List;
@@ -14,6 +15,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
 /** One enrollment path for manual adds and opt-in scheduled discovery. */
+@TechnicalScheduler(category = TechnicalScheduler.Category.PROTOCOL)
 @Component
 class OnvifEnrollment {
     private final OnvifNetwork network;

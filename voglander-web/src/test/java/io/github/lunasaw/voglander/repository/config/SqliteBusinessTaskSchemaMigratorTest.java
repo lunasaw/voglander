@@ -21,7 +21,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.test.util.ReflectionTestUtils;
 
 @DisplayName("SQLite 1.0.9 通用业务任务增量迁移")
@@ -56,6 +55,7 @@ class SqliteBusinessTaskSchemaMigratorTest {
         migrator().migrate();
 
         assertEquals(23, countBusinessTables());
+        assertEquals(SqliteTestSchema.taskTables(), SqliteTestSchema.userTables(dataSource));
         assertFalse(tableExists("tb_export_task"));
         assertTrue(tableExists("tb_biz_task"));
         assertTrue(tableExists("tb_biz_task_execution"));
@@ -74,6 +74,7 @@ class SqliteBusinessTaskSchemaMigratorTest {
         migrator.migrate();
 
         assertEquals(23, countBusinessTables());
+        assertEquals(SqliteTestSchema.taskTables(), SqliteTestSchema.userTables(dataSource));
         assertEquals(1, countMigrationHistory());
     }
 
@@ -205,21 +206,10 @@ class SqliteBusinessTaskSchemaMigratorTest {
     }
 
     private void prepareLegacyDatabase(boolean withExportRow) throws Exception {
-        ResourceDatabasePopulator populator = new ResourceDatabasePopulator();
-        populator.addScript(new ClassPathResource("db/voglander-sqlite.sql"));
-        try (Connection connection = dataSource.getConnection()) {
-            populator.populate(connection);
-            try (Statement statement = connection.createStatement()) {
-                statement.execute("DROP TABLE tb_image_collection_config");
-                statement.execute("DROP TABLE tb_image_asset_source");
-                statement.execute("DROP TABLE tb_image_asset");
-                statement.execute("DROP TABLE tb_biz_task_event");
-                statement.execute("DROP TABLE tb_biz_task_execution");
-                statement.execute("DROP TABLE tb_biz_task");
-                statement.execute("CREATE TABLE tb_export_task (id INTEGER PRIMARY KEY AUTOINCREMENT, biz_id VARCHAR(255))");
-                if (withExportRow) {
-                    statement.execute("INSERT INTO tb_export_task(biz_id) VALUES('must-back-up')");
-                }
+        SqliteTestSchema.prepareLegacy(dataSource);
+        if (withExportRow) {
+            try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
+                statement.execute("INSERT INTO tb_export_task(biz_id,format) VALUES('must-back-up','csv')");
             }
         }
     }

@@ -1,5 +1,6 @@
 package io.github.lunasaw.voglander.web.api.onvif;
 
+import io.github.lunasaw.voglander.common.anno.TechnicalScheduler;
 import io.github.lunasaw.voglander.service.live.CloudRecordingService;
 import java.io.IOException;
 import java.net.URI;
@@ -18,6 +19,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
 /** Lab-only cloud capture; scopes recordings by owner, simulator session and lane, never by device-table ID. */
+@TechnicalScheduler(category = TechnicalScheduler.Category.MAINTENANCE)
 @Component
 class OnvifLabCloudRecorder {
     private static final Duration MAX_RUN = Duration.ofMinutes(2);

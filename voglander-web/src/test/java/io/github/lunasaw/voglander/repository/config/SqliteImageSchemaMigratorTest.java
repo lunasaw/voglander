@@ -18,9 +18,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.test.util.ReflectionTestUtils;
 
 @DisplayName("SQLite 1.0.9 图像域增量迁移")
@@ -52,9 +50,13 @@ class SqliteImageSchemaMigratorTest {
         prepareLegacyDatabase();
         assertEquals(21, countBusinessTables());
 
-        newInitializer().initSchemaIfEmpty();
-
+        coreMigrator().migrate();
+        imageMigrator().migrate();
         assertEquals(28, countBusinessTables());
+        assertEquals(SqliteTestSchema.imageTables(), SqliteTestSchema.userTables(dataSource));
+
+        newInitializer().initSchemaIfEmpty();
+        assertEquals(SqliteTestSchema.authorityTables(), SqliteTestSchema.userTables(dataSource));
         assertTrue(tableExists("tb_image_asset"));
         assertTrue(tableExists("tb_image_collection_region_scope"));
         assertTrue(tableExists("tb_image_collection_region_setting"));
@@ -77,7 +79,7 @@ class SqliteImageSchemaMigratorTest {
         initializer.initSchemaIfEmpty();
         assertEquals(1, scalar("SELECT count(*) FROM tb_image_collection_region_setting WHERE id=1 AND revision=1 AND contents='[]'"));
 
-        assertEquals(28, countBusinessTables());
+        assertEquals(SqliteTestSchema.authorityTables(), SqliteTestSchema.userTables(dataSource));
         assertEquals(1, countMigrationHistory());
     }
 
@@ -160,22 +162,7 @@ class SqliteImageSchemaMigratorTest {
     }
 
     private void prepareLegacyDatabase() throws Exception {
-        ResourceDatabasePopulator populator = new ResourceDatabasePopulator();
-        populator.addScript(new ClassPathResource("db/voglander-sqlite.sql"));
-        try (Connection connection = dataSource.getConnection()) {
-            populator.populate(connection);
-            try (Statement statement = connection.createStatement()) {
-                statement.execute("DROP TABLE tb_image_collection_config");
-                statement.execute("DROP TABLE tb_image_collection_region_scope");
-                statement.execute("DROP TABLE tb_image_collection_region_setting");
-                statement.execute("DROP TABLE tb_image_asset_source");
-                statement.execute("DROP TABLE tb_image_asset");
-                statement.execute("DROP TABLE tb_biz_task_event");
-                statement.execute("DROP TABLE tb_biz_task_execution");
-                statement.execute("DROP TABLE tb_biz_task");
-                statement.execute("CREATE TABLE tb_export_task (id INTEGER PRIMARY KEY AUTOINCREMENT, biz_id VARCHAR(255))");
-            }
-        }
+        SqliteTestSchema.prepareLegacy(dataSource);
     }
 
     private int countBusinessTables() throws Exception {

@@ -7,10 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.charset.StandardCharsets;
 import java.util.Set;
-import java.util.TreeSet;
-import java.util.regex.Pattern;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.Statement;
@@ -43,12 +40,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 @DisplayName("D3 — SQLite clone-and-run 建表完整性")
 class SqliteSchemaInitializerTest {
 
-    private static final int LEGACY_MINIMUM_TABLES = 26;
     private static final String BUSINESS_SETTINGS_TABLE = "tb_business_setting_kv";
-    private static final Pattern AUTHORITY_TABLE = Pattern.compile(
-        "(?im)^\\s*CREATE[ \\t]+TABLE[ \\t]+(?:IF[ \\t]+NOT[ \\t]+EXISTS[ \\t]+)?"
-            + "[`\"\\[]?(tb_[a-z0-9_]+)[`\"\\]]?(?=\\s|\\()");
-
     private Path             dbFile;
     private DataSource       dataSource;
 
@@ -78,36 +70,8 @@ class SqliteSchemaInitializerTest {
         return initializer;
     }
 
-    private Set<String> userTables(DataSource ds) throws Exception {
-        Set<String> tables = new TreeSet<>();
-        String sql = "SELECT name FROM sqlite_master WHERE type='table' AND substr(name, 1, 3)='tb_'";
-        try (Connection conn = ds.getConnection();
-            Statement stmt = conn.createStatement();
-            ResultSet rs = stmt.executeQuery(sql)) {
-            while (rs.next()) tables.add(rs.getString(1));
-        }
-        return tables;
-    }
-
     private int countUserTables(DataSource ds) throws Exception {
-        return userTables(ds).size();
-    }
-
-    private Set<String> authorityTables() throws IOException {
-        // Discover declarations without executing the same SQL parser/initializer as the code under test.
-        Set<String> names = new TreeSet<>();
-        for (String source : java.util.List.of("db/voglander-sqlite.sql",
-            "db/migration/sqlite/1.0.22-image-collection-region-rule.sql",
-            "db/migration/sqlite/1.0.23-image-collection-region-dispatch.sql",
-            "db/migration/sqlite/1.0.28-cascade-attempt-fence.sql",
-            "db/migration/sqlite/1.0.30-cascade-invite-ticket.sql")) {
-            try (var input = new ClassPathResource(source).getInputStream()) {
-                var declarations = AUTHORITY_TABLE.matcher(new String(input.readAllBytes(), StandardCharsets.UTF_8));
-                while (declarations.find()) names.add(declarations.group(1));
-            }
-        }
-        assertTrue(names.size() >= LEGACY_MINIMUM_TABLES, "权威脚本不能少于旧版核心业务表数");
-        return names;
+        return SqliteTestSchema.userTables(ds).size();
     }
 
     @Test
@@ -132,10 +96,11 @@ class SqliteSchemaInitializerTest {
     }
 
     private void assertAuthoritySchema(String scenario) throws Exception {
-        Set<String> actual = userTables(dataSource);
+        Set<String> actual = SqliteTestSchema.userTables(dataSource);
         assertTrue(actual.contains(BUSINESS_SETTINGS_TABLE), scenario + "必须包含业务设置表");
         assertTrue(actual.contains("tb_onvif_network_setting"), scenario + "必须包含 ONVIF 运行设置表");
-        assertEquals(authorityTables(), actual, scenario + "的业务表集合必须匹配权威脚本，防止建表中途中断");
+        assertTrue(actual.contains("tb_cascade_media_lifecycle"), scenario + "必须包含级联媒体生命周期表");
+        assertEquals(SqliteTestSchema.authorityTables(), actual, scenario + "的业务表集合必须匹配权威脚本，防止建表中途中断");
     }
 
     private boolean tableExists(DataSource ds, String table) throws Exception {
