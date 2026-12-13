@@ -1,6 +1,8 @@
 package io.github.lunasaw.voglander.service.live.impl;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import io.github.lunasaw.voglander.manager.cluster.RegionalMediaAdmissions;
 import io.github.lunasaw.voglander.manager.cluster.RegionalMediaPlanner.Operation;
@@ -446,6 +448,26 @@ public class MediaPlayServiceImpl implements MediaPlayService {
             throw new ServiceException(ServiceExceptionEnum.LIVE_STREAM_NOT_FOUND);
         }
         return buildDTO(streamId, session);
+    }
+
+    @Override
+    public List<LivePlayDTO> listActiveLiveSessions(String deviceId) {
+        List<MediaSessionDTO> sessions = deviceId == null || deviceId.isBlank()
+            ? mediaSessionManager.getActiveSessions()
+            : mediaSessionManager.getActiveSessionsByDevice(deviceId);
+        List<LivePlayDTO> result = new ArrayList<>();
+        for (MediaSessionDTO row : sessions) {
+            String streamId = row.getStreamId();
+            if (!MediaSessionConstant.Type.PLAY.equals(row.getSessionType()) || streamId == null || streamId.isBlank()) {
+                continue;
+            }
+            // 查询后可能已经关流或复用同一 streamId，只展示与数据库同一次建流的详情。
+            LiveSessionInfo info = liveStreamRegistry.getSession(streamId);
+            if (info != null && isActive(info.getStatus()) && Objects.equals(row.getCallId(), info.getCallId())) {
+                result.add(buildDTO(streamId, info));
+            }
+        }
+        return result;
     }
 
     @Override

@@ -1,0 +1,15 @@
+{
+  "files": [
+    "voglander-service/src/main/java/io/github/lunasaw/voglander/service/live/MediaPlayService.java",
+    "voglander-service/src/main/java/io/github/lunasaw/voglander/service/live/impl/MediaPlayServiceImpl.java",
+    "voglander-web/src/main/java/io/github/lunasaw/voglander/web/api/live/controller/LivePlayController.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/live/LiveListHttpTest.java"
+  ],
+  "reason": "修复 #367 的活跃直播列表固定为空。通过 HTTP 对照详情、全量与设备筛选，回读 SQLite 和 Redis，覆盖等待回收、下线、拒绝访问、回放及过期或已替换的快照。",
+  "fixture": "redis",
+  "tests": [
+    "io.github.lunasaw.voglander.web.api.live.LiveListHttpTest#listsMatchingLiveUntilClosed",
+    "io.github.lunasaw.voglander.web.api.live.LiveListHttpTest#deniesUnauthorizedListWithoutChangingSession",
+    "io.github.lunasaw.voglander.web.api.live.LiveListHttpTest#skipsUnrelatedAndStaleSessions"
+  ]
+}
