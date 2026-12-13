@@ -175,7 +175,7 @@ public class CascadeClientScheduler {
                 var current = cascadePlatformManager.getById(platform.getId());
                 if (current != null && Objects.equals(current.getEnabled(), 1)
                     && !Objects.equals(current.getRegisterStatus(), CascadeConstant.RegisterStatus.REGISTERING)) {
-                    doRegister(platform, heartbeat);
+                    doRegister(current, heartbeat);
                 }
             } catch (RuntimeException e) {
                 log.warn("级联注册调度查询失败: platformId={}, type={}", platform.getPlatformId(), e.getClass().getSimpleName());
@@ -232,7 +232,7 @@ public class CascadeClientScheduler {
                 if (status != CascadeConstant.RegisterStatus.ONLINE) {
                     heartbeat.pending = null;
                     heartbeat.misses = 0;
-                    doRegister(platform, heartbeat);
+                    doRegister(current, heartbeat);
                     return;
                 }
                 if (heartbeat.pending != null) {
@@ -242,12 +242,12 @@ public class CascadeClientScheduler {
                         heartbeat.pending = null;
                         heartbeat.misses = 0;
                         log.warn("Cascade heartbeat acknowledgement repeatedly missing: platformId={}", platform.getPlatformId());
-                        doRegister(platform, heartbeat);
+                        doRegister(current, heartbeat);
                         return;
                     }
                 }
-                heartbeat.pending = keepaliveSender.send(cascadeDeviceSupplier.buildFromDevice(platform),
-                    cascadeDeviceSupplier.buildToDevice(platform));
+                heartbeat.pending = keepaliveSender.send(cascadeDeviceSupplier.buildFromDevice(current),
+                    cascadeDeviceSupplier.buildToDevice(current));
             } catch (Exception e) {
                 heartbeat.pending = java.util.concurrent.CompletableFuture.completedFuture(false);
                 log.warn("级联保活失败: platformId={}, type={}", platform.getPlatformId(), e.getClass().getSimpleName());
