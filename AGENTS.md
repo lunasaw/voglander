@@ -4,14 +4,14 @@
 
 Voglander is a Java 17/Spring Boot multi-module platform. `voglander-web` owns HTTP/SSE entry points; `voglander-service` domain and live-stream orchestration; `voglander-manager` templates, event sharding, coordination, and node routing; `voglander-repository` persistence/cache. External adapters belong in `voglander-integration`; shared contracts/utilities in `voglander-client` and `voglander-common`.
 
-Use `src/main/java` for code and `src/main/resources` for configuration. Place all tests under `voglander-web/src/test/java/io/github/lunasaw/voglander`. Database scripts live in `sql/`; documentation in `doc/` and `openspec/`.
+Use `src/main/java` for code and `src/main/resources` for configuration. Place all tests under `voglander-web/src/test/java/io/github/lunasaw/voglander`. Database scripts live in `sql/`; documentation in [docs/](docs/README.md) and change specifications in `openspec/`.
 
 ## Build, Test, and Development Commands
 
 - `mvn clean compile` — compile every module.
 - `mvn spring-boot:run -pl voglander-web` — run `ApplicationWeb` locally.
 - `mvn test` — run the complete JUnit 5 test suite.
-- `mvn test -Dtest=DeviceManagerTest` — run one test class; append `#methodName` for one method.
+- `mvn test -pl voglander-web -am -Dsurefire.failIfNoSpecifiedTests=false -Dtest=ConfigBootSmokeTest` — run one test class; append `#methodName` for one method.
 - `./generate-coverage-report.sh` — generate aggregate JaCoCo coverage.
 
 SQLite is the local default. Redis tests skip when Redis is unavailable.
@@ -20,13 +20,13 @@ SQLite is the local default. Redis tests skip when Redis is unavailable.
 
 For Voglander-family work involving project dispatch, GitHub/HiFox handoff, independent acceptance, dev integration, or Mac deployment, read [Development delivery loop](.agents/skills/development-delivery-loop/SKILL.md) before acting. Use the Voglander service profile where relevant; device-simulator and SDK repositories retain independent profiles. The shared loop complements the development workflow below and does not waive its checkpoints.
 
-派发和独立验收按[开发工作流第 5 节](doc/DEVELOPMENT_WORKFLOW.md#5-阶段五验收门控)区分执行器、选择测试范围，并在 PR 回执中注明候选 SHA、实测项、复用依据和未测项。
+派发和独立验收按[开发工作流第 5 节](docs/development/workflow.md#5-阶段五验收门控)区分执行器、选择测试范围，并在 PR 回执中注明候选 SHA、实测项、复用依据和未测项。
 
 ## Architecture & Development Workflow
 
-Read `doc/architecture/current/ARCHITECTURE-OVERVIEW.md` before structural changes. Keep Web limited to validation/model conversion, Integration to external adaptation, and persistence in Repository. Extend protocols through `ProtocolEventHandler` (inbound), `DeviceCommandService` (outbound), or `MediaProtocolHandler` (media). Preserve sharded event ordering, `callId`-centred SIP state, Manager cache invalidation, and event-driven SSE.
+Read `docs/architecture/overview.md` before structural changes. Keep Web limited to validation/model conversion, Integration to external adaptation, and persistence in Repository. Extend protocols through `ProtocolEventHandler` (inbound), `DeviceCommandService` (outbound), or `MediaProtocolHandler` (media). Preserve sharded event ordering, `callId`-centred SIP state, Manager cache invalidation, and event-driven SSE.
 
-Follow `doc/DEVELOPMENT_WORKFLOW.md` for features: research code and impact; present **Check 关键点** and await confirmation; design and self-review; implement bottom-up with red-green-refactor TDD; run acceptance gates; report changes, test evidence, risks, and remaining work. After three failed attempts at one issue, reassess the approach.
+Follow `docs/development/workflow.md` for features: research code and impact; present **Check 关键点** and await confirmation; design and self-review; implement bottom-up with red-green-refactor TDD; run acceptance gates; report changes, test evidence, risks, and remaining work. After three failed attempts at one issue, reassess the approach.
 
 ## Coding Style & Naming Conventions
 

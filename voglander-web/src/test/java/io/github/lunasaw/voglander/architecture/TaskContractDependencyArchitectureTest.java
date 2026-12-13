@@ -58,7 +58,7 @@ class TaskContractDependencyArchitectureTest {
     @Test
     void architectureDocumentsBusinessTaskPlacement() throws Exception {
         String architecture = Files.readString(repositoryRoot()
-            .resolve("doc/architecture/current/ARCHITECTURE-OVERVIEW.md"));
+            .resolve("docs/architecture/overview.md"));
         assertTrue(architecture.contains("## 业务长任务内核分层"));
         assertTrue(architecture.contains("LongTaskHandler"));
         assertTrue(architecture.contains("技术调度器"));

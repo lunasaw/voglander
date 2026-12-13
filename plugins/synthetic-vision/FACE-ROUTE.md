@@ -2,7 +2,7 @@
 这是隔离演练，不是任意真人搜脸。页面只能按代号或样本卡选择根目录中两位虚构角色，无照片上传、无任意 RTSP 地址、无全网接入。图像是为演练生成的虚构角色画面；五路 FFmpeg 用相同虚构人物的不同光照、角度和场景合成运动。不要将验收结果外推到独立实拍或真实身份。
 
 ## 部署
-前后端切到 `feat/synthetic-face-five`。按单站点说明配置随机秘密和本地 / MinIO 存储。配置高德 Web JSAPI Key、授权域名和私有安全代理（见 [设备地图](../../doc/GB28181-MAP-ACCEPTANCE.md)）。然后从 `deploy/single-site` 启动：
+前后端切到 `feat/synthetic-face-five`。按单站点说明配置随机秘密和本地 / MinIO 存储。配置高德 Web JSAPI Key、授权域名和私有安全代理（见 [设备地图](../../docs/acceptance/gb28181-map.md)）。然后从 `deploy/single-site` 启动：
 
 ```sh
 docker compose -f compose.yml -f compose.vision.yml -f compose.map.yml -f compose.face.yml \
