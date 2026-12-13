@@ -107,7 +107,7 @@ public class CascadeClientScheduler {
         query.setEnabled(1);
         List<CascadePlatformDTO> platforms;
         try {
-            platforms = cascadePlatformManager.getPage(query, 1, 200).getRecords();
+            platforms = loadEnabledPlatforms(query);
         } catch (Exception e) {
             // 空库 + @PostConstruct 竞态：tb_cascade_platform 可能尚未建出（与 SqliteSchemaInitializer
             // 无依赖顺序保证）。缺表/查询失败时跳过本次刷新并告警，不把次生 DB 异常上抛成启动阻断。
@@ -263,5 +263,24 @@ public class CascadeClientScheduler {
 
     void setRegisterTimeoutSeconds(long registerTimeoutSeconds) {
         this.registerTimeoutSeconds = registerTimeoutSeconds;
+    }
+
+    /** 收齐所有启用平台后再调整任务，避免把残缺的分页结果当作完整列表。 */
+    private List<CascadePlatformDTO> loadEnabledPlatforms(CascadePlatformDTO query) {
+        int pageSize = 200;
+        var first = cascadePlatformManager.getPage(query, 1, pageSize);
+        long total = first.getTotal();
+        var platforms = new java.util.ArrayList<>(first.getRecords());
+        for (int number = 2; number <= first.getPages(); number++) {
+            var page = cascadePlatformManager.getPage(query, number, pageSize);
+            if (page.getTotal() != total || page.getRecords().isEmpty()) {
+                throw new IllegalStateException("级联平台分页期间总数变化或后续页为空");
+            }
+            platforms.addAll(page.getRecords());
+        }
+        if (platforms.size() != total || platforms.stream().map(CascadePlatformDTO::getId).distinct().count() != total) {
+            throw new IllegalStateException("级联平台分页结果缺失或重复");
+        }
+        return platforms;
     }
 }
