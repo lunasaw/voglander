@@ -44,25 +44,25 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, UserDO> implements 
 
     @Override
     public UserDTO getUserByUsername(String username) {
-        UserDO userDO = userManager.getUserByUsername(username);
-        UserDTO userDTO = UserAssembler.toDTO(userDO);
-        if (userDTO != null) {
-            // 查询用户角色信息
-            List<Long> roleIds = userManager.getUserRoleIds(userDTO.getId());
-            userDTO.setRoleIds(roleIds);
-
-            // 查询完整角色信息
-            List<RoleDTO> roles = roleService.getRolesByUserId(userDTO.getId());
-            userDTO.setRoles(roles);
-        }
-        return userDTO;
+        return userWithRoles(userManager.getUserByUsername(username));
     }
 
     @Override
     public UserDTO getUserById(Long userId) {
-        UserDO userDO = this.getById(userId);
+        return userWithRoles(this.getById(userId));
+    }
+
+    @Override
+    public UserDTO getUserBySession(Long userId, String sessionId) {
+        UserDO user = this.getById(userId);
+        if (user == null || SessionRevocations.contains(user.getExtend(), sessionId)) return null;
+        return userWithRoles(user);
+    }
+
+    private UserDTO userWithRoles(UserDO userDO) {
         UserDTO userDTO = UserAssembler.toDTO(userDO);
         if (userDTO != null) {
+            Long userId = userDTO.getId();
             // 查询用户角色信息
             List<Long> roleIds = userManager.getUserRoleIds(userId);
             userDTO.setRoleIds(roleIds);

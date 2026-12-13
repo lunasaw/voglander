@@ -7,7 +7,7 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * Marks a protocol or maintenance scheduler that is intentionally outside the durable business-task engine.
+ * Marks a protocol, maintenance or synthetic load scheduler that is intentionally outside the durable business-task engine.
  *
  * <p>These schedulers are enabled by the application's scheduling infrastructure and must remain independent of
  * {@code voglander.task.*} feature flags, task handlers, task persistence and worker dispatch.</p>
@@ -25,6 +25,9 @@ public @interface TechnicalScheduler {
         PROTOCOL,
 
         /** Cache, session, node, stream or other system maintenance. */
-        MAINTENANCE
+        MAINTENANCE,
+
+        /** Explicitly enabled synthetic event generation for load testing. */
+        LOAD_FIXTURE
     }
 }

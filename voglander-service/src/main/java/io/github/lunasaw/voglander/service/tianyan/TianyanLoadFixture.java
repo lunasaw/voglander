@@ -1,5 +1,6 @@
 package io.github.lunasaw.voglander.service.tianyan;
 
+import io.github.lunasaw.voglander.common.anno.TechnicalScheduler;
 import io.github.lunasaw.voglander.repository.tianyan.TianyanStore;
 import io.github.lunasaw.voglander.repository.tianyan.TianyanStore.Event;
 import org.springframework.beans.factory.annotation.Value;
@@ -12,6 +13,7 @@ import static io.github.lunasaw.voglander.service.tianyan.TianyanApplication.dig
 import static io.github.lunasaw.voglander.service.tianyan.TianyanApplication.eventView;
 
 /** Bounded, opt-in internal event-load publisher; never attaches cameras, tracks targets, or generates media. */
+@TechnicalScheduler(category = TechnicalScheduler.Category.LOAD_FIXTURE)
 @Component
 @ConditionalOnProperty(prefix = "voglander.tianyan", name = {"enabled","load-fixture-enabled"}, havingValue = "true")
 final class TianyanLoadFixture {

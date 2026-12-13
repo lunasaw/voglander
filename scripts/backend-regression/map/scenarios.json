@@ -1,0 +1,1200 @@
+{
+  "version": "map-projection-1.1",
+  "commit": "263f03b847f236de8773ee1e715262bfec42aca5",
+  "groups": {
+    "地图投影 · 未配置与历史位置": [
+      {
+        "label": "管理员登录",
+        "path": "/auth/login",
+        "route": "/auth/login",
+        "method": "POST",
+        "status": 200,
+        "headers": [],
+        "body": "{\"username\":\"admin\",\"password\":\"{{qaPassword}}\"}",
+        "code": 0,
+        "script": "pm.test(\"管理员登录\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});const j=pm.response.json(),d=j.data;e(d.accessToken).to.be.a(\"string\").and.not.empty;set(\"qaToken\",d.accessToken);});"
+      },
+      {
+        "label": "回读配置且不返回安全码",
+        "path": "/business-settings/amap",
+        "route": "/business-settings/amap",
+        "method": "GET",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "code": 0,
+        "script": "pm.test(\"回读配置且不返回安全码\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});const j=pm.response.json(),d=j.data;e(pm.response.headers.get(\"Cache-Control\")||\"\").to.include(\"no-store\");e(d).to.eql({\"webKey\":\"\",\"securityCodeConfigured\":false,\"mapEnabled\":true,\"ready\":false,\"securityCodeUnreadable\":false});});"
+      },
+      {
+        "label": "设备清单与最新位置独立于配置",
+        "path": "/api/v1/device-map",
+        "route": "/api/v1/device-map",
+        "method": "GET",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "code": 0,
+        "script": "pm.test(\"设备清单与最新位置独立于配置\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});const j=pm.response.json(),d=j.data;e(d.webKey).to.eql(\"\");e(d.coordinateSystem).to.eql(\"WGS84\");e(d.bindings).to.eql({\"camera\":\"34020000001320007801\",\"no_fix\":\"34020000001320007802\"});e(d.devices.length).to.eql(2);e(d.devices[0].deviceId).to.eql(\"34020000001320007801\");e(d.devices[0].name).to.eql(\"Synthetic Map A\");e(d.devices[0].protocol).to.eql(\"GB28181\");e(d.devices[0].startupExample).to.eql(false);e(d.devices[0].raw).to.eql([121.4321234,31.2084567]);e(d.devices[1].deviceId).to.eql(\"34020000001320007802\");e(d.devices[1].raw==null).to.eql(true);});"
+      },
+      {
+        "label": "天眼明确返回未配置",
+        "path": "/api/tianyan/v1/map-config",
+        "route": "/api/tianyan/v1/map-config",
+        "method": "GET",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "code": 0,
+        "script": "pm.test(\"天眼明确返回未配置\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});const j=pm.response.json(),d=j.data;e(pm.response.headers.get(\"Cache-Control\")||\"\").to.include(\"no-store\");e(d).to.eql({\"reason\":\"MAP_NOT_CONFIGURED\"});});"
+      },
+      {
+        "label": "天眼明确返回未配置",
+        "path": "/tianyan/v1/map-config",
+        "route": "/tianyan/v1/map-config",
+        "method": "GET",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "code": 0,
+        "script": "pm.test(\"天眼明确返回未配置\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});const j=pm.response.json(),d=j.data;e(pm.response.headers.get(\"Cache-Control\")||\"\").to.include(\"no-store\");e(d).to.eql({\"reason\":\"MAP_NOT_CONFIGURED\"});});"
+      },
+      {
+        "label": "初始化未配置",
+        "path": "/_AMapService/v3/log/init",
+        "route": "/_AMapService/v3/log/init",
+        "method": "GET",
+        "status": 503,
+        "headers": [],
+        "script": "pm.test(\"初始化未配置\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});e(text.length).to.eql(0);});"
+      },
+      {
+        "label": "步行路线未配置",
+        "path": "/_AMapService/v3/direction/walking",
+        "route": "/_AMapService/v3/direction/walking",
+        "method": "GET",
+        "status": 503,
+        "headers": [],
+        "script": "pm.test(\"步行路线未配置\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});e(text.length).to.eql(0);});"
+      },
+      {
+        "label": "坐标转换未配置",
+        "path": "/_AMapService/v3/assistant/coordinate/convert",
+        "route": "/_AMapService/v3/assistant/coordinate/convert",
+        "method": "GET",
+        "status": 503,
+        "headers": [],
+        "script": "pm.test(\"坐标转换未配置\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});e(text.length).to.eql(0);});"
+      },
+      {
+        "label": "样式未配置",
+        "path": "/_AMapService/v4/map/styles",
+        "route": "/_AMapService/v4/map/styles",
+        "method": "GET",
+        "status": 503,
+        "headers": [],
+        "script": "pm.test(\"样式未配置\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});e(text.length).to.eql(0);});"
+      },
+      {
+        "label": "先前已接收的定位点",
+        "path": "/api/v1/device-map/position-at?source=camera&millis=1735948800000",
+        "route": "/api/v1/device-map/position-at",
+        "method": "GET",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "code": 0,
+        "script": "pm.test(\"先前已接收的定位点\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});const j=pm.response.json(),d=j.data;e(d.raw).to.eql([121.4001234,31.1905678]);e(d.deviceId).to.eql(\"34020000001320007801\");e(d.coordinateSystem).to.eql(\"WGS84\");e(d.protocol).to.eql(\"GB28181\");e(d.reportedAt).to.be.a(\"string\").and.not.empty;e(d.receivedAt).to.be.a(\"string\").and.not.empty;});"
+      },
+      {
+        "label": "最新已接收的定位点",
+        "path": "/api/v1/device-map/position-at?source=camera&millis=1736812800000",
+        "route": "/api/v1/device-map/position-at",
+        "method": "GET",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "code": 0,
+        "script": "pm.test(\"最新已接收的定位点\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});const j=pm.response.json(),d=j.data;e(d.raw).to.eql([121.4321234,31.2084567]);e(d.deviceId).to.eql(\"34020000001320007801\");e(d.coordinateSystem).to.eql(\"WGS84\");e(d.protocol).to.eql(\"GB28181\");e(d.reportedAt).to.be.a(\"string\").and.not.empty;e(d.receivedAt).to.be.a(\"string\").and.not.empty;});"
+      },
+      {
+        "label": "无历史定位时返回空",
+        "path": "/api/v1/device-map/position-at?source=camera&millis=1",
+        "route": "/api/v1/device-map/position-at",
+        "method": "GET",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "code": 0,
+        "script": "pm.test(\"无历史定位时返回空\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});const j=pm.response.json(),d=j.data;e(d==null).to.eql(true);});"
+      },
+      {
+        "label": "未知来源无定位",
+        "path": "/api/v1/device-map/position-at?source=other&millis=1735948800000",
+        "route": "/api/v1/device-map/position-at",
+        "method": "GET",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "code": 0,
+        "script": "pm.test(\"未知来源无定位\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});const j=pm.response.json(),d=j.data;e(d==null).to.eql(true);});"
+      },
+      {
+        "label": "无效负时间",
+        "path": "/api/v1/device-map/position-at?source=camera&millis=-1",
+        "route": "/api/v1/device-map/position-at",
+        "method": "GET",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "code": 0,
+        "script": "pm.test(\"无效负时间\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});const j=pm.response.json(),d=j.data;e(d==null).to.eql(true);});"
+      },
+      {
+        "label": "未来时间无定位",
+        "path": "/api/v1/device-map/position-at?source=camera&millis=4102444800000",
+        "route": "/api/v1/device-map/position-at",
+        "method": "GET",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "code": 0,
+        "script": "pm.test(\"未来时间无定位\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});const j=pm.response.json(),d=j.data;e(d==null).to.eql(true);});"
+      },
+      {
+        "label": "零值不是有效坐标",
+        "path": "/api/v1/device-map/position-at?source=no_fix&millis=1735948800000",
+        "route": "/api/v1/device-map/position-at",
+        "method": "GET",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "code": 0,
+        "script": "pm.test(\"零值不是有效坐标\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});const j=pm.response.json(),d=j.data;e(d.deviceId).to.eql(\"34020000001320007802\");e(d.raw==null).to.eql(true);});"
+      },
+      {
+        "label": "管理员注销",
+        "path": "/auth/logout",
+        "route": "/auth/logout",
+        "method": "POST",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "code": 0,
+        "script": "pm.test(\"管理员注销\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});const j=pm.response.json(),d=j.data;e(j.msg).to.eql(\"操作成功\");pm.variables.unset(\"qaToken\");});"
+      }
+    ],
+    "地图投影 · 保存后四路代理生效": [
+      {
+        "label": "管理员登录",
+        "path": "/auth/login",
+        "route": "/auth/login",
+        "method": "POST",
+        "status": 200,
+        "headers": [],
+        "body": "{\"username\":\"admin\",\"password\":\"{{qaPassword}}\"}",
+        "code": 0,
+        "script": "pm.test(\"管理员登录\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});const j=pm.response.json(),d=j.data;e(d.accessToken).to.be.a(\"string\").and.not.empty;set(\"qaToken\",d.accessToken);});"
+      },
+      {
+        "label": "保存合成配置",
+        "path": "/business-settings/amap",
+        "route": "/business-settings/amap",
+        "method": "PUT",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"webKey\":\"map_test_A\",\"securityCode\":\"{{mapSecA}}\"}",
+        "code": 0,
+        "script": "pm.test(\"保存合成配置\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});const j=pm.response.json(),d=j.data;e(pm.response.headers.get(\"Cache-Control\")||\"\").to.include(\"no-store\");e(d).to.eql({\"webKey\":\"map_test_A\",\"securityCodeConfigured\":true,\"mapEnabled\":true,\"ready\":true,\"securityCodeUnreadable\":false});});"
+      },
+      {
+        "label": "回读配置且不返回安全码",
+        "path": "/business-settings/amap",
+        "route": "/business-settings/amap",
+        "method": "GET",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "code": 0,
+        "script": "pm.test(\"回读配置且不返回安全码\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});const j=pm.response.json(),d=j.data;e(pm.response.headers.get(\"Cache-Control\")||\"\").to.include(\"no-store\");e(d).to.eql({\"webKey\":\"map_test_A\",\"securityCodeConfigured\":true,\"mapEnabled\":true,\"ready\":true,\"securityCodeUnreadable\":false});});"
+      },
+      {
+        "label": "设备清单与最新位置独立于配置",
+        "path": "/api/v1/device-map",
+        "route": "/api/v1/device-map",
+        "method": "GET",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "code": 0,
+        "script": "pm.test(\"设备清单与最新位置独立于配置\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});const j=pm.response.json(),d=j.data;e(d.webKey).to.eql(\"map_test_A\");e(d.coordinateSystem).to.eql(\"WGS84\");e(d.bindings).to.eql({\"camera\":\"34020000001320007801\",\"no_fix\":\"34020000001320007802\"});e(d.devices.length).to.eql(2);e(d.devices[0].deviceId).to.eql(\"34020000001320007801\");e(d.devices[0].name).to.eql(\"Synthetic Map A\");e(d.devices[0].protocol).to.eql(\"GB28181\");e(d.devices[0].startupExample).to.eql(false);e(d.devices[0].raw).to.eql([121.4321234,31.2084567]);e(d.devices[1].deviceId).to.eql(\"34020000001320007802\");e(d.devices[1].raw==null).to.eql(true);});"
+      },
+      {
+        "label": "天眼投影仅公开 Web Key",
+        "path": "/api/tianyan/v1/map-config",
+        "route": "/api/tianyan/v1/map-config",
+        "method": "GET",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "code": 0,
+        "script": "pm.test(\"天眼投影仅公开 Web Key\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});const j=pm.response.json(),d=j.data;e(pm.response.headers.get(\"Cache-Control\")||\"\").to.include(\"no-store\");e(d).to.eql({\"webKey\":\"map_test_A\"});});"
+      },
+      {
+        "label": "天眼投影仅公开 Web Key",
+        "path": "/tianyan/v1/map-config",
+        "route": "/tianyan/v1/map-config",
+        "method": "GET",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "code": 0,
+        "script": "pm.test(\"天眼投影仅公开 Web Key\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});const j=pm.response.json(),d=j.data;e(pm.response.headers.get(\"Cache-Control\")||\"\").to.include(\"no-store\");e(d).to.eql({\"webKey\":\"map_test_A\"});});"
+      },
+      {
+        "label": "初始化二进制",
+        "path": "/_AMapService/v3/log/init?platform=JS",
+        "route": "/_AMapService/v3/log/init",
+        "method": "GET",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"初始化二进制\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});e(pm.response.headers.get(\"Cache-Control\")||\"\").to.include(\"no-store\");e(pm.response.headers.get(\"Content-Type\")).to.include(\"application/octet-stream\");e(text).to.eql(\"init-ok-1\");});"
+      },
+      {
+        "label": "步行路线与浏览器来源",
+        "path": "/_AMapService/v3/direction/walking?origin=121.43%2C31.21&destination=121.44%2C31.22&key=map_test_A",
+        "route": "/_AMapService/v3/direction/walking",
+        "method": "GET",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          },
+          {
+            "name": "Referer",
+            "value": "http://127.0.0.1:19091/map?view=sample",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"步行路线与浏览器来源\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});e(pm.response.headers.get(\"Cache-Control\")||\"\").to.include(\"no-store\");e(pm.response.headers.get(\"Content-Type\")).to.include(\"application/json\");e(pm.response.json()).to.eql({\"status\":\"1\",\"epoch\":1,\"route\":{\"distance\":\"1200\"}});});"
+      },
+      {
+        "label": "坐标转换",
+        "path": "/_AMapService/v3/assistant/coordinate/convert?locations=121.43%2C31.21&coordsys=gps",
+        "route": "/_AMapService/v3/assistant/coordinate/convert",
+        "method": "GET",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"坐标转换\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});e(pm.response.headers.get(\"Cache-Control\")||\"\").to.include(\"no-store\");e(pm.response.headers.get(\"Content-Type\")).to.include(\"application/json\");e(pm.response.json()).to.eql({\"status\":\"1\",\"epoch\":1,\"locations\":\"121.4302,31.2101\"});});"
+      },
+      {
+        "label": "样式 JSONP",
+        "path": "/_AMapService/v4/map/styles?style=night&callback=audit.styles",
+        "route": "/_AMapService/v4/map/styles",
+        "method": "GET",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"样式 JSONP\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});e(pm.response.headers.get(\"Cache-Control\")||\"\").to.include(\"no-store\");e(pm.response.headers.get(\"Content-Type\")).to.include(\"application/javascript\");e(text).to.eql(\"audit.styles({\\\"style\\\":\\\"night\\\",\\\"epoch\\\":1});\");});"
+      },
+      {
+        "label": "保存独立路线密钥",
+        "path": "/business-settings/amap/route",
+        "route": "/business-settings/amap/route",
+        "method": "PUT",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"webServiceKey\":\"{{mapRoute}}\"}",
+        "code": 0,
+        "script": "pm.test(\"保存独立路线密钥\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});const j=pm.response.json(),d=j.data;e(pm.response.headers.get(\"Cache-Control\")||\"\").to.include(\"no-store\");e(d).to.eql({\"configured\":true});});"
+      },
+      {
+        "label": "路线设置不覆盖 SDK 签名",
+        "path": "/_AMapService/v3/direction/walking?origin=121.43%2C31.21&destination=121.44%2C31.22&key=map_test_A",
+        "route": "/_AMapService/v3/direction/walking",
+        "method": "GET",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          },
+          {
+            "name": "Referer",
+            "value": "http://127.0.0.1:19091/map?view=sample",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"路线设置不覆盖 SDK 签名\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});e(pm.response.headers.get(\"Cache-Control\")||\"\").to.include(\"no-store\");e(pm.response.headers.get(\"Content-Type\")).to.include(\"application/json\");e(pm.response.json()).to.eql({\"status\":\"1\",\"epoch\":1,\"route\":{\"distance\":\"1200\"}});});"
+      },
+      {
+        "label": "管理员注销",
+        "path": "/auth/logout",
+        "route": "/auth/logout",
+        "method": "POST",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "code": 0,
+        "script": "pm.test(\"管理员注销\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});const j=pm.response.json(),d=j.data;e(j.msg).to.eql(\"操作成功\");pm.variables.unset(\"qaToken\");});"
+      }
+    ],
+    "地图投影 · 读取权限与修改隔离": [
+      {
+        "label": "管理员登录",
+        "path": "/auth/login",
+        "route": "/auth/login",
+        "method": "POST",
+        "status": 200,
+        "headers": [],
+        "body": "{\"username\":\"admin\",\"password\":\"{{qaPassword}}\"}",
+        "code": 0,
+        "script": "pm.test(\"管理员登录\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});const j=pm.response.json(),d=j.data;e(d.accessToken).to.be.a(\"string\").and.not.empty;set(\"qaToken\",d.accessToken);});"
+      },
+      {
+        "label": "创建合成普通账号",
+        "path": "/user",
+        "route": "/user",
+        "method": "POST",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"username\":\"MapQA{{mapStamp}}\",\"password\":\"{{mapMember}}\",\"nickname\":\"MapQA{{mapStamp}}\",\"status\":1,\"roleIds\":[]}",
+        "code": 0,
+        "pre": "setStamp();function setStamp(){pm.variables.set(\"mapStamp\",String(Date.now()));}",
+        "script": "pm.test(\"创建合成普通账号\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});const j=pm.response.json(),d=j.data;e(Number(d)).to.be.above(1);set(\"mapUser\",d);});"
+      },
+      {
+        "label": "普通账号登录",
+        "path": "/auth/login",
+        "route": "/auth/login",
+        "method": "POST",
+        "status": 200,
+        "headers": [],
+        "body": "{\"username\":\"MapQA{{mapStamp}}\",\"password\":\"{{mapMember}}\"}",
+        "code": 0,
+        "script": "pm.test(\"普通账号登录\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});const j=pm.response.json(),d=j.data;e(d.accessToken).to.be.a(\"string\").and.not.empty;set(\"memberToken\",d.accessToken);});"
+      },
+      {
+        "label": "核实普通账号身份",
+        "path": "/user/info",
+        "route": "/user/info",
+        "method": "GET",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{memberToken}}",
+            "enable": true
+          }
+        ],
+        "code": 0,
+        "script": "pm.test(\"核实普通账号身份\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});const j=pm.response.json(),d=j.data;e(d.username).to.eql(\"MapQA\"+v(\"mapStamp\"));});"
+      },
+      {
+        "label": "匿名禁止访问位置",
+        "path": "/api/v1/device-map",
+        "route": "/api/v1/device-map",
+        "method": "GET",
+        "status": 401,
+        "headers": [],
+        "code": 401,
+        "script": "pm.test(\"匿名禁止访问位置\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});const j=pm.response.json(),d=j.data;e(text.includes(\"map_test_\")).to.eql(false);e(text.includes(\"34020000001320007801\")).to.eql(false);e(j.msg).to.eql(\"未登录或 token 已过期\");e(d==null).to.eql(true);});"
+      },
+      {
+        "label": "匿名禁止访问位置",
+        "path": "/api/v1/device-map/position-at?source=camera&millis=1735948800000",
+        "route": "/api/v1/device-map/position-at",
+        "method": "GET",
+        "status": 401,
+        "headers": [],
+        "code": 401,
+        "script": "pm.test(\"匿名禁止访问位置\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});const j=pm.response.json(),d=j.data;e(text.includes(\"map_test_\")).to.eql(false);e(text.includes(\"34020000001320007801\")).to.eql(false);e(j.msg).to.eql(\"未登录或 token 已过期\");e(d==null).to.eql(true);});"
+      },
+      {
+        "label": "匿名不可读取天眼地图配置",
+        "path": "/api/tianyan/v1/map-config",
+        "route": "/api/tianyan/v1/map-config",
+        "method": "GET",
+        "status": 401,
+        "headers": [],
+        "script": "pm.test(\"匿名不可读取天眼地图配置\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});const j=pm.response.json(),d=j.data;e(text.includes(\"map_test_\")).to.eql(false);e(text.includes(\"34020000001320007801\")).to.eql(false);e(j.code).to.eql(\"AUTHENTICATION_REQUIRED\");e(j.retryable).to.eql(false);e(j.requestId).to.be.a(\"string\").and.not.empty;e(d==null).to.eql(true);});"
+      },
+      {
+        "label": "匿名不可读取天眼地图配置",
+        "path": "/tianyan/v1/map-config",
+        "route": "/tianyan/v1/map-config",
+        "method": "GET",
+        "status": 401,
+        "headers": [],
+        "script": "pm.test(\"匿名不可读取天眼地图配置\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});const j=pm.response.json(),d=j.data;e(text.includes(\"map_test_\")).to.eql(false);e(text.includes(\"34020000001320007801\")).to.eql(false);e(j.code).to.eql(\"AUTHENTICATION_REQUIRED\");e(j.retryable).to.eql(false);e(j.requestId).to.be.a(\"string\").and.not.empty;e(d==null).to.eql(true);});"
+      },
+      {
+        "label": "匿名不可读取业务设置",
+        "path": "/business-settings/amap",
+        "route": "/business-settings/amap",
+        "method": "GET",
+        "status": 403,
+        "headers": [],
+        "code": 403,
+        "script": "pm.test(\"匿名不可读取业务设置\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});const j=pm.response.json(),d=j.data;e(pm.response.headers.get(\"Cache-Control\")||\"\").to.include(\"no-store\");e(text.includes(\"map_test_\")).to.eql(false);e(text.includes(\"34020000001320007801\")).to.eql(false);e(j.businessCode).to.eql(\"ADMIN_REQUIRED\");});"
+      },
+      {
+        "label": "匿名不可更改业务设置",
+        "path": "/business-settings/amap",
+        "route": "/business-settings/amap",
+        "method": "PUT",
+        "status": 403,
+        "headers": [],
+        "body": "{\"webKey\":\"map_test_B\",\"securityCode\":\"{{mapSecB}}\"}",
+        "code": 403,
+        "script": "pm.test(\"匿名不可更改业务设置\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});const j=pm.response.json(),d=j.data;e(pm.response.headers.get(\"Cache-Control\")||\"\").to.include(\"no-store\");e(text.includes(\"map_test_\")).to.eql(false);e(text.includes(\"34020000001320007801\")).to.eql(false);e(j.businessCode).to.eql(\"ADMIN_REQUIRED\");});"
+      },
+      {
+        "label": "普通用户禁止访问位置",
+        "path": "/api/v1/device-map",
+        "route": "/api/v1/device-map",
+        "method": "GET",
+        "status": 403,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{memberToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"普通用户禁止访问位置\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});e(text.includes(\"map_test_\")).to.eql(false);e(text.includes(\"34020000001320007801\")).to.eql(false);e(pm.response.code).to.eql(403);});"
+      },
+      {
+        "label": "普通用户禁止访问位置",
+        "path": "/api/v1/device-map/position-at?source=camera&millis=1735948800000",
+        "route": "/api/v1/device-map/position-at",
+        "method": "GET",
+        "status": 403,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{memberToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"普通用户禁止访问位置\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});e(text.includes(\"map_test_\")).to.eql(false);e(text.includes(\"34020000001320007801\")).to.eql(false);e(pm.response.code).to.eql(403);});"
+      },
+      {
+        "label": "普通用户不可读取天眼地图配置",
+        "path": "/api/tianyan/v1/map-config",
+        "route": "/api/tianyan/v1/map-config",
+        "method": "GET",
+        "status": 404,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{memberToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"普通用户不可读取天眼地图配置\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});const j=pm.response.json(),d=j.data;e(text.includes(\"map_test_\")).to.eql(false);e(text.includes(\"34020000001320007801\")).to.eql(false);e(j.code).to.eql(\"NOT_FOUND\");e(j.retryable).to.eql(false);e(j.requestId).to.be.a(\"string\").and.not.empty;e(d==null).to.eql(true);});"
+      },
+      {
+        "label": "普通用户不可读取天眼地图配置",
+        "path": "/tianyan/v1/map-config",
+        "route": "/tianyan/v1/map-config",
+        "method": "GET",
+        "status": 404,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{memberToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"普通用户不可读取天眼地图配置\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});const j=pm.response.json(),d=j.data;e(text.includes(\"map_test_\")).to.eql(false);e(text.includes(\"34020000001320007801\")).to.eql(false);e(j.code).to.eql(\"NOT_FOUND\");e(j.retryable).to.eql(false);e(j.requestId).to.be.a(\"string\").and.not.empty;e(d==null).to.eql(true);});"
+      },
+      {
+        "label": "普通用户不可读取业务设置",
+        "path": "/business-settings/amap",
+        "route": "/business-settings/amap",
+        "method": "GET",
+        "status": 403,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{memberToken}}",
+            "enable": true
+          }
+        ],
+        "code": 403,
+        "script": "pm.test(\"普通用户不可读取业务设置\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});const j=pm.response.json(),d=j.data;e(pm.response.headers.get(\"Cache-Control\")||\"\").to.include(\"no-store\");e(text.includes(\"map_test_\")).to.eql(false);e(text.includes(\"34020000001320007801\")).to.eql(false);e(j.businessCode).to.eql(\"ADMIN_REQUIRED\");});"
+      },
+      {
+        "label": "普通用户不可更改业务设置",
+        "path": "/business-settings/amap",
+        "route": "/business-settings/amap",
+        "method": "PUT",
+        "status": 403,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{memberToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"webKey\":\"map_test_B\",\"securityCode\":\"{{mapSecB}}\"}",
+        "code": 403,
+        "script": "pm.test(\"普通用户不可更改业务设置\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});const j=pm.response.json(),d=j.data;e(pm.response.headers.get(\"Cache-Control\")||\"\").to.include(\"no-store\");e(text.includes(\"map_test_\")).to.eql(false);e(text.includes(\"34020000001320007801\")).to.eql(false);e(j.businessCode).to.eql(\"ADMIN_REQUIRED\");});"
+      },
+      {
+        "label": "注销临时账号",
+        "path": "/auth/logout",
+        "route": "/auth/logout",
+        "method": "POST",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{memberToken}}",
+            "enable": true
+          }
+        ],
+        "code": 0,
+        "script": "pm.test(\"注销临时账号\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});const j=pm.response.json(),d=j.data;e(j.msg).to.eql(\"操作成功\");pm.variables.unset(\"memberToken\");});"
+      },
+      {
+        "label": "删除合成账号",
+        "path": "/user/{{mapUser}}",
+        "route": "/user/{id}",
+        "method": "DELETE",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "code": 0,
+        "script": "pm.test(\"删除合成账号\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});const j=pm.response.json(),d=j.data;e(d).to.eql(true);});"
+      },
+      {
+        "label": "核对用户名已释放",
+        "path": "/user/check-username/MapQA{{mapStamp}}?excludeId=0",
+        "route": "/user/check-username/{username}",
+        "method": "GET",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "code": 0,
+        "script": "pm.test(\"核对用户名已释放\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});const j=pm.response.json(),d=j.data;e(d).to.eql(false);});"
+      },
+      {
+        "label": "回读配置且不返回安全码",
+        "path": "/business-settings/amap",
+        "route": "/business-settings/amap",
+        "method": "GET",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "code": 0,
+        "script": "pm.test(\"回读配置且不返回安全码\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});const j=pm.response.json(),d=j.data;e(pm.response.headers.get(\"Cache-Control\")||\"\").to.include(\"no-store\");e(d).to.eql({\"webKey\":\"map_test_A\",\"securityCodeConfigured\":true,\"mapEnabled\":true,\"ready\":true,\"securityCodeUnreadable\":false});});"
+      },
+      {
+        "label": "天眼投影仅公开 Web Key",
+        "path": "/api/tianyan/v1/map-config",
+        "route": "/api/tianyan/v1/map-config",
+        "method": "GET",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "code": 0,
+        "script": "pm.test(\"天眼投影仅公开 Web Key\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});const j=pm.response.json(),d=j.data;e(pm.response.headers.get(\"Cache-Control\")||\"\").to.include(\"no-store\");e(d).to.eql({\"webKey\":\"map_test_A\"});});"
+      },
+      {
+        "label": "天眼投影仅公开 Web Key",
+        "path": "/tianyan/v1/map-config",
+        "route": "/tianyan/v1/map-config",
+        "method": "GET",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "code": 0,
+        "script": "pm.test(\"天眼投影仅公开 Web Key\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});const j=pm.response.json(),d=j.data;e(pm.response.headers.get(\"Cache-Control\")||\"\").to.include(\"no-store\");e(d).to.eql({\"webKey\":\"map_test_A\"});});"
+      },
+      {
+        "label": "管理员注销",
+        "path": "/auth/logout",
+        "route": "/auth/logout",
+        "method": "POST",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "code": 0,
+        "script": "pm.test(\"管理员注销\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});const j=pm.response.json(),d=j.data;e(j.msg).to.eql(\"操作成功\");pm.variables.unset(\"qaToken\");});"
+      }
+    ],
+    "地图投影 · 密钥轮换与错误恢复": [
+      {
+        "label": "管理员登录",
+        "path": "/auth/login",
+        "route": "/auth/login",
+        "method": "POST",
+        "status": 200,
+        "headers": [],
+        "body": "{\"username\":\"admin\",\"password\":\"{{qaPassword}}\"}",
+        "code": 0,
+        "script": "pm.test(\"管理员登录\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});const j=pm.response.json(),d=j.data;e(d.accessToken).to.be.a(\"string\").and.not.empty;set(\"qaToken\",d.accessToken);});"
+      },
+      {
+        "label": "非法安全码不落盘",
+        "path": "/business-settings/amap",
+        "route": "/business-settings/amap",
+        "method": "PUT",
+        "status": 400,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"webKey\":\"map_test_B\",\"securityCode\":\"bad-format\"}",
+        "code": 400,
+        "script": "pm.test(\"非法安全码不落盘\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});const j=pm.response.json(),d=j.data;e(pm.response.headers.get(\"Cache-Control\")||\"\").to.include(\"no-store\");e(j.businessCode).to.eql(\"AMAP_INPUT_INVALID\");});"
+      },
+      {
+        "label": "回读配置且不返回安全码",
+        "path": "/business-settings/amap",
+        "route": "/business-settings/amap",
+        "method": "GET",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "code": 0,
+        "script": "pm.test(\"回读配置且不返回安全码\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});const j=pm.response.json(),d=j.data;e(pm.response.headers.get(\"Cache-Control\")||\"\").to.include(\"no-store\");e(d).to.eql({\"webKey\":\"map_test_A\",\"securityCodeConfigured\":true,\"mapEnabled\":true,\"ready\":true,\"securityCodeUnreadable\":false});});"
+      },
+      {
+        "label": "更新失败仍使用原安全码",
+        "path": "/_AMapService/v3/assistant/coordinate/convert?locations=121.43%2C31.21&coordsys=gps",
+        "route": "/_AMapService/v3/assistant/coordinate/convert",
+        "method": "GET",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"更新失败仍使用原安全码\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});e(pm.response.headers.get(\"Cache-Control\")||\"\").to.include(\"no-store\");e(pm.response.headers.get(\"Content-Type\")).to.include(\"application/json\");e(pm.response.json()).to.eql({\"status\":\"1\",\"epoch\":1,\"locations\":\"121.4302,31.2101\"});});"
+      },
+      {
+        "label": "保存合成配置",
+        "path": "/business-settings/amap",
+        "route": "/business-settings/amap",
+        "method": "PUT",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"webKey\":\"map_test_B\",\"securityCode\":\"{{mapSecB}}\"}",
+        "code": 0,
+        "script": "pm.test(\"保存合成配置\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});const j=pm.response.json(),d=j.data;e(pm.response.headers.get(\"Cache-Control\")||\"\").to.include(\"no-store\");e(d).to.eql({\"webKey\":\"map_test_B\",\"securityCodeConfigured\":true,\"mapEnabled\":true,\"ready\":true,\"securityCodeUnreadable\":false});});"
+      },
+      {
+        "label": "回读配置且不返回安全码",
+        "path": "/business-settings/amap",
+        "route": "/business-settings/amap",
+        "method": "GET",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "code": 0,
+        "script": "pm.test(\"回读配置且不返回安全码\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});const j=pm.response.json(),d=j.data;e(pm.response.headers.get(\"Cache-Control\")||\"\").to.include(\"no-store\");e(d).to.eql({\"webKey\":\"map_test_B\",\"securityCodeConfigured\":true,\"mapEnabled\":true,\"ready\":true,\"securityCodeUnreadable\":false});});"
+      },
+      {
+        "label": "设备清单与最新位置独立于配置",
+        "path": "/api/v1/device-map",
+        "route": "/api/v1/device-map",
+        "method": "GET",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "code": 0,
+        "script": "pm.test(\"设备清单与最新位置独立于配置\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});const j=pm.response.json(),d=j.data;e(d.webKey).to.eql(\"map_test_B\");e(d.coordinateSystem).to.eql(\"WGS84\");e(d.bindings).to.eql({\"camera\":\"34020000001320007801\",\"no_fix\":\"34020000001320007802\"});e(d.devices.length).to.eql(2);e(d.devices[0].deviceId).to.eql(\"34020000001320007801\");e(d.devices[0].name).to.eql(\"Synthetic Map A\");e(d.devices[0].protocol).to.eql(\"GB28181\");e(d.devices[0].startupExample).to.eql(false);e(d.devices[0].raw).to.eql([121.4321234,31.2084567]);e(d.devices[1].deviceId).to.eql(\"34020000001320007802\");e(d.devices[1].raw==null).to.eql(true);});"
+      },
+      {
+        "label": "天眼投影仅公开 Web Key",
+        "path": "/api/tianyan/v1/map-config",
+        "route": "/api/tianyan/v1/map-config",
+        "method": "GET",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "code": 0,
+        "script": "pm.test(\"天眼投影仅公开 Web Key\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});const j=pm.response.json(),d=j.data;e(pm.response.headers.get(\"Cache-Control\")||\"\").to.include(\"no-store\");e(d).to.eql({\"webKey\":\"map_test_B\"});});"
+      },
+      {
+        "label": "天眼投影仅公开 Web Key",
+        "path": "/tianyan/v1/map-config",
+        "route": "/tianyan/v1/map-config",
+        "method": "GET",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "code": 0,
+        "script": "pm.test(\"天眼投影仅公开 Web Key\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});const j=pm.response.json(),d=j.data;e(pm.response.headers.get(\"Cache-Control\")||\"\").to.include(\"no-store\");e(d).to.eql({\"webKey\":\"map_test_B\"});});"
+      },
+      {
+        "label": "旧公开标识已停止使用",
+        "path": "/_AMapService/v3/direction/walking?key=map_test_A",
+        "route": "/_AMapService/v3/direction/walking",
+        "method": "GET",
+        "status": 400,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"旧公开标识已停止使用\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});e(text.length).to.eql(0);});"
+      },
+      {
+        "label": "轮换后初始化",
+        "path": "/_AMapService/v3/log/init?platform=JS",
+        "route": "/_AMapService/v3/log/init",
+        "method": "GET",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"轮换后初始化\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});e(pm.response.headers.get(\"Cache-Control\")||\"\").to.include(\"no-store\");e(pm.response.headers.get(\"Content-Type\")).to.include(\"application/octet-stream\");e(text).to.eql(\"init-ok-2\");});"
+      },
+      {
+        "label": "轮换后步行路线",
+        "path": "/_AMapService/v3/direction/walking?origin=121.43%2C31.21&destination=121.44%2C31.22&key=map_test_B",
+        "route": "/_AMapService/v3/direction/walking",
+        "method": "GET",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          },
+          {
+            "name": "Referer",
+            "value": "http://127.0.0.1:19091/map?view=sample",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"轮换后步行路线\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});e(pm.response.headers.get(\"Cache-Control\")||\"\").to.include(\"no-store\");e(pm.response.headers.get(\"Content-Type\")).to.include(\"application/json\");e(pm.response.json()).to.eql({\"status\":\"1\",\"epoch\":2,\"route\":{\"distance\":\"1200\"}});});"
+      },
+      {
+        "label": "轮换后坐标转换",
+        "path": "/_AMapService/v3/assistant/coordinate/convert?locations=121.43%2C31.21&coordsys=gps",
+        "route": "/_AMapService/v3/assistant/coordinate/convert",
+        "method": "GET",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"轮换后坐标转换\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});e(pm.response.headers.get(\"Cache-Control\")||\"\").to.include(\"no-store\");e(pm.response.headers.get(\"Content-Type\")).to.include(\"application/json\");e(pm.response.json()).to.eql({\"status\":\"1\",\"epoch\":2,\"locations\":\"121.4302,31.2101\"});});"
+      },
+      {
+        "label": "轮换后样式",
+        "path": "/_AMapService/v4/map/styles?style=night&callback=audit.styles",
+        "route": "/_AMapService/v4/map/styles",
+        "method": "GET",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"轮换后样式\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});e(pm.response.headers.get(\"Cache-Control\")||\"\").to.include(\"no-store\");e(pm.response.headers.get(\"Content-Type\")).to.include(\"application/javascript\");e(text).to.eql(\"audit.styles({\\\"style\\\":\\\"night\\\",\\\"epoch\\\":2});\");});"
+      },
+      {
+        "label": "供应商不可用",
+        "path": "/_AMapService/v3/direction/walking?origin=121.43%2C31.21&destination=121.44%2C31.22&key=map_test_B&fixture=unavailable",
+        "route": "/_AMapService/v3/direction/walking",
+        "method": "GET",
+        "status": 502,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          },
+          {
+            "name": "Referer",
+            "value": "http://127.0.0.1:19091/map?view=sample",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"供应商不可用\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});e(text.length).to.eql(0);});"
+      },
+      {
+        "label": "非允许媒体",
+        "path": "/_AMapService/v3/assistant/coordinate/convert?locations=121.43%2C31.21&coordsys=gps&fixture=html",
+        "route": "/_AMapService/v3/assistant/coordinate/convert",
+        "method": "GET",
+        "status": 502,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"非允许媒体\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});e(text.length).to.eql(0);});"
+      },
+      {
+        "label": "非初始化接口拒绝二进制",
+        "path": "/_AMapService/v4/map/styles?style=night&callback=audit.styles&fixture=binary",
+        "route": "/_AMapService/v4/map/styles",
+        "method": "GET",
+        "status": 502,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"非初始化接口拒绝二进制\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});e(text.length).to.eql(0);});"
+      },
+      {
+        "label": "不转发重定向",
+        "path": "/_AMapService/v3/log/init?platform=JS&fixture=redirect",
+        "route": "/_AMapService/v3/log/init",
+        "method": "GET",
+        "status": 502,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"不转发重定向\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});e(text.length).to.eql(0);});"
+      },
+      {
+        "label": "回读配置且不返回安全码",
+        "path": "/business-settings/amap",
+        "route": "/business-settings/amap",
+        "method": "GET",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "code": 0,
+        "script": "pm.test(\"回读配置且不返回安全码\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});const j=pm.response.json(),d=j.data;e(pm.response.headers.get(\"Cache-Control\")||\"\").to.include(\"no-store\");e(d).to.eql({\"webKey\":\"map_test_B\",\"securityCodeConfigured\":true,\"mapEnabled\":true,\"ready\":true,\"securityCodeUnreadable\":false});});"
+      },
+      {
+        "label": "天眼投影仅公开 Web Key",
+        "path": "/api/tianyan/v1/map-config",
+        "route": "/api/tianyan/v1/map-config",
+        "method": "GET",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "code": 0,
+        "script": "pm.test(\"天眼投影仅公开 Web Key\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});const j=pm.response.json(),d=j.data;e(pm.response.headers.get(\"Cache-Control\")||\"\").to.include(\"no-store\");e(d).to.eql({\"webKey\":\"map_test_B\"});});"
+      },
+      {
+        "label": "天眼投影仅公开 Web Key",
+        "path": "/tianyan/v1/map-config",
+        "route": "/tianyan/v1/map-config",
+        "method": "GET",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "code": 0,
+        "script": "pm.test(\"天眼投影仅公开 Web Key\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});const j=pm.response.json(),d=j.data;e(pm.response.headers.get(\"Cache-Control\")||\"\").to.include(\"no-store\");e(d).to.eql({\"webKey\":\"map_test_B\"});});"
+      },
+      {
+        "label": "供应商恢复后原请求成功",
+        "path": "/_AMapService/v3/direction/walking?origin=121.43%2C31.21&destination=121.44%2C31.22&key=map_test_B",
+        "route": "/_AMapService/v3/direction/walking",
+        "method": "GET",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          },
+          {
+            "name": "Referer",
+            "value": "http://127.0.0.1:19091/map?view=sample",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"供应商恢复后原请求成功\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});e(pm.response.headers.get(\"Cache-Control\")||\"\").to.include(\"no-store\");e(pm.response.headers.get(\"Content-Type\")).to.include(\"application/json\");e(pm.response.json()).to.eql({\"status\":\"1\",\"epoch\":2,\"route\":{\"distance\":\"1200\"}});});"
+      },
+      {
+        "label": "清理独立路线密钥",
+        "path": "/business-settings/amap/route",
+        "route": "/business-settings/amap/route",
+        "method": "DELETE",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "code": 0,
+        "script": "pm.test(\"清理独立路线密钥\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});const j=pm.response.json(),d=j.data;e(pm.response.headers.get(\"Cache-Control\")||\"\").to.include(\"no-store\");e(d).to.eql({\"configured\":false});});"
+      },
+      {
+        "label": "确认路线已清空",
+        "path": "/business-settings/amap/route",
+        "route": "/business-settings/amap/route",
+        "method": "GET",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "code": 0,
+        "script": "pm.test(\"确认路线已清空\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});const j=pm.response.json(),d=j.data;e(pm.response.headers.get(\"Cache-Control\")||\"\").to.include(\"no-store\");e(d).to.eql({\"configured\":false});});"
+      },
+      {
+        "label": "回读配置且不返回安全码",
+        "path": "/business-settings/amap",
+        "route": "/business-settings/amap",
+        "method": "GET",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "code": 0,
+        "script": "pm.test(\"回读配置且不返回安全码\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});const j=pm.response.json(),d=j.data;e(pm.response.headers.get(\"Cache-Control\")||\"\").to.include(\"no-store\");e(d).to.eql({\"webKey\":\"map_test_B\",\"securityCodeConfigured\":true,\"mapEnabled\":true,\"ready\":true,\"securityCodeUnreadable\":false});});"
+      },
+      {
+        "label": "管理员注销",
+        "path": "/auth/logout",
+        "route": "/auth/logout",
+        "method": "POST",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "code": 0,
+        "script": "pm.test(\"管理员注销\",function(){const e=pm.expect,v=k=>pm.variables.get(k),set=(k,x)=>pm.variables.set(k,String(x)),text=pm.response.text();[\"mapSecA\",\"mapSecB\",\"mapRoute\"].forEach(k=>{e(typeof v(k)).to.eql(\"string\");e(v(k).length).to.eql(32);e(text.includes(v(k))).to.eql(false);});const j=pm.response.json(),d=j.data;e(j.msg).to.eql(\"操作成功\");pm.variables.unset(\"qaToken\");});"
+      }
+    ]
+  }
+}

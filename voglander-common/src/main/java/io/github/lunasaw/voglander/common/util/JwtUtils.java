@@ -9,10 +9,13 @@ import org.apache.commons.lang3.StringUtils;
 
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
-import java.time.LocalDateTime;
-import java.time.ZoneId;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Base64;
 import java.util.Date;
-import java.util.Map;
+import java.util.UUID;
 
 /**
  * JWT工具类
@@ -42,7 +45,7 @@ public class JwtUtils {
     /**
      * JWT过期时间（小时）
      */
-    private static final int    EXPIRE_HOURS        = 24;
+    public static final Duration ACCESS_LIFETIME = Duration.ofHours(24);
 
     /**
      * 刷新token过期时间（天）
@@ -79,41 +82,58 @@ public class JwtUtils {
      * @return JWT token
      */
     public static String generateAccessToken(Long userId, String username) {
-        LocalDateTime expireTime = LocalDateTime.now().plusHours(EXPIRE_HOURS);
-        return generateToken(userId, username, expireTime);
+        return generateAccessToken(userId, username, UUID.randomUUID().toString(), Instant.now());
     }
 
-    /**
-     * 生成刷新token
-     *
-     * @param userId 用户ID
-     * @param username 用户名
-     * @return JWT token
-     */
+    /** A refresh retains the login session but always has its own token ID. */
+    public static String generateAccessToken(Long userId, String username, String sessionId, Instant issuedAt) {
+        return generateToken(userId, username, sessionId, issuedAt, ACCESS_LIFETIME);
+    }
+
     public static String generateRefreshToken(Long userId, String username) {
-        LocalDateTime expireTime = LocalDateTime.now().plusDays(REFRESH_EXPIRE_DAYS);
-        return generateToken(userId, username, expireTime);
+        return generateToken(userId, username, UUID.randomUUID().toString(), Instant.now(), Duration.ofDays(REFRESH_EXPIRE_DAYS));
     }
 
-    /**
-     * 生成token
-     *
-     * @param userId 用户ID
-     * @param username 用户名
-     * @param expireTime 过期时间
-     * @return JWT token
-     */
-    private static String generateToken(Long userId, String username, LocalDateTime expireTime) {
-        Date expireDate = Date.from(expireTime.atZone(ZoneId.systemDefault()).toInstant());
-
+    private static String generateToken(Long userId, String username, String sessionId, Instant issuedAt, Duration lifetime) {
         return Jwts.builder()
             .setSubject(SUBJECT)
             .claim(CLAIM_USER_ID, userId)
             .claim(CLAIM_USERNAME, username)
-            .issuedAt(new Date())
-            .setExpiration(expireDate)
+            .claim("sid", sessionId)
+            .id(UUID.randomUUID().toString())
+            .issuedAt(Date.from(issuedAt))
+            .setExpiration(Date.from(issuedAt.plus(lifetime)))
             .signWith(getSignKey(), SignatureAlgorithm.HS256)
             .compact();
+    }
+
+    public record Session(long userId, String id, Instant expiration) {}
+
+    public static Session parseSession(String token) {
+        Claims claims = parseToken(token);
+        if (claims == null || !SUBJECT.equals(claims.getSubject()) || claims.getExpiration() == null) {
+            return null;
+        }
+        Long userId = userId(claims);
+        if (userId == null) return null;
+        Object sid = claims.get("sid");
+        if (sid == null) {
+            // Pre-upgrade tokens had no session identifier. Only the verified signing
+            // input identifies them, independent of signature encoding and padding.
+            sid = legacyId(token);
+        }
+        if (!(sid instanceof String id) || id.isBlank() || id.length() > 64) return null;
+        return new Session(userId, id, claims.getExpiration().toInstant());
+    }
+
+    private static String legacyId(String token) {
+        try {
+            String signed = token.substring(0, token.lastIndexOf('.'));
+            byte[] hash = MessageDigest.getInstance("SHA-256").digest(signed.getBytes(StandardCharsets.US_ASCII));
+            return Base64.getUrlEncoder().withoutPadding().encodeToString(hash);
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException(impossible);
+        }
     }
 
     /**
@@ -134,7 +154,7 @@ public class JwtUtils {
                 .parseClaimsJws(token)
                 .getBody();
         } catch (Exception e) {
-            log.warn("解析JWT token失败: {}", e.getMessage());
+            log.debug("JWT 解析失败: {}", e.getClass().getSimpleName());
             return null;
         }
     }
@@ -151,6 +171,10 @@ public class JwtUtils {
             return null;
         }
 
+        return userId(claims);
+    }
+
+    private static Long userId(Claims claims) {
         Object userIdObj = claims.get(CLAIM_USER_ID);
         if (userIdObj instanceof Integer) {
             return ((Integer)userIdObj).longValue();

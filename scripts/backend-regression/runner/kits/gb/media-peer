@@ -1,0 +1,6 @@
+#!/bin/sh
+# Test-only substitute for the external FFmpeg executable. Validate the generated command.
+case " $* " in
+  *" -i /media-peer "*"rtp://127.0.0.1:21001"*) printf 'sent\n' >> /runtime/ffmpeg.calls; exec sleep 180;;
+  *) exit 92;;
+esac
