@@ -1,0 +1,14 @@
+{
+  "reason": "验证级联平台和通道局部编辑后读回新的业务值与更新时间，保留创建时间，拒绝变更 ONVIF 归属或未命中时不改动原记录。",
+  "files": [
+    "voglander-manager/src/main/java/io/github/lunasaw/voglander/manager/manager/CascadeChannelManager.java",
+    "voglander-manager/src/main/java/io/github/lunasaw/voglander/manager/manager/CascadePlatformManager.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/manager/cascade/CascadeEditTimeTest.java"
+  ],
+  "tests": [
+    "io.github.lunasaw.voglander.manager.cascade.CascadeEditTimeTest#platformEditRefreshesTime",
+    "io.github.lunasaw.voglander.manager.cascade.CascadeEditTimeTest#channelEditRefreshesTime",
+    "io.github.lunasaw.voglander.manager.cascade.CascadeEditTimeTest#rejectedChannelEditLeavesRowUnchanged",
+    "io.github.lunasaw.voglander.manager.cascade.CascadeEditTimeTest#missingTargetsLeaveExistingRowsUnchanged"
+  ]
+}
