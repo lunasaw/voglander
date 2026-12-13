@@ -150,6 +150,5 @@ final class RuntimeHttp {
         assertEquals(expected, passed);
         var report = JSONObject.of("version", version, "routes", passed, "requests", requests);
         Files.writeString(file, JSON.toJSONString(report));
-        passed.forEach((route, status) -> System.out.println("PASS " + route + " " + status));
     }
 }
