@@ -226,17 +226,86 @@ class Results(Isolated):
             with self.subTest(indices=indices), self.assertRaises(ValueError):
                 focused.verify(expected)
 
-    def test_failed_maven_prints_metrics_without_raw_logs(self):
+    def check_maven_failure(self, log, expected, code=1, metrics=''):
         def fail(argv, **kwargs):
-            kwargs['stdout'].write(b'private Tests run: 2, Failures: 1, Errors: 0, Skipped: 0 private')
-            raise subprocess.CalledProcessError(1, argv)
+            self.assertEqual(kwargs['stderr'], subprocess.STDOUT)
+            kwargs['stdout'].write(log)
+            raise subprocess.CalledProcessError(code, argv)
 
         output = io.StringIO()
-        with patch('focused.subprocess.run', side_effect=fail), contextlib.redirect_stdout(output), \
-                self.assertRaises(subprocess.CalledProcessError):
+        flags = ['-Dprivate=/private/config']
+        with patch('focused.fixture', return_value=contextlib.nullcontext((flags, {'SECRET': 'private'}))), \
+                patch('focused.subprocess.run', side_effect=fail) as command, \
+                contextlib.redirect_stdout(output), contextlib.redirect_stderr(output), \
+                self.assertRaises(SystemExit) as stopped:
+            focused.run({'default': [METHOD], 'redis': [OTHER]})
+        self.assertEqual(stopped.exception.code, code)
+        command.assert_called_once()
+        self.assertEqual(output.getvalue(), 'Running default: 1 methods\n' + metrics
+                         + f'Maven failure: {expected} exit={code}\n')
+
+    def test_maven_resolution_before_testing(self):
+        for header, detail, expected in [
+            (b'Failed to execute goal on project private: Could not resolve dependencies for project private',
+             b'Could not transfer artifact private from/to private: status code: 429, private',
+             'stage=dependencies reason=rate-limit'),
+            (b'Unresolveable build extension: Plugin private or one of its dependencies could not be resolved:',
+             b'Non-resolvable import POM: Could not find artifact private', 'stage=model reason=not-found'),
+            (b'Plugin private or one of its dependencies could not be resolved:',
+             b'Could not transfer artifact private: Read timed out', 'stage=plugins reason=timeout'),
+            (b'[FATAL] Non-resolvable parent POM for private: Could not find artifact private',
+             b'private', 'stage=model reason=not-found'),
+            (b'Non-resolvable parent POM for private: Cannot access private in offline mode',
+             b'private', 'stage=model reason=offline'),
+            (b'Failed to read artifact descriptor for private', b'Could not transfer artifact private: PKIX path',
+             'stage=artifact-resolution reason=tls'),
+            (b'Could not transfer artifact private', b'status code: 403',
+             'stage=artifact-resolution reason=access-denied'),
+            (b'Could not resolve dependencies for project private',
+             b'Could not transfer artifact private', 'stage=dependencies reason=transfer'),
+        ]:
+            with self.subTest(expected=expected):
+                self.check_maven_failure(b'\x1b[31m[ERROR]\x1b[0m ' + header + b'\n[ERROR] ' + detail
+                                         + b' https://private:private@invalid/private?key=private\n', expected)
+
+    def test_maven_failed_goal_and_test_fork_are_distinct(self):
+        for goal, detail, expected in [
+            (b'compiler-plugin:3.13.0:compile', b'Compilation failure', 'stage=compile reason=compilation'),
+            (b'compiler-plugin:3.13.0:testCompile', b'Compilation failure', 'stage=test-compile reason=compilation'),
+            (b'surefire-plugin:3.5.2:test', b'No tests matching pattern private were executed!',
+             'stage=surefire reason=no-tests'),
+            (b'surefire-plugin:3.5.2:test', b'The forked VM terminated without properly saying goodbye',
+             'stage=surefire reason=fork'),
+        ]:
+            with self.subTest(expected=expected):
+                self.check_maven_failure(b'[ERROR] Failed to execute goal org.apache.maven.plugins:maven-'
+                                         + goal + b' (private) on project private:\n[ERROR] ' + detail
+                                         + b' /private/config\n', expected, code=2)
+
+    def test_maven_unknown_or_empty_failure_does_not_echo_input(self):
+        for log in (b'', b'\xff[INFO] fake Compilation failure\n[ERROR] private /private/request\n'
+                    b'Authorization: Bearer private\n::error::private\n'):
+            with self.subTest(empty=not log):
+                self.check_maven_failure(log, 'stage=unknown reason=unknown')
+
+    def test_maven_plain_compiler_and_launcher_errors(self):
+        self.check_maven_failure(b'COMPILATION ERROR : \n/private/file.java', 'stage=compile reason=compilation')
+        self.check_maven_failure(b'The JAVA_HOME environment variable is not defined correctly,\n/private/java',
+                                 'stage=launch reason=runtime')
+
+    def test_maven_missing_executable_hides_path(self):
+        output = io.StringIO()
+        with patch('focused.subprocess.run', side_effect=FileNotFoundError('/private/mvn')), \
+                contextlib.redirect_stdout(output), contextlib.redirect_stderr(output), \
+                self.assertRaises(SystemExit) as stopped:
             focused.run({'default': [METHOD]})
-        self.assertIn('Failures: 1', output.getvalue())
-        self.assertNotIn('private', output.getvalue())
+        self.assertEqual(stopped.exception.code, 1)
+        self.assertEqual(output.getvalue(), 'Running default: 1 methods\nMaven failure: stage=launch reason=not-found\n')
+
+    def test_failed_maven_prints_metrics_without_raw_logs(self):
+        metrics = 'Tests run: 2, Failures: 1, Errors: 0, Skipped: 0'
+        self.check_maven_failure(b'[ERROR] Expected status code: 403\nprivate ' + metrics.encode() + b' private',
+                                 'stage=surefire reason=test-failure', metrics=metrics + '\n')
 
     def test_exact_maven_argv_and_fresh_per_fixture_reports(self):
         commands = []
