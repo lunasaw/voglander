@@ -255,7 +255,9 @@ public class DeviceController {
     @Operation(summary = "删除设备", description = "根据ID删除设备")
     public AjaxResult deleteOne(@Parameter(description = "设备ID") @PathVariable(value = "id") Long id) {
         if (managedOnvifId(deviceManager.getDeviceDTOById(id))) return AjaxResult.error(409, "请在 ONVIF 设备页移除该设备");
-        return AjaxResult.success(deviceService.removeById(id));
+        DeviceDTO target = new DeviceDTO();
+        target.setId(id);
+        return AjaxResult.success(deviceManager.deleteOne(target));
     }
 
     @DeleteMapping("/deleteIds")
@@ -264,7 +266,7 @@ public class DeviceController {
         if (ids.stream().map(deviceManager::getDeviceDTOById).anyMatch(DeviceController::managedOnvifId)) {
             return AjaxResult.error(409, "批次含 ONVIF 设备，请在 ONVIF 设备页移除");
         }
-        return AjaxResult.success(deviceService.removeBatchByIds(ids));
+        return AjaxResult.success(deviceManager.deleteBatchByIds(ids));
     }
 
     @GetMapping("/count")

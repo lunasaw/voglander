@@ -324,6 +324,23 @@ public class DeviceManager {
         }
     }
 
+    /** 按主键批量删除，删除前保留业务键，成功后逐台执行缓存双删。 */
+    @Transactional(rollbackFor = Exception.class)
+    public boolean deleteBatchByIds(List<Long> ids) {
+        if (ids.isEmpty()) {
+            return false;
+        }
+        List<DeviceDO> targets = deviceService.lambdaQuery()
+            .select(DeviceDO::getId, DeviceDO::getDeviceId)
+            .in(DeviceDO::getId, ids)
+            .list();
+        boolean success = deviceService.removeBatchByIds(ids);
+        if (success) {
+            targets.forEach(device -> clearCache(device.getId(), device.getDeviceId(), null));
+        }
+        return success;
+    }
+
     /**
      * 模板方法：批量删除记录
      * 标准流程：校验参数 -> 转换DO条件 -> 查询匹配记录 -> 批量删除 -> 清理缓存
