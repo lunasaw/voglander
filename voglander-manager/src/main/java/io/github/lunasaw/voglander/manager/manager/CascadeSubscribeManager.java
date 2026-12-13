@@ -67,24 +67,27 @@ public class CascadeSubscribeManager {
         return cascadeSubscribeService.updateById(existing);
     }
 
-    /** 主动推送时取目标上级清单：某类信息的全部 ACTIVE 订阅 */
+    /** 主动推送时取该类型仍有效的订阅。 */
     public List<CascadeSubscribeDTO> listActiveByType(CascadeConstant.SubType type) {
         Assert.notNull(type, "subType 不能为空");
-        LambdaQueryWrapper<CascadeSubscribeDO> qw = new LambdaQueryWrapper<>();
-        qw.eq(CascadeSubscribeDO::getSubType, type.name())
-          .eq(CascadeSubscribeDO::getStatus, CascadeConstant.SubStatus.ACTIVE);
-        return cascadeSubscribeService.list(qw).stream().map(CascadeAssembler::toDTO).toList();
+        return listActive(new LambdaQueryWrapper<CascadeSubscribeDO>()
+            .eq(CascadeSubscribeDO::getSubType, type.name()));
     }
 
-    /** 平台维度的全部 ACTIVE 订阅 */
+    /** 平台维度仍有效的订阅。 */
     public List<CascadeSubscribeDTO> listActiveByPlatform(String platformId) {
         if (platformId == null) {
             return List.of();
         }
-        LambdaQueryWrapper<CascadeSubscribeDO> qw = new LambdaQueryWrapper<>();
-        qw.eq(CascadeSubscribeDO::getPlatformId, platformId)
-          .eq(CascadeSubscribeDO::getStatus, CascadeConstant.SubStatus.ACTIVE);
-        return cascadeSubscribeService.list(qw).stream().map(CascadeAssembler::toDTO).toList();
+        return listActive(new LambdaQueryWrapper<CascadeSubscribeDO>()
+            .eq(CascadeSubscribeDO::getPlatformId, platformId));
+    }
+
+    /** 清理前状态可能仍为 ACTIVE，只有到期时间明确且仍在未来的订阅才有效。 */
+    private List<CascadeSubscribeDTO> listActive(LambdaQueryWrapper<CascadeSubscribeDO> query) {
+        query.eq(CascadeSubscribeDO::getStatus, CascadeConstant.SubStatus.ACTIVE)
+            .gt(CascadeSubscribeDO::getExpireTime, LocalDateTime.now());
+        return cascadeSubscribeService.list(query).stream().map(CascadeAssembler::toDTO).toList();
     }
 
     public CascadeSubscribeDTO getByPlatformAndType(String platformId, CascadeConstant.SubType type) {
