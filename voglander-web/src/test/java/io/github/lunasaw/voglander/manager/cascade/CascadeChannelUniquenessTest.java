@@ -14,11 +14,13 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import io.github.lunasaw.gb28181.common.entity.query.DeviceRecordQuery;
 import io.github.lunasaw.voglander.BaseAsyncTest;
 import io.github.lunasaw.voglander.common.constant.cascade.CascadeConstant;
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeQueryHandler;
+import io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeRecordRequestScheduler;
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.server.command.ChannelArchiveCommand;
 import io.github.lunasaw.voglander.manager.domaon.dto.cascade.CascadeChannelDTO;
 import io.github.lunasaw.voglander.manager.manager.CascadeChannelManager;
@@ -31,6 +33,8 @@ class CascadeChannelUniquenessTest extends BaseAsyncTest {
     @Autowired private CascadeChannelManager channels;
     @Autowired private CascadeRecordRequestManager records;
     @Autowired private JdbcTemplate jdbc;
+    /* 超时清理由独立任务负责，避免它在转发和 PENDING 回读之间运行。 */
+    @MockitoBean private CascadeRecordRequestScheduler timeoutScheduler;
 
     private final String upper = UniqueKeyFactory.deviceId();
     private final String other = UniqueKeyFactory.deviceId();
