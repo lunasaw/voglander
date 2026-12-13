@@ -1,0 +1,175 @@
+"""Plan checks for a checked-out dev candidate. Never interpret PR text or commands."""
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+POLICY = {
+    '.github/workflows/backend-regression.yml', '.github/workflows/maven-build.yml',
+    'scripts/backend-regression/scope.py', 'scripts/backend-regression/focused.py',
+    'scripts/backend-regression/test_scope.py',
+}
+MANIFEST = re.compile(r'\.github/backend-tests/([1-9][0-9]*)\.json')
+DOC = re.compile(r'(?:README|AGENTS|CLAUDE|(?:docs|api|scripts/backend-regression)/.+)\.md')
+TEST_ROOT = 'voglander-web/src/test/java/'
+JAVA = re.compile(r'(?:voglander-(?:web|common|manager|service|repository|integration|client)/src/main/java/'
+                  r'|voglander-web/src/test/java/)(?:\w+/)*\w+\.java'
+                  r'|voglander-repository/src/main/resources/mapper/(?:\w+/)*\w+Mapper\.xml')
+ASSET = re.compile(r'scripts/backend-regression/[\w./-]+\.(?:py|sh|cjs|mjs|js|xml|csv|json|java)')
+JUNIT = re.compile(r'io\.github\.lunasaw\.voglander\.(?:[A-Za-z_]\w*\.)*[A-Za-z_]\w*(?:Tests?|IT)#[A-Za-z_]\w*', re.ASCII)
+OFFLINE = re.compile(r'[A-Za-z_]\w*\.test_\w+', re.ASCII)
+FIXTURES = {'default', 'redis', 'postgres', 'postgres-regional'}
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def git(*args):
+    return subprocess.check_output(['git', *args]).decode()
+
+
+def unique_keys(pairs):
+    require(len(dict(pairs)) == len(pairs), 'duplicate JSON key')
+    return dict(pairs)
+
+
+def strings(values):
+    require(isinstance(values, list) and values and all(isinstance(v, str) and v for v in values)
+            and len(set(values)) == len(values), 'expected a nonempty array of unique strings')
+    return set(values)
+
+
+def regular(name):
+    path = Path(name)
+    return path.is_file() and path.resolve() == Path.cwd() / path
+
+
+def read_selection(name, data, changed, groups):
+    require(data.keys() <= {'reason', 'files', 'tests', 'fixture', 'assets', 'counts'}
+            and isinstance(data.get('reason'), str) and data['reason'].strip(), 'invalid fields or missing reason')
+    files = strings(data.get('files'))
+    require(files <= changed, 'manifest lists files outside the current non-documentation diff')
+    java = {f for f in files if JAVA.fullmatch(f)}
+    targets = set()
+    if 'assets' in data:
+        issue = MANIFEST.fullmatch(name)[1]
+        script = f'scripts/backend-regression/test_issue_{issue}.py'
+        methods = strings(data['assets'])
+        require(script in files and regular(script) and all(OFFLINE.fullmatch(m) for m in methods),
+                'assets require the changed test_issue_<id>.py and exact Class.test_method names')
+        groups['assets:' + issue] = sorted(methods)
+    else:
+        require(files == java, 'changed regression assets require offline checks')
+    if 'tests' in data:
+        methods = strings(data['tests'])
+        require(java and all(JUNIT.fullmatch(m) for m in methods), 'use fully qualified Test#method selectors')
+        targets = {TEST_ROOT + m.split('#')[0].replace('.', '/') + '.java' for m in methods}
+        require(all(regular(t) for t in targets), 'missing test source')
+        options = data.get('fixture', 'default')
+        fixtures = strings([options] if isinstance(options, str) else options)
+        require(fixtures <= FIXTURES, 'unsupported test fixture')
+        counts = data.get('counts', {})
+        require(isinstance(counts, dict) and counts.keys() <= methods
+                and all(type(v) is int and v > 0 for v in counts.values()), 'invalid expected test counts')
+        for kind in sorted(fixtures):
+            group = groups.setdefault(kind, {})
+            for method in sorted(methods):
+                count = counts.get(method)
+                require(method not in group or group[method] == count, 'conflicting expected counts')
+                group[method] = count
+    else:
+        require('assets' in data and not {'fixture', 'counts'}.intersection(data)
+                and all(f.startswith(TEST_ROOT) for f in java),
+                'production changes require JUnit methods')
+    for path in java:
+        if path.startswith(TEST_ROOT) and (path.endswith(('Test.java', 'Tests.java'))
+                                          or (path.endswith('IT.java') and 'assets' not in data)):
+            require(path in targets, 'changed test class not selected')
+    return files
+
+
+def plan(event, base, head):
+    require(event in ('pull_request', 'push') and
+            all(re.fullmatch('[a-f0-9]{40}', sha) for sha in (base, head)), 'need exact event commits')
+    require(git('rev-parse', 'HEAD').strip() == head, 'wrong checkout')
+    git('diff', '--quiet', head, '--')
+    if event == 'push' and base == '0' * 40:
+        return 'full', {}  # new branch
+    if event == 'pull_request':
+        base = git('merge-base', base, head).strip()
+    stats = {}
+    for record in git('diff', '--no-renames', '--numstat', '-z', base, head).split('\0'):
+        if record:
+            added, removed, path = record.split('\t', 2)
+            stats[path] = None if added == '-' else int(added) + int(removed)
+    require(stats, 'empty change set')
+    files = {p for p in stats if not DOC.fullmatch(p)}
+    if not files or files <= POLICY:
+        git('diff', '--check', base, head)
+        return ('policy' if files else 'docs'), {}
+
+    manifests = {f for f in files if MANIFEST.fullmatch(f)}
+    require(all(not f.startswith('.github/backend-tests/') or f in manifests for f in files),
+            'invalid manifest filename')
+    changed = files - manifests - POLICY
+    selections = {}
+    for name in sorted(manifests):
+        require(regular(name), 'missing or non-regular manifest')
+        data = json.loads(Path(name).read_text(), object_pairs_hook=unique_keys)
+        require(isinstance(data, dict), 'manifest must be an object')
+        if data.get('full') is True:
+            require(len(manifests) == 1 and data.keys() == {'full', 'files', 'reason'}
+                    and isinstance(data['reason'], str) and data['reason'].strip()
+                    and changed and strings(data['files']) == changed,
+                    'explicit full regression requires an exact diff and reason')
+            return 'full', {}
+        selections[name] = data
+    # Only bounded production changes qualify. Private acceptance assets are
+    # compiled/checked separately and cannot replace a production JUnit selection.
+    code = {f for f in changed if JAVA.fullmatch(f) and
+            (not f.startswith(TEST_ROOT) or f.endswith(('Test.java', 'Tests.java')))}
+    supported = all((JAVA.fullmatch(f) or ASSET.fullmatch(f)) and stats[f] is not None for f in changed)
+    sized = code if supported else changed
+    if len(sized) > 12 or sum(stats[f] or 0 for f in sized) > 1000:
+        require(not manifests, 'broad change cannot use a focused manifest')
+        return 'full', {}
+    require(supported, 'unmapped small change: add a reviewed selector and related tests before running CI')
+    require(manifests, 'missing changed .github/backend-tests/<issue>.json for this diff')
+    covered, groups = set(), {}
+    for name, data in selections.items():
+        covered.update(read_selection(name, data, changed, groups))
+    require(covered == changed and groups, 'manifest coverage does not match the actual diff')
+    if files & POLICY:
+        groups['policy'] = ['test_scope.py']
+    mode = 'focused' if FIXTURES.intersection(groups) else 'assets'
+    return mode, groups
+
+
+def event_plan(event, data):
+    if event == 'pull_request' and data['pull_request']['base']['ref'] == 'dev':
+        pr = data['pull_request']
+        return plan(event, pr['base']['sha'], pr['head']['sha'])
+    if event == 'push' and data['ref'] == 'refs/heads/dev':
+        return plan(event, data['before'], data['after'])
+    return 'full', {}
+
+
+if __name__ == '__main__':
+    if sys.argv[1] == 'plan':
+        mode, groups = plan(*sys.argv[2:])
+    else:
+        require(sys.argv[1] in ('ci', 'run'), 'unknown operation')
+        mode, groups = event_plan(os.environ['GITHUB_EVENT_NAME'], json.loads(Path(os.environ['GITHUB_EVENT_PATH']).read_text()))
+    summary = {k: {m: count or 1 for m, count in v.items()} if k in FIXTURES else v for k, v in groups.items()}
+    print(f'Backend scope: {mode}', json.dumps(summary), flush=True)
+    if sys.argv[1] == 'ci':
+        with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+            print(f'mode={mode}', file=output)
+    elif sys.argv[1] == 'run':
+        import focused
+        require(mode in ('focused', 'assets'), 'expected focused checks')
+        focused.run(groups)

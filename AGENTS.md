@@ -8,13 +8,15 @@ Use `src/main/java` for code and `src/main/resources` for configuration. Place a
 
 ## Build, Test, and Development Commands
 
+**小 Bug 每次只跑关联测试。** 复现、开发自验、独立 QA、返修、提交、提 PR 和合入 `dev` 都按 Issue 选到具体方法或场景。先登记原失败、影响的接口、状态与直接依赖，缺用例就补。验证相关正常、拒绝和状态回读，用本轮报告逐项核对实跑、通过、失败和跳过。空选、漏跑或跳过不得放行。范围变化只补新增影响，不追加全量 Maven、聚合覆盖率、Apifox 或跨端回归。保留 GitHub 必需检查。按[工作流 §5](docs/development/workflow.md#5-阶段五验收门控)和[选测清单](scripts/backend-regression/README.md)随修复提交 `.github/backend-tests/<Issue号>.json`。
+
 - `mvn clean compile` — compile every module.
 - `mvn spring-boot:run -pl voglander-web` — run `ApplicationWeb` locally.
-- `mvn test` — run the complete JUnit 5 test suite.
+- `mvn test` — run the complete JUnit 5 suite when full regression is in scope.
 - `mvn test -pl voglander-web -am -Dsurefire.failIfNoSpecifiedTests=false -Dtest=ConfigBootSmokeTest` — run one test class; append `#methodName` for one method.
 - `./generate-coverage-report.sh` — generate aggregate JaCoCo coverage.
 
-SQLite is the local default. Redis tests skip when Redis is unavailable.
+SQLite is the local default. Supply isolated dependencies for selected tests. A Redis availability skip does not count as a pass.
 
 ## Project Delivery Skill
 
