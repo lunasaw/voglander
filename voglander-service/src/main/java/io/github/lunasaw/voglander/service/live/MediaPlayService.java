@@ -42,6 +42,12 @@ public interface MediaPlayService {
     boolean stopLive(String streamId);
 
     /**
+     * 仅供空闲回收使用。与建流、复用和释放互斥，确认待回收标记仍在且无引用后才关流。
+     * 锁被占用时保留标记，交给后续扫描。
+     */
+    void closeIfIdle(String streamId);
+
+    /**
      * 查询直播状态（轮询兜底）。
      *
      * @param streamId 流标识
