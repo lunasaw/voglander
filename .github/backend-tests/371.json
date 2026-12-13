@@ -1,0 +1,17 @@
+{
+  "reason": "部门新增和移动拒绝自指、子孙成环、已删除上级和既有坏链，回读表、树和详情，对照合法根、跨分支移动及删除限制。",
+  "fixture": "redis",
+  "files": [
+    "voglander-manager/src/main/java/io/github/lunasaw/voglander/manager/manager/DeptManager.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/manager/manager/DeptParentTest.java"
+  ],
+  "tests": [
+    "io.github.lunasaw.voglander.manager.manager.DeptParentTest#rejectsSelfParent",
+    "io.github.lunasaw.voglander.manager.manager.DeptParentTest#rejectsChildAsParent",
+    "io.github.lunasaw.voglander.manager.manager.DeptParentTest#rejectsGrandchildAsParent",
+    "io.github.lunasaw.voglander.manager.manager.DeptParentTest#rejectsCreateAfterParentDeletion",
+    "io.github.lunasaw.voglander.manager.manager.DeptParentTest#rejectsMoveAfterParentDeletion",
+    "io.github.lunasaw.voglander.manager.manager.DeptParentTest#rejectsBrokenAncestorChains",
+    "io.github.lunasaw.voglander.manager.manager.DeptParentTest#movesSubtreeAndPreservesDeletionRules"
+  ]
+}
