@@ -1,0 +1,10 @@
+{
+  "files": [
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/test/util/ServiceAvailabilityChecker.java"
+  ],
+  "reason": "确认随机凭据同时用于数据源与可用性探针，防止 PostgreSQL 关联测试被误跳过。",
+  "fixture": "postgres-regional",
+  "tests": [
+    "io.github.lunasaw.voglander.integration.PostgreSQLIntegrationTest#testPostgreSQLConnectionSuccess"
+  ]
+}

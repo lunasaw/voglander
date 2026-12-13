@@ -275,9 +275,10 @@ mvn spring-boot:run -pl voglander-web -Dspring-boot.run.profiles=dev,repo,inte,l
 | 协议与验收 | [协议验证台](scripts/lab-e2e/README.md) · [2万设备压测报告](docs/benchmarks/gb28181-pg12-20k-20261206/README.md) · [双平台级联演练](scripts/cascade-e2e/README.md) · [独立信令验证](deploy/single-site/tests/SIGNALING-INDEPENDENT.md) · [国标位置与地图验收](docs/acceptance/gb28181-map.md) |
 | 前端与发布 | [视觉工作台演示](https://github.com/lunasaw/voglander-vben-frontend/tree/dev/docs/vision-mission-console) · [跨段回放验收](https://github.com/lunasaw/voglander-vben-frontend/tree/dev/docs/acceptance/47098910413) · [Releases](https://github.com/lunasaw/voglander/releases) · [Issues](https://github.com/lunasaw/voglander/issues) |
 
-常用测试命令：
+小 Bug 每次只跑[关联测试](scripts/backend-regression/README.md)，按方法核对实际执行与结果。全量和覆盖率命令只用于完整回归。
 
 ```bash
+mvn test -pl voglander-web -am -Dtest=ConfigBootSmokeTest#inteYaml_noDuplicateKeys_loadsClean -Dsurefire.failIfNoSpecifiedTests=false # 关联方法示例
 mvn test                         # 运行全部后端测试
 mvn test -pl voglander-web -am -Dtest=DeviceChannelManagerTest -Dsurefire.failIfNoSpecifiedTests=false # 运行单个测试类
 ./generate-coverage-report.sh    # 生成 JaCoCo 聚合覆盖率报告

@@ -183,8 +183,10 @@ public class MediaSessionAsyncTest extends BaseAsyncTest {
 
 ## 🚀 测试执行命令
 
+小 Bug 每次只跑关联测试。按[验收门控](../workflow.md#5-阶段五验收门控)选到方法或场景，逐项核对本轮报告。跳过或未执行不能通过。以下全量命令和历史 CI 示例仅供完整回归参考，日常 `dev` 检查见[选测清单](../../../scripts/backend-regression/README.md)。
+
 ```bash
-# 本地快速测试（跳过外部服务依赖）
+# 完整测试套件（可能跳过外部依赖项）
 mvn test
 
 # 强制执行所有集成测试（需外部服务）
@@ -253,7 +255,7 @@ mvn test -DforkCount=2
 
 ---
 
-**快速开始**：复制对应模板 → 替换类名 → 运行 `mvn test`
+**快速开始**：复制对应模板 → 替换类名 → 按上例指定关联方法并核对实际报告
 
 ---
 
