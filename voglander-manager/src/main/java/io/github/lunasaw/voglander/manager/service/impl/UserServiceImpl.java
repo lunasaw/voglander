@@ -48,6 +48,17 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, UserDO> implements 
     }
 
     @Override
+    public UserDTO getUserForLogin(String username) {
+        if (StringUtils.isBlank(username)) {
+            return null;
+        }
+        LambdaQueryWrapper<UserDO> query = new LambdaQueryWrapper<>();
+        query.select(UserDO::getId, UserDO::getUsername, UserDO::getPassword, UserDO::getStatus)
+            .eq(UserDO::getUsername, username);
+        return UserAssembler.toDTO(getOne(query));
+    }
+
+    @Override
     public UserDTO getUserById(Long userId) {
         return userWithRoles(this.getById(userId));
     }

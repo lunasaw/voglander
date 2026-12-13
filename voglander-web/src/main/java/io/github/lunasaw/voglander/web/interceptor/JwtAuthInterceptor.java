@@ -3,27 +3,42 @@ package io.github.lunasaw.voglander.web.interceptor;
 import com.alibaba.fastjson2.JSON;
 import io.github.lunasaw.voglander.common.domain.AjaxResult;
 import io.github.lunasaw.voglander.manager.service.AuthService;
+import io.github.lunasaw.voglander.web.api.role.RoleController;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
+import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerInterceptor;
+
+import java.util.Map;
 
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class JwtAuthInterceptor implements HandlerInterceptor {
 
+    private static final Map<String, String> ROLE_WRITE_PERMISSIONS = Map.of(
+        "POST", "System:Role:Create",
+        "PUT", "System:Role:Edit",
+        "DELETE", "System:Role:Delete");
+
     private final AuthService authService;
 
     @Override
     public boolean preHandle(HttpServletRequest req, HttpServletResponse resp, Object handler) throws Exception {
         String path = req.getServletPath();
+        // 以 Spring MVC 匹配的控制器为准，保留角色查询的既有行为。
+        boolean role = handler instanceof HandlerMethod method && RoleController.class.isAssignableFrom(method.getBeanType());
+        if (role && ("GET".equals(req.getMethod()) || "HEAD".equals(req.getMethod()))) {
+            return true;
+        }
+
         boolean onvif = path.equals("/api/v1/onvif") || path.startsWith("/api/v1/onvif/");
         boolean orchestration = path.startsWith("/api/v1/media-orchestration/");
         String header = req.getHeader("Authorization");
-        String token = onvif || orchestration
+        String token = role || onvif || orchestration
             ? (header != null && header.startsWith("Bearer ") ? header.substring(7) : null)
             : extractToken(req);
         var user = token == null ? null : authService.getUserByToken(token);
@@ -33,13 +48,16 @@ public class JwtAuthInterceptor implements HandlerInterceptor {
             resp.getWriter().write(JSON.toJSONString(AjaxResult.error(401, "未登录或 token 已过期")));
             return false;
         }
-        String permission = requiredPermission(path);
+        String permission = role ? ROLE_WRITE_PERMISSIONS.get(req.getMethod()) : requiredPermission(path);
+        boolean permissionDenied = role
+            ? permission == null || !authService.hasActiveRolePermission(user.getId(), permission)
+            : permission != null && (user.getPermissions() == null || !user.getPermissions().contains(permission));
         boolean proxyPlayback = path.startsWith("/api/v1/proxy-playback/");
         boolean onvifDenied = onvif && (user.getId() == null || user.getPermissions() == null
             || !user.getPermissions().contains("Media:Onvif:List")
             || (!"GET".equals(req.getMethod()) && !user.getPermissions().contains("Media:Onvif:Operate")));
         boolean orchestrationDenied = orchestration && (!Long.valueOf(1).equals(user.getId()) || !Integer.valueOf(1).equals(user.getStatus()));
-        if (orchestrationDenied || onvifDenied || (permission != null && (user.getPermissions() == null || !user.getPermissions().contains(permission)))
+        if (orchestrationDenied || onvifDenied || permissionDenied
             || (proxyPlayback && (user.getPermissions() == null || !user.getPermissions().contains("Media:StreamProxy:Play")))) {
             resp.setStatus(HttpServletResponse.SC_FORBIDDEN);
             resp.setContentType("application/json;charset=UTF-8");

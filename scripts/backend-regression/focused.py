@@ -124,6 +124,55 @@ def verify(methods):
     print(f'Surefire: {len(actual)} methods, {total} tests passed, 0 skipped, 0 failures, 0 errors')
 
 
+# Prefer explicit Maven failures over their symptoms, regardless of log order.
+# Never include a captured message, coordinate, URL or command in diagnostics.
+STAGES = {
+    'launch': rb'java_home environment variable is not defined correctly',
+    'model': rb'non-(?:resolvable|parseable|readable) .*pom|malformed pom|projectbuildingexception',
+    'plugins': rb'pluginresolutionexception|plugin .* or one of its dependencies could not be resolved',
+    'dependencies': rb'could not resolve dependencies|failed to collect dependencies|dependencyresolutionexception',
+    'test-compile': rb'maven-compiler-plugin:[^:\s]+:testcompile\b',
+    'compile': rb'maven-compiler-plugin:[^:\s]+:compile\b|compilation (?:error|failure)',
+    'surefire': rb'maven-surefire-plugin:[^:\s]+:test\b|forked (?:vm|process)|there are test failures',
+    'artifact-resolution': rb'could not (?:transfer|find) artifact|failed to read artifact descriptor',
+}
+REASONS = {
+    'runtime': rb'java_home environment variable is not defined correctly',
+    'test-failure': rb'there are test failures',
+    'offline': rb'offline mode',
+    'rate-limit': rb'status code:?\s*429\b',
+    'access-denied': rb'status code:?\s*40[13]\b',
+    'timeout': rb'timed out|timeoutexception',
+    'tls': rb'pkix path|sslhandshakeexception',
+    'not-found': rb'could not find artifact',
+    'transfer': rb'could not transfer artifact',
+    'compilation': rb'compilation (?:error|failure)',
+    'fork': rb'forked (?:vm|process)',
+    'no-tests': rb'no tests (?:matching|were executed)',
+}
+METRICS = re.compile(rb'Tests run: (\d{1,7}), Failures: (\d{1,7}), Errors: (\d{1,7}), Skipped: (\d{1,7})\b')
+
+
+def report_maven_failure(log, code):
+    log.seek(0)
+    matches = set()
+    for raw in log:
+        line = re.sub(rb'\x1b\[[0-9;]*m', b'', raw).strip()
+        metrics = METRICS.search(line)
+        if metrics:
+            tests, failures, errors, skipped = map(int, metrics.groups())
+            print(f'Tests run: {tests}, Failures: {failures}, Errors: {errors}, Skipped: {skipped}')
+            if failures or errors:
+                matches.update(('surefire', 'test-failure'))
+        if line.startswith((b'[ERROR]', b'[FATAL]', b'COMPILATION ERROR', b'The JAVA_HOME ')):
+            line = line.lower()
+            for patterns in (STAGES, REASONS):
+                matches.update(name for name, pattern in patterns.items() if re.search(pattern, line))
+    stage = next((name for name in STAGES if name in matches), 'unknown')
+    reason = next((name for name in REASONS if name in matches), 'unknown')
+    print(f'Maven failure: stage={stage} reason={reason} exit={code}', flush=True)
+
+
 def run(groups):
     if not groups:
         raise ValueError('empty selection')
@@ -146,12 +195,13 @@ def run(groups):
             try:
                 subprocess.run(command, env=os.environ | environment, check=True,
                                stdout=log, stderr=subprocess.STDOUT)
-            except subprocess.CalledProcessError:
-                log.seek(0)
-                for line in log:
-                    match = re.search(rb'Tests run: \d+, Failures: \d+, Errors: \d+, Skipped: \d+|COMPILATION ERROR', line)
-                    if match:
-                        print(match.group().decode())
-                raise
+            except subprocess.CalledProcessError as error:
+                report_maven_failure(log, error.returncode)
+                # A traceback would expose argv and runner paths.
+                raise SystemExit(error.returncode) from None
+            except OSError as error:
+                reason = 'not-found' if isinstance(error, FileNotFoundError) else 'unavailable'
+                print(f'Maven failure: stage=launch reason={reason}', flush=True)
+                raise SystemExit(1) from None
             verify(methods)
             REPORTS.rename(REPORTS.with_name(f'surefire-reports-{kind}'))

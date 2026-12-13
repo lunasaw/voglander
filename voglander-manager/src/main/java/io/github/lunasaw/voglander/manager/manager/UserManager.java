@@ -146,6 +146,14 @@ public class UserManager {
     }
 
     /**
+     * 角色写入必须由同一条有效角色授权。对大小写不敏感的数据库也要求权限码精确匹配。
+     */
+    public boolean hasActiveRolePermission(Long userId, String permission) {
+        return userId != null && StringUtils.isNotBlank(permission)
+            && userRoleMapper.selectActiveGrants(userId, permission).contains(permission);
+    }
+
+    /**
      * 根据用户ID查询用户菜单
      *
      * @param userId 用户ID

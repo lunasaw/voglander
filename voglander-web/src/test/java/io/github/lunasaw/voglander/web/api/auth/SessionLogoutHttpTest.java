@@ -3,8 +3,11 @@ package io.github.lunasaw.voglander.web.api.auth;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import io.github.lunasaw.voglander.BaseAsyncTest;
+import io.github.lunasaw.voglander.common.exception.ServiceExceptionEnum;
 import io.github.lunasaw.voglander.common.util.JwtUtils;
 import io.github.lunasaw.voglander.common.util.PasswordUtils;
+import io.github.lunasaw.voglander.manager.service.UserService;
+import io.github.lunasaw.voglander.web.api.auth.vo.LoginReq;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -26,6 +29,7 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -39,6 +43,7 @@ class SessionLogoutHttpTest extends BaseAsyncTest {
     private static final String PASSWORD = UUID.randomUUID().toString();
     private final HttpClient client = HttpClient.newHttpClient();
     @Autowired private JdbcTemplate db;
+    @Autowired private UserService userService;
 
     @DynamicPropertySource
     static void isolate(DynamicPropertyRegistry properties) {
@@ -46,6 +51,7 @@ class SessionLogoutHttpTest extends BaseAsyncTest {
             () -> "jdbc:sqlite:" + directory.resolve("sessions.db") + "?busy_timeout=10000");
         properties.add("voglander.bootstrap.admin-password", () -> PASSWORD);
         properties.add("server.address", () -> "127.0.0.1");
+        properties.add("mybatis-plus.configuration.log-impl", () -> "org.apache.ibatis.logging.nologging.NoLoggingImpl");
     }
 
     @ParameterizedTest
@@ -96,6 +102,34 @@ class SessionLogoutHttpTest extends BaseAsyncTest {
         } finally {
             if (role.equals("ordinary")) assertEquals(1, db.update("DELETE FROM tb_user WHERE username=?", username));
         }
+    }
+
+    @Test
+    void loginRejectsDisabledUsersAfterPasswordVerification() throws Exception {
+        String username = "disabled-" + UUID.randomUUID();
+        var credentials = new LoginReq(username, PASSWORD);
+        var wrongPassword = new LoginReq(username, UUID.randomUUID().toString());
+        db.update("INSERT INTO tb_user(username, password, status) VALUES (?, ?, 1)",
+            username, PasswordUtils.encode(PASSWORD));
+        try {
+            assertLoginRejected(wrongPassword, ServiceExceptionEnum.PASSWORD_ERROR);
+            assertEquals(1, db.update("UPDATE tb_user SET status=0 WHERE username=?", username));
+            assertTrue(userService.getUserByUsername(username) == null, "普通查询不应返回停用账号");
+            assertLoginRejected(credentials, ServiceExceptionEnum.USER_DISABLED);
+            assertLoginRejected(wrongPassword, ServiceExceptionEnum.PASSWORD_ERROR);
+            assertEquals(1, db.queryForObject("SELECT COUNT(*) FROM tb_user WHERE username=? "
+                + "AND status=0 AND last_login IS NULL AND extend IS NULL", Integer.class, username));
+            assertEquals(1, db.update("DELETE FROM tb_user WHERE username=?", username));
+            assertLoginRejected(credentials, ServiceExceptionEnum.USER_NOT_FOUND);
+        } finally {
+            db.update("DELETE FROM tb_user WHERE username=?", username);
+        }
+    }
+
+    private void assertLoginRejected(LoginReq credentials, ServiceExceptionEnum error) throws Exception {
+        var json = requestJson("POST", "/auth/login", null, credentials, 200, error.getCode());
+        assertEquals(Set.of("code", "msg"), json.keySet());
+        assertTrue(error.getMessage().equals(json.get("msg")), "登录拒绝提示与业务码不符");
     }
 
     @Test
@@ -183,6 +217,11 @@ class SessionLogoutHttpTest extends BaseAsyncTest {
 
     private JSONObject request(String method, String path, String bearer, Map<String, String> body,
                                int http, int code) throws Exception {
+        return requestJson(method, path, bearer, body, http, code).getJSONObject("data");
+    }
+
+    private JSONObject requestJson(String method, String path, String bearer, Object body,
+                                   int http, int code) throws Exception {
         var builder = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
             .timeout(Duration.ofSeconds(40)).header("Content-Type", "application/json");
         if (bearer != null) builder.header("Authorization", "Bearer " + bearer);
@@ -193,6 +232,6 @@ class SessionLogoutHttpTest extends BaseAsyncTest {
         var json = JSON.parseObject(response.body());
         assertEquals(code, json.get("code"), path);
         if (code != 0) assertFalse(json.containsKey("data"), path);
-        return json.getJSONObject("data");
+        return json;
     }
 }

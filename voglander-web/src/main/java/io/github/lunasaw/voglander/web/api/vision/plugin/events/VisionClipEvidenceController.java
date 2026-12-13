@@ -30,7 +30,7 @@ import java.util.regex.Pattern;
 @RestController
 @RequestMapping("/api/v1/vision/plugins/tasks/{task}/events")
 @ConditionalOnProperty(prefix="voglander.vision.plugins",name="evidence-read-enabled",havingValue="true")
-public final class VisionClipEvidenceController {
+public class VisionClipEvidenceController {
     private static final Pattern CURSOR=Pattern.compile("[1-9][0-9]{0,18}");
     private static final Pattern VERSION=Pattern.compile("[a-f0-9]{64}");
     private final AuthenticatedUserResolver authentication;
