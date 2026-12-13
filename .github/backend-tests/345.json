@@ -1,0 +1,14 @@
+{
+  "files": [
+    "voglander-integration/src/main/java/io/github/lunasaw/voglander/intergration/wrapper/gb28181/cascade/CascadeClientScheduler.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/intergration/wrapper/gb28181/cascade/CascadeClientCurrentTargetTest.java"
+  ],
+  "reason": "#345 编辑并刷新普通上级平台后，原调度任务仍向旧端口发送。核对续期、在线保活、离线和连续丢心跳后的重注册均采用当前配置，并验证重复刷新和禁止发送的状态。",
+  "tests": [
+    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeClientCurrentTargetTest#renewalUsesEditedDevicesAndExpiryAfterRefresh",
+    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeClientCurrentTargetTest#onlineHeartbeatUsesEditedDevices",
+    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeClientCurrentTargetTest#offlineHeartbeatRegistersAtEditedTarget",
+    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeClientCurrentTargetTest#missedHeartbeatsRegisterAtEditedTarget",
+    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeClientCurrentTargetTest#disabledOrRegisteringPlatformDoesNotSend"
+  ]
+}
