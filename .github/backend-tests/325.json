@@ -1,0 +1,28 @@
+{
+  "files": [
+    "scripts/backend-regression/fields_325.py",
+    "scripts/backend-regression/test_issue_325.py",
+    "voglander-web/src/main/java/io/github/lunasaw/voglander/web/config/ZlmServerConfigAdvice.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/runtime/fields/FieldHttp.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/runtime/fields/IdentityFieldsIT.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/runtime/fields/ManagedLabFieldsIT.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/runtime/fields/MediaFieldsIT.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/runtime/fields/PlaybackFieldsIT.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/runtime/fields/RegionFieldsIT.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/runtime/fields/SettingsFieldsIT.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/runtime/fields/TaskFieldsIT.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/config/ZlmServerConfigAdviceTest.java"
+  ],
+  "reason": "#325 节点配置未提供的可选字符串应省略，验证 SDK 字段名、空字符串、响应包装与作用域。离线检查选例和报告门禁。其余响应字段使用冻结私有输入单独实测。",
+  "assets": [
+    "FieldScopeTest.test_deferred",
+    "FieldScopeTest.test_missing_or_skipped",
+    "FieldScopeTest.test_non_literal_evidence",
+    "FieldScopeTest.test_selection",
+    "FieldScopeTest.test_trace_matching"
+  ],
+  "tests": [
+    "io.github.lunasaw.voglander.web.config.ZlmServerConfigAdviceTest#onlySelectsServerConfigAndPreservesEmptyBodies",
+    "io.github.lunasaw.voglander.web.config.ZlmServerConfigAdviceTest#projectsOnlyProvidedSettingsWithoutMutatingTheSdk"
+  ]
+}
