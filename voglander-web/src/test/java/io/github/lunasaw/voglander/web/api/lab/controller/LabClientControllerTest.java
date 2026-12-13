@@ -1,9 +1,12 @@
 package io.github.lunasaw.voglander.web.api.lab.controller;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -12,11 +15,13 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.config.properties.VoglanderSipClientProperties;
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.config.properties.VoglanderSipServerProperties;
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.lab.LabChannelHolder;
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.lab.LabKeepaliveScheduler;
+import io.github.lunasaw.voglander.intergration.wrapper.gb28181.lab.LabMediaPushService.PushStatus;
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.lab.LabSessionHolder;
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.lab.LabSipClient;
 import io.github.lunasaw.voglander.web.api.lab.domain.LabCatalogPushReq;
@@ -151,7 +156,32 @@ class LabClientControllerTest {
     @Test
     @DisplayName("push/status → 调 service.status")
     void pushStatus_callsStatus() {
-        controller.pushStatus();
+        var idle = PushStatus.idle();
+        when(labMediaPushService.status()).thenReturn(idle);
+
+        assertEquals(idle, controller.pushStatus().getData());
+        assertNull(idle.getCallId());
+        assertNull(idle.getMediaIp());
+        assertNull(idle.getSsrc());
+        assertNull(idle.getCmd());
+        assertNull(idle.getLastLog());
         verify(labMediaPushService).status();
+    }
+
+    @Test
+    void pushDetailsAreOmittedOnlyInManagedMode() {
+        var running = new PushStatus();
+        running.setState("RUNNING");
+        running.setStartMs(100L);
+        running.setCallId("synthetic");
+        running.setMediaIp("127.0.0.1");
+        running.setSsrc("synthetic");
+        running.setCmd("synthetic");
+        running.setLastLog("started");
+        when(labMediaPushService.status()).thenReturn(running);
+
+        assertEquals(running, controller.pushStatus().getData());
+        ReflectionTestUtils.setField(controller, "managedLocal", true);
+        assertEquals(new LabClientController.ManagedPushState("RUNNING", 100L), controller.pushStatus().getData());
     }
 }

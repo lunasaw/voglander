@@ -21,6 +21,8 @@ class ImageAssetSourceWebContractTest {
         asset.setAssetId("img_1");
         ImageAssetSourceDTO source = new ImageAssetSourceDTO();
         source.setSourceType("CAMERA_CAPTURE");
+        source.setSourceTaskId("task-1");
+        source.setSourceExecutionId("execution-1");
         source.setSourceSystem("VOGLANDER_CAPTURE");
         source.setSourceEntityType("CAMERA");
         source.setSourceEntityId("device-1:channel-1");
@@ -38,6 +40,12 @@ class ImageAssetSourceWebContractTest {
         ImageAssetVO result = new ImageAssetWebAssembler().toVO(asset, source);
         String json = JSON.toJSONString(result);
 
+        assertEquals("task-1", result.getSourceTaskId());
+        assertEquals("execution-1", result.getSourceExecutionId());
+        assertEquals(result.getSourceTaskId(), result.getSource().getSourceTaskId());
+        assertEquals(result.getSourceExecutionId(), result.getSource().getSourceExecutionId());
+        assertEquals("North Gate", result.getSource().getSourceMetadata().getDeviceName());
+        assertEquals("channel-1", result.getSource().getSourceMetadata().getChannelId());
         assertEquals("device-1", result.getSource().getSourceMetadata().getDeviceId());
         assertEquals("Entry", result.getSource().getSourceMetadata().getChannelName());
         assertFalse(json.contains("protocol"));
