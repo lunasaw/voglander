@@ -1,7 +1,10 @@
 package io.github.lunasaw.voglander.manager.manager;
 
+import static io.github.lunasaw.voglander.common.constant.media.MediaSessionConstant.Status.*;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
+import java.time.LocalDateTime;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
@@ -10,12 +13,16 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.CacheManager;
 import org.springframework.transaction.annotation.Transactional;
 
 import io.github.lunasaw.voglander.BaseTest;
 import io.github.lunasaw.voglander.common.constant.media.MediaSessionConstant;
 import io.github.lunasaw.voglander.manager.domaon.dto.MediaSessionDTO;
+import io.github.lunasaw.voglander.manager.service.MediaSessionService;
+import io.github.lunasaw.voglander.repository.entity.MediaSessionDO;
 import io.github.lunasaw.voglander.support.UniqueKeyFactory;
 
 /**
@@ -32,12 +39,110 @@ class MediaSessionStateMachineTest extends BaseTest {
     @Autowired
     private MediaSessionManager mediaSessionManager;
 
+    @Autowired
+    private MediaSessionService mediaSessionService;
+
+    @Autowired
+    private CacheManager cacheManager;
+
     private Long createInviting(String callId) {
+        return createSession(callId, INVITING);
+    }
+
+    private Long createSession(String callId, int status) {
         MediaSessionDTO dto = new MediaSessionDTO();
         dto.setCallId(callId);
-        dto.setStatus(MediaSessionConstant.Status.INVITING);
+        dto.setStatus(status);
         dto.setDeviceId("dev-" + callId);
         return mediaSessionManager.add(dto);
+    }
+
+    private MediaSessionDTO withFixedUpdateTime(String callId) {
+        // 固定旧时间，避免同一时钟刻度内的重复写被误判为幂等。
+        assertTrue(mediaSessionService.lambdaUpdate()
+            .eq(MediaSessionDO::getCallId, callId)
+            .set(MediaSessionDO::getUpdateTime, LocalDateTime.of(2020, 1, 1, 0, 0))
+            .update());
+        return mediaSessionManager.getByCallId(callId);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {INVITING, ACTIVE})
+    void inviteFailureTransitionsOnce(int initialStatus) {
+        String callId = UniqueKeyFactory.callId();
+        Long id = createSession(callId, initialStatus);
+        var before = mediaSessionManager.getByCallId(callId);
+        assertEquals(initialStatus, before.getStatus());
+        var cache = cacheManager.getCache("mediaSession");
+        assertNotNull(cache);
+        String key = "key:" + callId;
+        try {
+            cache.put(id, before);
+            cache.put(key, before);
+            assertEquals(id, mediaSessionManager.onInviteFailure(callId, 486));
+            assertEquals(FAILED, mediaSessionManager.getByCallId(callId).getStatus());
+            assertNull(cache.get(id));
+            assertNull(cache.get(key));
+
+            var failed = withFixedUpdateTime(callId);
+            cache.put(id, failed);
+            cache.put(key, failed);
+            assertEquals(id, mediaSessionManager.onInviteFailure(callId, 486));
+            assertEquals(failed, mediaSessionManager.getByCallId(callId));
+            assertEquals(failed, cache.get(id, MediaSessionDTO.class));
+            assertEquals(failed, cache.get(key, MediaSessionDTO.class));
+        } finally {
+            cache.evict(id);
+            cache.evict(key);
+        }
+    }
+
+    @Test
+    void inviteFailureCreatesMissingSession() {
+        String callId = UniqueKeyFactory.callId();
+        assertNull(mediaSessionManager.getByCallId(callId));
+        Long id = mediaSessionManager.onInviteFailure(callId, 480);
+        var created = mediaSessionManager.getByCallId(callId);
+        assertNotNull(id);
+        assertEquals(id, created.getId());
+        assertEquals(FAILED, created.getStatus());
+    }
+
+    @Test
+    void inviteFailureAfterConcurrentClose() {
+        String callId = UniqueKeyFactory.callId();
+        Long id = createInviting(callId);
+        var inviting = mediaSessionManager.getByCallId(callId);
+        mediaSessionManager.forceClose(id);
+        var closed = mediaSessionManager.getByCallId(callId);
+        assertEquals(CLOSED, closed.getStatus());
+
+        // 失败处理已读出 INVITING，实际落库前另一方完成关闭。
+        var delayed = spy(mediaSessionManager);
+        doReturn(inviting).doCallRealMethod().when(delayed).getByCallId(callId);
+        assertEquals(id, delayed.onInviteFailure(callId, 408));
+        assertEquals(closed, mediaSessionManager.getByCallId(callId));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {CLOSED, FAILED, INVITING, ACTIVE})
+    void inviteFailureOnDuplicateCallId(int status) {
+        String callId = UniqueKeyFactory.callId();
+        Long id = createSession(callId, status);
+        var before = withFixedUpdateTime(callId);
+        // 只模拟首次查空，真实插入触发唯一约束，冲突后的查询与写入均走数据库。
+        var contender = spy(mediaSessionManager);
+        doReturn(null).doCallRealMethod().when(contender).getByCallId(callId);
+        assertEquals(id, contender.onInviteFailure(callId, 408));
+        verify(contender).add(any(MediaSessionDTO.class));
+        assertEquals(1L, mediaSessionService.lambdaQuery().eq(MediaSessionDO::getCallId, callId).count());
+        var after = mediaSessionManager.getByCallId(callId);
+        assertEquals(id, after.getId());
+        if (status == CLOSED || status == FAILED) {
+            assertEquals(before, after);
+        } else {
+            assertEquals(FAILED, after.getStatus());
+        }
     }
 
     @Nested
