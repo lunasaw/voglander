@@ -1,10 +1,10 @@
 # Voglander 当前架构梳理
 
 > 生成日期：2026-06-29  
-> 代码基线为成文时的工作区源码与根 [pom.xml](../../../pom.xml)。依赖版本请以目标分支为准。
+> 代码基线为成文时的工作区源码与根 [pom.xml](../../pom.xml)。依赖版本请以目标分支为准。
 > 成文时的技术基线为 Spring Boot 3.5.3 / Java 17 / MyBatis-Plus 3.5.5 / sip-gateway 1.8.6 / ZLM starter 1.0.11
 
-[文档总览](../../../docs/README.md) · [专题架构](../../../docs/architecture/README.md) · [1.0.7 历史架构图](../../1.0.7/ARCHITECTURE.png)
+[文档总览](../README.md) · [专题架构](README.md) · [1.0.7 历史架构图](../readme-assets/architecture-1.0.7.png)
 
 ## 阅读导航
 
@@ -226,17 +226,17 @@ flowchart LR
 
 | 领域 | 模块 | 入口文件 |
 | --- | --- | --- |
-| 应用启动 | `voglander-web` | [`ApplicationWeb.java`](../../../voglander-web/src/main/java/io/github/lunasaw/voglander/web/ApplicationWeb.java) |
-| 入站统一回调 | `voglander-integration` | [`VoglanderBusinessNotifier.java`](../../../voglander-integration/src/main/java/io/github/lunasaw/voglander/intergration/wrapper/gb28181/notifier/VoglanderBusinessNotifier.java) |
-| 事件分片 | `voglander-manager` | [`ShardDispatcher.java`](../../../voglander-manager/src/main/java/io/github/lunasaw/voglander/manager/event/ShardDispatcher.java) |
-| 协议入站路由 | `voglander-manager` | [`InboundEventDispatcher.java`](../../../voglander-manager/src/main/java/io/github/lunasaw/voglander/manager/event/InboundEventDispatcher.java) |
-| GB28181 事件处理 | `voglander-integration` | [`Gb28181ProtocolHandler.java`](../../../voglander-integration/src/main/java/io/github/lunasaw/voglander/intergration/wrapper/gb28181/handler/Gb28181ProtocolHandler.java) |
-| 出站协议路由 | `voglander-service` | [`DeviceAgreementService.java`](../../../voglander-service/src/main/java/io/github/lunasaw/voglander/service/command/DeviceAgreementService.java) |
-| GB28181 命令门面 | `voglander-service` | [`GbDeviceCommandService.java`](../../../voglander-service/src/main/java/io/github/lunasaw/voglander/service/command/impl/GbDeviceCommandService.java) |
-| 直播编排 | `voglander-service` | [`MediaPlayServiceImpl.java`](../../../voglander-service/src/main/java/io/github/lunasaw/voglander/service/live/impl/MediaPlayServiceImpl.java) |
-| 媒体协议路由 | `voglander-service` | [`MediaProtocolRouter.java`](../../../voglander-service/src/main/java/io/github/lunasaw/voglander/service/live/protocol/MediaProtocolRouter.java) |
-| GB28181 建流处理 | `voglander-service` | [`Gb28181MediaProtocolHandler.java`](../../../voglander-service/src/main/java/io/github/lunasaw/voglander/service/live/protocol/impl/Gb28181MediaProtocolHandler.java) |
-| ZLM Hook | `voglander-integration` | [`VoglanderZlmHookServiceImpl.java`](../../../voglander-integration/src/main/java/io/github/lunasaw/voglander/intergration/wrapper/zlm/impl/VoglanderZlmHookServiceImpl.java) |
-| SSE 总线 | `voglander-service` | [`RedisBackedSseEventBus.java`](../../../voglander-service/src/main/java/io/github/lunasaw/voglander/service/sse/RedisBackedSseEventBus.java) |
-| SSE 入口 | `voglander-web` | [`SseController.java`](../../../voglander-web/src/main/java/io/github/lunasaw/voglander/web/api/sse/controller/SseController.java) |
-| 节点亲和路由 | `voglander-manager` | [`DeviceNodeRouteService.java`](../../../voglander-manager/src/main/java/io/github/lunasaw/voglander/manager/routing/DeviceNodeRouteService.java) |
+| 应用启动 | `voglander-web` | [`ApplicationWeb.java`](../../voglander-web/src/main/java/io/github/lunasaw/voglander/web/ApplicationWeb.java) |
+| 入站统一回调 | `voglander-integration` | [`VoglanderBusinessNotifier.java`](../../voglander-integration/src/main/java/io/github/lunasaw/voglander/intergration/wrapper/gb28181/notifier/VoglanderBusinessNotifier.java) |
+| 事件分片 | `voglander-manager` | [`ShardDispatcher.java`](../../voglander-manager/src/main/java/io/github/lunasaw/voglander/manager/event/ShardDispatcher.java) |
+| 协议入站路由 | `voglander-manager` | [`InboundEventDispatcher.java`](../../voglander-manager/src/main/java/io/github/lunasaw/voglander/manager/event/InboundEventDispatcher.java) |
+| GB28181 事件处理 | `voglander-integration` | [`Gb28181ProtocolHandler.java`](../../voglander-integration/src/main/java/io/github/lunasaw/voglander/intergration/wrapper/gb28181/handler/Gb28181ProtocolHandler.java) |
+| 出站协议路由 | `voglander-service` | [`DeviceAgreementService.java`](../../voglander-service/src/main/java/io/github/lunasaw/voglander/service/command/DeviceAgreementService.java) |
+| GB28181 命令门面 | `voglander-service` | [`GbDeviceCommandService.java`](../../voglander-service/src/main/java/io/github/lunasaw/voglander/service/command/impl/GbDeviceCommandService.java) |
+| 直播编排 | `voglander-service` | [`MediaPlayServiceImpl.java`](../../voglander-service/src/main/java/io/github/lunasaw/voglander/service/live/impl/MediaPlayServiceImpl.java) |
+| 媒体协议路由 | `voglander-service` | [`MediaProtocolRouter.java`](../../voglander-service/src/main/java/io/github/lunasaw/voglander/service/live/protocol/MediaProtocolRouter.java) |
+| GB28181 建流处理 | `voglander-service` | [`Gb28181MediaProtocolHandler.java`](../../voglander-service/src/main/java/io/github/lunasaw/voglander/service/live/protocol/impl/Gb28181MediaProtocolHandler.java) |
+| ZLM Hook | `voglander-integration` | [`VoglanderZlmHookServiceImpl.java`](../../voglander-integration/src/main/java/io/github/lunasaw/voglander/intergration/wrapper/zlm/impl/VoglanderZlmHookServiceImpl.java) |
+| SSE 总线 | `voglander-service` | [`RedisBackedSseEventBus.java`](../../voglander-service/src/main/java/io/github/lunasaw/voglander/service/sse/RedisBackedSseEventBus.java) |
+| SSE 入口 | `voglander-web` | [`SseController.java`](../../voglander-web/src/main/java/io/github/lunasaw/voglander/web/api/sse/controller/SseController.java) |
+| 节点亲和路由 | `voglander-manager` | [`DeviceNodeRouteService.java`](../../voglander-manager/src/main/java/io/github/lunasaw/voglander/manager/routing/DeviceNodeRouteService.java) |

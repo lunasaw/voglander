@@ -246,10 +246,10 @@ mvn test -DforkCount=2
 
 ## 📚 相关文档
 
-- [测试文档索引](README.md) · [完整规范](TESTING_SPECIFICATION.md)
-- [测试执行策略](TESTING_SPECIFICATION.md#8-测试执行策略)
-- [异步测试与手动清理](TESTING_SPECIFICATION.md#722-baseasynctest手动清理)
-- [故障排查指南](TESTING_SPECIFICATION.md#85-故障排查指南)
+- [测试文档索引](README.md) · [完整规范](specification.md)
+- [测试执行策略](specification.md#8-测试执行策略)
+- [异步测试与手动清理](specification.md#722-baseasynctest手动清理)
+- [故障排查指南](specification.md#85-故障排查指南)
 
 ---
 
@@ -333,5 +333,5 @@ mvn test -Dgroups="requires-redis"
 - [ ] `mvn test -Pintegration-tests` 通过
 - [ ] 跳过原因显示在报告中
 
-**详细文档**：`EXTERNAL_DEPENDENCY_TESTING.md`
+详见[外部依赖测试过滤机制](external-dependencies.md)。
 

@@ -26,7 +26,7 @@
 - 实现定时同步任务，支持全量/增量两种模式，避免重复数据
 - 提供完整的数据查询 REST API，支持多维度过滤（分类、国家、语言、名称）与分页
 - 提供 Vue 3 管理界面，展示频道列表、同步状态、同步日志
-- 输出完整的技术方案文档到 `doc/1.10.0/IPTV-API-INTEGRATION-TECH-PLAN.md`
+- 输出完整的技术方案文档到 `docs/architecture/iptv-api-integration.md`
 
 **Non-Goals:**
 - 不支持 IPTV 流媒体播放（仅元数据管理）
@@ -180,11 +180,9 @@
 
 ### 决策 9：技术文档输出位置
 
-**选择**：输出到 `doc/1.10.0/IPTV-API-INTEGRATION-TECH-PLAN.md`。
+**选择**：输出到 `docs/architecture/iptv-api-integration.md`。
 
-**理由**：
-- 符合项目版本文档管理规范（按版本号组织文档）
-- 与现有 GB28181/ZLM 技术方案文档位置一致
+技术方案按主题维护，完成后从[专题架构索引](../../../docs/architecture/README.md)链接。
 
 **内容结构**：
 1. 需求背景
@@ -281,7 +279,7 @@
 
 ### 阶段 4：配置和文档
 1. 在 `application-inte.yml` 中新增 `iptv.api` 配置段
-2. 输出技术方案文档到 `doc/1.10.0/IPTV-API-INTEGRATION-TECH-PLAN.md`
+2. 输出技术方案文档到 `docs/architecture/iptv-api-integration.md`
 
 ### 阶段 5：测试
 1. 单元测试：Service/Manager 层业务逻辑

@@ -32,4 +32,4 @@ IPTV API (https://github.com/iptv-org/api) 提供了全球电视频道、分类�
 - **新增依赖**：无需新增外部依赖，使用现有 RestTemplate + FastJSON2
 - **前端新增模块**：`apps/web-antd/src/views/iptv/` 下新增频道管理、同步日志页面
 - **定时任务**：新增 `IptvSyncJob`，依赖 Spring `@Scheduled` 或 XXL-Job（待确认）
-- **技术文档**：输出到 `doc/1.10.0/IPTV-API-INTEGRATION-TECH-PLAN.md`
+- **技术文档**：输出到 `docs/architecture/iptv-api-integration.md`
