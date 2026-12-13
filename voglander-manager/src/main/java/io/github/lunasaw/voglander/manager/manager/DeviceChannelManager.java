@@ -30,7 +30,10 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.LocalDateTime;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 /**
@@ -98,6 +101,13 @@ public class DeviceChannelManager {
 
     @Autowired
     private CacheManager           cacheManager;
+
+    @Autowired
+    private ScheduledExecutorService scheduledExecutorService;
+
+    private static final int OFFLINE_LOCK_LEASE_SECONDS = 30;
+    private static final int OFFLINE_RETRY_DELAY_MS = 500;
+    private final Set<String> pendingOfflineRetries = ConcurrentHashMap.newKeySet();
 
     @Value("${voglander.device-channel.cascade-offline-batch-size:500}")
     private int    cascadeOfflineBatchSize;
@@ -1104,15 +1114,26 @@ public class DeviceChannelManager {
     /**
      * 设备级离线级联：把该设备下所有 channel 写 OFFLINE（终态，无单调条件 R1）。
      * R6 设备粒度锁；R7 超过 batch-size 时分批 UPDATE。
+     * 返回本次同步更新行数，目录占锁时返回 0 并按设备合并待处理的离线。
      */
     public int cascadeOffline(String deviceId) {
         Assert.hasText(deviceId, "设备ID不能为空");
+        return cascadeOffline(deviceId, false);
+    }
+
+    private int cascadeOffline(String deviceId, boolean deferred) {
         if (!enableOfflineCascade) return 0;
 
         String lockKey = DEVICE_CHANNEL_LOCK_PREFIX + deviceId;
         String lockValue = redisLockUtil.generateLockValue();
-        if (!redisLockUtil.tryLock(lockKey, lockValue, 10)) {
-            log.warn("cascadeOffline 锁竞争，丢弃 - deviceId={}", deviceId);
+        // lock 仅尝试一次，参数是锁租期。等待目录完成期间不占用 SIP 入口线程。
+        if (!Boolean.TRUE.equals(redisLockUtil.lock(lockKey, lockValue, OFFLINE_LOCK_LEASE_SECONDS))) {
+            if (pendingOfflineRetries.add(deviceId)) {
+                scheduledExecutorService.schedule(() -> {
+                    pendingOfflineRetries.remove(deviceId);
+                    cascadeOffline(deviceId, true);
+                }, OFFLINE_RETRY_DELAY_MS, TimeUnit.MILLISECONDS);
+            }
             return 0;
         }
         try {
@@ -1123,8 +1144,8 @@ public class DeviceChannelManager {
             if (total == 0) return 0;
 
             int totalAffected = (total <= cascadeOfflineBatchSize)
-                ? doCascadeOfflineSingleBatch(deviceId)
-                : doCascadeOfflineMultiBatch(deviceId);
+                ? doCascadeOfflineSingleBatch(deviceId, deferred)
+                : doCascadeOfflineMultiBatch(deviceId, deferred);
 
             if (totalAffected > 0) {
                 clearCacheByDevice(deviceId);
@@ -1136,18 +1157,24 @@ public class DeviceChannelManager {
         }
     }
 
-    @Transactional(rollbackFor = Exception.class)
-    protected int doCascadeOfflineSingleBatch(String deviceId) {
-        LambdaUpdateWrapper<DeviceChannelDO> uw = new LambdaUpdateWrapper<>();
-        uw.eq(DeviceChannelDO::getDeviceId, deviceId)
-          .ne(DeviceChannelDO::getStatus, DeviceConstant.Status.OFFLINE)
-          .set(DeviceChannelDO::getStatus, DeviceConstant.Status.OFFLINE)
-          .set(DeviceChannelDO::getStatusSource, "OFFLINE_CASCADE")
-          .set(DeviceChannelDO::getUpdateTime, LocalDateTime.now());
-        return deviceChannelService.getBaseMapper().update(null, uw);
+    private LambdaUpdateWrapper<DeviceChannelDO> offlineUpdate(String deviceId, boolean deferred) {
+        // 上线事件不持有目录锁。补做离线时在每次 UPDATE 内复核设备状态，避免读后再写覆盖恢复上线。
+        return new LambdaUpdateWrapper<DeviceChannelDO>()
+            .eq(DeviceChannelDO::getDeviceId, deviceId)
+            .ne(DeviceChannelDO::getStatus, DeviceConstant.Status.OFFLINE)
+            .exists(deferred, "SELECT 1 FROM tb_device WHERE device_id = {0} AND status = {1}",
+                deviceId, DeviceConstant.Status.OFFLINE)
+            .set(DeviceChannelDO::getStatus, DeviceConstant.Status.OFFLINE)
+            .set(DeviceChannelDO::getStatusSource, "OFFLINE_CASCADE")
+            .set(DeviceChannelDO::getUpdateTime, LocalDateTime.now());
     }
 
-    protected int doCascadeOfflineMultiBatch(String deviceId) {
+    @Transactional(rollbackFor = Exception.class)
+    protected int doCascadeOfflineSingleBatch(String deviceId, boolean deferred) {
+        return deviceChannelService.getBaseMapper().update(null, offlineUpdate(deviceId, deferred));
+    }
+
+    protected int doCascadeOfflineMultiBatch(String deviceId, boolean deferred) {
         int total = 0;
         Long lastId = 0L;
         while (true) {
@@ -1161,11 +1188,8 @@ public class DeviceChannelManager {
                     .last("LIMIT " + cascadeOfflineBatchSize),
                 o -> ((Number) o).longValue());
             if (ids.isEmpty()) break;
-            LambdaUpdateWrapper<DeviceChannelDO> uw = new LambdaUpdateWrapper<DeviceChannelDO>()
-                .in(DeviceChannelDO::getId, ids)
-                .set(DeviceChannelDO::getStatus, DeviceConstant.Status.OFFLINE)
-                .set(DeviceChannelDO::getStatusSource, "OFFLINE_CASCADE")
-                .set(DeviceChannelDO::getUpdateTime, LocalDateTime.now());
+            LambdaUpdateWrapper<DeviceChannelDO> uw = offlineUpdate(deviceId, deferred)
+                .in(DeviceChannelDO::getId, ids);
             total += deviceChannelService.getBaseMapper().update(null, uw);
             lastId = ids.get(ids.size() - 1);
         }
