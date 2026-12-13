@@ -99,6 +99,26 @@ class SessionLogoutHttpTest extends BaseAsyncTest {
     }
 
     @Test
+    void refreshPreservesAccountErrorsAndRejectsRevokedCredentials() throws Exception {
+        String username = "status-" + UUID.randomUUID();
+        db.update("INSERT INTO tb_user(username, password, status) VALUES (?, ?, 1)",
+            username, PasswordUtils.encode(PASSWORD));
+        try {
+            var credentials = Map.of("username", username, "password", PASSWORD);
+            var live = request("POST", "/auth/login", null, credentials, 200, 0).getString("accessToken");
+            var revoked = request("POST", "/auth/login", null, credentials, 200, 0).getString("accessToken");
+            request("POST", "/auth/logout", revoked, null, 200, 0);
+            assertEquals(1, db.update("UPDATE tb_user SET status=0 WHERE username=?", username));
+            request("POST", "/auth/refresh", live, null, 200, 600103);
+            request("POST", "/auth/refresh", revoked, null, 200, 500);
+            assertEquals(1, db.update("DELETE FROM tb_user WHERE username=?", username));
+            request("POST", "/auth/refresh", live, null, 200, 600101);
+        } finally {
+            db.update("DELETE FROM tb_user WHERE username=?", username);
+        }
+    }
+
+    @Test
     void preUpgradeCredentialCanRefreshButCannotOutliveLogout() throws Exception {
         String legacy = JwtUtils.generateAccessToken(1L, "admin", null, Instant.now());
         assertFalse(JwtUtils.parseToken(legacy).containsKey("sid"));

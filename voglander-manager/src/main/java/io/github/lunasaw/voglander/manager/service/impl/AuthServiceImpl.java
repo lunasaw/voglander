@@ -96,8 +96,16 @@ public class AuthServiceImpl implements AuthService {
         Instant now = Instant.now();
         var session = JwtUtils.parseSession(token);
         if (session == null) return null;
-        UserDTO user = userService.getUserBySession(session.userId(), session.id());
-        if (user == null || !Integer.valueOf(1).equals(user.getStatus())) return null;
+        // Keep the original account errors for live credentials. A revoked session
+        // must never expose the account status or receive another access token.
+        UserDO user = userService.getById(session.userId());
+        if (user == null) {
+            throw new ServiceException(ServiceExceptionEnum.USER_NOT_FOUND.getCode(), "用户不存在");
+        }
+        if (SessionRevocations.contains(user.getExtend(), session.id())) return null;
+        if (!Integer.valueOf(1).equals(user.getStatus())) {
+            throw new ServiceException(ServiceExceptionEnum.USER_DISABLED.getCode(), "用户已被禁用");
+        }
         return JwtUtils.generateAccessToken(user.getId(), user.getUsername(), session.id(), now);
     }
 
