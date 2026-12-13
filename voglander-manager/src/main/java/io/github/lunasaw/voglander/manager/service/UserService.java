@@ -15,12 +15,15 @@ import java.util.List;
 public interface UserService extends IService<UserDO> {
 
     /**
-     * 根据用户名查询用户
+     * 根据用户名查询启用用户
      *
      * @param username 用户名
      * @return 用户信息
      */
     UserDTO getUserByUsername(String username);
+
+    /** 仅供登录校验，保留停用账号以便在密码验证通过后判断状态。 */
+    UserDTO getUserForLogin(String username);
 
     /**
      * 根据用户ID查询用户

@@ -57,6 +57,7 @@ class RegionalMediaControllerTest {
         var result=api.plan("onvif-example","cascade-upper","ONVIF1");
         assertEquals(0,result.getCode());
         assertEquals("east01", result.getData().decision().nodeId());
+        assertEquals("cascade-upper", result.getData().platformId());
         assertEquals(1, result.getData().registrationStatus());
         assertTrue(result.getData().readOnly());
         assertFalse(result.getData().toString().contains(east.getSecret()));

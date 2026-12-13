@@ -43,6 +43,7 @@ import io.github.lunasaw.voglander.web.api.task.assembler.BusinessTaskWebAssembl
 import io.github.lunasaw.voglander.web.api.task.req.BusinessTaskExecutionPageReq;
 import io.github.lunasaw.voglander.web.api.task.req.BusinessTaskPageReq;
 import io.github.lunasaw.voglander.web.api.task.req.BusinessTaskControlReq;
+import io.github.lunasaw.voglander.web.api.task.req.BusinessTaskRetryReq;
 import io.github.lunasaw.voglander.web.api.task.resp.BusinessTaskExecutionListResp;
 import io.github.lunasaw.voglander.web.api.task.resp.BusinessTaskListResp;
 import io.github.lunasaw.voglander.web.api.task.vo.BusinessTaskConstraintsVO;
@@ -276,7 +277,7 @@ public class BusinessTaskController {
     public io.github.lunasaw.voglander.common.domain.AjaxResult<BusinessTaskDetailVO> retry(
         @Parameter(description = "稳定业务任务ID") @PathVariable String taskId,
         @org.springframework.web.bind.annotation.RequestHeader("Authorization") String authorization,
-        @RequestBody BusinessTaskControlReq request) {
+        @RequestBody BusinessTaskRetryReq request) {
         UserDTO actor = resolveActor(authorization);
         BizTaskAccessScopeDTO scope = authorizationService.controlLookupScope(actor);
         BizTaskDTO task = requireControlTask(taskId, actor, scope);

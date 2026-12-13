@@ -25,7 +25,7 @@ import lombok.extern.slf4j.Slf4j;
  * 直播会话 GC 调度器。
  * <p>
  * 1. INVITING 超时 → FAILED<br>
- * 2. pending_close 到期且 refCount=0 → 委托 {@link MediaPlayService#closeStream(String)} 真实关流<br>
+ * 2. 扫描 pending_close → 委托 {@link MediaPlayService#closeIfIdle(String)} 在流锁内复核并回收<br>
  * 3. reconcileActiveSessions：以 ZLM 真实流状态为准，对账 DB ACTIVE 会话，清理回调丢失的幽灵会话<br>
  * </p>
  *
@@ -52,7 +52,6 @@ public class LiveSessionGcService {
     private static final int    RECONCILE_LOCK_SEC    = 30;
 
     @Autowired private MediaSessionManager mediaSessionManager;
-    @Autowired private LiveStreamRegistry  liveStreamRegistry;
     @Autowired private StringRedisTemplate stringRedisTemplate;
     @Autowired private MediaPlayService    mediaPlayService;
     @Autowired private NodeService         nodeService;
@@ -67,7 +66,7 @@ public class LiveSessionGcService {
             log.info("[GC] INVITING 超时标 FAILED, count={}", failed);
         }
 
-        // 2. drainPendingClose：扫 Redis pending_close:* 键，refCount=0 则委托编排层真实关流
+        // 2. 扫描结果仅作为候选，引用和标记可能在扫描后变化
         drainPendingClose();
 
         // 3. reconcileActiveSessions：以 ZLM 为准对账 ACTIVE 会话，兜底回调丢失
@@ -82,14 +81,7 @@ public class LiveSessionGcService {
             }
             for (String key : keys) {
                 String streamId = key.substring(PENDING_CLOSE_PREFIX.length());
-                if (liveStreamRegistry.getRef(streamId) <= 0) {
-                    // 真实关流下沉到编排层（closeRtpServer + BYE + 标 CLOSED + SSE + 清 Registry + 删 key）
-                    mediaPlayService.closeStream(streamId);
-                    log.info("[GC] 委托 closeStream 回收空闲流, streamId={}", streamId);
-                } else {
-                    // 仍有观看者，取消 pending
-                    stringRedisTemplate.delete(key);
-                }
+                mediaPlayService.closeIfIdle(streamId);
             }
         } catch (Exception e) {
             // 与 DelayedCacheEviction.drainDue 一致：Redis 故障时跳过本轮，避免污染调度器线程

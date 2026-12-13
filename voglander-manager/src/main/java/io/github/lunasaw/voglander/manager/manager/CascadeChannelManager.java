@@ -1,5 +1,6 @@
 package io.github.lunasaw.voglander.manager.manager;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -112,6 +113,8 @@ public class CascadeChannelManager {
                 dto.getCascadeChannelId() == null ? previous.getCascadeChannelId() : dto.getCascadeChannelId(), dto.getId());
         }
         CascadeChannelDO update = CascadeAssembler.toDO(dto);
+        update.setCreateTime(null);
+        update.setUpdateTime(LocalDateTime.now());
         return cascadeChannelService.updateById(update);
     }
 

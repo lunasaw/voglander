@@ -1,0 +1,15 @@
+{
+  "reason": "媒体节点启停条件及实体写入使用数值列。核对空表与后台启动分析、启停和在线筛选、更新回读及按条件删除。",
+  "files": [
+    "voglander-manager/src/main/java/io/github/lunasaw/voglander/manager/manager/MediaNodeManager.java",
+    "voglander-repository/src/main/java/io/github/lunasaw/voglander/repository/entity/MediaNodeDO.java",
+    "voglander-repository/src/main/java/io/github/lunasaw/voglander/repository/sql/NumericBooleanTypeHandler.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/integration/MediaNodeFlagIntegrationTest.java"
+  ],
+  "tests": [
+    "io.github.lunasaw.voglander.integration.MediaNodeFlagIntegrationTest#emptyTableAndBackgroundProbe",
+    "io.github.lunasaw.voglander.integration.MediaNodeFlagIntegrationTest#enabledAndDisabledNodes",
+    "io.github.lunasaw.voglander.integration.MediaNodeFlagIntegrationTest#updateAndConditionalDelete"
+  ],
+  "fixture": ["default", "postgres", "postgres-regional"]
+}

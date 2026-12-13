@@ -1,0 +1,17 @@
+{
+  "reason": "仅恢复角色路由的框架 OPTIONS。检查三项方法元数据和状态，保留业务处理器、其他 API 及角色写入的鉴权和逐项授权。",
+  "files": [
+    "voglander-web/src/main/java/io/github/lunasaw/voglander/web/interceptor/JwtAuthInterceptor.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/runtime/RoleWriteAuthorizationHttpTest.java"
+  ],
+  "tests": [
+    "io.github.lunasaw.voglander.web.api.runtime.RoleWriteAuthorizationHttpTest#roleOptionsReturnOnlyMetadata",
+    "io.github.lunasaw.voglander.web.api.runtime.RoleWriteAuthorizationHttpTest#otherOptionsStillRequireAuthentication",
+    "io.github.lunasaw.voglander.web.api.runtime.RoleWriteAuthorizationHttpTest#deniedWritesPreserveRoleAndGrants",
+    "io.github.lunasaw.voglander.web.api.runtime.RoleWriteAuthorizationHttpTest#eachWriteRequiresItsOwnPermission",
+    "io.github.lunasaw.voglander.web.api.runtime.RoleWriteAuthorizationHttpTest#disabledGrantCannotAuthorizeUntilRestored"
+  ],
+  "counts": {
+    "io.github.lunasaw.voglander.web.api.runtime.RoleWriteAuthorizationHttpTest#roleOptionsReturnOnlyMetadata": 3
+  }
+}

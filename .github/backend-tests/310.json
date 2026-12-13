@@ -1,0 +1,26 @@
+{
+  "files": [
+    "voglander-web/src/main/java/io/github/lunasaw/voglander/web/assembler/MenuWebAssembler.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/image/ImageAssetSourceWebContractTest.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/image/ImageCollectionWebAssemblerTest.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/lab/controller/LabClientControllerTest.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/menu/MenuResponseDefaultsTest.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/onvif/OnvifPresenceTest.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/orchestration/RegionalMediaControllerTest.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/task/BusinessTaskWebAssemblerTest.java"
+  ],
+  "reason": "核对 #310 菜单排序和布尔默认值，以及 ONVIF 探测、推流、编排、图像来源、采集与执行的空值和已配置状态。其余响应字段按同版 Apifox 场景在隔离服务验证。",
+  "tests": [
+    "io.github.lunasaw.voglander.web.api.menu.MenuResponseDefaultsTest#partialMetadataPreservesListDefaultsAndOptionalFields",
+    "io.github.lunasaw.voglander.web.api.menu.MenuResponseDefaultsTest#childOverridesIncludeExplicitFalseAndZeroWithoutChangingParentDefaults",
+    "io.github.lunasaw.voglander.web.api.image.ImageAssetSourceWebContractTest#nestedSourceReturnsOnlyExplicitMetadataAllowlist",
+    "io.github.lunasaw.voglander.web.api.image.ImageCollectionWebAssemblerTest#collectionVo_shouldExposeTaskVersionCapabilitiesAndSanitizedResultFacts",
+    "io.github.lunasaw.voglander.web.api.image.ImageCollectionWebAssemblerTest#failedCollectionKeepsFailureWithoutInventingResultOrRegion",
+    "io.github.lunasaw.voglander.web.api.lab.controller.LabClientControllerTest#pushStatus_callsStatus",
+    "io.github.lunasaw.voglander.web.api.lab.controller.LabClientControllerTest#pushDetailsAreOmittedOnlyInManagedMode",
+    "io.github.lunasaw.voglander.web.api.onvif.OnvifPresenceTest#distinguishesAuthenticationFromUnreachableAndReflectsConfirmedRecovery",
+    "io.github.lunasaw.voglander.web.api.orchestration.RegionalMediaControllerTest#existingOnvifCascadePreviewUsesSameRegionalNodeAndNoSecretInResult",
+    "io.github.lunasaw.voglander.web.api.task.BusinessTaskWebAssemblerTest#executionVo_shouldHideClaimAndSanitizeResult",
+    "io.github.lunasaw.voglander.web.api.task.BusinessTaskWebAssemblerTest#executionDetailReportsOnlyKnownRetryAndResultFacts"
+  ]
+}

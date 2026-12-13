@@ -1,6 +1,6 @@
 package io.github.lunasaw.voglander.manager.manager;
 
-import java.util.List;
+import java.time.LocalDateTime;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -74,6 +74,8 @@ public class CascadePlatformManager {
     public boolean update(CascadePlatformDTO dto) {
         Assert.notNull(dto.getId(), "id 不能为空");
         CascadePlatformDO update = CascadeAssembler.toDO(dto);
+        update.setCreateTime(null);
+        update.setUpdateTime(LocalDateTime.now());
         return cascadePlatformService.updateById(update);
     }
 
@@ -106,7 +108,7 @@ public class CascadePlatformManager {
             qw.eq(query.getEnabled() != null, CascadePlatformDO::getEnabled, query.getEnabled());
             qw.eq(query.getRegisterStatus() != null, CascadePlatformDO::getRegisterStatus, query.getRegisterStatus());
         }
-        qw.orderByDesc(CascadePlatformDO::getCreateTime);
+        qw.orderByDesc(CascadePlatformDO::getCreateTime).orderByDesc(CascadePlatformDO::getId);
         Page<CascadePlatformDO> doPage = cascadePlatformService.page(new Page<>(page, size), qw);
         Page<CascadePlatformDTO> result = new Page<>(doPage.getCurrent(), doPage.getSize(), doPage.getTotal());
         result.setRecords(doPage.getRecords().stream().map(CascadeAssembler::toDTO).toList());

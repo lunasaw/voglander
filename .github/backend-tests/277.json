@@ -1,0 +1,21 @@
+{
+  "files": [
+    "voglander-manager/src/main/java/io/github/lunasaw/voglander/manager/service/impl/DeviceServiceImpl.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/integration/DeviceUpdateTimeIntegrationTest.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/integration/PostgreSQLIntegrationTest.java"
+  ],
+  "reason": "设备单条插入回填及按主键更新时间。按 #277 复验 PostgreSQL 原 8 项，补验回读实体携带旧时间和显式插入时间。",
+  "fixture": "postgres-regional",
+  "tests": [
+    "io.github.lunasaw.voglander.integration.PostgreSQLIntegrationTest#testPostgreSQLConnectionSuccess",
+    "io.github.lunasaw.voglander.integration.PostgreSQLIntegrationTest#testCRUDOperations",
+    "io.github.lunasaw.voglander.integration.PostgreSQLIntegrationTest#testAutoIncrementPrimaryKey",
+    "io.github.lunasaw.voglander.integration.PostgreSQLIntegrationTest#testUpdateTimeAutoUpdate",
+    "io.github.lunasaw.voglander.integration.PostgreSQLIntegrationTest#testTransactionRollback",
+    "io.github.lunasaw.voglander.integration.PostgreSQLIntegrationTest#testBatchInsert",
+    "io.github.lunasaw.voglander.integration.PostgreSQLIntegrationTest#testPaginationQuery",
+    "io.github.lunasaw.voglander.integration.PostgreSQLIntegrationTest#testLikeQuery",
+    "io.github.lunasaw.voglander.integration.DeviceUpdateTimeIntegrationTest#fillsMissingTimestampAndRefreshesReloadedDevice",
+    "io.github.lunasaw.voglander.integration.DeviceUpdateTimeIntegrationTest#preservesExplicitInsertTimestamp"
+  ]
+}

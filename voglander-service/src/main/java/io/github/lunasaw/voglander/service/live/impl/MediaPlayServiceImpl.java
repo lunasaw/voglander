@@ -184,16 +184,9 @@ public class MediaPlayServiceImpl implements MediaPlayService {
 
         boolean locked = Boolean.TRUE.equals(redisLockUtil.tryLock(lockKey, lockValue, LOCK_HOLD_SEC, LOCK_WAIT_SEC));
         if (!locked) {
-            if (recovery) throw new ServiceException(ServiceExceptionEnum.STREAM_NOT_READY);
-            // 未拿到锁：可能另一线程正在首播，尝试复用已就绪会话
-            LiveSessionInfo session = liveStreamRegistry.getSession(streamId);
-            if (session != null && isActive(session.getStatus())) {
-                liveStreamRegistry.incRef(streamId);
-                keepAlive(streamId);
-                reconcileRecording(session.getNodeServerId(), streamId);
-                return buildDTO(streamId, session);
-            }
-            throw new ServiceException(ServiceExceptionEnum.LIVE_INVITE_TIMEOUT);
+            // 持锁者可能正在回收，缓存中的 ACTIVE 在实际收尾结束前仍可见，不能无锁复用。
+            throw new ServiceException(recovery
+                ? ServiceExceptionEnum.STREAM_NOT_READY : ServiceExceptionEnum.LIVE_INVITE_TIMEOUT);
         }
 
         RegionalMediaAdmissions.Claim claim = null;
@@ -212,7 +205,7 @@ public class MediaPlayServiceImpl implements MediaPlayService {
                     }
                 } else {
                     liveStreamRegistry.incRef(streamId);
-                    keepAlive(streamId);
+                    renewLocked(streamId);
                     reconcileRecording(existing.getNodeServerId(), streamId);
                     return buildDTO(streamId, existing);
                 }
@@ -320,7 +313,7 @@ public class MediaPlayServiceImpl implements MediaPlayService {
             info.setPlayUrlsJson(playUrl == null ? null : JSON.toJSONString(playUrl));
             liveStreamRegistry.putSession(streamId, info);
             liveStreamRegistry.incRef(streamId);
-            liveStreamRegistry.keepAlive(streamId, KEEPALIVE_SEC);
+            renewLocked(streamId);
 
             if (cascade) relayNode.set(node);
             else reconcileRecording(node.getServerId(), streamId);
@@ -378,25 +371,67 @@ public class MediaPlayServiceImpl implements MediaPlayService {
     @Override
     public boolean stopLive(String streamId) {
         Assert.hasText(streamId, "streamId不能为空");
+        withStreamLock(streamId, () -> releaseLocked(streamId));
+        return true;
+    }
+
+    private void releaseLocked(String streamId) {
         long ref = liveStreamRegistry.decRef(streamId);
         if (ref > 0) {
             // 仍有观看者，保活
-            liveStreamRegistry.keepAlive(streamId, KEEPALIVE_SEC);
-            return true;
+            renewLocked(streamId);
+            return;
         }
         LiveSessionInfo ending = liveStreamRegistry.getSession(streamId);
         if (ending != null && MediaSessionConstant.Type.PLAYBACK.equals(ending.getSessionType())) {
             // Playback windows have unique stream IDs. Closing the last holder must terminate
             // the archive and release its RTP ports instead of waiting for the live reuse grace period.
             closeStream(streamId, "playback_stop");
-            return true;
+            return;
         }
         if (ending != null) reconcileRecording(ending.getNodeServerId(), streamId);
         // 归零：标记延迟回收，真正 BYE 由 GC drainPendingClose 执行
         stringRedisTemplate.opsForValue().set(
             PENDING_CLOSE_PREFIX + streamId, "1", PENDING_CLOSE_SEC, TimeUnit.SECONDS);
         log.info("直播引用计数归零，标记延迟回收, streamId={}", streamId);
-        return true;
+    }
+
+    @Override
+    public void closeIfIdle(String streamId) {
+        Assert.hasText(streamId, "streamId不能为空");
+        String lockKey = LOCK_PREFIX + streamId;
+        String owner = redisLockUtil.generateLockValue();
+        // GC 不等待繁忙的流。先持有建流锁，再由 closeStream 获取关流去重锁。
+        if (!Boolean.TRUE.equals(redisLockUtil.lock(lockKey, owner, LOCK_HOLD_SEC))) {
+            return;
+        }
+        try {
+            String pending = PENDING_CLOSE_PREFIX + streamId;
+            if (!Boolean.TRUE.equals(stringRedisTemplate.hasKey(pending))) {
+                return;
+            }
+            long ref = liveStreamRegistry.getRef(streamId);
+            if (ref == 0) {
+                closeStream(streamId, "idle_gc");
+            } else if (ref > 0) {
+                stringRedisTemplate.delete(pending);
+            }
+        } finally {
+            redisLockUtil.unLock(lockKey, owner);
+        }
+    }
+
+    private void withStreamLock(String streamId, Runnable action) {
+        String lockKey = LOCK_PREFIX + streamId;
+        String owner = redisLockUtil.generateLockValue();
+        if (!Boolean.TRUE.equals(redisLockUtil.tryLock(lockKey, owner, LOCK_HOLD_SEC, LOCK_WAIT_SEC))) {
+            throw new ServiceException(ServiceExceptionEnum.STREAM_NOT_READY);
+        }
+        try {
+            action.run();
+        } finally {
+            redisLockUtil.unLock(lockKey, owner);
+        }
     }
 
     @Override
@@ -412,6 +447,10 @@ public class MediaPlayServiceImpl implements MediaPlayService {
     @Override
     public void keepAlive(String streamId) {
         Assert.hasText(streamId, "streamId不能为空");
+        withStreamLock(streamId, () -> renewLocked(streamId));
+    }
+
+    private void renewLocked(String streamId) {
         liveStreamRegistry.keepAlive(streamId, KEEPALIVE_SEC);
         // 续约即取消延迟回收标记
         stringRedisTemplate.delete(PENDING_CLOSE_PREFIX + streamId);
@@ -425,10 +464,32 @@ public class MediaPlayServiceImpl implements MediaPlayService {
     @Override
     public void closeStream(String streamId, String reason) {
         Assert.hasText(streamId, "streamId不能为空");
-        tryCloseStream(streamId, (reason == null || reason.isBlank()) ? "idle_gc" : reason);
+        tryCloseStream(streamId, reason);
+    }
+
+    @Override
+    public void closeStreamFromNode(String streamId, String serverId, String reason) {
+        Assert.hasText(streamId, "streamId不能为空");
+        // 与建流时清理 stale_media 顺序一致：先持建流锁，再取关流锁。只在回调入口获取，避免重入。
+        String lockKey = LOCK_PREFIX + streamId;
+        String token = redisLockUtil.generateLockValue();
+        if (!Boolean.TRUE.equals(redisLockUtil.tryLock(lockKey, token, LOCK_HOLD_SEC, LOCK_WAIT_SEC))) {
+            log.warn("下线回调等待建流锁超时，跳过关流, streamId={}, serverId={}", streamId, serverId);
+            return;
+        }
+        try {
+            tryCloseStream(streamId, reason, serverId);
+        } finally {
+            redisLockUtil.unLock(lockKey, token);
+        }
     }
 
     private boolean tryCloseStream(String streamId, String sseReason) {
+        return tryCloseStream(streamId, sseReason, null);
+    }
+
+    private boolean tryCloseStream(String streamId, String reason, String serverId) {
+        String sseReason = (reason == null || reason.isBlank()) ? "idle_gc" : reason;
         // 关流去重：ZLM 多 schema 并发回调下，仅首个抢到锁的线程执行真实收尾，其余短路。
         // 抢锁失败即视为"已有线程在关"，直接返回（幂等：真正的 BYE/forceClose 只发一次）。
         // 用单次非阻塞 lock（非 tryLock 退避重试），抢不到立即放弃。
@@ -441,19 +502,33 @@ public class MediaPlayServiceImpl implements MediaPlayService {
             return false;
         }
         try {
-            doCloseStream(streamId, sseReason);
+            MediaSessionDTO session = mediaSessionManager.getByStreamId(streamId);
+            if (serverId != null && !serverId.isBlank() && !ownsStream(streamId, serverId, session)) {
+                log.debug("忽略不属于当前会话的下线回调, streamId={}, serverId={}", streamId, serverId);
+                return false;
+            }
+            doCloseStream(streamId, sseReason, session);
             return true;
         } finally {
             redisLockUtil.unLock(closeLockKey, closeLockValue);
         }
     }
 
-    /**
-     * 关流真实收尾（已被 {@link #closeStream(String, String)} 的去重锁保护，单次执行）。
-     */
-    private void doCloseStream(String streamId, String sseReason) {
-        MediaSessionDTO session = mediaSessionManager.getByStreamId(streamId);
+    // 数据库决定协议终止目标，Redis 决定实际被清理的播放会话。二者存在时均须匹配。
+    private boolean ownsStream(String streamId, String serverId, MediaSessionDTO session) {
+        if (session != null && !serverId.equals(session.getNodeServerId())) {
+            return false;
+        }
+        LiveSessionInfo cached = liveStreamRegistry.getSession(streamId);
+        if (cached != null) {
+            return serverId.equals(cached.getNodeServerId());
+        }
+        // 重复回调可能在上一次收尾释放建流锁后才进入，避免再次终止已关会话。
+        return session != null && !Integer.valueOf(MediaSessionConstant.Status.CLOSED).equals(session.getStatus());
+    }
 
+    /** 在关流锁内沿用刚核对的会话，不能再次按可复用的 streamId 选择终止目标。 */
+    private void doCloseStream(String streamId, String sseReason, MediaSessionDTO session) {
         // 1. 协议特定收尾：关收流端 + 终止协议会话（GB28181: closeRtpServer + sendBye）。
         //    按设备协议解析 handler；解析失败（设备已删等）跳过协议收尾，不阻断后续幂等清理。
         if (session != null) {

@@ -195,13 +195,8 @@ public class MenuWebAssembler {
         meta.setOrder(menuDTO.getSortOrder());
         meta.setTitle(menuDTO.getMenuName());
 
-        // 从meta中获取hideInMenu信息，如果meta不存在则默认显示
-        if (menuDTO.getMeta() != null && menuDTO.getMeta().getHideInMenu() != null) {
-            meta.setHideInMenu(menuDTO.getMeta().getHideInMenu());
-        } else {
-            meta.setHideInMenu(false); // 默认显示
-        }
-
+        // 稀疏的菜单配置只覆盖显式设置的值。
+        meta.setHideInMenu(false);
         meta.setKeepAlive(true);
         meta.setAffixTab(false);
 
@@ -210,23 +205,18 @@ public class MenuWebAssembler {
             MenuMeta menuMeta = menuDTO.getMeta();
             meta.setActiveIcon(menuMeta.getActiveIcon());
             meta.setActivePath(menuMeta.getActivePath());
-            meta.setAffixTab(menuMeta.getAffixTab());
             meta.setAffixTabOrder(menuMeta.getAffixTabOrder());
             meta.setBadge(menuMeta.getBadge());
             meta.setBadgeType(menuMeta.getBadgeType());
             meta.setBadgeVariants(menuMeta.getBadgeVariants());
             meta.setHideChildrenInMenu(menuMeta.getHideChildrenInMenu());
             meta.setHideInBreadcrumb(menuMeta.getHideInBreadcrumb());
-            meta.setHideInMenu(menuMeta.getHideInMenu());
             meta.setHideInTab(menuMeta.getHideInTab());
             meta.setIframeSrc(menuMeta.getIframeSrc());
-            meta.setKeepAlive(menuMeta.getKeepAlive());
             meta.setLink(menuMeta.getLink());
             meta.setMaxNumOfOpenTab(menuMeta.getMaxNumOfOpenTab());
             meta.setNoBasicLayout(menuMeta.getNoBasicLayout());
             meta.setOpenInNewWindow(menuMeta.getOpenInNewWindow());
-            meta.setOrder(menuMeta.getOrder());
-            meta.setTitle(menuMeta.getTitle());
 
             // 如果meta中有覆盖值，使用meta中的值
             if (menuMeta.getOrder() != null) {
@@ -243,8 +233,6 @@ public class MenuWebAssembler {
             }
             if (StringUtils.isNotBlank(menuMeta.getTitle())) {
                 meta.setTitle(menuMeta.getTitle());
-            } else {
-                meta.setTitle(menuDTO.getMenuName());
             }
         }
 
