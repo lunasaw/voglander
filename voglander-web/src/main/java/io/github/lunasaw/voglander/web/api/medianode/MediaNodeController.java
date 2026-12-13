@@ -123,15 +123,7 @@ public class MediaNodeController {
         QueryWrapper<MediaNodeDO> query = Wrappers.query(mediaNode);
         Page<MediaNodeDTO> pageInfo = mediaNodeManager.pageQuery(page, size, query);
 
-        // 转换为 VO 模型
-        List<MediaNodeVO> mediaNodeVOList = pageInfo.getRecords().stream()
-                .map(MediaNodeVO::convertVO)
-                .collect(Collectors.toList());
-
-        // 转换为 ListResp 格式
-        MediaNodeListResp response = MediaNodeWebAssembler.toListResp(mediaNodeVOList);
-
-        return AjaxResult.success(response);
+        return AjaxResult.success(MediaNodeWebAssembler.toListResp(pageInfo));
     }
 
     @GetMapping("/pageList/{page}/{size}")
@@ -143,15 +135,7 @@ public class MediaNodeController {
         @Parameter(description = "每页大小") @PathVariable(value = "size") int size) {
         Page<MediaNodeDTO> pageInfo = mediaNodeManager.pageQuerySimple(page, size);
 
-        // 转换为 VO 模型
-        List<MediaNodeVO> mediaNodeVOList = pageInfo.getRecords().stream()
-                .map(MediaNodeVO::convertVO)
-                .collect(Collectors.toList());
-
-        // 转换为 ListResp 格式
-        MediaNodeListResp response = MediaNodeWebAssembler.toListResp(mediaNodeVOList);
-
-        return AjaxResult.success(response);
+        return AjaxResult.success(MediaNodeWebAssembler.toListResp(pageInfo));
     }
 
     @PostMapping("/insert")
