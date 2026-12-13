@@ -1,0 +1,26 @@
+{
+  "files": [
+    "voglander-integration/src/main/java/io/github/lunasaw/voglander/intergration/wrapper/gb28181/cascade/CascadeQueryHandler.java",
+    "voglander-integration/src/main/java/io/github/lunasaw/voglander/intergration/wrapper/gb28181/cascade/CascadeNotifyPublisher.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/manager/cascade/CascadeQueryHandlerTest.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/manager/cascade/CascadeNotifyPublisherTest.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/manager/manager/CascadeSubscribeCleanupTest.java"
+  ],
+  "reason": "复现 #361 目录仅展示启用通道却计入停用项，以及通道或平台停用后仍推送目录和告警。验证恢复、订阅与映射边界及设备级兜底。针对 #363 直接调用目录推送的两个场景，核对已续订后正常投递、未续订清理后不投递。",
+  "fixture": "redis",
+  "tests": [
+    "io.github.lunasaw.voglander.manager.cascade.CascadeQueryHandlerTest#catalogQuery_returns_enabled_channels",
+    "io.github.lunasaw.voglander.manager.cascade.CascadeQueryHandlerTest#catalogQuery_empty_channels",
+    "io.github.lunasaw.voglander.manager.cascade.CascadeQueryHandlerTest#catalogQuery_only_disabled_channel",
+    "io.github.lunasaw.voglander.manager.cascade.CascadeNotifyPublisherTest#catalog_change_should_remap_and_push",
+    "io.github.lunasaw.voglander.manager.cascade.CascadeNotifyPublisherTest#alarm_should_remap_and_push",
+    "io.github.lunasaw.voglander.manager.cascade.CascadeNotifyPublisherTest#no_subscribers_should_not_push",
+    "io.github.lunasaw.voglander.manager.cascade.CascadeNotifyPublisherTest#unmapped_channel_should_skip",
+    "io.github.lunasaw.voglander.manager.cascade.CascadeNotifyPublisherTest#alarm_with_unmapped_channel_should_skip",
+    "io.github.lunasaw.voglander.manager.cascade.CascadeNotifyPublisherTest#disabled_channel_blocks_notifications_until_reenabled",
+    "io.github.lunasaw.voglander.manager.cascade.CascadeNotifyPublisherTest#disabled_platform_blocks_notifications_until_reenabled",
+    "io.github.lunasaw.voglander.manager.cascade.CascadeNotifyPublisherTest#device_alarm_requires_enabled_platform",
+    "io.github.lunasaw.voglander.manager.manager.CascadeSubscribeCleanupTest#renewalBeforeCleanupWriteSurvives",
+    "io.github.lunasaw.voglander.manager.manager.CascadeSubscribeCleanupTest#unrenewedCatalogExpiresOnce"
+  ]
+}

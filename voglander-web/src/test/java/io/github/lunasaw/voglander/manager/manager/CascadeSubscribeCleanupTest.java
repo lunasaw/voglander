@@ -146,9 +146,11 @@ class CascadeSubscribeCleanupTest extends BaseAsyncTest {
         var channels = mock(CascadeChannelManager.class);
         var upper = new CascadePlatformDTO();
         upper.setPlatformId(platform);
+        upper.setEnabled(1);
         upper.setPlatformIp("127.0.0.1");
         var channel = new CascadeChannelDTO();
         channel.setCascadeChannelId("mapped");
+        channel.setEnabled(1);
         when(platforms.getByPlatformId(platform)).thenReturn(upper);
         when(channels.getByPlatformAndChannel(platform, "local")).thenReturn(channel);
         var publisher = new CascadeNotifyPublisher(subscriptions, platforms, channels, new CascadeDeviceSupplier());
