@@ -1,12 +1,8 @@
 {
   "files": [
-    "voglander-service/src/main/java/io/github/lunasaw/voglander/service/live/LiveSessionGcService.java",
-    "voglander-service/src/main/java/io/github/lunasaw/voglander/service/live/MediaPlayService.java",
-    "voglander-service/src/main/java/io/github/lunasaw/voglander/service/live/impl/MediaPlayServiceImpl.java",
-    "voglander-web/src/test/java/io/github/lunasaw/voglander/service/live/LiveReconcileIdentityIT.java",
-    "voglander-web/src/test/java/io/github/lunasaw/voglander/service/live/LiveSessionGcReconcileTest.java"
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/service/live/LiveReconcileIdentityIT.java"
   ],
-  "reason": "#355 周期探活离线结果只可终止原 ACTIVE 会话。验证跨节点及同节点重播、主键/节点/Call-ID 变化、状态与缓存冲突、锁竞争、原会话离线、在线、宽限期及无法判活。回读 SQLite、Redis、详情、BYE 和关闭通知。",
+  "reason": "#355 补验已合入的 #399。#369 限制回填仅用于 INVITING 占位行，测试改为定向替换原 ACTIVE 行的 Call-ID。保留原 20 项，核对同节点与跨节点重播、身份和缓存冲突、锁竞争、离线收尾、在线和宽限期，回读 SQLite、Redis、详情、BYE 和关闭通知。",
   "fixture": "redis",
   "tests": [
     "io.github.lunasaw.voglander.service.live.LiveReconcileIdentityIT#gcThread",
