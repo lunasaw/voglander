@@ -1,0 +1,25 @@
+{
+  "files": [
+    "voglander-common/src/main/java/io/github/lunasaw/voglander/common/event/StreamReadyEvent.java",
+    "voglander-integration/src/main/java/io/github/lunasaw/voglander/intergration/wrapper/zlm/impl/VoglanderZlmHookServiceImpl.java",
+    "voglander-service/src/main/java/io/github/lunasaw/voglander/service/live/LiveStreamEventListener.java",
+    "voglander-service/src/main/java/io/github/lunasaw/voglander/service/live/LiveStreamRegistry.java",
+    "voglander-service/src/main/java/io/github/lunasaw/voglander/service/live/RedisLiveStreamRegistry.java",
+    "voglander-service/src/main/java/io/github/lunasaw/voglander/service/live/impl/MediaPlayServiceImpl.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/service/live/LiveStreamRegistryTest.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/service/live/StreamReadyOwnershipTest.java"
+  ],
+  "reason": "复现同名流 A 退出后 B 首播被 A/rtp、B/proxy 提前确认。核对正确来源、错源后补发、重复、无回调超时及重开，读回 SQLite、Redis、SSE 和收流端口及信令收尾。保留首播、上线钩子与等待者直接对照。",
+  "fixture": "redis",
+  "tests": [
+    "io.github.lunasaw.voglander.service.live.StreamReadyOwnershipTest#lateNodeAloneTimesOut",
+    "io.github.lunasaw.voglander.service.live.StreamReadyOwnershipTest#otherAppAloneTimesOut",
+    "io.github.lunasaw.voglander.service.live.StreamReadyOwnershipTest#noCallbackTimesOutAndCanReopen",
+    "io.github.lunasaw.voglander.service.live.StreamReadyOwnershipTest#mismatchesPreserveWaiterForCurrentSource",
+    "io.github.lunasaw.voglander.service.live.StreamReadyOwnershipTest#currentSourceCompletesDuringEstablish",
+    "io.github.lunasaw.voglander.service.live.LiveStreamRegistryTest#testCompleteFuture_WakesWaiter",
+    "io.github.lunasaw.voglander.service.live.LiveStreamRegistryTest#replacementRejectsStaleCompletion",
+    "io.github.lunasaw.voglander.service.live.MediaPlayServiceIntegrationTest#testStartLive_FirstPlay_CreatesActiveSession",
+    "io.github.lunasaw.voglander.intergration.wrapper.zlm.impl.VoglanderZlmHookServiceImplTest#testOnStreamChanged_Regist_PublishesStreamReadyEvent"
+  ]
+}

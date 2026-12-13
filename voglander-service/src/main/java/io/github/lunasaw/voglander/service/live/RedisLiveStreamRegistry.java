@@ -9,10 +9,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
 
 import com.alibaba.fastjson2.JSON;
-
-import lombok.extern.slf4j.Slf4j;
 
 /**
  * 基于 Redis 的直播流注册中心实现。
@@ -27,7 +26,6 @@ import lombok.extern.slf4j.Slf4j;
  *
  * @author luna
  */
-@Slf4j
 @Component
 public class RedisLiveStreamRegistry implements LiveStreamRegistry {
 
@@ -45,7 +43,9 @@ public class RedisLiveStreamRegistry implements LiveStreamRegistry {
     @Autowired
     private StringRedisTemplate                  stringRedisTemplate;
 
-    private final ConcurrentHashMap<String, CompletableFuture<Void>> localFutures = new ConcurrentHashMap<>();
+    private record ReadyWaiter(String serverId, String app, CompletableFuture<Void> future) {}
+
+    private final ConcurrentHashMap<String, ReadyWaiter> localFutures = new ConcurrentHashMap<>();
 
     @Override
     public long incRef(String streamId) {
@@ -91,17 +91,27 @@ public class RedisLiveStreamRegistry implements LiveStreamRegistry {
     }
 
     @Override
-    public void registerFuture(String streamId, CompletableFuture<Void> future) {
-        localFutures.put(streamId, future);
+    public void registerFuture(String streamId, String serverId, String app, CompletableFuture<Void> future) {
+        localFutures.put(streamId, new ReadyWaiter(serverId, app, future));
     }
 
     @Override
     public void completeFuture(String streamId) {
-        CompletableFuture<Void> f = localFutures.remove(streamId);
-        if (f != null) {
-            f.complete(null);
-            log.debug("唤醒首播等待 future, streamId={}", streamId);
+        ReadyWaiter waiter = localFutures.remove(streamId);
+        if (waiter != null) {
+            waiter.future().complete(null);
         }
+    }
+
+    @Override
+    public boolean completeFromHook(String streamId, String serverId, String app) {
+        if (!StringUtils.hasText(streamId) || !StringUtils.hasText(serverId) || !StringUtils.hasText(app)) {
+            return false;
+        }
+        ReadyWaiter waiter = localFutures.get(streamId);
+        // 建流线程正持锁等待回调。只移除本次匹配的等待项，避免误删同名流的新等待者。
+        return waiter != null && serverId.equals(waiter.serverId()) && app.equals(waiter.app())
+            && localFutures.remove(streamId, waiter) && waiter.future().complete(null);
     }
 
     @Override
