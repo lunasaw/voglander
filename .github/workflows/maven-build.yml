@@ -4,21 +4,39 @@ on:
     branches:
       - master
   pull_request:
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v1
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.base_ref == 'dev' && github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check the same dev selection as Backend regression
+        id: scope
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == pull_request && "$GITHUB_BASE_REF" == dev ]]; then
+            python3 -B scripts/backend-regression/scope.py ci
+          else
+            echo 'mode=full' >> "$GITHUB_OUTPUT"
+          fi
       - name: Set up JDK 17
+        if: steps.scope.outputs.mode == 'full' || steps.scope.outputs.mode == 'focused' || steps.scope.outputs.mode == 'assets'
         uses: actions/setup-java@v1
         with:
           java-version: 17
       - name: Restore the checksum-pinned ONVIF simulator
+        if: steps.scope.outputs.mode == 'full'
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/onvif-server-0.1.2.jar
           key: onvif-server-0.1.2-df7ca14226c71e1f47d6b5e86a950cdf86228f053800d426cf125e1a3b47bad1
       - name: Fetch or verify the released ONVIF simulator for protocol tests
+        if: steps.scope.outputs.mode == 'full'
         shell: bash
         run: |
           jar="$RUNNER_TEMP/onvif-server-0.1.2.jar"
@@ -33,11 +51,14 @@ jobs:
           printf '%s  %s\n' "$sha" "$jar" | sha256sum -c
           echo "ONVIF_EVENT_TEST_SERVER_JAR=$jar" >> "$GITHUB_ENV"
       - name: Verify ONVIF, media recovery and cascade regressions
+        if: steps.scope.outputs.mode == 'full'
         run: mvn -B -pl voglander-web -am -Djacoco.skip=true -Dsurefire.failIfNoSpecifiedTests=false
           -Donvif.ptz.simulator.jar="$ONVIF_EVENT_TEST_SERVER_JAR"
           -Dtest=OnvifSdkAdapterTest,OnvifNetworkTest,OnvifLabSseIsolationTest,OnvifMenuPlacementTest,OnvifCredentialPolicyTest,OnvifCredentialDiscoveryTest,OnvifCredentialBookTest,OnvifPresenceTest,OnvifLabControlParityTest,OnvifLabCloudRecordingControllerTest,OnvifDeviceRecordingWindowTest,OnvifLabDeviceArchiveTest,OnvifLabPersonWorkerTest,OnvifPtzTest,OnvifEventServiceTest,OnvifPersonEventTest,OnvifPersonRequestTest,CloudRecordingServiceTest,CloudRecordingControllerTest,MediaPlayServiceReuseVerifyTest,MediaPreviewControllerTest,RegionalMediaPlannerTest,RegionalMediaAdmissionsTest,RegionalMediaHealthTest,RegionalMediaControllerTest,MediaPlayServiceCloseStreamTest,io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeClientSchedulerTest,io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeKeepaliveSenderTest,io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeRtpDestinationPolicyTest,io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeArchiveTimeTest test
       - name: Verify plugin registry HTTP errors and publication gates
+        if: steps.scope.outputs.mode == 'full'
         run: mvn -B -pl voglander-web -am -Dsurefire.failIfNoSpecifiedTests=false
           -Dtest=VisionPluginRegistryHttpTest,VisionPluginRegistryControllerTest,VisionPluginRegistryTest test
       - name: Build with Maven
+        if: steps.scope.outputs.mode == 'full' || steps.scope.outputs.mode == 'focused' || steps.scope.outputs.mode == 'assets'
         run: mvn -Ponvif-lab clean package -DskipTests=true -Dmaven.javadoc.skip=true -B -V
