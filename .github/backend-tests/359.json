@@ -1,0 +1,15 @@
+{
+  "reason": "核对级联编辑按主键保留平台编号及通道归属，允许修改端口、本端客户端编号和通道上报配置。回读局部编辑、ONVIF 拒绝和未命中后的实际记录。",
+  "files": [
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/manager/cascade/CascadePlatformManagerTest.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/manager/cascade/CascadeChannelManagerTest.java"
+  ],
+  "tests": [
+    "io.github.lunasaw.voglander.manager.cascade.CascadePlatformManagerTest#updatePreservesPlatformIdentity",
+    "io.github.lunasaw.voglander.manager.cascade.CascadeChannelManagerTest#updatePreservesChannelOwnership",
+    "io.github.lunasaw.voglander.manager.cascade.CascadeEditTimeTest#platformEditRefreshesTime",
+    "io.github.lunasaw.voglander.manager.cascade.CascadeEditTimeTest#channelEditRefreshesTime",
+    "io.github.lunasaw.voglander.manager.cascade.CascadeEditTimeTest#rejectedChannelEditLeavesRowUnchanged",
+    "io.github.lunasaw.voglander.manager.cascade.CascadeEditTimeTest#missingTargetsLeaveExistingRowsUnchanged"
+  ]
+}
