@@ -91,7 +91,7 @@ public class LiveSessionGcService {
 
     /**
      * 对账：枚举 DB 中 ACTIVE 会话，逐一向其所在 ZLM 节点核实流是否存活；
-     * ZLM 查不到（流已死但回调丢失）→ 委托 {@link MediaPlayService#closeStream(String)} 收尾
+     * ZLM 查不到（流已死但回调丢失）→ 委托 {@link MediaPlayService#closeAfterOfflineProbe} 核对身份并收尾
      * （清缓存 + 标 CLOSED + SSE）。以流媒体真实状态为权威，纠正本地缓存漂移。
      * <p>
      * 多节点防重：整轮对账加分布式锁，只让一个实例执行（死流幂等收尾即可，无需多实例并发）。
@@ -121,9 +121,9 @@ public class LiveSessionGcService {
                     // 节点都没了，交给 NodeExitedEvent 路径，这里跳过
                     continue;
                 }
+                var target = new MediaPlayService.ProbeTarget(streamId, s.getId(), serverId, s.getCallId());
                 if (!streamAliveOnZlm(node, streamId)) {
-                    log.info("[GC] 对账发现死流(ZLM 查无), 收尾, streamId={}, serverId={}", streamId, serverId);
-                    mediaPlayService.closeStream(streamId);
+                    mediaPlayService.closeAfterOfflineProbe(target);
                 }
             }
         } catch (Exception e) {
