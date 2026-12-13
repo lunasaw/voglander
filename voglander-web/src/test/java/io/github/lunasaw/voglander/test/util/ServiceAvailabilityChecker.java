@@ -101,7 +101,10 @@ public class ServiceAvailabilityChecker {
      * @return true 如果 PostgreSQL 可用，false 否则
      */
     public static boolean isPostgreSQLAvailable() {
-        return isPostgreSQLAvailable("localhost", 5432, "voglander", "postgres", "postgres");
+        // Follow the isolated datasource credentials before falling back to the legacy local profile.
+        String password = System.getProperty("spring.datasource.dynamic.datasource.master.password",
+            System.getenv().getOrDefault("SPRING_DATASOURCE_DYNAMIC_DATASOURCE_MASTER_PASSWORD", "postgres"));
+        return isPostgreSQLAvailable("localhost", 5432, "voglander", "postgres", password);
     }
 
     /**
@@ -166,7 +169,7 @@ public class ServiceAvailabilityChecker {
      */
     public static String getPostgreSQLSkipMessage(String host, int port, String database) {
         return String.format(
-            "PostgreSQL not available at %s:%d/%s. Start PostgreSQL with: docker run -d -p 5432:5432 -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=voglander postgres",
+            "PostgreSQL not available at %s:%d/%s. Start PostgreSQL with: docker run -d -p 5432:5432 -e POSTGRES_PASSWORD -e POSTGRES_DB=voglander postgres",
             host, port, database);
     }
 
