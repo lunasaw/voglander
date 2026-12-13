@@ -1,0 +1,142 @@
+package io.github.lunasaw.voglander.web.api.auth;
+
+import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONObject;
+import io.github.lunasaw.voglander.BaseAsyncTest;
+import io.github.lunasaw.voglander.common.util.PasswordUtils;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/** Exercises the real Spring HTTP stack and a private, disposable SQLite database. */
+@DirtiesContext
+class SessionLogoutHttpTest extends BaseAsyncTest {
+    @TempDir static Path directory;
+    private static final String PASSWORD = UUID.randomUUID().toString();
+    private final HttpClient client = HttpClient.newHttpClient();
+    @Autowired private JdbcTemplate db;
+
+    @DynamicPropertySource
+    static void isolate(DynamicPropertyRegistry properties) {
+        properties.add("spring.datasource.dynamic.datasource.master.url",
+            () -> "jdbc:sqlite:" + directory.resolve("sessions.db") + "?busy_timeout=10000");
+        properties.add("voglander.bootstrap.admin-password", () -> PASSWORD);
+        properties.add("server.address", () -> "127.0.0.1");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"admin", "ordinary"})
+    void logoutInvalidatesTheWholeSessionAndOnlyThatSession(String role) throws Exception {
+        var contract = JSON.parseObject(new ClassPathResource("contracts/session-v1.json").getContentAsByteArray());
+        var scenario = contract.getJSONObject("scenario");
+        assertTrue(scenario.getJSONArray("roles").contains(role));
+        String username = role.equals("admin") ? "admin" : "member-" + UUID.randomUUID();
+        if (role.equals("ordinary")) {
+            db.update("INSERT INTO tb_user(username, password, status) VALUES (?, ?, 1)", username, PasswordUtils.encode(PASSWORD));
+        }
+        try {
+            var credentials = Map.of("username", username, "password", PASSWORD);
+            var other = request("POST", "/auth/login", null, credentials, 200, 0).getString("accessToken");
+            Map<String, String> tokens = new HashMap<>();
+            for (var step : scenario.getJSONArray("steps").toJavaList(JSONObject.class)) {
+                var labels = step.containsKey("bearerEach") ? step.getJSONArray("bearerEach").toJavaList(String.class)
+                    : List.of(step.getString("bearer") == null ? "" : step.getString("bearer"));
+                for (var label : labels) {
+                    String token = tokens.get(label);
+                    if (!label.isEmpty()) assertNotNull(token, label);
+                    for (int i = 0; i < step.getIntValue("repeat", 1); i++) {
+                        var data = request(step.getString("method"), step.getString("path"), token,
+                            step.containsKey("body") ? credentials : null, step.getIntValue("http"), step.getIntValue("code"));
+                        if (step.getBooleanValue("noData")) assertNull(data);
+                        if (step.containsKey("data")) {
+                            for (var field : step.getJSONObject("data").entrySet()) {
+                                Object expected = field.getValue();
+                                if (expected instanceof String variable && variable.endsWith(":string!")) {
+                                    var value = data.get(field.getKey());
+                                    assertTrue(value instanceof String text && !text.isBlank());
+                                    tokens.put(variable.substring(1, 2), (String) value);
+                                } else {
+                                    assertEquals("$username".equals(expected) ? username : expected, data.get(field.getKey()));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            assertEquals(3, tokens.size());
+            assertFalse(tokens.get("A").equals(tokens.get("B")));
+            assertEquals(username, request("GET", "/user/info", other, null, 200, 0).getString("username"));
+            request("GET", "/user/info", tokens.get("A"), null, 401, 600104);
+            request("POST", "/auth/logout", other, null, 200, 0);
+            request("POST", "/auth/logout", tokens.get("C"), null, 200, 0);
+        } finally {
+            if (role.equals("ordinary")) assertEquals(1, db.update("DELETE FROM tb_user WHERE username=?", username));
+        }
+    }
+
+    @Test
+    void concurrentLogoutsPreserveBothRevocationsAndUnrelatedMetadata() throws Exception {
+        String username = "concurrent-" + UUID.randomUUID();
+        db.update("INSERT INTO tb_user(username, password, status, extend) VALUES (?, ?, 1, ?)",
+            username, PasswordUtils.encode(PASSWORD), "{\"other\":{\"value\":42,\"keep\":null}}");
+        var executor = Executors.newFixedThreadPool(2);
+        try {
+            var credentials = Map.of("username", username, "password", PASSWORD);
+            String first = request("POST", "/auth/login", null, credentials, 200, 0).getString("accessToken");
+            String second = request("POST", "/auth/login", null, credentials, 200, 0).getString("accessToken");
+            String refreshed = request("POST", "/auth/refresh", first, null, 200, 0).getString("data");
+            var a = executor.submit(() -> request("POST", "/auth/logout", first, null, 200, 0));
+            var b = executor.submit(() -> request("POST", "/auth/logout", second, null, 200, 0));
+            a.get(15, TimeUnit.SECONDS);
+            b.get(15, TimeUnit.SECONDS);
+            for (var token : List.of(first, second, refreshed)) {
+                request("GET", "/user/info", token, null, 401, 600104);
+            }
+            String saved = db.queryForObject("SELECT extend FROM tb_user WHERE username=?", String.class, username);
+            var other = JSON.parseObject(saved).getJSONObject("other");
+            assertEquals(42, other.get("value"));
+            assertTrue(other.containsKey("keep"));
+            assertFalse(saved.contains(first) || saved.contains(second) || saved.contains(refreshed));
+        } finally {
+            executor.shutdownNow();
+            db.update("DELETE FROM tb_user WHERE username=?", username);
+        }
+    }
+
+    private JSONObject request(String method, String path, String bearer, Map<String, String> body,
+                               int http, int code) throws Exception {
+        var builder = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
+            .timeout(Duration.ofSeconds(40)).header("Content-Type", "application/json");
+        if (bearer != null) builder.header("Authorization", "Bearer " + bearer);
+        var request = builder.method(method, body == null ? HttpRequest.BodyPublishers.noBody()
+            : HttpRequest.BodyPublishers.ofString(JSON.toJSONString(body))).build();
+        var response = client.send(request, HttpResponse.BodyHandlers.ofString());
+        assertEquals(http, response.statusCode(), path);
+        var json = JSON.parseObject(response.body());
+        assertEquals(code, json.get("code"), path);
+        if (code != 0) assertFalse(json.containsKey("data"), path);
+        return json.getJSONObject("data");
+    }
+}
