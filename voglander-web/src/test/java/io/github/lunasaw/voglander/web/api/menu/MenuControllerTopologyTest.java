@@ -45,6 +45,7 @@ class MenuControllerTopologyTest {
             vision.stream().map(MenuVO::getComponent).toList());
         assertTrue(vision.stream().allMatch(v -> "未启用".equals(v.getMeta().getBadge())));
         assertTrue(names(groups).containsAll(List.of("BusinessSettings", "StartupSamples", "VisionPlugins", "TianyanWorkbench")));
+        assertNull(route(groups, "VisionPlugins").getMeta().getBadge());
         assertFalse(names(groups).stream().anyMatch(names(vision)::contains));
         assertFalse(names(groups).contains("RegionalMediaWorkbench"));
 

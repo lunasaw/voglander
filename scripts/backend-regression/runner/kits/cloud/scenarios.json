@@ -1,0 +1,353 @@
+{
+  "version": "gb-cloud-4.0",
+  "project": 6629203,
+  "branch": 6336767,
+  "phaseOrder": {
+    "cloud": [
+      "国标云录像 · 片段与时间轴及限时播放"
+    ]
+  },
+  "groups": {
+    "国标云录像 · 片段与时间轴及限时播放": [
+      {
+        "label": "未登录拒绝录像列表",
+        "path": "/api/v1/cloud-recordings/list?deviceId=34020000001320000011&channelId=34020000001320000001&from=1767258000000&to=1767258012000",
+        "method": "GET",
+        "route": "/api/v1/cloud-recordings/list",
+        "status": 401,
+        "headers": [],
+        "script": "pm.test(\"核对未登录拒绝录像列表\",function(){const e=pm.expect,v=pm.variables,h=pm.response.headers;const j=pm.response.json(),d=j.data;e(j.msg).to.eql(\"未登录或 token 已过期\");e(j).not.to.have.property(\"data\");});",
+        "code": 401
+      },
+      {
+        "label": "未登录拒绝时间轴",
+        "path": "/api/v1/cloud-recordings/timeline?deviceId=34020000001320000011&channelId=34020000001320000001&from=1767258000000&to=1767258012000",
+        "method": "GET",
+        "route": "/api/v1/cloud-recordings/timeline",
+        "status": 401,
+        "headers": [],
+        "script": "pm.test(\"核对未登录拒绝时间轴\",function(){const e=pm.expect,v=pm.variables,h=pm.response.headers;const j=pm.response.json(),d=j.data;e(j.msg).to.eql(\"未登录或 token 已过期\");e(j).not.to.have.property(\"data\");});",
+        "code": 401
+      },
+      {
+        "label": "未登录拒绝签发票据",
+        "path": "/api/v1/cloud-recordings/grant",
+        "method": "POST",
+        "route": "/api/v1/cloud-recordings/grant",
+        "status": 401,
+        "headers": [],
+        "script": "pm.test(\"核对未登录拒绝签发票据\",function(){const e=pm.expect,v=pm.variables,h=pm.response.headers;const j=pm.response.json(),d=j.data;e(j.msg).to.eql(\"未登录或 token 已过期\");e(j).not.to.have.property(\"data\");});",
+        "body": "{\"deviceId\":\"34020000001320000011\",\"channelId\":\"34020000001320000001\",\"key\":\"Z2JfbGl2ZV8zNDAyMDAwMDAwMTMyMDAwMDAxMV8zNDAyMDAwMDAwMTMyMDAwMDAwMS8yMDI2LTAxLTAxLzIwMjYtMDEtMDEtMDktMDAtMDAtMS5tcDQ\"}",
+        "code": 401
+      },
+      {
+        "label": "取得管理员会话",
+        "path": "/auth/login",
+        "method": "POST",
+        "route": "/auth/login",
+        "status": 200,
+        "headers": [],
+        "script": "pm.test(\"核对取得管理员会话\",function(){const e=pm.expect,v=pm.variables,h=pm.response.headers;const j=pm.response.json(),d=j.data;e(d.accessToken).to.be.a(\"string\").and.not.empty;v.set(\"qaToken\",d.accessToken);});",
+        "body": "{\"username\":\"admin\",\"password\":\"{{qaPassword}}\"}",
+        "code": 0
+      },
+      {
+        "label": "空时间窗内无片段",
+        "path": "/api/v1/cloud-recordings/list?deviceId=34020000001320000011&channelId=34020000001320000001&from=1767258002000&to=1767258006000",
+        "method": "GET",
+        "route": "/api/v1/cloud-recordings/list",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对空时间窗内无片段\",function(){const e=pm.expect,v=pm.variables,h=pm.response.headers;const j=pm.response.json(),d=j.data;e(d).to.eql([]);});",
+        "code": 0
+      },
+      {
+        "label": "空时间轴仅有整段空档",
+        "path": "/api/v1/cloud-recordings/timeline?deviceId=34020000001320000011&channelId=34020000001320000001&from=1767258002000&to=1767258006000",
+        "method": "GET",
+        "route": "/api/v1/cloud-recordings/timeline",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对空时间轴仅有整段空档\",function(){const e=pm.expect,v=pm.variables,h=pm.response.headers;const j=pm.response.json(),d=j.data;e(d).to.eql({\"complete\":true,\"segments\":[],\"gaps\":[{\"from\":\"2026-01-01T09:00:02Z\",\"to\":\"2026-01-01T09:00:06Z\"}]});});",
+        "code": 0
+      },
+      {
+        "label": "无关联通道不返回片段",
+        "path": "/api/v1/cloud-recordings/list?deviceId=34020000001320000011&channelId=34020000001320000002&from=1767258000000&to=1767258012000",
+        "method": "GET",
+        "route": "/api/v1/cloud-recordings/list",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对无关联通道不返回片段\",function(){const e=pm.expect,v=pm.variables,h=pm.response.headers;const j=pm.response.json(),d=j.data;e(d).to.eql([]);});",
+        "code": 0
+      },
+      {
+        "label": "归属和倒序列表完整",
+        "path": "/api/v1/cloud-recordings/list?deviceId=34020000001320000011&channelId=34020000001320000001&from=1767258000000&to=1767258012000",
+        "method": "GET",
+        "route": "/api/v1/cloud-recordings/list",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对归属和倒序列表完整\",function(){const e=pm.expect,v=pm.variables,h=pm.response.headers;const j=pm.response.json(),d=j.data;e(d).to.eql([{\"key\":\"Z2JfbGl2ZV8zNDAyMDAwMDAwMTMyMDAwMDAxMV8zNDAyMDAwMDAwMTMyMDAwMDAwMS8yMDI2LTAxLTAxLzIwMjYtMDEtMDEtMDktMDAtMDYtMi5tcDQ\",\"startedAt\":\"2026-01-01T09:00:06Z\",\"closedAt\":\"2026-01-01T09:00:09Z\",\"bytes\":2436},{\"key\":\"Z2JfbGl2ZV8zNDAyMDAwMDAwMTMyMDAwMDAxMV8zNDAyMDAwMDAwMTMyMDAwMDAwMS8yMDI2LTAxLTAxLzIwMjYtMDEtMDEtMDktMDAtMDAtMS5tcDQ\",\"startedAt\":\"2026-01-01T09:00:00Z\",\"closedAt\":\"2026-01-01T09:00:02Z\",\"bytes\":18695}]);v.set(\"gbClipA\",d[1].key);v.set(\"gbClipB\",d[0].key);});",
+        "code": 0
+      },
+      {
+        "label": "命中部分重叠录像",
+        "path": "/api/v1/cloud-recordings/list?deviceId=34020000001320000011&channelId=34020000001320000001&from=1767258001000&to=1767258003000",
+        "method": "GET",
+        "route": "/api/v1/cloud-recordings/list",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对命中部分重叠录像\",function(){const e=pm.expect,v=pm.variables,h=pm.response.headers;const j=pm.response.json(),d=j.data;e(d).to.eql([{\"key\":\"Z2JfbGl2ZV8zNDAyMDAwMDAwMTMyMDAwMDAxMV8zNDAyMDAwMDAwMTMyMDAwMDAwMS8yMDI2LTAxLTAxLzIwMjYtMDEtMDEtMDktMDAtMDAtMS5tcDQ\",\"startedAt\":\"2026-01-01T09:00:00Z\",\"closedAt\":\"2026-01-01T09:00:02Z\",\"bytes\":18695}]);});",
+        "code": 0
+      },
+      {
+        "label": "时间轴正序与两个空档",
+        "path": "/api/v1/cloud-recordings/timeline?deviceId=34020000001320000011&channelId=34020000001320000001&from=1767258000000&to=1767258012000",
+        "method": "GET",
+        "route": "/api/v1/cloud-recordings/timeline",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对时间轴正序与两个空档\",function(){const e=pm.expect,v=pm.variables,h=pm.response.headers;const j=pm.response.json(),d=j.data;e(d).to.eql({\"complete\":true,\"segments\":[{\"key\":\"Z2JfbGl2ZV8zNDAyMDAwMDAwMTMyMDAwMDAxMV8zNDAyMDAwMDAwMTMyMDAwMDAwMS8yMDI2LTAxLTAxLzIwMjYtMDEtMDEtMDktMDAtMDAtMS5tcDQ\",\"startedAt\":\"2026-01-01T09:00:00Z\",\"closedAt\":\"2026-01-01T09:00:02Z\",\"bytes\":18695},{\"key\":\"Z2JfbGl2ZV8zNDAyMDAwMDAwMTMyMDAwMDAxMV8zNDAyMDAwMDAwMTMyMDAwMDAwMS8yMDI2LTAxLTAxLzIwMjYtMDEtMDEtMDktMDAtMDYtMi5tcDQ\",\"startedAt\":\"2026-01-01T09:00:06Z\",\"closedAt\":\"2026-01-01T09:00:09Z\",\"bytes\":2436}],\"gaps\":[{\"from\":\"2026-01-01T09:00:02Z\",\"to\":\"2026-01-01T09:00:06Z\"},{\"from\":\"2026-01-01T09:00:09Z\",\"to\":\"2026-01-01T09:00:12Z\"}]});});",
+        "code": 0
+      },
+      {
+        "label": "拒绝零宽时间窗",
+        "path": "/api/v1/cloud-recordings/list?deviceId=34020000001320000011&channelId=34020000001320000001&from=1767258002000&to=1767258002000",
+        "method": "GET",
+        "route": "/api/v1/cloud-recordings/list",
+        "status": 400,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对拒绝零宽时间窗\",function(){const e=pm.expect,v=pm.variables,h=pm.response.headers;const j=pm.response.json(),d=j.data;e(j.msg).to.eql(\"无效的录像日期或设备\");e(j).not.to.have.property(\"data\");});",
+        "code": 400
+      },
+      {
+        "label": "拒绝超出七天的时间轴",
+        "path": "/api/v1/cloud-recordings/timeline?deviceId=34020000001320000011&channelId=34020000001320000001&from=1767258000000&to=1767862801000",
+        "method": "GET",
+        "route": "/api/v1/cloud-recordings/timeline",
+        "status": 400,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对拒绝超出七天的时间轴\",function(){const e=pm.expect,v=pm.variables,h=pm.response.headers;const j=pm.response.json(),d=j.data;e(j.msg).to.eql(\"无效的录像日期或设备\");e(j).not.to.have.property(\"data\");});",
+        "code": 400
+      },
+      {
+        "label": "拒绝跨通道授权",
+        "path": "/api/v1/cloud-recordings/grant",
+        "method": "POST",
+        "route": "/api/v1/cloud-recordings/grant",
+        "status": 404,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对拒绝跨通道授权\",function(){const e=pm.expect,v=pm.variables,h=pm.response.headers;const j=pm.response.json(),d=j.data;e(h.get(\"Cache-Control\")).to.include(\"no-store\");e(j.msg).to.eql(\"录像不存在或不属于该通道\");e(j).not.to.have.property(\"data\");});",
+        "body": "{\"deviceId\":\"34020000001320000011\",\"channelId\":\"34020000001320000002\",\"key\":\"{{gbClipA}}\"}",
+        "code": 404
+      },
+      {
+        "label": "拒绝跨设备授权",
+        "path": "/api/v1/cloud-recordings/grant",
+        "method": "POST",
+        "route": "/api/v1/cloud-recordings/grant",
+        "status": 404,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对拒绝跨设备授权\",function(){const e=pm.expect,v=pm.variables,h=pm.response.headers;const j=pm.response.json(),d=j.data;e(h.get(\"Cache-Control\")).to.include(\"no-store\");e(j.msg).to.eql(\"录像不存在或不属于该通道\");e(j).not.to.have.property(\"data\");});",
+        "body": "{\"deviceId\":\"34020000001320000021\",\"channelId\":\"34020000001320000001\",\"key\":\"{{gbClipA}}\"}",
+        "code": 404
+      },
+      {
+        "label": "拒绝已不存在的录像",
+        "path": "/api/v1/cloud-recordings/grant",
+        "method": "POST",
+        "route": "/api/v1/cloud-recordings/grant",
+        "status": 404,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对拒绝已不存在的录像\",function(){const e=pm.expect,v=pm.variables,h=pm.response.headers;const j=pm.response.json(),d=j.data;e(h.get(\"Cache-Control\")).to.include(\"no-store\");e(j.msg).to.eql(\"录像不存在或不属于该通道\");e(j).not.to.have.property(\"data\");});",
+        "body": "{\"deviceId\":\"34020000001320000011\",\"channelId\":\"34020000001320000001\",\"key\":\"Z2JfbGl2ZV8zNDAyMDAwMDAwMTMyMDAwMDAxMV8zNDAyMDAwMDAwMTMyMDAwMDAwMS8yMDI2LTAxLTAxLzIwMjYtMDEtMDEtMDktMDAtMDQtOC5tcDQ\"}",
+        "code": 404
+      },
+      {
+        "label": "无票据不返回文件",
+        "path": "/api/v1/cloud-recordings/file/{{gbClipA}}",
+        "method": "GET",
+        "route": "/api/v1/cloud-recordings/file/{key}",
+        "status": 404,
+        "headers": [],
+        "script": "pm.test(\"核对无票据不返回文件\",function(){const e=pm.expect,v=pm.variables,h=pm.response.headers;e(h.get(\"Cache-Control\")).to.include(\"no-store\");e(pm.response.text()).to.eql(\"\");e(h.get(\"Content-Type\")==null).to.eql(true);});"
+      },
+      {
+        "label": "签发片段A的限时票据",
+        "path": "/api/v1/cloud-recordings/grant",
+        "method": "POST",
+        "route": "/api/v1/cloud-recordings/grant",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对签发片段A的限时票据\",function(){const e=pm.expect,v=pm.variables,h=pm.response.headers;const j=pm.response.json(),d=j.data;e(h.get(\"Cache-Control\")).to.include(\"no-store\");e(Object.keys(d)).to.eql([\"ticket\"]);e(d.ticket).to.match(/^[0-9]{10}\\.[A-Za-z0-9_-]{43}$/);e(Number(d.ticket.split(\".\")[0])-Math.floor(Date.now()/1000)).to.be.within(860,901);v.set(\"gbPassA\",d.ticket);});",
+        "body": "{\"deviceId\":\"34020000001320000011\",\"channelId\":\"34020000001320000001\",\"key\":\"{{gbClipA}}\"}",
+        "code": 0
+      },
+      {
+        "label": "票据仅限授权片段",
+        "path": "/api/v1/cloud-recordings/file/{{gbClipB}}?ticket={{gbPassA}}",
+        "method": "GET",
+        "route": "/api/v1/cloud-recordings/file/{key}",
+        "status": 404,
+        "headers": [],
+        "script": "pm.test(\"核对票据仅限授权片段\",function(){const e=pm.expect,v=pm.variables,h=pm.response.headers;e(h.get(\"Cache-Control\")).to.include(\"no-store\");e(pm.response.text()).to.eql(\"\");e(h.get(\"Content-Type\")==null).to.eql(true);});"
+      },
+      {
+        "label": "凭票下载完整片段 A",
+        "path": "/api/v1/cloud-recordings/file/{{gbClipA}}?ticket={{gbPassA}}",
+        "method": "GET",
+        "route": "/api/v1/cloud-recordings/file/{key}",
+        "status": 200,
+        "headers": [],
+        "script": "pm.test(\"核对凭票下载完整片段 A\",function(){const e=pm.expect,v=pm.variables,h=pm.response.headers;e(h.get(\"Cache-Control\")).to.include(\"no-store\");e(h.get(\"Referrer-Policy\")).to.eql(\"no-referrer\");e(h.get(\"Content-Type\")).to.include(\"video/mp4\");e(Number(h.get(\"Content-Length\"))).to.eql(18695);e(pm.response.stream.length).to.eql(18695);e(pm.response.stream.slice(4,8).toString()).to.eql(\"ftyp\");});"
+      },
+      {
+        "label": "首段范围请求只返回十六字节",
+        "path": "/api/v1/cloud-recordings/file/{{gbClipA}}?ticket={{gbPassA}}",
+        "method": "GET",
+        "route": "/api/v1/cloud-recordings/file/{key}",
+        "status": 206,
+        "headers": [
+          {
+            "name": "Range",
+            "value": "bytes=0-15",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对首段范围请求只返回十六字节\",function(){const e=pm.expect,v=pm.variables,h=pm.response.headers;e(h.get(\"Cache-Control\")).to.include(\"no-store\");e(h.get(\"Referrer-Policy\")).to.eql(\"no-referrer\");e(h.get(\"Content-Type\")).to.include(\"video/mp4\");e(Number(h.get(\"Content-Length\"))).to.eql(16);e(pm.response.stream.length).to.eql(16);e(pm.response.stream.slice(4,8).toString()).to.eql(\"ftyp\");e(h.get(\"Content-Range\")).to.eql(\"bytes 0-15/18695\");});"
+      },
+      {
+        "label": "签发片段B的限时票据",
+        "path": "/api/v1/cloud-recordings/grant",
+        "method": "POST",
+        "route": "/api/v1/cloud-recordings/grant",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对签发片段B的限时票据\",function(){const e=pm.expect,v=pm.variables,h=pm.response.headers;const j=pm.response.json(),d=j.data;e(h.get(\"Cache-Control\")).to.include(\"no-store\");e(Object.keys(d)).to.eql([\"ticket\"]);e(d.ticket).to.match(/^[0-9]{10}\\.[A-Za-z0-9_-]{43}$/);e(Number(d.ticket.split(\".\")[0])-Math.floor(Date.now()/1000)).to.be.within(860,901);v.set(\"gbPassB\",d.ticket);});",
+        "body": "{\"deviceId\":\"34020000001320000011\",\"channelId\":\"34020000001320000001\",\"key\":\"{{gbClipB}}\"}",
+        "code": 0
+      },
+      {
+        "label": "凭票下载完整片段 B",
+        "path": "/api/v1/cloud-recordings/file/{{gbClipB}}?ticket={{gbPassB}}",
+        "method": "GET",
+        "route": "/api/v1/cloud-recordings/file/{key}",
+        "status": 200,
+        "headers": [],
+        "script": "pm.test(\"核对凭票下载完整片段 B\",function(){const e=pm.expect,v=pm.variables,h=pm.response.headers;e(h.get(\"Cache-Control\")).to.include(\"no-store\");e(h.get(\"Referrer-Policy\")).to.eql(\"no-referrer\");e(h.get(\"Content-Type\")).to.include(\"video/mp4\");e(Number(h.get(\"Content-Length\"))).to.eql(2436);e(pm.response.stream.length).to.eql(2436);e(pm.response.stream.slice(4,8).toString()).to.eql(\"ftyp\");e(v.get(\"gbPassA\")).not.to.eql(v.get(\"gbPassB\"));});"
+      },
+      {
+        "label": "授权后片段归属和数量不变",
+        "path": "/api/v1/cloud-recordings/list?deviceId=34020000001320000011&channelId=34020000001320000001&from=1767258000000&to=1767258012000",
+        "method": "GET",
+        "route": "/api/v1/cloud-recordings/list",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对授权后片段归属和数量不变\",function(){const e=pm.expect,v=pm.variables,h=pm.response.headers;const j=pm.response.json(),d=j.data;e(d).to.eql([{\"key\":\"Z2JfbGl2ZV8zNDAyMDAwMDAwMTMyMDAwMDAxMV8zNDAyMDAwMDAwMTMyMDAwMDAwMS8yMDI2LTAxLTAxLzIwMjYtMDEtMDEtMDktMDAtMDYtMi5tcDQ\",\"startedAt\":\"2026-01-01T09:00:06Z\",\"closedAt\":\"2026-01-01T09:00:09Z\",\"bytes\":2436},{\"key\":\"Z2JfbGl2ZV8zNDAyMDAwMDAwMTMyMDAwMDAxMV8zNDAyMDAwMDAwMTMyMDAwMDAwMS8yMDI2LTAxLTAxLzIwMjYtMDEtMDEtMDktMDAtMDAtMS5tcDQ\",\"startedAt\":\"2026-01-01T09:00:00Z\",\"closedAt\":\"2026-01-01T09:00:02Z\",\"bytes\":18695}]);});",
+        "code": 0
+      },
+      {
+        "label": "登出并清除本组票据",
+        "path": "/auth/logout",
+        "method": "POST",
+        "route": "/auth/logout",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对登出并清除本组票据\",function(){const e=pm.expect,v=pm.variables,h=pm.response.headers;const j=pm.response.json(),d=j.data;e(j.msg).to.eql(\"操作成功\");e(j).not.to.have.property(\"data\");[\"qaToken\",\"gbClipA\",\"gbClipB\",\"gbPassA\",\"gbPassB\"].forEach(k=>{v.unset(k);e(v.get(k)).to.be.undefined;});});",
+        "body": "{}",
+        "code": 0
+      }
+    ]
+  }
+}

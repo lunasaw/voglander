@@ -49,6 +49,12 @@ public class VoglanderServerDeviceSupplier implements ServerDeviceSupplier {
     @Autowired
     private VoglanderSipServerProperties serverProperties;
 
+    @org.springframework.beans.factory.annotation.Value("${voglander.protocol-lab.managed-local:false}")
+    private boolean managedLocal;
+
+    @Autowired
+    private io.github.lunasaw.voglander.intergration.wrapper.gb28181.config.properties.VoglanderSipClientProperties managedClient;
+
     private FromDevice                         serverFromDevice;
 
     @Override
@@ -82,6 +88,28 @@ public class VoglanderServerDeviceSupplier implements ServerDeviceSupplier {
     public void setServerFromDevice(FromDevice fromDevice) {
         this.serverFromDevice = fromDevice;
         log.debug("设置服务端FromDevice: {}", fromDevice);
+    }
+
+    @Override
+    public boolean authenticate(String deviceId, SIPRequest request) {
+        String password = serverProperties.getPassword();
+        if (password == null) {
+            // Do not alter deployments which have not opted into password validation.
+            return !serverProperties.isRequireRegistrationPassword();
+        }
+        // The simulator removes trailing whitespace (including the file newline).
+        password = password.stripTrailing();
+        if (password.isEmpty()) return false;
+        if (SipRegistrationDigest.matches(deviceId, request, password)) return true;
+        // SDK 1.8.10's built-in loopback client uses the registrar SIP ID as its Digest username.
+        // Limit that credential mapping to the exact built-in device and trusted transport endpoint.
+        if (!managedLocal || request == null || managedClient == null || deviceId == null ||
+            !deviceId.equals(managedClient.getClientId())) return false;
+        var peer = request.getPeerPacketSourceAddress();
+        int port = peer == null ? request.getRemotePort() : request.getPeerPacketSourcePort();
+        if (peer == null) peer = request.getRemoteAddress();
+        return peer != null && "127.0.0.1".equals(peer.getHostAddress()) && port == managedClient.getPort()
+            && SipRegistrationDigest.matches(serverProperties.getServerId(), request, password);
     }
 
     @Override

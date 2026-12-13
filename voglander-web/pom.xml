@@ -270,6 +270,44 @@
     </reporting>
 
     <profiles>
+        <!-- SIP owns process-wide listeners. Keep the complete protocol suite together,
+             apart from contexts that replace device stores and cache beans. -->
+        <profile>
+            <id>backend-regression</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-surefire-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <id>default-test</id>
+                                <configuration>
+                                    <excludes>
+                                        <exclude>**/voglander/e2e/**</exclude>
+                                    </excludes>
+                                </configuration>
+                            </execution>
+                            <execution>
+                                <id>sip-e2e</id>
+                                <phase>test</phase>
+                                <goals><goal>test</goal></goals>
+                                <configuration>
+                                    <includes combine.self="override">
+                                        <include>**/voglander/e2e/**/*Test.java</include>
+                                        <include>**/voglander/e2e/**/*Tests.java</include>
+                                    </includes>
+                                    <failIfNoTests>true</failIfNoTests>
+                                    <systemPropertyVariables>
+                                        <spring.datasource.dynamic.datasource.master.url>jdbc:sqlite:${project.build.directory}/sip-e2e.db?busy_timeout=10000</spring.datasource.dynamic.datasource.master.url>
+                                    </systemPropertyVariables>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
         <!-- The executable test camera is a separate artifact, never a runtime dependency. -->
         <profile>
             <id>onvif-lab</id>

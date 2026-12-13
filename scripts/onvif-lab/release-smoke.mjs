@@ -1,3 +1,4 @@
+import { checkPluginMenu } from './plugin-menu.mjs';
 import assert from 'node:assert/strict';
 import { createServer, request } from 'node:http';
 import { execFile } from 'node:child_process';
@@ -252,18 +253,23 @@ try {
   }
   for (const [route, title] of [
     ['/device-map', '设备地图'],
-    ['/synthetic-vision/plugins', '插件管理'],
     ['/synthetic-vision/online', '在线检索'],
     ['/synthetic-vision/offline', '离线检索'],
     ['/synthetic-vision/tasks', '视觉任务'],
     ['/synthetic-vision/face-route', '天眼演练'],
   ]) {
-    if (route !== '/synthetic-vision/plugins') {
-      assert.ok(visionGroup.children?.some(item => item.path === route), route + ' belongs to Vision and Map');
-    }
+    assert.ok(visionGroup.children?.some(item => item.path === route), route + ' belongs to Vision and Map');
     assert.equal(indexed.get(route)?.meta?.badge, '未启用', route);
     await page.getByText(title, { exact: true }).filter({ visible: true }).waitFor({ state: 'visible' });
   }
+  checkPluginMenu(menus);
+  await page.getByText('插件管理', { exact: true }).filter({ visible: true }).click();
+  await page.waitForURL(url => url.hash === '#/synthetic-vision/plugins');
+  const pluginSwitch = page.getByRole('switch', { name: '启用分析插件' });
+  await pluginSwitch.waitFor();
+  assert.equal(await pluginSwitch.isDisabled(), true, 'unconfigured plugin cannot be started');
+  await page.locator('.ant-descriptions').getByText('未启用', { exact: true }).waitFor();
+  record('adminCanInspectDisabledPlugin');
   for (const path of ['/api/v1/device-map', '/api/v1/synthetic-vision/status']) {
     const disabled = await fetch(direct + path, { headers: { Authorization: 'Bearer ' + token } });
     const contentType = disabled.headers.get('content-type') ?? '';

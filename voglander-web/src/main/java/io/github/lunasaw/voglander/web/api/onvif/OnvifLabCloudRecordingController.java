@@ -9,6 +9,7 @@ import java.util.Map;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestAttribute;
@@ -27,6 +28,12 @@ class OnvifLabCloudRecordingController {
     OnvifLabCloudRecordingController(OnvifLab lab, OnvifLabCloudRecorder recorder) {
         this.lab = lab;
         this.recorder = recorder;
+    }
+
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<AjaxResult<Void>> rejected(ResponseStatusException error) {
+        return ResponseEntity.status(error.getStatusCode()).cacheControl(CacheControl.noStore())
+            .body(AjaxResult.error(error.getStatusCode().value(), error.getReason()));
     }
 
     @GetMapping

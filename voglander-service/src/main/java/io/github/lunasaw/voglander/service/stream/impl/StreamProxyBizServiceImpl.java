@@ -12,6 +12,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.util.Assert;
 import org.springframework.util.CollectionUtils;
+import org.springframework.util.StringUtils;
 
 import com.alibaba.fastjson2.JSON;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
@@ -190,10 +191,14 @@ public class StreamProxyBizServiceImpl implements StreamProxyBizService {
 
     @Override
     public boolean deleteStreamProxyWithTermination(StreamProxyDTO deleteDTO) {
-        log.info("开始删除流代理 - ID: {}", JSON.toJSONString(deleteDTO));
+        Assert.notNull(deleteDTO, "删除条件不能为空");
+        Assert.isTrue(deleteDTO.getId() != null || StringUtils.hasText(deleteDTO.getProxyKey())
+            || (StringUtils.hasText(deleteDTO.getApp()) && StringUtils.hasText(deleteDTO.getStream())),
+            "请指定代理ID、代理key或应用和流名称");
 
-        // 获取现有记录
-        StreamProxyDTO existingProxy = streamProxyManager.get(deleteDTO);
+        // 按主键操作时，停流及删除均以库中同一条记录为准。
+        StreamProxyDTO existingProxy = deleteDTO.getId() != null
+            ? streamProxyManager.getById(deleteDTO.getId()) : streamProxyManager.get(deleteDTO);
         if (existingProxy == null) {
             log.warn("删除流代理：记录不存在 - ID: {}", JSON.toJSONString(deleteDTO));
             return true;
@@ -205,11 +210,7 @@ public class StreamProxyBizServiceImpl implements StreamProxyBizService {
         }
 
         // 删除数据库记录
-        boolean deleted = streamProxyManager.deleteStreamProxy(existingProxy, "删除流代理");
-        Boolean deletedOne = streamProxyManager.deleteOne(deleteDTO);
-        log.info("删除流代理完成 - deleteDTO: {}, 停止拉流结果: {}, DB删除结果: {}", JSON.toJSONString(deleteDTO), deleted, deletedOne);
-
-        return deleted;
+        return streamProxyManager.deleteStreamProxy(existingProxy, "删除流代理");
     }
 
     @Override

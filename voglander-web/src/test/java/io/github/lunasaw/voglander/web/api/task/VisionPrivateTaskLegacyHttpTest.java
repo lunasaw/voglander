@@ -16,6 +16,7 @@ import io.github.lunasaw.voglander.common.exception.ServiceExceptionEnum;
 import io.github.lunasaw.voglander.manager.assembler.BizTaskAssembler;
 import io.github.lunasaw.voglander.manager.assembler.BizTaskExecutionAssembler;
 import io.github.lunasaw.voglander.manager.domaon.dto.UserDTO;
+import io.github.lunasaw.voglander.manager.domaon.dto.task.BizTaskAccessScopeDTO;
 import io.github.lunasaw.voglander.manager.manager.BizTaskExecutionManager;
 import io.github.lunasaw.voglander.manager.manager.BizTaskManager;
 import io.github.lunasaw.voglander.manager.service.AuthService;
@@ -130,7 +131,7 @@ final class VisionPrivateTaskLegacyHttpTest {
         assertEquals(expected,assertThrows(ServiceException.class,()->creation.findAcceptedReplay(forged)).getCode());
         var original=new io.github.lunasaw.voglander.manager.domaon.dto.task.BizTaskDTO();
         original.setTaskType("VISION_PLUGIN");
-        assertEquals(expected,assertThrows(ServiceException.class,()->creation.manualRetry(original,null,"clone")).getCode());
+        assertEquals(expected,assertThrows(ServiceException.class,()->creation.manualRetry(original,null,"clone",BizTaskAccessScopeDTO.global())).getCode());
         var published=new AtomicInteger();
         SseEventBus bus=(SseEventBus)Proxy.newProxyInstance(SseEventBus.class.getClassLoader(),new Class<?>[]{SseEventBus.class},
             (p,m,a)->{if(m.getName().equals("publish"))published.incrementAndGet();return null;});

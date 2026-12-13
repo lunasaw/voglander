@@ -11,6 +11,7 @@ import org.springframework.stereotype.Component;
 
 import io.github.lunasaw.voglander.manager.cache.DelayedCacheEviction;
 import org.springframework.util.Assert;
+import org.springframework.util.StringUtils;
 
 import io.github.lunasaw.voglander.common.exception.ServiceException;
 import io.github.lunasaw.voglander.common.exception.ServiceExceptionEnum;
@@ -384,6 +385,10 @@ public class StreamProxyManager {
         // 校验DB not null 参数
         Assert.notNull(streamProxyDTO, "删除条件不能为空");
 
+        Assert.isTrue(streamProxyDTO.getId() != null || StringUtils.hasText(streamProxyDTO.getProxyKey())
+            || (StringUtils.hasText(streamProxyDTO.getApp()) && StringUtils.hasText(streamProxyDTO.getStream())),
+            "请指定代理ID、代理key或应用和流名称");
+
         try {
             log.info("开始删除单条流代理 - ID: {}, proxyKey: {}, app: {}, stream: {}",
                 streamProxyDTO.getId(), streamProxyDTO.getProxyKey(),
@@ -395,14 +400,11 @@ public class StreamProxyManager {
             // 构建删除查询条件，优先使用ID，其次proxyKey，最后app+stream
             if (streamProxyDO.getId() != null) {
                 queryWrapper.eq(StreamProxyDO::getId, streamProxyDO.getId());
-            } else if (streamProxyDO.getProxyKey() != null) {
+            } else if (StringUtils.hasText(streamProxyDO.getProxyKey())) {
                 queryWrapper.eq(StreamProxyDO::getProxyKey, streamProxyDO.getProxyKey());
-            } else if (streamProxyDO.getApp() != null && streamProxyDO.getStream() != null) {
+            } else {
                 queryWrapper.eq(StreamProxyDO::getApp, streamProxyDO.getApp())
                     .eq(StreamProxyDO::getStream, streamProxyDO.getStream());
-            } else {
-                // 如果没有足够的查询条件，使用所有非null字段
-                queryWrapper = new LambdaQueryWrapper<>(streamProxyDO);
             }
 
             queryWrapper.last("limit 1");
@@ -450,6 +452,13 @@ public class StreamProxyManager {
     public Boolean deleteBatch(StreamProxyDTO streamProxyDTO) {
         // 校验DB not null 参数
         Assert.notNull(streamProxyDTO, "删除条件不能为空");
+
+        Assert.isTrue(streamProxyDTO.getId() != null || StringUtils.hasText(streamProxyDTO.getProxyKey())
+            || StringUtils.hasText(streamProxyDTO.getApp()) || StringUtils.hasText(streamProxyDTO.getStream())
+            || StringUtils.hasText(streamProxyDTO.getServerId()) || StringUtils.hasText(streamProxyDTO.getUrl())
+            || streamProxyDTO.getStatus() != null || streamProxyDTO.getOnlineStatus() != null
+            || StringUtils.hasText(streamProxyDTO.getDescription()) || StringUtils.hasText(streamProxyDTO.getExtend())
+            || streamProxyDTO.getExtendObj() != null, "请指定批量删除条件");
 
         try {
             log.info("开始批量删除流代理 - app: {}, stream: {}, status: {}, onlineStatus: {}",

@@ -1,0 +1,51 @@
+{
+  "version": "runtime-routes-v1",
+  "regionCode": "440100",
+  "neighborCode": "440600",
+  "task": {
+    "targetType": "VEHICLE_DEMO",
+    "targetRef": "V-01"
+  },
+  "otherTask": {
+    "targetType": "PERSON_DEMO",
+    "targetRef": "P-01"
+  },
+  "deviceId": "34020000001320000001",
+  "stockId": "zlm-product",
+  "routes": {
+    "GET /api/tianyan/v1/event-aggregates": 200,
+    "GET /api/tianyan/v1/events": 200,
+    "GET /api/tianyan/v1/feed": 200,
+    "GET /api/tianyan/v1/media/{ticket}": 200,
+    "GET /api/tianyan/v1/recent-evidence": 200,
+    "GET /api/tianyan/v1/regions": 200,
+    "GET /api/tianyan/v1/regions/lookup": 200,
+    "GET /api/tianyan/v1/regions/{code}/neighbors": 200,
+    "GET /api/tianyan/v1/tasks": 200,
+    "GET /api/tianyan/v1/tasks/{taskId}": 200,
+    "GET /api/tianyan/v1/tasks/{taskId}/observations": 200,
+    "GET /api/v1/lab/client/platform/media.flv": 200,
+    "GET /api/v1/lab/client/platform/timeline": 200,
+    "GET /tianyan/v1/event-aggregates": 200,
+    "GET /tianyan/v1/events": 200,
+    "GET /tianyan/v1/feed": 200,
+    "GET /tianyan/v1/media/{ticket}": 200,
+    "GET /tianyan/v1/recent-evidence": 200,
+    "GET /tianyan/v1/regions": 200,
+    "GET /tianyan/v1/regions/lookup": 200,
+    "GET /tianyan/v1/regions/{code}/neighbors": 200,
+    "GET /tianyan/v1/tasks": 200,
+    "GET /tianyan/v1/tasks/{taskId}": 200,
+    "GET /tianyan/v1/tasks/{taskId}/observations": 200,
+    "POST /api/tianyan/v1/evidence/{evidenceId}:open": 200,
+    "POST /api/tianyan/v1/tasks": 201,
+    "POST /api/tianyan/v1/tasks/{taskId}/reference-routes:resolve": 200,
+    "POST /api/tianyan/v1/tasks/{taskId}:stop": 202,
+    "POST /api/v1/lab/client/platform/command": 202,
+    "POST /index/hook/on_stock_server_keepalive": 200,
+    "POST /tianyan/v1/evidence/{evidenceId}:open": 200,
+    "POST /tianyan/v1/tasks": 201,
+    "POST /tianyan/v1/tasks/{taskId}/reference-routes:resolve": 200,
+    "POST /tianyan/v1/tasks/{taskId}:stop": 202
+  }
+}

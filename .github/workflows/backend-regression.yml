@@ -1,0 +1,83 @@
+name: Backend regression
+on:
+  pull_request:
+    branches: [dev]
+  push:
+    branches: [dev]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  full:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 85
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Select the runner's JDK 17
+        run: |
+          echo "JAVA_HOME=${JAVA_HOME_17_X64:?}" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_17_X64/bin" >> "$GITHUB_PATH"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository
+          key: maven17-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pom.xml', 'voglander-*/pom.xml') }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Check menu policy and fetch the ONVIF simulator
+        run: |
+          python3 -B scripts/backend-regression/test_gates.py
+          node --test scripts/onvif-lab/plugin-menu.test.mjs
+          file="$RUNNER_TEMP/onvif-server.jar"
+          curl -fsSL --retry 4 --max-time 90 https://repo.maven.apache.org/maven2/io/github/lunasaw/onvif-server/0.1.2/onvif-server-0.1.2.jar -o "$file"
+          echo "df7ca14226c71e1f47d6b5e86a950cdf86228f053800d426cf125e1a3b47bad1  $file" | sha256sum -c -
+          echo "ONVIF_EVENT_TEST_SERVER_JAR=$file" >> "$GITHUB_ENV"
+      - name: Run all Maven tests and aggregate JaCoCo
+        run: |
+          ./generate-coverage-report.sh -Ponvif-lab -Donvif.ptz.simulator.jar="$ONVIF_EVENT_TEST_SERVER_JAR" > "$RUNNER_TEMP/verify.log" 2>&1 || {
+            grep -E '^\[ERROR\] (Tests run:|Failed to execute goal|COMPILATION ERROR)' "$RUNNER_TEMP/verify.log" | cut -c1-240 | tail -35 || true
+            python3 - "$RUNNER_TEMP/verify.log" <<'PY'
+          import re, sys
+          from collections import Counter
+          causes = Counter()
+          for line in open(sys.argv[1], errors='replace'):
+              match = re.search(r'Caused by: ([a-zA-Z0-9_.$]+)', line)
+              if match:
+                  causes.update([match[1]])
+          for name, count in causes.most_common(15):
+              print(name, count)
+          PY
+            exit 1
+          }
+          tail -4 "$RUNNER_TEMP/verify.log"
+          test -s voglander-web/target/runtime-routes-v1.json
+      - name: Prepare isolated HTTP fixtures
+        run: |
+          npm ci --prefix scripts/backend-regression/runner --ignore-scripts --no-audit --no-fund
+          for image in redis:7.2.11-alpine python:3.12-alpine node:24-bookworm-slim maven:3.9.11-eclipse-temurin-17 \
+            zlmediakit/zlmediakit@sha256:ed337b74d493cd618362327bf0ecbdfa4f6431a2d389b433fe3ee0fcc8fcee12; do
+            docker pull "$image"
+          done
+          mkdir "$RUNNER_TEMP/runtime"
+          cp "$ONVIF_EVENT_TEST_SERVER_JAR" "$RUNNER_TEMP/runtime/onvif-server.jar"
+          docker build -t "voglander-regression:$(git rev-parse HEAD)" -f scripts/backend-regression/Dockerfile "$RUNNER_TEMP/runtime"
+      - name: Replay all 169 scenarios on the verified artifact
+        run: bash scripts/backend-regression/replay.sh "$RUNNER_TEMP/replay"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: backend-evidence
+          if-no-files-found: warn
+          retention-days: 14
+          path: |
+            voglander-coverage-report/target/site/jacoco-aggregate/jacoco.xml
+            voglander-coverage-report/target/site/jacoco-aggregate/jacoco.csv
+            voglander-web/target/runtime-routes-v1.json
+            ${{ runner.temp }}/replay/routes.json
+            ${{ runner.temp }}/replay/summary.json
+            ${{ runner.temp }}/replay/main/summary.json

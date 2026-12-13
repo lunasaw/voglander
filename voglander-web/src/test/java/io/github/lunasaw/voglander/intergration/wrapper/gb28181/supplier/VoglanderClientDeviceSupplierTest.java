@@ -140,6 +140,19 @@ class VoglanderClientDeviceSupplierTest {
         assertThat(to.getTransport()).isEqualTo("UDP");
     }
 
+    @Test void managedLabChallengeTargetKeepsTheServerCredentialOnLoopback() {
+        org.springframework.test.util.ReflectionTestUtils.setField(supplier,"managedLocal",true);
+        when(deviceManager.getDtoByDeviceId(SERVER_ID)).thenReturn(null);
+        when(serverProperties.getServerId()).thenReturn(SERVER_ID);
+        lenient().when(serverProperties.getIp()).thenReturn("10.20.30.40");
+        when(serverProperties.getPort()).thenReturn(5060);
+        when(serverProperties.getDomain()).thenReturn(SERVER_ID);
+        lenient().when(serverProperties.getPassword()).thenReturn("one synthetic server credential");
+        var target=supplier.getToDevice(SERVER_ID);
+        assertThat(target.getIp()).isEqualTo("127.0.0.1");
+        assertThat(target.getPassword()).isEqualTo("one synthetic server credential");
+    }
+
     @Test @DisplayName("getDevice：DB 查不到 + deviceId=serverId → 同样兜底返回平台 ToDevice")
     void getDevice_labServer_fallback() {
         when(deviceManager.getDtoByDeviceId(SERVER_ID)).thenReturn(null);

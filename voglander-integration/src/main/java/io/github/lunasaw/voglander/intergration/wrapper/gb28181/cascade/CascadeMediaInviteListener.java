@@ -12,6 +12,7 @@ import io.github.lunasaw.sip.common.enums.ContentTypeEnum;
 import io.github.lunasaw.sip.common.transmit.ResponseCmd;
 import io.github.lunasaw.sip.common.transmit.SipTransactionRegistry;
 import io.github.lunasaw.sip.common.utils.SipRequestUtils;
+import io.github.lunasaw.voglander.common.anno.TechnicalScheduler;
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.config.properties.VoglanderSipClientProperties;
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.server.command.media.VoglanderServerMediaCommand;
 import io.github.lunasaw.voglander.intergration.wrapper.zlm.config.ZlmIntegrationConfig;
@@ -50,6 +51,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * @author luna
  */
 @Slf4j
+@TechnicalScheduler(category = TechnicalScheduler.Category.PROTOCOL)
 @Component
 @ConditionalOnProperty(name = "sip.client.enabled", havingValue = "true")
 @RequiredArgsConstructor

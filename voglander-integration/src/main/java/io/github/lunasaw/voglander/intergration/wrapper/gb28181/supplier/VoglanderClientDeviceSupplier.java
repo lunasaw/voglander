@@ -73,6 +73,9 @@ public class VoglanderClientDeviceSupplier implements ClientDeviceSupplier {
     @Autowired
     private io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeInviteAuthorization cascadeInvites;
 
+    @org.springframework.beans.factory.annotation.Value("${voglander.protocol-lab.managed-local:false}")
+    private boolean managedLocal;
+
     private FromDevice                   clientFromDevice;
 
     @Override
@@ -260,16 +263,21 @@ public class VoglanderClientDeviceSupplier implements ClientDeviceSupplier {
         }
         // 分支一（自环）：目标=本进程平台自身
         if (serverProperties != null && deviceId.equals(serverProperties.getServerId())) {
-            ToDevice toDevice = new ToDevice();
+            ToDevice toDevice = managedLocal ? new ToDevice() {
+                @Override public String toString() { return "ManagedLocalSipTarget[redacted]"; }
+            } : new ToDevice();
+            String host = managedLocal ? "127.0.0.1" : serverProperties.getIp();
             toDevice.setUserId(serverProperties.getServerId());
-            toDevice.setIp(serverProperties.getIp());
+            toDevice.setIp(host);
             toDevice.setPort(serverProperties.getPort());
-            toDevice.setHostAddress(serverProperties.getIp() + ":" + serverProperties.getPort());
+            toDevice.setHostAddress(host + ":" + serverProperties.getPort());
             toDevice.setRealm(extractRealm(serverProperties.getDomain()));
             String transport = clientProperties != null ? clientProperties.getTransport() : null;
             toDevice.setTransport("TCP".equalsIgnoreCase(transport) ? "TCP" : "UDP");
             toDevice.setCharset("UTF-8");
-            toDevice.setPassword(effectiveClientPassword(snapshot));
+            String localSecret = managedLocal ? serverProperties.getPassword() : null;
+            toDevice.setPassword(localSecret == null || localSecret.isBlank()
+                ? effectiveClientPassword(snapshot) : localSecret.stripTrailing());
             log.info("Lab 自环目标解析为本进程平台: serverId={}, host={}:{}, transport={}",
                 serverProperties.getServerId(), serverProperties.getIp(), serverProperties.getPort(), toDevice.getTransport());
             return toDevice;

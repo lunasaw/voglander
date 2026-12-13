@@ -40,4 +40,23 @@ class StartupAnalysisTest {
         node.setKeepalive(keepalive);
         return node;
     }
+
+    @Test void independentChecks(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) {
+        String file = dir.resolve("map").toString();
+        var a = new io.github.lunasaw.voglander.web.api.device.map.AmapBusinessSettings("", "", file, "a".repeat(32));
+        var b = new io.github.lunasaw.voglander.web.api.device.map.AmapBusinessSettings("", "", file, "b".repeat(32));
+        a.save("fixture_browser", "c".repeat(32));
+        check(new StartupAnalysis(null, null, null, null, a, true), StartupAnalysis.Id.AMAP_BASEMAP, StartupAnalysis.State.CONFIGURED);
+        check(new StartupAnalysis(null, null, null, null, b, false), StartupAnalysis.Id.AMAP_BASEMAP, StartupAnalysis.State.DISABLED);
+        var analysis = new StartupAnalysis(null, null, null, null, b, true);
+        check(analysis, StartupAnalysis.Id.AMAP_ROUTING, StartupAnalysis.State.NOT_CONFIGURED);
+        b.saveRouteServiceKey("d".repeat(32));
+        check(analysis, StartupAnalysis.Id.AMAP_ROUTING, StartupAnalysis.State.CONFIGURED);
+        check(analysis, StartupAnalysis.Id.AMAP_BASEMAP, StartupAnalysis.State.NOT_CONFIGURED);
+    }
+
+    private void check(StartupAnalysis analysis, StartupAnalysis.Id id, StartupAnalysis.State state) {
+        StartupAnalysis.Item item = org.springframework.test.util.ReflectionTestUtils.invokeMethod(analysis, "observe", id);
+        assertEquals(state, item.status());
+    }
 }

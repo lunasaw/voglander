@@ -1,5 +1,6 @@
 package io.github.lunasaw.voglander.web.api.onvif;
 
+import io.github.lunasaw.voglander.common.anno.TechnicalScheduler;
 import com.alibaba.fastjson2.JSON;
 import io.github.lunasaw.onvif.client.RecordingClient;
 import io.github.lunasaw.voglander.common.domain.AjaxResult;
@@ -22,6 +23,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
 /** Separate synthetic device-owned archive, scoped to the active Lab owner and session. */
+@TechnicalScheduler(category = TechnicalScheduler.Category.MAINTENANCE)
 @RestController
 @RequestMapping("/api/v1/onvif/lab/device-recording")
 class OnvifLabDeviceArchive {

@@ -22,7 +22,7 @@ import jakarta.servlet.http.HttpServletRequest;
 /**
  * Controller层异常日志切面
  * 用于记录所有Controller方法执行过程中的异常信息，包括入参数和异常堆栈
- * 捕获异常并封装成AjaxResult返回，避免异常继续传播
+ * 任务和图像业务异常由 MVC 处理器映射 HTTP 状态，其余接口保留原有响应约定。
  *
  * @author luna
  */
@@ -43,21 +43,43 @@ public class ControllerExceptionLogAspect {
         + " && !within(io.github.lunasaw.voglander.web.api.onvif..*)"
         + " && !within(io.github.lunasaw.voglander.web.api.lab..*)"
         + " && !within(io.github.lunasaw.voglander.web.api.business.sample..*)"
+        + " && !within(io.github.lunasaw.voglander.web.api.business.runtime..*)"
+        + " && !within(io.github.lunasaw.voglander.web.api.business.sip..*)"
         + " && !within(io.github.lunasaw.voglander.web.api.device.map.AmapBusinessSettings)"
         + " && !within(io.github.lunasaw.voglander.web.api.device.map.AmapBusinessSettingsController)"
         + " && !within(io.github.lunasaw.voglander.web.api.device.map.AmapProxyController)"
+        + " && !within(io.github.lunasaw.voglander.web.api.device.map.DeviceMapController)"
         + " && !within(io.github.lunasaw.voglander.web.api.tianyan..*)"
         + " && !within(io.github.lunasaw.voglander.web.api.image.ImageCollectionRegionSettingsController)"
         + " && !within(io.github.lunasaw.voglander.web.api.auth.AuthenticatedUserResolver)"
         + " && !within(io.github.lunasaw.voglander.web.api.live.controller.GbTalkController)"
+        + " && !within(io.github.lunasaw.voglander.web.api.live.controller.CloudRecordingController)"
         + " && !within(io.github.lunasaw.voglander.web.api.medianode.MediaPreviewController)")
     public Object around(ProceedingJoinPoint joinPoint) throws Throwable {
         try {
             // 正常执行方法
             return joinPoint.proceed();
         } catch (Throwable throwable) {
-            // 异常时记录详细日志
-            logException(joinPoint, throwable);
+            // MVC handles these domain errors, including the region rule controller's local handler.
+            // Do not log bearer headers or upload arguments while propagating them.
+            if (throwable instanceof ServiceException) {
+                String packageName = joinPoint.getSignature().getDeclaringType().getPackageName();
+                if (packageName.equals("io.github.lunasaw.voglander.web.api.task")
+                    || packageName.equals("io.github.lunasaw.voglander.web.api.image")) {
+                    throw throwable;
+                }
+            }
+            // Authentication failures and session storage errors can carry credentials in method arguments.
+            String owner = joinPoint.getSignature().getDeclaringType().getPackageName();
+            boolean sensitive = owner.equals("io.github.lunasaw.voglander.web.api.auth")
+                || owner.equals("io.github.lunasaw.voglander.web.api.user")
+                || owner.equals("io.github.lunasaw.voglander.web.api.menu");
+            if (sensitive) {
+                log.warn("Account request rejected: {}, {}", joinPoint.getSignature().getName(), throwable.getClass().getSimpleName());
+                if (!(throwable instanceof ServiceException)) return AjaxResult.error("账户服务暂不可用");
+            } else {
+                logException(joinPoint, throwable);
+            }
 
             // 对于认证相关异常，直接抛出让GlobalExceptionHandler处理，以便返回正确的HTTP状态码
             if (throwable instanceof ServiceException) {

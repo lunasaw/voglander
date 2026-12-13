@@ -1,6 +1,7 @@
 package io.github.lunasaw.voglander.web.api.zlm;
 
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -121,8 +122,8 @@ public class StreamProxyController {
     @DeleteMapping("/deleteBatch")
     @Operation(summary = "批量删除", description = "支持多种条件组合的批量删除")
     @ApiResponse(responseCode = "200", description = "批量删除成功")
-    public AjaxResult<Void> deleteBatch(@RequestBody StreamProxyUpdateReq deleteReq) {
-        StreamProxyDTO deleteDTO = streamProxyWebAssembler.updateReqToDto(deleteReq);
+    public AjaxResult<Void> deleteBatch(@RequestBody @Schema(implementation = StreamProxyUpdateReq.class) Map<String, Object> filters) {
+        StreamProxyDTO deleteDTO = streamProxyWebAssembler.batchDeleteToDto(filters);
         Boolean success = streamProxyManager.deleteBatch(deleteDTO);
         if (success) {
             return AjaxResult.success("批量删除成功");

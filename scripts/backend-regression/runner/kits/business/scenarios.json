@@ -1,0 +1,1891 @@
+{
+  "version": "vgl-biz-4.0",
+  "project": 6629203,
+  "branch": 6336767,
+  "groups": {
+    "图像上传、下载、缩略图及删除故障恢复": [
+      {
+        "method": "POST",
+        "path": "/auth/login",
+        "route": "/auth/login",
+        "label": "管理员登录",
+        "status": 200,
+        "script": "pm.test(\"获得临时会话\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d.accessToken).to.be.a(\"string\").and.not.empty;pm.variables.set(\"qaToken\",d.accessToken);});",
+        "code": 0,
+        "body": "{\"username\":\"admin\",\"password\":\"{{qaPassword}}\"}"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/images/uploads",
+        "route": "/api/v1/images/uploads",
+        "label": "上传合成 JPEG",
+        "status": 200,
+        "script": "pm.test(\"资产、摘要、来源和内部字段隔离\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d).to.deep.include({\"assetName\":\"VGL-Image\",\"status\":\"AVAILABLE\",\"contentType\":\"image/jpeg\",\"imageFormat\":\"JPEG\",\"fileSize\":1075,\"width\":96,\"height\":64,\"checksum\":\"5df311301fad16fb25e3b5de49ff9b5462034ee486ead3f843ed94f56dbc730b\",\"sourceType\":\"USER_UPLOAD\",\"originalFilename\":\"vgl-synthetic.jpg\"});pm.expect(d.assetId).to.match(/^img_[a-f0-9]{32}$/);pm.expect(d.ingestedAt).to.be.a(\"number\").and.above(0);pm.expect(d.source.sourceType).to.equal(\"USER_UPLOAD\");pm.variables.set(\"imgId\",d.assetId);pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          },
+          {
+            "name": "Idempotency-Key",
+            "value": "vgl-upload-01",
+            "enable": true
+          }
+        ],
+        "multipart": [
+          {
+            "name": "file",
+            "type": "file",
+            "value": "vgl-synthetic.jpg"
+          },
+          {
+            "name": "assetName",
+            "type": "text",
+            "value": "VGL-Image"
+          }
+        ]
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/images/uploads",
+        "route": "/api/v1/images/uploads",
+        "label": "幂等上传只保留一条",
+        "status": 200,
+        "script": "pm.test(\"资产、摘要、来源和内部字段隔离\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d).to.deep.include({\"assetName\":\"VGL-Image\",\"status\":\"AVAILABLE\",\"contentType\":\"image/jpeg\",\"imageFormat\":\"JPEG\",\"fileSize\":1075,\"width\":96,\"height\":64,\"checksum\":\"5df311301fad16fb25e3b5de49ff9b5462034ee486ead3f843ed94f56dbc730b\",\"sourceType\":\"USER_UPLOAD\",\"originalFilename\":\"vgl-synthetic.jpg\"});pm.expect(d.assetId).to.match(/^img_[a-f0-9]{32}$/);pm.expect(d.ingestedAt).to.be.a(\"number\").and.above(0);pm.expect(d.source.sourceType).to.equal(\"USER_UPLOAD\");pm.expect(d.assetId).to.equal(pm.variables.get(\"imgId\"));pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          },
+          {
+            "name": "Idempotency-Key",
+            "value": "vgl-upload-01",
+            "enable": true
+          }
+        ],
+        "multipart": [
+          {
+            "name": "file",
+            "type": "file",
+            "value": "vgl-synthetic.jpg"
+          },
+          {
+            "name": "assetName",
+            "type": "text",
+            "value": "VGL-Image"
+          }
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/images/{{imgId}}",
+        "route": "/api/v1/images/{assetId}",
+        "label": "按编号回读图片",
+        "status": 200,
+        "script": "pm.test(\"资产、摘要、来源和内部字段隔离\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d).to.deep.include({\"assetName\":\"VGL-Image\",\"status\":\"AVAILABLE\",\"contentType\":\"image/jpeg\",\"imageFormat\":\"JPEG\",\"fileSize\":1075,\"width\":96,\"height\":64,\"checksum\":\"5df311301fad16fb25e3b5de49ff9b5462034ee486ead3f843ed94f56dbc730b\",\"sourceType\":\"USER_UPLOAD\",\"originalFilename\":\"vgl-synthetic.jpg\"});pm.expect(d.assetId).to.match(/^img_[a-f0-9]{32}$/);pm.expect(d.ingestedAt).to.be.a(\"number\").and.above(0);pm.expect(d.source.sourceType).to.equal(\"USER_UPLOAD\");pm.expect(d.assetId).to.equal(pm.variables.get(\"imgId\"));pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/images/{{imgId}}/content",
+        "route": "/api/v1/images/{assetId}/content",
+        "label": "读取原图",
+        "status": 200,
+        "script": "pm.test(\"类型、处置策略及缓存\",function(){const h=n=>pm.response.headers.get(n);pm.expect(h(\"Content-Type\")).to.match(/^image\\/jpeg/i);pm.expect(h(\"X-Content-Type-Options\")).to.equal(\"nosniff\");pm.expect(h(\"Content-Disposition\")).to.include(\"inline\");pm.expect(h(\"ETag\")).to.deep.equal(\"\\\"sha256:5df311301fad16fb25e3b5de49ff9b5462034ee486ead3f843ed94f56dbc730b\\\"\");pm.variables.set(\"contentTag\",h(\"ETag\"));});pm.test(\"JPEG 首尾、原始字节及 SHA-256\",function(){const bytes=pm.response.stream;pm.expect(bytes.length).to.be.above(16);pm.expect(bytes[0]).to.equal(255);pm.expect(bytes[1]).to.equal(216);pm.expect(bytes[bytes.length-2]).to.equal(255);pm.expect(bytes[bytes.length-1]).to.equal(217);const Crypto=require(\"crypto-js\"),words=[];for(let i=0;i<bytes.length;i++){words[i>>>2]|=bytes[i]<<(24-(i%4)*8);}const hash=Crypto.SHA256(Crypto.lib.WordArray.create(words,bytes.length)).toString();pm.expect(bytes.length).to.deep.equal(1075);pm.expect(hash).to.deep.equal(\"5df311301fad16fb25e3b5de49ff9b5462034ee486ead3f843ed94f56dbc730b\");});",
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/images/{{imgId}}/content",
+        "route": "/api/v1/images/{assetId}/content",
+        "label": "条件请求命中 304",
+        "status": 304,
+        "script": "pm.test(\"不重复传输内容及保持 ETag\",function(){pm.expect(pm.response.text()).to.equal(\"\");pm.expect(pm.response.headers.get(\"ETag\")).to.equal(pm.variables.get(\"contentTag\"));});",
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          },
+          {
+            "name": "If-None-Match",
+            "value": "{{contentTag}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/images/{{imgId}}/download",
+        "route": "/api/v1/images/{assetId}/download",
+        "label": "文件下载核对字节",
+        "status": 200,
+        "script": "pm.test(\"类型、处置策略及缓存\",function(){const h=n=>pm.response.headers.get(n);pm.expect(h(\"Content-Type\")).to.match(/^image\\/jpeg/i);pm.expect(h(\"X-Content-Type-Options\")).to.equal(\"nosniff\");pm.expect(h(\"Content-Disposition\")).to.include(\"attachment\");pm.expect(h(\"Content-Disposition\")).to.include(\"vgl-synthetic.jpg\");pm.expect(h(\"ETag\")).to.deep.equal(\"\\\"sha256:5df311301fad16fb25e3b5de49ff9b5462034ee486ead3f843ed94f56dbc730b\\\"\");pm.variables.set(\"downloadTag\",h(\"ETag\"));});pm.test(\"JPEG 首尾、原始字节及 SHA-256\",function(){const bytes=pm.response.stream;pm.expect(bytes.length).to.be.above(16);pm.expect(bytes[0]).to.equal(255);pm.expect(bytes[1]).to.equal(216);pm.expect(bytes[bytes.length-2]).to.equal(255);pm.expect(bytes[bytes.length-1]).to.equal(217);const Crypto=require(\"crypto-js\"),words=[];for(let i=0;i<bytes.length;i++){words[i>>>2]|=bytes[i]<<(24-(i%4)*8);}const hash=Crypto.SHA256(Crypto.lib.WordArray.create(words,bytes.length)).toString();pm.expect(bytes.length).to.deep.equal(1075);pm.expect(hash).to.deep.equal(\"5df311301fad16fb25e3b5de49ff9b5462034ee486ead3f843ed94f56dbc730b\");});",
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/images/{{imgId}}/thumbnail?profile=table",
+        "route": "/api/v1/images/{assetId}/thumbnail",
+        "label": "私有缩略图 table",
+        "status": 200,
+        "script": "pm.test(\"类型、处置策略及缓存\",function(){const h=n=>pm.response.headers.get(n);pm.expect(h(\"Content-Type\")).to.match(/^image\\/jpeg/i);pm.expect(h(\"X-Content-Type-Options\")).to.equal(\"nosniff\");pm.expect(h(\"Content-Disposition\")).to.include(\"inline\");pm.expect(h(\"Cache-Control\")).to.include(\"private\");pm.expect(h(\"Vary\")).to.include(\"Authorization\");pm.expect(h(\"ETag\")).to.match(/^\"sha256:[a-f0-9]{64}\"$/);pm.expect(h(\"ETag\")).not.to.equal(pm.variables.get(\"contentTag\"));pm.variables.set(\"tableTag\",h(\"ETag\"));});pm.test(\"JPEG 首尾、原始字节及 SHA-256\",function(){const bytes=pm.response.stream;pm.expect(bytes.length).to.be.above(16);pm.expect(bytes[0]).to.equal(255);pm.expect(bytes[1]).to.equal(216);pm.expect(bytes[bytes.length-2]).to.equal(255);pm.expect(bytes[bytes.length-1]).to.equal(217);const Crypto=require(\"crypto-js\"),words=[];for(let i=0;i<bytes.length;i++){words[i>>>2]|=bytes[i]<<(24-(i%4)*8);}const hash=Crypto.SHA256(Crypto.lib.WordArray.create(words,bytes.length)).toString();pm.expect(hash).not.to.equal(\"5df311301fad16fb25e3b5de49ff9b5462034ee486ead3f843ed94f56dbc730b\");});",
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/images/{{imgId}}/thumbnail?profile=table",
+        "route": "/api/v1/images/{assetId}/thumbnail",
+        "label": "条件请求命中 304",
+        "status": 304,
+        "script": "pm.test(\"不重复传输内容及保持 ETag\",function(){pm.expect(pm.response.text()).to.equal(\"\");pm.expect(pm.response.headers.get(\"ETag\")).to.equal(pm.variables.get(\"tableTag\"));});",
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          },
+          {
+            "name": "If-None-Match",
+            "value": "{{tableTag}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/images/{{imgId}}/thumbnail?profile=gallery",
+        "route": "/api/v1/images/{assetId}/thumbnail",
+        "label": "私有缩略图 gallery",
+        "status": 200,
+        "script": "pm.test(\"类型、处置策略及缓存\",function(){const h=n=>pm.response.headers.get(n);pm.expect(h(\"Content-Type\")).to.match(/^image\\/jpeg/i);pm.expect(h(\"X-Content-Type-Options\")).to.equal(\"nosniff\");pm.expect(h(\"Content-Disposition\")).to.include(\"inline\");pm.expect(h(\"Cache-Control\")).to.include(\"private\");pm.expect(h(\"Vary\")).to.include(\"Authorization\");pm.expect(h(\"ETag\")).to.match(/^\"sha256:[a-f0-9]{64}\"$/);pm.expect(h(\"ETag\")).not.to.equal(pm.variables.get(\"contentTag\"));pm.variables.set(\"galleryTag\",h(\"ETag\"));});pm.test(\"JPEG 首尾、原始字节及 SHA-256\",function(){const bytes=pm.response.stream;pm.expect(bytes.length).to.be.above(16);pm.expect(bytes[0]).to.equal(255);pm.expect(bytes[1]).to.equal(216);pm.expect(bytes[bytes.length-2]).to.equal(255);pm.expect(bytes[bytes.length-1]).to.equal(217);const Crypto=require(\"crypto-js\"),words=[];for(let i=0;i<bytes.length;i++){words[i>>>2]|=bytes[i]<<(24-(i%4)*8);}const hash=Crypto.SHA256(Crypto.lib.WordArray.create(words,bytes.length)).toString();pm.expect(hash).not.to.equal(\"5df311301fad16fb25e3b5de49ff9b5462034ee486ead3f843ed94f56dbc730b\");});pm.test(\"两个规格 ETag 独立\",function(){pm.expect(pm.variables.get(\"tableTag\")).not.to.equal(pm.variables.get(\"galleryTag\"));});",
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/images/{{imgId}}/thumbnail?profile=gallery",
+        "route": "/api/v1/images/{assetId}/thumbnail",
+        "label": "条件请求命中 304",
+        "status": 304,
+        "script": "pm.test(\"不重复传输内容及保持 ETag\",function(){pm.expect(pm.response.text()).to.equal(\"\");pm.expect(pm.response.headers.get(\"ETag\")).to.equal(pm.variables.get(\"galleryTag\"));});",
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          },
+          {
+            "name": "If-None-Match",
+            "value": "{{galleryTag}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "method": "DELETE",
+        "path": "/api/v1/images/{{imgId}}",
+        "route": "/api/v1/images/{assetId}",
+        "label": "外储首次删除故障",
+        "status": 503,
+        "script": "pm.test(\"失败不返回资源\",function(){const j=pm.response.json();pm.expect(j.data==null).to.equal(true);pm.expect(j.msg).to.be.a(\"string\").and.not.empty;});",
+        "code": 710008,
+        "msg": "图像存储删除失败",
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/images/{{imgId}}",
+        "route": "/api/v1/images/{assetId}",
+        "label": "故障后应持久化失败状态",
+        "status": 200,
+        "script": "pm.test(\"资产、摘要、来源和内部字段隔离\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d).to.deep.include({\"assetName\":\"VGL-Image\",\"status\":\"DELETE_FAILED\",\"contentType\":\"image/jpeg\",\"imageFormat\":\"JPEG\",\"fileSize\":1075,\"width\":96,\"height\":64,\"checksum\":\"5df311301fad16fb25e3b5de49ff9b5462034ee486ead3f843ed94f56dbc730b\",\"sourceType\":\"USER_UPLOAD\",\"originalFilename\":\"vgl-synthetic.jpg\"});pm.expect(d.assetId).to.match(/^img_[a-f0-9]{32}$/);pm.expect(d.ingestedAt).to.be.a(\"number\").and.above(0);pm.expect(d.source.sourceType).to.equal(\"USER_UPLOAD\");pm.expect(d.assetId).to.equal(pm.variables.get(\"imgId\"));pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/images/{{imgId}}/delete:retry",
+        "route": "/api/v1/images/{assetId}/delete:retry",
+        "label": "外储恢复重试删除",
+        "status": 200,
+        "script": "pm.test(\"删除操作已被接受\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d).to.equal(true);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{}"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/images/{{imgId}}",
+        "route": "/api/v1/images/{assetId}",
+        "label": "回读已删除状态",
+        "status": 200,
+        "script": "pm.test(\"资产、摘要、来源和内部字段隔离\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d).to.deep.include({\"assetName\":\"VGL-Image\",\"status\":\"DELETED\",\"contentType\":\"image/jpeg\",\"imageFormat\":\"JPEG\",\"fileSize\":1075,\"width\":96,\"height\":64,\"checksum\":\"5df311301fad16fb25e3b5de49ff9b5462034ee486ead3f843ed94f56dbc730b\",\"sourceType\":\"USER_UPLOAD\",\"originalFilename\":\"vgl-synthetic.jpg\"});pm.expect(d.assetId).to.match(/^img_[a-f0-9]{32}$/);pm.expect(d.ingestedAt).to.be.a(\"number\").and.above(0);pm.expect(d.source.sourceType).to.equal(\"USER_UPLOAD\");pm.expect(d.assetId).to.equal(pm.variables.get(\"imgId\"));pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "method": "DELETE",
+        "path": "/api/v1/images/{{imgId}}",
+        "route": "/api/v1/images/{assetId}",
+        "label": "删除可重放并完成清理",
+        "status": 200,
+        "script": "pm.test(\"删除操作已被接受\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d).to.equal(true);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/images/{{imgId}}",
+        "route": "/api/v1/images/{assetId}",
+        "label": "回读已删除状态",
+        "status": 200,
+        "script": "pm.test(\"资产、摘要、来源和内部字段隔离\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d).to.deep.include({\"assetName\":\"VGL-Image\",\"status\":\"DELETED\",\"contentType\":\"image/jpeg\",\"imageFormat\":\"JPEG\",\"fileSize\":1075,\"width\":96,\"height\":64,\"checksum\":\"5df311301fad16fb25e3b5de49ff9b5462034ee486ead3f843ed94f56dbc730b\",\"sourceType\":\"USER_UPLOAD\",\"originalFilename\":\"vgl-synthetic.jpg\"});pm.expect(d.assetId).to.match(/^img_[a-f0-9]{32}$/);pm.expect(d.ingestedAt).to.be.a(\"number\").and.above(0);pm.expect(d.source.sourceType).to.equal(\"USER_UPLOAD\");pm.expect(d.assetId).to.equal(pm.variables.get(\"imgId\"));pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/images/{{imgId}}/content",
+        "route": "/api/v1/images/{assetId}/content",
+        "label": "已删除内容不可访问",
+        "status": 410,
+        "script": "pm.test(\"失败不返回资源\",function(){const j=pm.response.json();pm.expect(j.data==null).to.equal(true);pm.expect(j.msg).to.be.a(\"string\").and.not.empty;});",
+        "code": 710009,
+        "msg": "图像资产已删除",
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/images/getPage",
+        "route": "/api/v1/images/getPage",
+        "label": "核对列表已移除",
+        "status": 200,
+        "script": "pm.test(\"空集合且无重复\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d).to.deep.include({\"total\":0,\"items\":[]});});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"assetName\":\"VGL-Image\"}"
+      },
+      {
+        "method": "POST",
+        "path": "/auth/logout",
+        "route": "/auth/logout",
+        "label": "退出并清除本地会话",
+        "status": 200,
+        "script": "pm.test(\"退出响应与令牌清除\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d==null).to.equal(true);pm.variables.unset(\"qaToken\");pm.expect(pm.variables.get(\"qaToken\")).to.equal(undefined);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      }
+    ],
+    "历史删除失败重试和文件清理": [
+      {
+        "method": "POST",
+        "path": "/auth/login",
+        "route": "/auth/login",
+        "label": "管理员登录",
+        "status": 200,
+        "script": "pm.test(\"获得临时会话\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d.accessToken).to.be.a(\"string\").and.not.empty;pm.variables.set(\"qaToken\",d.accessToken);});",
+        "code": 0,
+        "body": "{\"username\":\"admin\",\"password\":\"{{qaPassword}}\"}"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/images/getPage",
+        "route": "/api/v1/images/getPage",
+        "label": "检索此前删除失败的资产",
+        "status": 200,
+        "script": "pm.test(\"唯一目标与历史失败\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d.total).to.equal(1);pm.expect(d.items).to.have.length(1);pm.expect(d.items[0]).to.deep.include({status:\"DELETE_FAILED\",assetName:\"VGL-Prior-Failure\"});pm.expect(d.items[0].assetId).to.match(/^img_[a-f0-9]{32}$/);pm.variables.set(\"priorId\",d.items[0].assetId);pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"assetName\":\"VGL-Prior-Failure\",\"status\":\"DELETE_FAILED\"}"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/images/{{priorId}}",
+        "route": "/api/v1/images/{assetId}",
+        "label": "故障前置实物回读",
+        "status": 200,
+        "script": "pm.test(\"资产、摘要、来源和内部字段隔离\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d).to.deep.include({\"assetName\":\"VGL-Prior-Failure\",\"status\":\"DELETE_FAILED\",\"contentType\":\"image/jpeg\",\"imageFormat\":\"JPEG\",\"fileSize\":1075,\"width\":96,\"height\":64,\"checksum\":\"5df311301fad16fb25e3b5de49ff9b5462034ee486ead3f843ed94f56dbc730b\",\"sourceType\":\"USER_UPLOAD\",\"originalFilename\":\"vgl-prior.jpg\"});pm.expect(d.assetId).to.match(/^img_[a-f0-9]{32}$/);pm.expect(d.ingestedAt).to.be.a(\"number\").and.above(0);pm.expect(d.source.sourceType).to.equal(\"USER_UPLOAD\");pm.expect(d.assetId).to.equal(pm.variables.get(\"priorId\"));pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/images/{{priorId}}/delete:retry",
+        "route": "/api/v1/images/{assetId}/delete:retry",
+        "label": "历史错误重试",
+        "status": 200,
+        "script": "pm.test(\"删除操作已被接受\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d).to.equal(true);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{}"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/images/{{priorId}}",
+        "route": "/api/v1/images/{assetId}",
+        "label": "回读已删除状态",
+        "status": 200,
+        "script": "pm.test(\"资产、摘要、来源和内部字段隔离\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d).to.deep.include({\"assetName\":\"VGL-Prior-Failure\",\"status\":\"DELETED\",\"contentType\":\"image/jpeg\",\"imageFormat\":\"JPEG\",\"fileSize\":1075,\"width\":96,\"height\":64,\"checksum\":\"5df311301fad16fb25e3b5de49ff9b5462034ee486ead3f843ed94f56dbc730b\",\"sourceType\":\"USER_UPLOAD\",\"originalFilename\":\"vgl-prior.jpg\"});pm.expect(d.assetId).to.match(/^img_[a-f0-9]{32}$/);pm.expect(d.ingestedAt).to.be.a(\"number\").and.above(0);pm.expect(d.source.sourceType).to.equal(\"USER_UPLOAD\");pm.expect(d.assetId).to.equal(pm.variables.get(\"priorId\"));pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/images/{{priorId}}/delete:retry",
+        "route": "/api/v1/images/{assetId}/delete:retry",
+        "label": "幂等重试",
+        "status": 200,
+        "script": "pm.test(\"删除操作已被接受\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d).to.equal(true);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{}"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/images/{{priorId}}/content",
+        "route": "/api/v1/images/{assetId}/content",
+        "label": "已删除内容不可访问",
+        "status": 410,
+        "script": "pm.test(\"失败不返回资源\",function(){const j=pm.response.json();pm.expect(j.data==null).to.equal(true);pm.expect(j.msg).to.be.a(\"string\").and.not.empty;});",
+        "code": 710009,
+        "msg": "图像资产已删除",
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/images/getPage",
+        "route": "/api/v1/images/getPage",
+        "label": "核对失败存量归零",
+        "status": 200,
+        "script": "pm.test(\"没有未清理记录\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d).to.deep.include({\"total\":0,\"items\":[]});});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"status\":\"DELETE_FAILED\",\"assetName\":\"VGL-Prior-Failure\"}"
+      },
+      {
+        "method": "POST",
+        "path": "/auth/logout",
+        "route": "/auth/logout",
+        "label": "退出并清除本地会话",
+        "status": 200,
+        "script": "pm.test(\"退出响应与令牌清除\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d==null).to.equal(true);pm.variables.unset(\"qaToken\");pm.expect(pm.variables.get(\"qaToken\")).to.equal(undefined);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      }
+    ],
+    "采集任务创建、暂停、改期、恢复和取消": [
+      {
+        "method": "POST",
+        "path": "/auth/login",
+        "route": "/auth/login",
+        "label": "管理员登录",
+        "status": 200,
+        "script": "pm.test(\"获得临时会话\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d.accessToken).to.be.a(\"string\").and.not.empty;pm.variables.set(\"qaToken\",d.accessToken);});",
+        "code": 0,
+        "body": "{\"username\":\"admin\",\"password\":\"{{qaPassword}}\"}"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/image-collection-tasks",
+        "route": "/api/v1/image-collection-tasks",
+        "label": "新建定时采集",
+        "status": 200,
+        "script": "pm.test(\"计划数量与任务标识\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d).to.deep.include({\"state\":\"SCHEDULED\",\"plannedCount\":7,\"executionId\":null});pm.expect(d.nextPlanTime).to.equal(Number(pm.variables.get(\"schedBegin\")));pm.expect(d.taskId).to.match(/^btask_[a-f0-9]{32}$/);pm.variables.set(\"scheduledId\",d.taskId);pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          },
+          {
+            "name": "Idempotency-Key",
+            "value": "vgl-scheduled",
+            "enable": true
+          }
+        ],
+        "body": "{\"taskName\":\"VGL-Scheduled\",\"collectionMode\":\"SCHEDULED\",\"deviceId\":\"34020000001320000071\",\"channelId\":\"34020000001320000072\",\"retentionPolicy\":\"PERMANENT\",\"intervalSeconds\":300,\"scheduleStartTime\":{{schedBegin}},\"scheduleEndTime\":{{schedEnd}}}",
+        "pre": "const start=Math.floor(Date.now()/1000)*1000+3600000;pm.variables.set(\"schedBegin\",String(start));pm.variables.set(\"schedEnd\",String(start+1800000));"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/image-collection-tasks",
+        "route": "/api/v1/image-collection-tasks",
+        "label": "同键重放任务",
+        "status": 200,
+        "script": "pm.test(\"计划数量与任务标识\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d).to.deep.include({\"state\":\"SCHEDULED\",\"plannedCount\":7,\"executionId\":null});pm.expect(d.nextPlanTime).to.equal(Number(pm.variables.get(\"schedBegin\")));pm.expect(d.taskId).to.match(/^btask_[a-f0-9]{32}$/);pm.expect(d.taskId).to.equal(pm.variables.get(\"scheduledId\"));pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          },
+          {
+            "name": "Idempotency-Key",
+            "value": "vgl-scheduled",
+            "enable": true
+          }
+        ],
+        "body": "{\"taskName\":\"VGL-Scheduled\",\"collectionMode\":\"SCHEDULED\",\"deviceId\":\"34020000001320000071\",\"channelId\":\"34020000001320000072\",\"retentionPolicy\":\"PERMANENT\",\"intervalSeconds\":300,\"scheduleStartTime\":{{schedBegin}},\"scheduleEndTime\":{{schedEnd}}}"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/image-collection-tasks/{{scheduledId}}",
+        "route": "/api/v1/image-collection-tasks/{taskId}",
+        "label": "采集详情回读",
+        "status": 200,
+        "script": "pm.test(\"原任务、时间窗、版本与状态 SCHEDULED\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d).to.deep.include({\"taskName\":\"VGL-Scheduled\",\"state\":\"SCHEDULED\",\"version\":0,\"scheduleVersion\":1,\"taskMode\":\"FIXED_RATE\",\"intervalSeconds\":300,\"plannedCount\":7});pm.expect(d.taskId).to.equal(pm.variables.get(\"scheduledId\"));pm.expect(d.scheduleStartTime).to.equal(Number(pm.variables.get(\"schedBegin\")));pm.expect(d.scheduleEndTime).to.equal(Number(pm.variables.get(\"schedEnd\")));pm.expect(d).to.deep.include({\"deviceId\":\"34020000001320000071\",\"channelId\":\"34020000001320000072\",\"deviceName\":\"VGL Camera\",\"channelName\":\"VGL Channel\",\"retentionPolicy\":\"PERMANENT\"});pm.expect(d.nextPlanTime).to.equal(d.scheduleStartTime);pm.expect(d.capabilities).to.include.members([\"PAUSE\",\"CANCEL\",\"RESCHEDULE\"]);pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/business-tasks/{{scheduledId}}",
+        "route": "/api/v1/business-tasks/{taskId}",
+        "label": "任务中心回读",
+        "status": 200,
+        "script": "pm.test(\"原任务、时间窗、版本与状态 SCHEDULED\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d).to.deep.include({\"taskName\":\"VGL-Scheduled\",\"state\":\"SCHEDULED\",\"version\":0,\"scheduleVersion\":1,\"taskMode\":\"FIXED_RATE\",\"intervalSeconds\":300,\"plannedCount\":7});pm.expect(d.taskId).to.equal(pm.variables.get(\"scheduledId\"));pm.expect(d.scheduleStartTime).to.equal(Number(pm.variables.get(\"schedBegin\")));pm.expect(d.scheduleEndTime).to.equal(Number(pm.variables.get(\"schedEnd\")));pm.expect(d).to.deep.include({\"taskType\":\"IMAGE_COLLECTION\",\"subjectType\":\"CAMERA\",\"subjectId\":\"34020000001320000071\"});pm.expect(d.nextPlanTime).to.equal(d.scheduleStartTime);pm.expect(d.capabilities).to.include.members([\"PAUSE\",\"CANCEL\",\"RESCHEDULE\"]);pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/business-tasks/{{scheduledId}}:pause",
+        "route": "/api/v1/business-tasks/{taskId}:pause",
+        "label": "按任务版本暂停",
+        "status": 200,
+        "script": "pm.test(\"原任务、时间窗、版本与状态 PAUSED\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d).to.deep.include({\"taskName\":\"VGL-Scheduled\",\"state\":\"PAUSED\",\"version\":1,\"scheduleVersion\":1,\"taskMode\":\"FIXED_RATE\",\"intervalSeconds\":300,\"plannedCount\":7});pm.expect(d.taskId).to.equal(pm.variables.get(\"scheduledId\"));pm.expect(d.scheduleStartTime).to.equal(Number(pm.variables.get(\"schedBegin\")));pm.expect(d.scheduleEndTime).to.equal(Number(pm.variables.get(\"schedEnd\")));pm.expect(d).to.deep.include({\"taskType\":\"IMAGE_COLLECTION\",\"subjectType\":\"CAMERA\",\"subjectId\":\"34020000001320000071\"});pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"expectedVersion\":0}"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/business-tasks/{{scheduledId}}:resume",
+        "route": "/api/v1/business-tasks/{taskId}:resume",
+        "label": "过期版本不得恢复",
+        "status": 409,
+        "script": "pm.test(\"失败不返回资源\",function(){const j=pm.response.json();pm.expect(j.data==null).to.equal(true);pm.expect(j.msg).to.be.a(\"string\").and.not.empty;});",
+        "code": 720003,
+        "msg": "业务任务状态不允许该操作",
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"expectedVersion\":0}"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/image-collection-tasks/{{scheduledId}}",
+        "route": "/api/v1/image-collection-tasks/{taskId}",
+        "label": "确认失败未覆盖暂停",
+        "status": 200,
+        "script": "pm.test(\"原任务、时间窗、版本与状态 PAUSED\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d).to.deep.include({\"taskName\":\"VGL-Scheduled\",\"state\":\"PAUSED\",\"version\":1,\"scheduleVersion\":1,\"taskMode\":\"FIXED_RATE\",\"intervalSeconds\":300,\"plannedCount\":7});pm.expect(d.taskId).to.equal(pm.variables.get(\"scheduledId\"));pm.expect(d.scheduleStartTime).to.equal(Number(pm.variables.get(\"schedBegin\")));pm.expect(d.scheduleEndTime).to.equal(Number(pm.variables.get(\"schedEnd\")));pm.expect(d).to.deep.include({\"deviceId\":\"34020000001320000071\",\"channelId\":\"34020000001320000072\",\"deviceName\":\"VGL Camera\",\"channelName\":\"VGL Channel\",\"retentionPolicy\":\"PERMANENT\"});pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/image-collection-tasks/{{scheduledId}}:reschedule",
+        "route": "/api/v1/image-collection-tasks/{taskId}:reschedule",
+        "label": "改期后计划数变更",
+        "status": 200,
+        "script": "pm.test(\"原任务、时间窗、版本与状态 PAUSED\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d).to.deep.include({\"taskName\":\"VGL-Scheduled\",\"state\":\"PAUSED\",\"version\":2,\"scheduleVersion\":2,\"taskMode\":\"FIXED_RATE\",\"intervalSeconds\":600,\"plannedCount\":4});pm.expect(d.taskId).to.equal(pm.variables.get(\"scheduledId\"));pm.expect(d.scheduleStartTime).to.equal(Number(pm.variables.get(\"schedBegin\")));pm.expect(d.scheduleEndTime).to.equal(Number(pm.variables.get(\"schedEnd\")));pm.expect(d).to.deep.include({\"deviceId\":\"34020000001320000071\",\"channelId\":\"34020000001320000072\",\"deviceName\":\"VGL Camera\",\"channelName\":\"VGL Channel\",\"retentionPolicy\":\"PERMANENT\"});pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"expectedVersion\":1,\"intervalSeconds\":600,\"scheduleStartTime\":{{schedBegin}},\"scheduleEndTime\":{{schedEnd}}}"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/image-collection-tasks/{{scheduledId}}",
+        "route": "/api/v1/image-collection-tasks/{taskId}",
+        "label": "改期保留相机与通道",
+        "status": 200,
+        "script": "pm.test(\"原任务、时间窗、版本与状态 PAUSED\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d).to.deep.include({\"taskName\":\"VGL-Scheduled\",\"state\":\"PAUSED\",\"version\":2,\"scheduleVersion\":2,\"taskMode\":\"FIXED_RATE\",\"intervalSeconds\":600,\"plannedCount\":4});pm.expect(d.taskId).to.equal(pm.variables.get(\"scheduledId\"));pm.expect(d.scheduleStartTime).to.equal(Number(pm.variables.get(\"schedBegin\")));pm.expect(d.scheduleEndTime).to.equal(Number(pm.variables.get(\"schedEnd\")));pm.expect(d).to.deep.include({\"deviceId\":\"34020000001320000071\",\"channelId\":\"34020000001320000072\",\"deviceName\":\"VGL Camera\",\"channelName\":\"VGL Channel\",\"retentionPolicy\":\"PERMANENT\"});pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/business-tasks/{{scheduledId}}:resume",
+        "route": "/api/v1/business-tasks/{taskId}:resume",
+        "label": "恢复采集计划",
+        "status": 200,
+        "script": "pm.test(\"原任务、时间窗、版本与状态 SCHEDULED\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d).to.deep.include({\"taskName\":\"VGL-Scheduled\",\"state\":\"SCHEDULED\",\"version\":3,\"scheduleVersion\":2,\"taskMode\":\"FIXED_RATE\",\"intervalSeconds\":600,\"plannedCount\":4});pm.expect(d.taskId).to.equal(pm.variables.get(\"scheduledId\"));pm.expect(d.scheduleStartTime).to.equal(Number(pm.variables.get(\"schedBegin\")));pm.expect(d.scheduleEndTime).to.equal(Number(pm.variables.get(\"schedEnd\")));pm.expect(d).to.deep.include({\"taskType\":\"IMAGE_COLLECTION\",\"subjectType\":\"CAMERA\",\"subjectId\":\"34020000001320000071\"});pm.expect(d.nextPlanTime).to.equal(d.scheduleStartTime);pm.expect(d.capabilities).to.include.members([\"PAUSE\",\"CANCEL\",\"RESCHEDULE\"]);pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"expectedVersion\":2}"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/image-collection-tasks/{{scheduledId}}",
+        "route": "/api/v1/image-collection-tasks/{taskId}",
+        "label": "恢复后核对下一次运行",
+        "status": 200,
+        "script": "pm.test(\"原任务、时间窗、版本与状态 SCHEDULED\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d).to.deep.include({\"taskName\":\"VGL-Scheduled\",\"state\":\"SCHEDULED\",\"version\":3,\"scheduleVersion\":2,\"taskMode\":\"FIXED_RATE\",\"intervalSeconds\":600,\"plannedCount\":4});pm.expect(d.taskId).to.equal(pm.variables.get(\"scheduledId\"));pm.expect(d.scheduleStartTime).to.equal(Number(pm.variables.get(\"schedBegin\")));pm.expect(d.scheduleEndTime).to.equal(Number(pm.variables.get(\"schedEnd\")));pm.expect(d).to.deep.include({\"deviceId\":\"34020000001320000071\",\"channelId\":\"34020000001320000072\",\"deviceName\":\"VGL Camera\",\"channelName\":\"VGL Channel\",\"retentionPolicy\":\"PERMANENT\"});pm.expect(d.nextPlanTime).to.equal(d.scheduleStartTime);pm.expect(d.capabilities).to.include.members([\"PAUSE\",\"CANCEL\",\"RESCHEDULE\"]);pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/business-tasks/{{scheduledId}}:cancel",
+        "route": "/api/v1/business-tasks/{taskId}:cancel",
+        "label": "取消采集计划",
+        "status": 200,
+        "script": "pm.test(\"原任务、时间窗、版本与状态 CANCELLING\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d).to.deep.include({\"taskName\":\"VGL-Scheduled\",\"state\":\"CANCELLING\",\"version\":4,\"scheduleVersion\":2,\"taskMode\":\"FIXED_RATE\",\"intervalSeconds\":600,\"plannedCount\":4});pm.expect(d.taskId).to.equal(pm.variables.get(\"scheduledId\"));pm.expect(d.scheduleStartTime).to.equal(Number(pm.variables.get(\"schedBegin\")));pm.expect(d.scheduleEndTime).to.equal(Number(pm.variables.get(\"schedEnd\")));pm.expect(d).to.deep.include({\"taskType\":\"IMAGE_COLLECTION\",\"subjectType\":\"CAMERA\",\"subjectId\":\"34020000001320000071\"});pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"expectedVersion\":3}"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/image-collection-tasks/{{scheduledId}}",
+        "route": "/api/v1/image-collection-tasks/{taskId}",
+        "label": "等待调度器完成取消",
+        "status": 200,
+        "script": "pm.test(\"原任务、时间窗、版本与状态 CANCELLED\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d).to.deep.include({\"taskName\":\"VGL-Scheduled\",\"state\":\"CANCELLED\",\"version\":5,\"scheduleVersion\":2,\"taskMode\":\"FIXED_RATE\",\"intervalSeconds\":600,\"plannedCount\":4});pm.expect(d.taskId).to.equal(pm.variables.get(\"scheduledId\"));pm.expect(d.scheduleStartTime).to.equal(Number(pm.variables.get(\"schedBegin\")));pm.expect(d.scheduleEndTime).to.equal(Number(pm.variables.get(\"schedEnd\")));pm.expect(d).to.deep.include({\"deviceId\":\"34020000001320000071\",\"channelId\":\"34020000001320000072\",\"deviceName\":\"VGL Camera\",\"channelName\":\"VGL Channel\",\"retentionPolicy\":\"PERMANENT\"});pm.expect(d).to.deep.include({\"nextPlanTime\":null,\"cancelledCount\":4,\"successCount\":0,\"failedCount\":0});pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "pre": "setTimeout(function(){},1500);"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/business-tasks/{{scheduledId}}",
+        "route": "/api/v1/business-tasks/{taskId}",
+        "label": "任务中心确认终止",
+        "status": 200,
+        "script": "pm.test(\"原任务、时间窗、版本与状态 CANCELLED\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d).to.deep.include({\"taskName\":\"VGL-Scheduled\",\"state\":\"CANCELLED\",\"version\":5,\"scheduleVersion\":2,\"taskMode\":\"FIXED_RATE\",\"intervalSeconds\":600,\"plannedCount\":4});pm.expect(d.taskId).to.equal(pm.variables.get(\"scheduledId\"));pm.expect(d.scheduleStartTime).to.equal(Number(pm.variables.get(\"schedBegin\")));pm.expect(d.scheduleEndTime).to.equal(Number(pm.variables.get(\"schedEnd\")));pm.expect(d).to.deep.include({\"taskType\":\"IMAGE_COLLECTION\",\"subjectType\":\"CAMERA\",\"subjectId\":\"34020000001320000071\"});pm.expect(d).to.deep.include({\"nextPlanTime\":null,\"cancelledCount\":4,\"successCount\":0,\"failedCount\":0});pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/image-collection-tasks/getPage",
+        "route": "/api/v1/image-collection-tasks/getPage",
+        "label": "确认无重复计划",
+        "status": 200,
+        "script": "pm.test(\"仅一条取消记录\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d).to.deep.include({\"total\":1});pm.expect(d.items).to.have.length(1);pm.expect(d.items[0].state).to.equal(\"CANCELLED\");pm.expect(d.items[0].taskId).to.equal(pm.variables.get(\"scheduledId\"));pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"taskName\":\"VGL-Scheduled\"}"
+      },
+      {
+        "method": "POST",
+        "path": "/auth/logout",
+        "route": "/auth/logout",
+        "label": "退出并清除本地会话",
+        "status": 200,
+        "script": "pm.test(\"退出响应与令牌清除\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d==null).to.equal(true);pm.variables.unset(\"qaToken\");pm.expect(pm.variables.get(\"qaToken\")).to.equal(undefined);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      }
+    ],
+    "失败执行追溯、人工重试和原始记录保护": [
+      {
+        "method": "POST",
+        "path": "/auth/login",
+        "route": "/auth/login",
+        "label": "管理员登录",
+        "status": 200,
+        "script": "pm.test(\"获得临时会话\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d.accessToken).to.be.a(\"string\").and.not.empty;pm.variables.set(\"qaToken\",d.accessToken);});",
+        "code": 0,
+        "body": "{\"username\":\"admin\",\"password\":\"{{qaPassword}}\"}"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/business-tasks/vgl-failed-task",
+        "route": "/api/v1/business-tasks/{taskId}",
+        "label": "失败原任务",
+        "status": 200,
+        "script": "pm.test(\"原任务历史不变\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d).to.deep.include({\"taskId\":\"vgl-failed-task\",\"taskType\":\"IMAGE_COLLECTION\",\"state\":\"FAILED\",\"taskName\":\"VGL-Failed\",\"taskMode\":\"ONCE\",\"failedCount\":1,\"lastExecutionId\":\"vgl-failed-execution\",\"lastFailureCode\":\"CAPTURE_FAILED\"});pm.expect(d.capabilities).to.include(\"MANUAL_RETRY\");pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/business-task-executions/vgl-failed-execution",
+        "route": "/api/v1/business-task-executions/{executionId}",
+        "label": "回读原执行",
+        "status": 200,
+        "script": "pm.test(\"所属任务、执行次数与错误保留\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d).to.deep.include({\"executionId\":\"vgl-failed-execution\",\"taskId\":\"vgl-failed-task\",\"state\":\"FAILED\",\"attemptCount\":3,\"maxAttempts\":3,\"failureCode\":\"CAPTURE_FAILED\",\"retryable\":true});pm.expect(d.finishedAt).to.be.a(\"number\").and.at.least(d.plannedAt);pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/business-tasks/vgl-failed-task:retry",
+        "route": "/api/v1/business-tasks/{taskId}:retry",
+        "label": "拒绝无关执行",
+        "status": 409,
+        "script": "pm.test(\"失败不返回资源\",function(){const j=pm.response.json();pm.expect(j.data==null).to.equal(true);pm.expect(j.msg).to.be.a(\"string\").and.not.empty;});",
+        "code": 720011,
+        "msg": "业务任务当前不可重试",
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"executionId\":\"vgl-other-execution\",\"idempotencyKey\":\"vgl-skip\"}"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/image-collection-tasks/getPage",
+        "route": "/api/v1/image-collection-tasks/getPage",
+        "label": "无关执行不产生新任务",
+        "status": 200,
+        "script": "pm.test(\"原任务与重试任务数量及相机关联\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d).to.deep.include({\"total\":1});pm.expect(d.items).to.have.length(1);pm.expect(d.items.filter(x=>x.taskId===\"vgl-failed-task\"&&x.state===\"FAILED\")).to.have.length(1);pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"taskName\":\"VGL-Failed\"}"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/business-tasks/vgl-failed-task:retry",
+        "route": "/api/v1/business-tasks/{taskId}:retry",
+        "label": "失败执行创建一次性重试",
+        "status": 200,
+        "script": "pm.test(\"原任务及原执行可追溯\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d).to.deep.include({\"taskName\":\"VGL-Failed\",\"taskType\":\"IMAGE_COLLECTION\",\"taskMode\":\"ONCE\",\"originTaskId\":\"vgl-failed-task\",\"originExecutionId\":\"vgl-failed-execution\",\"plannedCount\":1});pm.expect(d.taskId).to.match(/^btask_[a-f0-9]{32}$/);pm.expect(d.taskId).not.to.equal(\"vgl-failed-task\");pm.expect(d.state).to.equal(\"RUNNING\");pm.variables.set(\"retryId\",d.taskId);pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"executionId\":\"vgl-failed-execution\",\"idempotencyKey\":\"vgl-retry\"}"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/business-tasks/vgl-failed-task:retry",
+        "route": "/api/v1/business-tasks/{taskId}:retry",
+        "label": "重试幂等不重复创建",
+        "status": 200,
+        "script": "pm.test(\"原任务及原执行可追溯\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d).to.deep.include({\"taskName\":\"VGL-Failed\",\"taskType\":\"IMAGE_COLLECTION\",\"taskMode\":\"ONCE\",\"originTaskId\":\"vgl-failed-task\",\"originExecutionId\":\"vgl-failed-execution\",\"plannedCount\":1});pm.expect(d.taskId).to.match(/^btask_[a-f0-9]{32}$/);pm.expect(d.taskId).not.to.equal(\"vgl-failed-task\");pm.expect(d.taskId).to.equal(pm.variables.get(\"retryId\"));pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"executionId\":\"vgl-failed-execution\",\"idempotencyKey\":\"vgl-retry\"}"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/image-collection-tasks/getPage",
+        "route": "/api/v1/image-collection-tasks/getPage",
+        "label": "采集列表核对重试配置",
+        "status": 200,
+        "script": "pm.test(\"原任务与重试任务数量及相机关联\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d).to.deep.include({\"total\":2});pm.expect(d.items).to.have.length(2);pm.expect(d.items.filter(x=>x.taskId===\"vgl-failed-task\"&&x.state===\"FAILED\")).to.have.length(1);const other=d.items.find(x=>x.taskId!==\"vgl-failed-task\");pm.expect(other.taskId).to.equal(pm.variables.get(\"retryId\"));pm.expect(other).to.deep.include({deviceId:\"34020000001320000071\",channelId:\"34020000001320000072\",taskName:\"VGL-Failed\",taskMode:\"ONCE\"});pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"taskName\":\"VGL-Failed\"}"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/business-tasks/vgl-failed-task",
+        "route": "/api/v1/business-tasks/{taskId}",
+        "label": "回读原任务未改写",
+        "status": 200,
+        "script": "pm.test(\"原任务历史不变\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d).to.deep.include({\"taskId\":\"vgl-failed-task\",\"taskType\":\"IMAGE_COLLECTION\",\"state\":\"FAILED\",\"taskName\":\"VGL-Failed\",\"taskMode\":\"ONCE\",\"failedCount\":1,\"lastExecutionId\":\"vgl-failed-execution\",\"lastFailureCode\":\"CAPTURE_FAILED\"});pm.expect(d.capabilities).to.include(\"MANUAL_RETRY\");pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/business-task-executions/vgl-failed-execution",
+        "route": "/api/v1/business-task-executions/{executionId}",
+        "label": "回读原执行未改写",
+        "status": 200,
+        "script": "pm.test(\"所属任务、执行次数与错误保留\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d).to.deep.include({\"executionId\":\"vgl-failed-execution\",\"taskId\":\"vgl-failed-task\",\"state\":\"FAILED\",\"attemptCount\":3,\"maxAttempts\":3,\"failureCode\":\"CAPTURE_FAILED\",\"retryable\":true});pm.expect(d.finishedAt).to.be.a(\"number\").and.at.least(d.plannedAt);pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "method": "POST",
+        "path": "/auth/logout",
+        "route": "/auth/logout",
+        "label": "退出并清除本地会话",
+        "status": 200,
+        "script": "pm.test(\"退出响应与令牌清除\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d==null).to.equal(true);pm.variables.unset(\"qaToken\");pm.expect(pm.variables.get(\"qaToken\")).to.equal(undefined);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      }
+    ],
+    "插件登记、自检、审批、发布及撤销 /api/v1/vision/plugin-versions": [
+      {
+        "method": "POST",
+        "path": "/auth/login",
+        "route": "/auth/login",
+        "label": "管理员登录",
+        "status": 200,
+        "script": "pm.test(\"获得临时会话\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d.accessToken).to.be.a(\"string\").and.not.empty;pm.variables.set(\"qaToken\",d.accessToken);});",
+        "code": 0,
+        "body": "{\"username\":\"admin\",\"password\":\"{{qaPassword}}\"}"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/vision/plugin-versions/vgl.synthetic/1.2.3",
+        "route": "/api/v1/vision/plugin-versions/{pluginId}/{version}",
+        "label": "登记前无该版本",
+        "status": 404,
+        "script": "pm.test(\"失败不返回资源\",function(){const j=pm.response.json();pm.expect(j.data==null).to.equal(true);pm.expect(j.msg).to.be.a(\"string\").and.not.empty;});pm.test(\"错误不缓存\",function(){pm.expect(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\");pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 404,
+        "msg": "未找到插件版本",
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/vision/plugin-versions",
+        "route": "/api/v1/vision/plugin-versions",
+        "label": "拒绝不匹配制品摘要",
+        "status": 400,
+        "script": "pm.test(\"失败不返回资源\",function(){const j=pm.response.json();pm.expect(j.data==null).to.equal(true);pm.expect(j.msg).to.be.a(\"string\").and.not.empty;});pm.test(\"错误不缓存\",function(){pm.expect(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\");pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 400,
+        "msg": "制品未审核或摘要不匹配",
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          },
+          {
+            "name": "Idempotency-Key",
+            "value": "vgl-version-0",
+            "enable": true
+          }
+        ],
+        "body": "{\"uploadRef\":\"upload-1-2-3\",\"zipSha256\":\"9999999999999999999999999999999999999999999999999999999999999999\"}"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/vision/plugin-versions/vgl.synthetic/1.2.3",
+        "route": "/api/v1/vision/plugin-versions/{pluginId}/{version}",
+        "label": "错误输入没有写入",
+        "status": 404,
+        "script": "pm.test(\"失败不返回资源\",function(){const j=pm.response.json();pm.expect(j.data==null).to.equal(true);pm.expect(j.msg).to.be.a(\"string\").and.not.empty;});pm.test(\"错误不缓存\",function(){pm.expect(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\");pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 404,
+        "msg": "未找到插件版本",
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/vision/plugin-versions",
+        "route": "/api/v1/vision/plugin-versions",
+        "label": "使用可信制品回执登记",
+        "status": 200,
+        "script": "pm.test(\"版本、摘要与修订号 UPLOADED\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d).to.deep.include({\"pluginId\":\"vgl.synthetic\",\"version\":\"1.2.3\",\"zipSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"manifestSha256\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"profiles\":[\"cpu\"],\"state\":\"UPLOADED\",\"revision\":0});pm.expect(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\");pm.expect(Date.parse(d.updatedAt)).to.be.a(\"number\").and.above(0);pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          },
+          {
+            "name": "Idempotency-Key",
+            "value": "vgl-version-0",
+            "enable": true
+          }
+        ],
+        "body": "{\"uploadRef\":\"upload-1-2-3\",\"zipSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/vision/plugin-versions/vgl.synthetic/1.2.3",
+        "route": "/api/v1/vision/plugin-versions/{pluginId}/{version}",
+        "label": "核对三个可信自检阶段",
+        "status": 200,
+        "script": "pm.test(\"版本、摘要与修订号 SELF_TESTED\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d).to.deep.include({\"pluginId\":\"vgl.synthetic\",\"version\":\"1.2.3\",\"zipSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"manifestSha256\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"profiles\":[\"cpu\"],\"state\":\"SELF_TESTED\",\"revision\":3});pm.expect(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\");pm.expect(Date.parse(d.updatedAt)).to.be.a(\"number\").and.above(0);pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "pre": "setTimeout(function(){},450);"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/vision/plugin-versions",
+        "route": "/api/v1/vision/plugin-versions",
+        "label": "登记重放不回退状态",
+        "status": 200,
+        "script": "pm.test(\"版本、摘要与修订号 SELF_TESTED\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d).to.deep.include({\"pluginId\":\"vgl.synthetic\",\"version\":\"1.2.3\",\"zipSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"manifestSha256\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"profiles\":[\"cpu\"],\"state\":\"SELF_TESTED\",\"revision\":3});pm.expect(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\");pm.expect(Date.parse(d.updatedAt)).to.be.a(\"number\").and.above(0);pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          },
+          {
+            "name": "Idempotency-Key",
+            "value": "vgl-version-0",
+            "enable": true
+          }
+        ],
+        "body": "{\"uploadRef\":\"upload-1-2-3\",\"zipSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/vision/plugin-versions",
+        "route": "/api/v1/vision/plugin-versions",
+        "label": "同键不同摘要拒绝",
+        "status": 409,
+        "script": "pm.test(\"失败不返回资源\",function(){const j=pm.response.json();pm.expect(j.data==null).to.equal(true);pm.expect(j.msg).to.be.a(\"string\").and.not.empty;});pm.test(\"错误不缓存\",function(){pm.expect(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\");pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 409,
+        "msg": "版本已存在、状态或修订冲突",
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          },
+          {
+            "name": "Idempotency-Key",
+            "value": "vgl-version-0",
+            "enable": true
+          }
+        ],
+        "body": "{\"uploadRef\":\"upload-1-2-3\",\"zipSha256\":\"8888888888888888888888888888888888888888888888888888888888888888\"}"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/vision/plugin-versions/vgl.synthetic/1.2.3/approve",
+        "route": "/api/v1/vision/plugin-versions/{pluginId}/{version}/{action:approve|publish|revoke}",
+        "label": "拒绝旧修订审批",
+        "status": 409,
+        "script": "pm.test(\"失败不返回资源\",function(){const j=pm.response.json();pm.expect(j.data==null).to.equal(true);pm.expect(j.msg).to.be.a(\"string\").and.not.empty;});pm.test(\"错误不缓存\",function(){pm.expect(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\");pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 409,
+        "msg": "版本已存在、状态或修订冲突",
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"expectedRevision\":2}"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/vision/plugin-versions/vgl.synthetic/1.2.3",
+        "route": "/api/v1/vision/plugin-versions/{pluginId}/{version}",
+        "label": "审批冲突后保留原状态",
+        "status": 200,
+        "script": "pm.test(\"版本、摘要与修订号 SELF_TESTED\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d).to.deep.include({\"pluginId\":\"vgl.synthetic\",\"version\":\"1.2.3\",\"zipSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"manifestSha256\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"profiles\":[\"cpu\"],\"state\":\"SELF_TESTED\",\"revision\":3});pm.expect(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\");pm.expect(Date.parse(d.updatedAt)).to.be.a(\"number\").and.above(0);pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/vision/plugin-versions/vgl.synthetic/1.2.3/approve",
+        "route": "/api/v1/vision/plugin-versions/{pluginId}/{version}/{action:approve|publish|revoke}",
+        "label": "审批指定版本",
+        "status": 200,
+        "script": "pm.test(\"版本、摘要与修订号 APPROVED\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d).to.deep.include({\"pluginId\":\"vgl.synthetic\",\"version\":\"1.2.3\",\"zipSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"manifestSha256\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"profiles\":[\"cpu\"],\"state\":\"APPROVED\",\"revision\":4});pm.expect(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\");pm.expect(Date.parse(d.updatedAt)).to.be.a(\"number\").and.above(0);pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"expectedRevision\":3}"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/vision/plugin-versions/vgl.synthetic/1.2.3/approve",
+        "route": "/api/v1/vision/plugin-versions/{pluginId}/{version}/{action:approve|publish|revoke}",
+        "label": "审批重放不增加版本",
+        "status": 200,
+        "script": "pm.test(\"版本、摘要与修订号 APPROVED\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d).to.deep.include({\"pluginId\":\"vgl.synthetic\",\"version\":\"1.2.3\",\"zipSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"manifestSha256\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"profiles\":[\"cpu\"],\"state\":\"APPROVED\",\"revision\":4});pm.expect(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\");pm.expect(Date.parse(d.updatedAt)).to.be.a(\"number\").and.above(0);pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"expectedRevision\":3}"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/vision/plugin-versions/vgl.synthetic/1.2.3",
+        "route": "/api/v1/vision/plugin-versions/{pluginId}/{version}",
+        "label": "审批后回读",
+        "status": 200,
+        "script": "pm.test(\"版本、摘要与修订号 APPROVED\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d).to.deep.include({\"pluginId\":\"vgl.synthetic\",\"version\":\"1.2.3\",\"zipSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"manifestSha256\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"profiles\":[\"cpu\"],\"state\":\"APPROVED\",\"revision\":4});pm.expect(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\");pm.expect(Date.parse(d.updatedAt)).to.be.a(\"number\").and.above(0);pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/vision/plugin-versions/vgl.synthetic/1.2.3/publish",
+        "route": "/api/v1/vision/plugin-versions/{pluginId}/{version}/{action:approve|publish|revoke}",
+        "label": "拒绝旧修订发布",
+        "status": 409,
+        "script": "pm.test(\"失败不返回资源\",function(){const j=pm.response.json();pm.expect(j.data==null).to.equal(true);pm.expect(j.msg).to.be.a(\"string\").and.not.empty;});pm.test(\"错误不缓存\",function(){pm.expect(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\");pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 409,
+        "msg": "版本已存在、状态或修订冲突",
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"expectedRevision\":3}"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/vision/plugin-versions/vgl.synthetic/1.2.3",
+        "route": "/api/v1/vision/plugin-versions/{pluginId}/{version}",
+        "label": "发布冲突后保留原状态",
+        "status": 200,
+        "script": "pm.test(\"版本、摘要与修订号 APPROVED\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d).to.deep.include({\"pluginId\":\"vgl.synthetic\",\"version\":\"1.2.3\",\"zipSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"manifestSha256\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"profiles\":[\"cpu\"],\"state\":\"APPROVED\",\"revision\":4});pm.expect(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\");pm.expect(Date.parse(d.updatedAt)).to.be.a(\"number\").and.above(0);pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/vision/plugin-versions/vgl.synthetic/1.2.3/publish",
+        "route": "/api/v1/vision/plugin-versions/{pluginId}/{version}/{action:approve|publish|revoke}",
+        "label": "发布指定版本",
+        "status": 200,
+        "script": "pm.test(\"版本、摘要与修订号 PUBLISHED\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d).to.deep.include({\"pluginId\":\"vgl.synthetic\",\"version\":\"1.2.3\",\"zipSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"manifestSha256\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"profiles\":[\"cpu\"],\"state\":\"PUBLISHED\",\"revision\":5});pm.expect(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\");pm.expect(Date.parse(d.updatedAt)).to.be.a(\"number\").and.above(0);pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"expectedRevision\":4}"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/vision/plugin-versions/vgl.synthetic/1.2.3/publish",
+        "route": "/api/v1/vision/plugin-versions/{pluginId}/{version}/{action:approve|publish|revoke}",
+        "label": "发布重放不增加版本",
+        "status": 200,
+        "script": "pm.test(\"版本、摘要与修订号 PUBLISHED\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d).to.deep.include({\"pluginId\":\"vgl.synthetic\",\"version\":\"1.2.3\",\"zipSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"manifestSha256\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"profiles\":[\"cpu\"],\"state\":\"PUBLISHED\",\"revision\":5});pm.expect(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\");pm.expect(Date.parse(d.updatedAt)).to.be.a(\"number\").and.above(0);pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"expectedRevision\":4}"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/vision/plugin-versions/vgl.synthetic/1.2.3",
+        "route": "/api/v1/vision/plugin-versions/{pluginId}/{version}",
+        "label": "发布后回读",
+        "status": 200,
+        "script": "pm.test(\"版本、摘要与修订号 PUBLISHED\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d).to.deep.include({\"pluginId\":\"vgl.synthetic\",\"version\":\"1.2.3\",\"zipSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"manifestSha256\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"profiles\":[\"cpu\"],\"state\":\"PUBLISHED\",\"revision\":5});pm.expect(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\");pm.expect(Date.parse(d.updatedAt)).to.be.a(\"number\").and.above(0);pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/vision/plugin-versions/vgl.synthetic/1.2.3/revoke",
+        "route": "/api/v1/vision/plugin-versions/{pluginId}/{version}/{action:approve|publish|revoke}",
+        "label": "拒绝旧修订撤销",
+        "status": 409,
+        "script": "pm.test(\"失败不返回资源\",function(){const j=pm.response.json();pm.expect(j.data==null).to.equal(true);pm.expect(j.msg).to.be.a(\"string\").and.not.empty;});pm.test(\"错误不缓存\",function(){pm.expect(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\");pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 409,
+        "msg": "版本已存在、状态或修订冲突",
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"expectedRevision\":4}"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/vision/plugin-versions/vgl.synthetic/1.2.3",
+        "route": "/api/v1/vision/plugin-versions/{pluginId}/{version}",
+        "label": "撤销冲突后保留原状态",
+        "status": 200,
+        "script": "pm.test(\"版本、摘要与修订号 PUBLISHED\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d).to.deep.include({\"pluginId\":\"vgl.synthetic\",\"version\":\"1.2.3\",\"zipSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"manifestSha256\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"profiles\":[\"cpu\"],\"state\":\"PUBLISHED\",\"revision\":5});pm.expect(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\");pm.expect(Date.parse(d.updatedAt)).to.be.a(\"number\").and.above(0);pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/vision/plugin-versions/vgl.synthetic/1.2.3/revoke",
+        "route": "/api/v1/vision/plugin-versions/{pluginId}/{version}/{action:approve|publish|revoke}",
+        "label": "撤销指定版本",
+        "status": 200,
+        "script": "pm.test(\"版本、摘要与修订号 REVOKED\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d).to.deep.include({\"pluginId\":\"vgl.synthetic\",\"version\":\"1.2.3\",\"zipSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"manifestSha256\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"profiles\":[\"cpu\"],\"state\":\"REVOKED\",\"revision\":6});pm.expect(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\");pm.expect(Date.parse(d.updatedAt)).to.be.a(\"number\").and.above(0);pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"expectedRevision\":5}"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/vision/plugin-versions/vgl.synthetic/1.2.3/revoke",
+        "route": "/api/v1/vision/plugin-versions/{pluginId}/{version}/{action:approve|publish|revoke}",
+        "label": "撤销重放不增加版本",
+        "status": 200,
+        "script": "pm.test(\"版本、摘要与修订号 REVOKED\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d).to.deep.include({\"pluginId\":\"vgl.synthetic\",\"version\":\"1.2.3\",\"zipSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"manifestSha256\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"profiles\":[\"cpu\"],\"state\":\"REVOKED\",\"revision\":6});pm.expect(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\");pm.expect(Date.parse(d.updatedAt)).to.be.a(\"number\").and.above(0);pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"expectedRevision\":5}"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/vision/plugin-versions/vgl.synthetic/1.2.3",
+        "route": "/api/v1/vision/plugin-versions/{pluginId}/{version}",
+        "label": "撤销后回读",
+        "status": 200,
+        "script": "pm.test(\"版本、摘要与修订号 REVOKED\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d).to.deep.include({\"pluginId\":\"vgl.synthetic\",\"version\":\"1.2.3\",\"zipSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"manifestSha256\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"profiles\":[\"cpu\"],\"state\":\"REVOKED\",\"revision\":6});pm.expect(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\");pm.expect(Date.parse(d.updatedAt)).to.be.a(\"number\").and.above(0);pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/vision/plugin-versions/vgl.synthetic/1.2.3/publish",
+        "route": "/api/v1/vision/plugin-versions/{pluginId}/{version}/{action:approve|publish|revoke}",
+        "label": "撤销后禁止越级再发布",
+        "status": 409,
+        "script": "pm.test(\"失败不返回资源\",function(){const j=pm.response.json();pm.expect(j.data==null).to.equal(true);pm.expect(j.msg).to.be.a(\"string\").and.not.empty;});pm.test(\"错误不缓存\",function(){pm.expect(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\");pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 409,
+        "msg": "版本已存在、状态或修订冲突",
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"expectedRevision\":6}"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/vision/plugin-versions/vgl.synthetic/1.2.3",
+        "route": "/api/v1/vision/plugin-versions/{pluginId}/{version}",
+        "label": "核对最终撤销状态",
+        "status": 200,
+        "script": "pm.test(\"版本、摘要与修订号 REVOKED\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d).to.deep.include({\"pluginId\":\"vgl.synthetic\",\"version\":\"1.2.3\",\"zipSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"manifestSha256\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"profiles\":[\"cpu\"],\"state\":\"REVOKED\",\"revision\":6});pm.expect(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\");pm.expect(Date.parse(d.updatedAt)).to.be.a(\"number\").and.above(0);pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "method": "POST",
+        "path": "/auth/logout",
+        "route": "/auth/logout",
+        "label": "退出并清除本地会话",
+        "status": 200,
+        "script": "pm.test(\"退出响应与令牌清除\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d==null).to.equal(true);pm.variables.unset(\"qaToken\");pm.expect(pm.variables.get(\"qaToken\")).to.equal(undefined);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      }
+    ],
+    "插件登记、自检、审批、发布及撤销 /v1/vision/plugin-versions": [
+      {
+        "method": "POST",
+        "path": "/auth/login",
+        "route": "/auth/login",
+        "label": "管理员登录",
+        "status": 200,
+        "script": "pm.test(\"获得临时会话\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d.accessToken).to.be.a(\"string\").and.not.empty;pm.variables.set(\"qaToken\",d.accessToken);});",
+        "code": 0,
+        "body": "{\"username\":\"admin\",\"password\":\"{{qaPassword}}\"}"
+      },
+      {
+        "method": "GET",
+        "path": "/v1/vision/plugin-versions/vgl.synthetic/1.2.4",
+        "route": "/v1/vision/plugin-versions/{pluginId}/{version}",
+        "label": "登记前无该版本",
+        "status": 404,
+        "script": "pm.test(\"失败不返回资源\",function(){const j=pm.response.json();pm.expect(j.data==null).to.equal(true);pm.expect(j.msg).to.be.a(\"string\").and.not.empty;});pm.test(\"错误不缓存\",function(){pm.expect(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\");pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 404,
+        "msg": "未找到插件版本",
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "method": "POST",
+        "path": "/v1/vision/plugin-versions",
+        "route": "/v1/vision/plugin-versions",
+        "label": "拒绝不匹配制品摘要",
+        "status": 400,
+        "script": "pm.test(\"失败不返回资源\",function(){const j=pm.response.json();pm.expect(j.data==null).to.equal(true);pm.expect(j.msg).to.be.a(\"string\").and.not.empty;});pm.test(\"错误不缓存\",function(){pm.expect(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\");pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 400,
+        "msg": "制品未审核或摘要不匹配",
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          },
+          {
+            "name": "Idempotency-Key",
+            "value": "vgl-version-1",
+            "enable": true
+          }
+        ],
+        "body": "{\"uploadRef\":\"upload-1-2-4\",\"zipSha256\":\"9999999999999999999999999999999999999999999999999999999999999999\"}"
+      },
+      {
+        "method": "GET",
+        "path": "/v1/vision/plugin-versions/vgl.synthetic/1.2.4",
+        "route": "/v1/vision/plugin-versions/{pluginId}/{version}",
+        "label": "错误输入没有写入",
+        "status": 404,
+        "script": "pm.test(\"失败不返回资源\",function(){const j=pm.response.json();pm.expect(j.data==null).to.equal(true);pm.expect(j.msg).to.be.a(\"string\").and.not.empty;});pm.test(\"错误不缓存\",function(){pm.expect(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\");pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 404,
+        "msg": "未找到插件版本",
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "method": "POST",
+        "path": "/v1/vision/plugin-versions",
+        "route": "/v1/vision/plugin-versions",
+        "label": "使用可信制品回执登记",
+        "status": 200,
+        "script": "pm.test(\"版本、摘要与修订号 UPLOADED\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d).to.deep.include({\"pluginId\":\"vgl.synthetic\",\"version\":\"1.2.4\",\"zipSha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"manifestSha256\":\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\",\"profiles\":[\"cpu\"],\"state\":\"UPLOADED\",\"revision\":0});pm.expect(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\");pm.expect(Date.parse(d.updatedAt)).to.be.a(\"number\").and.above(0);pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          },
+          {
+            "name": "Idempotency-Key",
+            "value": "vgl-version-1",
+            "enable": true
+          }
+        ],
+        "body": "{\"uploadRef\":\"upload-1-2-4\",\"zipSha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}"
+      },
+      {
+        "method": "GET",
+        "path": "/v1/vision/plugin-versions/vgl.synthetic/1.2.4",
+        "route": "/v1/vision/plugin-versions/{pluginId}/{version}",
+        "label": "核对三个可信自检阶段",
+        "status": 200,
+        "script": "pm.test(\"版本、摘要与修订号 SELF_TESTED\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d).to.deep.include({\"pluginId\":\"vgl.synthetic\",\"version\":\"1.2.4\",\"zipSha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"manifestSha256\":\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\",\"profiles\":[\"cpu\"],\"state\":\"SELF_TESTED\",\"revision\":3});pm.expect(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\");pm.expect(Date.parse(d.updatedAt)).to.be.a(\"number\").and.above(0);pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "pre": "setTimeout(function(){},450);"
+      },
+      {
+        "method": "POST",
+        "path": "/v1/vision/plugin-versions",
+        "route": "/v1/vision/plugin-versions",
+        "label": "登记重放不回退状态",
+        "status": 200,
+        "script": "pm.test(\"版本、摘要与修订号 SELF_TESTED\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d).to.deep.include({\"pluginId\":\"vgl.synthetic\",\"version\":\"1.2.4\",\"zipSha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"manifestSha256\":\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\",\"profiles\":[\"cpu\"],\"state\":\"SELF_TESTED\",\"revision\":3});pm.expect(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\");pm.expect(Date.parse(d.updatedAt)).to.be.a(\"number\").and.above(0);pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          },
+          {
+            "name": "Idempotency-Key",
+            "value": "vgl-version-1",
+            "enable": true
+          }
+        ],
+        "body": "{\"uploadRef\":\"upload-1-2-4\",\"zipSha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}"
+      },
+      {
+        "method": "POST",
+        "path": "/v1/vision/plugin-versions",
+        "route": "/v1/vision/plugin-versions",
+        "label": "同键不同摘要拒绝",
+        "status": 409,
+        "script": "pm.test(\"失败不返回资源\",function(){const j=pm.response.json();pm.expect(j.data==null).to.equal(true);pm.expect(j.msg).to.be.a(\"string\").and.not.empty;});pm.test(\"错误不缓存\",function(){pm.expect(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\");pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 409,
+        "msg": "版本已存在、状态或修订冲突",
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          },
+          {
+            "name": "Idempotency-Key",
+            "value": "vgl-version-1",
+            "enable": true
+          }
+        ],
+        "body": "{\"uploadRef\":\"upload-1-2-4\",\"zipSha256\":\"8888888888888888888888888888888888888888888888888888888888888888\"}"
+      },
+      {
+        "method": "POST",
+        "path": "/v1/vision/plugin-versions/vgl.synthetic/1.2.4/approve",
+        "route": "/v1/vision/plugin-versions/{pluginId}/{version}/{action:approve|publish|revoke}",
+        "label": "拒绝旧修订审批",
+        "status": 409,
+        "script": "pm.test(\"失败不返回资源\",function(){const j=pm.response.json();pm.expect(j.data==null).to.equal(true);pm.expect(j.msg).to.be.a(\"string\").and.not.empty;});pm.test(\"错误不缓存\",function(){pm.expect(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\");pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 409,
+        "msg": "版本已存在、状态或修订冲突",
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"expectedRevision\":2}"
+      },
+      {
+        "method": "GET",
+        "path": "/v1/vision/plugin-versions/vgl.synthetic/1.2.4",
+        "route": "/v1/vision/plugin-versions/{pluginId}/{version}",
+        "label": "审批冲突后保留原状态",
+        "status": 200,
+        "script": "pm.test(\"版本、摘要与修订号 SELF_TESTED\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d).to.deep.include({\"pluginId\":\"vgl.synthetic\",\"version\":\"1.2.4\",\"zipSha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"manifestSha256\":\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\",\"profiles\":[\"cpu\"],\"state\":\"SELF_TESTED\",\"revision\":3});pm.expect(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\");pm.expect(Date.parse(d.updatedAt)).to.be.a(\"number\").and.above(0);pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "method": "POST",
+        "path": "/v1/vision/plugin-versions/vgl.synthetic/1.2.4/approve",
+        "route": "/v1/vision/plugin-versions/{pluginId}/{version}/{action:approve|publish|revoke}",
+        "label": "审批指定版本",
+        "status": 200,
+        "script": "pm.test(\"版本、摘要与修订号 APPROVED\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d).to.deep.include({\"pluginId\":\"vgl.synthetic\",\"version\":\"1.2.4\",\"zipSha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"manifestSha256\":\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\",\"profiles\":[\"cpu\"],\"state\":\"APPROVED\",\"revision\":4});pm.expect(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\");pm.expect(Date.parse(d.updatedAt)).to.be.a(\"number\").and.above(0);pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"expectedRevision\":3}"
+      },
+      {
+        "method": "POST",
+        "path": "/v1/vision/plugin-versions/vgl.synthetic/1.2.4/approve",
+        "route": "/v1/vision/plugin-versions/{pluginId}/{version}/{action:approve|publish|revoke}",
+        "label": "审批重放不增加版本",
+        "status": 200,
+        "script": "pm.test(\"版本、摘要与修订号 APPROVED\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d).to.deep.include({\"pluginId\":\"vgl.synthetic\",\"version\":\"1.2.4\",\"zipSha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"manifestSha256\":\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\",\"profiles\":[\"cpu\"],\"state\":\"APPROVED\",\"revision\":4});pm.expect(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\");pm.expect(Date.parse(d.updatedAt)).to.be.a(\"number\").and.above(0);pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"expectedRevision\":3}"
+      },
+      {
+        "method": "GET",
+        "path": "/v1/vision/plugin-versions/vgl.synthetic/1.2.4",
+        "route": "/v1/vision/plugin-versions/{pluginId}/{version}",
+        "label": "审批后回读",
+        "status": 200,
+        "script": "pm.test(\"版本、摘要与修订号 APPROVED\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d).to.deep.include({\"pluginId\":\"vgl.synthetic\",\"version\":\"1.2.4\",\"zipSha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"manifestSha256\":\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\",\"profiles\":[\"cpu\"],\"state\":\"APPROVED\",\"revision\":4});pm.expect(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\");pm.expect(Date.parse(d.updatedAt)).to.be.a(\"number\").and.above(0);pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "method": "POST",
+        "path": "/v1/vision/plugin-versions/vgl.synthetic/1.2.4/publish",
+        "route": "/v1/vision/plugin-versions/{pluginId}/{version}/{action:approve|publish|revoke}",
+        "label": "拒绝旧修订发布",
+        "status": 409,
+        "script": "pm.test(\"失败不返回资源\",function(){const j=pm.response.json();pm.expect(j.data==null).to.equal(true);pm.expect(j.msg).to.be.a(\"string\").and.not.empty;});pm.test(\"错误不缓存\",function(){pm.expect(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\");pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 409,
+        "msg": "版本已存在、状态或修订冲突",
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"expectedRevision\":3}"
+      },
+      {
+        "method": "GET",
+        "path": "/v1/vision/plugin-versions/vgl.synthetic/1.2.4",
+        "route": "/v1/vision/plugin-versions/{pluginId}/{version}",
+        "label": "发布冲突后保留原状态",
+        "status": 200,
+        "script": "pm.test(\"版本、摘要与修订号 APPROVED\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d).to.deep.include({\"pluginId\":\"vgl.synthetic\",\"version\":\"1.2.4\",\"zipSha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"manifestSha256\":\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\",\"profiles\":[\"cpu\"],\"state\":\"APPROVED\",\"revision\":4});pm.expect(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\");pm.expect(Date.parse(d.updatedAt)).to.be.a(\"number\").and.above(0);pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "method": "POST",
+        "path": "/v1/vision/plugin-versions/vgl.synthetic/1.2.4/publish",
+        "route": "/v1/vision/plugin-versions/{pluginId}/{version}/{action:approve|publish|revoke}",
+        "label": "发布指定版本",
+        "status": 200,
+        "script": "pm.test(\"版本、摘要与修订号 PUBLISHED\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d).to.deep.include({\"pluginId\":\"vgl.synthetic\",\"version\":\"1.2.4\",\"zipSha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"manifestSha256\":\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\",\"profiles\":[\"cpu\"],\"state\":\"PUBLISHED\",\"revision\":5});pm.expect(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\");pm.expect(Date.parse(d.updatedAt)).to.be.a(\"number\").and.above(0);pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"expectedRevision\":4}"
+      },
+      {
+        "method": "POST",
+        "path": "/v1/vision/plugin-versions/vgl.synthetic/1.2.4/publish",
+        "route": "/v1/vision/plugin-versions/{pluginId}/{version}/{action:approve|publish|revoke}",
+        "label": "发布重放不增加版本",
+        "status": 200,
+        "script": "pm.test(\"版本、摘要与修订号 PUBLISHED\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d).to.deep.include({\"pluginId\":\"vgl.synthetic\",\"version\":\"1.2.4\",\"zipSha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"manifestSha256\":\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\",\"profiles\":[\"cpu\"],\"state\":\"PUBLISHED\",\"revision\":5});pm.expect(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\");pm.expect(Date.parse(d.updatedAt)).to.be.a(\"number\").and.above(0);pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"expectedRevision\":4}"
+      },
+      {
+        "method": "GET",
+        "path": "/v1/vision/plugin-versions/vgl.synthetic/1.2.4",
+        "route": "/v1/vision/plugin-versions/{pluginId}/{version}",
+        "label": "发布后回读",
+        "status": 200,
+        "script": "pm.test(\"版本、摘要与修订号 PUBLISHED\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d).to.deep.include({\"pluginId\":\"vgl.synthetic\",\"version\":\"1.2.4\",\"zipSha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"manifestSha256\":\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\",\"profiles\":[\"cpu\"],\"state\":\"PUBLISHED\",\"revision\":5});pm.expect(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\");pm.expect(Date.parse(d.updatedAt)).to.be.a(\"number\").and.above(0);pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "method": "POST",
+        "path": "/v1/vision/plugin-versions/vgl.synthetic/1.2.4/revoke",
+        "route": "/v1/vision/plugin-versions/{pluginId}/{version}/{action:approve|publish|revoke}",
+        "label": "拒绝旧修订撤销",
+        "status": 409,
+        "script": "pm.test(\"失败不返回资源\",function(){const j=pm.response.json();pm.expect(j.data==null).to.equal(true);pm.expect(j.msg).to.be.a(\"string\").and.not.empty;});pm.test(\"错误不缓存\",function(){pm.expect(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\");pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 409,
+        "msg": "版本已存在、状态或修订冲突",
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"expectedRevision\":4}"
+      },
+      {
+        "method": "GET",
+        "path": "/v1/vision/plugin-versions/vgl.synthetic/1.2.4",
+        "route": "/v1/vision/plugin-versions/{pluginId}/{version}",
+        "label": "撤销冲突后保留原状态",
+        "status": 200,
+        "script": "pm.test(\"版本、摘要与修订号 PUBLISHED\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d).to.deep.include({\"pluginId\":\"vgl.synthetic\",\"version\":\"1.2.4\",\"zipSha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"manifestSha256\":\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\",\"profiles\":[\"cpu\"],\"state\":\"PUBLISHED\",\"revision\":5});pm.expect(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\");pm.expect(Date.parse(d.updatedAt)).to.be.a(\"number\").and.above(0);pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "method": "POST",
+        "path": "/v1/vision/plugin-versions/vgl.synthetic/1.2.4/revoke",
+        "route": "/v1/vision/plugin-versions/{pluginId}/{version}/{action:approve|publish|revoke}",
+        "label": "撤销指定版本",
+        "status": 200,
+        "script": "pm.test(\"版本、摘要与修订号 REVOKED\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d).to.deep.include({\"pluginId\":\"vgl.synthetic\",\"version\":\"1.2.4\",\"zipSha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"manifestSha256\":\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\",\"profiles\":[\"cpu\"],\"state\":\"REVOKED\",\"revision\":6});pm.expect(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\");pm.expect(Date.parse(d.updatedAt)).to.be.a(\"number\").and.above(0);pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"expectedRevision\":5}"
+      },
+      {
+        "method": "POST",
+        "path": "/v1/vision/plugin-versions/vgl.synthetic/1.2.4/revoke",
+        "route": "/v1/vision/plugin-versions/{pluginId}/{version}/{action:approve|publish|revoke}",
+        "label": "撤销重放不增加版本",
+        "status": 200,
+        "script": "pm.test(\"版本、摘要与修订号 REVOKED\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d).to.deep.include({\"pluginId\":\"vgl.synthetic\",\"version\":\"1.2.4\",\"zipSha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"manifestSha256\":\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\",\"profiles\":[\"cpu\"],\"state\":\"REVOKED\",\"revision\":6});pm.expect(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\");pm.expect(Date.parse(d.updatedAt)).to.be.a(\"number\").and.above(0);pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"expectedRevision\":5}"
+      },
+      {
+        "method": "GET",
+        "path": "/v1/vision/plugin-versions/vgl.synthetic/1.2.4",
+        "route": "/v1/vision/plugin-versions/{pluginId}/{version}",
+        "label": "撤销后回读",
+        "status": 200,
+        "script": "pm.test(\"版本、摘要与修订号 REVOKED\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d).to.deep.include({\"pluginId\":\"vgl.synthetic\",\"version\":\"1.2.4\",\"zipSha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"manifestSha256\":\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\",\"profiles\":[\"cpu\"],\"state\":\"REVOKED\",\"revision\":6});pm.expect(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\");pm.expect(Date.parse(d.updatedAt)).to.be.a(\"number\").and.above(0);pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "method": "POST",
+        "path": "/v1/vision/plugin-versions/vgl.synthetic/1.2.4/publish",
+        "route": "/v1/vision/plugin-versions/{pluginId}/{version}/{action:approve|publish|revoke}",
+        "label": "撤销后禁止越级再发布",
+        "status": 409,
+        "script": "pm.test(\"失败不返回资源\",function(){const j=pm.response.json();pm.expect(j.data==null).to.equal(true);pm.expect(j.msg).to.be.a(\"string\").and.not.empty;});pm.test(\"错误不缓存\",function(){pm.expect(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\");pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 409,
+        "msg": "版本已存在、状态或修订冲突",
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"expectedRevision\":6}"
+      },
+      {
+        "method": "GET",
+        "path": "/v1/vision/plugin-versions/vgl.synthetic/1.2.4",
+        "route": "/v1/vision/plugin-versions/{pluginId}/{version}",
+        "label": "核对最终撤销状态",
+        "status": 200,
+        "script": "pm.test(\"版本、摘要与修订号 REVOKED\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d).to.deep.include({\"pluginId\":\"vgl.synthetic\",\"version\":\"1.2.4\",\"zipSha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"manifestSha256\":\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\",\"profiles\":[\"cpu\"],\"state\":\"REVOKED\",\"revision\":6});pm.expect(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\");pm.expect(Date.parse(d.updatedAt)).to.be.a(\"number\").and.above(0);pm.expect(pm.response.text()).not.to.match(/\"(storageKey|stagingKey|workerNode|claimToken|leaseUntil|payload|idempotencyKey|internalUrl|uploadRef|imageSet|evidenceSha)\"\\s*:/i);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "method": "POST",
+        "path": "/auth/logout",
+        "route": "/auth/logout",
+        "label": "退出并清除本地会话",
+        "status": 200,
+        "script": "pm.test(\"退出响应与令牌清除\",function(){const j=pm.response.json(),d=j.data;pm.expect(j.msg).to.equal(\"操作成功\");pm.expect(d==null).to.equal(true);pm.variables.unset(\"qaToken\");pm.expect(pm.variables.get(\"qaToken\")).to.equal(undefined);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      }
+    ]
+  }
+}

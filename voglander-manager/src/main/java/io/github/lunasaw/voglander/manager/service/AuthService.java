@@ -23,17 +23,17 @@ public interface AuthService {
     /**
      * 用户登出
      *
-     * @param userId 用户ID
+     * @param token 当前会话的访问令牌
      */
-    void logout(Long userId);
+    void logout(String token);
 
     /**
      * 刷新token
      *
-     * @param userId 用户ID
-     * @return 新的token
+     * @param token 当前会话的访问令牌
+     * @return 新的token，无效或已退出时返回 null
      */
-    String refreshToken(Long userId);
+    String refreshToken(String token);
 
     /**
      * 获取用户权限码

@@ -54,6 +54,26 @@ class SseControllerTest {
     }
 
     @Test
+    void labTopicsRequireSpecificPermissionBeforeRegistration() throws Exception {
+        UserDTO user = new UserDTO();
+        user.setId(42L);
+        user.setPermissions(java.util.Collections.emptyList());
+        when(authService.getUserByToken("tok")).thenReturn(user);
+        for (String topics : java.util.List.of("onviflab", "device, onviflab.trace")) {
+            mvc.perform(get("/api/v1/stream/events").param("token", "tok").param("topics", topics))
+                .andExpect(status().isForbidden());
+        }
+        verifyNoInteractions(sseEventBus);
+
+        user.setPermissions(java.util.List.of("Media:Onvif:List"));
+        when(sseEventBus.register(any(SseSubscriptionContext.class))).thenReturn(new SseEmitter());
+        mvc.perform(get("/api/v1/stream/events").param("token", "tok").param("topics", "onviflab.trace"))
+            .andExpect(status().isOk());
+        verify(sseEventBus).register(argThat(context -> context.getUserId().equals("42")
+            && context.getTopics().equals(java.util.Set.of("onviflab.trace"))));
+    }
+
+    @Test
     void subscribe_acceptsArbitraryTopicsWithoutPermissionsAndNeverUsesTokenAsIdentity() throws Exception {
         UserDTO user = new UserDTO();
         user.setId(42L);

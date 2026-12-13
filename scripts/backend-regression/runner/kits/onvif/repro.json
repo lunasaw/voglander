@@ -1,0 +1,247 @@
+{
+  "version": "onvif-4.0",
+  "project": 6629203,
+  "branch": 6336767,
+  "groups": {
+    "ONVIF 发现确认与信任清理": [
+      {
+        "label": "管理员登录",
+        "method": "POST",
+        "path": "/auth/login",
+        "route": "/auth/login",
+        "status": 200,
+        "script": "pm.test(\"管理员登录\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d.accessToken).to.be.a(\"string\").and.not.empty;save(\"qaToken\",d.accessToken);});",
+        "code": 0,
+        "body": "{\"username\":\"admin\",\"password\":\"{{qaPassword}}\"}"
+      },
+      {
+        "label": "确认无占用节点",
+        "method": "GET",
+        "path": "/api/v1/onvif/nodes",
+        "route": "/api/v1/onvif/nodes",
+        "status": 200,
+        "script": "pm.test(\"确认无占用节点\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql([]);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "创建隔离节点",
+        "method": "POST",
+        "path": "/api/v1/mediaNode/insert",
+        "route": "/api/v1/mediaNode/insert",
+        "status": 200,
+        "script": "pm.test(\"创建隔离节点\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(Number(d)).to.be.above(0);save(\"onNode\",String(d));});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"name\":\"V4 isolated ZLM\",\"serverId\":\"zlm-product\",\"host\":\"http://127.0.0.1:19192\",\"secret\":\"synthetic\",\"enabled\":true,\"hookEnabled\":false,\"weight\":1}"
+      },
+      {
+        "label": "核对节点身份",
+        "method": "GET",
+        "path": "/api/v1/onvif/nodes",
+        "route": "/api/v1/onvif/nodes",
+        "status": 200,
+        "script": "pm.test(\"核对节点身份\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql([{id:\"zlm-product\",name:\"V4 isolated ZLM\"}]);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "创建规则不回显凭据",
+        "method": "POST",
+        "path": "/api/v1/onvif/credential-discovery/rules",
+        "route": "/api/v1/onvif/credential-discovery/rules",
+        "status": 200,
+        "script": "pm.test(\"创建规则不回显凭据\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d.id).to.match(/^[0-9a-f]{32}$/);e(d.label).to.eql(\"V4 Rule\");e(d.manufacturer).to.eql(\"voglander lab\");e(d).not.to.have.property(\"username\");e(d).not.to.have.property(\"password\");save(\"onRule\",d.id);e(pm.response.text()).not.to.include(v(\"qaCameraPassword\"));e(pm.response.text()).not.to.include(\"sealed_password\");});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"label\":\"V4 Rule\",\"node\":\"zlm-product\",\"cidr\":\"127.0.0.1/32\",\"manufacturer\":\"Voglander Lab\",\"username\":\"synthetic\",\"password\":\"{{qaCameraPassword}}\"}"
+      },
+      {
+        "label": "首次发现待确认",
+        "method": "POST",
+        "path": "/api/v1/onvif/credential-discovery/scan?node=zlm-product",
+        "route": "/api/v1/onvif/credential-discovery/scan",
+        "status": 200,
+        "script": "pm.test(\"首次发现待确认\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.have.length(1);e(d[0]).to.include({address:\"http://127.0.0.1:19193/onvif/device_service\",state:\"pending\",info:null,rule:null});});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "确认并核对相机身份",
+        "method": "POST",
+        "path": "/api/v1/onvif/credential-discovery/confirm",
+        "route": "/api/v1/onvif/credential-discovery/confirm",
+        "status": 200,
+        "script": "pm.test(\"确认并核对相机身份\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d.camera).to.include({\"name\":\"V4 Camera\",\"node\":\"zlm-product\",\"address\":\"http://127.0.0.1:19193/onvif/device_service\"});e(d.camera.id).to.match(/^[0-9a-f-]{36}$/);e(d.info.manufacturer).to.eql(\"Voglander Lab\");e(d.info.serial).to.match(/^[0-9a-f]{12}$/);save(\"onCam\",d.camera.id);save(\"onSerial\",d.info.serial);e(pm.response.text()).not.to.include(v(\"qaCameraPassword\"));e(pm.response.text()).not.to.include(\"sealed_password\");});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "body": "{\"name\":\"V4 Camera\",\"node\":\"zlm-product\",\"address\":\"http://127.0.0.1:19193/onvif/device_service\",\"manufacturer\":\"Voglander Lab\",\"ruleId\":\"{{onRule}}\"}"
+      },
+      {
+        "label": "删除凭据规则",
+        "method": "DELETE",
+        "path": "/api/v1/onvif/credential-discovery/rules/{{onRule}}",
+        "route": "/api/v1/onvif/credential-discovery/rules/{id}",
+        "status": 200,
+        "script": "pm.test(\"删除凭据规则\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(r.msg).to.eql(\"操作成功\");e(r).not.to.have.property(\"data\");});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "确认规则已移除",
+        "method": "GET",
+        "path": "/api/v1/onvif/credential-discovery/rules",
+        "route": "/api/v1/onvif/credential-discovery/rules",
+        "status": 200,
+        "script": "pm.test(\"确认规则已移除\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql({items:[],available:true});});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "删除已登记相机",
+        "method": "DELETE",
+        "path": "/api/v1/onvif/devices/{{onCam}}",
+        "route": "/api/v1/onvif/devices/{id}",
+        "status": 200,
+        "script": "pm.test(\"删除已登记相机\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(r.msg).to.eql(\"操作成功\");e(r).not.to.have.property(\"data\");});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "设备详情确已删除",
+        "method": "GET",
+        "path": "/api/v1/onvif/devices/{{onCam}}",
+        "route": "/api/v1/onvif/devices/{id}",
+        "status": 404,
+        "script": "pm.test(\"设备详情确已删除\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(r).not.to.have.property(\"data\");});",
+        "code": 404,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "msg": "ONVIF 设备不存在"
+      },
+      {
+        "label": "设备列表清空",
+        "method": "GET",
+        "path": "/api/v1/onvif/devices",
+        "route": "/api/v1/onvif/devices",
+        "status": 200,
+        "script": "pm.test(\"设备列表清空\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql([]);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "删除本次节点",
+        "method": "DELETE",
+        "path": "/api/v1/mediaNode/delete/{{onNode}}",
+        "route": "/api/v1/mediaNode/delete/{id}",
+        "status": 200,
+        "script": "pm.test(\"删除本次节点\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(r.msg).to.eql(\"删除成功\");e(r).not.to.have.property(\"data\");});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "节点清空",
+        "method": "GET",
+        "path": "/api/v1/onvif/nodes",
+        "route": "/api/v1/onvif/nodes",
+        "status": 200,
+        "script": "pm.test(\"节点清空\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(d).to.eql([]);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      },
+      {
+        "label": "登出并销毁本地令牌",
+        "method": "POST",
+        "path": "/auth/logout",
+        "route": "/auth/logout",
+        "status": 200,
+        "script": "pm.test(\"登出并销毁本地令牌\",function(){const r=pm.response.json(),d=r.data;const e=pm.expect,v=k=>pm.variables.get(k),save=(k,x)=>pm.variables.set(k,x);e(r.msg).to.eql(\"操作成功\");e(r).not.to.have.property(\"data\");pm.variables.unset(\"qaToken\");e(v(\"qaToken\")).to.eql(undefined);});",
+        "code": 0,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ]
+      }
+    ]
+  }
+}

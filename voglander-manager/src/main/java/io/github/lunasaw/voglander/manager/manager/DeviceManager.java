@@ -383,24 +383,8 @@ public class DeviceManager {
             throw new IllegalArgumentException("页大小必须在1-1000之间");
 
         try {
-            LambdaQueryWrapper<DeviceDO> queryWrapper = new LambdaQueryWrapper<>();
-
-            // 使用condition参数避免空值判断，只有非空时才添加条件
-            if (deviceDTO != null) {
-                queryWrapper.eq(deviceDTO.getId() != null, DeviceDO::getId, deviceDTO.getId())
-                    .eq(deviceDTO.getDeviceId() != null, DeviceDO::getDeviceId, deviceDTO.getDeviceId())
-                    .eq(deviceDTO.getStatus() != null, DeviceDO::getStatus, deviceDTO.getStatus())
-                    .like(deviceDTO.getName() != null, DeviceDO::getName, deviceDTO.getName())
-                    .eq(deviceDTO.getIp() != null, DeviceDO::getIp, deviceDTO.getIp())
-                    .eq(deviceDTO.getPort() != null, DeviceDO::getPort, deviceDTO.getPort())
-                    .eq(deviceDTO.getServerIp() != null, DeviceDO::getServerIp, deviceDTO.getServerIp())
-                    .eq(deviceDTO.getType() != null, DeviceDO::getType, deviceDTO.getType());
-            }
-
-            queryWrapper.orderByDesc(DeviceDO::getCreateTime);
-
             Page<DeviceDO> pageQuery = new Page<>(page, size);
-            Page<DeviceDO> doPage = deviceService.page(pageQuery, queryWrapper);
+            Page<DeviceDO> doPage = deviceService.page(pageQuery, deviceQuery(deviceDTO));
 
             // 转换为DTO分页结果
             Page<DeviceDTO> dtoPage = new Page<>(page, size);
@@ -417,6 +401,25 @@ public class DeviceManager {
             log.error("分页查询设备失败 - 错误: {}", e.getMessage(), e);
             throw new ServiceException(ServiceExceptionEnum.DEVICE_OPERATION_FAILED, e.getMessage());
         }
+    }
+
+    private LambdaQueryWrapper<DeviceDO> deviceQuery(DeviceDTO deviceDTO) {
+        LambdaQueryWrapper<DeviceDO> queryWrapper = new LambdaQueryWrapper<>();
+
+        // 使用condition参数避免空值判断，只有非空时才添加条件
+        if (deviceDTO != null) {
+            queryWrapper.eq(deviceDTO.getId() != null, DeviceDO::getId, deviceDTO.getId())
+                .eq(deviceDTO.getDeviceId() != null, DeviceDO::getDeviceId, deviceDTO.getDeviceId())
+                .eq(deviceDTO.getStatus() != null, DeviceDO::getStatus, deviceDTO.getStatus())
+                .like(deviceDTO.getName() != null, DeviceDO::getName, deviceDTO.getName())
+                .eq(deviceDTO.getIp() != null, DeviceDO::getIp, deviceDTO.getIp())
+                .eq(deviceDTO.getPort() != null, DeviceDO::getPort, deviceDTO.getPort())
+                .eq(deviceDTO.getServerIp() != null, DeviceDO::getServerIp, deviceDTO.getServerIp())
+                .eq(deviceDTO.getType() != null, DeviceDO::getType, deviceDTO.getType());
+        }
+
+        queryWrapper.orderByDesc(DeviceDO::getCreateTime);
+        return queryWrapper;
     }
 
     /**
@@ -885,8 +888,12 @@ public class DeviceManager {
 
     public List<DeviceDTO> listDeviceDTO(DeviceDO device) {
         DeviceDTO queryDTO = device != null ? deviceAssembler.toDeviceDTO(device) : new DeviceDTO();
-        Page<DeviceDTO> page = getPage(queryDTO, 1, Integer.MAX_VALUE);
-        return page.getRecords();
+        try {
+            return deviceAssembler.toDeviceDTOList(deviceService.list(deviceQuery(queryDTO)));
+        } catch (Exception e) {
+            log.error("查询设备列表失败", e);
+            throw new ServiceException(ServiceExceptionEnum.DEVICE_OPERATION_FAILED, e.getMessage());
+        }
     }
 
     public Page<DeviceDTO> pageQuerySimple(int page, int size) {

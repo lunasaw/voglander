@@ -113,6 +113,16 @@ class LabSipClientTest {
         assertThat(labSipClient.buildFrom().getPassword()).isEqualTo("labPwd");
     }
 
+    @Test
+    void managedLocalUsesEffectiveLocalIdentity() {
+        ReflectionTestUtils.setField(labSipClient, "managedLocal", true);
+        when(labSessionHolder.current()).thenReturn(new LabSessionHolder.Snapshot(
+            "44010000002000000001", "10.1.2.3", 15060, "4401000000", "UDP", "34020000001320000001", "old synthetic"));
+        assertThat(labSipClient.buildTo().getUserId()).isEqualTo("34020000002000000001");
+        assertThat(labSipClient.buildTo().getHostAddress()).isEqualTo("127.0.0.1:5060");
+    }
+
+
     // ── pushCatalog 通道名格式 ─────────────────────────────────────────────
 
     @Test

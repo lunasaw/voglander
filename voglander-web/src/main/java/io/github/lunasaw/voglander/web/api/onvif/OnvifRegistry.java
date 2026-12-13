@@ -7,6 +7,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import com.alibaba.fastjson2.JSON;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.UncategorizedSQLException;
 import org.springframework.stereotype.Component;
@@ -95,8 +96,31 @@ class OnvifRegistry {
         if (jdbc.update("DELETE FROM tb_onvif_device WHERE id = ?", id) != 1) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "ONVIF 设备不存在");
         }
+        if (hasTrustTable()) {
+            jdbc.update("DELETE FROM tb_onvif_credential_trust WHERE camera_id = ?", id);
+        }
         jdbc.update("DELETE FROM tb_device WHERE device_id = ? AND type = ?", "onvif-" + id, DeviceAgreementEnum.ONVIF_IPC.getType());
     }
+
+    /** Databases created before the credential migration can still contain cameras. */
+    private boolean hasTrustTable() {
+        return Boolean.TRUE.equals(jdbc.execute((ConnectionCallback<Boolean>) connection -> {
+            String table = "tb_onvif_credential_trust";
+            String schema = connection.getSchema();
+            try (var tables = connection.getMetaData().getTables(connection.getCatalog(), schema, table,
+                new String[] {"TABLE"})) {
+                // JDBC treats underscores in table and schema patterns as wildcards.
+                while (tables.next()) {
+                    if (table.equalsIgnoreCase(tables.getString("TABLE_NAME"))
+                        && (schema == null || schema.equals(tables.getString("TABLE_SCHEM")))) {
+                        return true;
+                    }
+                }
+                return false;
+            }
+        }));
+    }
+
     private static ResponseStatusException duplicate() {
         return new ResponseStatusException(HttpStatus.CONFLICT, "该媒体节点已添加此设备");
     }

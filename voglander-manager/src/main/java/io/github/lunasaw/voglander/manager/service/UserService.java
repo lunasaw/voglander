@@ -30,6 +30,9 @@ public interface UserService extends IService<UserDO> {
      */
     UserDTO getUserById(Long userId);
 
+    /** Check the revocation marker in the same user snapshot used to resolve the caller. */
+    UserDTO getUserBySession(Long userId, String sessionId);
+
     /**
      * 验证用户密码
      *

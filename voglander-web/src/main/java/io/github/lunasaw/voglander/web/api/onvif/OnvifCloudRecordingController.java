@@ -13,6 +13,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -38,6 +39,12 @@ public class OnvifCloudRecordingController {
         this.network = network;
         this.soap = soap;
         this.provider = provider;
+    }
+
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<AjaxResult<Void>> rejected(ResponseStatusException error) {
+        return ResponseEntity.status(error.getStatusCode()).cacheControl(CacheControl.noStore())
+            .body(AjaxResult.error(error.getStatusCode().value(), error.getReason()));
     }
 
     @GetMapping

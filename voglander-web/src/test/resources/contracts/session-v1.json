@@ -1,0 +1,147 @@
+{
+  "version": "dev-consistency-1",
+  "issue": 273,
+  "scenario": {
+    "id": "session",
+    "roles": [
+      "admin",
+      "ordinary"
+    ],
+    "credentials": "ephemeral synthetic users",
+    "steps": [
+      {
+        "method": "POST",
+        "path": "/auth/login",
+        "body": {
+          "username": "$username",
+          "password": "$password"
+        },
+        "http": 200,
+        "code": 0,
+        "data": {
+          "accessToken": "$A:string!"
+        }
+      },
+      {
+        "method": "GET",
+        "path": "/user/info",
+        "bearer": "A",
+        "http": 200,
+        "code": 0,
+        "data": {
+          "username": "$username"
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/auth/refresh",
+        "bearer": "A",
+        "http": 200,
+        "code": 0,
+        "data": {
+          "data": "$B:string!",
+          "status": 200
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/auth/logout",
+        "bearer": "B",
+        "http": 200,
+        "code": 0,
+        "repeat": 2
+      },
+      {
+        "method": "GET",
+        "path": "/user/info",
+        "bearerEach": [
+          "A",
+          "B"
+        ],
+        "http": 401,
+        "code": 600104,
+        "noData": true
+      },
+      {
+        "method": "POST",
+        "path": "/auth/refresh",
+        "bearerEach": [
+          "A",
+          "B"
+        ],
+        "http": 200,
+        "code": 500,
+        "noData": true
+      },
+      {
+        "method": "GET",
+        "path": "/auth/codes",
+        "bearerEach": [
+          "A",
+          "B"
+        ],
+        "http": 200,
+        "code": 500,
+        "noData": true
+      },
+      {
+        "method": "GET",
+        "path": "/system/menu/all",
+        "bearerEach": [
+          "A",
+          "B"
+        ],
+        "http": 200,
+        "code": 500,
+        "noData": true
+      },
+      {
+        "method": "GET",
+        "path": "/system/menu/permissions",
+        "bearerEach": [
+          "A",
+          "B"
+        ],
+        "http": 200,
+        "code": 500,
+        "noData": true
+      },
+      {
+        "method": "GET",
+        "path": "/user/info",
+        "http": 401,
+        "code": 600106,
+        "noData": true
+      },
+      {
+        "method": "POST",
+        "path": "/auth/login",
+        "body": {
+          "username": "$username",
+          "password": "$password"
+        },
+        "http": 200,
+        "code": 0,
+        "data": {
+          "accessToken": "$C:string!"
+        }
+      },
+      {
+        "method": "GET",
+        "path": "/user/info",
+        "bearer": "C",
+        "http": 200,
+        "code": 0,
+        "data": {
+          "username": "$username"
+        }
+      }
+    ],
+    "header": "Authorization: Bearer $token",
+    "ui": [
+      "send Bearer on logout and refresh",
+      "clear local session on logout",
+      "do not restore from late refresh"
+    ]
+  }
+}

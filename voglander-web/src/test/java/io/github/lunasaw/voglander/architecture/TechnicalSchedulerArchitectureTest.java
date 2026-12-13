@@ -19,10 +19,12 @@ import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class TechnicalSchedulerArchitectureTest {
@@ -32,6 +34,13 @@ class TechnicalSchedulerArchitectureTest {
 
     private static final Map<String, String> EXPECTED_SCHEDULERS = expectedSchedulers();
 
+    // These entry points schedule or reconcile durable work. They must never be marked as
+    // technical infrastructure, which would incorrectly require task-engine independence.
+    private static final Map<String, Set<String>> BUSINESS_SCHEDULES = Map.of(
+        "io.github.lunasaw.voglander.service.task.BusinessTaskRuntime", Set.of("tick"),
+        "io.github.lunasaw.voglander.service.image.ImageCollectionRegionRuleScheduler", Set.of("poll"),
+        "io.github.lunasaw.voglander.service.tianyan.TianyanDemoLifecycle", Set.of("reconcile", "pruneTransport"));
+
     @Test
     void scheduledComponentsMustBeExplicitlyClassifiedOutsideBusinessTaskScope() throws Exception {
         Set<Class<?>> scheduledTypes = findScheduledTypes();
@@ -40,16 +49,24 @@ class TechnicalSchedulerArchitectureTest {
             actualNames.add(type.getName());
         }
 
-        assertEquals(EXPECTED_SCHEDULERS.keySet(), actualNames,
-            "新增或删除 @Scheduled 组件时必须同步确认其技术调度分类");
+        Set<String> expectedNames = new TreeSet<>(EXPECTED_SCHEDULERS.keySet());
+        expectedNames.addAll(BUSINESS_SCHEDULES.keySet());
+        assertEquals(expectedNames, actualNames, "新增或删除 @Scheduled 组件时必须同步确认其调度分类");
 
         for (Class<?> type : scheduledTypes) {
             Annotation classification = findTechnicalSchedulerAnnotation(type);
+            assertFalse(LongTaskHandler.class.isAssignableFrom(type),
+                () -> type.getName() + " 不得作为业务长任务 Handler");
+            if (BUSINESS_SCHEDULES.containsKey(type.getName())) {
+                assertNull(classification, () -> type.getName() + " 依赖业务任务引擎，不应标为技术调度");
+                assertEquals(BUSINESS_SCHEDULES.get(type.getName()), Arrays.stream(type.getDeclaredMethods())
+                    .filter(method -> method.isAnnotationPresent(Scheduled.class))
+                    .map(Method::getName).collect(Collectors.toSet()));
+                continue;
+            }
             assertNotNull(classification, () -> type.getName() + " 必须显式标注 @TechnicalScheduler");
             assertEquals(EXPECTED_SCHEDULERS.get(type.getName()), categoryOf(classification),
                 () -> type.getName() + " 的技术调度分类不正确");
-            assertFalse(LongTaskHandler.class.isAssignableFrom(type),
-                () -> type.getName() + " 不得作为业务长任务 Handler");
             assertNoBusinessTaskDependency(type);
         }
     }
@@ -140,6 +157,17 @@ class TechnicalSchedulerArchitectureTest {
         schedulers.put("io.github.lunasaw.voglander.service.stream.impl.StreamProxyBizServiceImpl", "MAINTENANCE");
         schedulers.put("io.github.lunasaw.voglander.service.subscription.SubscriptionRefreshScheduler", "PROTOCOL");
         schedulers.put("io.github.lunasaw.voglander.service.task.BusinessTaskEventRetentionScheduler", "MAINTENANCE");
+        schedulers.put("io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeMediaInviteListener", "PROTOCOL");
+        schedulers.put("io.github.lunasaw.voglander.manager.cluster.RegionalMediaHealth", "MAINTENANCE");
+        schedulers.put("io.github.lunasaw.voglander.manager.cluster.RegionalPreviewRecovery", "MAINTENANCE");
+        schedulers.put("io.github.lunasaw.voglander.service.tianyan.TianyanLoadFixture", "LOAD_FIXTURE");
+        schedulers.put("io.github.lunasaw.voglander.web.api.business.startup.StartupAnalysis", "MAINTENANCE");
+        schedulers.put("io.github.lunasaw.voglander.web.api.lab.controller.ManagedGbPlatformController", "MAINTENANCE");
+        schedulers.put("io.github.lunasaw.voglander.web.api.onvif.OnvifEnrollment", "PROTOCOL");
+        schedulers.put("io.github.lunasaw.voglander.web.api.onvif.OnvifLabCloudRecorder", "MAINTENANCE");
+        schedulers.put("io.github.lunasaw.voglander.web.api.onvif.OnvifLabDeviceArchive", "MAINTENANCE");
+        schedulers.put("io.github.lunasaw.voglander.web.api.onvif.OnvifMedia", "MAINTENANCE");
+        schedulers.put("io.github.lunasaw.voglander.web.api.onvif.OnvifPresence", "PROTOCOL");
         return schedulers;
     }
 }

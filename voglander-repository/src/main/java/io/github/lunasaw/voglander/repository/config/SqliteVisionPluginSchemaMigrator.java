@@ -3,14 +3,12 @@ package io.github.lunasaw.voglander.repository.config;
 import javax.sql.DataSource;
 import com.baomidou.mybatisplus.annotation.DbType;
 import jakarta.annotation.PostConstruct;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.stereotype.Component;
 
-/** Versioned, non-destructive opt-in SQLite migration, independent from synthetic vision. */
+/** Versioned, non-destructive SQLite registry migration, independent from synthetic vision. */
 @Component
-@ConditionalOnProperty(name = "voglander.vision-plugins.enabled", havingValue = "true")
 public class SqliteVisionPluginSchemaMigrator {
     private final DataSource dataSource;
 

@@ -4,12 +4,10 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.util.List;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 @Repository
-@ConditionalOnProperty(name = "voglander.vision-plugins.enabled", havingValue = "true")
 public class VisionPluginStore {
     private static final String COLS = "site_key, plugin_id, plugin_version, zip_sha256, manifest_sha256, runtime_profiles, "
         + "request_key, upload_ref, lifecycle_state, revision, updated_epoch_ms, evidence_sha256, image_set";

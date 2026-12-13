@@ -4,14 +4,18 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import com.luna.common.dto.ResultDTO;
+import com.luna.common.dto.ResultDTOUtils;
+import com.luna.common.dto.constant.ResultCode;
 
 import io.github.lunasaw.gb28181.common.entity.enums.StreamModeEnum;
 import io.github.lunasaw.gbproxy.server.enums.PlayActionEnums;
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.command.Gb28181CommandType;
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.server.command.AbstractVoglanderServerCommand;
+import io.github.lunasaw.voglander.intergration.wrapper.gb28181.trace.SipMessageTracer;
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -39,6 +43,8 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 public class VoglanderServerMediaCommand extends AbstractVoglanderServerCommand {
 
+    @Autowired
+    private ChannelLiveInviteCommand channelLiveInviteCommand;
 
     /**
      * 邀请设备实时流播放（指定流模式）。
@@ -75,7 +81,7 @@ public class VoglanderServerMediaCommand extends AbstractVoglanderServerCommand 
      * <ol>
      * <li>payload 额外携带 {@code channelId}，框架据此按 GB28181-2016 §9.2 把 INVITE 寻址到通道
      * （Request-URI/To/SDP/Subject 用 channelId），信令传输仍发往 deviceId 对应父设备注册地址；</li>
-     * <li>走 {@link #dispatchEnvelopeWithCallId} 返回<strong>真实 SIP Call-ID</strong>，供上层发起即刻回填会话，
+     * <li>通过 stateful INVITE 返回<strong>真实 SIP Call-ID</strong>，供上层发起即刻回填会话，
      * 关流时据此发 BYE 终止 dialog，不再依赖异步 {@code Session.InviteOk} 回填 callId。</li>
      * </ol>
      *
@@ -100,7 +106,14 @@ public class VoglanderServerMediaCommand extends AbstractVoglanderServerCommand 
         if (channelId != null && !channelId.isBlank()) {
             payload.put("channelId", channelId);
         }
-        return dispatchEnvelopeWithCallId(Gb28181CommandType.INVITE_PLAY.type(), deviceId, payload);
+        try {
+            String callId = channelLiveInviteCommand.invite(deviceId, channelId, sdpIp, mediaPort, streamMode);
+            SipMessageTracer.send(Gb28181CommandType.INVITE_PLAY.type(), deviceId, callId, payload);
+            return ResultDTOUtils.success(callId);
+        } catch (Exception e) {
+            log.error("国标通道实时点播下发失败, deviceId={}, channelId={}", deviceId, channelId, e);
+            return ResultDTOUtils.failure(ResultCode.ERROR_SYSTEM_EXCEPTION, e.getMessage(), null);
+        }
     }
 
     /**

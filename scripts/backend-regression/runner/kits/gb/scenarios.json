@@ -1,0 +1,2125 @@
+{
+  "version": "gb-4.0",
+  "project": 6629203,
+  "branch": 6336767,
+  "commit": "a1dcc209bbb8c33ad7e1287255215a1ee6d98ec0",
+  "phaseOrder": {
+    "gb": [
+      "国标回环 · 建立设备通道与媒体节点",
+      "国标回环 · 告警与设备参数读写",
+      "国标回环 · 云台预置位及订阅恢复",
+      "国标回环 · 网关派发与跨节点应答",
+      "国标回环 · 直播与验证台推流生命周期",
+      "国标回环 · 设备录像查询与回放控制",
+      "国标回环 · 双工对讲与音频回读",
+      "国标回环 · 注销设备与核对清理"
+    ]
+  },
+  "groups": {
+    "国标回环 · 建立设备通道与媒体节点": [
+      {
+        "method": "POST",
+        "path": "/auth/login",
+        "route": "/auth/login",
+        "label": "管理员会话",
+        "status": 200,
+        "headers": [],
+        "script": "pm.test(\"核对管理员会话\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d.accessToken).to.be.a(\"string\").and.not.empty;v.set(\"qaToken\",d.accessToken);});",
+        "code": 0,
+        "body": "{\"username\":\"admin\",\"password\":\"{{qaPassword}}\"}"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/lab/client/config",
+        "route": "/api/v1/lab/client/config",
+        "label": "验证台本地参数",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对验证台本地参数\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d).to.include({clientId:\"34020000001320000011\",managedLocal:false,serverIp:\"127.0.0.1\",clientIp:\"127.0.0.1\",pushAuto:false,pushZlmMode:false});});",
+        "code": 0
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/device/list?deviceId=34020000001320000011",
+        "route": "/api/v1/device/list",
+        "label": "无旧设备",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对无旧设备\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d).to.eql([]);});",
+        "code": 0
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/deviceChannel/getPage",
+        "route": "/api/v1/deviceChannel/getPage",
+        "label": "无旧通道",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对无旧通道\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d.total).to.eql(0);e(d.items).to.eql([]);});",
+        "code": 0,
+        "body": "{\"deviceId\":\"34020000001320000011\"}"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/mediaNode/list?serverId=qa-media",
+        "route": "/api/v1/mediaNode/list",
+        "label": "无旧媒体节点",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对无旧媒体节点\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d).to.eql([]);});",
+        "code": 0
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/mediaNode/insert",
+        "route": "/api/v1/mediaNode/insert",
+        "label": "创建模拟媒体节点",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对创建模拟媒体节点\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d).to.be.a(\"number\").above(0);v.set(\"gbNode\",String(d));});",
+        "code": 0,
+        "body": "{\"name\":\"QA media\",\"serverId\":\"qa-media\",\"host\":\"http://127.0.0.1:19192\",\"secret\":\"synthetic\",\"enabled\":true,\"hookEnabled\":true,\"weight\":1}"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/mediaNode/getByServerId/qa-media",
+        "route": "/api/v1/mediaNode/getByServerId/{serverId}",
+        "label": "读取启用节点",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对读取启用节点\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(String(d.id)).to.eql(v.get(\"gbNode\"));e(d).to.include({name:\"QA media\",serverId:\"qa-media\",host:\"http://127.0.0.1:19192\",enabled:true,hookEnabled:true});e(d.secret).to.eql(\"syn***tic\");e(d.secret).not.to.eql(\"synthetic\");});",
+        "code": 0
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/lab/client/register",
+        "route": "/api/v1/lab/client/register",
+        "label": "注册回环设备",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对注册回环设备\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(j.msg).to.eql(\"操作成功\");e(j).not.to.have.property(\"data\");});",
+        "code": 0,
+        "body": "{}"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/device/list?deviceId=34020000001320000011",
+        "route": "/api/v1/device/list",
+        "label": "核对在线回环设备",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对核对在线回环设备\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d).to.have.lengthOf(1);e(d[0]).to.include({deviceId:\"34020000001320000011\",status:1,ip:\"127.0.0.1\",port:5061,type:1});e(d[0].id).to.be.above(0);v.set(\"labDev\",String(d[0].id));});",
+        "code": 0,
+        "pre": "setTimeout(function(){},6000);"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/lab/client/catalog/push",
+        "route": "/api/v1/lab/client/catalog/push",
+        "label": "发送四个合成通道",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对发送四个合成通道\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(j.msg).to.eql(\"操作成功\");e(j).not.to.have.property(\"data\");});",
+        "code": 0,
+        "body": "{\"channelCount\":4}"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/deviceChannel/getPage",
+        "route": "/api/v1/deviceChannel/getPage",
+        "label": "四个通道均归属该设备",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对四个通道均归属该设备\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d.total).to.eql(4);e(d.items.map(i=>i.channelId).sort()).to.eql([\"34020000001320000001\",\"34020000001320000002\",\"34020000001320000003\",\"34020000001320000004\"]);d.items.forEach(i=>{e(i.deviceId).to.eql('34020000001320000011');e(i.status).to.eql(1);e(i.id).to.be.above(0);});});",
+        "code": 0,
+        "body": "{\"deviceId\":\"34020000001320000011\"}",
+        "pre": "setTimeout(function(){},2100);"
+      },
+      {
+        "method": "POST",
+        "path": "/auth/logout",
+        "route": "/auth/logout",
+        "label": "退出并清除本组令牌",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对退出并清除本组令牌\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(j.msg).to.eql(\"操作成功\");e(j).not.to.have.property(\"data\");v.unset(\"qaToken\");e(v.get(\"qaToken\")).to.be.undefined;});",
+        "code": 0
+      }
+    ],
+    "国标回环 · 告警与设备参数读写": [
+      {
+        "method": "POST",
+        "path": "/auth/login",
+        "route": "/auth/login",
+        "label": "管理员会话",
+        "status": 200,
+        "headers": [],
+        "script": "pm.test(\"核对管理员会话\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d.accessToken).to.be.a(\"string\").and.not.empty;v.set(\"qaToken\",d.accessToken);});",
+        "code": 0,
+        "body": "{\"username\":\"admin\",\"password\":\"{{qaPassword}}\"}"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/alarm/getPage",
+        "route": "/api/v1/alarm/getPage",
+        "label": "无旧告警",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对无旧告警\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d.total).to.eql(0);e(d.items).to.eql([]);});",
+        "code": 0,
+        "body": "{\"deviceId\":\"34020000001320000011\"}"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/device-cmd/alarm/query",
+        "route": "/api/v1/device-cmd/alarm/query",
+        "label": "发送告警查询",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对发送告警查询\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d).to.eql(true);e(j.msg).to.eql(\"操作成功\");});",
+        "code": 0,
+        "body": "{\"deviceId\":\"34020000001320000011\",\"startTime\":1767258000000,\"endTime\":1767258030000,\"alarmMethod\":\"1\",\"alarmType\":\"1\",\"startPriority\":\"1\",\"endPriority\":\"4\"}"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/alarm/getPage",
+        "route": "/api/v1/alarm/getPage",
+        "label": "回环应答落库",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对回环应答落库\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d.total).to.eql(1);e(d.items).to.have.lengthOf(1);const a=d.items[0];e(a.deviceId).to.eql(\"34020000001320000011\");e(a.ackStatus).to.eql(0);e(a.alarmTime).to.be.above(0);e(a.id).to.be.above(0);v.set(\"gbAlarm\",String(a.id));});",
+        "code": 0,
+        "body": "{\"deviceId\":\"34020000001320000011\"}",
+        "pre": "setTimeout(function(){},4200);"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/alarm/ack",
+        "route": "/api/v1/alarm/ack",
+        "label": "确认唯一告警",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对确认唯一告警\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d).to.eql(true);e(j.msg).to.eql(\"操作成功\");});",
+        "code": 0,
+        "body": "{\"id\":{{gbAlarm}}}"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/alarm/get/{{gbAlarm}}",
+        "route": "/api/v1/alarm/get/{id}",
+        "label": "核对已确认状态",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对核对已确认状态\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d.deviceId).to.eql(\"34020000001320000011\");e(String(d.id)).to.eql(v.get(\"gbAlarm\"));e(d.ackStatus).to.eql(1);});",
+        "code": 0
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/device-cmd/alarm/control",
+        "route": "/api/v1/device-cmd/alarm/control",
+        "label": "复位合成告警",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对复位合成告警\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d).to.eql(true);e(j.msg).to.eql(\"操作成功\");});",
+        "code": 0,
+        "body": "{\"deviceId\":\"34020000001320000011\",\"alarmMethod\":\"1\",\"alarmType\":\"1\"}"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/lab/client/commands/status",
+        "route": "/api/v1/lab/client/commands/status",
+        "label": "设备收到复位指令",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对设备收到复位指令\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;const c=d[\"alarmreset\"];e(c).to.be.an(\"object\");e(c.sequence).to.be.above(Number(v.get(\"prevSeq\")||0));e(c.channelId).to.eql(\"34020000001320000011\");e(c.ts).to.be.above(0);v.set(\"prevSeq\",String(c.sequence));});",
+        "code": 0,
+        "pre": "setTimeout(function(){},1100);"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/device-cmd/config/download",
+        "route": "/api/v1/device-cmd/config/download",
+        "label": "下载基本参数",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对下载基本参数\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d).to.eql(true);e(j.msg).to.eql(\"操作成功\");});",
+        "code": 0,
+        "body": "{\"deviceId\":\"34020000001320000011\",\"configType\":\"BasicParam\"}"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/device/list?deviceId=34020000001320000011",
+        "route": "/api/v1/device/list",
+        "label": "核对设备配置应答",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对核对设备配置应答\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d).to.have.lengthOf(1);const cfg=JSON.parse(d[0].extendInfo.config);e(cfg).to.include({deviceId:\"34020000001320000011\",cmdType:\"DeviceConfig\",result:\"OK\"});e(String(cfg.sn)).to.match(/^[0-9]+$/);});",
+        "code": 0,
+        "pre": "setTimeout(function(){},2600);"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/device-cmd/config/set",
+        "route": "/api/v1/device-cmd/config/set",
+        "label": "发送临时参数",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对发送临时参数\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d).to.eql(true);e(j.msg).to.eql(\"操作成功\");});",
+        "code": 0,
+        "body": "{\"deviceId\":\"34020000001320000011\",\"name\":\"V4GB\",\"expiration\":\"3600\",\"heartBeatInterval\":\"58\",\"heartBeatCount\":\"3\"}"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/lab/client/commands/status",
+        "route": "/api/v1/lab/client/commands/status",
+        "label": "设备收到全部参数",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对设备收到全部参数\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;const c=d[\"config\"];e(c).to.be.an(\"object\");e(c.sequence).to.be.above(Number(v.get(\"prevSeq\")||0));e(c.deviceId).to.eql(\"34020000001320000011\");e(c.basicParam).to.eql({\"name\":\"V4GB\",\"expiration\":\"3600\",\"heartBeatInterval\":\"58\",\"heartBeatCount\":\"3\"});v.set(\"prevSeq\",String(c.sequence));});",
+        "code": 0,
+        "pre": "setTimeout(function(){},1100);"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/device-cmd/guard",
+        "route": "/api/v1/device-cmd/guard",
+        "label": "开启合成警戒状态",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对开启合成警戒状态\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d).to.eql(true);e(j.msg).to.eql(\"操作成功\");});",
+        "code": 0,
+        "body": "{\"deviceId\":\"34020000001320000011\",\"armed\":true}"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/lab/client/commands/status",
+        "route": "/api/v1/lab/client/commands/status",
+        "label": "设备回报开启状态",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对设备回报开启状态\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;const c=d[\"guard\"];e(c).to.be.an(\"object\");e(c.sequence).to.be.above(Number(v.get(\"prevSeq\")||0));e(c).to.include({channelId:\"34020000001320000011\",armed:true,guardCmd:\"SetGuard\"});v.set(\"prevSeq\",String(c.sequence));});",
+        "code": 0,
+        "pre": "setTimeout(function(){},1100);"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/device-cmd/guard",
+        "route": "/api/v1/device-cmd/guard",
+        "label": "解除合成警戒状态",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对解除合成警戒状态\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d).to.eql(true);e(j.msg).to.eql(\"操作成功\");});",
+        "code": 0,
+        "body": "{\"deviceId\":\"34020000001320000011\",\"armed\":false}"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/lab/client/commands/status",
+        "route": "/api/v1/lab/client/commands/status",
+        "label": "设备回报解除状态",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对设备回报解除状态\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;const c=d[\"guard\"];e(c).to.be.an(\"object\");e(c.sequence).to.be.above(Number(v.get(\"prevSeq\")||0));e(c).to.include({channelId:\"34020000001320000011\",armed:false,guardCmd:\"ResetGuard\"});v.set(\"prevSeq\",String(c.sequence));});",
+        "code": 0,
+        "pre": "setTimeout(function(){},1100);"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/device-cmd/record",
+        "route": "/api/v1/device-cmd/record",
+        "label": "查询设备录像目录",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对查询设备录像目录\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d).to.eql(true);e(j.msg).to.eql(\"操作成功\");});",
+        "code": 0,
+        "body": "{\"deviceId\":\"34020000001320000011\",\"startTime\":1767258000000,\"endTime\":1767258030000}"
+      },
+      {
+        "method": "POST",
+        "path": "/auth/logout",
+        "route": "/auth/logout",
+        "label": "退出并清除本组令牌",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对退出并清除本组令牌\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(j.msg).to.eql(\"操作成功\");e(j).not.to.have.property(\"data\");v.unset(\"qaToken\");e(v.get(\"qaToken\")).to.be.undefined;});",
+        "code": 0
+      }
+    ],
+    "国标回环 · 云台预置位及订阅恢复": [
+      {
+        "method": "POST",
+        "path": "/auth/login",
+        "route": "/auth/login",
+        "label": "管理员会话",
+        "status": 200,
+        "headers": [],
+        "script": "pm.test(\"核对管理员会话\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d.accessToken).to.be.a(\"string\").and.not.empty;v.set(\"qaToken\",d.accessToken);});",
+        "code": 0,
+        "body": "{\"username\":\"admin\",\"password\":\"{{qaPassword}}\"}"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/ptz/control",
+        "route": "/api/v1/ptz/control",
+        "label": "模拟云台移动",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对模拟云台移动\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d).to.eql(true);e(j.msg).to.eql(\"操作成功\");});",
+        "code": 0,
+        "body": "{\"deviceId\":\"34020000001320000011\",\"channelId\":\"34020000001320000001\",\"command\":\"LEFT\",\"speed\":42}"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/lab/client/commands/status",
+        "route": "/api/v1/lab/client/commands/status",
+        "label": "核对移动后的方向与速度",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对核对移动后的方向与速度\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;const c=d[\"ptz\"];e(c).to.be.an(\"object\");e(c.sequence).to.be.above(Number(v.get(\"prevSeq\")||0));e(c.channelId).to.eql(\"34020000001320000001\");e(c.moving).to.eql(true);e(c.parsed).to.include({direction:\"LEFT\",speed:42});v.set(\"prevSeq\",String(c.sequence));});",
+        "code": 0,
+        "pre": "setTimeout(function(){},1100);"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/ptz/control",
+        "route": "/api/v1/ptz/control",
+        "label": "模拟云台停止",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对模拟云台停止\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d).to.eql(true);e(j.msg).to.eql(\"操作成功\");});",
+        "code": 0,
+        "body": "{\"deviceId\":\"34020000001320000011\",\"channelId\":\"34020000001320000001\",\"command\":\"STOP\",\"speed\":0}"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/lab/client/commands/status",
+        "route": "/api/v1/lab/client/commands/status",
+        "label": "核对停止后的方向与速度",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对核对停止后的方向与速度\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;const c=d[\"ptz\"];e(c).to.be.an(\"object\");e(c.sequence).to.be.above(Number(v.get(\"prevSeq\")||0));e(c.channelId).to.eql(\"34020000001320000001\");e(c.moving).to.eql(false);e(c.parsed).to.include({direction:\"STOP\",speed:0});v.set(\"prevSeq\",String(c.sequence));});",
+        "code": 0,
+        "pre": "setTimeout(function(){},1100);"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/ptz/preset",
+        "route": "/api/v1/ptz/preset",
+        "label": "设置预置位",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对设置预置位\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d).to.eql(true);e(j.msg).to.eql(\"操作成功\");});",
+        "code": 0,
+        "body": "{\"deviceId\":\"34020000001320000011\",\"channelId\":\"34020000001320000001\",\"action\":\"SET\",\"presetId\":7}"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/lab/client/commands/status",
+        "route": "/api/v1/lab/client/commands/status",
+        "label": "核对预置位设置结果",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对核对预置位设置结果\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;const c=d[\"preset\"];e(c).to.be.an(\"object\");e(c.sequence).to.be.above(Number(v.get(\"prevSeq\")||0));e(c).to.include({applied:true,channelId:\"34020000001320000001\",action:\"SET\",presetId:7,activePreset:0});e(c.presetIds).to.eql([7]);v.set(\"prevSeq\",String(c.sequence));});",
+        "code": 0,
+        "pre": "setTimeout(function(){},1100);"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/ptz/preset",
+        "route": "/api/v1/ptz/preset",
+        "label": "调用预置位",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对调用预置位\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d).to.eql(true);e(j.msg).to.eql(\"操作成功\");});",
+        "code": 0,
+        "body": "{\"deviceId\":\"34020000001320000011\",\"channelId\":\"34020000001320000001\",\"action\":\"GOTO\",\"presetId\":7}"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/lab/client/commands/status",
+        "route": "/api/v1/lab/client/commands/status",
+        "label": "核对预置位调用结果",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对核对预置位调用结果\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;const c=d[\"preset\"];e(c).to.be.an(\"object\");e(c.sequence).to.be.above(Number(v.get(\"prevSeq\")||0));e(c).to.include({applied:true,channelId:\"34020000001320000001\",action:\"GOTO\",presetId:7,activePreset:7});e(c.presetIds).to.eql([7]);v.set(\"prevSeq\",String(c.sequence));});",
+        "code": 0,
+        "pre": "setTimeout(function(){},1100);"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/ptz/preset",
+        "route": "/api/v1/ptz/preset",
+        "label": "删除预置位",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对删除预置位\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d).to.eql(true);e(j.msg).to.eql(\"操作成功\");});",
+        "code": 0,
+        "body": "{\"deviceId\":\"34020000001320000011\",\"channelId\":\"34020000001320000001\",\"action\":\"DEL\",\"presetId\":7}"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/lab/client/commands/status",
+        "route": "/api/v1/lab/client/commands/status",
+        "label": "核对预置位删除结果",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对核对预置位删除结果\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;const c=d[\"preset\"];e(c).to.be.an(\"object\");e(c.sequence).to.be.above(Number(v.get(\"prevSeq\")||0));e(c).to.include({applied:true,channelId:\"34020000001320000001\",action:\"DEL\",presetId:7,activePreset:0});e(c.presetIds).to.eql([]);v.set(\"prevSeq\",String(c.sequence));});",
+        "code": 0,
+        "pre": "setTimeout(function(){},1100);"
+      },
+      {
+        "method": "PUT",
+        "path": "/api/v1/device/subscription/toggle",
+        "route": "/api/v1/device/subscription/toggle",
+        "label": "开启目录订阅",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对开启目录订阅\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d).to.eql(true);e(j.msg).to.eql(\"操作成功\");});",
+        "code": 0,
+        "body": "{\"deviceId\":\"34020000001320000011\",\"type\":\"CATALOG\",\"enabled\":true}"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/lab/client/commands/status",
+        "route": "/api/v1/lab/client/commands/status",
+        "label": "核对开启后的订阅有效期",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对核对开启后的订阅有效期\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;const c=d[\"subscription.CATALOG\"];e(c).to.be.an(\"object\");e(c.sequence).to.be.above(Number(v.get(\"prevSeq\")||0));e(c.platformId).to.eql(\"34020000002000000001\");e(c.expires).to.eql(3600);v.set(\"prevSeq\",String(c.sequence));});",
+        "code": 0,
+        "pre": "setTimeout(function(){},2800);"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/device/getPage",
+        "route": "/api/v1/device/getPage",
+        "label": "查询设备持久化订阅意图",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对查询设备持久化订阅意图\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d.total).to.eql(1);e(d.items[0].deviceId).to.eql(\"34020000001320000011\");e(d.items[0].subscription).to.eql({catalog:true,alarm:false,position:false});});",
+        "code": 0,
+        "body": "{\"deviceId\":\"34020000001320000011\"}"
+      },
+      {
+        "method": "PUT",
+        "path": "/api/v1/device/subscription/toggle",
+        "route": "/api/v1/device/subscription/toggle",
+        "label": "取消目录订阅",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对取消目录订阅\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d).to.eql(true);e(j.msg).to.eql(\"操作成功\");});",
+        "code": 0,
+        "body": "{\"deviceId\":\"34020000001320000011\",\"type\":\"CATALOG\",\"enabled\":false}"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/lab/client/commands/status",
+        "route": "/api/v1/lab/client/commands/status",
+        "label": "核对取消后的订阅有效期",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对核对取消后的订阅有效期\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;const c=d[\"subscription.CATALOG\"];e(c).to.be.an(\"object\");e(c.sequence).to.be.above(Number(v.get(\"prevSeq\")||0));e(c.platformId).to.eql(\"34020000002000000001\");e(c.expires).to.eql(0);v.set(\"prevSeq\",String(c.sequence));});",
+        "code": 0,
+        "pre": "setTimeout(function(){},2800);"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/device/getPage",
+        "route": "/api/v1/device/getPage",
+        "label": "查询设备持久化订阅意图",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对查询设备持久化订阅意图\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d.total).to.eql(1);e(d.items[0].deviceId).to.eql(\"34020000001320000011\");e(d.items[0].subscription).to.eql({catalog:false,alarm:false,position:false});});",
+        "code": 0,
+        "body": "{\"deviceId\":\"34020000001320000011\"}"
+      },
+      {
+        "method": "POST",
+        "path": "/auth/logout",
+        "route": "/auth/logout",
+        "label": "退出并清除本组令牌",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对退出并清除本组令牌\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(j.msg).to.eql(\"操作成功\");e(j).not.to.have.property(\"data\");v.unset(\"qaToken\");e(v.get(\"qaToken\")).to.be.undefined;});",
+        "code": 0
+      }
+    ],
+    "国标回环 · 网关派发与跨节点应答": [
+      {
+        "method": "POST",
+        "path": "/auth/login",
+        "route": "/auth/login",
+        "label": "管理员会话",
+        "status": 200,
+        "headers": [],
+        "script": "pm.test(\"核对管理员会话\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d.accessToken).to.be.a(\"string\").and.not.empty;v.set(\"qaToken\",d.accessToken);});",
+        "code": 0,
+        "body": "{\"username\":\"admin\",\"password\":\"{{qaPassword}}\"}"
+      },
+      {
+        "method": "GET",
+        "path": "/gateway/whoami",
+        "route": "/gateway/whoami",
+        "label": "确认本节点",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对确认本节点\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(j).to.eql({nodeId:\"node-lab\"});});"
+      },
+      {
+        "method": "POST",
+        "path": "/gateway/command",
+        "route": "/gateway/command",
+        "label": "录像查询派发取得关联键",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对录像查询派发取得关联键\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(j).to.include({type:\"gb28181.Query.RecordInfo\",nodeId:\"node-lab\"});e(j.correlationId).to.be.a(\"string\").and.not.empty;e(j).not.to.have.property(\"code\");});",
+        "body": "{\"type\":\"gb28181.Query.RecordInfo\",\"deviceId\":\"34020000001320000011\",\"payload\":{\"startTime\":1767258000000,\"endTime\":1767258030000}}"
+      },
+      {
+        "method": "POST",
+        "path": "/gateway/gb28181/invite/response",
+        "route": "/gateway/gb28181/invite/response",
+        "label": "已知上下文透传并返回空体",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对已知上下文透传并返回空体\",function(){const e=pm.expect,v=pm.variables;e(pm.response.text()).to.eql(\"\");});",
+        "body": "{\"callId\":\"v4gb-invite-1\",\"statusCode\":200,\"sdp\":\"v=0\\r\\ns=synthetic\\r\\n\"}"
+      },
+      {
+        "method": "POST",
+        "path": "/gateway/gb28181/invite/response",
+        "route": "/gateway/gb28181/invite/response",
+        "label": "未知上下文无下游写入",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对未知上下文无下游写入\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(j.msg).to.eql('410 GONE \"invite ctx expired or unknown callId\"');e(d==null).to.eql(true);});",
+        "code": 500,
+        "body": "{\"callId\":\"v4gb-unknown\",\"statusCode\":200,\"sdp\":\"v=0\\r\\n\"}"
+      },
+      {
+        "method": "POST",
+        "path": "/auth/logout",
+        "route": "/auth/logout",
+        "label": "退出并清除本组令牌",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对退出并清除本组令牌\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(j.msg).to.eql(\"操作成功\");e(j).not.to.have.property(\"data\");v.unset(\"qaToken\");e(v.get(\"qaToken\")).to.be.undefined;});",
+        "code": 0
+      }
+    ],
+    "国标回环 · 直播与验证台推流生命周期": [
+      {
+        "method": "POST",
+        "path": "/auth/login",
+        "route": "/auth/login",
+        "label": "管理员会话",
+        "status": 200,
+        "headers": [],
+        "script": "pm.test(\"核对管理员会话\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d.accessToken).to.be.a(\"string\").and.not.empty;v.set(\"qaToken\",d.accessToken);});",
+        "code": 0,
+        "body": "{\"username\":\"admin\",\"password\":\"{{qaPassword}}\"}"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/live/start",
+        "route": "/api/v1/live/start",
+        "label": "拉起直播并关联真实会话",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对拉起直播并关联真实会话\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d.callId).to.be.a(\"string\").and.not.empty;e(d.status).to.eql(1);e(d.refCount).to.eql(1);e(d.playUrls.rtsp).to.eql(\"rtsp://127.0.0.1:554/rtp/\"+d.streamId);e(d.playUrls.httpFlv).to.eql(\"http://127.0.0.1:19192/rtp/\"+d.streamId+\".live.flv\");v.set(\"gbStream\",d.streamId);v.set(\"gbCall\",d.callId);e(d.streamId).to.eql(\"gb_live_34020000001320000011_34020000001320000001\");});",
+        "code": 0,
+        "body": "{\"deviceId\":\"34020000001320000011\",\"channelId\":\"34020000001320000001\"}"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/live/{{gbStream}}",
+        "route": "/api/v1/live/{streamId}",
+        "label": "核对直播引用",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对核对直播引用\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d.streamId).to.eql(v.get(\"gbStream\"));e(d.callId).to.eql(v.get(\"gbCall\"));e(d.status).to.eql(1);e(d.playUrls.rtsp).to.eql(\"rtsp://127.0.0.1:554/rtp/\"+d.streamId);e(d.refCount).to.eql(1);});",
+        "code": 0
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/live/start",
+        "route": "/api/v1/live/start",
+        "label": "同流复用只增加引用",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对同流复用只增加引用\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d.streamId).to.eql(v.get(\"gbStream\"));e(d.callId).to.eql(v.get(\"gbCall\"));e(d.status).to.eql(1);e(d.playUrls.rtsp).to.eql(\"rtsp://127.0.0.1:554/rtp/\"+d.streamId);e(d.refCount).to.eql(2);});",
+        "code": 0,
+        "body": "{\"deviceId\":\"34020000001320000011\",\"channelId\":\"34020000001320000001\"}"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/live/stop",
+        "route": "/api/v1/live/stop",
+        "label": "释放一个播放引用",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对释放一个播放引用\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d).to.eql(true);e(j.msg).to.eql(\"操作成功\");});",
+        "code": 0,
+        "body": "{\"streamId\":\"{{gbStream}}\"}"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/live/{{gbStream}}",
+        "route": "/api/v1/live/{streamId}",
+        "label": "另一播放引用仍然有效",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对另一播放引用仍然有效\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d.streamId).to.eql(v.get(\"gbStream\"));e(d.callId).to.eql(v.get(\"gbCall\"));e(d.status).to.eql(1);e(d.playUrls.rtsp).to.eql(\"rtsp://127.0.0.1:554/rtp/\"+d.streamId);e(d.refCount).to.eql(1);});",
+        "code": 0
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/live/keepalive",
+        "route": "/api/v1/live/keepalive",
+        "label": "保持直播会话",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对保持直播会话\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d).to.eql(true);e(j.msg).to.eql(\"操作成功\");});",
+        "code": 0,
+        "body": "{\"streamId\":\"{{gbStream}}\"}"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/live/{{gbStream}}/webrtc",
+        "route": "/api/v1/live/{streamId}/webrtc",
+        "label": "协商并核对原始媒体应答",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对协商并核对原始媒体应答\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d).to.eql(\"v=0\\r\\ns=synthetic-answer\\r\\n\");});",
+        "code": 0,
+        "body": "{\"sdp\":\"v=0\\r\\ns=fixture-offer\\r\\n\"}"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/lab/client/push/start",
+        "route": "/api/v1/lab/client/push/start",
+        "label": "启动外部推流进程替身",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对启动外部推流进程替身\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d).to.include({state:\"RUNNING\",mediaIp:\"127.0.0.1\",mediaPort:21001});e(d.callId).to.eql(v.get(\"gbCall\"));e(d.startMs).to.be.above(0);e(d.ssrc).to.match(/^[0-9]+$/);v.set(\"startedAt\",String(d.startMs));});",
+        "code": 0,
+        "body": "{\"zlmMode\":false}"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/lab/client/push/status",
+        "route": "/api/v1/lab/client/push/status",
+        "label": "进程仍关联本次直播",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对进程仍关联本次直播\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d).to.include({state:\"RUNNING\",mediaIp:\"127.0.0.1\",mediaPort:21001});e(d.callId).to.eql(v.get(\"gbCall\"));e(d.startMs).to.be.above(0);e(d.ssrc).to.match(/^[0-9]+$/);e(String(d.startMs)).to.eql(v.get(\"startedAt\"));});",
+        "code": 0,
+        "pre": "setTimeout(function(){},250);"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/lab/client/push/stop",
+        "route": "/api/v1/lab/client/push/stop",
+        "label": "停止验证台推流",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对停止验证台推流\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d).to.include({state:\"IDLE\",startMs:0,mediaPort:0});e(d.callId).to.eql(null);e(d.cmd).to.eql(null);});",
+        "code": 0,
+        "body": "{}"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/lab/client/push/status",
+        "route": "/api/v1/lab/client/push/status",
+        "label": "停流状态回读",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对停流状态回读\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d).to.include({state:\"IDLE\",startMs:0,mediaPort:0});e(d.callId).to.eql(null);e(d.cmd).to.eql(null);});",
+        "code": 0
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/live/stop",
+        "route": "/api/v1/live/stop",
+        "label": "释放最后一个播放引用",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对释放最后一个播放引用\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d).to.eql(true);e(j.msg).to.eql(\"操作成功\");});",
+        "code": 0,
+        "body": "{\"streamId\":\"{{gbStream}}\"}"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/live/{{gbStream}}",
+        "route": "/api/v1/live/{streamId}",
+        "label": "核对会话进入延迟回收",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对核对会话进入延迟回收\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d.streamId).to.eql(v.get(\"gbStream\"));e(d.callId).to.eql(v.get(\"gbCall\"));e(d.status).to.eql(1);e(d.playUrls.rtsp).to.eql(\"rtsp://127.0.0.1:554/rtp/\"+d.streamId);e(d.refCount).to.eql(0);});",
+        "code": 0
+      },
+      {
+        "method": "POST",
+        "path": "/index/hook/on_stream_changed",
+        "route": "/index/hook/on_stream_changed",
+        "label": "模拟关联流下线通知",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对模拟关联流下线通知\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(j.msg).to.eql(\"success\");e(j).not.to.have.property(\"data\");});",
+        "code": 0,
+        "body": "{\"app\":\"rtp\",\"stream\":\"{{gbStream}}\",\"schema\":\"rtsp\",\"vhost\":\"__defaultVhost__\",\"mediaServerId\":\"qa-media\",\"regist\":false,\"originType\":1}"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/live/{{gbStream}}",
+        "route": "/api/v1/live/{streamId}",
+        "label": "下线后会话不可再读取",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对下线后会话不可再读取\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(j.msg).to.eql(\"直播会话不存在\");e(d==null).to.eql(true);});",
+        "code": 700004,
+        "pre": "setTimeout(function(){},2250);"
+      },
+      {
+        "method": "POST",
+        "path": "/auth/logout",
+        "route": "/auth/logout",
+        "label": "退出并清除本组令牌",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对退出并清除本组令牌\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(j.msg).to.eql(\"操作成功\");e(j).not.to.have.property(\"data\");v.unset(\"qaToken\");e(v.get(\"qaToken\")).to.be.undefined;});",
+        "code": 0
+      }
+    ],
+    "国标回环 · 设备录像查询与回放控制": [
+      {
+        "method": "POST",
+        "path": "/auth/login",
+        "route": "/auth/login",
+        "label": "管理员会话",
+        "status": 200,
+        "headers": [],
+        "script": "pm.test(\"核对管理员会话\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d.accessToken).to.be.a(\"string\").and.not.empty;v.set(\"qaToken\",d.accessToken);});",
+        "code": 0,
+        "body": "{\"username\":\"admin\",\"password\":\"{{qaPassword}}\"}"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/playback/records",
+        "route": "/api/v1/playback/records",
+        "label": "核对录像所属通道和精确时间窗",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对核对录像所属通道和精确时间窗\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d).to.eql([{\"deviceId\":\"34020000001320000001\",\"name\":\"Lab-Record-1\",\"startTime\":\"2026-01-01T09:00:00\",\"endTime\":\"2026-01-01T09:00:30\"}]);});",
+        "code": 0,
+        "body": "{\"deviceId\":\"34020000001320000011\",\"channelId\":\"34020000001320000001\",\"startTime\":\"2026-01-01T09:00:00\",\"endTime\":\"2026-01-01T09:00:30\"}"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/playback/start",
+        "route": "/api/v1/playback/start",
+        "label": "新建独立回放 start",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对新建独立回放 start\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d.callId).to.be.a(\"string\").and.not.empty;e(d.status).to.eql(1);e(d.refCount).to.eql(1);e(d.playUrls.rtsp).to.eql(\"rtsp://127.0.0.1:554/rtp/\"+d.streamId);e(d.playUrls.httpFlv).to.eql(\"http://127.0.0.1:19192/rtp/\"+d.streamId+\".live.flv\");v.set(\"gbStream\",d.streamId);v.set(\"gbCall\",d.callId);e(d.streamId).to.match(/^gb_back_[a-f0-9]{32}$/);e(d.streamId).not.to.eql(v.get(\"lastPlayback\"));v.set(\"lastPlayback\",d.streamId);});",
+        "code": 0,
+        "body": "{\"deviceId\":\"34020000001320000011\",\"channelId\":\"34020000001320000001\",\"startTime\":\"2026-01-01T09:00:00\",\"endTime\":\"2026-01-01T09:00:30\"}"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/live/{{gbStream}}",
+        "route": "/api/v1/live/{streamId}",
+        "label": "核对回放关联键",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对核对回放关联键\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d.streamId).to.eql(v.get(\"gbStream\"));e(d.callId).to.eql(v.get(\"gbCall\"));e(d.status).to.eql(1);e(d.playUrls.rtsp).to.eql(\"rtsp://127.0.0.1:554/rtp/\"+d.streamId);e(d.refCount).to.eql(1);});",
+        "code": 0
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/playback/control",
+        "route": "/api/v1/playback/control",
+        "label": "发送回放控制 暂停",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对发送回放控制 暂停\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d).to.eql(true);e(j.msg).to.eql(\"操作成功\");});",
+        "code": 0,
+        "body": "{\"streamId\":\"{{gbStream}}\",\"action\":\"PLAY_RESUME\"}"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/lab/client/commands/status",
+        "route": "/api/v1/lab/client/commands/status",
+        "label": "设备解析回放指令 暂停",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对设备解析回放指令 暂停\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;const c=d[\"playback\"];e(c).to.be.an(\"object\");e(c.sequence).to.be.above(Number(v.get(\"prevSeq\")||0));e(c).to.include({\"method\":\"PAUSE\",\"pauseTime\":\"now\",\"deviceId\":\"34020000001320000001\"});e(c.cSeq).to.be.a(\"number\");v.set(\"prevSeq\",String(c.sequence));});",
+        "code": 0,
+        "pre": "setTimeout(function(){},1100);"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/playback/control",
+        "route": "/api/v1/playback/control",
+        "label": "发送回放控制 继续",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对发送回放控制 继续\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d).to.eql(true);e(j.msg).to.eql(\"操作成功\");});",
+        "code": 0,
+        "body": "{\"streamId\":\"{{gbStream}}\",\"action\":\"PLAY_NOW\"}"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/lab/client/commands/status",
+        "route": "/api/v1/lab/client/commands/status",
+        "label": "设备解析回放指令 继续",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对设备解析回放指令 继续\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;const c=d[\"playback\"];e(c).to.be.an(\"object\");e(c.sequence).to.be.above(Number(v.get(\"prevSeq\")||0));e(c).to.include({\"method\":\"PLAY\",\"range\":\"npt=now-\",\"deviceId\":\"34020000001320000001\"});e(c.cSeq).to.be.a(\"number\");v.set(\"prevSeq\",String(c.sequence));});",
+        "code": 0,
+        "pre": "setTimeout(function(){},1100);"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/playback/stop",
+        "route": "/api/v1/playback/stop",
+        "label": "关闭独立回放",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对关闭独立回放\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d).to.eql(true);e(j.msg).to.eql(\"操作成功\");});",
+        "code": 0,
+        "body": "{\"streamId\":\"{{gbStream}}\"}"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/live/{{gbStream}}",
+        "route": "/api/v1/live/{streamId}",
+        "label": "回放关闭立即失效",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对回放关闭立即失效\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(j.msg).to.eql(\"直播会话不存在\");e(d==null).to.eql(true);});",
+        "code": 700004,
+        "pre": "setTimeout(function(){},100);"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/playback/session",
+        "route": "/api/v1/playback/session",
+        "label": "新建独立回放 session",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对新建独立回放 session\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d.callId).to.be.a(\"string\").and.not.empty;e(d.status).to.eql(1);e(d.refCount).to.eql(1);e(d.playUrls.rtsp).to.eql(\"rtsp://127.0.0.1:554/rtp/\"+d.streamId);e(d.playUrls.httpFlv).to.eql(\"http://127.0.0.1:19192/rtp/\"+d.streamId+\".live.flv\");v.set(\"gbStream\",d.streamId);v.set(\"gbCall\",d.callId);e(d.streamId).to.match(/^gb_back_[a-f0-9]{32}$/);e(d.streamId).not.to.eql(v.get(\"lastPlayback\"));v.set(\"lastPlayback\",d.streamId);});",
+        "code": 0,
+        "body": "{\"deviceId\":\"34020000001320000011\",\"channelId\":\"34020000001320000001\",\"startTime\":\"2026-01-01T09:00:00\",\"endTime\":\"2026-01-01T09:00:30\"}"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/live/{{gbStream}}",
+        "route": "/api/v1/live/{streamId}",
+        "label": "核对回放关联键",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对核对回放关联键\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d.streamId).to.eql(v.get(\"gbStream\"));e(d.callId).to.eql(v.get(\"gbCall\"));e(d.status).to.eql(1);e(d.playUrls.rtsp).to.eql(\"rtsp://127.0.0.1:554/rtp/\"+d.streamId);e(d.refCount).to.eql(1);});",
+        "code": 0
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/playback/control",
+        "route": "/api/v1/playback/control",
+        "label": "发送回放控制 跳转",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对发送回放控制 跳转\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d).to.eql(true);e(j.msg).to.eql(\"操作成功\");});",
+        "code": 0,
+        "body": "{\"streamId\":\"{{gbStream}}\",\"action\":\"PLAY_RANGE\",\"param\":\"12\"}"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/lab/client/commands/status",
+        "route": "/api/v1/lab/client/commands/status",
+        "label": "设备解析回放指令 跳转",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对设备解析回放指令 跳转\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;const c=d[\"playback\"];e(c).to.be.an(\"object\");e(c.sequence).to.be.above(Number(v.get(\"prevSeq\")||0));e(c).to.include({\"method\":\"PLAY\",\"range\":\"npt=12-\",\"deviceId\":\"34020000001320000001\"});e(c.cSeq).to.be.a(\"number\");v.set(\"prevSeq\",String(c.sequence));});",
+        "code": 0,
+        "pre": "setTimeout(function(){},1100);"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/playback/control",
+        "route": "/api/v1/playback/control",
+        "label": "发送回放控制 倍速",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对发送回放控制 倍速\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d).to.eql(true);e(j.msg).to.eql(\"操作成功\");});",
+        "code": 0,
+        "body": "{\"streamId\":\"{{gbStream}}\",\"action\":\"PLAY_SPEED\",\"param\":\"2.0\"}"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/lab/client/commands/status",
+        "route": "/api/v1/lab/client/commands/status",
+        "label": "设备解析回放指令 倍速",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对设备解析回放指令 倍速\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;const c=d[\"playback\"];e(c).to.be.an(\"object\");e(c.sequence).to.be.above(Number(v.get(\"prevSeq\")||0));e(c).to.include({\"method\":\"PLAY\",\"scale\":2,\"deviceId\":\"34020000001320000001\"});e(c.cSeq).to.be.a(\"number\");v.set(\"prevSeq\",String(c.sequence));});",
+        "code": 0,
+        "pre": "setTimeout(function(){},1100);"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/playback/stop",
+        "route": "/api/v1/playback/stop",
+        "label": "关闭独立回放",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对关闭独立回放\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d).to.eql(true);e(j.msg).to.eql(\"操作成功\");});",
+        "code": 0,
+        "body": "{\"streamId\":\"{{gbStream}}\"}"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/live/{{gbStream}}",
+        "route": "/api/v1/live/{streamId}",
+        "label": "回放关闭立即失效",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对回放关闭立即失效\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(j.msg).to.eql(\"直播会话不存在\");e(d==null).to.eql(true);});",
+        "code": 700004,
+        "pre": "setTimeout(function(){},100);"
+      },
+      {
+        "method": "POST",
+        "path": "/auth/logout",
+        "route": "/auth/logout",
+        "label": "退出并清除本组令牌",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对退出并清除本组令牌\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(j.msg).to.eql(\"操作成功\");e(j).not.to.have.property(\"data\");v.unset(\"qaToken\");e(v.get(\"qaToken\")).to.be.undefined;});",
+        "code": 0
+      }
+    ],
+    "国标回环 · 双工对讲与音频回读": [
+      {
+        "method": "POST",
+        "path": "/auth/login",
+        "route": "/auth/login",
+        "label": "管理员会话",
+        "status": 200,
+        "headers": [],
+        "script": "pm.test(\"核对管理员会话\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d.accessToken).to.be.a(\"string\").and.not.empty;v.set(\"qaToken\",d.accessToken);});",
+        "code": 0,
+        "body": "{\"username\":\"admin\",\"password\":\"{{qaPassword}}\"}"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/device/list?deviceId=34020000001320000991",
+        "route": "/api/v1/device/list",
+        "label": "确认本次对讲设备尚未存在",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对确认本次对讲设备尚未存在\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d).to.eql([]);});",
+        "code": 0
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/device/insert",
+        "route": "/api/v1/device/insert",
+        "label": "添加对讲模拟设备",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对添加对讲模拟设备\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d).to.be.above(0);v.set(\"talkDev\",String(d));});",
+        "code": 0,
+        "body": "{\"deviceId\":\"34020000001320000991\",\"ip\":\"127.0.0.1\",\"port\":19296,\"serverIp\":\"127.0.0.1\",\"name\":\"Talk camera\",\"type\":1,\"protocol\":1,\"subType\":1,\"extendInfo\":{\"transport\":\"UDP\",\"charset\":\"UTF-8\",\"expires\":3600}}"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/device/list?deviceId=34020000001320000991",
+        "route": "/api/v1/device/list",
+        "label": "确认初始未上线",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对确认初始未上线\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d).to.have.lengthOf(1);e(d[0].status).to.eql(0);e(String(d[0].id)).to.eql(v.get(\"talkDev\"));});",
+        "code": 0
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/deviceChannel/add",
+        "route": "/api/v1/deviceChannel/add",
+        "label": "添加合成对讲通道",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对添加合成对讲通道\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d).to.be.above(0);v.set(\"talkChannel\",String(d));});",
+        "code": 0,
+        "body": "{\"deviceId\":\"34020000001320000991\",\"channelId\":\"34020000001320000992\",\"name\":\"Talk channel\",\"status\":1}"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/live/talk",
+        "route": "/api/v1/live/talk",
+        "label": "离线设备不创建对讲会话",
+        "status": 409,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对离线设备不创建对讲会话\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(j.msg).to.eql(\"设备或通道离线\");e(d==null).to.eql(true);});",
+        "code": 409,
+        "body": "{\"deviceId\":\"34020000001320000991\",\"channelId\":\"34020000001320000992\",\"duplex\":true}"
+      },
+      {
+        "method": "PUT",
+        "path": "/api/v1/device/update",
+        "route": "/api/v1/device/update",
+        "label": "回环模拟设备上线",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对回环模拟设备上线\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(String(d)).to.eql(v.get(\"talkDev\"));});",
+        "code": 0,
+        "body": "{\"deviceId\":\"34020000001320000991\",\"ip\":\"127.0.0.1\",\"port\":19296,\"serverIp\":\"127.0.0.1\",\"name\":\"Talk camera\",\"type\":1,\"protocol\":1,\"subType\":1,\"extendInfo\":{\"transport\":\"UDP\",\"charset\":\"UTF-8\",\"expires\":3600},\"id\":\"{{talkDev}}\",\"status\":1}"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/device/list?deviceId=34020000001320000991",
+        "route": "/api/v1/device/list",
+        "label": "线上地址和编号匹配",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对线上地址和编号匹配\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d).to.have.lengthOf(1);e(d[0]).to.include({deviceId:\"34020000001320000991\",status:1,ip:\"127.0.0.1\",port:19296});e(String(d[0].id)).to.eql(v.get(\"talkDev\"));});",
+        "code": 0
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/deviceChannel/get",
+        "route": "/api/v1/deviceChannel/get",
+        "label": "核对对讲通道在线",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对核对对讲通道在线\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d).to.include({channelId:\"34020000001320000992\",deviceId:\"34020000001320000991\",status:1});e(String(d.id)).to.eql(v.get(\"talkChannel\"));});",
+        "code": 0,
+        "body": "{\"deviceId\":\"34020000001320000991\",\"channelId\":\"34020000001320000992\"}"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/live/talk/capability?deviceId=34020000001320000991&channelId=34020000001320000992",
+        "route": "/api/v1/live/talk/capability",
+        "label": "确认合成通道对讲权限",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对确认合成通道对讲权限\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d).to.eql(true);});",
+        "code": 0
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/live/talk",
+        "route": "/api/v1/live/talk",
+        "label": "双工会话进入协商",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对双工会话进入协商\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d).to.include({duplex:true,state:\"negotiating\"});e(d.id).to.match(/^[a-f0-9-]{36}$/);e(d.expiresAt).to.be.above(0);v.set(\"gbTalk\",d.id);});",
+        "code": 0,
+        "body": "{\"deviceId\":\"34020000001320000991\",\"channelId\":\"34020000001320000992\",\"duplex\":true}"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/live/talk/{{gbTalk}}",
+        "route": "/api/v1/live/talk/{id}",
+        "label": "核对设备应答后的就绪状态",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对核对设备应答后的就绪状态\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d).to.include({id:v.get(\"gbTalk\"),duplex:true,state:\"ready\"});e(d.expiresAt).to.be.above(0);});",
+        "code": 0,
+        "pre": "setTimeout(function(){},420);"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/live/talk/{{gbTalk}}/audio",
+        "route": "/api/v1/live/talk/{id}/audio",
+        "label": "未收到音频时返回空体",
+        "status": 204,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对未收到音频时返回空体\",function(){const e=pm.expect,v=pm.variables;e(pm.response.text()).to.eql(\"\");});"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/live/talk/{{gbTalk}}/audio",
+        "route": "/api/v1/live/talk/{id}/audio",
+        "label": "发送单帧合成 PCM",
+        "status": 204,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对发送单帧合成 PCM\",function(){const e=pm.expect,v=pm.variables;e(pm.response.text()).to.eql(\"\");});",
+        "body": "11111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111",
+        "mime": "application/octet-stream"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/live/talk/{{gbTalk}}/audio",
+        "route": "/api/v1/live/talk/{id}/audio",
+        "label": "核对回环设备的解码音频",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对核对回环设备的解码音频\",function(){const e=pm.expect,v=pm.variables;e(pm.response.headers.get(\"Content-Type\")).to.include(\"application/octet-stream\");e(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\");e(pm.response.text()).to.eql(\"\\u0008\\u0000\".repeat(160));});",
+        "pre": "setTimeout(function(){},310);"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/live/talk/{{gbTalk}}/audio",
+        "route": "/api/v1/live/talk/{id}/audio",
+        "label": "下行帧只消费一次",
+        "status": 204,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对下行帧只消费一次\",function(){const e=pm.expect,v=pm.variables;e(pm.response.text()).to.eql(\"\");});"
+      },
+      {
+        "method": "DELETE",
+        "path": "/api/v1/live/talk/{{gbTalk}}",
+        "route": "/api/v1/live/talk/{id}",
+        "label": "停止对讲",
+        "status": 204,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对停止对讲\",function(){const e=pm.expect,v=pm.variables;e(pm.response.text()).to.eql(\"\");});"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/live/talk/{{gbTalk}}",
+        "route": "/api/v1/live/talk/{id}",
+        "label": "已停止的对讲会话不再可查",
+        "status": 404,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对已停止的对讲会话不再可查\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(j.msg).to.eql(\"喊话会话已关闭或不存在\");e(d==null).to.eql(true);});",
+        "code": 404
+      },
+      {
+        "method": "DELETE",
+        "path": "/api/v1/deviceChannel/deleteOne",
+        "route": "/api/v1/deviceChannel/deleteOne",
+        "label": "删除合成对讲通道",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对删除合成对讲通道\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(j.msg).to.eql(\"删除成功\");e(j).not.to.have.property(\"data\");});",
+        "code": 0,
+        "body": "{\"id\":\"{{talkChannel}}\"}"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/deviceChannel/getPage",
+        "route": "/api/v1/deviceChannel/getPage",
+        "label": "对讲通道清理回读",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对对讲通道清理回读\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d.total).to.eql(0);e(d.items).to.eql([]);});",
+        "code": 0,
+        "body": "{\"deviceId\":\"34020000001320000991\"}"
+      },
+      {
+        "method": "DELETE",
+        "path": "/api/v1/device/delete/{{talkDev}}",
+        "route": "/api/v1/device/delete/{id}",
+        "label": "删除合成对讲设备",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对删除合成对讲设备\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d).to.eql(true);e(j.msg).to.eql(\"操作成功\");});",
+        "code": 0
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/device/list?deviceId=34020000001320000991",
+        "route": "/api/v1/device/list",
+        "label": "对讲设备清理回读",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对对讲设备清理回读\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d).to.eql([]);});",
+        "code": 0
+      },
+      {
+        "method": "POST",
+        "path": "/auth/logout",
+        "route": "/auth/logout",
+        "label": "退出并清除本组令牌",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对退出并清除本组令牌\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(j.msg).to.eql(\"操作成功\");e(j).not.to.have.property(\"data\");v.unset(\"qaToken\");e(v.get(\"qaToken\")).to.be.undefined;});",
+        "code": 0
+      }
+    ],
+    "国标回环 · 注销设备与核对清理": [
+      {
+        "method": "POST",
+        "path": "/auth/login",
+        "route": "/auth/login",
+        "label": "管理员会话",
+        "status": 200,
+        "headers": [],
+        "script": "pm.test(\"核对管理员会话\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d.accessToken).to.be.a(\"string\").and.not.empty;v.set(\"qaToken\",d.accessToken);});",
+        "code": 0,
+        "body": "{\"username\":\"admin\",\"password\":\"{{qaPassword}}\"}"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/device/list?deviceId=34020000001320000011",
+        "route": "/api/v1/device/list",
+        "label": "核对在线回环设备",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对核对在线回环设备\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d).to.have.lengthOf(1);e(d[0]).to.include({deviceId:\"34020000001320000011\",status:1,ip:\"127.0.0.1\",port:5061,type:1});e(d[0].id).to.be.above(0);v.set(\"labDev\",String(d[0].id));});",
+        "code": 0
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/deviceChannel/getPage",
+        "route": "/api/v1/deviceChannel/getPage",
+        "label": "校验待删除通道集",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对校验待删除通道集\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d.total).to.eql(4);e(d.items.map(i=>i.channelId).sort()).to.eql([\"34020000001320000001\",\"34020000001320000002\",\"34020000001320000003\",\"34020000001320000004\"]);d.items.forEach(i=>{e(i.deviceId).to.eql('34020000001320000011');e(i.status).to.eql(1);e(i.id).to.be.above(0);});d.items.forEach(i=>v.set(\"ch\"+i.channelId.slice(-2),String(i.id)));});",
+        "code": 0,
+        "body": "{\"deviceId\":\"34020000001320000011\"}"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/lab/client/unregister",
+        "route": "/api/v1/lab/client/unregister",
+        "label": "注销回环设备",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对注销回环设备\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(j.msg).to.eql(\"操作成功\");e(j).not.to.have.property(\"data\");});",
+        "code": 0,
+        "body": "{}"
+      },
+      {
+        "method": "DELETE",
+        "path": "/api/v1/deviceChannel/deleteOne",
+        "route": "/api/v1/deviceChannel/deleteOne",
+        "label": "删除指定通道 1",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对删除指定通道 1\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(j.msg).to.eql(\"删除成功\");e(j).not.to.have.property(\"data\");});",
+        "code": 0,
+        "body": "{\"id\":\"{{ch01}}\"}",
+        "pre": "setTimeout(function(){},1800);"
+      },
+      {
+        "method": "DELETE",
+        "path": "/api/v1/deviceChannel/deleteOne",
+        "route": "/api/v1/deviceChannel/deleteOne",
+        "label": "删除指定通道 2",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对删除指定通道 2\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(j.msg).to.eql(\"删除成功\");e(j).not.to.have.property(\"data\");});",
+        "code": 0,
+        "body": "{\"id\":\"{{ch02}}\"}"
+      },
+      {
+        "method": "DELETE",
+        "path": "/api/v1/deviceChannel/deleteOne",
+        "route": "/api/v1/deviceChannel/deleteOne",
+        "label": "删除指定通道 3",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对删除指定通道 3\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(j.msg).to.eql(\"删除成功\");e(j).not.to.have.property(\"data\");});",
+        "code": 0,
+        "body": "{\"id\":\"{{ch03}}\"}"
+      },
+      {
+        "method": "DELETE",
+        "path": "/api/v1/deviceChannel/deleteOne",
+        "route": "/api/v1/deviceChannel/deleteOne",
+        "label": "删除指定通道 4",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对删除指定通道 4\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(j.msg).to.eql(\"删除成功\");e(j).not.to.have.property(\"data\");});",
+        "code": 0,
+        "body": "{\"id\":\"{{ch04}}\"}"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/deviceChannel/getPage",
+        "route": "/api/v1/deviceChannel/getPage",
+        "label": "回环通道清理回读",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对回环通道清理回读\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d.total).to.eql(0);e(d.items).to.eql([]);});",
+        "code": 0,
+        "body": "{\"deviceId\":\"34020000001320000011\"}"
+      },
+      {
+        "method": "DELETE",
+        "path": "/api/v1/device/delete/{{labDev}}",
+        "route": "/api/v1/device/delete/{id}",
+        "label": "移除回环设备",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对移除回环设备\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d).to.eql(true);e(j.msg).to.eql(\"操作成功\");});",
+        "code": 0
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/device/list?deviceId=34020000001320000011",
+        "route": "/api/v1/device/list",
+        "label": "回环设备清理回读",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对回环设备清理回读\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d).to.eql([]);});",
+        "code": 0
+      },
+      {
+        "method": "DELETE",
+        "path": "/api/v1/mediaNode/deleteByServerId/qa-media",
+        "route": "/api/v1/mediaNode/deleteByServerId/{serverId}",
+        "label": "移除本轮媒体节点",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对移除本轮媒体节点\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(j.msg).to.eql(\"删除成功\");e(j).not.to.have.property(\"data\");});",
+        "code": 0
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/mediaNode/list?serverId=qa-media",
+        "route": "/api/v1/mediaNode/list",
+        "label": "媒体节点清理回读",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对媒体节点清理回读\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d).to.eql([]);});",
+        "code": 0
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/alarm/getPage",
+        "route": "/api/v1/alarm/getPage",
+        "label": "本轮告警全部确认",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对本轮告警全部确认\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(d.total).to.eql(1);e(d.items).to.have.lengthOf(1);e(d.items[0]).to.include({deviceId:\"34020000001320000011\",ackStatus:1});});",
+        "code": 0,
+        "body": "{\"deviceId\":\"34020000001320000011\"}"
+      },
+      {
+        "method": "POST",
+        "path": "/auth/logout",
+        "route": "/auth/logout",
+        "label": "退出并清除本组令牌",
+        "status": 200,
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{qaToken}}",
+            "enable": true
+          }
+        ],
+        "script": "pm.test(\"核对退出并清除本组令牌\",function(){const e=pm.expect,v=pm.variables;const j=pm.response.json(),d=j.data;e(j.msg).to.eql(\"操作成功\");e(j).not.to.have.property(\"data\");v.unset(\"qaToken\");e(v.get(\"qaToken\")).to.be.undefined;});",
+        "code": 0
+      }
+    ]
+  }
+}
