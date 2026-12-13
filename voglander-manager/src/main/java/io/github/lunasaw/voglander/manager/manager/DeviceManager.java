@@ -9,6 +9,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.baomidou.mybatisplus.annotation.DbType;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
@@ -25,9 +26,12 @@ import io.github.lunasaw.voglander.manager.cache.DeviceCacheKey;
 import io.github.lunasaw.voglander.manager.domaon.dto.DeviceDTO;
 import io.github.lunasaw.voglander.manager.domaon.dto.DeviceQueryDTO;
 import io.github.lunasaw.voglander.manager.service.DeviceService;
+import io.github.lunasaw.voglander.repository.config.DatabaseTypeDetector;
 import io.github.lunasaw.voglander.repository.entity.DeviceDO;
 
+import javax.sql.DataSource;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -86,6 +90,13 @@ public class DeviceManager {
     private io.github.lunasaw.voglander.manager.routing.DeviceNodeRouteService deviceNodeRouteService;
 
     private DelayedCacheEviction delayedEviction;
+
+    private boolean sqlite;
+
+    @Autowired
+    void configureDatabase(DataSource dataSource) {
+        sqlite = DatabaseTypeDetector.detectDbType(dataSource) == DbType.SQLITE;
+    }
 
     // 分别记录成功写库的本地时刻和已接受的最新心跳，合并不延长窗口。
     private record HeartbeatWindow(long persistedAtMs, Integer status, LocalDateTime latest) {
@@ -453,11 +464,16 @@ public class DeviceManager {
                     .eq(query.getStatus() != null, DeviceDO::getStatus, query.getStatus())
                     .eq(query.getType() != null, DeviceDO::getType, query.getType())
                     .like(query.getIp() != null, DeviceDO::getIp, query.getIp())
-                    .eq(query.getServerIp() != null, DeviceDO::getServerIp, query.getServerIp())
-                    .ge(query.getKeepaliveTimeStart() != null, DeviceDO::getKeepaliveTime, query.getKeepaliveTimeStart())
-                    .le(query.getKeepaliveTimeEnd() != null, DeviceDO::getKeepaliveTime, query.getKeepaliveTimeEnd())
-                    .ge(query.getRegisterTimeStart() != null, DeviceDO::getRegisterTime, query.getRegisterTimeStart())
-                    .le(query.getRegisterTimeEnd() != null, DeviceDO::getRegisterTime, query.getRegisterTimeEnd());
+                    .eq(query.getServerIp() != null, DeviceDO::getServerIp, query.getServerIp());
+                if (sqlite) {
+                    applySqliteTimeRange(queryWrapper, "keepalive_time", query.getKeepaliveTimeStart(), query.getKeepaliveTimeEnd());
+                    applySqliteTimeRange(queryWrapper, "register_time", query.getRegisterTimeStart(), query.getRegisterTimeEnd());
+                } else {
+                    queryWrapper.ge(query.getKeepaliveTimeStart() != null, DeviceDO::getKeepaliveTime, query.getKeepaliveTimeStart())
+                        .le(query.getKeepaliveTimeEnd() != null, DeviceDO::getKeepaliveTime, query.getKeepaliveTimeEnd())
+                        .ge(query.getRegisterTimeStart() != null, DeviceDO::getRegisterTime, query.getRegisterTimeStart())
+                        .le(query.getRegisterTimeEnd() != null, DeviceDO::getRegisterTime, query.getRegisterTimeEnd());
+                }
             }
 
             queryWrapper.orderByDesc(DeviceDO::getCreateTime);
@@ -476,6 +492,19 @@ public class DeviceManager {
         } catch (Exception e) {
             log.error("多条件分页查询设备失败 - 错误: {}", e.getMessage(), e);
             throw new ServiceException(ServiceExceptionEnum.DEVICE_OPERATION_FAILED, e.getMessage());
+        }
+    }
+
+    // SQLite 的 CURRENT_TIMESTAMP 用空格，JDBC 绑定 LocalDateTime 用 T。只统一分隔符，避免日期函数舍入亚毫秒。
+    private static void applySqliteTimeRange(LambdaQueryWrapper<DeviceDO> wrapper, String column,
+                                             LocalDateTime start, LocalDateTime end) {
+        String time = "replace(" + column + ", ' ', 'T')";
+        if (start != null) {
+            wrapper.apply(time + " >= {0}", start.truncatedTo(ChronoUnit.MILLIS));
+        }
+        if (end != null) {
+            // VO 截断到毫秒，下一毫秒之前的所有记录都属于包含的结束毫秒。
+            wrapper.apply(time + " < {0}", end.truncatedTo(ChronoUnit.MILLIS).plus(1, ChronoUnit.MILLIS));
         }
     }
 
