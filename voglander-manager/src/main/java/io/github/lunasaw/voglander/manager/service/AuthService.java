@@ -44,6 +44,13 @@ public interface AuthService {
     List<String> getUserPermissions(Long userId);
 
     /**
+     * 校验授权来源。无法确认启用角色与菜单关联的认证实现默认拒绝。
+     */
+    default boolean hasActiveRolePermission(Long userId, String permission) {
+        return false;
+    }
+
+    /**
      * 根据token获取用户信息
      *
      * @param token 访问令牌

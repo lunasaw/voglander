@@ -115,6 +115,11 @@ public class AuthServiceImpl implements AuthService {
     }
 
     @Override
+    public boolean hasActiveRolePermission(Long userId, String permission) {
+        return userManager.hasActiveRolePermission(userId, permission);
+    }
+
+    @Override
     public UserDTO getUserByToken(String token) {
         var session = JwtUtils.parseSession(token);
         if (session == null) return null;
