@@ -1,5 +1,6 @@
 package io.github.lunasaw.voglander.repository.entity;
 
+import com.baomidou.mybatisplus.annotation.FieldStrategy;
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
@@ -97,6 +98,8 @@ public class UserDO implements Serializable {
     /**
      * 扩展字段
      */
-    @TableField("extend")
+    // Only a conditional update may replace session state. Never write back a stale user snapshot.
+    @TableField(value = "extend", updateStrategy = FieldStrategy.NEVER)
+    @ToString.Exclude
     private String            extend;
 }

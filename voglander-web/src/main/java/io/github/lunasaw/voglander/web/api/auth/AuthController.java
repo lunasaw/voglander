@@ -1,7 +1,6 @@
 package io.github.lunasaw.voglander.web.api.auth;
 
 import io.github.lunasaw.voglander.common.domain.AjaxResult;
-import io.github.lunasaw.voglander.common.util.JwtUtils;
 import io.github.lunasaw.voglander.manager.domaon.dto.LoginDTO;
 import io.github.lunasaw.voglander.web.api.auth.vo.LoginVO;
 import io.github.lunasaw.voglander.manager.service.AuthService;
@@ -25,8 +24,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-
-import java.util.List;
 
 /**
  * 认证控制器
@@ -66,11 +63,7 @@ public class AuthController {
     @ApiResponse(responseCode = "200", description = "登出成功")
     public AjaxResult logout(@Parameter(description = "访问令牌") @RequestHeader(value = "Authorization", required = false) String token) {
         if (StringUtils.isNotBlank(token) && token.startsWith("Bearer ")) {
-            token = token.substring(7);
-            Long userId = JwtUtils.getUserId(token);
-            if (userId != null) {
-                authService.logout(userId);
-            }
+            authService.logout(token.substring(7));
         }
         return AjaxResult.success();
     }
@@ -87,13 +80,10 @@ public class AuthController {
             return AjaxResult.error("无效的token");
         }
 
-        token = token.substring(7);
-        Long userId = JwtUtils.getUserId(token);
-        if (userId == null) {
+        String newToken = authService.refreshToken(token.substring(7));
+        if (newToken == null) {
             return AjaxResult.error("无效的token");
         }
-
-        String newToken = authService.refreshToken(userId);
         RefreshTokenResp resp = AuthWebAssembler.toRefreshTokenResp(newToken);
         return AjaxResult.success(resp);
     }
@@ -110,13 +100,10 @@ public class AuthController {
             return AjaxResult.error("请先登录");
         }
 
-        token = token.substring(7);
-        Long userId = JwtUtils.getUserId(token);
-        if (userId == null) {
+        var user = authService.getUserByToken(token.substring(7));
+        if (user == null) {
             return AjaxResult.error("无效的token");
         }
-
-        List<String> permissions = authService.getUserPermissions(userId);
-        return AjaxResult.success(permissions);
+        return AjaxResult.success(user.getPermissions());
     }
 }

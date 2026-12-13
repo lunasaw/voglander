@@ -3,6 +3,7 @@ package io.github.lunasaw.voglander.web.api.auth;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import io.github.lunasaw.voglander.BaseAsyncTest;
+import io.github.lunasaw.voglander.common.util.JwtUtils;
 import io.github.lunasaw.voglander.common.util.PasswordUtils;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -21,6 +22,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -93,6 +95,40 @@ class SessionLogoutHttpTest extends BaseAsyncTest {
             request("POST", "/auth/logout", tokens.get("C"), null, 200, 0);
         } finally {
             if (role.equals("ordinary")) assertEquals(1, db.update("DELETE FROM tb_user WHERE username=?", username));
+        }
+    }
+
+    @Test
+    void preUpgradeCredentialCanRefreshButCannotOutliveLogout() throws Exception {
+        String legacy = JwtUtils.generateAccessToken(1L, "admin", null, Instant.now());
+        assertFalse(JwtUtils.parseToken(legacy).containsKey("sid"));
+        assertEquals("admin", request("GET", "/user/info", legacy, null, 200, 0).getString("username"));
+        var child = request("POST", "/auth/refresh", legacy, null, 200, 0).getString("data");
+        request("POST", "/auth/logout", child, null, 200, 0);
+        request("GET", "/user/info", legacy, null, 401, 600104);
+        request("POST", "/auth/refresh", legacy, null, 200, 500);
+    }
+
+    @Test
+    void aFailedWriteMustNotAcknowledgeLogout() throws Exception {
+        String username = "fault-" + UUID.randomUUID();
+        db.update("INSERT INTO tb_user(username, password, status) VALUES (?, ?, 1)",
+            username, PasswordUtils.encode(PASSWORD));
+        try {
+            var credentials = Map.of("username", username, "password", PASSWORD);
+            String token = request("POST", "/auth/login", null, credentials, 200, 0).getString("accessToken");
+            db.execute("CREATE TRIGGER reject_logout BEFORE UPDATE OF extend ON tb_user "
+                + "BEGIN SELECT RAISE(ABORT, 'synthetic storage failure'); END");
+            try {
+                request("POST", "/auth/logout", token, null, 200, 500);
+            } finally {
+                db.execute("DROP TRIGGER reject_logout");
+            }
+            assertEquals(username, request("GET", "/user/info", token, null, 200, 0).getString("username"));
+            request("POST", "/auth/logout", token, null, 200, 0);
+            request("GET", "/user/info", token, null, 401, 600104);
+        } finally {
+            db.update("DELETE FROM tb_user WHERE username=?", username);
         }
     }
 

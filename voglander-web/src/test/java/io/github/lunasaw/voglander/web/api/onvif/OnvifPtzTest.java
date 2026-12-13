@@ -152,8 +152,8 @@ class OnvifPtzTest {
                 return user;
             }
             @Override public String login(LoginDTO login) { throw new UnsupportedOperationException(); }
-            @Override public void logout(Long id) { throw new UnsupportedOperationException(); }
-            @Override public String refreshToken(Long id) { throw new UnsupportedOperationException(); }
+            @Override public void logout(String token) { throw new UnsupportedOperationException(); }
+            @Override public String refreshToken(String token) { throw new UnsupportedOperationException(); }
             @Override public List<String> getUserPermissions(Long id) { throw new UnsupportedOperationException(); }
         };
         return MockMvcBuilders.standaloneSetup(new OnvifPtzController(registry, new OnvifPtz(new OnvifNetwork("127.0.0.1/32"))))

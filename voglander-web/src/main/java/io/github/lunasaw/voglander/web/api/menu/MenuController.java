@@ -5,7 +5,6 @@ import java.util.List;
 
 import io.github.lunasaw.voglander.manager.service.AuthService;
 import io.github.lunasaw.voglander.service.tianyan.TianyanActors;
-import io.github.lunasaw.voglander.web.api.vision.VisionController;
 import org.springframework.beans.factory.annotation.Value;
 
 import org.apache.commons.lang3.StringUtils;
@@ -13,7 +12,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
 import io.github.lunasaw.voglander.common.domain.AjaxResult;
-import io.github.lunasaw.voglander.common.util.JwtUtils;
 import io.github.lunasaw.voglander.manager.domaon.dto.MenuDTO;
 import io.github.lunasaw.voglander.manager.manager.MenuManager;
 import io.github.lunasaw.voglander.web.api.menu.req.MenuReq;
@@ -77,11 +75,11 @@ public class MenuController {
             return AjaxResult.error("请先登录");
         }
 
-        token = token.substring(7);
-        Long userId = JwtUtils.getUserId(token);
-        if (userId == null) {
+        var caller = visionAuth.getUserByToken(token.substring(7));
+        if (caller == null || caller.getId() == null) {
             return AjaxResult.error("无效的token");
         }
+        Long userId = caller.getId();
 
         // 复杂业务：获取用户菜单并构建树形结构，调用Manager
         List<MenuDTO> userMenus = menuManager.getUserMenus(userId);
@@ -107,11 +105,11 @@ public class MenuController {
             return AjaxResult.error("请先登录");
         }
 
-        token = token.substring(7);
-        Long userId = JwtUtils.getUserId(token);
-        if (userId == null) {
+        var caller = visionAuth.getUserByToken(token.substring(7));
+        if (caller == null || caller.getId() == null) {
             return AjaxResult.error("无效的token");
         }
+        Long userId = caller.getId();
 
         // 复杂业务：获取用户菜单并构建树形结构，调用Manager
         List<MenuDTO> userMenus = menuManager.getUserMenus(userId);
@@ -119,7 +117,7 @@ public class MenuController {
 
         // 转换为前端路由格式
         List<MenuVO> menuVOList = MenuWebAssembler.toVOList(menuTree);
-        boolean siteAdmin = VisionController.canManage(visionAuth, "Bearer " + token);
+        boolean siteAdmin = Long.valueOf(1).equals(userId) && Integer.valueOf(1).equals(caller.getStatus());
         boolean tianyanEnrolled = tianyanActors.allows(userId.toString());
         if (siteAdmin || tianyanEnrolled) {
             menuVOList = new ArrayList<>(menuVOList);

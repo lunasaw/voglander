@@ -69,8 +69,17 @@ public class ControllerExceptionLogAspect {
                     throw throwable;
                 }
             }
-            // 异常时记录详细日志
-            logException(joinPoint, throwable);
+            // Authentication failures and session storage errors can carry credentials in method arguments.
+            String owner = joinPoint.getSignature().getDeclaringType().getPackageName();
+            boolean sensitive = owner.equals("io.github.lunasaw.voglander.web.api.auth")
+                || owner.equals("io.github.lunasaw.voglander.web.api.user")
+                || owner.equals("io.github.lunasaw.voglander.web.api.menu");
+            if (sensitive) {
+                log.warn("Account request rejected: {}, {}", joinPoint.getSignature().getName(), throwable.getClass().getSimpleName());
+                if (!(throwable instanceof ServiceException)) return AjaxResult.error("账户服务暂不可用");
+            } else {
+                logException(joinPoint, throwable);
+            }
 
             // 对于认证相关异常，直接抛出让GlobalExceptionHandler处理，以便返回正确的HTTP状态码
             if (throwable instanceof ServiceException) {
