@@ -228,27 +228,32 @@ public class PostgreSQLIntegrationTest {
     @Test
     void testUpdateTimeAutoUpdate() throws InterruptedException {
         DeviceDO device = createTestDevice("34020000001320000021");
-        deviceService.save(device);
+        assertTrue(deviceService.save(device), "设备插入应该成功");
+        assertNotNull(device.getId());
         createdDeviceIds.add(device.getId());
 
-        LocalDateTime originalUpdateTime = device.getUpdateTime();
-        assertNotNull(originalUpdateTime, "插入后应该有 update_time");
-        log.info("Original update_time: {}", originalUpdateTime);
+        LocalDateTime savedTime = device.getUpdateTime();
+        DeviceDO inserted = deviceService.getById(device.getId());
+        assertNotNull(inserted);
+        LocalDateTime insertedTime = inserted.getUpdateTime();
+        assertNotNull(insertedTime, "首次回读应该有 update_time");
 
-        // 等待至少 1 秒确保时间戳变化
         Thread.sleep(1000);
-
         device.setName("Updated Name for Time Test");
-        deviceService.updateById(device);
+        assertTrue(deviceService.updateById(device), "设备更新应该成功");
 
         DeviceDO updated = deviceService.getById(device.getId());
-        LocalDateTime newUpdateTime = updated.getUpdateTime();
-        assertNotNull(newUpdateTime, "更新后应该有 update_time");
+        assertNotNull(updated);
+        assertEquals("Updated Name for Time Test", updated.getName());
+        assertEquals(inserted.getCreateTime(), updated.getCreateTime(), "更新不应修改创建时间");
+        LocalDateTime updatedTime = updated.getUpdateTime();
+        assertNotNull(updatedTime, "更新后应该有 update_time");
+        log.info("Device update_time: saved={}, inserted={}, updated={}", savedTime, insertedTime, updatedTime);
 
-        assertTrue(newUpdateTime.isAfter(originalUpdateTime),
-            "update_time 应该自动更新为更新时间");
-
-        log.info("Update time changed: {} -> {}", originalUpdateTime, newUpdateTime);
+        assertAll(
+            () -> assertNotNull(savedTime, "插入后实体应该有 update_time"),
+            () -> assertEquals(insertedTime, savedTime, "实体时间应与首次回读一致"),
+            () -> assertTrue(updatedTime.isAfter(insertedTime), "更新后回读时间应严格递增"));
     }
 
     /**
