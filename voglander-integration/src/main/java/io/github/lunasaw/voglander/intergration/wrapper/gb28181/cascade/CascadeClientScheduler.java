@@ -2,6 +2,8 @@ package io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade;
 
 import io.github.lunasaw.voglander.common.constant.device.StartupExampleIdentity;
 
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -48,7 +50,12 @@ public class CascadeClientScheduler {
     private final Map<String, Heartbeat> heartbeats = new ConcurrentHashMap<>();
     private static final int MISSED_HEARTBEATS = 3;
 
+    /** 同一主键也可重启。每次启动持有独立的任务、心跳和注册代次。 */
+    @RequiredArgsConstructor
     private static final class Heartbeat {
+        private final Long rowId;
+        private ScheduledFuture<?> registerTask;
+        private ScheduledFuture<?> keepaliveTask;
         private java.util.concurrent.CompletableFuture<Boolean> pending;
         private int misses;
         private long registerAttempt;
@@ -57,11 +64,6 @@ public class CascadeClientScheduler {
     /** REGISTER 发出后等待成功/失败事件的最长时间，超时仍为 REGISTERING 则转 FAILED。 */
     @Value("${gateway.cascade.register-timeout-sec:" + CascadeConstant.DEFAULT_REGISTER_TIMEOUT_SEC + "}")
     private long                         registerTimeoutSeconds = CascadeConstant.DEFAULT_REGISTER_TIMEOUT_SEC;
-
-    /** platformId → 注册续期任务 */
-    private final ConcurrentHashMap<String, ScheduledFuture<?>> registerTasks  = new ConcurrentHashMap<>();
-    /** platformId → 保活心跳任务 */
-    private final ConcurrentHashMap<String, ScheduledFuture<?>> keepaliveTasks = new ConcurrentHashMap<>();
 
     private final ScheduledExecutorService executor =
         Executors.newScheduledThreadPool(4, r -> {
@@ -90,8 +92,9 @@ public class CascadeClientScheduler {
     }
 
     @PreDestroy
-    public void destroy() {
+    public synchronized void destroy() {
         executor.shutdownNow();
+        heartbeats.clear();
     }
 
     /* ------------------------------------------------------------------ */
@@ -99,10 +102,10 @@ public class CascadeClientScheduler {
     /* ------------------------------------------------------------------ */
 
     /**
-     * 批量刷新：加载所有 enabled=1 平台，为尚未调度的平台启动任务。
+     * 批量刷新：按平台编号和记录主键核对任务。查询、替换和显式启停串行，周期任务只锁各自的心跳。
      * 由外部也可直接调用（测试 / 管理端手动触发）。
      */
-    public void refreshRegistrations() {
+    public synchronized void refreshRegistrations() {
         CascadePlatformDTO query = new CascadePlatformDTO();
         query.setEnabled(1);
         List<CascadePlatformDTO> platforms;
@@ -115,35 +118,87 @@ public class CascadeClientScheduler {
             return;
         }
 
+        // 列表可能只有一页。缺席的平台先逐个按已保存的主键复查，读取全部成功后再变更任务。
+        var missing = new HashSet<>(heartbeats.keySet());
+        platforms.forEach(p -> missing.remove(p.getPlatformId()));
+        Map<String, CascadePlatformDTO> checked = new HashMap<>();
+        try {
+            for (String key : missing) {
+                checked.put(key, cascadePlatformManager.getById(heartbeats.get(key).rowId));
+            }
+        } catch (RuntimeException e) {
+            log.warn("级联平台复查失败，保留当前调度: type={}", e.getClass().getSimpleName());
+            return;
+        }
+        checked.forEach((key, row) -> {
+            if (row != null && key.equals(row.getPlatformId()) && Objects.equals(row.getEnabled(), 1)) return;
+            retire(key);
+            if (row != null && !Objects.equals(row.getEnabled(), 1)) {
+                cascadePlatformManager.updateRegisterStatus(row.getId(), CascadeConstant.RegisterStatus.OFFLINE);
+            }
+        });
+
         for (CascadePlatformDTO p : platforms) {
-            if (!registerTasks.containsKey(p.getPlatformId())) {
-                startPlatform(p);
+            if (StartupExampleIdentity.upstreamPlatform(p.getPlatformId())) continue;
+            var existing = heartbeats.get(p.getPlatformId());
+            if (existing == null || !Objects.equals(existing.rowId, p.getId())) {
+                schedulePlatform(p);
             }
         }
     }
 
-    /** 运行时新增 / 重启单个平台的注册 + 保活任务（方案 4.4 / C1）。 */
-    public void startPlatform(CascadePlatformDTO platform) {
-        if (StartupExampleIdentity.upstreamPlatform(platform.getPlatformId())) return;
-        stopPlatform(platform.getId()); // 先取消旧任务（注册 + 保活）
-        var heartbeat = new Heartbeat();
-        heartbeats.put(platform.getPlatformId(), heartbeat);
-        scheduleRegister(platform, heartbeat);
-        scheduleKeepalive(platform, heartbeat);
-        log.info("级联调度已启动: platformId={}", platform.getPlatformId());
+    /** 启用调用方可能持有写入前的快照，迟到的启动请求也不能抢占同编号的新记录。 */
+    public synchronized void startPlatform(CascadePlatformDTO platform) {
+        var current = cascadePlatformManager.getById(platform.getId());
+        if (current == null || !Objects.equals(current.getEnabled(), 1)
+            || StartupExampleIdentity.upstreamPlatform(current.getPlatformId())) return;
+        schedulePlatform(current);
     }
 
-    /** 运行时停止平台任务（注册 + 保活），置为离线（方案 4.4）。 */
-    public void stopPlatform(Long id) {
+    /** 删除后无法再按主键查回平台编号，仍需撤销原记录的两项任务。 */
+    public synchronized void stopPlatform(Long id) {
         if (id == null) return;
-        CascadePlatformDTO dto = cascadePlatformManager.getById(id);
-        if (dto == null) return;
+        heartbeats.forEach((key, heartbeat) -> {
+            if (id.equals(heartbeat.rowId)) retire(key);
+        });
+        if (cascadePlatformManager.getById(id) != null) {
+            cascadePlatformManager.updateRegisterStatus(id, CascadeConstant.RegisterStatus.OFFLINE);
+        }
+    }
 
-        heartbeats.remove(dto.getPlatformId());
-        cancel(registerTasks.remove(dto.getPlatformId()));
-        cancel(keepaliveTasks.remove(dto.getPlatformId()));
-        cascadePlatformManager.updateRegisterStatus(id, CascadeConstant.RegisterStatus.OFFLINE);
-        log.info("级联调度已停止: platformId={}", dto.getPlatformId());
+    private void retire(String key) {
+        var heartbeat = heartbeats.get(key);
+        if (heartbeat == null) return;
+        // 与在途回调互斥。移除后，迟到的注册、保活和超时回调均无法通过任务身份检查。
+        synchronized (heartbeat) {
+            heartbeats.remove(key);
+            cancel(heartbeat.registerTask);
+            cancel(heartbeat.keepaliveTask);
+        }
+        log.info("级联调度已停止: platformId={}", key);
+    }
+
+    private void schedulePlatform(CascadePlatformDTO platform) {
+        String key = platform.getPlatformId();
+        var previous = heartbeats.get(key);
+        boolean restarting = previous != null && Objects.equals(previous.rowId, platform.getId());
+        retire(key);
+        // 同一行重启时，旧任务可能刚写入 REGISTERING。旧超时已失效，不能阻塞新的首次注册。
+        if (restarting || Objects.equals(platform.getRegisterStatus(), CascadeConstant.RegisterStatus.REGISTERING)) {
+            cascadePlatformManager.updateRegisterStatus(platform.getId(), CascadeConstant.RegisterStatus.OFFLINE);
+        }
+        var heartbeat = new Heartbeat(platform.getId());
+        synchronized (heartbeat) {
+            heartbeats.put(key, heartbeat);
+            try {
+                scheduleRegister(platform, heartbeat);
+                scheduleKeepalive(platform, heartbeat);
+            } catch (RuntimeException e) {
+                retire(key);
+                throw e;
+            }
+        }
+        log.info("级联调度已启动: platformId={}", key);
     }
 
     /* ------------------------------------------------------------------ */
@@ -154,18 +209,16 @@ public class CascadeClientScheduler {
     private void scheduleRegister(CascadePlatformDTO platform, Heartbeat heartbeat) {
         long expires = platform.getRegisterExpires() != null ? platform.getRegisterExpires() : 3600L;
         long period = Math.max(60L, expires * 2 / 3);
-        ScheduledFuture<?> future = executor.scheduleWithFixedDelay(
+        heartbeat.registerTask = executor.scheduleWithFixedDelay(
             () -> synchronizedRegister(platform, heartbeat), 0, period, TimeUnit.SECONDS);
-        registerTasks.put(platform.getPlatformId(), future);
     }
 
     /** 保活心跳：独立的 Keepalive MESSAGE 周期任务（默认 60s）。 */
     private void scheduleKeepalive(CascadePlatformDTO platform, Heartbeat heartbeat) {
         long interval = platform.getKeepaliveInterval() != null
             ? Math.max(1, platform.getKeepaliveInterval()) : CascadeConstant.DEFAULT_KEEPALIVE_INTERVAL;
-        ScheduledFuture<?> future = executor.scheduleWithFixedDelay(
+        heartbeat.keepaliveTask = executor.scheduleWithFixedDelay(
             () -> doKeepalive(platform, heartbeat), interval, interval, TimeUnit.SECONDS);
-        keepaliveTasks.put(platform.getPlatformId(), future);
     }
 
     private void synchronizedRegister(CascadePlatformDTO platform, Heartbeat heartbeat) {
