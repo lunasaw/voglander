@@ -28,7 +28,7 @@ import java.util.regex.Pattern;
 @RestController
 @RequestMapping("/api/v1/vision/plugins/tasks/{task}/events")
 @ConditionalOnProperty(prefix = "voglander.vision.plugins", name = "event-read-enabled", havingValue = "true")
-public final class VisionPluginEventReadController {
+public class VisionPluginEventReadController {
     private static final Pattern CURSOR = Pattern.compile("0|[1-9][0-9]{0,18}");
     private static final MediaType EVENT_STREAM_UTF8 = new MediaType("text", "event-stream", StandardCharsets.UTF_8);
     private static final ObjectMapper JSON = new ObjectMapper();
