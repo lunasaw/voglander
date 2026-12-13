@@ -41,7 +41,7 @@ public class AuthServiceImpl implements AuthService {
         }
 
         // 查询用户
-        UserDTO user = userService.getUserByUsername(loginDTO.getUsername());
+        UserDTO user = userService.getUserForLogin(loginDTO.getUsername());
         if (user == null) {
             throw new ServiceException(ServiceExceptionEnum.USER_NOT_FOUND.getCode(), "用户不存在");
         }
@@ -52,8 +52,8 @@ public class AuthServiceImpl implements AuthService {
         }
 
         // 检查用户状态
-        if (user.getStatus() != 1) {
-            throw new ServiceException(ServiceExceptionEnum.USER_DISABLED.getCode(), "用户已被禁用");
+        if (!Integer.valueOf(1).equals(user.getStatus())) {
+            throw new ServiceException(ServiceExceptionEnum.USER_DISABLED);
         }
 
         // 生成token
