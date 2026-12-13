@@ -34,7 +34,7 @@ import java.util.Set;
 @RestController
 @RequestMapping(value="/api/v1/vision/plugins/tasks",produces=MediaType.APPLICATION_JSON_VALUE)
 @ConditionalOnProperty(prefix="voglander.vision.plugins",name="task-planning-enabled",havingValue="true")
-public final class VisionPluginTasksController {
+public class VisionPluginTasksController {
     private static final int MAX_BYTES=4096;
     private static final Set<String> FIELDS=Set.of("title","pluginId","version","detectorId","profileId","regionCode","regionVersion");
     private static final ObjectMapper JSON=new ObjectMapper(JsonFactory.builder()
