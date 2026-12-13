@@ -129,11 +129,14 @@ public class CascadePlatformController {
             cascadePlatformManager.update(patch);
             platform = cascadePlatformManager.getById(id);
         }
-        boolean ok = cascadePlatformManager.enablePlatform(id);
-        if (ok && platform != null) {
-            cascadeClientScheduler.startPlatform(platform);
+        // 与调度器的刷新共用锁，避免写入后、启动前被重复调度。
+        synchronized (cascadeClientScheduler) {
+            boolean ok = cascadePlatformManager.enablePlatform(id);
+            if (ok && platform != null) {
+                cascadeClientScheduler.startPlatform(platform);
+            }
+            return AjaxResult.success(ok);
         }
-        return AjaxResult.success(ok);
     }
 
     private static boolean example(CascadePlatformDTO platform) {
@@ -157,9 +160,11 @@ public class CascadePlatformController {
     @PostMapping("/{id}/disable")
     @Operation(summary = "停用上级平台（enabled=0 + 停止注册保活调度）")
     public AjaxResult<Boolean> disable(@PathVariable Long id) {
-        cascadeClientScheduler.stopPlatform(id);
-        boolean ok = cascadePlatformManager.disablePlatform(id);
-        return AjaxResult.success(ok);
+        // 停止与停用写入之间，刷新不能读到旧的启用值并重建任务。
+        synchronized (cascadeClientScheduler) {
+            cascadeClientScheduler.stopPlatform(id);
+            return AjaxResult.success(cascadePlatformManager.disablePlatform(id));
+        }
     }
 
     @PostMapping("/refresh")

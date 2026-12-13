@@ -1,0 +1,22 @@
+{
+  "files": [
+    "voglander-integration/src/main/java/io/github/lunasaw/voglander/intergration/wrapper/gb28181/cascade/CascadeClientScheduler.java",
+    "voglander-web/src/main/java/io/github/lunasaw/voglander/web/api/cascade/CascadePlatformController.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/intergration/wrapper/gb28181/cascade/CascadeScheduleLifecycleTest.java"
+  ],
+  "reason": "同编号重建时按主键替换注册及保活任务。核对删除、停用、启用前快照、迟到停止和旧代回调、有效超时、刷新失败与启停互斥。",
+  "tests": [
+    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeScheduleLifecycleTest#refreshReplacesBothTimersForRecreatedPlatform",
+    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeScheduleLifecycleTest#reenableIgnoresOldTimersAndOnlyCurrentTimeoutCanFailRegistration",
+    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeScheduleLifecycleTest#refreshRetiresDeletedRowEvenWithoutReplacement",
+    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeScheduleLifecycleTest#stopAfterDeletionUsesStoredPrimaryKey",
+    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeScheduleLifecycleTest#refreshRetiresDisabledRowAndMarksItOffline",
+    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeScheduleLifecycleTest#failedOrIncompleteReadKeepsExistingEnabledTasks",
+    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeScheduleLifecycleTest#refreshCannotRestartBetweenStopAndDisableWrite",
+    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeClientSchedulerTest#refreshRegistrations_whenTableMissing_shouldNotPropagate",
+    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeClientSchedulerTest#stopPlatform_should_set_offline",
+    "io.github.lunasaw.voglander.web.api.cascade.CascadePlatformControllerTest#enable_starts_scheduler",
+    "io.github.lunasaw.voglander.web.api.cascade.CascadePlatformControllerTest#enable_failed_no_scheduler",
+    "io.github.lunasaw.voglander.web.api.cascade.CascadePlatformControllerTest#disable_stops_scheduler_then_manager"
+  ]
+}
