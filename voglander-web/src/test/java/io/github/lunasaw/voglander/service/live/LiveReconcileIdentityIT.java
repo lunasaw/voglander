@@ -159,9 +159,21 @@ class LiveReconcileIdentityIT extends BaseAsyncTest {
         duringProbe(() -> {
             var cache = registry.getSession(stream);
             cache.setCallId(UniqueKeyFactory.callId());
-            sessions.backfillCallIdByStreamId(stream, cache.getCallId());
+            assertNotEquals(original.getCallId(), cache.getCallId());
+            // #369 只允许回填 INVITING 占位行。这里在探活期间只替换原 ACTIVE 行的 Call-ID。
+            assertEquals(1, jdbc.update("""
+                UPDATE tb_media_session SET call_id = ?
+                WHERE id = ? AND stream_id = ? AND node_server_id = ? AND call_id = ? AND status = ?
+                """, cache.getCallId(), original.getId(), stream, original.getNodeServerId(), original.getCallId(), ACTIVE));
             registry.putSession(stream, cache);
-            assertEquals(cache.getCallId(), sessions.getByStreamId(stream).getCallId());
+            var row = sessions.getByStreamId(stream);
+            assertEquals(cache.getCallId(), row.getCallId());
+            assertEquals(original.getId(), row.getId());
+            assertEquals(original.getNodeServerId(), row.getNodeServerId());
+            assertEquals(ACTIVE, row.getStatus());
+            assertEquals(cache, registry.getSession(stream));
+            assertEquals(cache.getCallId(), controller.get(stream).getData().getCallId());
+            assertEquals(1, registry.getRef(stream));
         });
     }
 
