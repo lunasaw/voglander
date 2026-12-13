@@ -59,6 +59,15 @@ bash scripts/backend-regression/paired-newman/run.sh "$private/three"
 
 该入口独立执行 pairedScenarios 中的 9148642、9148643、9148644 共 60 步、228 条断言。校验完整文件摘要及已审核场景组摘要，再启动无外网的临时 Redis、候选服务和 Newman。临时数据库只预置禁用账号和两个菜单。three/inputs 记录提交、构件、导出摘要，three/report.json 逐步记录来源、HTTP 与业务码、断言数、顺序及失败位置，three/clean 标记本次容器已清理。任一断言失败会保留原失败状态，另两个运行器仍须独立完成。
 
+每个 Newman 请求项以“场景 ID/步骤 ID”命名。three/report.json 同时保留 expectedRef 和实际观测的 observedRef，缺失或未识别的名称记为 null 并判失败。核对时 expected、actual、requestCount 都应为 60，且每个实测引用都应唯一并与预期位置一致。orderVerified 检查请求是否逐一执行，assertionsVerified 另核对逐步断言、228 条总数与跳过状态。请求缺失、重复、错序、跳过，或断言缺失、跳过、失败时，passed 均为 false。请求顺序正确时仍可出现业务断言失败。
+
+在仓库根目录执行以下小范围检查。第一条只使用执行元数据，第二条读取当前私有导出校验实际步骤编号、编译指纹和历史场景的观察格式，两条均不启动业务服务。
+
+```sh
+node --test scripts/backend-regression/paired-newman/order.test.cjs
+python3 -B scripts/backend-regression/test_apifox_alignment.py
+```
+
 ### 既有场景与本次提交绑定
 
 上面的 paired/inputs.json 只证明导出与审核过的场景集合一致。在同一提交完成前文构建，保留候选 JAR 和两个契约环境变量。将前文 replay.sh 的调用替换为下面带采集选项的命令，仅执行一次，使用新的输出目录。
@@ -74,4 +83,6 @@ python3 -B scripts/backend-regression/verify_sources.py \
 
 verify_apifox.py 逐步核对请求和断言脚本指纹、场景与步骤引用、执行顺序、HTTP 状态和实际断言数。只允许在隔离来源完全相同的情况下归一化八条地图引用脚本和一条快照 URL 断言。输出会注明未关联端点的历史步骤，它们只可作为原场景请求证据。验收回执同时记录候选完整 SHA、导出摘要、回放构件摘要、失败与未测项。
 
-VOG_APIFOX_CAPTURE_SHAPES=1 仅给临时汇总脚本增加字段名和类型采集，隐藏动态键，保留原 15 份场景和集合摘要校验。不开启时仍可执行原回归，不能生成字段对照结果。verify_sources.py 校验提交、契约、变量来源和端点，逐项记录响应状态、业务码、字段缺失、新增和类型差异。历史场景可作为同端点响应对照，只有实际参数核验过的请求才标明请求示例 ID。等待采样的中间步骤、组件结果、仅能关联的规则和申请授权失败均保留各自标记。basis.json 不代表前端交互验收通过。
+VOG_APIFOX_CAPTURE_SHAPES=1 只在临时汇总脚本中增加字段类型和实际执行顺序采集，隐藏动态键，保留原 15 份场景和集合的摘要校验。每条 observedExecution 来自 Newman 实际游标、请求方法和请求项名称的 SHA-256。名称允许重复，因此每份集合从位置 0 开始，跨文件夹连续递增且迭代号须为 0。verify_apifox.py 逐项比对编译集合的方法、名称摘要和当前位置，拒绝跳过、缺项及错序。完整回放应有 orderedExecutions 和 shapes 各 2243 条。未启用采集时可以执行基础回归，但不会生成顺序证明或字段对照结果。
+
+verify_sources.py 校验提交、契约、变量来源和端点，逐项记录响应状态、业务码、字段缺失、新增和类型差异。历史场景可作为同端点响应对照，只有实际参数核验过的请求才标明请求示例 ID。等待采样的中间步骤、组件结果、仅能关联的规则和申请授权失败均保留各自标记。basis.json 不代表前端交互验收通过。

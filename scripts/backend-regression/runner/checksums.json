@@ -90,9 +90,9 @@
   "kits/settings/replay.py": "7cb9691813a86f34f7b49ca8a31da044a2981d6dade8ac5682f89aade886260a",
   "kits/settings/start.sh": "8467705e842860196898e03c8e7e1af6f7e600deffa9bc9973f2bd73db33c786",
   "kits/settings/summarize.cjs": "7e675f8e0fa5d05c3e094a85adf1329f780e59a3503f725badb0dc2f1d86e388",
-  "observe.py": "d788ecd114d5cbcbe28c69bc7f21ef8898c18e4d10eedea51e5cfc4d81b68329",
+  "observe.py": "9e613e7e93bc349d6c13f340ec5a7ceabc412963f62b25e87d20649c2426b81c",
   "package-lock.json": "f0dc5cae4fd4c7167ce47804d570ec6738376af3d106824a6bb5cd572eceba65",
   "package.json": "05be0df1bd6fd88ba0b68e98cb3afaa7c85843ea76ec7a0d672c05a894aa826a",
   "run.py": "142538f27c213ae11ad46efba9a4655fbe00d80cf30c5a1c5ddf99705b27170f",
-  "shape.cjs": "6cb1b46261e8ec4fcada210b4f14139750d0d3b50b2ea30ec87ebdbd78b64c29"
+  "shape.cjs": "a6a0b78eda2d4eafc08ce6e621b0525e1c15b8adfcb8913d80782bb736ff9ad0"
 }

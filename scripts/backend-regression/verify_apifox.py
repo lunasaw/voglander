@@ -158,8 +158,24 @@ def compare(contract, groups):
     return rows
 
 
+def verify_execution(item, actual, position):
+    """Compare Newman evidence, including its zero-based cursor, against a compiled item."""
+    name = item.get('name')
+    require(isinstance(name, str) and name.strip(), 'Missing compiled item name')
+    require(isinstance(actual, dict) and
+            type(actual.get('position')) is int and actual['position'] == position and
+            type(actual.get('iteration')) is int and actual['iteration'] == 0 and
+            actual.get('method') == item['request']['method'] and
+            actual.get('itemNameSha256') == hashlib.sha256(name.encode('utf-8')).hexdigest() and
+            actual.get('skipped') is False and actual.get('requestError') is False and
+            type(actual.get('skippedAssertions')) is int and actual['skippedAssertions'] == 0,
+            f'Missing, skipped or reordered Newman execution at position {position}')
+
+
 def verify_replay(folder, commit, artifact, groups):
     totals = summarize(folder, commit, artifact)
+    capture = read(folder / 'main/summary.json').get('captureShapes', False)
+    require(type(capture) is bool, 'Invalid observation mode')
     summary = read(folder / 'summary.json')
     require(all(summary[k] == v for k, v in totals.items()) and summary['coveredRoutes'] == 476,
             'Incomplete run summary')
@@ -183,7 +199,14 @@ def verify_replay(folder, commit, artifact, groups):
                     f'Unexpected collection group {name}')
             for number, item in enumerate(group['item'], 1):
                 key = groups[name]['id'], number
+                require(index < len(report['executions']), f'Missing execution {key}')
                 record = report['executions'][index]
+                if capture:
+                    verify_execution(item, record.get('observedExecution'), index)
+                    require(record.get('observedShape'), f'Missing type evidence {key}')
+                else:
+                    require('observedExecution' not in record and 'observedShape' not in record,
+                            'Observation mode does not match the main report')
                 index += 1
                 assertions = sum('\n'.join(ev['script']['exec']).count('pm.test(')
                                  for ev in item['event'] if ev['listen'] == 'test')
@@ -195,6 +218,7 @@ def verify_replay(folder, commit, artifact, groups):
                 checks += assertions
                 measured[key] = dict(actualHttp=record['status'], actualCode=record.get('code'),
                                      observedShape=record.get('observedShape'),
+                                     observedExecution=record.get('observedExecution'),
                                      assertions=assertions, report=str(result_path.relative_to(folder)),
                                      scenarioSha256=report['scenarioSHA256'], collectionSha256=report['collectionSHA256'],
                                      reportSha256=report_sha, execution=index)
@@ -230,8 +254,11 @@ def main():
         require(main_summary['runnerSHA256'] == sha(HERE / 'runner/checksums.json'), 'Different approved runner')
         require(not subprocess.check_output(['git', 'status', '--porcelain'], cwd=HERE), 'Use a clean checkout')
         shapes = sum(bool(row.get('observedShape')) for row in rows)
-        require(shapes == (len(rows) if main_summary['captureShapes'] else 0), 'Incomplete field observations')
-        result.update(mode='replay', jarSha256=artifact, shapes=shapes, documentPairsSha256=DOCUMENT_PAIRS_SHA)
+        ordered = sum(bool(row.get('observedExecution')) for row in rows)
+        require(ordered == shapes == (len(rows) if main_summary['captureShapes'] else 0),
+                'Incomplete field or order observations')
+        result.update(mode='replay', jarSha256=artifact, shapes=shapes, orderedExecutions=ordered,
+                      documentPairsSha256=DOCUMENT_PAIRS_SHA)
     with args.output.open('x', encoding='utf-8') as handle:
         json.dump(result, handle, ensure_ascii=False, indent=2)
     print(result['mode'], len(groups), 'scenarios,', len(rows), 'requests,',

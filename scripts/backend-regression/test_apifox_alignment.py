@@ -1,5 +1,6 @@
 """Regression checks for the contract verifier. Run with the same private export, never sample responses."""
 import copy
+import hashlib
 import json
 import os
 import subprocess
@@ -112,6 +113,7 @@ class AlignmentTest(unittest.TestCase):
             original = path.read_text()
             result = instrument(original)
             self.assertEqual(1, result.count('observedShape:'))
+            self.assertEqual(1, result.count('observedExecution:'))
             self.assertEqual(original.count('run.executions.map'), result.count('run.executions.map'))
             with self.assertRaises(ValueError):
                 instrument(result)
@@ -147,6 +149,50 @@ class AlignmentTest(unittest.TestCase):
                 select_node(ROOT / 'kits', image)
             self.assertEqual(14, select_node(destination, image))
             self.assertFalse(any('node:24-bookworm-slim' in p.read_text() for p in destination.iterdir()))
+
+    def test_paired_execution_order(self):
+        script = Path(__file__).parent / 'paired-newman' / 'order.test.cjs'
+        subprocess.run(['node', '--test', str(script)], check=True, stdout=subprocess.DEVNULL)
+        # Compile the reviewed sources only. No Newman run or network access in this test.
+        code = """
+        const { compile } = require('./paired-newman/execute.cjs')
+        const groups = JSON.parse(require('node:fs').readFileSync(0, 'utf8'))
+        const result = compile(groups)
+        console.log(JSON.stringify(result.collection.item.flatMap(g => g.item.map(s => s.name))))
+        """
+        groups = self.contract['pairedScenarios']
+        compiled = subprocess.run(['node', '-e', code], cwd=script.parent.parent, input=json.dumps(groups),
+                                  text=True, capture_output=True, check=True)
+        expected = [str(g['id']) + '/' + s['id'] for g in groups for s in g['steps']]
+        self.assertEqual(60, len(set(expected)))
+        self.assertEqual(expected, json.loads(compiled.stdout))
+
+    def test_newman_positions_are_not_derived_from_the_report_index(self):
+        from verify_apifox import verify_execution
+        from runner.observe import ROOT
+        # Identical names and methods in different positions still require independent cursor evidence.
+        item = {'name': '相同名称', 'request': {'method': 'GET'}}
+        code = (ROOT / 'shape.cjs').read_text() + """
+        const item = JSON.parse(require('node:fs').readFileSync(0, 'utf8'))
+        const rows = [0, 1].map(position => recordOrder287({
+          item, request: item.request, cursor: { position, iteration: 0 }, assertions: [{}, {}]
+        }))
+        console.log(JSON.stringify(rows))
+        """
+        result = subprocess.run(['node', '-e', code], input=json.dumps(item), text=True,
+                                capture_output=True, check=True)
+        self.assertNotIn(item['name'], result.stdout)
+        first, second = json.loads(result.stdout)
+        self.assertEqual(hashlib.sha256(item['name'].encode()).hexdigest(), first['itemNameSha256'])
+        verify_execution(item, first, 0)
+        verify_execution(item, second, 1)
+        for bad in (None, {}, second, dict(first, method='POST'), dict(first, iteration=1),
+                    dict(first, position=False), dict(first, itemNameSha256=''), dict(first, skipped=True),
+                    dict(first, skippedAssertions=1), dict(first, requestError=True)):
+            with self.subTest(row=bad), self.assertRaises(ValueError):
+                verify_execution(item, bad, 0)
+        with self.assertRaises(ValueError):
+            verify_execution(dict(item, name='same count, different step'), first, 0)
 
     def test_reject_empty_evidence(self):
         with self.assertRaises((ValueError, FileNotFoundError)):

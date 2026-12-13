@@ -171,8 +171,9 @@ def main():
     require(scenarios['mode'] == 'replay' and scenarios['commit'] == paired['commit'] and not paired['dirty']
             and scenarios['contractSha256'] == paired['contractSha256'] == digest, 'Mixed candidate or contract')
     rows = scenarios['rows']
-    require(scenarios.get('shapes') == len(rows) and all(r.get('observedShape') for r in rows),
-            'Replay again with VOG_APIFOX_CAPTURE_SHAPES=1 to capture response types')
+    require(scenarios.get('orderedExecutions') == scenarios.get('shapes') == len(rows) and
+            all(r.get('observedShape') and r.get('observedExecution') for r in rows),
+            'Replay again with VOG_APIFOX_CAPTURE_SHAPES=1 to capture order and response types')
     expected = compare(contract, baseline())
     require(len(rows) == len(expected) and all(all(actual.get(k) == v for k, v in ref.items())
             for actual, ref in zip(rows, expected)), 'Different scenario index')

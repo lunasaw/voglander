@@ -1,4 +1,4 @@
-"""Add a type-only observation to disposable Newman result summarizers."""
+"""Observe execution order and field types in disposable Newman result summarizers."""
 from pathlib import Path
 import re
 import sys
@@ -12,10 +12,12 @@ MARKERS = {
 
 
 def instrument(source):
-    if 'observedShape:' in source or sum(source.count(key) for key in MARKERS) != 1:
+    if ('observedShape:' in source or 'observedExecution:' in source
+            or sum(source.count(key) for key in MARKERS) != 1):
         raise ValueError('Unsupported or already instrumented result summarizer')
     marker, variable = next((key, v) for key, v in MARKERS.items() if key in source)
-    updated = source.replace(marker, marker + '\n  observedShape: recordShape287(' + variable + '),')
+    updated = source.replace(marker, marker + f'\n  observedShape: recordShape287({variable}),'
+                             f'\n  observedExecution: recordOrder287({variable}),')
     return updated + '\n' + (ROOT / 'shape.cjs').read_text()
 
 
