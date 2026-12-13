@@ -66,14 +66,18 @@ public interface LiveStreamRegistry {
      * @param streamId 流标识
      * @param future 等待 future
      */
-    void registerFuture(String streamId, CompletableFuture<Void> future);
+    default void registerFuture(String streamId, CompletableFuture<Void> future) {
+        registerFuture(streamId, null, null, future);
+    }
 
-    /**
-     * 触发 future 完成（由 onStreamChanged 流就绪回调驱动）。
-     *
-     * @param streamId 流标识
-     */
+    /** 在建流前绑定所选媒体节点和收流应用。 */
+    void registerFuture(String streamId, String serverId, String app, CompletableFuture<Void> future);
+
+    /** 仅供内部直接唤醒。媒体回调须经 {@link #completeFromHook} 核对来源。 */
     void completeFuture(String streamId);
+
+    /** 仅当回调匹配并首次成功唤醒当前等待者时返回 true。 */
+    boolean completeFromHook(String streamId, String serverId, String app);
 
     /**
      * 续约 session/refcount 的 TTL。

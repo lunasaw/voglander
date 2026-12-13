@@ -8,6 +8,9 @@ package io.github.lunasaw.voglander.common.constant.media;
  */
 public interface MediaSessionConstant {
 
+    /** ZLM 直播和回放收流应用，建流与下线事件按同一名称判断归属。 */
+    String ZLM_APP = "rtp";
+
     /**
      * 会话状态
      */

@@ -59,10 +59,23 @@ class CascadeQueryHandlerTest {
         DeviceResponse resp = handler.onCatalogQuery("platform-A", query("1", "platform-A"));
 
         assertNotNull(resp);
-        assertEquals(2, resp.getSumNum());          // sumNum = 全量
+        assertEquals(1, resp.getSumNum());
         assertEquals(1, resp.getDeviceItemList().size()); // 只有 enabled=1 的
         assertEquals("34020000001310000001",
             resp.getDeviceItemList().get(0).getDeviceId());
+    }
+
+    @Test
+    @DisplayName("目录查询：唯一通道停用后条目和总数均为零")
+    void catalogQuery_only_disabled_channel() {
+        CascadeChannelDTO disabled = new CascadeChannelDTO();
+        disabled.setEnabled(0);
+        when(cascadeChannelManager.listByPlatformId("platform-A")).thenReturn(List.of(disabled));
+
+        DeviceResponse resp = handler.onCatalogQuery("platform-A", query("3", "platform-A"));
+
+        assertTrue(resp.getDeviceItemList().isEmpty());
+        assertEquals(0, resp.getSumNum());
     }
 
     @Test

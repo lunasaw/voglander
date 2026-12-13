@@ -1,0 +1,18 @@
+{
+  "files": [
+    "voglander-manager/src/main/java/io/github/lunasaw/voglander/manager/manager/CascadeChannelManager.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/manager/cascade/CascadeChannelUniquenessTest.java"
+  ],
+  "reason": "#360 同一上级的显式、缺省及 ONVIF 编码须唯一。覆盖批次回滚、编辑与跨平台复用、并发竞争和存量重号，回读映射及录像转发请求。",
+  "fixture": "redis",
+  "tests": [
+    "io.github.lunasaw.voglander.manager.cascade.CascadeChannelUniquenessTest#rejectsExplicitAndDefaultAliasCollisions",
+    "io.github.lunasaw.voglander.manager.cascade.CascadeChannelUniquenessTest#batchConflictsRollBackAndExistingLocalIsSkipped",
+    "io.github.lunasaw.voglander.manager.cascade.CascadeChannelUniquenessTest#rejectedEditKeepsRecordQueriesRoutable",
+    "io.github.lunasaw.voglander.manager.cascade.CascadeChannelUniquenessTest#editUsesStoredPlatformEvenWhenRequestClaimsAnother",
+    "io.github.lunasaw.voglander.manager.cascade.CascadeChannelUniquenessTest#editingOwnAliasAndChangingToFreeAliasAreAllowed",
+    "io.github.lunasaw.voglander.manager.cascade.CascadeChannelUniquenessTest#onvifAndOrdinaryBindingsShareAliasSpace",
+    "io.github.lunasaw.voglander.manager.cascade.CascadeChannelUniquenessTest#ambiguousLegacyAliasIsNotForwardedOrOverwritten",
+    "io.github.lunasaw.voglander.manager.cascade.CascadeChannelUniquenessTest#racingWritersCannotClaimTheSameAlias"
+  ]
+}

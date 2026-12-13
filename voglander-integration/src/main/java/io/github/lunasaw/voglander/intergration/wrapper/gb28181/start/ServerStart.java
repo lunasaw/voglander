@@ -14,6 +14,7 @@ import com.luna.common.os.SystemInfoUtil;
 
 import io.github.lunasaw.gbproxy.client.config.SipClientProperties;
 import io.github.lunasaw.sip.common.layer.SipLayer;
+import io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeClientRegisterListener;
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.server.command.ArchiveInfoListenerConfiguration;
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.server.command.ArchiveInfoTransport;
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.config.properties.VoglanderSipClientProperties;
@@ -61,16 +62,19 @@ public class ServerStart implements CommandLineRunner {
     @Autowired
     private ArchiveInfoTransport         archiveInfo;
 
+    @Autowired
+    private CascadeClientRegisterListener registerListener;
+
     @Value("${voglander.protocol-lab.managed-local:false}")
     private boolean managedLab;
 
     @Override
     public void run(String... args) {
         // 服务端监听点：绑定地址用 listenIp（默认 0.0.0.0=全网卡），与对外通告 ip 解耦
-        var archiveAware = managedLab
-            ? ArchiveInfoListenerConfiguration.wrap(sipListener,archiveInfo,
-                response->ManagedLabLoopbackDialogs.refresh(response,voglanderClientProperties.getClientId()))
-            : ArchiveInfoListenerConfiguration.wrap(sipListener,archiveInfo);
+        var archiveAware = ArchiveInfoListenerConfiguration.wrap(sipListener, archiveInfo, response -> {
+            registerListener.onResponse(response);
+            if (managedLab) ManagedLabLoopbackDialogs.refresh(response, voglanderClientProperties.getClientId());
+        });
         String serverListenIp = resolveListenIp(voglanderServerProperties.getListenIp());
         sipLayer.addListeningPoint(serverListenIp, voglanderServerProperties.getPort(), archiveAware,
             sipServerConfig.getEnableLog());

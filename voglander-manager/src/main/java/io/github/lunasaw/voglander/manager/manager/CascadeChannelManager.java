@@ -2,13 +2,16 @@ package io.github.lunasaw.voglander.manager.manager;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.function.Supplier;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.util.Assert;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import org.springframework.util.Assert;
 
 import io.github.lunasaw.voglander.manager.assembler.CascadeAssembler;
 import io.github.lunasaw.voglander.manager.domaon.dto.cascade.CascadeChannelDTO;
@@ -23,10 +26,25 @@ import lombok.extern.slf4j.Slf4j;
 @Component
 public class CascadeChannelManager {
 
-    @Autowired
-    private CascadeChannelService cascadeChannelService;
+    private final CascadeChannelService cascadeChannelService;
+    private final TransactionTemplate bindingWrites;
+
+    public CascadeChannelManager(CascadeChannelService cascadeChannelService, PlatformTransactionManager transactions) {
+        this.cascadeChannelService = cascadeChannelService;
+        this.bindingWrites = new TransactionTemplate(transactions);
+        this.bindingWrites.setIsolationLevel(TransactionDefinition.ISOLATION_SERIALIZABLE);
+    }
+
+    /* 编码检查与写入共用可串行化事务。单实例内排队至提交，避免 SQLite 并发读后升级写锁失败。 */
+    private synchronized <T> T writeBinding(Supplier<T> operation) {
+        return bindingWrites.execute(status -> operation.get());
+    }
 
     public Long add(CascadeChannelDTO dto) {
+        return writeBinding(() -> insertBinding(dto));
+    }
+
+    private Long insertBinding(CascadeChannelDTO dto) {
         Assert.notNull(dto, "dto 不能为空");
         Assert.hasText(dto.getPlatformId(), "platformId 不能为空");
         Assert.hasText(dto.getLocalChannelId(), "localChannelId 不能为空");
@@ -34,14 +52,14 @@ public class CascadeChannelManager {
         if (dto.getCascadeChannelId() == null) {
             dto.setCascadeChannelId(dto.getLocalChannelId());
         }
-        validateOnvifExport(dto.getPlatformId(), dto.getLocalDeviceId(), dto.getLocalChannelId(), dto.getCascadeChannelId(), null);
+        validateExport(dto.getPlatformId(), dto.getLocalDeviceId(), dto.getLocalChannelId(), dto.getCascadeChannelId(), null);
         CascadeChannelDO doObj = CascadeAssembler.toDO(dto);
         cascadeChannelService.save(doObj);
         return doObj.getId();
     }
 
     /**
-     * 批量绑定级联通道：逐条 upsert，已存在（同 platformId+localChannelId）的跳过。
+     * 批量绑定级联通道。跳过已有本地通道，编码冲突则整批回滚。
      *
      * @param channels 待绑定通道列表（platformId/localChannelId 必填，cascadeChannelId 缺省=localChannelId）
      * @return 实际新增条数（跳过已存在的不计）
@@ -50,6 +68,10 @@ public class CascadeChannelManager {
         if (channels == null || channels.isEmpty()) {
             return 0;
         }
+        return writeBinding(() -> insertNewBindings(channels));
+    }
+
+    private int insertNewBindings(List<CascadeChannelDTO> channels) {
         int added = 0;
         for (CascadeChannelDTO dto : channels) {
             if (dto == null || dto.getPlatformId() == null || dto.getLocalChannelId() == null) {
@@ -59,7 +81,7 @@ public class CascadeChannelManager {
             if (existed != null) {
                 continue;
             }
-            add(dto);
+            insertBinding(dto);
             added++;
         }
         return added;
@@ -76,10 +98,18 @@ public class CascadeChannelManager {
     /** 按上级眼中的 cascadeChannelId 查找 */
     public CascadeChannelDTO getByPlatformAndCascadeChannelId(String platformId, String cascadeChannelId) {
         if (platformId == null || cascadeChannelId == null) return null;
-        LambdaQueryWrapper<CascadeChannelDO> qw = new LambdaQueryWrapper<>();
-        qw.eq(CascadeChannelDO::getPlatformId, platformId)
-          .eq(CascadeChannelDO::getCascadeChannelId, cascadeChannelId);
-        return CascadeAssembler.toDTO(cascadeChannelService.getOne(qw));
+        var matches = cascadeChannelService.list(aliasQuery(platformId, cascadeChannelId).last("LIMIT 2"));
+        if (matches.size() > 1) {
+            log.warn("级联通道编码重复，无法唯一解析: platformId={}, cascadeChannelId={}", platformId, cascadeChannelId);
+            return null;
+        }
+        return matches.isEmpty() ? null : CascadeAssembler.toDTO(matches.get(0));
+    }
+
+    private LambdaQueryWrapper<CascadeChannelDO> aliasQuery(String platformId, String alias) {
+        return new LambdaQueryWrapper<CascadeChannelDO>()
+            .eq(CascadeChannelDO::getPlatformId, platformId)
+            .eq(CascadeChannelDO::getCascadeChannelId, alias);
     }
 
     public List<CascadeChannelDTO> listByPlatformId(String platformId) {
@@ -104,26 +134,33 @@ public class CascadeChannelManager {
 
     public boolean update(CascadeChannelDTO dto) {
         Assert.notNull(dto.getId(), "id 不能为空");
+        return writeBinding(() -> updateBinding(dto));
+    }
+
+    private boolean updateBinding(CascadeChannelDTO dto) {
         CascadeChannelDTO previous = getById(dto.getId());
-        if (previous != null && previous.getLocalDeviceId() != null && previous.getLocalDeviceId().startsWith("onvif-")) {
+        if (previous == null) return false;
+        if (previous.getLocalDeviceId() != null && previous.getLocalDeviceId().startsWith("onvif-")) {
             Assert.isTrue(dto.getPlatformId() == null || dto.getPlatformId().equals(previous.getPlatformId()), "不能修改 ONVIF 映射的所属上级");
             Assert.isTrue(dto.getLocalDeviceId() == null || dto.getLocalDeviceId().equals(previous.getLocalDeviceId()), "不能修改 ONVIF 映射的本地设备");
             Assert.isTrue(dto.getLocalChannelId() == null || dto.getLocalChannelId().equals(previous.getLocalChannelId()), "不能修改 ONVIF 映射的本地通道");
-            validateOnvifExport(previous.getPlatformId(), previous.getLocalDeviceId(), previous.getLocalChannelId(),
-                dto.getCascadeChannelId() == null ? previous.getCascadeChannelId() : dto.getCascadeChannelId(), dto.getId());
         }
+        String alias = dto.getCascadeChannelId() == null ? previous.getCascadeChannelId() : dto.getCascadeChannelId();
+        validateExport(previous.getPlatformId(), previous.getLocalDeviceId(), previous.getLocalChannelId(), alias, previous.getId());
         CascadeChannelDO update = CascadeAssembler.toDO(dto);
+        update.setPlatformId(previous.getPlatformId());
         update.setCreateTime(null);
         update.setUpdateTime(LocalDateTime.now());
         return cascadeChannelService.updateById(update);
     }
 
-    private void validateOnvifExport(String upper, String device, String channel, String alias, Long id) {
-        if (device == null || !device.startsWith("onvif-")) return;
-        Assert.isTrue(device.matches("onvif-[a-f0-9-]{36}") && device.equals(channel), "请选择已纳管的 ONVIF 默认通道");
-        Assert.isTrue(alias != null && alias.matches("[0-9]{20}"), "ONVIF 级联通道编码必须为 20 位国标数字");
-        var other = getByPlatformAndCascadeChannelId(upper, alias);
-        Assert.isTrue(other == null || other.getId().equals(id), "该上级平台已使用此级联通道编码");
+    private void validateExport(String upper, String device, String channel, String alias, Long id) {
+        if (device != null && device.startsWith("onvif-")) {
+            Assert.isTrue(device.matches("onvif-[a-f0-9-]{36}") && device.equals(channel), "请选择已纳管的 ONVIF 默认通道");
+            Assert.isTrue(alias != null && alias.matches("[0-9]{20}"), "ONVIF 级联通道编码必须为 20 位国标数字");
+        }
+        var conflicts = aliasQuery(upper, alias).ne(id != null, CascadeChannelDO::getId, id);
+        Assert.isTrue(cascadeChannelService.count(conflicts) == 0, "该上级平台已使用此级联通道编码");
     }
 
     public boolean delete(Long id) {

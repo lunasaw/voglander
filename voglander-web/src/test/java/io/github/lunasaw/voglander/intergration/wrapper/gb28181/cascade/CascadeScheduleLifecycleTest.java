@@ -42,7 +42,7 @@ import io.github.lunasaw.voglander.web.api.cascade.CascadePlatformController;
 
 /** BE-SIX-04. Exercise real SQLite records and run captured timers, including cancelled ones, on demand. */
 class CascadeScheduleLifecycleTest {
-    private record Timer(Runnable action, ScheduledFuture<?> future) {}
+    private record Timer(Runnable action, ScheduledFuture<?> future, long initialDelay, long period) {}
 
     private final SingleConnectionDataSource db = new SingleConnectionDataSource("jdbc:sqlite::memory:", true);
     private final CascadePlatformManager platforms = spy(new CascadePlatformManager());
@@ -75,8 +75,8 @@ class CascadeScheduleLifecycleTest {
 
         var clock = mock(ScheduledExecutorService.class);
         doAnswer(call -> {
-            var timer = new Timer(call.getArgument(0), mock(ScheduledFuture.class));
-            (call.<Long>getArgument(1) == 0 ? registrations : beats).add(timer);
+            var timer = new Timer(call.getArgument(0), mock(ScheduledFuture.class), call.getArgument(1), call.getArgument(2));
+            (timer.initialDelay() == 0 ? registrations : beats).add(timer);
             return timer.future();
         }).when(clock).scheduleWithFixedDelay(any(Runnable.class), anyLong(), anyLong(), eq(TimeUnit.SECONDS));
         doAnswer(call -> {
@@ -119,6 +119,112 @@ class CascadeScheduleLifecycleTest {
             verify(timers.get(0).future()).cancel(false);
             verify(timers.get(1).future(), never()).cancel(anyBoolean());
         }
+    }
+
+    private void editAndRefresh(Long id, int expires, int interval) {
+        var edit = new CascadePlatformDTO();
+        edit.setId(id);
+        edit.setRegisterExpires(expires);
+        edit.setKeepaliveInterval(interval);
+        assertTrue(platforms.update(edit));
+        assertEquals(0, controller.refresh().get("code"));
+        assertEquals(0, controller.refresh().get("code"));
+        var detail = controller.getById(id).getData();
+        assertEquals(expires, detail.getRegisterExpires());
+        assertEquals(interval, detail.getKeepaliveInterval());
+    }
+
+    @Test
+    void refreshAdoptsShorterThenLongerPeriodsAndIgnoresRetiredTasks() {
+        Long id = addPlatform();
+        scheduler.onApplicationReady();
+        assertEquals(2400, registrations.get(0).period());
+        assertEquals(60, beats.get(0).period());
+        registrations.get(0).action().run();
+        sender.verify(() -> ClientCommandSender.sendRegisterCommand(any(), any(), eq(3600)));
+        assertEquals(REGISTERING, platforms.getById(id).getRegisterStatus());
+        assertTrue(platforms.updateRegisterStatus(id, ONLINE));
+
+        // 改回初始周期时，第一代任务也必须失效。
+        for (int index = 1; index <= 2; index++) {
+            int expires = index == 1 ? 180 : 3600;
+            int interval = index == 1 ? 10 : 60;
+            sender.clearInvocations();
+            clearInvocations(keepalive);
+            editAndRefresh(id, expires, interval);
+            assertEquals(index + 1, registrations.size());
+            assertEquals(index + 1, beats.size());
+            assertEquals(index == 1 ? 120 : 2400, registrations.get(index).period());
+            assertEquals(interval, beats.get(index).initialDelay());
+            assertEquals(interval, beats.get(index).period());
+            for (var timers : List.of(registrations, beats)) {
+                verify(timers.get(index - 1).future()).cancel(false);
+                verify(timers.get(index).future(), never()).cancel(anyBoolean());
+                timers.subList(0, index).forEach(timer -> timer.action().run());
+            }
+            sender.verifyNoInteractions();
+            verifyNoInteractions(keepalive);
+            assertEquals(ONLINE, platforms.getById(id).getRegisterStatus());
+            registrations.get(index).action().run();
+            sender.verify(() -> ClientCommandSender.sendRegisterCommand(any(), any(), eq(expires)));
+            timeouts.get(index - 1).run();
+            assertEquals(REGISTERING, platforms.getById(id).getRegisterStatus());
+            assertTrue(platforms.updateRegisterStatus(id, ONLINE));
+            beats.get(index).action().run();
+            verify(keepalive).send(any(), any());
+            assertEquals(ONLINE, platforms.getById(id).getRegisterStatus());
+        }
+        verify(platforms, never()).updateRegisterStatus(id, OFFLINE);
+    }
+
+    @Test
+    void refreshReplacesOnlyChangedTimerAndKeepsEffectivePeriods() {
+        Long id = addPlatform();
+        scheduler.onApplicationReady();
+        assertTrue(platforms.updateRegisterStatus(id, ONLINE));
+        editAndRefresh(id, 3600, 10);
+        assertEquals(1, registrations.size());
+        verify(registrations.get(0).future(), never()).cancel(anyBoolean());
+        assertEquals(2, beats.size());
+        verify(beats.get(0).future()).cancel(false);
+        assertEquals(10, beats.get(1).period());
+        beats.get(0).action().run();
+        verifyNoInteractions(keepalive);
+        sender.verifyNoInteractions();
+
+        editAndRefresh(id, 90, 10);
+        editAndRefresh(id, 89, 10); // 仍为最短 60 秒，发送时才读取最新有效期。
+        assertReplaced();
+        assertEquals(60, registrations.get(1).period());
+        registrations.get(0).action().run();
+        sender.verifyNoInteractions();
+        assertEquals(ONLINE, platforms.getById(id).getRegisterStatus());
+        beats.get(1).action().run();
+        verify(keepalive).send(any(), any());
+        registrations.get(1).action().run();
+        sender.verify(() -> ClientCommandSender.sendRegisterCommand(any(), any(), eq(89)));
+        assertEquals(REGISTERING, platforms.getById(id).getRegisterStatus());
+    }
+
+    @Test
+    void refreshPreservesInFlightRegistrationAndTimeout() {
+        Long id = addPlatform();
+        scheduler.onApplicationReady();
+        registrations.get(0).action().run();
+        assertEquals(REGISTERING, platforms.getById(id).getRegisterStatus());
+        sender.clearInvocations();
+        editAndRefresh(id, 180, 10);
+        assertReplaced();
+        registrations.get(1).action().run();
+        beats.get(1).action().run();
+        sender.verifyNoInteractions();
+        verifyNoInteractions(keepalive);
+        assertEquals(REGISTERING, platforms.getById(id).getRegisterStatus());
+        timeouts.get(0).run();
+        assertEquals(FAILED, platforms.getById(id).getRegisterStatus());
+        beats.get(1).action().run();
+        sender.verify(() -> ClientCommandSender.sendRegisterCommand(any(), any(), eq(180)));
+        assertEquals(REGISTERING, platforms.getById(id).getRegisterStatus());
     }
 
     @Test

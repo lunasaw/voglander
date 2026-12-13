@@ -4,6 +4,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
+import io.github.lunasaw.voglander.common.constant.media.MediaSessionConstant;
 import io.github.lunasaw.voglander.common.event.AlarmCreatedEvent;
 import io.github.lunasaw.voglander.common.event.NodeExitedEvent;
 import io.github.lunasaw.voglander.common.event.StreamOfflineEvent;
@@ -46,9 +47,10 @@ public class LiveStreamEventListener {
     @EventListener
     public void onStreamReady(StreamReadyEvent event) {
         String streamId = event.getStreamId();
-        log.info("流上线事件, streamId={}", streamId);
-        liveStreamRegistry.completeFuture(streamId);
-        sseEventBus.publish(new SseEvent("live.ready", Map.of("streamId", streamId)));
+        if (liveStreamRegistry.completeFromHook(streamId, event.getServerId(), event.getApp())) {
+            log.info("首播就绪, streamId={}, serverId={}, app={}", streamId, event.getServerId(), event.getApp());
+            sseEventBus.publish(new SseEvent("live.ready", Map.of("streamId", streamId)));
+        }
     }
 
     /**
@@ -61,17 +63,12 @@ public class LiveStreamEventListener {
         List<MediaSessionDTO> activeSessions = mediaSessionManager.getActiveSessionsByNode(serverId);
         for (MediaSessionDTO session : activeSessions) {
             try {
-                mediaSessionManager.forceClose(session.getId());
-                if (session.getStreamId() != null) {
-                    liveStreamRegistry.remove(session.getStreamId());
-                    sseEventBus.publish(new SseEvent("live.closed",
-                        Map.of("streamId", session.getStreamId(), "reason", "node_exited")));
-                }
+                mediaPlayService.closeOnNodeExit(session);
             } catch (Exception e) {
                 log.warn("关闭节点退出会话失败, sessionId={}: {}", session.getId(), e.getMessage());
             }
         }
-        log.info("节点退出处理完成, serverId={}, 关闭会话数={}", serverId, activeSessions.size());
+        log.info("节点退出处理完成, serverId={}, 候选会话数={}", serverId, activeSessions.size());
     }
 
     /**
@@ -90,8 +87,13 @@ public class LiveStreamEventListener {
         if (streamId == null || streamId.isBlank()) {
             return;
         }
-        log.info("流下线事件, streamId={}, serverId={}, reason={}",
-            streamId, event.getServerId(), event.getReason());
+        // ZLM 同节点的不同应用可复用流名。RTP 超时和旧事件没有 app，仍按原节点校验处理。
+        String app = event.getApp();
+        if (app != null && !app.isBlank() && !MediaSessionConstant.ZLM_APP.equals(app)) {
+            return;
+        }
+        log.info("流下线事件, app={}, streamId={}, serverId={}, reason={}",
+            app, streamId, event.getServerId(), event.getReason());
         mediaPlayService.closeStreamFromNode(streamId, event.getServerId(), event.getReason());
     }
 

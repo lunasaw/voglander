@@ -9,6 +9,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.baomidou.mybatisplus.annotation.DbType;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
@@ -25,10 +26,14 @@ import io.github.lunasaw.voglander.manager.cache.DeviceCacheKey;
 import io.github.lunasaw.voglander.manager.domaon.dto.DeviceDTO;
 import io.github.lunasaw.voglander.manager.domaon.dto.DeviceQueryDTO;
 import io.github.lunasaw.voglander.manager.service.DeviceService;
+import io.github.lunasaw.voglander.repository.config.DatabaseTypeDetector;
 import io.github.lunasaw.voglander.repository.entity.DeviceDO;
 
+import javax.sql.DataSource;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -86,11 +91,18 @@ public class DeviceManager {
 
     private DelayedCacheEviction delayedEviction;
 
-    /**
-     * 心跳合并缓存：记录每个设备上次持久化的时间戳
-     * Key: deviceId, Value: lastPersistTimestamp (milliseconds)
-     */
-    private final ConcurrentHashMap<String, Long> lastPersistTs = new ConcurrentHashMap<>();
+    private boolean sqlite;
+
+    @Autowired
+    void configureDatabase(DataSource dataSource) {
+        sqlite = DatabaseTypeDetector.detectDbType(dataSource) == DbType.SQLITE;
+    }
+
+    // 分别记录成功写库的本地时刻和已接受的最新心跳，合并不延长窗口。
+    private record HeartbeatWindow(long persistedAtMs, Integer status, LocalDateTime latest) {
+    }
+
+    private final ConcurrentHashMap<String, HeartbeatWindow> heartbeatWindows = new ConcurrentHashMap<>();
 
     /**
      * 心跳合并窗口（毫秒）
@@ -178,8 +190,6 @@ public class DeviceManager {
                 throw new ServiceException(ServiceExceptionEnum.DEVICE_NOT_FOUND, "未找到要更新的记录");
             }
 
-            String oldDeviceId = existingRecord.getDeviceId();
-
             // 应用更新内容
             DeviceDO updateDO = deviceAssembler.toDeviceDO(updateDTO);
             updateDO.setId(existingRecord.getId());
@@ -195,7 +205,7 @@ public class DeviceManager {
                 throw new ServiceException(ServiceExceptionEnum.DEVICE_OPERATION_FAILED, "数据库更新失败");
             }
 
-            clearCache(updateDO.getId(), oldDeviceId, updateDO.getDeviceId());
+            clearAfterUpdate(existingRecord, updateDO);
             return updateDO.getId();
         } catch (ServiceException e) {
             throw e;
@@ -220,8 +230,6 @@ public class DeviceManager {
                 throw new ServiceException(ServiceExceptionEnum.DEVICE_NOT_FOUND, "设备不存在，ID: " + id);
             }
 
-            String oldDeviceId = existingRecord.getDeviceId();
-
             DeviceDO updateDO = deviceAssembler.toDeviceDO(updateDTO);
             updateDO.setId(id);
             updateDO.setUpdateTime(LocalDateTime.now());
@@ -236,7 +244,7 @@ public class DeviceManager {
                 throw new ServiceException(ServiceExceptionEnum.DEVICE_OPERATION_FAILED, "数据库更新失败");
             }
 
-            clearCache(id, oldDeviceId, updateDO.getDeviceId());
+            clearAfterUpdate(existingRecord, updateDO);
             return id;
         } catch (ServiceException e) {
             throw e;
@@ -324,6 +332,23 @@ public class DeviceManager {
         }
     }
 
+    /** 按主键批量删除，删除前保留业务键，成功后逐台执行缓存双删。 */
+    @Transactional(rollbackFor = Exception.class)
+    public boolean deleteBatchByIds(List<Long> ids) {
+        if (ids.isEmpty()) {
+            return false;
+        }
+        List<DeviceDO> targets = deviceService.lambdaQuery()
+            .select(DeviceDO::getId, DeviceDO::getDeviceId)
+            .in(DeviceDO::getId, ids)
+            .list();
+        boolean success = deviceService.removeBatchByIds(ids);
+        if (success) {
+            targets.forEach(device -> clearCache(device.getId(), device.getDeviceId(), null));
+        }
+        return success;
+    }
+
     /**
      * 模板方法：批量删除记录
      * 标准流程：校验参数 -> 转换DO条件 -> 查询匹配记录 -> 批量删除 -> 清理缓存
@@ -377,6 +402,10 @@ public class DeviceManager {
      * 分页实现：使用LambdaQueryWrapper + 默认排序（创建时间降序）
      */
     public Page<DeviceDTO> getPage(DeviceDTO deviceDTO, int page, int size) {
+        return queryDevicePage(deviceQuery(deviceDTO), page, size);
+    }
+
+    private Page<DeviceDTO> queryDevicePage(LambdaQueryWrapper<DeviceDO> query, int page, int size) {
         if (page < 1)
             throw new IllegalArgumentException("页码必须大于0");
         if (size < 1 || size > 1000)
@@ -384,7 +413,7 @@ public class DeviceManager {
 
         try {
             Page<DeviceDO> pageQuery = new Page<>(page, size);
-            Page<DeviceDO> doPage = deviceService.page(pageQuery, deviceQuery(deviceDTO));
+            Page<DeviceDO> doPage = deviceService.page(pageQuery, query);
 
             // 转换为DTO分页结果
             Page<DeviceDTO> dtoPage = new Page<>(page, size);
@@ -456,11 +485,16 @@ public class DeviceManager {
                     .eq(query.getStatus() != null, DeviceDO::getStatus, query.getStatus())
                     .eq(query.getType() != null, DeviceDO::getType, query.getType())
                     .like(query.getIp() != null, DeviceDO::getIp, query.getIp())
-                    .eq(query.getServerIp() != null, DeviceDO::getServerIp, query.getServerIp())
-                    .ge(query.getKeepaliveTimeStart() != null, DeviceDO::getKeepaliveTime, query.getKeepaliveTimeStart())
-                    .le(query.getKeepaliveTimeEnd() != null, DeviceDO::getKeepaliveTime, query.getKeepaliveTimeEnd())
-                    .ge(query.getRegisterTimeStart() != null, DeviceDO::getRegisterTime, query.getRegisterTimeStart())
-                    .le(query.getRegisterTimeEnd() != null, DeviceDO::getRegisterTime, query.getRegisterTimeEnd());
+                    .eq(query.getServerIp() != null, DeviceDO::getServerIp, query.getServerIp());
+                if (sqlite) {
+                    applySqliteTimeRange(queryWrapper, "keepalive_time", query.getKeepaliveTimeStart(), query.getKeepaliveTimeEnd());
+                    applySqliteTimeRange(queryWrapper, "register_time", query.getRegisterTimeStart(), query.getRegisterTimeEnd());
+                } else {
+                    queryWrapper.ge(query.getKeepaliveTimeStart() != null, DeviceDO::getKeepaliveTime, query.getKeepaliveTimeStart())
+                        .le(query.getKeepaliveTimeEnd() != null, DeviceDO::getKeepaliveTime, query.getKeepaliveTimeEnd())
+                        .ge(query.getRegisterTimeStart() != null, DeviceDO::getRegisterTime, query.getRegisterTimeStart())
+                        .le(query.getRegisterTimeEnd() != null, DeviceDO::getRegisterTime, query.getRegisterTimeEnd());
+                }
             }
 
             queryWrapper.orderByDesc(DeviceDO::getCreateTime);
@@ -479,6 +513,19 @@ public class DeviceManager {
         } catch (Exception e) {
             log.error("多条件分页查询设备失败 - 错误: {}", e.getMessage(), e);
             throw new ServiceException(ServiceExceptionEnum.DEVICE_OPERATION_FAILED, e.getMessage());
+        }
+    }
+
+    // SQLite 的 CURRENT_TIMESTAMP 用空格，JDBC 绑定 LocalDateTime 用 T。只统一分隔符，避免日期函数舍入亚毫秒。
+    private static void applySqliteTimeRange(LambdaQueryWrapper<DeviceDO> wrapper, String column,
+                                             LocalDateTime start, LocalDateTime end) {
+        String time = "replace(" + column + ", ' ', 'T')";
+        if (start != null) {
+            wrapper.apply(time + " >= {0}", start.truncatedTo(ChronoUnit.MILLIS));
+        }
+        if (end != null) {
+            // VO 截断到毫秒，下一毫秒之前的所有记录都属于包含的结束毫秒。
+            wrapper.apply(time + " < {0}", end.truncatedTo(ChronoUnit.MILLIS).plus(1, ChronoUnit.MILLIS));
         }
     }
 
@@ -505,6 +552,13 @@ public class DeviceManager {
     public void patchLiveness(String deviceId, Integer status, LocalDateTime keepaliveTime) {
         Assert.hasText(deviceId, "设备ID不能为空");
 
+        if (updateLiveness(deviceId, status, keepaliveTime)) {
+            clearCoalesceCache(deviceId);
+            clearCache(null, deviceId, null);
+        }
+    }
+
+    private boolean updateLiveness(String deviceId, Integer status, LocalDateTime keepaliveTime) {
         LambdaUpdateWrapper<DeviceDO> uw = new LambdaUpdateWrapper<>();
         uw.eq(DeviceDO::getDeviceId, deviceId)
             .set(status != null, DeviceDO::getStatus, status)
@@ -516,26 +570,16 @@ public class DeviceManager {
                 .or().lt(DeviceDO::getKeepaliveTime, keepaliveTime));
 
         boolean updated = deviceService.update(uw);
-        if (updated) {
-            // 仅精确 evict 该设备，不连坐列表缓存
-            clearCache(null, deviceId, null);
-        } else {
+        if (!updated) {
             log.debug("patchLiveness 未更新任何记录（设备不存在或被单调条件挡下）- deviceId: {}, keepaliveTime: {}",
                 deviceId, keepaliveTime);
         }
+        return updated;
     }
 
     /**
-     * 设备活跃时间更新（带心跳合并优化，Phase 2a）。
-     * <p>
-     * 节点本地合并策略：
-     * <ul>
-     *   <li>首次心跳 → 立即写 DB + 记录 lastPersistTs</li>
-     *   <li>30s 内的重复心跳 → 仅刷缓存，跳过 DB 写</li>
-     *   <li>30s 后 → 走 DB 写 + 更新 lastPersistTs</li>
-     * </ul>
-     * <b>不影响最终一致性</b>：缓存刷新确保下次读到最新心跳时间，底层 patchLiveness() 单调条件保护漂移场景。
-     * </p>
+     * 首次心跳、超窗或状态切换时尝试单调写入，只有实际更新才开启窗口并续期路由。
+     * 同一设备在窗口内只推进本地心跳，设备缓存失效后由 {@link #getDtoByDeviceId} 回填。
      *
      * @param deviceId      设备国标 ID
      * @param status        设备状态（可选，一般为 ONLINE）
@@ -545,36 +589,44 @@ public class DeviceManager {
         Assert.hasText(deviceId, "设备ID不能为空");
         Assert.notNull(keepaliveTime, "心跳时间不能为空");
 
-        long now = System.currentTimeMillis();
-        Long lastTs = lastPersistTs.getOrDefault(deviceId, 0L);
-
-        // 判断是否在合并窗口内
-        if (now - lastTs < coalesceWindowMs) {
-            // 30s 内：仅刷缓存，不写 DB（加速）
-            clearCache(null, deviceId, null);
-            log.debug("心跳合并：{}ms 内，仅刷缓存 - deviceId: {}", now - lastTs, deviceId);
-        } else {
-            // 首次心跳或超出窗口：走 DB 写 + 更新 lastPersistTs
-            patchLiveness(deviceId, status, keepaliveTime);
-            lastPersistTs.put(deviceId, now);
-            // 续期路由 TTL（开关关闭时跳过）
-            if (deviceNodeRouteService != null) {
-                deviceNodeRouteService.renewDevice(deviceId);
+        HeartbeatWindow current;
+        while ((current = heartbeatWindows.get(deviceId)) != null) {
+            // 即使窗口刚过期，迟到心跳也可能比库中新、比已合并的心跳旧。
+            if (!keepaliveTime.isAfter(current.latest())) {
+                return;
             }
-            log.debug("心跳合并：已写 DB - deviceId: {}, keepaliveTime: {}", deviceId, keepaliveTime);
+            if (System.currentTimeMillis() - current.persistedAtMs() >= coalesceWindowMs
+                || (status != null && !status.equals(current.status()))) {
+                break;
+            }
+            HeartbeatWindow merged = new HeartbeatWindow(current.persistedAtMs(), current.status(), keepaliveTime);
+            if (heartbeatWindows.replace(deviceId, current, merged)) {
+                clearCache(null, deviceId, null);
+                return;
+            }
+        }
+
+        if (!updateLiveness(deviceId, status, keepaliveTime)) {
+            return;
+        }
+        HeartbeatWindow persisted = new HeartbeatWindow(System.currentTimeMillis(), status, keepaliveTime);
+        heartbeatWindows.merge(deviceId, persisted, (old, next) -> old.latest().isAfter(next.latest()) ? old : next);
+        clearCache(null, deviceId, null);
+        if (deviceNodeRouteService != null) {
+            deviceNodeRouteService.renewDevice(deviceId);
         }
     }
 
     /**
      * 清理心跳合并缓存（节点本地）。
      * <p>
-     * 用于重启兜底：设备下线/注销时调用，避免旧的 lastPersistTs 残留。
+     * 用于重启兜底：设备下线/注销时调用，避免沿用之前的窗口与可见时间。
      * </p>
      *
      * @param deviceId 设备国标 ID
      */
     public void clearCoalesceCache(String deviceId) {
-        if (deviceId != null && lastPersistTs.remove(deviceId) != null) {
+        if (deviceId != null && heartbeatWindows.remove(deviceId) != null) {
             log.debug("已清理心跳合并缓存 - deviceId: {}", deviceId);
         }
     }
@@ -598,9 +650,8 @@ public class DeviceManager {
 
         boolean updated = deviceService.update(uw);
         if (updated) {
-            clearCache(null, deviceId, null);
-            // Phase 2a: 清理心跳合并缓存，避免设备重新上线时被误判为"窗口内重复"
             clearCoalesceCache(deviceId);
+            clearCache(null, deviceId, null);
         } else {
             log.debug("patchOfflineTerminal 未更新任何记录（设备不存在）- deviceId: {}", deviceId);
         }
@@ -609,6 +660,15 @@ public class DeviceManager {
     // ================================
     // 统一缓存清理模板方法
     // ================================
+
+    private void clearAfterUpdate(DeviceDO existing, DeviceDO patch) {
+        if (patch.getStatus() != null && !patch.getStatus().equals(existing.getStatus())) {
+            clearCoalesceCache(existing.getDeviceId());
+        }
+        // 局部更新省略设备编号时，保留该设备的合并窗口。
+        String deviceId = patch.getDeviceId() == null ? existing.getDeviceId() : patch.getDeviceId();
+        clearCache(existing.getId(), existing.getDeviceId(), deviceId);
+    }
 
     /**
      * 统一缓存清理模板方法（Phase 1：精确 evict，去 cache.clear()）
@@ -619,6 +679,11 @@ public class DeviceManager {
      * </p>
      */
     private void clearCache(Long id, String oldDeviceId, String newDeviceId) {
+        // 新增、删除或更换编号时一并清理本地窗口。心跳自身的缓存失效不携带主键。
+        if (id != null && !Objects.equals(oldDeviceId, newDeviceId)) {
+            clearCoalesceCache(oldDeviceId);
+            clearCoalesceCache(newDeviceId);
+        }
         try {
             Optional.ofNullable(cacheManager.getCache(DeviceCacheKey.CACHE_NAME))
                 .ifPresent(cache -> {
@@ -872,7 +937,14 @@ public class DeviceManager {
     public DeviceDTO getDtoByDeviceId(String deviceId) {
         DeviceDTO queryDTO = new DeviceDTO();
         queryDTO.setDeviceId(deviceId);
-        return get(queryDTO);
+        DeviceDTO device = get(queryDTO);
+        // 延迟双删后也从当前记录回填，只补心跳时间，不用旧 DTO 重建已删除或下线的设备。
+        HeartbeatWindow window = deviceId == null ? null : heartbeatWindows.get(deviceId);
+        if (device != null && window != null && (window.status() == null || window.status().equals(device.getStatus()))
+            && (device.getKeepaliveTime() == null || window.latest().isAfter(device.getKeepaliveTime()))) {
+            device.setKeepaliveTime(window.latest());
+        }
+        return device;
     }
 
     public DeviceDTO getDeviceDTOById(Long id) {
@@ -901,8 +973,10 @@ public class DeviceManager {
     }
 
     public Page<DeviceDTO> pageQuery(int page, int size, QueryWrapper<DeviceDO> queryWrapper) {
-        // 为了兼容性保留，但建议使用新的getPage方法
-        return getPage(new DeviceDTO(), page, size);
+        if (queryWrapper == null) {
+            return pageQuerySimple(page, size);
+        }
+        return queryDevicePage(queryWrapper.lambda().orderByDesc(DeviceDO::getCreateTime), page, size);
     }
 
     public List<DeviceDO> list() {

@@ -3,6 +3,7 @@ package io.github.lunasaw.voglander.repository.entity;
 import java.io.Serializable;
 import java.time.LocalDateTime;
 
+import com.baomidou.mybatisplus.annotation.FieldStrategy;
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
@@ -25,8 +26,12 @@ public class CascadeChannelDO implements Serializable {
     private LocalDateTime createTime;
     private LocalDateTime updateTime;
 
+    // 绑定时确定归属，编辑只修改上报配置。
+    @TableField(updateStrategy = FieldStrategy.NEVER)
     private String        platformId;
+    @TableField(updateStrategy = FieldStrategy.NEVER)
     private String        localDeviceId;
+    @TableField(updateStrategy = FieldStrategy.NEVER)
     private String        localChannelId;
 
     /** 上报给上级平台时使用的通道ID，默认同 localChannelId */

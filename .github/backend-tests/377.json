@@ -1,0 +1,19 @@
+{
+  "files": [
+    "voglander-manager/src/main/java/io/github/lunasaw/voglander/manager/manager/DeviceChannelManager.java",
+    "voglander-manager/src/main/java/io/github/lunasaw/voglander/manager/service/DeviceChannelService.java",
+    "voglander-manager/src/main/java/io/github/lunasaw/voglander/manager/service/impl/DeviceChannelServiceImpl.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/manager/manager/CatalogNotificationOrderingTest.java"
+  ],
+  "reason": "#377 关闭分片，通过四线程回退通知器复现目录和离线通知的双向交错与顺序对照，核验批量改名、新增、状态来源及时间的 SQL 和分页读回，覆盖同写入点的唯一键兜底、失败回滚和外层事务锁。",
+  "fixture": "redis",
+  "tests": [
+    "io.github.lunasaw.voglander.manager.manager.CatalogNotificationOrderingTest#newerOfflineSurvivesSuspendedCatalog",
+    "io.github.lunasaw.voglander.manager.manager.CatalogNotificationOrderingTest#newerCatalogSurvivesSuspendedOffline",
+    "io.github.lunasaw.voglander.manager.manager.CatalogNotificationOrderingTest#offlineAfterCompletedCatalog",
+    "io.github.lunasaw.voglander.manager.manager.CatalogNotificationOrderingTest#staleCatalogStillUpdatesMetadata",
+    "io.github.lunasaw.voglander.manager.manager.CatalogNotificationOrderingTest#newerNotificationSurvivesDuplicateFallback",
+    "io.github.lunasaw.voglander.manager.manager.CatalogBatchTransactionTest#insertFailureRollsBackEarlierUpdate",
+    "io.github.lunasaw.voglander.manager.manager.CatalogBatchTransactionTest#outerTransactionKeepsLockUntilCompletion"
+  ]
+}

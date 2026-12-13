@@ -1,0 +1,18 @@
+{
+  "files": [
+    "voglander-integration/src/main/java/io/github/lunasaw/voglander/intergration/wrapper/gb28181/cascade/CascadeClientScheduler.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/intergration/wrapper/gb28181/cascade/CascadeClientCurrentTargetTest.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/intergration/wrapper/gb28181/cascade/CascadeScheduleLifecycleTest.java"
+  ],
+  "reason": "#357 同一普通平台在线改周期后刷新，核对两项定时器按实际周期分别替换、重复刷新幂等、旧回调失效、在途超时及 SQLite 状态回读。沿用编辑后发送目标、有效期、保活与禁止发送的场景。",
+  "tests": [
+    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeScheduleLifecycleTest#refreshAdoptsShorterThenLongerPeriodsAndIgnoresRetiredTasks",
+    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeScheduleLifecycleTest#refreshReplacesOnlyChangedTimerAndKeepsEffectivePeriods",
+    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeScheduleLifecycleTest#refreshPreservesInFlightRegistrationAndTimeout",
+    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeClientCurrentTargetTest#renewalUsesEditedDevicesAndExpiryAfterRefresh",
+    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeClientCurrentTargetTest#onlineHeartbeatUsesEditedDevices",
+    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeClientCurrentTargetTest#offlineHeartbeatRegistersAtEditedTarget",
+    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeClientCurrentTargetTest#missedHeartbeatsRegisterAtEditedTarget",
+    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeClientCurrentTargetTest#disabledOrRegisteringPlatformDoesNotSend"
+  ]
+}

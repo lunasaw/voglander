@@ -1,0 +1,15 @@
+{
+  "files": [
+    "voglander-manager/src/main/java/io/github/lunasaw/voglander/manager/manager/DeviceManager.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/manager/manager/DeviceManagerPageQueryTest.java"
+  ],
+  "reason": "复现 SQLite 设备注册和心跳时间的空格与 T 分隔差异、亚毫秒上界漏查，核对毫秒含首尾、界外排除、分页及 SQL 回读。",
+  "fixture": "redis",
+  "tests": [
+    "io.github.lunasaw.voglander.manager.manager.DeviceManagerPageQueryTest#should_match_default_and_explicit_device_times",
+    "io.github.lunasaw.voglander.manager.manager.DeviceManagerPageQueryTest#should_include_submillisecond_device_times",
+    "io.github.lunasaw.voglander.manager.manager.DeviceManagerPageQueryTest#should_match_exact_millisecond_and_minute_boundaries",
+    "io.github.lunasaw.voglander.manager.manager.DeviceManagerPageQueryTest#should_filter_by_keepalive_time_range",
+    "io.github.lunasaw.voglander.manager.manager.DeviceManagerPageQueryTest#should_filter_by_register_time_range"
+  ]
+}

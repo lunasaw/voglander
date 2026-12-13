@@ -17,8 +17,26 @@ public class StreamReadyEvent {
      */
     private final String streamId;
 
+    private final String serverId;
+    private final String app;
+
+    /** 保留只关心流名的内部事件。缺少来源时不能确认首播。 */
     public StreamReadyEvent(String streamId) {
+        this(streamId, null, null);
+    }
+
+    public StreamReadyEvent(String streamId, String serverId, String app) {
         this.streamId = streamId;
+        this.serverId = serverId;
+        this.app = app;
+    }
+
+    public String getServerId() {
+        return serverId;
+    }
+
+    public String getApp() {
+        return app;
     }
 
     public String getStreamId() {

@@ -1,0 +1,26 @@
+{
+  "files": [
+    "voglander-common/src/main/java/io/github/lunasaw/voglander/common/constant/media/MediaSessionConstant.java",
+    "voglander-common/src/main/java/io/github/lunasaw/voglander/common/event/StreamOfflineEvent.java",
+    "voglander-integration/src/main/java/io/github/lunasaw/voglander/intergration/wrapper/zlm/impl/VoglanderZlmHookServiceImpl.java",
+    "voglander-service/src/main/java/io/github/lunasaw/voglander/service/live/LiveStreamEventListener.java",
+    "voglander-service/src/main/java/io/github/lunasaw/voglander/service/live/impl/MediaPlayServiceImpl.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/service/live/StreamOfflineOwnershipTest.java"
+  ],
+  "reason": "同名流下线仅允许直播所属应用与节点触发收尾。覆盖代理状态、无人观看、查无流、无应用的超时与旧事件，验证换节点时序、重复回调、SQLite、Redis、详情、BYE 和 SSE。",
+  "fixture": "redis",
+  "tests": [
+    "io.github.lunasaw.voglander.service.live.StreamOfflineOwnershipTest#onlyMatchingAppAndNodeTerminateLive",
+    "io.github.lunasaw.voglander.service.live.StreamOfflineOwnershipTest#otherAppOfflineUpdatesProxyOnly",
+    "io.github.lunasaw.voglander.service.live.StreamOfflineOwnershipTest#otherAppNoneReaderKeepsPendingLive",
+    "io.github.lunasaw.voglander.service.live.StreamOfflineOwnershipTest#otherAppNotFoundKeepsLive",
+    "io.github.lunasaw.voglander.service.live.StreamOfflineOwnershipTest#rtpTimeoutWithoutAppChecksNode",
+    "io.github.lunasaw.voglander.service.live.StreamOfflineOwnershipTest#lateOfflineKeepsReplacement",
+    "io.github.lunasaw.voglander.service.live.StreamOfflineOwnershipTest#lateNoneReaderKeepsPendingReplacement",
+    "io.github.lunasaw.voglander.service.live.StreamOfflineOwnershipTest#currentOfflineClosesOnlyReplacement",
+    "io.github.lunasaw.voglander.service.live.StreamOfflineOwnershipTest#currentNoneReaderClosesReplacement",
+    "io.github.lunasaw.voglander.service.live.StreamOfflineOwnershipTest#switchBeforeLockRechecksTarget",
+    "io.github.lunasaw.voglander.service.live.StreamOfflineOwnershipTest#missingSourceRetainsLegacyClose",
+    "io.github.lunasaw.voglander.service.live.StreamOfflineOwnershipTest#blankSourceRetainsLegacyClose"
+  ]
+}

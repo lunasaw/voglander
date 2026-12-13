@@ -1,6 +1,8 @@
 package io.github.lunasaw.voglander.service.live.impl;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import io.github.lunasaw.voglander.manager.cluster.RegionalMediaAdmissions;
 import io.github.lunasaw.voglander.manager.cluster.RegionalMediaPlanner.Operation;
@@ -8,6 +10,7 @@ import io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeL
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.Predicate;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -62,7 +65,7 @@ import java.time.Duration;
 public class MediaPlayServiceImpl implements MediaPlayService {
 
     /** ZLM 收流 app（直播流统一落在 rtp 应用下） */
-    private static final String  ZLM_APP             = "rtp";
+    private static final String  ZLM_APP             = MediaSessionConstant.ZLM_APP;
     /** 首播等待流就绪超时（秒）。需 &lt; LOCK_HOLD_SEC(20)。8s 对 ffmpeg/真实摄像头冷启动偏紧，取 15s 留足余量 */
     private static final int     FUTURE_TIMEOUT_SEC  = 15;
     /** 会话保活 TTL（秒） */
@@ -238,11 +241,11 @@ public class MediaPlayServiceImpl implements MediaPlayService {
             }
 
             // 4. 预写 INVITING 占位会话（callId 暂用 streamId，建流成功后回填真实 callId）
-            writePlaceholder(streamId, dto, node.getServerId(), type);
+            Long placeholderId = writePlaceholder(streamId, dto, node.getServerId(), type);
 
             // 5. 注册首播等待 future（先注册，避免 onStreamChanged 先到找不到 future）
             CompletableFuture<Void> future = new CompletableFuture<>();
-            liveStreamRegistry.registerFuture(streamId, future);
+            liveStreamRegistry.registerFuture(streamId, node.getServerId(), ZLM_APP, future);
 
             // 6. 建流：协议特定地让流进 ZLM（GB28181: openRtpServer + INVITE，返回真实 Call-ID）
             MediaEstablishContext establishCtx = MediaEstablishContext.builder()
@@ -271,7 +274,7 @@ public class MediaPlayServiceImpl implements MediaPlayService {
             String realCallId = establishResult.getCallId();
             if (realCallId != null && !realCallId.isBlank()) {
                 try {
-                    mediaSessionManager.backfillCallIdByStreamId(streamId, realCallId);
+                    mediaSessionManager.backfillCallIdByStreamId(streamId, realCallId, placeholderId);
                 } catch (Exception e) {
                     log.warn("回填真实 callId 失败, streamId={}: {}", streamId, e.getMessage());
                 }
@@ -279,14 +282,15 @@ public class MediaPlayServiceImpl implements MediaPlayService {
 
             // 7. 等待流就绪（ZLM on_stream_changed 触发 future）
             try {
-                future.get(FUTURE_TIMEOUT_SEC, TimeUnit.SECONDS);
-            } catch (TimeoutException e) {
-                cleanupFailed(streamId, node, handler);
-                sseEventBus.publish(new SseEvent("live.failed",
-                    java.util.Map.of("streamId", streamId, "reason", "no_rtp")));
-                throw new ServiceException(ServiceExceptionEnum.LIVE_NO_RTP, "等待 RTP 媒体超时（15 秒）");
+                // 超时也要结束 future，避免协议回滚期间迟到的上线回调再次宣布就绪。
+                future.orTimeout(FUTURE_TIMEOUT_SEC, TimeUnit.SECONDS).get();
             } catch (Exception e) {
                 cleanupFailed(streamId, node, handler);
+                if (e.getCause() instanceof TimeoutException) {
+                    sseEventBus.publish(new SseEvent("live.failed",
+                        java.util.Map.of("streamId", streamId, "reason", "no_rtp")));
+                    throw new ServiceException(ServiceExceptionEnum.LIVE_NO_RTP, "等待 RTP 媒体超时（15 秒）");
+                }
                 throw new ServiceException(ServiceExceptionEnum.STREAM_NOT_READY, e.getMessage());
             }
 
@@ -376,13 +380,17 @@ public class MediaPlayServiceImpl implements MediaPlayService {
     }
 
     private void releaseLocked(String streamId) {
+        LiveSessionInfo ending = liveStreamRegistry.getSession(streamId);
+        // DECR 会在键不存在时创建零值引用。快照也可能只是过期，须确认会话已关闭。
+        if (ending == null && isClosed(mediaSessionManager.getByStreamId(streamId))) {
+            return;
+        }
         long ref = liveStreamRegistry.decRef(streamId);
         if (ref > 0) {
             // 仍有观看者，保活
             renewLocked(streamId);
             return;
         }
-        LiveSessionInfo ending = liveStreamRegistry.getSession(streamId);
         if (ending != null && MediaSessionConstant.Type.PLAYBACK.equals(ending.getSessionType())) {
             // Playback windows have unique stream IDs. Closing the last holder must terminate
             // the archive and release its RTP ports instead of waiting for the live reuse grace period.
@@ -421,6 +429,51 @@ public class MediaPlayServiceImpl implements MediaPlayService {
         }
     }
 
+    @Override
+    public void closeOnNodeExit(MediaSessionDTO snapshot) {
+        String streamId = snapshot.getStreamId();
+        if (streamId == null || streamId.isBlank()) {
+            mediaSessionManager.forceClose(snapshot.getId());
+            return;
+        }
+        // 与下线回调保持相同顺序：先建流锁，再关流锁。节点已退出，不走协议终止路径。
+        withStreamLock(streamId, () -> {
+            String closeKey = CLOSE_LOCK_PREFIX + streamId;
+            String owner = redisLockUtil.generateLockValue();
+            if (!Boolean.TRUE.equals(redisLockUtil.lock(closeKey, owner, CLOSE_LOCK_HOLD_SEC))) {
+                return;
+            }
+            try {
+                if (!matchesExitingSession(snapshot, MediaSessionConstant.Status.ACTIVE)) {
+                    return;
+                }
+                mediaSessionManager.forceClose(snapshot.getId());
+                // 写库期间可能停顿超过锁租期。按流名删除引用、等待者和发布事件前再次确认归属。
+                if (!matchesExitingSession(snapshot, MediaSessionConstant.Status.CLOSED)) {
+                    return;
+                }
+                liveStreamRegistry.remove(streamId);
+                sseEventBus.publish(new SseEvent("live.closed",
+                    java.util.Map.of("streamId", streamId, "reason", "node_exited")));
+            } finally {
+                redisLockUtil.unLock(closeKey, owner);
+            }
+        });
+    }
+
+    private boolean matchesExitingSession(MediaSessionDTO snapshot, int expectedStatus) {
+        MediaSessionDTO current = mediaSessionManager.getByStreamId(snapshot.getStreamId());
+        if (current == null || !Objects.equals(expectedStatus, current.getStatus())
+            || !Objects.equals(snapshot.getId(), current.getId())
+            || !Objects.equals(snapshot.getNodeServerId(), current.getNodeServerId())
+            || !Objects.equals(snapshot.getCallId(), current.getCallId())) {
+            return false;
+        }
+        LiveSessionInfo cached = liveStreamRegistry.getSession(snapshot.getStreamId());
+        return cached == null || (Objects.equals(snapshot.getNodeServerId(), cached.getNodeServerId())
+            && Objects.equals(snapshot.getCallId(), cached.getCallId()));
+    }
+
     private void withStreamLock(String streamId, Runnable action) {
         String lockKey = LOCK_PREFIX + streamId;
         String owner = redisLockUtil.generateLockValue();
@@ -442,6 +495,26 @@ public class MediaPlayServiceImpl implements MediaPlayService {
             throw new ServiceException(ServiceExceptionEnum.LIVE_STREAM_NOT_FOUND);
         }
         return buildDTO(streamId, session);
+    }
+
+    @Override
+    public List<LivePlayDTO> listActiveLiveSessions(String deviceId) {
+        List<MediaSessionDTO> sessions = deviceId == null || deviceId.isBlank()
+            ? mediaSessionManager.getActiveSessions()
+            : mediaSessionManager.getActiveSessionsByDevice(deviceId);
+        List<LivePlayDTO> result = new ArrayList<>();
+        for (MediaSessionDTO row : sessions) {
+            String streamId = row.getStreamId();
+            if (!MediaSessionConstant.Type.PLAY.equals(row.getSessionType()) || streamId == null || streamId.isBlank()) {
+                continue;
+            }
+            // 查询后可能已经关流或复用同一 streamId，只展示与数据库同一次建流的详情。
+            LiveSessionInfo info = liveStreamRegistry.getSession(streamId);
+            if (info != null && isActive(info.getStatus()) && Objects.equals(row.getCallId(), info.getCallId())) {
+                result.add(buildDTO(streamId, info));
+            }
+        }
+        return result;
     }
 
     @Override
@@ -484,11 +557,45 @@ public class MediaPlayServiceImpl implements MediaPlayService {
         }
     }
 
+    @Override
+    public void closeAfterOfflineProbe(ProbeTarget target) {
+        // 慢探活不占用建流锁。返回后若流正忙，由下轮对账重新探活。
+        String lockKey = LOCK_PREFIX + target.streamId();
+        String owner = redisLockUtil.generateLockValue();
+        if (!Boolean.TRUE.equals(redisLockUtil.lock(lockKey, owner, LOCK_HOLD_SEC))) {
+            return;
+        }
+        try {
+            tryCloseWhen(target.streamId(), "idle_gc", session -> matchesProbe(target, session));
+        } finally {
+            redisLockUtil.unLock(lockKey, owner);
+        }
+    }
+
+    private boolean matchesProbe(ProbeTarget target, MediaSessionDTO session) {
+        if (session == null || !isActive(session.getStatus())
+            || target.sessionId() == null || !target.sessionId().equals(session.getId())
+            || !target.serverId().equals(session.getNodeServerId())
+            || target.callId() == null || target.callId().isBlank() || !target.callId().equals(session.getCallId())) {
+            return false;
+        }
+        // 缓存过期仍需清理 DB 幽灵会话。缓存存在时不能误删另一通话的详情和引用。
+        LiveSessionInfo cached = liveStreamRegistry.getSession(target.streamId());
+        return cached == null || (isActive(cached.getStatus())
+            && target.serverId().equals(cached.getNodeServerId())
+            && target.callId().equals(cached.getCallId()));
+    }
+
     private boolean tryCloseStream(String streamId, String sseReason) {
-        return tryCloseStream(streamId, sseReason, null);
+        return tryCloseWhen(streamId, sseReason, session -> true);
     }
 
     private boolean tryCloseStream(String streamId, String reason, String serverId) {
+        return tryCloseWhen(streamId, reason, session -> serverId == null || serverId.isBlank()
+            || ownsStream(streamId, serverId, session));
+    }
+
+    private boolean tryCloseWhen(String streamId, String reason, Predicate<MediaSessionDTO> canClose) {
         String sseReason = (reason == null || reason.isBlank()) ? "idle_gc" : reason;
         // 关流去重：ZLM 多 schema 并发回调下，仅首个抢到锁的线程执行真实收尾，其余短路。
         // 抢锁失败即视为"已有线程在关"，直接返回（幂等：真正的 BYE/forceClose 只发一次）。
@@ -503,9 +610,14 @@ public class MediaPlayServiceImpl implements MediaPlayService {
         }
         try {
             MediaSessionDTO session = mediaSessionManager.getByStreamId(streamId);
-            if (serverId != null && !serverId.isBlank() && !ownsStream(streamId, serverId, session)) {
-                log.debug("忽略不属于当前会话的下线回调, streamId={}, serverId={}", streamId, serverId);
+            if (!canClose.test(session)) {
+                log.debug("忽略与当前会话不符的关流请求, streamId={}, reason={}", streamId, sseReason);
                 return false;
+            }
+            // 旧版本重复停止可能留下零引用和待回收键。关流锁内复核，只清残留，不再发 BYE 和通知。
+            if (isClosed(session) && liveStreamRegistry.getSession(streamId) == null) {
+                clearStreamState(streamId);
+                return true;
             }
             doCloseStream(streamId, sseReason, session);
             return true;
@@ -524,7 +636,11 @@ public class MediaPlayServiceImpl implements MediaPlayService {
             return serverId.equals(cached.getNodeServerId());
         }
         // 重复回调可能在上一次收尾释放建流锁后才进入，避免再次终止已关会话。
-        return session != null && !Integer.valueOf(MediaSessionConstant.Status.CLOSED).equals(session.getStatus());
+        return session != null && !isClosed(session);
+    }
+
+    private static boolean isClosed(MediaSessionDTO session) {
+        return session != null && Integer.valueOf(MediaSessionConstant.Status.CLOSED).equals(session.getStatus());
     }
 
     /** 在关流锁内沿用刚核对的会话，不能再次按可复用的 streamId 选择终止目标。 */
@@ -577,9 +693,13 @@ public class MediaPlayServiceImpl implements MediaPlayService {
         // 3. SSE live.closed（reason 透传来源）+ 4. 清 Registry + 5. 删 pending_close key（幂等收尾，总是执行）
         sseEventBus.publish(new SseEvent("live.closed",
             java.util.Map.of("streamId", streamId, "reason", sseReason)));
+        clearStreamState(streamId);
+        log.info("[closeStream] 关流完成, streamId={}, reason={}", streamId, sseReason);
+    }
+
+    private void clearStreamState(String streamId) {
         liveStreamRegistry.remove(streamId);
         stringRedisTemplate.delete(PENDING_CLOSE_PREFIX + streamId);
-        log.info("[closeStream] 关流完成, streamId={}, reason={}", streamId, sseReason);
     }
 
     // ================================
@@ -650,7 +770,7 @@ public class MediaPlayServiceImpl implements MediaPlayService {
             .orElse(null);
     }
 
-    private void writePlaceholder(String streamId, LiveStartDTO dto, String nodeServerId, String type) {
+    private Long writePlaceholder(String streamId, LiveStartDTO dto, String nodeServerId, String type) {
         // 清理可能残留的同 streamId 旧行（Redis 会话已过期但 DB 行未清），避免 UNIQUE 冲突
         MediaSessionDTO old = mediaSessionManager.getByStreamId(streamId);
         if (old != null) {
@@ -667,7 +787,7 @@ public class MediaPlayServiceImpl implements MediaPlayService {
         placeholder.setStatus(MediaSessionConstant.Status.INVITING);
         placeholder.setSessionType(type);
         placeholder.setRefCount(0);
-        mediaSessionManager.add(placeholder);
+        return mediaSessionManager.add(placeholder);
     }
 
     private PlayUrl fetchPlayUrls(ZlmNode node, String streamId) {

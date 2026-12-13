@@ -1,6 +1,5 @@
 package io.github.lunasaw.voglander.web.api.live.controller;
 
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
@@ -64,6 +63,8 @@ public class LivePlayController {
     @GetMapping("/list")
     @Operation(summary = "活跃会话列表")
     public AjaxResult<List<LivePlayVO>> list(@RequestParam(required = false) String deviceId) {
-        return AjaxResult.success(Collections.emptyList());
+        return AjaxResult.success(mediaPlayService.listActiveLiveSessions(deviceId).stream()
+            .map(liveWebAssembler::dtoToVo)
+            .toList());
     }
 }

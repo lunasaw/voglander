@@ -12,6 +12,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 
 import jakarta.annotation.PreDestroy;
 
@@ -54,11 +55,20 @@ public class CascadeClientScheduler {
     @RequiredArgsConstructor
     private static final class Heartbeat {
         private final Long rowId;
-        private ScheduledFuture<?> registerTask;
-        private ScheduledFuture<?> keepaliveTask;
+        private PeriodicTask registerTask;
+        private PeriodicTask keepaliveTask;
         private java.util.concurrent.CompletableFuture<Boolean> pending;
         private int misses;
         private long registerAttempt;
+        private volatile String localClientId;
+        private String registerCallId;
+    }
+
+    /** 每次换周期都创建新对象。即使改回相同周期，已排队的旧回调也不能重新生效。 */
+    @RequiredArgsConstructor
+    private static final class PeriodicTask {
+        private final long period;
+        private ScheduledFuture<?> future;
     }
 
     /** REGISTER 发出后等待成功/失败事件的最长时间，超时仍为 REGISTERING 则转 FAILED。 */
@@ -102,7 +112,7 @@ public class CascadeClientScheduler {
     /* ------------------------------------------------------------------ */
 
     /**
-     * 批量刷新：按平台编号和记录主键核对任务。查询、替换和显式启停串行，周期任务只锁各自的心跳。
+     * 批量刷新：按平台编号、记录主键和生效周期核对任务。查询、替换和显式启停串行，周期任务只锁各自的心跳。
      * 由外部也可直接调用（测试 / 管理端手动触发）。
      */
     public synchronized void refreshRegistrations() {
@@ -143,6 +153,12 @@ public class CascadeClientScheduler {
             var existing = heartbeats.get(p.getPlatformId());
             if (existing == null || !Objects.equals(existing.rowId, p.getId())) {
                 schedulePlatform(p);
+            } else {
+                // 同一行只换周期有变化的任务，保留在线状态、在途注册及心跳应答。
+                synchronized (existing) {
+                    scheduleRegister(p, existing);
+                    scheduleKeepalive(p, existing);
+                }
             }
         }
     }
@@ -209,21 +225,29 @@ public class CascadeClientScheduler {
     private void scheduleRegister(CascadePlatformDTO platform, Heartbeat heartbeat) {
         long expires = platform.getRegisterExpires() != null ? platform.getRegisterExpires() : 3600L;
         long period = Math.max(60L, expires * 2 / 3);
-        heartbeat.registerTask = executor.scheduleWithFixedDelay(
-            () -> synchronizedRegister(platform, heartbeat), 0, period, TimeUnit.SECONDS);
+        if (heartbeat.registerTask != null && heartbeat.registerTask.period == period) return;
+        var task = new PeriodicTask(period);
+        task.future = executor.scheduleWithFixedDelay(
+            () -> synchronizedRegister(platform, heartbeat, task), 0, period, TimeUnit.SECONDS);
+        cancel(heartbeat.registerTask);
+        heartbeat.registerTask = task;
     }
 
     /** 保活心跳：独立的 Keepalive MESSAGE 周期任务（默认 60s）。 */
     private void scheduleKeepalive(CascadePlatformDTO platform, Heartbeat heartbeat) {
         long interval = platform.getKeepaliveInterval() != null
             ? Math.max(1, platform.getKeepaliveInterval()) : CascadeConstant.DEFAULT_KEEPALIVE_INTERVAL;
-        heartbeat.keepaliveTask = executor.scheduleWithFixedDelay(
-            () -> doKeepalive(platform, heartbeat), interval, interval, TimeUnit.SECONDS);
+        if (heartbeat.keepaliveTask != null && heartbeat.keepaliveTask.period == interval) return;
+        var task = new PeriodicTask(interval);
+        task.future = executor.scheduleWithFixedDelay(
+            () -> doKeepalive(platform, heartbeat, task), interval, interval, TimeUnit.SECONDS);
+        cancel(heartbeat.keepaliveTask);
+        heartbeat.keepaliveTask = task;
     }
 
-    private void synchronizedRegister(CascadePlatformDTO platform, Heartbeat heartbeat) {
+    private void synchronizedRegister(CascadePlatformDTO platform, Heartbeat heartbeat, PeriodicTask task) {
         synchronized (heartbeat) {
-            if (heartbeats.get(platform.getPlatformId()) != heartbeat) return;
+            if (heartbeats.get(platform.getPlatformId()) != heartbeat || heartbeat.registerTask != task) return;
             try {
                 var current = cascadePlatformManager.getById(platform.getId());
                 if (current != null && Objects.equals(current.getEnabled(), 1)
@@ -238,18 +262,45 @@ public class CascadeClientScheduler {
 
     private void doRegister(CascadePlatformDTO platform, Heartbeat heartbeat) {
         long attempt = ++heartbeat.registerAttempt;
+        heartbeat.registerCallId = null;
+        heartbeat.localClientId = platform.getLocalClientId();
         try {
             FromDevice from = cascadeDeviceSupplier.buildFromDevice(platform);
             ToDevice   to   = cascadeDeviceSupplier.buildToDevice(platform);
             log.info("发起级联注册: {} -> {}", platform.getLocalClientId(), platform.getPlatformId());
             cascadePlatformManager.updateRegisterStatus(platform.getId(), CascadeConstant.RegisterStatus.REGISTERING);
             String callId = ClientCommandSender.sendRegisterCommand(from, to, platform.getRegisterExpires());
+            heartbeat.registerCallId = callId;
             log.info("级联 REGISTER 已发送: platformId={}, localClientId={}, callId={}",
                 platform.getPlatformId(), platform.getLocalClientId(), callId);
             scheduleRegisterTimeoutCheck(platform, heartbeat, attempt, callId);
         } catch (Exception e) {
+            heartbeat.registerCallId = null;
             log.error("级联注册失败: platformId={}", platform.getPlatformId(), e);
             cascadePlatformManager.updateRegisterStatus(platform.getId(), CascadeConstant.RegisterStatus.FAILED);
+        }
+    }
+
+    /** To 通常是平台编号，也兼容本地编号。多个上级可共用本地编号，最终由本次 Call-ID 判定。 */
+    void completeRegistration(String userId, String callId, int status, Consumer<String> onUpdated) {
+        var direct = heartbeats.get(userId);
+        if (direct != null && completeRegistration(userId, direct, callId, status, onUpdated)) return;
+        for (var entry : heartbeats.entrySet()) {
+            var heartbeat = entry.getValue();
+            if (userId.equals(heartbeat.localClientId)
+                && completeRegistration(entry.getKey(), heartbeat, callId, status, onUpdated)) return;
+        }
+    }
+
+    private boolean completeRegistration(String key, Heartbeat heartbeat, String callId, int status, Consumer<String> onUpdated) {
+        // 与发送、撤销和超时使用同一把锁，快速回包也要等发送返回并保存 Call-ID。
+        synchronized (heartbeat) {
+            if (heartbeats.get(key) != heartbeat || !callId.equals(heartbeat.registerCallId)) return false;
+            heartbeat.registerCallId = null;
+            if (cascadePlatformManager.completeRegistration(heartbeat.rowId, key, heartbeat.localClientId, status)) {
+                onUpdated.accept(key);
+            }
+            return true;
         }
     }
 
@@ -259,6 +310,7 @@ public class CascadeClientScheduler {
             synchronized (heartbeat) {
                 try {
                     if (heartbeats.get(platform.getPlatformId()) != heartbeat || heartbeat.registerAttempt != attempt) return;
+                    heartbeat.registerCallId = null;
                     CascadePlatformDTO current = cascadePlatformManager.getById(platform.getId());
                     if (current != null && Objects.equals(current.getRegisterStatus(), CascadeConstant.RegisterStatus.REGISTERING)) {
                         log.warn("级联注册响应超时: platformId={}, localClientId={}, callId={}, timeout={}s",
@@ -274,9 +326,9 @@ public class CascadeClientScheduler {
     }
 
     /** Three missing acknowledgements mean the upper registration is no longer usable. */
-    private void doKeepalive(CascadePlatformDTO platform, Heartbeat heartbeat) {
+    private void doKeepalive(CascadePlatformDTO platform, Heartbeat heartbeat, PeriodicTask task) {
         synchronized (heartbeat) {
-            if (heartbeats.get(platform.getPlatformId()) != heartbeat) return;
+            if (heartbeats.get(platform.getPlatformId()) != heartbeat || heartbeat.keepaliveTask != task) return;
             try {
                 var current = cascadePlatformManager.getById(platform.getId());
                 if (current == null || !Objects.equals(current.getEnabled(), 1)) return;
@@ -308,9 +360,9 @@ public class CascadeClientScheduler {
         }
     }
 
-    private void cancel(ScheduledFuture<?> future) {
-        if (future != null) {
-            future.cancel(false);
+    private void cancel(PeriodicTask task) {
+        if (task != null && task.future != null) {
+            task.future.cancel(false);
         }
     }
 

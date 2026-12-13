@@ -30,11 +30,16 @@ import org.springframework.test.context.event.RecordApplicationEvents;
 import io.github.lunasaw.voglander.BaseAsyncTest;
 import io.github.lunasaw.voglander.common.event.NodeExitedEvent;
 import io.github.lunasaw.voglander.common.event.StreamOfflineEvent;
+import io.github.lunasaw.voglander.common.exception.ServiceException;
+import io.github.lunasaw.voglander.common.exception.ServiceExceptionEnum;
+import io.github.lunasaw.voglander.intergration.wrapper.gb28181.server.command.media.VoglanderServerMediaCommand;
 import io.github.lunasaw.voglander.intergration.wrapper.zlm.impl.VoglanderZlmHookServiceImpl;
 import io.github.lunasaw.voglander.manager.cluster.RegionalMediaAdmissions;
 import io.github.lunasaw.voglander.manager.domaon.dto.DeviceChannelDTO;
+import io.github.lunasaw.voglander.manager.domaon.dto.StreamProxyDTO;
 import io.github.lunasaw.voglander.manager.manager.DeviceChannelManager;
 import io.github.lunasaw.voglander.manager.manager.MediaSessionManager;
+import io.github.lunasaw.voglander.manager.manager.StreamProxyManager;
 import io.github.lunasaw.voglander.repository.cache.redis.RedisLockUtil;
 import io.github.lunasaw.voglander.service.live.dto.LiveStartDTO;
 import io.github.lunasaw.voglander.service.live.protocol.MediaEstablishContext;
@@ -42,15 +47,18 @@ import io.github.lunasaw.voglander.service.live.protocol.MediaEstablishResult;
 import io.github.lunasaw.voglander.service.live.protocol.MediaProtocolHandler;
 import io.github.lunasaw.voglander.service.live.protocol.MediaProtocolRouter;
 import io.github.lunasaw.voglander.service.live.protocol.MediaTerminateContext;
+import io.github.lunasaw.voglander.service.live.protocol.impl.Gb28181MediaProtocolHandler;
 import io.github.lunasaw.voglander.service.sse.SseEvent;
 import io.github.lunasaw.voglander.service.sse.SseEventBus;
 import io.github.lunasaw.zlm.api.ZlmRestService;
 import io.github.lunasaw.zlm.config.ZlmNode;
+import io.github.lunasaw.zlm.hook.param.OnRtpServerTimeoutHookParam;
 import io.github.lunasaw.zlm.hook.param.OnStreamChangedHookParam;
 import io.github.lunasaw.zlm.hook.param.OnStreamNoneReaderHookParam;
+import io.github.lunasaw.zlm.hook.param.OnStreamNotFoundHookParam;
 import io.github.lunasaw.zlm.node.service.NodeService;
 
-/** #343 同一直播流换节点后的下线事件。真实会话表、Redis 注册表与锁，隔离外部设备和媒体服务。 */
+/** #343、#356 同名流下线时的节点和应用归属。真实会话表、Redis 注册表与锁，隔离外部设备和媒体服务。 */
 @EnabledIfSystemProperty(named = "voglander.test.mock-redis", matches = "false")
 @Execution(ExecutionMode.SAME_THREAD)
 @RecordApplicationEvents
@@ -61,6 +69,8 @@ class StreamOfflineOwnershipTest extends BaseAsyncTest {
     @Autowired private LiveStreamEventListener listener;
     @Autowired private VoglanderZlmHookServiceImpl hooks;
     @Autowired private MediaSessionManager sessions;
+    @Autowired private StreamProxyManager proxies;
+    @Autowired private Gb28181MediaProtocolHandler gb;
     @Autowired private LiveStreamRegistry registry;
     @Autowired private StringRedisTemplate stringRedisTemplate;
     @Autowired private ApplicationEvents events;
@@ -68,6 +78,7 @@ class StreamOfflineOwnershipTest extends BaseAsyncTest {
     @MockitoBean private DeviceChannelManager channels;
     @MockitoBean private NodeService nodes;
     @MockitoBean private MediaProtocolRouter router;
+    @MockitoBean private VoglanderServerMediaCommand command;
     @MockitoBean private SseEventBus bus;
     @MockitoBean private CloudRecordingService recording;
     @MockitoBean private RegionalMediaAdmissions regional;
@@ -82,8 +93,10 @@ class StreamOfflineOwnershipTest extends BaseAsyncTest {
         ZlmNode a = new ZlmNode();
         ZlmNode b = new ZlmNode();
         a.setServerId("A");
+        a.setHost("http://a.invalid");
         b.setServerId("B");
         when(nodes.selectNode()).thenReturn(a, b);
+        when(nodes.getAvailableNode("A")).thenReturn(a);
         when(nodes.getAvailableNode("B")).thenReturn(b);
         when(channels.getDtoByDeviceId(device, "ch")).thenReturn(new DeviceChannelDTO());
         when(router.resolveForDevice(device)).thenReturn(protocol);
@@ -125,8 +138,12 @@ class StreamOfflineOwnershipTest extends BaseAsyncTest {
     }
 
     private void offline(String node) {
+        offline(node, "rtp");
+    }
+
+    private void offline(String node, String app) {
         var param = new OnStreamChangedHookParam();
-        param.setApp("rtp");
+        param.setApp(app);
         param.setStream(stream);
         param.setRegist(false);
         param.setMediaServerId(node);
@@ -134,11 +151,17 @@ class StreamOfflineOwnershipTest extends BaseAsyncTest {
     }
 
     private void noneReader(String node) {
+        noneReader(node, "rtp");
+    }
+
+    private void noneReader(String node, String app) {
         var param = new OnStreamNoneReaderHookParam();
-        param.setApp("rtp");
+        param.setApp(app);
         param.setStream(stream);
         param.setMediaServerId(node);
-        hooks.onStreamNoneReader(param, null);
+        var result = hooks.onStreamNoneReader(param, null);
+        assertEquals(0, result.getCode());
+        assertTrue(result.isClose());
     }
 
     private void assertActive(String node, long refs) {
@@ -156,24 +179,121 @@ class StreamOfflineOwnershipTest extends BaseAsyncTest {
     }
 
     private void assertClosed(String reason) {
-        var row = sessions.getByStreamId(stream);
-        assertEquals(CLOSED, row.getStatus());
-        assertEquals(device + "-B", row.getCallId());
-        assertNull(registry.getSession(stream));
-        assertEquals(0, registry.getRef(stream));
-        assertFalse(stringRedisTemplate.hasKey(pending));
         var termination = ArgumentCaptor.forClass(MediaTerminateContext.class);
         verify(protocol).terminate(termination.capture());
         assertEquals("B", termination.getValue().getNode().getServerId());
         assertEquals(stream, termination.getValue().getStreamId());
-        assertEquals(row.getCallId(), termination.getValue().getCallId());
+        assertEquals(device + "-B", termination.getValue().getCallId());
         assertEquals(reason, termination.getValue().getReason());
-        verify(recording).stop("B", stream);
+        assertClosedState("B", reason);
+    }
+
+    private void assertClosedState(String node, String reason) {
+        var row = sessions.getByStreamId(stream);
+        assertEquals(CLOSED, row.getStatus());
+        assertEquals(device + "-" + node, row.getCallId());
+        assertNull(registry.getSession(stream));
+        assertEquals(0, registry.getRef(stream));
+        assertFalse(stringRedisTemplate.hasKey(pending));
+        var missing = assertThrows(ServiceException.class, () -> player.getLive(stream));
+        assertEquals(ServiceExceptionEnum.LIVE_STREAM_NOT_FOUND.getCode(), missing.getCode());
+        verify(recording).stop(node, stream);
         verify(regional).release(stream);
         var closed = ArgumentCaptor.forClass(SseEvent.class);
         verify(bus).publish(closed.capture());
         assertEquals("live.closed", closed.getValue().getTopic());
         assertEquals(Map.of("streamId", stream, "reason", reason), closed.getValue().getData());
+    }
+
+    private void assertLiveUnchanged(Runnable callback) {
+        var row = sessions.getByStreamId(stream);
+        var cached = registry.getSession(stream);
+        var detail = player.getLive(stream);
+        var pendingValue = stringRedisTemplate.opsForValue().get(pending);
+        events.clear();
+        clearInvocations(protocol, recording, regional, command, bus);
+
+        callback.run();
+
+        assertAll(
+            () -> assertEquals(1, events.stream(StreamOfflineEvent.class).filter(e -> stream.equals(e.getStreamId())).count()),
+            () -> assertEquals(row, sessions.getByStreamId(stream)),
+            () -> assertEquals(cached, registry.getSession(stream)),
+            () -> assertEquals(detail.getRefCount(), registry.getRef(stream)),
+            () -> assertEquals(detail, player.getLive(stream)),
+            () -> assertEquals(pendingValue, stringRedisTemplate.opsForValue().get(pending)),
+            () -> verifyNoInteractions(protocol, recording, regional, command, bus));
+    }
+
+    @Test
+    void onlyMatchingAppAndNodeTerminateLive() {
+        // 建流用替身，关流走真实 GB 处理器，截获媒体及信令发送。
+        when(router.resolveForDevice(device)).thenReturn(gb);
+        try (var media = mockStatic(ZlmRestService.class)) {
+            assertLiveUnchanged(() -> offline("A", "proxy"));
+            assertLiveUnchanged(() -> offline("B", "rtp"));
+            media.verifyNoInteractions();
+
+            offline("A", "rtp");
+            media.verify(() -> ZlmRestService.closeRtpServer(eq("http://a.invalid"), any(), eq(stream)));
+            verify(command).sendBye(device + "-A");
+            verifyNoMoreInteractions(command);
+            assertClosedState("A", "stream_offline");
+        }
+    }
+
+    @Test
+    void otherAppOfflineUpdatesProxyOnly() {
+        var proxy = new StreamProxyDTO();
+        proxy.setApp("proxy");
+        proxy.setStream(stream);
+        proxy.setServerId("A");
+        proxy.setUrl("rtsp://camera.invalid/source");
+        proxy.setOnlineStatus(1);
+        Long id = proxies.createStreamProxy(proxy);
+        try {
+            assertEquals(1, proxies.getById(id).getOnlineStatus());
+            assertLiveUnchanged(() -> offline("A", "proxy"));
+            assertEquals(0, proxies.getById(id).getOnlineStatus());
+        } finally {
+            assertTrue(proxies.deleteStreamProxyById(id, "清理同名代理"));
+        }
+    }
+
+    @Test
+    void otherAppNoneReaderKeepsPendingLive() {
+        switchToB();
+        player.stopLive(stream);
+        assertActive("B", 0);
+        assertTrue(stringRedisTemplate.hasKey(pending));
+        assertLiveUnchanged(() -> noneReader("B", "proxy"));
+        noneReader("B");
+        assertClosed("none_reader");
+    }
+
+    @Test
+    void otherAppNotFoundKeepsLive() {
+        switchToB();
+        var param = new OnStreamNotFoundHookParam();
+        param.setStream(stream);
+        param.setMediaServerId("B");
+        param.setApp("live");
+        assertLiveUnchanged(() -> hooks.onStreamNotFound(param, null));
+        param.setApp("rtp");
+        hooks.onStreamNotFound(param, null);
+        assertClosed("stream_offline");
+    }
+
+    @Test
+    void rtpTimeoutWithoutAppChecksNode() {
+        switchToB();
+        var param = new OnRtpServerTimeoutHookParam();
+        param.setStreamId(stream);
+        param.setMediaServerId("A");
+        assertLiveUnchanged(() -> hooks.onRtpServerTimeout(param, null));
+        param.setMediaServerId("B");
+        hooks.onRtpServerTimeout(param, null);
+        assertClosed("stream_offline");
     }
 
     @Test
@@ -315,6 +435,25 @@ class StreamOfflineOwnershipTest extends BaseAsyncTest {
     void missingSourceRetainsLegacyClose() {
         switchToB();
         listener.onStreamOffline(new StreamOfflineEvent(stream, null));
+        assertClosed("stream_offline");
+    }
+
+    @Test
+    void lateInviteFailureKeepsClosedSession() {
+        switchToB();
+        offline("B");
+        assertClosed("stream_offline");
+        var closed = sessions.getByStreamId(stream);
+        String callId = closed.getCallId();
+
+        assertEquals(closed.getId(), sessions.onInviteOk(callId));
+        assertEquals(closed, sessions.getByCallId(callId));
+        assertEquals(closed.getId(), sessions.onAck(callId));
+        assertEquals(closed, sessions.getByCallId(callId));
+        for (int attempt = 0; attempt < 2; attempt++) {
+            assertEquals(closed.getId(), sessions.onInviteFailure(callId, 408));
+            assertEquals(closed, sessions.getByStreamId(stream));
+        }
         assertClosed("stream_offline");
     }
 
