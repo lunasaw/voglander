@@ -2,6 +2,8 @@ package io.github.lunasaw.voglander.web.api.runtime;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Files;
@@ -13,23 +15,37 @@ import com.alibaba.fastjson2.JSONObject;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.web.method.HandlerMethod;
 
 import io.github.lunasaw.voglander.BaseAsyncTest;
 import io.github.lunasaw.voglander.common.util.JwtUtils;
 import io.github.lunasaw.voglander.web.api.role.req.RoleCreateReq;
 import io.github.lunasaw.voglander.web.api.role.req.RoleUpdateReq;
+import io.github.lunasaw.voglander.web.interceptor.JwtAuthInterceptor;
 
 @DirtiesContext
 class RoleWriteAuthorizationHttpTest extends BaseAsyncTest {
     private static final String ROOT = "/system/role";
     @TempDir static Path directory;
     @Autowired JdbcTemplate db;
+    @Autowired TestRestTemplate client;
+    @Autowired JwtAuthInterceptor interceptor;
 
     private final String name = "role-" + UUID.randomUUID();
     private final String member = "member-" + UUID.randomUUID();
@@ -75,6 +91,38 @@ class RoleWriteAuthorizationHttpTest extends BaseAsyncTest {
         db.update("DELETE FROM tb_role_menu WHERE role_id IN (SELECT id FROM tb_role WHERE role_name IN (?,?,?))",
             member, name, update.getName());
         db.update("DELETE FROM tb_role WHERE role_name IN (?,?,?)", member, name, update.getName());
+    }
+
+    // Apifox 9147851 / vgl-11 至 vgl-13
+    @ParameterizedTest
+    @CsvSource({"/system/role, POST", "/system/role/list, GET", "/system/role/910027, DELETE GET PUT"})
+    void roleOptionsReturnOnlyMetadata(String path, String methods) {
+        assertRoleStateUnchanged(() -> {
+            var response = client.exchange(path, HttpMethod.OPTIONS, HttpEntity.EMPTY, byte[].class);
+            assertEquals(HttpStatus.OK, response.getStatusCode());
+            assertNull(response.getBody());
+            for (String method : methods.split(" ")) {
+                assertTrue(response.getHeaders().getAllow().contains(HttpMethod.valueOf(method)), method);
+            }
+        });
+    }
+
+    @Test
+    void otherOptionsStillRequireAuthentication() throws Exception {
+        var other = client.exchange("/api/v1/media-node-capabilities/1", HttpMethod.OPTIONS, HttpEntity.EMPTY, byte[].class);
+        assertEquals(HttpStatus.UNAUTHORIZED, other.getStatusCode());
+
+        // 显式业务方法即使同路径、同签名，也不能取得框架自动 OPTIONS 的豁免。
+        class BusinessOptions {
+            public HttpHeaders handle() {
+                return new HttpHeaders();
+            }
+        }
+        var request = new MockHttpServletRequest("OPTIONS", ROOT);
+        request.setServletPath(ROOT);
+        var response = new MockHttpServletResponse();
+        assertFalse(interceptor.preHandle(request, response, new HandlerMethod(new BusinessOptions(), "handle")));
+        assertEquals(401, response.getStatus());
     }
 
     @Test
@@ -134,13 +182,18 @@ class RoleWriteAuthorizationHttpTest extends BaseAsyncTest {
     }
 
     private void denied(String method, String path, String token, JSONObject body, int status) {
+        assertRoleStateUnchanged(() -> http.json(method, path, token, body, null, status, status));
+    }
+
+    private void assertRoleStateUnchanged(Executable request) {
         // 关联记录也比较主键和时间，避免删掉再插回相同权限时误判为未写入。
         var roles = db.queryForList("SELECT * FROM tb_role ORDER BY id");
         var grants = db.queryForList("SELECT * FROM tb_role_menu ORDER BY id");
-        assertAll(
-            () -> http.json(method, path, token, body, null, status, status),
+        var memberships = db.queryForList("SELECT * FROM tb_user_role ORDER BY id");
+        assertAll(request,
             () -> assertEquals(roles, db.queryForList("SELECT * FROM tb_role ORDER BY id")),
-            () -> assertEquals(grants, db.queryForList("SELECT * FROM tb_role_menu ORDER BY id")));
+            () -> assertEquals(grants, db.queryForList("SELECT * FROM tb_role_menu ORDER BY id")),
+            () -> assertEquals(memberships, db.queryForList("SELECT * FROM tb_user_role ORDER BY id")));
     }
 
     private long createRole(String token) throws Exception {

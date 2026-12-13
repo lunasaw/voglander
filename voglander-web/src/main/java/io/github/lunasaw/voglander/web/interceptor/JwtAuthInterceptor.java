@@ -8,17 +8,21 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Component;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerInterceptor;
+import org.springframework.web.servlet.mvc.method.RequestMappingInfoHandlerMapping;
 
 import java.util.Map;
+import java.util.regex.Pattern;
 
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class JwtAuthInterceptor implements HandlerInterceptor {
 
+    private static final Pattern ROLE_OPTIONS_PATH = Pattern.compile("/system/role(?:/list|/[0-9]+)?");
     private static final Map<String, String> ROLE_WRITE_PERMISSIONS = Map.of(
         "POST", "System:Role:Create",
         "PUT", "System:Role:Edit",
@@ -29,6 +33,14 @@ public class JwtAuthInterceptor implements HandlerInterceptor {
     @Override
     public boolean preHandle(HttpServletRequest req, HttpServletResponse resp, Object handler) throws Exception {
         String path = req.getServletPath();
+        // 仅由 Spring MVC 自动生成 Allow。显式映射的 OPTIONS 仍须鉴权。
+        if ("OPTIONS".equals(req.getMethod()) && ROLE_OPTIONS_PATH.matcher(path).matches()
+            && handler instanceof HandlerMethod method
+            && method.getBeanType().getEnclosingClass() == RequestMappingInfoHandlerMapping.class
+            && method.getMethod().getReturnType() == HttpHeaders.class) {
+            return true;
+        }
+
         // 以 Spring MVC 匹配的控制器为准，保留角色查询的既有行为。
         boolean role = handler instanceof HandlerMethod method && RoleController.class.isAssignableFrom(method.getBeanType());
         if (role && ("GET".equals(req.getMethod()) || "HEAD".equals(req.getMethod()))) {
