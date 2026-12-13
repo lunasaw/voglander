@@ -17,19 +17,33 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
           persist-credentials: false
+      - name: Check changed files and select tests
+        id: scope
+        run: python3 -B scripts/backend-regression/scope.py ci
+      - name: Verify the selection and report gates
+        if: steps.scope.outputs.mode == 'policy'
+        run: python3 -B scripts/backend-regression/test_scope.py -v
       - name: Select the runner's JDK 17
+        if: steps.scope.outputs.mode == 'full' || steps.scope.outputs.mode == 'focused'
         run: |
           echo "JAVA_HOME=${JAVA_HOME_17_X64:?}" >> "$GITHUB_ENV"
           echo "$JAVA_HOME_17_X64/bin" >> "$GITHUB_PATH"
       - uses: actions/cache@v4
+        if: steps.scope.outputs.mode == 'full' || steps.scope.outputs.mode == 'focused'
         with:
           path: ~/.m2/repository
           key: maven17-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pom.xml', 'voglander-*/pom.xml') }}
+      - name: Run only declared methods and verify fresh reports
+        if: steps.scope.outputs.mode == 'focused' || steps.scope.outputs.mode == 'assets'
+        run: python3 -B scripts/backend-regression/scope.py run
       - uses: actions/setup-node@v4
+        if: steps.scope.outputs.mode == 'full'
         with:
           node-version: '24'
       - name: Check menu policy and fetch the ONVIF simulator
+        if: steps.scope.outputs.mode == 'full'
         run: |
           python3 -B scripts/backend-regression/test_gates.py
           node --test scripts/onvif-lab/plugin-menu.test.mjs
@@ -38,6 +52,7 @@ jobs:
           echo "df7ca14226c71e1f47d6b5e86a950cdf86228f053800d426cf125e1a3b47bad1  $file" | sha256sum -c -
           echo "ONVIF_EVENT_TEST_SERVER_JAR=$file" >> "$GITHUB_ENV"
       - name: Run all Maven tests and aggregate JaCoCo
+        if: steps.scope.outputs.mode == 'full'
         run: |
           ./generate-coverage-report.sh -Ponvif-lab -Donvif.ptz.simulator.jar="$ONVIF_EVENT_TEST_SERVER_JAR" > "$RUNNER_TEMP/verify.log" 2>&1 || {
             grep -E '^\[ERROR\] (Tests run:|Failed to execute goal|COMPILATION ERROR)' "$RUNNER_TEMP/verify.log" | cut -c1-240 | tail -35 || true
@@ -57,6 +72,7 @@ jobs:
           tail -4 "$RUNNER_TEMP/verify.log"
           test -s voglander-web/target/runtime-routes-v1.json
       - name: Prepare isolated HTTP fixtures
+        if: steps.scope.outputs.mode == 'full'
         run: |
           npm ci --prefix scripts/backend-regression/runner --ignore-scripts --no-audit --no-fund
           for image in redis:7.2.11-alpine python:3.12-alpine node:24-bookworm-slim maven:3.9.11-eclipse-temurin-17 \
@@ -67,9 +83,10 @@ jobs:
           cp "$ONVIF_EVENT_TEST_SERVER_JAR" "$RUNNER_TEMP/runtime/onvif-server.jar"
           docker build -t "voglander-regression:$(git rev-parse HEAD)" -f scripts/backend-regression/Dockerfile "$RUNNER_TEMP/runtime"
       - name: Replay all 169 scenarios on the verified artifact
+        if: steps.scope.outputs.mode == 'full'
         run: bash scripts/backend-regression/replay.sh "$RUNNER_TEMP/replay"
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && steps.scope.outputs.mode == 'full'
         with:
           name: backend-evidence
           if-no-files-found: warn

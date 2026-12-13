@@ -17,6 +17,9 @@ mvn clean package -pl voglander-web         # 打包
 ```
 
 ### 测试
+
+小 Bug 每次只跑[关联测试](scripts/backend-regression/README.md)，开发和 QA 到合入 `dev` 均按方法或场景执行并核对实际报告。漏跑、跳过不得通过。以下全量与覆盖率命令仅供完整回归使用。
+
 ```bash
 mvn test                                              # 全部测试（集成测试自动跳过或按需执行）
 mvn test -pl voglander-web -am -Dsurefire.failIfNoSpecifiedTests=false -Dtest=ConfigBootSmokeTest  # 单个测试类
