@@ -1,0 +1,14 @@
+{
+  "files": [
+    "voglander-integration/src/main/java/io/github/lunasaw/voglander/intergration/wrapper/gb28181/cascade/CascadeNotifyPublisher.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/manager/cascade/CascadeAlarmNotificationTest.java"
+  ],
+  "reason": "#364 设备告警误用上级接收方编号。核对事件桥和订阅推送，区分本地客户端、源设备与上级，检查有映射、无映射、无通道的告警体、收发端点、发送次数和状态回读。",
+  "tests": [
+    "io.github.lunasaw.voglander.manager.cascade.CascadeEventBridgeTest#alarm_event_should_call_push_alarm",
+    "io.github.lunasaw.voglander.manager.cascade.CascadeEventBridgeTest#alarm_event_null_payload_should_not_throw",
+    "io.github.lunasaw.voglander.manager.cascade.CascadeNotifyPublisherTest#alarm_should_remap_and_push",
+    "io.github.lunasaw.voglander.manager.cascade.CascadeNotifyPublisherTest#alarm_with_unmapped_channel_should_skip",
+    "io.github.lunasaw.voglander.manager.cascade.CascadeAlarmNotificationTest#usesLocalClientForDeviceAlarmAfterChannelEvents"
+  ]
+}
