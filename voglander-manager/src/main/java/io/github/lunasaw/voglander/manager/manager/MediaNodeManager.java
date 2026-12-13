@@ -16,6 +16,7 @@ import io.github.lunasaw.voglander.manager.cache.DelayedCacheEviction;
 import org.springframework.util.Assert;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.metadata.OrderItem;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 
 import io.github.lunasaw.voglander.manager.assembler.MediaNodeAssembler;
@@ -272,6 +273,7 @@ public class MediaNodeManager {
      */
     public Page<MediaNodeDTO> pageQuery(int page, int size, QueryWrapper<MediaNodeDO> query) {
         Page<MediaNodeDO> pageParam = new Page<>(page, size);
+        pageParam.addOrder(OrderItem.asc("id"));
         Page<MediaNodeDO> pageResult = mediaNodeService.page(pageParam, query);
 
         Page<MediaNodeDTO> dtoPage = new Page<>(page, size);

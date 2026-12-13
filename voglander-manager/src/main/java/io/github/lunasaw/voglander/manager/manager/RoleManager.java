@@ -507,7 +507,8 @@ public class RoleManager {
         LambdaQueryWrapper<RoleDO> queryWrapper = new LambdaQueryWrapper<>();
         queryWrapper.like(StringUtils.isNotBlank(dto.getRoleName()), RoleDO::getRoleName, dto.getRoleName())
             .eq(dto.getStatus() != null, RoleDO::getStatus, dto.getStatus())
-            .orderByDesc(RoleDO::getCreateTime);
+            .orderByDesc(RoleDO::getCreateTime)
+            .orderByAsc(RoleDO::getId);
 
         // 使用RoleMapper进行分页查询
         IPage<RoleDO> rolePage = roleMapper.selectPage(page, queryWrapper);

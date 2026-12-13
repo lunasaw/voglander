@@ -1,5 +1,6 @@
 package io.github.lunasaw.voglander.web.api.role.vo;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -27,4 +28,7 @@ public class RoleListResp implements Serializable {
      * 角色列表
      */
     private List<RoleVO>      items;
+
+    @Schema(description = "当前查询条件匹配的总记录数", minimum = "0", requiredMode = Schema.RequiredMode.REQUIRED)
+    private long              total;
 }

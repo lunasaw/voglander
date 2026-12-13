@@ -1,5 +1,6 @@
 package io.github.lunasaw.voglander.web.api.user.vo;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -27,4 +28,7 @@ public class UserListResp implements Serializable {
      * 用户列表
      */
     private List<UserVO>      items;
+
+    @Schema(description = "当前查询条件匹配的总记录数", minimum = "0", requiredMode = Schema.RequiredMode.REQUIRED)
+    private long              total;
 }

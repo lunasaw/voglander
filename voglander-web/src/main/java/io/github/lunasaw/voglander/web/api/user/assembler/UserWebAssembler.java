@@ -1,5 +1,6 @@
 package io.github.lunasaw.voglander.web.api.user.assembler;
 
+import com.baomidou.mybatisplus.core.metadata.IPage;
 import io.github.lunasaw.voglander.manager.domaon.dto.RoleDTO;
 import io.github.lunasaw.voglander.manager.domaon.dto.UserDTO;
 import io.github.lunasaw.voglander.web.api.user.req.UserCreateReq;
@@ -139,12 +140,10 @@ public class UserWebAssembler {
     }
 
     /**
-     * UserVO列表转UserListResp
+     * 用户分页结果转列表响应。
      */
-    public static UserListResp toListResp(List<UserVO> voList) {
-        UserListResp resp = new UserListResp();
-        resp.setItems(voList != null ? voList : Collections.emptyList());
-        return resp;
+    public static UserListResp toListResp(IPage<UserDTO> page) {
+        return new UserListResp(toVOList(page.getRecords()), page.getTotal());
     }
 
     /**
