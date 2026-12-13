@@ -10,6 +10,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.util.Assert;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 
 import io.github.lunasaw.voglander.common.constant.media.MediaSessionConstant;
@@ -442,7 +443,7 @@ public class MediaSessionManager {
     }
 
     /**
-     * INVITE 失败：状态置为 FAILED。
+     * INVITE 失败：仅 INVITING、ACTIVE 可转入 FAILED，迟到或重复通知保留终态。
      *
      * @param callId SIP Call-ID
      * @param statusCode SIP 失败状态码
@@ -454,9 +455,7 @@ public class MediaSessionManager {
 
         MediaSessionDTO existing = getByCallId(callId);
         if (existing != null) {
-            MediaSessionDTO update = new MediaSessionDTO();
-            update.setStatus(MediaSessionConstant.Status.FAILED);
-            return updateById(existing.getId(), update);
+            return markInviteFailed(existing);
         }
 
         MediaSessionDTO dto = new MediaSessionDTO();
@@ -464,6 +463,24 @@ public class MediaSessionManager {
         dto.setStatus(MediaSessionConstant.Status.FAILED);
         // Phase 4 / B3：跨节点并发 upsert 同 callId 时撞 UNIQUE → 捕获 DuplicateKey 转更新兜底（M1）。
         return insertOrUpdateOnDuplicate(dto, MediaSessionConstant.Status.FAILED, null);
+    }
+
+    private Long markInviteFailed(MediaSessionDTO session) {
+        if (!MediaSessionStatusMachine.isLegal(session.getStatus(), MediaSessionConstant.Status.FAILED)) {
+            return session.getId();
+        }
+
+        // 查询后可能已关流。写入时再次限定同一会话及合法来源状态，避免覆盖终态。
+        LambdaUpdateWrapper<MediaSessionDO> update = new LambdaUpdateWrapper<>();
+        update.eq(MediaSessionDO::getId, session.getId())
+            .eq(MediaSessionDO::getCallId, session.getCallId())
+            .in(MediaSessionDO::getStatus, MediaSessionConstant.Status.INVITING, MediaSessionConstant.Status.ACTIVE)
+            .set(MediaSessionDO::getStatus, MediaSessionConstant.Status.FAILED)
+            .set(MediaSessionDO::getUpdateTime, LocalDateTime.now());
+        if (mediaSessionService.update(update)) {
+            clearCache(session.getId(), session.getCallId(), null);
+        }
+        return session.getId();
     }
 
     /**
@@ -501,6 +518,9 @@ public class MediaSessionManager {
                 log.warn("媒体会话 callId 并发插入命中 UNIQUE，转更新兜底 - callId={}", dto.getCallId());
                 MediaSessionDTO cur = getByCallId(dto.getCallId());
                 if (cur != null) {
+                    if (status == MediaSessionConstant.Status.FAILED) {
+                        return markInviteFailed(cur);
+                    }
                     MediaSessionDTO update = new MediaSessionDTO();
                     update.setStatus(status);
                     if (deviceId != null) {

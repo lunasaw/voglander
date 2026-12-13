@@ -319,6 +319,25 @@ class StreamOfflineOwnershipTest extends BaseAsyncTest {
     }
 
     @Test
+    void lateInviteFailureKeepsClosedSession() {
+        switchToB();
+        offline("B");
+        assertClosed("stream_offline");
+        var closed = sessions.getByStreamId(stream);
+        String callId = closed.getCallId();
+
+        assertEquals(closed.getId(), sessions.onInviteOk(callId));
+        assertEquals(closed, sessions.getByCallId(callId));
+        assertEquals(closed.getId(), sessions.onAck(callId));
+        assertEquals(closed, sessions.getByCallId(callId));
+        for (int attempt = 0; attempt < 2; attempt++) {
+            assertEquals(closed.getId(), sessions.onInviteFailure(callId, 408));
+            assertEquals(closed, sessions.getByStreamId(stream));
+        }
+        assertClosed("stream_offline");
+    }
+
+    @Test
     void blankSourceRetainsLegacyClose() {
         switchToB();
         listener.onStreamOffline(new StreamOfflineEvent(stream, "  ", "none_reader"));
