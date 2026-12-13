@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
+import org.apache.commons.lang3.BooleanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.Cacheable;
@@ -15,6 +16,7 @@ import org.springframework.stereotype.Component;
 import io.github.lunasaw.voglander.manager.cache.DelayedCacheEviction;
 import org.springframework.util.Assert;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.OrderItem;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
@@ -321,6 +323,20 @@ public class MediaNodeManager {
         return mediaNodeAssembler.toMediaNodeDTO(mediaNodeDO);
     }
 
+    /** Wrapper 的显式条件不经过实体字段的 TypeHandler，需按数值列绑定 0/1。 */
+    private static LambdaQueryWrapper<MediaNodeDO> enabledQuery(Boolean enabled) {
+        return new LambdaQueryWrapper<MediaNodeDO>()
+            .eq(enabled != null, MediaNodeDO::getEnabled, BooleanUtils.toIntegerObject(enabled));
+    }
+
+    private static LambdaQueryWrapper<MediaNodeDO> exactQuery(MediaNodeDO node) {
+        return enabledQuery(node.getEnabled())
+            .eq(node.getServerId() != null, MediaNodeDO::getServerId, node.getServerId())
+            .eq(node.getName() != null, MediaNodeDO::getName, node.getName())
+            .eq(node.getHost() != null, MediaNodeDO::getHost, node.getHost())
+            .eq(node.getStatus() != null, MediaNodeDO::getStatus, node.getStatus());
+    }
+
     /**
      * 根据实体条件获取单个节点DTO
      *
@@ -328,24 +344,7 @@ public class MediaNodeManager {
      * @return MediaNodeDTO
      */
     public MediaNodeDTO getMediaNodeDTOByEntity(MediaNodeDO mediaNode) {
-        QueryWrapper<MediaNodeDO> query = new QueryWrapper<>();
-        if (mediaNode.getServerId() != null) {
-            query.eq("server_id", mediaNode.getServerId());
-        }
-        if (mediaNode.getName() != null) {
-            query.eq("name", mediaNode.getName());
-        }
-        if (mediaNode.getHost() != null) {
-            query.eq("host", mediaNode.getHost());
-        }
-        if (mediaNode.getEnabled() != null) {
-            query.eq("enabled", mediaNode.getEnabled());
-        }
-        if (mediaNode.getStatus() != null) {
-            query.eq("status", mediaNode.getStatus());
-        }
-
-        MediaNodeDO mediaNodeDO = mediaNodeService.getOne(query);
+        MediaNodeDO mediaNodeDO = mediaNodeService.getOne(exactQuery(mediaNode));
         return mediaNodeAssembler.toMediaNodeDTO(mediaNodeDO);
     }
 
@@ -356,22 +355,11 @@ public class MediaNodeManager {
      * @return MediaNodeDTO列表
      */
     public List<MediaNodeDTO> listMediaNodeDTO(MediaNodeDO mediaNode) {
-        QueryWrapper<MediaNodeDO> query = new QueryWrapper<>();
-        if (mediaNode.getServerId() != null) {
-            query.eq("server_id", mediaNode.getServerId());
-        }
-        if (mediaNode.getName() != null) {
-            query.like("name", mediaNode.getName());
-        }
-        if (mediaNode.getHost() != null) {
-            query.like("host", mediaNode.getHost());
-        }
-        if (mediaNode.getEnabled() != null) {
-            query.eq("enabled", mediaNode.getEnabled());
-        }
-        if (mediaNode.getStatus() != null) {
-            query.eq("status", mediaNode.getStatus());
-        }
+        LambdaQueryWrapper<MediaNodeDO> query = enabledQuery(mediaNode.getEnabled())
+            .eq(mediaNode.getServerId() != null, MediaNodeDO::getServerId, mediaNode.getServerId())
+            .like(mediaNode.getName() != null, MediaNodeDO::getName, mediaNode.getName())
+            .like(mediaNode.getHost() != null, MediaNodeDO::getHost, mediaNode.getHost())
+            .eq(mediaNode.getStatus() != null, MediaNodeDO::getStatus, mediaNode.getStatus());
 
         List<MediaNodeDO> mediaNodeDOList = mediaNodeService.list(query);
         return mediaNodeAssembler.toMediaNodeDTOList(mediaNodeDOList);
@@ -403,9 +391,8 @@ public class MediaNodeManager {
      * @return 启用的节点列表
      */
     public List<MediaNodeDTO> getEnabledNodes() {
-        QueryWrapper<MediaNodeDO> query = new QueryWrapper<>();
-        query.eq("enabled", true);
-        query.orderByDesc("weight").orderByAsc("create_time");
+        LambdaQueryWrapper<MediaNodeDO> query = enabledQuery(true)
+            .orderByDesc(MediaNodeDO::getWeight).orderByAsc(MediaNodeDO::getCreateTime);
 
         List<MediaNodeDO> mediaNodeDOList = mediaNodeService.list(query);
         return mediaNodeAssembler.toMediaNodeDTOList(mediaNodeDOList);
@@ -417,10 +404,9 @@ public class MediaNodeManager {
      * @return 在线的节点列表
      */
     public List<MediaNodeDTO> getOnlineNodes() {
-        QueryWrapper<MediaNodeDO> query = new QueryWrapper<>();
-        query.eq("enabled", true);
-        query.eq("status", 1);
-        query.orderByDesc("weight").orderByAsc("create_time");
+        LambdaQueryWrapper<MediaNodeDO> query = enabledQuery(true)
+            .eq(MediaNodeDO::getStatus, 1)
+            .orderByDesc(MediaNodeDO::getWeight).orderByAsc(MediaNodeDO::getCreateTime);
 
         List<MediaNodeDO> mediaNodeDOList = mediaNodeService.list(query);
         return mediaNodeAssembler.toMediaNodeDTOList(mediaNodeDOList);
@@ -507,25 +493,8 @@ public class MediaNodeManager {
      * @return 成功删除的数量
      */
     public int deleteMediaNodeByCondition(MediaNodeDO mediaNode) {
-        QueryWrapper<MediaNodeDO> query = new QueryWrapper<>();
-        if (mediaNode.getServerId() != null) {
-            query.eq("server_id", mediaNode.getServerId());
-        }
-        if (mediaNode.getName() != null) {
-            query.eq("name", mediaNode.getName());
-        }
-        if (mediaNode.getHost() != null) {
-            query.eq("host", mediaNode.getHost());
-        }
-        if (mediaNode.getEnabled() != null) {
-            query.eq("enabled", mediaNode.getEnabled());
-        }
-        if (mediaNode.getStatus() != null) {
-            query.eq("status", mediaNode.getStatus());
-        }
-
         // 先查询要删除的节点，然后逐个删除以保证缓存一致性
-        List<MediaNodeDO> nodesToDelete = mediaNodeService.list(query);
+        List<MediaNodeDO> nodesToDelete = mediaNodeService.list(exactQuery(mediaNode));
 
         int successCount = 0;
         for (MediaNodeDO node : nodesToDelete) {
@@ -647,10 +616,9 @@ public class MediaNodeManager {
     public List<MediaNodeDTO> getEnabledAndOnlineNodes() {
         log.debug("开始查询启用且在线的节点");
 
-        QueryWrapper<MediaNodeDO> queryWrapper = new QueryWrapper<>();
-        queryWrapper.eq("enabled", 1); // 启用
-        queryWrapper.eq("status", 1); // 在线
-        queryWrapper.orderByDesc("weight"); // 按权重降序排列
+        LambdaQueryWrapper<MediaNodeDO> queryWrapper = enabledQuery(true)
+            .eq(MediaNodeDO::getStatus, 1)
+            .orderByDesc(MediaNodeDO::getWeight);
 
         List<MediaNodeDO> nodeList = mediaNodeService.list(queryWrapper);
 
