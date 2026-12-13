@@ -1,11 +1,13 @@
 package io.github.lunasaw.voglander.manager.manager;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.Optional;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.CacheManager;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.util.Assert;
 
@@ -50,6 +52,13 @@ public class MediaSessionManager {
      * 缓存名称。
      */
     private static final String   CACHE_NAME = "mediaSession";
+
+    // 与首播 INVITING 超时窗口一致，未匹配或失败的命令不会永久保留应答。
+    private static final String   PENDING_OK = "live:invite_ok:";
+    private static final Duration PENDING_OK_TTL = Duration.ofMinutes(2);
+
+    @Autowired
+    private StringRedisTemplate   stringRedisTemplate;
 
     @Autowired
     private MediaSessionService   mediaSessionService;
@@ -251,11 +260,37 @@ public class MediaSessionManager {
         if (realCallId.equals(existing.getCallId())) {
             return existing.getId();
         }
-        MediaSessionDTO update = new MediaSessionDTO();
+        return backfillCallIdByStreamId(streamId, realCallId, existing.getId());
+    }
+
+    /**
+     * 首播还要核对发送 INVITE 前取得的占位行主键，防止慢命令把同名流的新会话当成自己的占位行。
+     */
+    public Long backfillCallIdByStreamId(String streamId, String realCallId, Long placeholderId) {
+        Assert.hasText(streamId, "streamId不能为空");
+        Assert.hasText(realCallId, "realCallId不能为空");
+        Assert.notNull(placeholderId, "占位行ID不能为空");
+
+        MediaSessionDO update = new MediaSessionDO();
         update.setCallId(realCallId);
-        Long id = updateById(existing.getId(), update);
-        log.info("回填真实 callId 成功, streamId={}, realCallId={}, sessionId={}", streamId, realCallId, id);
-        return id;
+        update.setUpdateTime(LocalDateTime.now());
+        boolean written = mediaSessionService.update(update, new LambdaQueryWrapper<MediaSessionDO>()
+            .eq(MediaSessionDO::getId, placeholderId)
+            .eq(MediaSessionDO::getStreamId, streamId)
+            .eq(MediaSessionDO::getCallId, streamId)
+            .eq(MediaSessionDO::getStatus, MediaSessionConstant.Status.INVITING));
+        if (!written) {
+            return null;
+        }
+        clearCache(placeholderId, streamId, realCallId);
+
+        // 先落库再查早到的 OK，与 onInviteOk 中先暂存再重查配对，覆盖两个操作交错的窗口。
+        String key = PENDING_OK + realCallId;
+        if (Boolean.TRUE.equals(stringRedisTemplate.hasKey(key))) {
+            activateInviting(placeholderId, realCallId);
+            stringRedisTemplate.delete(key);
+        }
+        return placeholderId;
     }
 
     /**
@@ -342,34 +377,48 @@ public class MediaSessionManager {
     // ================================
 
     /**
-     * INVITE 200 OK（callId 关联，推荐）：按 SIP Call-ID 找会话并置 ACTIVE。
-     * <p>
-     * 标准通道寻址下 {@code Session.InviteOk} 事件的 deviceId 字段被 To 头回显污染为 channelId，不可信；
-     * 而 callId 是 SIP 会话唯一标识，且 startLive 发起时已由 {@code backfillCallIdByStreamId} 把真实 callId
-     * 回填到占位行，故按 callId 必能命中。命中则置 ACTIVE；未命中（异常顺序/丢回填）退回三参兜底（新建 ACTIVE 行）。
-     * </p>
+     * 仅按真实 SIP Call-ID 关联。标准通道寻址下事件中的 deviceId 可能是通道号，
+     * 不能用它猜测占位行。早于回填的成功应答暂存到 Redis，未命中时不新建会话。
      *
-     * @param callId SIP Call-ID
-     * @return 会话主键ID；未命中返回 null
+     * @return 会话主键ID，尚未关联时返回 null
      */
     public Long onInviteOk(String callId) {
         Assert.hasText(callId, "callId不能为空");
         MediaSessionDTO existing = getByCallId(callId);
-        if (existing == null) {
-            log.warn("媒体会话 InviteOk：按 callId 未找到会话（占位行回填可能丢失）, callId={}", callId);
+        boolean early = existing == null;
+        if (early) {
+            stringRedisTemplate.opsForValue().setIfAbsent(PENDING_OK + callId, "1", PENDING_OK_TTL);
+            // 回填可能在第一次查空和写入 Redis 之间完成，必须再查一次。
+            existing = getByCallId(callId);
+            if (existing == null) {
+                return null;
+            }
+        }
+        if (!callId.equals(existing.getCallId()) || callId.equals(existing.getStreamId())) {
             return null;
         }
-        if (MediaSessionConstant.Status.ACTIVE == existing.getStatus()) {
-            return existing.getId();
-        }
-        // S6.2：拒绝终态（CLOSED/FAILED）→ACTIVE 复活（晚到/乱序的 InviteOk）
         if (!MediaSessionStatusMachine.isLegal(existing.getStatus(), MediaSessionConstant.Status.ACTIVE)) {
             log.warn("媒体会话 InviteOk 被拒：非法状态转移 {}→ACTIVE, callId={}", existing.getStatus(), callId);
-            return existing.getId();
+        } else if (MediaSessionConstant.Status.ACTIVE != existing.getStatus()) {
+            activateInviting(existing.getId(), callId);
         }
-        MediaSessionDTO update = new MediaSessionDTO();
+        if (early) {
+            stringRedisTemplate.delete(PENDING_OK + callId);
+        }
+        return existing.getId();
+    }
+
+    // 正常应答和早到应答共用条件写，防止读后关流或超时被旧快照覆盖。
+    private void activateInviting(Long id, String callId) {
+        MediaSessionDO update = new MediaSessionDO();
         update.setStatus(MediaSessionConstant.Status.ACTIVE);
-        return updateById(existing.getId(), update);
+        update.setUpdateTime(LocalDateTime.now());
+        if (mediaSessionService.update(update, new LambdaQueryWrapper<MediaSessionDO>()
+            .eq(MediaSessionDO::getId, id)
+            .eq(MediaSessionDO::getCallId, callId)
+            .eq(MediaSessionDO::getStatus, MediaSessionConstant.Status.INVITING))) {
+            clearCache(id, callId, null);
+        }
     }
 
     /**
