@@ -30,13 +30,38 @@ bash scripts/backend-regression/replay.sh "$out/evidence"
 
 ## 同版 Apifox 专项验收
 
-[需求 #287](https://github.com/lunasaw/voglander/issues/287) 使用 Voglander 项目 6629203、分支 6336767 的同一份私有脱敏导出。先在 Apifox 维护规则、请求示例和场景，再由协调人冻结 JSON 并提供 SHA-256。两端各自复制文件，禁止把导出、临时账号、原始请求、截图或报告提交到仓库。专项 Java 用例和来源核验只读取导出数据。三个新增 Newman 场景在脚本摘要校验后执行。所有入口固定使用隔离本机地址。
+[需求 #287](https://github.com/lunasaw/voglander/issues/287) 使用 Voglander 项目 6629203、分支 6336767 的同一份私有脱敏导出。先在 Apifox 维护规则、请求示例和场景，再由协调人冻结 JSON 并提供 SHA-256。两端各自复制文件，禁止把导出、临时账号、原始请求、截图或报告提交到仓库。专项 Java 用例和来源核验只读取导出数据。新增的 Newman 场景按指定 ID 在脚本摘要校验后执行。所有入口固定使用隔离本机地址。
+
+### 按步骤补验状态
+
+当前只运行已选的非暂缓业务。天眼工作台、视觉任务及进入它们的流程保持暂缓。以下命令保留完整历史资产，未选步骤不计通过。GitHub 的 `.github/backend-tests/287.json` 只做离线选例和证据检查，真实服务验收使用独立私有副本。
+
+`state/replay.py` 先核对冻结文件、原始分组和请求脚本指纹。用 `--select` 指定一个或多个场景 ID 或组名，禁止空选、重叠和越界。选例按原有顺序执行。9147888 只回放共享登录、刷新、注销及其检查，9148101 只操作地图配置。9148023 可单独执行，其余国标回环需要 9148017 的临时设备、目录和媒体节点。9147967 需要已保存的底图。9147859 保持匿名，用 9147856 的独立临时会话回读推流与回环配置，随后注销。依赖步骤单独计入请求数。
+
+| 组名 | 观察边界 |
+| --- | --- |
+| core | 权限、配置、设备及通道、级联、代理、任务、图像、ONVIF 边界、协议验证台、共享刷新和 ZLM 替身 |
+| settings、corrupt、network、map | 角色拒绝、配置文件保护、私网策略、独立路线设置 |
+| gb、onvif | 独立合成回环的事件、跨节点应答、会话续约、拒绝、摄像机探测、代理与录像 |
+| media、cloud | 播放控制参数和无状态签名授权拒绝 |
+
+按上文准备候选构件、已核对的 VOG_APIFOX_CONTRACT 与 VOG_APIFOX_SHA256、VGL_NEWMAN 和本机 VGL_NODE 镜像。onvif、cloud 还使用上文的 VGL_RUNTIME。给每次运行独立的仓库外输出目录。
+
+```sh
+export VGL_JAR="$PWD/voglander-web/target/voglander.jar"
+export VGL_SHA="$(shasum -a 256 "$VGL_JAR" | cut -d' ' -f1)"
+python3 -B scripts/backend-regression/state/replay.py --out "$private/state" --select 9147883 9147884
+```
+
+每组的 `selection.json` 是私有导出编译结果，`newman.json` 保存逐请求实测引用、顺序和断言，`state.json` 用相同引用保存前后观察、回读或不适用理由。写入比对实际主键、父级关联和请求字段。拒绝逐笔比较关联行及配置文件摘要。外部命令仅证明受理、审计、合成回环或替身调用。未提供凭据的幂等退出没有目标会话，签名票据不落表，分别核对原响应和拒绝无票据。服务、数据库和依赖均在临时 Docker 隔离环境，`clean` 标记清理完成。检查 `summary.json` 的提交、输入、构件、选例、结果及各报告摘要。缺步、乱序、跳过、断言或状态错误均不能通过。不把选中项汇总为历史完整回归结论。
+
+### 定向 Java 验收
 
 在干净候选工作树根目录准备 Python 3.10+、Node 24 并设置三个环境变量。VOG_APIFOX_CONTRACT 指向本端独立副本，VOG_APIFOX_SHA256 取自交接时另行核定的摘要，VOG_MAVEN_REPOSITORY 指向备齐测试依赖及工作流指定 ONVIF 模拟器的本地离线仓库。预先准备 maven:3.9.11-eclipse-temurin-17 镜像。输出路径须位于仓库外且尚未创建。
 
 ```sh
 private=$(mktemp -d)
-bash scripts/backend-regression/paired.sh "$private/paired"
+VOG_PAIRED_METHODS=anonymousRoleWriteDenied,memberRoleWriteDenied bash scripts/backend-regression/paired.sh "$private/paired"
 ```
 
 运行器从当前 Git 提交归档，创建无外网、无宿主端口、依赖缓存只读的临时容器。候选 ApplicationWeb 使用随机回环端口和专用临时 SQLite。临时库核实路径后才写入合成账号、角色、菜单和设备。合成视觉工作进程、SIP、媒体、Redis 由本轮隔离替身提供。天眼使用内置行政区和合成任务，按测试步骤调用原定时清理方法。固定回环端口仅在容器内使用。用例名采用 IT 后缀，避免默认 Maven 测试在缺少私有导出时误跑。
@@ -44,22 +69,20 @@ bash scripts/backend-regression/paired.sh "$private/paired"
 - ApifoxBusinessIT 验收登录与会话失效、角色授权及拒绝后回读、设置读写故障、国标验证台命令与播放、天眼任务和证据。匿名和普通成员分别测试，拒绝后核对详情、列表及实际授权行。
 - ApifoxVisionIT 验收条件启用的合成视觉接口。任务创建、幂等和停止调用真实服务。停止后调度器未运行，约定状态为 CANCELLING。分页、批次和预览使用从本版契约预置的合成历史，仅证明读取链路。媒体检查内容类型和完整字节。
 - ApifoxPluginIT 独立开启三个插件开关，保留应用完整启动结果。ApifoxPluginComponentsIT 单独启动内嵌 Tomcat 和 Spring MVC，使用合成身份、站点授权、已发布插件投影和录像提供者，验收控制器和服务。插件任务列表拒绝独立比较控制器异常与经原全局异常处理器转换后的 HTTP 响应，与合成视觉任务拒绝分开记录。组件结果不能补齐候选启动失败造成的 HTTP 缺口。
-- ContractRequests 将实际方法、路径、查询、身份模式、请求体、幂等键及事件游标与 requestCases 对应。动态任务 ID、事件、票据和游标由前一步实测结果绑定。接口响应定义、Mock、规则键及请求示例 ID 必须相互对应。角色与会话等专项也直接核验绑定规则。时间过滤以新库种子为依据，平移整个 15 分钟窗口，逐次记录偏移和时长。未过滤的角色页完整回读预置两行，另核对合成行与过滤页一致，记录 total 是否存在。该结果只证明合成行投影和预置行稳定。
+- ContractRequests 将实际方法、路径、查询、身份模式、请求体、幂等键及事件游标与 requestCases 对应。动态任务 ID、事件、票据和游标由前一步实测结果绑定。接口响应定义、Mock、规则键及请求示例 ID 必须相互对应。角色与会话等专项也直接核验绑定规则。时间过滤以新库种子为依据，平移整个 15 分钟窗口，逐次记录偏移和时长。未过滤的角色页完整回读预置两行，另核对合成行与过滤页一致，按 #297 核对实际 total 与合成结果数。该结果只证明合成行投影和预置行稳定。
 
-读取 paired/summary.json 中的测试结论、按层核验数、缺失的请求示例及需要完整应用补验的请求。traces 按测试方法保存脱敏证据，xml 和 maven.log 仅限私有排错。出现断言失败、启动错误、缺失证据或仅有组件结果时，运行器返回非零。保留原目录，使用相同提交和原摘要向新目录重放。不得用组件成功覆盖完整应用失败，不得通过放宽断言或替换样例消除差异。
+VOG_PAIRED_METHODS 必填，仅接受 verify_paired.py 的 ACTIVE_METHODS 中以逗号分隔的方法。上列暂缓用例保留源码。读取 paired/summary.json 中的 selection 和 selectionPassed 核对指定方法。passed 保留给完整历史清单。另查测试结论、按层核验数、缺失的请求示例及需要完整应用补验的请求。traces 按测试方法保存脱敏证据，xml 和 maven.log 仅限私有排错。出现断言失败、启动错误、缺失证据或仅有组件结果时，运行器返回非零。保留原目录，使用相同提交和原摘要向新目录重放。不得用组件成功覆盖完整应用失败，不得通过放宽断言或替换样例消除差异。
 
-### 三个新增 Newman 场景
+### 定向 Newman 回放
 
 先按「本地复验」完成候选构建和 Newman 6.2.3 安装。VGL_NEWMAN 应指向实际 node_modules 目录，默认使用仓库下的 scripts/backend-regression/runner/node_modules。候选 JAR 固定为本工作树的 voglander-web/target/voglander.jar。运行器使用本机已有的 maven:3.9.11-eclipse-temurin-17、redis:7.2.11-alpine 和 docker.m.daocloud.io/library/node:24-bookworm-slim 镜像，可通过 VGL_NODE 指定已准备好的等价 Node 24 镜像。不会拉取镜像。原 replay.sh 同样接受 VGL_NODE，先查本机完整镜像 ID，再用于临时启动脚本，无须添加或更改全局镜像标签。
 
 ```sh
 export VGL_NEWMAN="$PWD/scripts/backend-regression/runner/node_modules"
-bash scripts/backend-regression/paired-newman/run.sh "$private/three"
+VOG_PAIRED_SCENARIOS=9148643 bash scripts/backend-regression/paired-newman/run.sh "$private/three"
 ```
 
-该入口独立执行 pairedScenarios 中的 9148642、9148643、9148644 共 60 步、228 条断言。校验完整文件摘要及已审核场景组摘要，再启动无外网的临时 Redis、候选服务和 Newman。临时数据库只预置禁用账号和两个菜单。three/inputs 记录提交、构件、导出摘要，three/report.json 逐步记录来源、HTTP 与业务码、断言数、顺序及失败位置，three/clean 标记本次容器已清理。任一断言失败会保留原失败状态，另两个运行器仍须独立完成。
-
-每个 Newman 请求项以“场景 ID/步骤 ID”命名。three/report.json 同时保留 expectedRef 和实际观测的 observedRef，缺失或未识别的名称记为 null 并判失败。核对时 expected、actual、requestCount 都应为 60，且每个实测引用都应唯一并与预期位置一致。orderVerified 检查请求是否逐一执行，assertionsVerified 另核对逐步断言、228 条总数与跳过状态。请求缺失、重复、错序、跳过，或断言缺失、跳过、失败时，passed 均为 false。请求顺序正确时仍可出现业务断言失败。
+VOG_PAIRED_SCENARIOS 必填。可选 9148642 角色的 30 步、118 条断言，或 9148643 认证的 15 步、52 条断言。用逗号分隔可选择两组。9148644 暂缓。先校验完整原件、三组摘要及原 60 步、228 条断言，再过滤执行。临时数据库只预置合成禁用账号和两个菜单。three/inputs 记录提交、构件、导出摘要。three/report.json 逐条比较 expectedRef 与 observedRef，分别核对顺序、实跑请求和断言数。缺失、重复、乱序、跳过和失败均返回非零。three/clean 标记清理完成。
 
 在仓库根目录执行以下小范围检查。第一条只使用执行元数据，第二条读取当前私有导出校验实际步骤编号、编译指纹和历史场景的观察格式，两条均不启动业务服务。
 
@@ -68,7 +91,7 @@ node --test scripts/backend-regression/paired-newman/order.test.cjs
 python3 -B scripts/backend-regression/test_apifox_alignment.py
 ```
 
-### 既有场景与本次提交绑定
+### 历史完整回放的来源核对（暂缓期间不执行）
 
 上面的 paired/inputs.json 只证明导出与审核过的场景集合一致。在同一提交完成前文构建，保留候选 JAR 和两个契约环境变量。将前文 replay.sh 的调用替换为下面带采集选项的命令，仅执行一次，使用新的输出目录。
 

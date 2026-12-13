@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
-# Replay only the three reviewed Apifox scenario definitions on a disposable local candidate.
+# Replay selected active Apifox scenario definitions on a disposable local candidate.
 set -euo pipefail
 umask 077
 test "$#" = 1
+case "${VOG_PAIRED_SCENARIOS:?Select 9148642 and/or 9148643}" in
+  9148642|9148643|9148642,9148643|9148643,9148642) ;;
+  *) echo 'Invalid, repeated or suspended scenario ID' >&2; exit 2 ;;
+esac
 here=$(cd "$(dirname "$0")" && pwd -P)
 root=$(git rev-parse --show-toplevel)
 revision=$(git rev-parse HEAD)
@@ -90,7 +94,7 @@ done
 test "$(docker inspect -f '{{.HostConfig.NetworkMode}}' "$name-redis")" = none
 rc=0
 docker run --pull never --rm --name "$name-runner" --label owner287="$name" \
-  --network "container:$name-redis" -e INPUT_SHA -e QA_PASSWORD -w /work \
+  --network "container:$name-redis" -e INPUT_SHA -e QA_PASSWORD -e VOG_PAIRED_SCENARIOS -w /work \
   --mount "type=bind,src=$here/execute.cjs,dst=/work/execute.cjs,readonly" \
   --mount "type=bind,src=$modules,dst=/work/node_modules,readonly" \
   --mount "type=bind,src=$src,dst=/src.json,readonly" \

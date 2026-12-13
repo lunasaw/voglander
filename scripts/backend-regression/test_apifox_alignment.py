@@ -167,6 +167,25 @@ class AlignmentTest(unittest.TestCase):
         self.assertEqual(60, len(set(expected)))
         self.assertEqual(expected, json.loads(compiled.stdout))
 
+    def test_selected_active_paired_scenarios(self):
+        code = """
+        const assert = require('node:assert/strict')
+        const { selectedRun } = require('./paired-newman/execute.cjs')
+        const groups = JSON.parse(require('node:fs').readFileSync(0, 'utf8'))
+        for (const [ids, count] of [['9148642', 30], ['9148643', 15], ['9148642,9148643', 45]]) {
+          const { collection, refs } = selectedRun(groups, ids)
+          assert.equal(refs.length, count)
+          assert.deepEqual(collection.item.flatMap(g => g.item.map(s => s.name)),
+                           refs.map(s => s.scenario + '/' + s.ref))
+          assert.ok(refs.every(s => ids.split(',').includes(String(s.scenario))))
+        }
+        for (const bad of ['', '9148644', '9148642,9148642', '9148642,9148644']) {
+          assert.throws(() => selectedRun(groups, bad))
+        }
+        """
+        subprocess.run(['node', '-e', code], cwd=Path(__file__).parent,
+                       input=json.dumps(self.contract['pairedScenarios']), text=True, check=True)
+
     def test_newman_positions_are_not_derived_from_the_report_index(self):
         from verify_apifox import verify_execution
         from runner.observe import ROOT

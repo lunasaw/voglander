@@ -39,11 +39,30 @@ def request_index(contract):
     return examples
 
 
-def suite_results(xml):
+ACTIVE_METHODS = {
+    'unknownAccount', 'invalidPassword', 'disabledAccount', 'logoutInvalidatesOnlyItsOwnRefreshChain',
+    'roleLifecycle', 'anonymousRoleWriteDenied', 'memberRoleWriteDenied',
+    'failedProtocolLabSaveLeavesOriginalValue', 'damagedOnvifSettingIsNotSilentlyReplaced',
+    'labPlaybackRejectsConcurrentAndInactiveReaders', 'labClientRegisterAndAdvertiseChannels', 'labCommandAndTimeline',
+}
+
+
+def active_methods(raw):
+    methods = raw.split(',')
+    require(set(methods) <= ACTIVE_METHODS and len(set(methods)) == len(methods), 'Invalid or suspended method')
+    return methods
+
+
+def suite_results(xml, methods=None):
     suites = {}
     for class_name, layer in LAYERS.items():
+        if methods and class_name != 'ApifoxBusinessIT':
+            continue
         name = PACKAGE + '.' + class_name
         expected = re.findall(r'@Test\s+void\s+(\w+)\(', (SOURCE / (class_name + '.java')).read_text())
+        if methods:
+            require(set(methods) <= set(expected), 'Missing selected method')
+            expected = methods
         report = xml / ('TEST-' + name + '.xml')
         suite = ElementTree.parse(report).getroot()
         cases = suite.findall('testcase')
@@ -64,11 +83,11 @@ def suite_results(xml):
     return suites
 
 
-def collect(contract, digest, evidence, xml):
+def collect(contract, digest, evidence, xml, methods=None):
     examples = request_index(contract)
     endpoints = {e['id']: e for e in contract['endpoints']}
     mocks = {m['id']: m for m in contract['mocks']}
-    results = suite_results(xml)
+    results = suite_results(xml, methods)
     require({p.stem for p in evidence.glob('*.json')} == set(results), 'Partial or stale evidence')
     linked, blocked, used = defaultdict(list), set(), set()
     for name, result in results.items():
@@ -131,7 +150,8 @@ def collect(contract, digest, evidence, xml):
     application_missing = sorted(k for k in examples if not any(
         t['layer'] == 'application' and t['outcome'] == 'pass' and not t['intermediate'] for t in linked.get(k, [])))
     return dict(contractSha256=digest, version=contract['version'], cases=results, totals=dict(counts),
-                passed=counts['pass'] == len(results) and not application_missing,
+                passed=methods is None and counts['pass'] == len(results) and not application_missing,
+                selection=methods, selectionPassed=bool(methods) and counts['pass'] == len(methods),
                 requestCases=len(examples), verified=tested, matchedRequests=dict(linked), missing=missing,
                 requiresApplication=application_missing, blockedEndpoints=sorted(blocked),
                 untestedBindings=sorted(k for k in contract['bindings'] if k.startswith('pair:') and not k.startswith('pair:align:') and k not in used))
@@ -142,16 +162,17 @@ def main():
     parser.add_argument('--evidence', type=Path, required=True)
     parser.add_argument('--xml', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--methods', type=active_methods)
     args = parser.parse_args()
     contract, digest = load_contract()
-    summary = collect(contract, digest, args.evidence, args.xml)
+    summary = collect(contract, digest, args.evidence, args.xml, args.methods)
     summary['commit'] = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
     summary['dirty'] = bool(subprocess.check_output(['git', 'status', '--porcelain'], cwd=ROOT))
     with args.output.open('x', encoding='utf-8') as stream:
         json.dump(summary, stream, ensure_ascii=False, indent=2)
     print('tests', summary['totals'], 'request cases', summary['requestCases'], 'verified', summary['verified'],
           'missing', len(summary['missing']), 'blocked endpoints', len(summary['blockedEndpoints']))
-    if not summary['passed'] or summary['dirty']:
+    if not summary['selectionPassed' if args.methods else 'passed'] or summary['dirty']:
         raise SystemExit(1)
 
 

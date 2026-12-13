@@ -75,7 +75,7 @@ def scripts(items):
     return result
 
 
-def step_hash(location, request):
+def compile_step(location, request):
     params = request['parameters']
     require(not any(params[k] for k in ('path', 'query', 'cookie')) and
             not request['commonParameters'] and not request['securityScheme'] and
@@ -119,7 +119,12 @@ def step_hash(location, request):
         post[0] = post[0].split('const origin=', 1)[0] + SNAPSHOT_SUFFIX
     events = [dict(listen=kind, script=dict(exec=[source]))
               for kind, sources in [('prerequest', pre), ('test', post)] for source in sources]
-    return fingerprint(dict(request=compiled, event=events)), post[0].count('pm.test(')
+    return dict(request=compiled, event=events), post[0].count('pm.test(')
+
+
+def step_hash(location, request):
+    item, assertions = compile_step(location, request)
+    return fingerprint(item), assertions
 
 
 def compare(contract, groups):

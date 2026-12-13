@@ -18,6 +18,7 @@ import org.springframework.web.util.UriComponentsBuilder;
 
 /** Static Apifox request examples. Only data is read. Never evaluate scripts or use an exported host. */
 final class ContractRequests {
+    private final List<JSONObject> pairedScenarios;
     private final Map<String, List<JSONObject>> examples = new HashMap<>();
     private final Map<String, String> substitutions = new HashMap<>();
     private final Map<String, String> rolePaths = new HashMap<>();
@@ -27,6 +28,7 @@ final class ContractRequests {
     record Variant(String path, JSONObject body, Map<String, String> headers) {}
 
     ContractRequests(JSONObject input, Map<Long, JSONObject> endpoints, Map<Long, JSONObject> mocks) {
+        pairedScenarios = input.getJSONArray("pairedScenarios").toJavaList(JSONObject.class);
         var ids = new HashSet<Long>();
         for (var example : input.getJSONArray("requestCases").toJavaList(JSONObject.class)) {
             String key = example.getString("binding");
@@ -65,6 +67,20 @@ final class ContractRequests {
                 assertEquals("noauth", auth.get("type"));
             }
         }
+    }
+
+    JSONObject roleWrite(int number, String binding) {
+        var matches = pairedScenarios.stream().filter(s -> s.getIntValue("id") == 9148642).toList();
+        assertEquals(1, matches.size());
+        var step = matches.get(0).getJSONArray("steps").getJSONObject(number - 1);
+        assertEquals(number, step.get("number"));
+        assertEquals("p287-role-" + number, step.get("id"));
+        assertEquals(false, step.get("disable"));
+        assertEquals(binding, step.get("binding"));
+        var request = step.getJSONObject("customHttpRequest");
+        assertEquals(number == 3 ? "post" : "put", request.get("method"));
+        assertEquals(number == 3 ? "/system/role" : "/system/role/{{p287RoleId}}", request.get("path"));
+        return body(request);
     }
 
     private JSONObject request(String key) {

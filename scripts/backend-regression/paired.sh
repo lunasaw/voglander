@@ -10,6 +10,13 @@ out=${1:?Provide a new private results directory outside the repository}
 : "${VOG_APIFOX_SHA256:?Set its independently verified SHA-256}"
 : "${VOG_MAVEN_REPOSITORY:?Provide a pre-populated offline Maven repository}"
 test "$#" = 1
+: "${VOG_PAIRED_METHODS:?Select non-deferred ApifoxBusinessIT methods, comma separated}"
+classes=$(cd "$suite" && python3 -B - "$VOG_PAIRED_METHODS" <<'END'
+import sys
+from verify_paired import active_methods
+print('ApifoxBusinessIT#' + '+'.join(active_methods(sys.argv[1])))
+END
+)
 test -f "$VOG_APIFOX_CONTRACT"
 test ! -L "$VOG_APIFOX_CONTRACT"
 repo=$(cd "$VOG_MAVEN_REPOSITORY" && pwd -P)
@@ -35,7 +42,6 @@ git archive "$revision" | docker exec -i "$container" tar xf -
 docker cp "$VOG_APIFOX_CONTRACT" "$container:/tmp/input.json"
 docker exec "$container" sha256sum "$jar" | grep -q '^df7ca14226c71e1f47d6b5e86a950cdf86228f053800d426cf125e1a3b47bad1 '
 docker exec "$container" sha256sum /tmp/input.json | grep -q "^$VOG_APIFOX_SHA256 "
-classes=ApifoxBusinessIT,ApifoxVisionIT,ApifoxPluginIT,ApifoxPluginComponentsIT
 code=0
 docker exec "$container" mvn -B -ntp -o -P'!ossrh,!backend-regression,onvif-lab' \
   -Donvif.ptz.simulator.jar="$jar" -Dtest="$classes" -Dsurefire.failIfNoSpecifiedTests=false \
@@ -45,5 +51,5 @@ echo "$code" > "$out/maven.exit"
 docker cp "$container:/source/voglander-web/target/apifox-evidence" "$out/traces"
 docker cp "$container:/source/voglander-web/target/surefire-reports" "$out/xml"
 test "$(git rev-parse HEAD)" = "$revision"
-python3 -B "$suite/verify_paired.py" --evidence "$out/traces" --xml "$out/xml" --output "$out/summary.json"
+python3 -B "$suite/verify_paired.py" --methods "$VOG_PAIRED_METHODS" --evidence "$out/traces" --xml "$out/xml" --output "$out/summary.json"
 exit "$code"

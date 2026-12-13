@@ -89,6 +89,20 @@ function executionReport(refs, run) {
   }
 }
 
+// Compile the complete reviewed inventory first. A selected report can never pass for the full inventory.
+function selectedRun(groups, selection) {
+  const requested = selection.split(',')
+  assert.ok(requested.every(x => ['9148642', '9148643'].includes(x)) &&
+    requested.length === new Set(requested).size, 'Select unique active scenario IDs')
+  const { collection, refs } = compile(groups)
+  const includes = id => requested.includes(String(id))
+  collection.item = collection.item.filter((_, i) => includes(groups[i].id))
+  const selected = refs.filter(s => includes(s.scenario))
+  assert.equal(selected.length, (includes(9148642) ? 30 : 0) + (includes(9148643) ? 15 : 0))
+  assert.equal(selected.reduce((n, s) => n + s.tests, 0), (includes(9148642) ? 118 : 0) + (includes(9148643) ? 52 : 0))
+  return {collection, refs: selected}
+}
+
 function main() {
   const newman = require('newman')
   const bytes = fs.readFileSync('/src.json')
@@ -96,7 +110,7 @@ function main() {
   const loaded = JSON.parse(bytes)
   assert.equal(loaded.projectId, 6629203)
   assert.equal(loaded.branchId, 6336767)
-  const { collection, refs } = compile(loaded.pairedScenarios)
+  const { collection, refs } = selectedRun(loaded.pairedScenarios, process.env.VOG_PAIRED_SCENARIOS)
   newman.run({
     collection, environment: { values: [{ key: 'qaPassword', value: process.env.QA_PASSWORD, enabled: true }] },
     reporters: [], silent: true, timeout: 240000, timeoutRequest: 18000,
@@ -104,10 +118,10 @@ function main() {
   }, (error, summary) => {
     if (error || !summary?.run) throw Error('Newman failed before completion')
     const out = executionReport(refs, summary.run)
-    console.log(JSON.stringify({ input: sha(bytes), newman: require('newman/package.json').version, ...out }, null, 2))
+    console.log(JSON.stringify({ input: sha(bytes), selected: process.env.VOG_PAIRED_SCENARIOS, newman: require('newman/package.json').version, ...out }, null, 2))
     if (!out.passed) process.exitCode = 1
   })
 }
 
 if (require.main === module) main()
-module.exports = { compile, executionReport, reference }
+module.exports = { compile, selectedRun, executionReport, reference }

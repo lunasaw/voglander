@@ -131,8 +131,7 @@ class ApifoxBusinessIT extends PairedHttpSupport {
             try {
                 var initial = state(id, "list", "detail");
                 rolePage("list", system, initial);
-                var invalid = writable("afterAdd");
-                invalid.put("name", " ");
+                var invalid = http.cases.roleWrite(21, ROLE + "invalid");
                 http.exact(ROLE + "invalid", "PUT", resource, admin, invalid);
                 assertEquals(initial, state(id, "list", "detail"), "Rejected update changed the role");
                 for (var step : List.of(List.of("disabled", "afterDisable"), List.of("list", "detail"),
@@ -153,7 +152,7 @@ class ApifoxBusinessIT extends PairedHttpSupport {
                 assertEquals(0, count("SELECT COUNT(*) FROM tb_role_menu WHERE role_id=?", id));
                 rolePage("emptyRenamed", system, renamed);
                 http.exact(ROLE + "deleted", "DELETE", resource, admin, null);
-                http.exact(ROLE + "empty", "GET", LIST, admin, null);
+                emptyRolePage();
                 http.exact(ROLE + "missing", "GET", resource, admin, null);
                 rolePage("empty", system, null);
                 assertEquals(0, count("SELECT COUNT(*) FROM tb_role_menu WHERE role_id=?", id));
@@ -170,8 +169,9 @@ class ApifoxBusinessIT extends PairedHttpSupport {
         var reply = http.send(key, "GET", http.cases.path(key), admin, null, null);
         var data = http.envelope(reply).getJSONObject("data");
         var expected = http.expected(key).getJSONObject("data");
-        assertEquals(expected.keySet(), data.keySet());
+        assertEquals(Set.of("items", "total"), data.keySet());
         var rows = data.getJSONArray("items").toJavaList(JSONObject.class);
+        assertEquals(rows.size(), data.get("total"));
         var fixture = expected.getJSONArray("items");
         // The unfiltered client page also includes both roles seeded by the real SQLite initializer.
         assertEquals(2 + fixture.size(), rows.size());
@@ -242,15 +242,33 @@ class ApifoxBusinessIT extends PairedHttpSupport {
 
     private JSONObject writable(String key) {
         var source = http.expected(ROLE + key).getJSONObject("data");
-        var body = new JSONObject();
-        for (String field : List.of("name", "status", "remark", "permissions")) body.put(field, source.get(field));
+        int number = Map.of("afterDisable", 6, "detail", 9, "afterRename", 12,
+            "afterAdd", 15, "afterReplace", 18, "afterClear", 24).get(key);
+        var body = http.cases.roleWrite(number, ROLE + "updated");
+        assertEquals(Set.of("name", "status", "remark", "permissions"), body.keySet());
+        for (String field : body.keySet()) assertEquals(source.get(field), body.get(field), field);
         return body;
     }
 
+    private void emptyRolePage() throws Exception {
+        var key = ROLE + "empty";
+        var actual = http.json(key, "GET", LIST, admin, null);
+        var expected = http.expected(key);
+        assertEquals(expected.keySet(), actual.keySet());
+        var page = actual.getJSONObject("data");
+        assertEquals(Set.of("items", "total"), page.keySet());
+        assertEquals(0, page.get("total")); // #297 adds the exact filtered count to the frozen v2 projection.
+        assertEquals(expected.getJSONObject("data").get("items"), page.get("items"));
+        assertTrue(page.getJSONArray("items").isEmpty());
+    }
+
     private long createRole() throws Exception {
-        http.exact(ROLE + "empty", "GET", LIST, admin, null);
-        http.exact(ROLE + "created", "POST", ROLE_ROOT, admin, writable("detail"));
+        emptyRolePage();
+        var creation = http.cases.roleWrite(3, ROLE + "created");
+        assertEquals(writable("detail"), creation);
+        http.exact(ROLE + "created", "POST", ROLE_ROOT, admin, creation);
         var result = http.json(ROLE + "list", "GET", LIST, admin, null).getJSONObject("data");
+        assertEquals(1, result.get("total"));
         assertEquals(1, result.getJSONArray("items").size());
         var id = result.getJSONArray("items").getJSONObject(0).get("id");
         assertTrue(id instanceof Integer || id instanceof Long);
@@ -261,7 +279,8 @@ class ApifoxBusinessIT extends PairedHttpSupport {
 
     private JSONObject state(long id, String list, String detail) throws Exception {
         var result = http.json(ROLE + list, "GET", LIST, admin, null).getJSONObject("data");
-        assertEquals(Set.of("items"), result.keySet());
+        assertEquals(Set.of("items", "total"), result.keySet());
+        assertEquals(1, result.get("total"));
         var items = result.getJSONArray("items");
         assertEquals(1, items.size());
         var actual = http.json(ROLE + detail, "GET", ROLE_ROOT + "/" + id, admin, null).getJSONObject("data");
@@ -280,6 +299,9 @@ class ApifoxBusinessIT extends PairedHttpSupport {
         var granted = actual.getJSONArray("permissions");
         assertEquals(expected.size(), granted.size());
         assertEquals(Set.copyOf(expected), Set.copyOf(granted));
+        assertTrue(actual.getLongValue("updateTime") >= actual.getLongValue("createTime"));
+        assertEquals(expected.toJavaList(Long.class).stream().sorted().toList(),
+            jdbc.queryForList("SELECT menu_id FROM tb_role_menu WHERE role_id=? ORDER BY menu_id", Long.class, id));
         assertEquals(granted.size(), count("SELECT COUNT(*) FROM tb_role_menu WHERE role_id=?", id));
         return actual;
     }
@@ -306,6 +328,8 @@ class ApifoxBusinessIT extends PairedHttpSupport {
             long id = createRole();
             try {
                 var before = state(id, "list", "detail");
+                var role = jdbc.queryForList("SELECT * FROM tb_role WHERE id=?", id);
+                var grants = jdbc.queryForList("SELECT * FROM tb_role_menu WHERE role_id=? ORDER BY id", id);
                 var result = http.send(ROLE + key, "PUT", ROLE_ROOT + "/" + id, bearer, writable("afterAdd"), null);
                 var recorded = jdbc.queryForList("SELECT menu_id FROM tb_role_menu WHERE role_id=? ORDER BY menu_id",
                     Long.class, id);
@@ -314,6 +338,8 @@ class ApifoxBusinessIT extends PairedHttpSupport {
                 http.measure("unchangedRoleNames", count("SELECT COUNT(*) FROM tb_role WHERE id=? AND role_name=?",
                     id, before.get("name")));
                 assertAll(() -> http.matches(result),
+                    () -> assertEquals(role, jdbc.queryForList("SELECT * FROM tb_role WHERE id=?", id)),
+                    () -> assertEquals(grants, jdbc.queryForList("SELECT * FROM tb_role_menu WHERE role_id=? ORDER BY id", id)),
                     () -> assertEquals(before.getJSONArray("permissions").toJavaList(Long.class), recorded),
                     () -> assertEquals(before, state(id, "list", "detail")));
             } finally {
