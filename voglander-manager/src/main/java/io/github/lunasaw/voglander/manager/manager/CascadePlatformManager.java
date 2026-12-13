@@ -1,6 +1,6 @@
 package io.github.lunasaw.voglander.manager.manager;
 
-import java.util.List;
+import java.time.LocalDateTime;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -74,6 +74,8 @@ public class CascadePlatformManager {
     public boolean update(CascadePlatformDTO dto) {
         Assert.notNull(dto.getId(), "id 不能为空");
         CascadePlatformDO update = CascadeAssembler.toDO(dto);
+        update.setCreateTime(null);
+        update.setUpdateTime(LocalDateTime.now());
         return cascadePlatformService.updateById(update);
     }
 
