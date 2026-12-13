@@ -3,7 +3,7 @@
 > 版本 1.0.7 · 分支 `0608_dev` · 文档日期 2026-06-11（2026-06-13 按 1.0.7 架构基线重审修订）· **本文为实施方案，按此分阶段 TDD 落地**
 > 角色定位：voglander 在本方案中扮演 **GB28181 平台端（上级 / SIP Server）**，对下级设备做完整管理：列表展示与筛选、生命周期接入、主动指令下发、被动响应回填。
 > 依赖版本：**sip-gateway / gb28181 1.8.2**（root pom 实测 `sip-gateway.version=1.8.2`/`gb28181-proxy.version=1.8.2`）、zlm 1.0.11。本方案 §1.5 实体事实原对 1.8.1 jar 反编译核对，**1.8.2 落地时需对 1.8.2 jar 重核**（大概率不变，§1.5 已标注待复核点）。
-> 关联：[[sip-gateway-1.8.0-migration]]（命令/事件 API 事实）、`doc/1.0.6/GB28181-LAB-DEVICE-REGISTER-TARGET-PLAN.md`（模拟设备侧，互为对端）。
+> 相关文档见[sip-gateway 1.8.0 接入方案](../1.0.2/SIP-GATEWAY-INTEGRATION-PLAN.md)、[模拟设备注册目标](../1.0.6/GB28181-LAB-DEVICE-REGISTER-TARGET-PLAN.md)。
 > **架构基准：`doc/1.0.7/ARCHITECTURE.md`（已取代 1.0.3，含 S1~S6 协议接入层对称化）**——本方案所有分层/命名/管线设计严格遵循该文，落点章节见 §0.5。
 > **⚠️ 重要修订（2026-06-13）**：本方案初版锚定 `doc/1.0.3/ARCHITECTURE.md`，而 1.0.7 架构在「出站命令通道」做了结构性改动——`DeviceCommandService` 已重写为**协议无关 SPI 接口**（`supportProtocols()` + `DeviceAgreementService` 表驱动路由，见 1.0.7 §8.1）。这直接影响 S2 设计：**GB28181 专属支链方法不得塞入协议无关 SPI**（详见 §4.3 修订）。本次按 1.0.7 §8/§9 重锚全部章节号并重写 S2。
 
@@ -603,7 +603,7 @@ public void patchExtendInfo(String deviceId, java.util.function.Consumer<DeviceD
 }
 ```
 
-> 入站在 `EventShard` 单线程槽执行，同一 deviceId 串行，读-改-写**无并发风险、无需加锁**（ARCHITECTURE.md §7.2/§13.3 分片 FIFO；[[sip-gateway-1.8.0-migration]]）。`saveOrUpdate` 走 Manager 统一入口，触发 `clearCache` 双键清理（§6.4）。
+> 入站在 `EventShard` 单线程槽执行，同一 deviceId 串行，读-改-写**无并发风险、无需加锁**（[架构快照](ARCHITECTURE.md) §7.2/§13.3 分片 FIFO，另见[sip-gateway 1.8.0 接入方案](../1.0.2/SIP-GATEWAY-INTEGRATION-PLAN.md)）。`saveOrUpdate` 走 Manager 统一入口，触发 `clearCache` 双键清理（§6.4）。
 
 **B3.3 `Gb28181ProtocolHandler` 补响应处理方法**
 
@@ -704,10 +704,12 @@ private void handlePtzPosition(DeviceEvent event) {
 2. **S2**（client 接口扩展 → service 实现 → web 端点）→ `GbDeviceCommandServiceTest`
 3. **S3**（manager patchExtendInfo → integration handler）→ `Gb28181ProtocolHandlerTest`
 
-### 7.2 构建坑（来自 [[voglander-1.0.6-protocol-lab-progress]] / [[voglander-web-tests-use-installed-integration-jar]]）
+### 7.2 构建注意事项
+
+相关背景见 [1.0.6 协议验证台](../1.0.6/GB28181-PROTOCOL-LAB-TECH-PLAN.md)。
 
 - **改了 `voglander-client` / `voglander-integration` / `voglander-service`**：voglander-web 测试从 `~/.m2` 的兄弟模块 jar 加载，**必须先全量 `mvn clean install -DskipTests`** 再跑 web 测试，否则跑的是旧字节码（典型报错"找不到 XxxDTO 类文件"）。`-pl x -am install` 只到目标模块，不重建下游。
-- **IDE 易残留旧 class**：跑测试前先 `mvn clean`（[[voglander-test-infra-gotchas]]）。
+- **IDE 易残留旧 class**：跑测试前先 `mvn clean`。
 - **integration 模块源码级别为 Java 17**（已核对 `voglander-integration/pom.xml`：第 15-16 行 `maven.compiler.source=17`、第 99-100 行 `<source>17</source>`/`<target>17</target>`，2026-06-13 复核）：handler/command **可用** Java16+ `instanceof X x` 模式匹配。
   > 更正：旧文档/记忆曾称 integration 钉 `<source>9>` 禁用模式匹配，**经反编译 + pom 实地核对为误**，全模块统一 17。**1.0.7 ARCHITECTURE.md §3.1 表格、§18#9、§19.2 仍记录"钉 source 9"，属过时错误，应同步订正**（见 §0.5）。
 - **分层与命名红线（ARCHITECTURE.md §5.1/§5.2）**：handler 改动**禁 import 任何 sip-gateway 框架类型**（`GatewayEvent`/`BusinessNotifier`，§18#15）；**禁改** `ShardDispatcher`/`InboundEventDispatcher`（§18#14）；出站门面**禁直调 `ServerCommandSender`**，走 `dispatchEnvelope`（§18#6）。

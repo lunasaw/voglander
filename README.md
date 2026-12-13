@@ -10,7 +10,7 @@
 [![GitHub Stars](https://img.shields.io/github/stars/lunasaw/voglander?style=flat&color=yellow)](https://github.com/lunasaw/voglander/stargazers)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](https://github.com/lunasaw/voglander/pulls)
 
-[🚀 快速开始](#-快速开始) · [📸 界面截图](#-界面截图) · [📊 2万设备压测](#-20000-台国标信令压测实测) · [✅ 功能特性](#-功能特性) · [📖 架构文档](doc/architecture/current/ARCHITECTURE-OVERVIEW.md) · [📡 接口文档](https://oiwwkhlq1a.apifox.cn/) · [🖥️ 前端仓库](https://github.com/lunasaw/voglander-vben-frontend)
+[🚀 快速开始](#-快速开始) · [📸 界面截图](#-界面截图) · [📊 2万设备压测](#-20000-台国标信令压测实测) · [✅ 功能特性](#-功能特性) · [📖 文档总览](docs/README.md) · [📡 接口文档](https://oiwwkhlq1a.apifox.cn/) · [🖥️ 前端仓库](https://github.com/lunasaw/voglander-vben-frontend)
 
 </div>
 
@@ -130,7 +130,7 @@
 
 </details>
 
-> 截图均来自隔离验收环境的真实全屏界面（使用合成视频与模拟设备）；更多截图与来源说明见 [docs/readme-assets/screens/](docs/readme-assets/screens/)。
+> 截图均来自隔离验收环境的真实全屏界面（使用合成视频与模拟设备）；更多截图与来源说明见 [产品素材索引](docs/readme-assets/README.md)。
 
 ---
 
@@ -252,7 +252,7 @@ mvn spring-boot:run -pl voglander-web -Dspring-boot.run.profiles=dev,repo,inte,l
 
 ## 🏗️ 系统架构与技术栈
 
-![系统架构](doc/1.0.7/ARCHITECTURE.png)
+![系统架构（1.0.7 快照）](doc/1.0.7/ARCHITECTURE.png)
 
 | 类别 | 选型 | 版本 |
 | --- | --- | --- |
@@ -269,6 +269,7 @@ mvn spring-boot:run -pl voglander-web -Dspring-boot.run.profiles=dev,repo,inte,l
 
 | 主题 | 文档入口 |
 | --- | --- |
+| 文档索引 | [文档总览](docs/README.md) · [版本档案](doc/README.md) · [测试规范](doc/1.0.10/README.md) · [验收记录](docs/acceptance/README.md) · [压测报告](docs/benchmarks/README.md) |
 | 架构与开发 | [系统架构总览](doc/architecture/current/ARCHITECTURE-OVERVIEW.md) · [区域媒体编排](docs/architecture/regional-media-workbench.md) · [开发工作流](doc/DEVELOPMENT_WORKFLOW.md) · [Apifox 接口文档](https://oiwwkhlq1a.apifox.cn/) |
 | 部署与插件 | [单站点 Docker 部署](deploy/single-site/README.md) · [AI 算法插件示例](plugins/synthetic-vision/README.md) |
 | 协议与验收 | [协议验证台](scripts/lab-e2e/README.md) · [2万设备压测报告](docs/benchmarks/gb28181-pg12-20k-20261206/README.md) · [双平台级联演练](scripts/cascade-e2e/README.md) · [独立信令验证](deploy/single-site/tests/SIGNALING-INDEPENDENT.md) · [国标位置与地图验收](doc/GB28181-MAP-ACCEPTANCE.md) |
@@ -278,7 +279,7 @@ mvn spring-boot:run -pl voglander-web -Dspring-boot.run.profiles=dev,repo,inte,l
 
 ```bash
 mvn test                         # 运行全部后端测试
-mvn test -Dtest=DeviceManagerTest # 运行单个测试类
+mvn test -pl voglander-web -am -Dtest=DeviceChannelManagerTest -Dsurefire.failIfNoSpecifiedTests=false # 运行单个测试类
 ./generate-coverage-report.sh    # 生成 JaCoCo 聚合覆盖率报告
 ```
 

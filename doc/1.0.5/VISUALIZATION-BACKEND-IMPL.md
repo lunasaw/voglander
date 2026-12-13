@@ -117,7 +117,7 @@ CREATE INDEX `idx_device_channel`    ON `tb_media_session`(`device_id`, `channel
 ,UNIQUE (stream_id)
 ```
 
-> 还需手工在持久化 `voglander-web/test-app.db` 中执行 ALTER（见测试基建备忘 [[voglander-test-infra-gotchas]]）。
+> 还需手工在持久化 `voglander-web/test-app.db` 中执行 ALTER（当时的测试基建备忘 `voglander-test-infra-gotchas` 未收录，另见 [Sprint 计划](VISUALIZATION-SPRINT-PLAN.md)）。
 
 **`MediaSessionDO.java`**（新增三个字段）：
 ```java

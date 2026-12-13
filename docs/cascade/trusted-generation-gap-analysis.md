@@ -5,7 +5,7 @@
 ## Executive Summary
 
 **Baseline**: Voglander #159 commit `495e5bb2` staged one-use SIP binding contract and admission gate.  
-**Core Gap**: Production path **cannot obtain trusted media node generation** because no implementation of `CascadePinnedPeer.LocalMediaGeneration` exists, and ZLM `mediaServerId` is **stable across restarts** (documented in `managed-attempt-proof.md:163`).  
+**Core Gap**: Production path **cannot obtain trusted media node generation** because no implementation of `CascadePinnedPeer.LocalMediaGeneration` exists, and ZLM `mediaServerId` is **stable across restarts** (see the [durable preflight constraints](managed-attempt-proof.md#durable-preflight-and-crash-uncertainty-follow-up-draft)).
 **Current State**: `CascadeManagedAdmissionConfig:38` warns "No media node generation is wired; every managed INVITE will be rejected" when enabled.  
 **Consequence**: Managed admission gate rejects all requests with `Decision.REJECTED` due to missing trusted peer attestation.
 
@@ -30,7 +30,8 @@ LocalLease record: nodeId, nodeEpoch, vhost, app, streamId, ownerEpoch, leaseId
 
 ### Why ZLM mediaServerId Cannot Serve as Generation
 
-From `managed-attempt-proof.md:163`:
+The earlier analysis recorded this limitation.
+
 > No node generation source exists in this codebase (ZLM `mediaServerId` is stable across restarts)
 
 **ZLM `mediaServerId` behavior**:
@@ -87,7 +88,7 @@ public CascadePinnedPeer.LocalMediaGeneration localMediaGeneration(...) {
 **Alternative Approaches Rejected** (per design):
 - ❌ Using stable `mediaServerId` (no restart fence)
 - ❌ Inferring from heartbeat timeout (not authoritative terminal proof)
-- ❌ Database revision alone (no media-side fence, see `managed-attempt-proof.md:36`)
+- ❌ Database revision alone (no media-side fence, see [Pair agreement and identity](managed-attempt-proof.md#pair-agreement-and-identity))
 
 ### Gap 3: No Exact Lease Tracking at Admission Point
 
@@ -105,7 +106,8 @@ if (managedAdmission != null) {
 
 **Gap**: At admission time (line 112), the exact ZLM `vhost/app/streamId` and `leaseId` have not been allocated yet. `LocalMediaGeneration.lease(request, attemptId)` cannot return a lease that doesn't exist.
 
-**Design Requirement** (from `managed-attempt-proof.md:116`):
+**Design Requirement** from the [SIP ticket draft](managed-attempt-proof.md#initial-sip-ticket-and-media-activation-boundary-follow-up-draft)
+
 > Only consume one matching, unspent, unexpired ticket and only when committing the lower-node binding transaction. [...] it must not admit media or replace an existing ticket.
 
 **Implies**: Lease must be **pre-allocated or reserved** before admission, or admission deferred until after allocation but before any side effect.
@@ -234,7 +236,7 @@ if (!upperPlatformId.equals(request.platformId())) {
 
 ## References
 
-- Design: `docs/cascade/managed-attempt-proof.md`
+- [Managed cascade attempt proof](managed-attempt-proof.md)
 - Baseline: Voglander #159, commit `495e5bb2`
 - Ticket store: `voglander-repository/src/main/java/io/github/lunasaw/voglander/repository/cascade/CascadeInviteTicketStore.java`
 - Admission gate: `voglander-integration/src/main/java/io/github/lunasaw/voglander/intergration/wrapper/gb28181/cascade/CascadeManagedAdmission.java`

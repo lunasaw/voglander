@@ -55,7 +55,7 @@ voglander 进程内 `ServerStart` 已同时绑定 **SIP 服务端（5060）** �
 
 | 能力 | 现状 | 文件:行 |
 |------|------|------|
-| SIP 双角色绑定 | `ServerStart`(CommandLineRunner) 同时 `addListeningPoint` 绑��� server(5060)+client(5061)，**两者共用同一个 `sipListener` 单例 bean** | `ServerStart.java:46,51` |
+| SIP 双角色绑定 | `ServerStart`(CommandLineRunner) 同时 `addListeningPoint` 绑定 server(5060)+client(5061)，**两者共用同一个 `sipListener` 单例 bean** | `ServerStart.java:46,51` |
 | 客户端发指令 | `ClientCommandSender`（静态方法，单例委托 `CommandStrategyFactory`）：`sendRegisterCommand(from,to,Integer expires)`/`sendUnregisterCommand(from,to)`/`sendKeepaliveCommand(from,to,String status)`/`sendCatalogCommand(from,to,DeviceResponse)`/`sendDeviceInfoCommand`/`sendAlarmCommand`，方案所需方法**全部存在** | `gb28181-client/.../cmd/ClientCommandSender.java:712,741,126,153,235,95` |
 | 客户端收指令 | 5 个 Listener SPI：`ControlListener`(PTZ等13类+Keepalive,**多实例观察者**)、`ConfigListener`(多实例)、`QueryListener`(目录/设备信息,**全局唯一,≥2 fail-fast**)、`NotifyListener`(多实例)、`SubscribeListener`(多实例) | `gbproxy/client/api/{Control,Query,...}Listener.java`（`ControlListener.java:24`、`QueryListener.java:38`） |
 | 服务端发指令 | `ServerCommandSender`(实例,按 deviceId) → `GbDeviceCommandService` 门面：`ptzControl/startPlay/queryCatalog/queryDeviceInfo/reboot`。**门面已含 `PTZ_VOCAB` 前端词表→枚举映射** | `server/command/*` + `service/command/impl/GbDeviceCommandService.java:71`（PTZ_VOCAB） |
@@ -210,7 +210,7 @@ voglander 进程内 `ServerStart` 已同时绑定 **SIP 服务端（5060）** �
 
 | 类 | 实现 SPI | 多实例? | 捕获→SSE |
 |----|----------|---------|----------|
-| `LabControlListener` | `ControlListener` | ✅ 观察者，��与 `CascadeControlHandler` 共存 | onPtzControl/onRecord/onGuard/onIFrame/onAlarmReset/... → `clientcmd.*` |
+| `LabControlListener` | `ControlListener` | ✅ 观察者，可与 `CascadeControlHandler` 共存 | onPtzControl/onRecord/onGuard/onIFrame/onAlarmReset/... → `clientcmd.*` |
 | `LabConfigListener` | `ConfigListener` | ✅ | onBasicParamConfig/onOsdConfig/... → `clientcmd.config.*` |
 | `LabNotifyListener` | `NotifyListener` | ✅ | onBroadcastNotify → `clientcmd.broadcast` |
 | `LabInviteListener` | `@EventListener ClientInviteEvent` | ✅ Spring 事件 | 设备收到点播 INVITE → `clientcmd.invite` |
@@ -252,7 +252,7 @@ voglander 进程内 `ServerStart` 已同时绑定 **SIP 服务端（5060）** �
   - ✅ **D6 已修复（C3）**：`GbDeviceCommandService` 已含 `PTZ_VOCAB` 映射表（`GbDeviceCommandService.java:71`），把前端约定词 `UP/DOWN/LEFT/RIGHT/...` 翻译为规范枚举 `TILT_UP/TILT_DOWN/PAN_LEFT/PAN_RIGHT/...`。**前端直发 `UP/DOWN` 即可**，本方案无需再做 PTZ 兼容工作（原 Phase 2 该项删除）。
 - 实时点播：`POST /api/v1/live/start {deviceId, channelId, streamMode}`（返回 9 路 playUrls；可在右侧嵌 `MediaPlayer` 组件播放 httpFlv）。
 
-> 🟡 **C2 依赖前提（右→左指令的硬约束）**：右侧所有按 `deviceId` 下发的命令，其目标地址由 `VoglanderServerDeviceSupplier.getToDevice(deviceId)` 从 `deviceManager.getDtoByDeviceId()` 取 `device.getIp()/getPort()` 构造��`VoglanderServerDeviceSupplier.java:95-127`）。因此**右侧任何下发都以"左侧已注册成功、且 `tb_device` 落库的 ip/port = 客户端回环地址（127.0.0.1:5061）"为前提**。
+> 🟡 **C2 依赖前提（右→左指令的硬约束）**：右侧所有按 `deviceId` 下发的命令，其目标地址由 `VoglanderServerDeviceSupplier.getToDevice(deviceId)` 从 `deviceManager.getDtoByDeviceId()` 取 `device.getIp()/getPort()` 构造（`VoglanderServerDeviceSupplier.java:95-127`）。因此**右侧任何下发都以"左侧已注册成功、且 `tb_device` 落库的 ip/port = 客户端回环地址（127.0.0.1:5061）"为前提**。
 > - 落库地址来自注册时的 remote address（`DeviceRegisterService.updateRemoteAddress`），自环下即为 `127.0.0.1:5061`。
 > - 客户端监听点绑定地址 = `sip.client.domain`，而 `application-inte.yml:42` 已配 `domain: ${local.sip.client.ip:127.0.0.1}`——即 **`client.ip` 即可控制绑定，无需额外配 `client.domain`**（核验修正：此前担心的"回落局域网 IP"不成立，前提是 `inte` profile 激活，见 §5.1 C1）。
 > - **UI 约束**：右侧命令区在该 deviceId 出现在设备列表（即 `device.register` 已到达）之前应禁用/置灰，避免对未注册设备发指令（必失败）。这同时是验收 LAB-01 → LAB-05 的天然时序。
@@ -308,7 +308,7 @@ mvn spring-boot:run -pl voglander-web -Dspring-boot.run.profiles=dev,repo,inte,l
 
 > ⚠ **REGISTER 鉴权对齐**：自环 REGISTER 会走 server 端的 401 Challenge → client Digest 重发。务必确认 `lab.yml` 的 `client.password` 与 server 端校验口令一致（`inte.yml` 默认 `local.sip.client.password:123456`，本方案 §5.1 示例用 `12345678`——二者取其一，保持两端一致即可；若 server 未启用鉴权则直接 200，无需对齐）。
 
-> 注意 1.0.5 验收发现的启动阻断项（见 [[voglander-1-0-5-visualization-acceptance]]）：`application-inte.yml` 重复键（D1/D2 已修）、SQLite 建表 D3。lab profile 若复用 SQLite，需确保 `sql/voglander-sqlite.sql` 经 `sqlite3 app.db < ...` 完整建表（DBA 路径），规避 `ResourceDatabasePopulator` 分句缺陷。
+> 注意 1.0.5 验收发现的启动阻断项（见 [1.0.5 验收报告的缺陷清单](../1.0.5/VISUALIZATION-ACCEPTANCE-REPORT.md#六缺陷清单)）：`application-inte.yml` 重复键（D1/D2 已修）、SQLite 建表 D3。lab profile 若复用 SQLite，需确保 `sql/voglander-sqlite.sql` 经 `sqlite3 app.db < ...` 完整建表（DBA 路径），规避 `ResourceDatabasePopulator` 分句缺陷。
 
 ### 5.2 安全注意
 
@@ -437,10 +437,10 @@ export function useSseEvents(topics: string[]) {
 | R4 | 心跳/事件刷屏 | `device.keepalive` 按 deviceId ≥5s 节流；时间线虚拟滚动 |
 | R5 | 自环身份冲突（client 给自身 server 注册） | clientId≠serverId、5061≠5060、realm 对齐（§5.1）。**这是 §1.4 自环路由正确性的硬前提，非可选** |
 | R6 | 依赖方向破坏（integration→service） | handler 只 `publishEvent(common 事件)`，web/service 侧 `@EventListener` 转 SSE。**已核验**：`AlarmCreatedEvent`（common）+ `Gb28181ProtocolHandler.java:350` 已是同构先例 |
-| R7 | SQLite 建表 D3 阻断启动 | lab profile 用 `sqlite3 app.db < sql/voglander-sqlite.sql` 预建，或切 MySQL（见 [[voglander-1-0-5-visualization-acceptance]] D3） |
+| R7 | SQLite 建表 D3 阻断启动 | lab profile 用 `sqlite3 app.db < sql/voglander-sqlite.sql` 预建，或切 MySQL（见 [1.0.5 验收报告的缺陷清单](../1.0.5/VISUALIZATION-ACCEPTANCE-REPORT.md#六缺陷清单) D3） |
 | R8 | 异步时序：注册 200 OK 与 SSE 到达有延迟 | 前端时间线容忍乱序，按 ts 排序；右侧设备列表用 upsert 语义 |
 | R9 | EventSource 不支持自定义 header（token 只能放 URL） | 既有 `SseController.java:34` 已支持 `?token=` 且强制校验，与现状一致 |
-| R10 | 🔴 **自环为新行为，无现成测试覆盖** | §1.4 已从代码分析证明���由正确，但 S1 必须以 "curl 注册 → SSE 收 `device.register` + 设备落库 status=1" 作为第一个真实验证闸口，先于任何前端工作 |
+| R10 | 🔴 **自环为新行为，无现成测试覆盖** | §1.4 已从代码分析证明路由正确，但 S1 必须以 "curl 注册 → SSE 收 `device.register` + 设备落库 status=1" 作为第一个真实验证闸口，先于任何前端工作 |
 | R11 | 🔴 **启动 profile 漏 `inte` → SIP 不绑定（C1）** | 启动命令固定 `dev,repo,inte,lab`；§5.1 已说明配置键链路。可加一条启动自检日志（`ServerStart.run` 打印两个 LP 绑定结果）便于排障 |
 | R12 | 跨向 MESSAGE 的冗余 `checkDevice` WARN 刷屏 | §1.4 已说明为预期噪音；lab 模式可将 `Client/ServerMessageRequestProcessor` 的"不匹配" logger 调至更低级别或加采样 |
 

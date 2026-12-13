@@ -3,7 +3,7 @@
 > 版本 1.0.7 · 分支 `0608_dev` · 文档日期 2026-06-12 · **本文为已落地方案的设计定稿 + 收敛说明**
 > 角色定位：voglander 作为 **GB28181 平台端（上级 / SIP Server）**，向下级设备发起实时点播 INVITE。
 > 依赖版本：**sip-gateway / gb28181 1.8.1**（pom 已钉）、zlm 1.0.11。本文事实已对 1.8.1 源码 + jar 核对。
-> 关联：[[gb28181-live-invite-channel-addressing]]（记忆）、`doc/1.0.7/GB28181-DEVICE-MANAGEMENT-TECH-PLAN.md`（命令/事件全景）、`doc/1.0.7/LIVE-STREAM-CACHE-CALLBACK-SYNC-TECH-PLAN.md`（关流/缓存同步）。
+> 相关文档见[设备管理](GB28181-DEVICE-MANAGEMENT-TECH-PLAN.md)、[关流与缓存同步](LIVE-STREAM-CACHE-CALLBACK-SYNC-TECH-PLAN.md)。
 
 ---
 
@@ -18,7 +18,7 @@
 **完美方案一句话**：**协议层用 channelId 合规寻址，会话用 Call-ID 唯一关联，业务身份从 voglander 自己的会话表取——不再从被回显污染的 SIP 报文头反解。**
 
 **改动边界（已锁定，极小）**：
-- 框架 `ServerCommandSender`��1 个 channel 寻址重载 + `to.setUserId(channelId)`。
+- 框架 `ServerCommandSender` 新增 1 个 channel 寻址重载 + `to.setUserId(channelId)`。
 - voglander `VoglanderServerMediaCommand` / `MediaPlayServiceImpl` / `MediaSessionManager`：发 INVITE 同步拿真实 callId、即刻回填占位行。
 - voglander `Gb28181ProtocolHandler` 的 `Session.InviteOk`/`Bye`/`MediaStatus`：改用 callId 查会话表，**不读 `event.deviceId()`**。
 - **其他所有命令路径（PTZ/控制/查询/目录/配置/报警）一行都不动**——见 §4 系统性论证。
@@ -33,7 +33,7 @@
 startLive(deviceId, channelId)
   │  streamId = gb_live_{deviceId}_{channelId}
   ├─ 5. 预写占位会话: callId=streamId(占位), status=INVITING   ← callId 此刻是假的
-  ├─ 7. �� INVITE 给设备
+  ├─ 7. 发 INVITE 给设备
   │       设备回 200 OK ──► 框架建立 dialog(挂在真实 Call-ID 下)
   │                     ──► InviteResponseProcessor 从 To 头反解 deviceId
   │                     ──► 发 Session.InviteOk(deviceId, callId), payload 无 channelId
@@ -74,7 +74,7 @@ startLive(deviceId, channelId)
 
 ### 3.1 核心理念
 
-SIP 会话的唯一标识是 **Call-ID**，不是 To 头里的谁。而 voglander 在 `startLive` 发起点播那��刻，已把完整上下文写进会话表：
+SIP 会话的唯一标识是 **Call-ID**，不是 To 头里的谁。而 voglander 在 `startLive` 发起点播那一刻，已把完整上下文写进会话表：
 
 ```
 占位行 = (streamId, deviceId, channelId, callId)   ← 业务身份的权威来源
@@ -178,7 +178,7 @@ public String invitePlay(GatewayCommand cmd) {
 
 ### 5.2 voglander 出站 + 回填
 
-**③ `VoglanderServerMediaCommand.inviteRealTimePlayWithCallId(deviceId, channelId, sdpIp, mediaPort, streamMode)`** — payload 带 channelId，走 `dispatchEnvelopeWithCallId` 返回真��� Call-ID（`ResultDTO<String>`）。
+**③ `VoglanderServerMediaCommand.inviteRealTimePlayWithCallId(deviceId, channelId, sdpIp, mediaPort, streamMode)`** — payload 带 channelId，走 `dispatchEnvelopeWithCallId` 返回真实 Call-ID（`ResultDTO<String>`）。
 
 **④ `MediaPlayServiceImpl.startLive`** — 发 INVITE 后即刻回填：
 

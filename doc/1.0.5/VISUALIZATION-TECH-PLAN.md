@@ -445,4 +445,3 @@ CREATE TABLE tb_alarm (
 - [ ] 前端：设备树 / 监控墙(≥9屏) / 回放 / PTZ / 告警中心可用，契约与后端字段一致
 - [ ] 测试：Sprint 内 P0 用例 100%，Manager 集成测试 `@Transactional` 正确，Controller 纯 Mockito
 - [ ] 集群：双实例联调通过（SSE 扇出 / 会话亲和 / INVITE 跨节点回包）
-```

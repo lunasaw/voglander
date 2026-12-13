@@ -28,7 +28,7 @@ TOKEN=$(curl -sf -X POST "$BASE_URL/auth/login" \
 echo "  token: ${TOKEN:0:20}... ✅"
 AUTH="Authorization: $TOKEN"
 
-# ─────────────────────────────────��───────────
+# ─────────────────────────────────────────────
 # S2: 直播 start（D3 建表 + 节点可用验证）
 # ─────────────────────────────────────────────
 echo "=== S2: POST /api/v1/live/start ==="

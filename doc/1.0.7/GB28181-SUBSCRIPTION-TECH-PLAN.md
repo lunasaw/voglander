@@ -2,7 +2,7 @@
 
 > 版本：1.0.7 ｜ 拟定日期：2026-06-14 ｜ 分支：`0608_dev`
 > 代码基线：sip-gateway / gb28181 **1.8.2**、zlm **1.0.11**
-> 关联文档：`doc/1.0.7/ARCHITECTURE.md`（§7 GB28181 集成）、`GB28181-DEVICE-MANAGEMENT-TECH-PLAN.md`、`PROTOCOL-ARCHITECTURE-GENERICITY-PLAN.md`
+> 相关文档见[架构快照](ARCHITECTURE.md)（§7 GB28181 集成）、[设备管理](GB28181-DEVICE-MANAGEMENT-TECH-PLAN.md)、[协议架构通用化](PROTOCOL-ARCHITECTURE-GENERICITY-PLAN.md)。
 > 协议依据：GB/T 28181-2022 §9.11（订阅与通知）、附录 A.2.4（订阅请求/通知 XML）、附录 A.3（MANSCDP 协议）
 
 ---
@@ -38,7 +38,7 @@
 
 1. 在**设备列表**为每台设备提供三个订阅开关：**位置订阅 / 目录订阅 / 告警订阅**；
 2. 完整且标准地支持三类订阅的 **SUBSCRIBE/NOTIFY** 全链路（server 发起订阅，设备变更时主动推送）；
-3. 服务端发起订阅后，**设备如有��更应主动向服务端推送信息**（位置变化、目录变化、告警发生）；
+3. 服务端发起订阅后，**设备如有变更应主动向服务端推送信息**（位置变化、目录变化、告警发生）；
 4. **每次设备注册进来时，都要按当前订阅配置重新向设备发起订阅**（订阅状态随注册重建）；
 5. **前端仅需在列表增加三个开关**（不做独立详情页/弹窗，开关即下发/撤销订阅）。
 
@@ -89,7 +89,7 @@ GB28181 订阅基于 SIP `SUBSCRIBE`/`NOTIFY`（RFC 6665）+ MANSCDP（附录 A.
 > 以下均为对 `0608_dev` 源码与 1.8.2 框架 jar 的逐项核验结果（见 memory `gb28181-subscription-framework-facts`）。
 > **2026-06-14 复核**：5 个订阅 envelope 键已用反编译字节码（`gateway-gb28181-1.8.2.jar` 的 `Gb28181CommandSpecs` / `Gb28181WhitelistHandlers`）逐字坐实，且 handler 实际读取的 payload 键与本方案下发键完全一致（见下表「已核验」列）。
 
-### 3.1 框架能力（已��备，无需改框架）
+### 3.1 框架能力（已具备，无需改框架）
 
 **出站 SUBSCRIBE 命令**（`ServerCommandSender`，返回 `String`=callId，同步）：
 
@@ -108,7 +108,7 @@ GB28181 订阅基于 SIP `SUBSCRIBE`/`NOTIFY`（RFC 6665）+ MANSCDP（附录 A.
 | 设备推送 | 框架 GatewayEvent type | voglander 当前处理 |
 |----------|------------------------|--------------------|
 | 告警 | `gb28181.Notify.Alarm` | ✅ `handleAlarm` → `AlarmManager.add` 落 `tb_alarm` + SSE |
-| 移动位�� | `gb28181.Notify.MobilePosition` | ⚠️ `handleMobilePosition` 仅 log + SSE，**未落库** |
+| 移动位置 | `gb28181.Notify.MobilePosition` | ⚠️ `handleMobilePosition` 仅 log + SSE，**未落库** |
 | 目录变更 | `gb28181.Response.NotifyUpdate`（载 `DeviceOtherUpdateNotify`） | ❌ 仅 `log.info`，**未处理** |
 | 目录全量应答 | `gb28181.Response.Catalog`（载 `DeviceResponse`） | ✅ `handleCatalog` → `batchUpsertWithStatus` |
 | SUBSCRIBE 200OK | `gb28181.Response.Subscribe` | ⚠️ 仅 log（callId 已从 send 返回拿到，此事件非必需） |
@@ -845,7 +845,7 @@ SubscriptionRefreshScheduler（每 60s）
 | 设备不支持某类订阅（返回 4xx） | `doSubscribe` 失败 markFailed + log，不影响其他订阅；前端开关回退 false |
 | ~~续订任务依赖 `@EnableScheduling`~~ **（已核验消除）** | `ApplicationWeb` 已含 `@EnableScheduling`（L26 核验），无需补 |
 | 入站事件 groupName 字符串与框架转发不一致 | 实现 §6.5 时比照已通的 `handleAlarm`（`Notify.Alarm`）确认 `Response.NotifyUpdate`/`Notify.MobilePosition` 的 `event.groupName()` 逐字匹配 |
-| lab 非标简化 | `LabSubscribePushService` 单点收口推送规则，注释标「非 GB28181 标准，仅 lab 自环���，复用 `LabChannelHolder` 通道编码 |
+| lab 非标简化 | `LabSubscribePushService` 单点收口推送规则，注释标「非 GB28181 标准，仅 lab 自环」，复用 `LabChannelHolder` 通道编码 |
 
 **协议合规铁律**（CLAUDE.md §GB28181 协议合规铁律）：
 - 出站命令 type 逐字对齐框架注册键（`gb28181.Subscribe.*`），不拼错；

@@ -21,7 +21,7 @@
 
 ## 1. 背景与问题
 
-`voglander-web` 下的级联管理 Web 层（`CascadePlatformController` / `CascadeChannelController`）是在协议主���案推进过程中临时落地的脚手架，**未遵循项目统一 Web 层规范**，直接把 Manager 层的 DTO 透传给前端，导致字段名、分页结构、时间格式三个维度全部与项目契约错位。前端 `vue-vben-admin` 的级联页（`apps/web-antd/src/views/cascade/`）据此臆造了一批后端根本不存在的字段，页面无法跑通。
+`voglander-web` 下的级联管理 Web 层（`CascadePlatformController` / `CascadeChannelController`）是在协议主方案推进过程中临时落地的脚手架，**未遵循项目统一 Web 层规范**，直接把 Manager 层的 DTO 透传给前端，导致字段名、分页结构、时间格式三个维度全部与项目契约错位。前端 `vue-vben-admin` 的级联页（`apps/web-antd/src/views/cascade/`）据此臆造了一批后端根本不存在的字段，页面无法跑通。
 
 ### 1.1 五条违规对照
 
@@ -153,7 +153,7 @@ private LocalDateTime toLocalDateTime(Long epochMilli) {
 > | `req/*Req` | Web 入参 | 承接前端 body，时间用 `Long` 毫秒 |
 > | `assembler/*WebAssembler` | `@Component` | `Req → DTO`，毫秒 → `LocalDateTime` |
 > | `vo/*VO` | Web 出参 | `静态 convertVO(DTO)`，`LocalDateTime → Long` 毫秒、枚举派生 `*Name` |
-> | `resp/*ListResp` | 分页���装 | `{ total: Long, items: List<VO> }` |
+> | `resp/*ListResp` | 分页封装 | `{ total: Long, items: List<VO> }` |
 
 ---
 
@@ -330,7 +330,7 @@ public class CascadeWebAssembler {
 }
 ```
 
-### 4.6 重构两�� Controller
+### 4.6 重构两个 Controller
 
 **`CascadePlatformController`**：
 
@@ -376,7 +376,7 @@ public class CascadeWebAssembler {
 | `1` | 在线 | 在线 |
 | `2` | 注册中 | 注册中 |
 | `3` | 失败 | 失败 |
-| 其它/`null` | 未�� | 未知 |
+| 其它/`null` | 未知 | 未知 |
 
 VO 派生方法：
 
@@ -502,4 +502,4 @@ private static String registerStatusName(Integer s) {
 
 ---
 
-> 本文档所��后端字段、端点、方法签名均摘自实际源码核验（`CascadePlatformController` / `CascadeChannelController` / `CascadePlatformDO` / `CascadeChannelDO` / `CascadePlatformDTO` / `CascadeChannelDTO` / `DeviceController` / `DeviceVO` / `DeviceListResp` / `DevicePageReq` / `DeviceWebAssembler` / `DeviceDTO`），未编造 API。
+> 本文档所有后端字段、端点、方法签名均摘自实际源码核验（`CascadePlatformController` / `CascadeChannelController` / `CascadePlatformDO` / `CascadeChannelDO` / `CascadePlatformDTO` / `CascadeChannelDTO` / `DeviceController` / `DeviceVO` / `DeviceListResp` / `DevicePageReq` / `DeviceWebAssembler` / `DeviceDTO`），未编造 API。

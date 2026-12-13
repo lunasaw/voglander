@@ -204,7 +204,7 @@ import lombok.extern.slf4j.Slf4j;
 /**
  * 协议验证台「当前注册会话」参数持有者（Lab 模式专用）。
  * <p>
- * 由 register 请求写��，供后续 keepalive/catalog/deviceInfo/alarm 复用同一目标与身份。
+ * 由 register 请求写入，供后续 keepalive/catalog/deviceInfo/alarm 复用同一目标与身份。
  * 快照为 null 表示未自定义 → 全部回退 sip.server.* / sip.client.*（本进程自环，行为同现状）。
  * keepalive 调度线程与 REST 注册线程并发读写，{@link AtomicReference} 整体替换保证一致快照。
  * </p>
@@ -686,7 +686,7 @@ i18n：`protocolLab.register.*`（zh-CN/en-US）新增表单字段文案。
 7. **`@Primary` supplier 软依赖**：`VoglanderClientDeviceSupplier` 非 lab 条件化，必须用 `@Autowired(required=false) ObjectProvider<LabSessionHolder>` **字段注入**，经 `getIfAvailable()` 取用（lab 关闭时 Bean 不存在 → 返回 null）。不可硬 `@Autowired`（lab 关闭时启动炸全局 SIP）。**勘误**：该类标了 `@NoArgsConstructor @AllArgsConstructor`，新字段必然被 Lombok 并入 all-args 构造器、构造签名会变——但无调用方依赖 all-args（Spring 走 no-arg + 字段注入），`@InjectMocks` 也会给不上的参数填 null（`currentLabSnapshot()` 安全返回 null）→ 现有测试全绿、无需改测试。即用字段注入即可，**不必**为「保持构造签名」而排斥 Lombok 字段并入。`LabClientController`/`LabSipClient`/`LabQueryListener` 本身是 lab 条件化，与 holder 同生命周期，可硬 `@Autowired`/构造注入。
 8. **B4 通道名拼接格式统一**：`onCatalogQuery`（被动）与 `pushCatalog`（主动）均用 `prefix + i`（不要 `prefix + "-ch" + i`）；且 `LabCatalogPushReq.catalogName` 默认值、controller `/catalog/push` 默认 name、`LabChannelHolder.DEFAULT_NAME_PREFIX` **三者都用 `Lab-ch`**。否则点一次「默认上报」会把被动回应通道名从 `Lab-ch1` 漂移成 `Lab-Channel1`，破坏自环零回归。
 9. **构建顺序**：B1(Req 在 web)、B5(controller 在 web)；B1-Holder/B2/B3/B4 改 `voglander-integration`。改完 `mvn clean -pl voglander-integration -am install` 重装 jar 再跑 web（见 memory `voglander-web-tests-use-installed-integration-jar`；先 `mvn clean` 防 IDE 旧类）。
-10. **不持久化**：holder 内存态，重启回自环——符合用户「临时测试」��位。若日后要存常用平台，再加表（非本期）。
+10. **不持久化**：holder 内存态，重启回自环——符合用户「临时测试」定位。若日后要存常用平台，再加表（非本期）。
 
 ---
 
@@ -723,4 +723,3 @@ i18n：`protocolLab.register.*`（zh-CN/en-US）新增表单字段文案。
 - [ ] i18n `protocolLab.register.*`（zh-CN/en-US）
 - [ ] 前端门禁：`pnpm typecheck` / `eslint` / 根目录 `pnpm build:antd`
 - [ ] 手工联调：自环回归 + 外部平台对接 + 模拟通道可配各一遍
-```

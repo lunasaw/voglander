@@ -3,7 +3,7 @@
 > 版本 1.0.7 · 分支 `0608_dev` · 文档日期 2026-06-11 · **本文为实施方案，按此分阶段 TDD 落地**
 > 问题定位：`/api/v1/live/start` 复用分支返回了**指向已死流的旧播放地址**，前端拿到地址播不出来。
 > 根因一句话：**直播会话缓存（Redis `live:session:*`）的"建"由 ZLM 回调驱动，但"删"没有对称地跟回调走** —— 上线信号用了，下线信号被丢弃，缓存与流媒体真实状态脱节。
-> 关联：`doc/1.0.5/`（直播闭环联调）、[[voglander-1.0.5-visualization-acceptance]]、[[voglander-1.0.6-protocol-lab-progress]]。
+> 相关文档见[直播联调清单](../1.0.5/acceptance/README.md)、[1.0.5 验收报告](../1.0.5/VISUALIZATION-ACCEPTANCE-REPORT.md)、[1.0.6 协议验证台](../1.0.6/GB28181-PROTOCOL-LAB-TECH-PLAN.md)。
 
 ---
 
@@ -261,7 +261,7 @@ public void closeStream(String streamId, String reason) {
 ```
 
 > **依赖方向**：`LiveStreamEventListener` 与 `MediaPlayServiceImpl` 同在 service 层，且 `MediaPlayServiceImpl` 不反向依赖监听器，注入 `MediaPlayService` 无循环依赖。
-> **幂等去重**：`closeStream` 内 `getByStreamId` 查到已 CLOSED 会话时，`sendBye(callId)` 仍可能重发——但正常 `/live/stop` 路径已先 `closeStream` 过、会话 CLOSED 且 Redis 已清��下线回调再委托一次 `closeStream` 时 `getByStreamId` 多半已无 ACTIVE 行（被 forceClose），BYE 不会真正重发到设备（callId 对应对话已终止，框架层 no-op / 日志告警）。多协议重复下线回调同理，幂等无害。
+> **幂等去重**：`closeStream` 内 `getByStreamId` 查到已 CLOSED 会话时，`sendBye(callId)` 仍可能重发——但正常 `/live/stop` 路径已先 `closeStream` 过、会话 CLOSED 且 Redis 已清，下线回调再委托一次 `closeStream` 时 `getByStreamId` 多半已无 ACTIVE 行（被 forceClose），BYE 不会真正重发到设备（callId 对应对话已终止，框架层 no-op / 日志告警）。多协议重复下线回调同理，幂等无害。
 
 ### 3.3 边界与一致性考量
 
@@ -503,7 +503,9 @@ private boolean isWithinGrace(String streamId) {
 2. **S2**（GC 对账）：兜底，独立于 S1，可并行。
 3. **S3**（加固）：S1+S2 稳定后按需。
 
-### 6.2 构建坑（来自 [[voglander-web-tests-use-installed-integration-jar]] / [[voglander-test-infra-gotchas]]）
+### 6.2 构建注意事项
+
+模块依赖与旧字节码问题也可参阅[设备管理方案](GB28181-DEVICE-MANAGEMENT-TECH-PLAN.md#72-构建注意事项)。
 
 - 改了 `voglander-common`（新增 `StreamOfflineEvent`）或 `voglander-integration`（onStreamChanged）后，**跑 voglander-web 测试前必须先 `mvn install` 这两个模块**（或 `-am` 连带构建），否则 web 测试跑的是 `~/.m2` 里的**旧 jar 字节码**，看不到新事件类 / 新逻辑。
 - 任何疑似"改了没生效"的诡异现象，先 `mvn clean`（IDE 增量编译会残留过期 class）。
@@ -533,7 +535,7 @@ private boolean isWithinGrace(String streamId) {
 
 ---
 
-## 8. 风险与回归��
+## 8. 风险与回归点
 
 | 风险 | 说明 | 缓解 |
 |------|------|------|
@@ -551,7 +553,7 @@ private boolean isWithinGrace(String streamId) {
 ## 9. 验收总览（Definition of Done）
 
 - [ ] S1：流下线回调委托 `closeStream` 标准收尾，`redis-cli` 验证 `live:session:*` 被清、`tb_media_session` status=CLOSED、**设备收到 BYE 停推**、前端收到 `live.closed/stream_offline`。
-- [ ] S2：GC ��账以 ZLM `isMediaOnline` 为准，回调丢失时 ≤2 周期内 `closeStream` 清死流（含 BYE）；异常不误杀；宽限期（`createTime` 30s）不杀新流；多实例下分布式锁保证单实例对账。
+- [ ] S2：GC 对账以 ZLM `isMediaOnline` 为准，回调丢失时 ≤2 周期内 `closeStream` 清死流（含 BYE）；异常不误杀；宽限期（`createTime` 30s）不杀新流；多实例下分布式锁保证单实例对账。
 - [ ] S3：`onStreamNoneReader` 无人观看到点主动 BYE 回收，首播宽限期内不杀、开关可关；`clientcmd.push.*` SSE 真正发布，前端实时同步推流起停。
 - [ ] 复现验证：停设备推流 / 关浏览器不 stop / 无人观看到点 → 均触发 BYE + 清缓存 + 标 CLOSED；再次 `/live/start` 走首播重建。
 - [ ] 全部新增单测绿；改动模块（common + integration）`mvn clean install` 后 voglander-web 测试通过。
