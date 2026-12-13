@@ -1,0 +1,25 @@
+{
+  "files": [
+    "voglander-manager/src/main/java/io/github/lunasaw/voglander/manager/manager/MediaSessionManager.java",
+    "voglander-service/src/main/java/io/github/lunasaw/voglander/service/live/impl/MediaPlayServiceImpl.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/service/live/LiveInviteOkTimingTest.java"
+  ],
+  "reason": "#369 首播真实 Call-ID 回填与单参成功应答交错，验证并发查空、重建、终态、未应答超时和 SQL、Redis、详情与活跃清单一致性。",
+  "fixture": "redis",
+  "tests": [
+    "io.github.lunasaw.voglander.service.live.LiveInviteOkTimingTest#okBeforeCommandReturns",
+    "io.github.lunasaw.voglander.service.live.LiveInviteOkTimingTest#okBeforeBackfill",
+    "io.github.lunasaw.voglander.service.live.LiveInviteOkTimingTest#okAfterBackfill",
+    "io.github.lunasaw.voglander.service.live.LiveInviteOkTimingTest#backfillDuringMiss",
+    "io.github.lunasaw.voglander.service.live.LiveInviteOkTimingTest#mediaReadyWithoutOkTimesOut",
+    "io.github.lunasaw.voglander.service.live.LiveInviteOkTimingTest#unrelatedOkDoesNotActivateStream",
+    "io.github.lunasaw.voglander.service.live.LiveInviteOkTimingTest#replacedPlaceholderRejectsOldBackfill",
+    "io.github.lunasaw.voglander.service.live.LiveInviteOkTimingTest#closeDuringOkCannotReviveSession",
+    "io.github.lunasaw.voglander.manager.manager.MediaSessionManagerTest#testBackfillCallIdByStreamId_ReplacesPlaceholderCallId",
+    "io.github.lunasaw.voglander.manager.manager.MediaSessionManagerTest#testBackfillCallIdByStreamId_NoPlaceholderReturnsNull",
+    "io.github.lunasaw.voglander.manager.manager.MediaSessionManagerTest#testOnInviteOkByCallId_SetsActiveOnBackfilledPlaceholder",
+    "io.github.lunasaw.voglander.manager.manager.MediaSessionManagerTest#testOnInviteOkByCallId_MissReturnsNull",
+    "io.github.lunasaw.voglander.manager.manager.MediaSessionManagerTest#testOnInviteOkByCallId_IdempotentWhenAlreadyActive",
+    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.handler.Gb28181ProtocolHandlerTest#testInviteOkRoutesToMediaSessionByCallId"
+  ]
+}

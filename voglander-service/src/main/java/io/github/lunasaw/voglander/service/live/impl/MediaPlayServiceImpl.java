@@ -238,7 +238,7 @@ public class MediaPlayServiceImpl implements MediaPlayService {
             }
 
             // 4. 预写 INVITING 占位会话（callId 暂用 streamId，建流成功后回填真实 callId）
-            writePlaceholder(streamId, dto, node.getServerId(), type);
+            Long placeholderId = writePlaceholder(streamId, dto, node.getServerId(), type);
 
             // 5. 注册首播等待 future（先注册，避免 onStreamChanged 先到找不到 future）
             CompletableFuture<Void> future = new CompletableFuture<>();
@@ -271,7 +271,7 @@ public class MediaPlayServiceImpl implements MediaPlayService {
             String realCallId = establishResult.getCallId();
             if (realCallId != null && !realCallId.isBlank()) {
                 try {
-                    mediaSessionManager.backfillCallIdByStreamId(streamId, realCallId);
+                    mediaSessionManager.backfillCallIdByStreamId(streamId, realCallId, placeholderId);
                 } catch (Exception e) {
                     log.warn("回填真实 callId 失败, streamId={}: {}", streamId, e.getMessage());
                 }
@@ -650,7 +650,7 @@ public class MediaPlayServiceImpl implements MediaPlayService {
             .orElse(null);
     }
 
-    private void writePlaceholder(String streamId, LiveStartDTO dto, String nodeServerId, String type) {
+    private Long writePlaceholder(String streamId, LiveStartDTO dto, String nodeServerId, String type) {
         // 清理可能残留的同 streamId 旧行（Redis 会话已过期但 DB 行未清），避免 UNIQUE 冲突
         MediaSessionDTO old = mediaSessionManager.getByStreamId(streamId);
         if (old != null) {
@@ -667,7 +667,7 @@ public class MediaPlayServiceImpl implements MediaPlayService {
         placeholder.setStatus(MediaSessionConstant.Status.INVITING);
         placeholder.setSessionType(type);
         placeholder.setRefCount(0);
-        mediaSessionManager.add(placeholder);
+        return mediaSessionManager.add(placeholder);
     }
 
     private PlayUrl fetchPlayUrls(ZlmNode node, String streamId) {
