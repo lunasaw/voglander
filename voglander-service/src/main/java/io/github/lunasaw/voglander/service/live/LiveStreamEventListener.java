@@ -75,13 +75,13 @@ public class LiveStreamEventListener {
     }
 
     /**
-     * 流下线 / 无人观看到点：委托 {@link MediaPlayService#closeStream(String, String)} 做标准 BYE 收尾
+     * 流下线 / 无人观看到点：委托 {@link MediaPlayService#closeStreamFromNode} 核对节点后做标准 BYE 收尾
      * （closeRtpServer + sendBye + 标 CLOSED + SSE live.closed + 清缓存 + 删 pending key）。
      * <p>
      * 符合 SIP/GB28181：established 对话由平台作为 UAC 主动发 BYE 终止，而非单方面删缓存
      * （否则设备侧对话泄漏、rtp 设备仍推流）。由 ZLM {@code onStreamChanged(regist=false)}
      * 与 {@code onStreamNoneReader} 驱动，覆盖 rtp 直播流（不依赖 StreamProxy 表）。
-     * 幂等：{@code closeStream} 内按 streamId 查会话，已 CLOSED / 无会话也尽力收尾，不阻断。
+     * 流标识可跨节点复用，必须把来源传到实际关流处，避免旧节点的迟到事件误关新会话。
      * </p>
      */
     @EventListener
@@ -92,7 +92,7 @@ public class LiveStreamEventListener {
         }
         log.info("流下线事件, streamId={}, serverId={}, reason={}",
             streamId, event.getServerId(), event.getReason());
-        mediaPlayService.closeStream(streamId, event.getReason());
+        mediaPlayService.closeStreamFromNode(streamId, event.getServerId(), event.getReason());
     }
 
     /**

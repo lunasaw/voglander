@@ -79,4 +79,10 @@ public interface MediaPlayService {
      * @param reason   下线来源（透传到 SSE {@code reason}），null 视为 {@code idle_gc}
      */
     void closeStream(String streamId, String reason);
+
+    /**
+     * 处理媒体节点的流下线回调。与同名流建流互斥，仅收尾归属于来源节点的会话。
+     * 旧回调未携带 serverId 时沿用按 streamId 关流的语义。事件不含 Call-ID，无法区分同节点上的两次建流。
+     */
+    void closeStreamFromNode(String streamId, String serverId, String reason);
 }
