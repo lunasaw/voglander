@@ -16,7 +16,7 @@
 
 ## 复跑
 
-[验收目录](../../plugins/vision-runtime/intake/acceptance/arm64/) 只供人工执行，无部署入口和 GitHub 重型工作流。先在本地 Git 物料中取上述两个 commit，准备新临时目录（不要复用任何现用服务路径）：
+[验收目录](../../../plugins/vision-runtime/intake/acceptance/arm64/) 只供人工执行，无部署入口和 GitHub 重型工作流。先在本地 Git 物料中取上述两个 commit，准备新临时目录（不要复用任何现用服务路径）：
 
 ```sh
 export VOG_REPOSITORY=/path/to/local/voglander

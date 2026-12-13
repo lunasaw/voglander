@@ -1,5 +1,7 @@
 # 区域采集规则的持久化接口
 
+[专题架构](README.md) · [区划、通道绑定与历史查询](../image-collection-regions.md) · [离线目录](administrative-region-offline-seed.md)
+
 定义接口可在无库存时保存规则；调度默认关闭。启用定义不表示已经开始采集。原有 `/api/v1/image-collection-tasks` 单设备通道接口不变。
 
 - 所有接口只允许已启用的站点管理员，创建者从登录身份读取，不能由客户端指定。

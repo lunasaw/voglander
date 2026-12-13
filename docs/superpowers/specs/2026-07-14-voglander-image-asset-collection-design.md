@@ -6,7 +6,7 @@
 >
 > 适用仓库：`voglander`、`vue-vben-admin/apps/web-antd`
 >
-> 上位设计：[SkyEye 人脸可视化搜索平台标准设计](superpowers/specs/2026-07-14-skyeye-face-search-platform-design.md)
+> 上位设计：[SkyEye 人脸可视化搜索平台标准设计](2026-07-14-skyeye-face-search-platform-design.md)
 
 ## 1. 摘要
 

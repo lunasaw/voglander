@@ -580,7 +580,7 @@ public class CascadeRecordService {
 }
 ```
 
-> **sn 关联（已核验，V5）**：`VoglanderServerRecordCommand.queryDeviceRecord(deviceId,start,end)` **不向调用方暴露生成的 sn**；框架在 `Response.RecordInfo` 用 `correlationId` 当 sn，`RecordInfoCacheManager` 以 `(deviceId, sn)` 为键缓存。因此**无法**用 `local_sn` 关联。**关联键改为 `(local_device_id + start_time + end_time)`**：登记请求时记下时���窗，`Response.RecordInfo` 事件到达时按 `localDeviceId` + 录像项时间窗（或就近 PENDING 请求）匹配回 `tb_cascade_record_request`。`local_sn` 列保留作诊断。**P3 第一步固化关联键再写聚合回包。**
+> **sn 关联（已核验，V5）**：`VoglanderServerRecordCommand.queryDeviceRecord(deviceId,start,end)` **不向调用方暴露生成的 sn**；框架在 `Response.RecordInfo` 用 `correlationId` 当 sn，`RecordInfoCacheManager` 以 `(deviceId, sn)` 为键缓存。因此**无法**用 `local_sn` 关联。**关联键改为 `(local_device_id + start_time + end_time)`**：登记请求时记下时间窗，`Response.RecordInfo` 事件到达时按 `localDeviceId` + 录像项时间窗（或就近 PENDING 请求）匹配回 `tb_cascade_record_request`。`local_sn` 列保留作诊断。**P3 第一步固化关联键再写聚合回包。**
 
 **(c) 真实响应到达 → 主动回包上级** — `Gb28181ProtocolHandler.Response.RecordInfo` 增强 + 桥接：
 
@@ -809,7 +809,7 @@ voglander(下级)                          上级平台
  │                       │◀────200 OK(SDP:IPC发流)──────────│               │
  │                       │─ACK────────────────────────────▶│               │
  │                       │                          IPC推流 ─────────────▶│(rtp/stream)
- │                       │─startSendRtp(dst=上级SDP)────────────────��───────▶│
+ │                       │─startSendRtp(dst=上级SDP)────────────────────────▶│
  │◀──200 OK(SDP:本端发流)│                                                  │
  │─ACK─────────────────▶│                                                  │
  │◀═══════════════════════════ RTP 媒体流(ZLM转推) ════════════════════════│
@@ -886,7 +886,7 @@ voglander(下级)                          上级平台
 
 ## 13. 风险与协议合规
 
-> **核验状态（2026-06-14，对 1.8.5 jar 字节码 + 源码逐项坐实）**：V1/V3/V4/V6 已核实成立；V2/V5 已澄清真相并��整策略（见下表与 §14.1）。
+> **核验状态（2026-06-14，对 1.8.5 jar 字节码 + 源码逐项坐实）**：V1/V3/V4/V6 已核实成立；V2/V5 已澄清真相并调整策略（见下表与 §14.1）。
 
 | 风险 | 等级 | 缓解 |
 |------|------|------|
@@ -921,7 +921,7 @@ voglander(下级)                          上级平台
 | 注册 | `sendRegisterCommand(From,To,Integer expires)` | P1 注册 ✅已用 |
 | 注销 | `sendUnregisterCommand(From,To)` | stopPlatform |
 | 保活 | `sendKeepaliveCommand(From,To,String deviceId)`（另有 `(From,To,DeviceKeepLiveNotify)` 重载） | P1 心跳(C1) |
-| 目录应答 | `sendCatalogCommand(From,To,DeviceResponse)`(+Batched) | 目录查询应答(已用 server 端���式) |
+| 目录应答 | `sendCatalogCommand(From,To,DeviceResponse)`(+Batched) | 目录查询应答(已用 server 端方式) |
 | 目录变更推送 | `sendCatalogChangeNotify(From,To,String **sn**,List<OtherItem>)`(+Batched) | P2 推送(C3) |
 | 设备信息 | `sendDeviceInfoCommand(From,To,DeviceInfo)` | 信息查询应答 |
 | 设备状态 | `sendDeviceStatusCommand(From,To,DeviceStatus/String)` | 状态查询应答 |

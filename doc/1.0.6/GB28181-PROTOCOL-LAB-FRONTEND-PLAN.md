@@ -215,4 +215,3 @@ cd vue-vben-admin && pnpm build:antd                  # ✅ 11/11 task；产出 
 2. **视频播放器**：LAB-09 点播目前只发信令、展示 `clientcmd.invite`；接入 `FlvPlayer` 播放 `liveStart` 返回的 `playUrls.httpFlv` 依赖 ZLM 真实节点（1.0.5 在 :8082），建议联调期单独验证。
 3. **SIP 报文级时间线**（`sip.trace`，后端方案 §3 可选 Phase 3）：当前为语义事件时间线（注册/PTZ/目录…），已满足"可视化协议链路"。若需真实 SIP 请求行（method/Call-ID/CSeq），待后端加日志切面后前端订阅 `sip.trace` 即可复用 `SipTimeline`。
 4. **响应式**：已做窄屏（<1100px）单列降级；移动端方向盘触控体验可后续打磨。
-```

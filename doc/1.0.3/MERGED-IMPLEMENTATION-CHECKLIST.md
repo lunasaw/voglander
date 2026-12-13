@@ -35,7 +35,7 @@
 - **PROTOCOL-EXTENSIBILITY = 结构轴**：类型放哪、入站如何分发、框架类型隔离。编译期关注点。
 - **OPTIMIZATION = 运行时轴**：并发有序、单调一致、降写频、多节点。运行时关注点。
 
-二者在 **入站 `VoglanderBusinessNotifier`** 与 **出��命令下发路径** 物理重叠。若两条分支并行改同一段 switch / 同一下发入口，必然合并冲突。本清单把它们排成单一线性顺序，"结构先于优化"，让每个 Phase 独立可编译、可灰度、可回滚。
+二者在 **入站 `VoglanderBusinessNotifier`** 与 **出站命令下发路径** 物理重叠。若两条分支并行改同一段 switch / 同一下发入口，必然合并冲突。本清单把它们排成单一线性顺序，"结构先于优化"，让每个 Phase 独立可编译、可灰度、可回滚。
 
 **正向协同**：PROTOCOL 的归一化 `DeviceEvent(... timestampMs, nodeId ...)` 恰好提供 OPTIMIZATION 单调写所需的 `timestampMs` 与命令路由所需的 `nodeId`——先立这道缝，后续优化更顺。
 
@@ -67,7 +67,7 @@
 | `GbDeviceCommandService` 类**不存在** | ✅ 悬空 | 全仓库无该类 |
 | 常量 `DEVICE_AGREEMENT_SERVICE_NAME_GB28181 = "GbDeviceCommandService"` | ✅ | `voglander-common/.../constant/device/DeviceConstant.java:10` |
 | `DeviceAgreementService.getCommandService(type)` 对 GB 走 `SpringBeanFactory.getBean("GbDeviceCommandService")` | ✅ | `voglander-service/.../service/command/DeviceAgreementService.java:19-31` |
-| `AbstractVoglanderServerCommand.dispatchEnvelope` import 框架类��� `GatewayCommand`/`CommandHandlerRegistry` | ✅ | `wrapper/gb28181/server/command/AbstractVoglanderServerCommand.java`（H3 属实） |
+| `AbstractVoglanderServerCommand.dispatchEnvelope` import 框架类型 `GatewayCommand`/`CommandHandlerRegistry` | ✅ | `wrapper/gb28181/server/command/AbstractVoglanderServerCommand.java`（H3 属实） |
 | 跨节点命令路由（`/internal/sip/command`、`dev:node:`）未实现，仅 `node-id`/`forward-timeout-ms` 配置占位 | ✅ | `application-inte.yml:55-59`（A1 属实） |
 | 6 个命令 bean 仅 integration 层使用，上层无直接注入 | ✅ | S4「收口」确无现存调用者 |
 

@@ -11,7 +11,7 @@
 
 两个文件实际下载后匹配固定 Git LFS 声明的 SHA，不是 README 推断。人形目录明确 [Apache-2.0](https://github.com/opencv/opencv_zoo/blob/48b10fa505aeb51fbd127fc60a5c660040e823b7/models/person_detection_mediapipe/LICENSE)；YuNet 目录明确 [MIT](https://github.com/opencv/opencv_zoo/blob/48b10fa505aeb51fbd127fc60a5c660040e823b7/models/face_detection_yunet/LICENSE)。再分发维持相应版权和许可；Apache-2.0 要保留适用通知、署名并记录修改。正式发布归档上游发布说明和 MediaPipe 转换链；OpenCV wheel 中也有自己的第三方许可清单，不能用模型许可证替代。不打包上游训练集、参考人像或示例录像。仓库中现有 [synthetic-vision](https://github.com/lunasaw/voglander/tree/a50455c554028875e070ad0c57ce5dd03544e2ee/plugins/synthetic-vision) 为独立 AGPL-3.0 CPU sidecar、在镜像中用合成素材自训练，不下载预训练权重；现有 ONVIF 人形可接配置权重，不能据此称某个可分发的外部权重已批准。
 
-Runtime：Python 3.12.11；[opencv-python-headless 4.12.0.88](https://pypi.org/project/opencv-python-headless/4.12.0.88/) + [NumPy 2.2.6](https://pypi.org/project/numpy/2.2.6/) 固定 wheels。两套官方 glibc 2.17+ Linux ARM64 / x86-64 哈希见 [独立夹具](../../plugins/vision-runtime/runner/acceptance/cpu-models/)；ARM64 下载并逐个对照 PyPI digest，x86-64 只核对可用 ABI/摘要，没有执行。OpenCV 指定 `DNN_BACKEND_OPENCV` 与 `DNN_TARGET_CPU`，无模型下载 fallback、GPU 路径、相机地址或真实素材。保留 wheels 内 OpenCV 与 NumPy 的 LICENSE 和第三方 notices。
+Runtime：Python 3.12.11；[opencv-python-headless 4.12.0.88](https://pypi.org/project/opencv-python-headless/4.12.0.88/) + [NumPy 2.2.6](https://pypi.org/project/numpy/2.2.6/) 固定 wheels。两套官方 glibc 2.17+ Linux ARM64 / x86-64 哈希见 [独立夹具](../../../plugins/vision-runtime/runner/acceptance/cpu-models/)；ARM64 下载并逐个对照 PyPI digest，x86-64 只核对可用 ABI/摘要，没有执行。OpenCV 指定 `DNN_BACKEND_OPENCV` 与 `DNN_TARGET_CPU`，无模型下载 fallback、GPU 路径、相机地址或真实素材。保留 wheels 内 OpenCV 与 NumPy 的 LICENSE 和第三方 notices。
 
 ## 实测结果
 
@@ -33,4 +33,4 @@ Runtime：Python 3.12.11；[opencv-python-headless 4.12.0.88](https://pypi.org/p
 
 ## 复跑隔离门槛
 
-从 [#162](https://github.com/lunasaw/voglander/pull/162) 准备可核 Conda 启动器和 24 个离线归档，指定 `CONDA_FIXTURE_DIR`；不是复用其 prefix 或 cache。把本目录 fixture 脚本与 requirements.lock 复制到新的 `MODEL_FIXTURE_DIR`，先运行 `python3 fetch_public.py "$MODEL_FIXTURE_DIR"` 下载公开钉死输入，后运行 `bash run-video.sh`。需已经加载测试的 ARM64 镜像（与 #162 相同）及本机 FFmpeg。采集/推理容器无网、非root、只读根，推理前测得目标 prefix 不存在、包缓存空，pip hash 安装及检查成功，推理容器仅挂只读新 prefix；FFmpeg 在 Docker 外只读写该夹具生成的本地文件，以协议白名单禁止外部输入。运行后自有容器/卷为 0。只提交复跑源与校验值，不提交模型二进制、训练图片、素材视频或 wheel。正式 Linux x86-64 rootless runner 与产品浏览器证据仍需单独验收。
+从 [#162](https://github.com/lunasaw/voglander/pull/162) 准备可核 Conda 启动器和 24 个离线归档，指定 `CONDA_FIXTURE_DIR`；不是复用其 prefix 或 cache。把[独立夹具目录](../../../plugins/vision-runtime/runner/acceptance/cpu-models/)中的脚本与 requirements.lock 复制到新的 `MODEL_FIXTURE_DIR`，先运行 `python3 fetch_public.py "$MODEL_FIXTURE_DIR"` 下载公开钉死输入，后运行 `bash run-video.sh`。需已经加载测试的 ARM64 镜像（与 #162 相同）及本机 FFmpeg。采集/推理容器无网、非root、只读根，推理前测得目标 prefix 不存在、包缓存空，pip hash 安装及检查成功，推理容器仅挂只读新 prefix；FFmpeg 在 Docker 外只读写该夹具生成的本地文件，以协议白名单禁止外部输入。运行后自有容器/卷为 0。只提交复跑源与校验值，不提交模型二进制、训练图片、素材视频或 wheel。正式 Linux x86-64 rootless runner 与产品浏览器证据仍需单独验收。

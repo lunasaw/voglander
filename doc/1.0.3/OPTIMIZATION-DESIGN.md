@@ -16,7 +16,7 @@
 
 | 编号 | v3 的疏漏 | v4 修正 | 影响章节 |
 |------|-----------|---------|----------|
-| **B1（硬阻塞）** | 方案的 flush / detectOffline / sweeper / 延迟双删扫描 / 节点存活续期全部基于 `@Scheduled`，但项目当前**没有 `@EnableScheduling`**（`ApplicationWeb` 仅 `@SpringBootApplication` + `@ComponentScan` + `@EnableSipServer`） | **新增 [Stage 0](#stage-0-启用调度---硬阻塞前置必做)**：`ApplicationWeb` 加 `@EnableScheduling`，必须在 Stage 1 之前完成；同时校验既有的 `StreamProxyBizServiceImpl @Scheduled` 与 `SpringDynamicTask` 已生效 | §13 / §14 |
+| **B1（硬阻塞）** | 方案的 flush / detectOffline / sweeper / 延迟双删扫描 / 节点存活续期全部基于 `@Scheduled`，但项目当前**没有 `@EnableScheduling`**（`ApplicationWeb` 仅 `@SpringBootApplication` + `@ComponentScan` + `@EnableSipServer`） | **新增 [Stage 0](#stage-0启用调度--现状校验-硬阻塞前置必做)**：`ApplicationWeb` 加 `@EnableScheduling`，必须在 Stage 1 之前完成；同时校验既有的 `StreamProxyBizServiceImpl @Scheduled` 与 `SpringDynamicTask` 已生效 | §13 / §14 |
 | B2 | §6.1 "三步必须同 PR" 仅列了 `do:/dto:` 前缀残留，遗漏了**裸 `id` 的 evict** | 实际 `DeviceManager.clearCache` evict **5 种 key**：裸 `id`、`do:`/`dto:` × {id, deviceId}；§6.1 改造清单补齐，并加 Redis 残留清理脚本 | §6.1 |
 | B3 | §7.3 / §8 把"`ON DUPLICATE KEY UPDATE` + catch DuplicateKey" 当成"已设计完毕的修正"叙述 | 现状 `MediaSessionManager.onInviteOk/onAck` 仍是**先查后插**；`tb_media_session.call_id` 已 UNIQUE（✅ 前提具备），但代码未改 → Stage 3 验收必须包含 upsert 改造 + 跨节点并发 upsert 专项测试 | §7.3 / §8 / §13 Stage 3 / §15.1 |
 | B4 | §11.1 索引清单两处偏差 | (a) `tb_device_channel` 已有 `UNIQUE KEY channel_id (channel_id, device_id)`（命名差异：非 `uk_channel_device`），**无需 ADD**；(b) 仍需新增 `idx_device_id` 但理由是"复合 UNIQUE 最左前缀是 `channel_id`，无法支撑按 `device_id` 扫描"；(c) `tb_media_session.call_id` 已是 `uk_call_id` UNIQUE，无需 ADD | §11.1 |

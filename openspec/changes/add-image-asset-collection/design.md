@@ -1,7 +1,7 @@
 # Voglander 图像资产与采集完整详细设计
 
 > 变更：`add-image-asset-collection`
-> 上位设计：`docs/2026-07-14-voglander-image-asset-collection-design.md`
+> 上位设计：[图像资产与采集基础能力设计](../../../docs/superpowers/specs/2026-07-14-voglander-image-asset-collection-design.md)
 > 代码基线：`voglander` commit `96da3a0`，Spring Boot 3.5.3 / Java 17 / ZLM starter 1.0.11
 > 前端基线：`vue-vben-admin/apps/web-antd`，Vue 3 / TypeScript / Vben 5.7 / Ant Design Vue
 > 目标版本：1.0.9

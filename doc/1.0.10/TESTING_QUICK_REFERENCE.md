@@ -191,10 +191,10 @@ mvn test
 mvn test -Pintegration-tests
 
 # 单个测试类
-mvn test -Dtest=DeviceManagerTest
+mvn test -pl voglander-web -am -Dsurefire.failIfNoSpecifiedTests=false -Dtest=ConfigBootSmokeTest
 
 # 单个测试方法
-mvn test -Dtest=DeviceManagerTest#testAdd
+mvn test -pl voglander-web -am -Dsurefire.failIfNoSpecifiedTests=false -Dtest=ConfigBootSmokeTest#inteYaml_noDuplicateKeys_loadsClean
 
 # 并行执行（加速）
 mvn test -DforkCount=2
@@ -246,10 +246,10 @@ mvn test -DforkCount=2
 
 ## 📚 相关文档
 
-- **完整规范**：`TESTING_SPECIFICATION.md`
-- **执行指南**：`../1.0.9/TEST_EXECUTION_GUIDE.md`
-- **迁移指南**：`../1.0.9/MIGRATION_GUIDE.md`
-- **问题排查**：`../1.0.9/TROUBLESHOOTING.md`
+- [测试文档索引](README.md) · [完整规范](TESTING_SPECIFICATION.md)
+- [测试执行策略](TESTING_SPECIFICATION.md#8-测试执行策略)
+- [异步测试与手动清理](TESTING_SPECIFICATION.md#722-baseasynctest手动清理)
+- [故障排查指南](TESTING_SPECIFICATION.md#85-故障排查指南)
 
 ---
 

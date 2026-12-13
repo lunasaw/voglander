@@ -3,7 +3,7 @@
 > 版本 1.0.7 · 分支 `0608_dev` · 文档日期 2026-06-12 · **本文为实施方案，按此分阶段 TDD 落地**
 > 角色定位：voglander 作为多协议视频监控平台（GB28181 平台端 + 未来 ONVIF/GT1078/RTSP），本方案治理**协议接入层的对称性、可插拔性与技术债**，让"新增一个协议"从"改老代码"变成"加新实现"。
 > 依赖版本：**sip-gateway / gb28181 1.8.1**（pom 已钉）、zlm 1.0.11。本文所列代码事实均已对当前 `0608_dev` 主代码核对（非测试代码）。
-> 关联：[[sip-gateway-1.8.0-migration]]、[[gb28181-live-invite-channel-addressing]]、`doc/1.0.7/GB28181-DEVICE-MANAGEMENT-TECH-PLAN.md`（命令/事件全景）、`doc/1.0.7/LIVE-STREAM-CACHE-CALLBACK-SYNC-TECH-PLAN.md`（关流/缓存同步）。
+> 相关文档见[sip-gateway 1.8.0 接入方案](../1.0.2/SIP-GATEWAY-INTEGRATION-PLAN.md)、[INVITE 通道寻址与 Call-ID](GB28181-LIVE-INVITE-CALLID-SESSION-PLAN.md)、[设备管理](GB28181-DEVICE-MANAGEMENT-TECH-PLAN.md)、[关流与缓存同步](LIVE-STREAM-CACHE-CALLBACK-SYNC-TECH-PLAN.md)。
 
 ---
 
@@ -43,7 +43,7 @@ DeviceCommandService deviceCommandService = null;
 if (type.equals(DeviceAgreementEnum.GB28181_IPC.getType()) || type.equals(DeviceAgreementEnum.GB28181_NVR.getType())) {
     deviceCommandService = SpringBeanFactory.getBean(DeviceConstant.DeviceCommandService.DEVICE_AGREEMENT_SERVICE_NAME_GB28181);
 }
-AssertUtil.notNull(deviceCommandService, ServiceException.PARAMETER_ERROR, "该协议没���对应的实现方法");
+AssertUtil.notNull(deviceCommandService, ServiceException.PARAMETER_ERROR, "该协议没有对应的实现方法");
 ```
 
 - `DeviceCommandService` 接口本身设计良好（11 个协议无关方法：`ptzControl`/`startPlay`/`startPlayback`/`stopPlay`/`queryDevice`/`queryChannel`/`reboot`/`controlPlayback` 等，见 [`DeviceCommandService.java:16`](../../voglander-client/src/main/java/io/github/lunasaw/voglander/client/service/device/DeviceCommandService.java#L16)）。

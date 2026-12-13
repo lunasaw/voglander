@@ -10,6 +10,11 @@
 - [6. 测试环境隔离](#6-测试环境隔离)
 - [7. 测试数据管理](#7-测试数据管理)
 - [8. 测试执行策略](#8-测试执行策略)
+- [9. 测试覆盖率目标](#9-测试覆盖率目标)
+- [10. 测试最佳实践总结](#10-测试最佳实践总结)
+- [11. 测试模板快速参考](#11-测试模板快速参考)
+- [12. 附录](#12-附录)
+- [13. 外部依赖测试过滤机制](#13-外部依赖测试过滤机制)
 
 ---
 
@@ -854,8 +859,8 @@ public class MediaSessionManagerAsyncTest extends BaseAsyncTest {
 |-----|------|---------|
 | `mvn test` | 执行所有测试，外部服务不可用时自动跳过 | 本地开发、CI快速验证 |
 | `mvn test -Pintegration-tests` | 强制执行集成测试，外部服务不可用时失败 | CI完整验证、发布前检查 |
-| `mvn test -Dtest=DeviceManagerTest` | 执行单个测试类 | 单模块开发 |
-| `mvn test -Dtest=DeviceManagerTest#testAdd` | 执行单个测试方法 | 调试特定问题 |
+| `mvn test -pl voglander-web -am -Dsurefire.failIfNoSpecifiedTests=false -Dtest=ConfigBootSmokeTest` | 执行单个测试类 | 单模块开发 |
+| `mvn test -pl voglander-web -am -Dsurefire.failIfNoSpecifiedTests=false -Dtest=ConfigBootSmokeTest#inteYaml_noDuplicateKeys_loadsClean` | 执行单个测试方法 | 调试特定问题 |
 | `mvn test -DforkCount=2` | 并行执行测试（2个进程）| 加速测试执行 |
 | `./generate-coverage-report.sh` | 生成JaCoCo覆盖率报告 | 覆盖率分析 |
 
@@ -1092,7 +1097,7 @@ logging:
 
 **2. 单独执行失败的测试**：
 ```bash
-mvn test -Dtest=DeviceManagerTest#testAdd -X
+mvn test -pl voglander-web -am -Dsurefire.failIfNoSpecifiedTests=false -Dtest=ConfigBootSmokeTest#inteYaml_noDuplicateKeys_loadsClean -X
 ```
 
 **3. 检查测试配置加载**：
@@ -1431,10 +1436,10 @@ public class XxxE2eTest extends BaseE2eTest {
 
 ### 12.1 相关文档
 
-- `TEST_EXECUTION_GUIDE.md` — 测试执行命令详解
-- `MIGRATION_GUIDE.md` — 从BaseTest迁移到BaseAsyncTest指南
-- `SERVICE_SETUP.md` — Redis/PostgreSQL本地环境搭建
-- `TROUBLESHOOTING.md` — 测试问题排查手册
+- [测试文档索引与检查清单](README.md) · [快速参考](TESTING_QUICK_REFERENCE.md)
+- [测试命令矩阵](#81-测试命令矩阵) · [故障排查指南](#85-故障排查指南)
+- [同步与异步测试基类](#44-manager-层集成测试) · [测试数据清理策略](#72-测试数据清理策略)
+- [Redis、PostgreSQL 等外部依赖的本地开发配置](EXTERNAL_DEPENDENCY_TESTING.md#7-本地开发最佳实践)
 
 ### 12.2 关键类路径
 
