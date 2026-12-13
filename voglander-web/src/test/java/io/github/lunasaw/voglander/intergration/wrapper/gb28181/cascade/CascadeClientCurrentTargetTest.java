@@ -78,7 +78,11 @@ class CascadeClientCurrentTargetTest {
         current.setRegisterStatus(RegisterStatus.ONLINE);
         scheduler.refreshRegistrations();
         scheduler.refreshRegistrations();
-        verify(timer, times(2)).scheduleWithFixedDelay(any(), anyLong(), anyLong(), eq(TimeUnit.SECONDS));
+        // 有效期改变只替换续期，保活沿用原任务；再次刷新不重复排程。
+        verify(timer).scheduleWithFixedDelay(any(), eq(0L), eq(2400L), eq(TimeUnit.SECONDS));
+        verify(timer).scheduleWithFixedDelay(any(), eq(0L), eq(1200L), eq(TimeUnit.SECONDS));
+        verify(timer).scheduleWithFixedDelay(any(), eq(60L), eq(60L), eq(TimeUnit.SECONDS));
+        verify(timer, times(3)).scheduleWithFixedDelay(any(), anyLong(), anyLong(), eq(TimeUnit.SECONDS));
     }
 
     @Test
