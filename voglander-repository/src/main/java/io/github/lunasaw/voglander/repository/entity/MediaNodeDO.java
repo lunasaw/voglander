@@ -8,6 +8,7 @@ import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 
+import io.github.lunasaw.voglander.repository.sql.NumericBooleanTypeHandler;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -65,11 +66,13 @@ public class MediaNodeDO implements Serializable {
     /**
      * 是否启用 1启用 0禁用
      */
+    @TableField(typeHandler = NumericBooleanTypeHandler.class)
     private Boolean enabled;
 
     /**
      * 是否启用Hook 1启用 0禁用
      */
+    @TableField(typeHandler = NumericBooleanTypeHandler.class)
     private Boolean hookEnabled;
 
     /**
