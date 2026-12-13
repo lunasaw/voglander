@@ -376,13 +376,17 @@ public class MediaPlayServiceImpl implements MediaPlayService {
     }
 
     private void releaseLocked(String streamId) {
+        LiveSessionInfo ending = liveStreamRegistry.getSession(streamId);
+        // DECR 会在键不存在时创建零值引用。快照也可能只是过期，须确认会话已关闭。
+        if (ending == null && isClosed(mediaSessionManager.getByStreamId(streamId))) {
+            return;
+        }
         long ref = liveStreamRegistry.decRef(streamId);
         if (ref > 0) {
             // 仍有观看者，保活
             renewLocked(streamId);
             return;
         }
-        LiveSessionInfo ending = liveStreamRegistry.getSession(streamId);
         if (ending != null && MediaSessionConstant.Type.PLAYBACK.equals(ending.getSessionType())) {
             // Playback windows have unique stream IDs. Closing the last holder must terminate
             // the archive and release its RTP ports instead of waiting for the live reuse grace period.
@@ -507,6 +511,11 @@ public class MediaPlayServiceImpl implements MediaPlayService {
                 log.debug("忽略不属于当前会话的下线回调, streamId={}, serverId={}", streamId, serverId);
                 return false;
             }
+            // 旧版本重复停止可能留下零引用和待回收键。关流锁内复核，只清残留，不再发 BYE 和通知。
+            if (isClosed(session) && liveStreamRegistry.getSession(streamId) == null) {
+                clearStreamState(streamId);
+                return true;
+            }
             doCloseStream(streamId, sseReason, session);
             return true;
         } finally {
@@ -524,7 +533,11 @@ public class MediaPlayServiceImpl implements MediaPlayService {
             return serverId.equals(cached.getNodeServerId());
         }
         // 重复回调可能在上一次收尾释放建流锁后才进入，避免再次终止已关会话。
-        return session != null && !Integer.valueOf(MediaSessionConstant.Status.CLOSED).equals(session.getStatus());
+        return session != null && !isClosed(session);
+    }
+
+    private static boolean isClosed(MediaSessionDTO session) {
+        return session != null && Integer.valueOf(MediaSessionConstant.Status.CLOSED).equals(session.getStatus());
     }
 
     /** 在关流锁内沿用刚核对的会话，不能再次按可复用的 streamId 选择终止目标。 */
@@ -577,9 +590,13 @@ public class MediaPlayServiceImpl implements MediaPlayService {
         // 3. SSE live.closed（reason 透传来源）+ 4. 清 Registry + 5. 删 pending_close key（幂等收尾，总是执行）
         sseEventBus.publish(new SseEvent("live.closed",
             java.util.Map.of("streamId", streamId, "reason", sseReason)));
+        clearStreamState(streamId);
+        log.info("[closeStream] 关流完成, streamId={}, reason={}", streamId, sseReason);
+    }
+
+    private void clearStreamState(String streamId) {
         liveStreamRegistry.remove(streamId);
         stringRedisTemplate.delete(PENDING_CLOSE_PREFIX + streamId);
-        log.info("[closeStream] 关流完成, streamId={}, reason={}", streamId, sseReason);
     }
 
     // ================================
