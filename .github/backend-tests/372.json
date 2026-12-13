@@ -1,0 +1,14 @@
+{
+  "files": [
+    "voglander-manager/src/main/java/io/github/lunasaw/voglander/manager/manager/DeviceManager.java",
+    "voglander-web/src/main/java/io/github/lunasaw/voglander/web/api/device/DeviceController.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/device/DeviceDeletionCacheTest.java"
+  ],
+  "reason": "#372 用业务创建并删除通道预热，单删及多设备批删后检查主键与业务键失效、拒绝再次创建且无孤立通道，保留非目标设备及 ONVIF 整批拦截。",
+  "fixture": "redis",
+  "tests": [
+    "io.github.lunasaw.voglander.web.api.device.DeviceDeletionCacheTest#singleDeleteRejectsChannelRecreation",
+    "io.github.lunasaw.voglander.web.api.device.DeviceDeletionCacheTest#batchDeleteRejectsChannelRecreationForEachDevice",
+    "io.github.lunasaw.voglander.web.api.device.DeviceDeletionCacheTest#protectedDeviceBlocksSingleAndWholeBatch"
+  ]
+}
