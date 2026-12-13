@@ -9,8 +9,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import java.util.Collections;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.Set;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -18,6 +19,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.web.bind.annotation.RequestBody;
 
 import io.github.lunasaw.voglander.client.domain.task.TaskCapabilities;
 import io.github.lunasaw.voglander.common.constant.task.TaskConstant;
@@ -38,7 +40,10 @@ import io.github.lunasaw.voglander.service.task.LongTaskHandlerRegistry;
 import io.github.lunasaw.voglander.client.service.task.LongTaskHandler;
 import io.github.lunasaw.voglander.web.api.task.assembler.BusinessTaskWebAssembler;
 import io.github.lunasaw.voglander.web.api.task.req.BusinessTaskControlReq;
+import io.github.lunasaw.voglander.web.api.task.req.BusinessTaskRetryReq;
 import io.github.lunasaw.voglander.web.api.auth.AuthenticatedUserResolver;
+import io.swagger.v3.core.converter.ModelConverters;
+import io.swagger.v3.oas.models.media.Schema;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("Business-task control permission and state boundary")
@@ -121,6 +126,24 @@ class BusinessTaskControlControllerTest {
         controller().pause("btask_1", "Bearer token", command(3));
 
         verify(taskManager).pause(any());
+    }
+
+    @Test
+    void requestSchemas_shouldSeparateRetryFromVersionedControls() {
+        assertEquals(Set.of("executionId", "idempotencyKey"), requiredFields("retry"));
+        for (String action : Arrays.asList("pause", "resume", "cancel")) {
+            assertEquals(Set.of("expectedVersion"), requiredFields(action), action);
+        }
+    }
+
+    private Set<String> requiredFields(String action) {
+        Class<?> request = Arrays.stream(BusinessTaskController.class.getDeclaredMethods())
+            .filter(method -> method.getName().equals(action))
+            .flatMap(method -> Arrays.stream(method.getParameters()))
+            .filter(parameter -> parameter.isAnnotationPresent(RequestBody.class))
+            .findFirst().orElseThrow().getType();
+        Schema<?> schema = ModelConverters.getInstance().readAllAsResolvedSchema(request).schema;
+        return Set.copyOf(schema.getRequired());
     }
 
     @Test
@@ -216,6 +239,40 @@ class BusinessTaskControlControllerTest {
     }
 
     @Test
+    void retry_shouldRejectMissingFieldsBeforeExecutionLookup() {
+        authorize();
+        when(taskManager.getByTaskId(eq("btask_1"), any())).thenReturn(task("FAILED"));
+        when(handlerRegistry.require("IMAGE_COLLECTION", 1)).thenReturn(handler);
+        when(handler.capabilities()).thenReturn(new TaskCapabilities(false, true, true, true, false));
+
+        for (String missing : Arrays.asList(null, "  ")) {
+            var noExecution = commandWithExecution(missing);
+            var noKey = commandWithExecution("bexec_1");
+            noKey.setIdempotencyKey(missing);
+            for (var request : Arrays.asList(noExecution, noKey)) {
+                ServiceException error = assertThrows(ServiceException.class,
+                    () -> controller().retry("btask_1", "Bearer token", request));
+                assertEquals(ServiceExceptionEnum.TASK_RETRY_NOT_ALLOWED.getCode(), error.getCode());
+            }
+        }
+        verifyNoInteractions(executionManager, createService);
+    }
+
+    @Test
+    void retry_shouldRejectMissingControlPermission() {
+        UserDTO user = new UserDTO();
+        user.setId(7L);
+        user.setPermissions(Collections.singletonList(TaskConstant.PERMISSION_QUERY));
+        when(authService.getUserByToken("token")).thenReturn(user);
+
+        ServiceException error = assertThrows(ServiceException.class,
+            () -> controller().retry("btask_1", "Bearer token", commandWithExecution("bexec_1")));
+
+        assertEquals(ServiceExceptionEnum.TASK_PERMISSION_DENIED.getCode(), error.getCode());
+        verifyNoInteractions(taskManager, executionManager, createService);
+    }
+
+    @Test
     @DisplayName("authorized retry delegates new-fact creation with idempotency key")
     void retry_shouldDelegateManualRetry() {
         authorize();
@@ -258,8 +315,9 @@ class BusinessTaskControlControllerTest {
         return command;
     }
 
-    private BusinessTaskControlReq commandWithExecution(String executionId) {
-        BusinessTaskControlReq command = command(3);
+    private BusinessTaskRetryReq commandWithExecution(String executionId) {
+        BusinessTaskRetryReq command = new BusinessTaskRetryReq();
+        command.setIdempotencyKey("retry-1");
         command.setExecutionId(executionId);
         return command;
     }

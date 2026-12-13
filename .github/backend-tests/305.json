@@ -1,0 +1,20 @@
+{
+  "files": [
+    "voglander-web/src/main/java/io/github/lunasaw/voglander/web/api/task/BusinessTaskController.java",
+    "voglander-web/src/main/java/io/github/lunasaw/voglander/web/api/task/req/BusinessTaskRetryReq.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/task/BusinessTaskControlControllerTest.java"
+  ],
+  "reason": "人工重试单独声明执行 ID 与幂等键，验证请求契约、授权、执行归属、版本复核、首次受理与重复提交，并保护暂停、恢复、取消的版本校验。",
+  "tests": [
+    "io.github.lunasaw.voglander.web.api.task.BusinessTaskControlControllerTest#requestSchemas_shouldSeparateRetryFromVersionedControls",
+    "io.github.lunasaw.voglander.web.api.task.BusinessTaskControlControllerTest#controls_shouldRejectMissingExpectedVersionBeforeTaskLookup",
+    "io.github.lunasaw.voglander.web.api.task.BusinessTaskControlControllerTest#retry_shouldRejectUnsupportedCapability",
+    "io.github.lunasaw.voglander.web.api.task.BusinessTaskControlControllerTest#retry_shouldDelegateManualRetry",
+    "io.github.lunasaw.voglander.web.api.task.BusinessTaskControlControllerTest#retry_shouldRejectMissingFieldsBeforeExecutionLookup",
+    "io.github.lunasaw.voglander.web.api.task.BusinessTaskControlControllerTest#retry_shouldRejectMissingControlPermission",
+    "io.github.lunasaw.voglander.service.task.BizTaskManualRetryTest#manualRetry_shouldCreateNewOnceTaskWithoutMutatingOriginalFacts",
+    "io.github.lunasaw.voglander.service.task.BizTaskManualRetryTest#manualRetry_shouldReturnExistingIdempotentTaskWithoutCreatingAgain",
+    "io.github.lunasaw.voglander.service.task.BizTaskManualRetryTest#manualRetry_shouldRejectExecutionOwnedByAnotherTask",
+    "io.github.lunasaw.voglander.service.task.BizTaskManualRetryTest#scopeOrVersionChangeAfterAuthorizationRejectsBeforeReadingConfiguration"
+  ]
+}

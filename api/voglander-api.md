@@ -71,7 +71,7 @@ GET /api/v1/business-task-executions/{executionId}
 
 ## POST 任务控制
 
-以下端点均接受可选 `BusinessTaskControlReq` 请求体：`expectedVersion: integer`、`executionId: string`、`idempotencyKey: string`、`reason: string`，并返回 `AjaxResult<BusinessTaskDetailVO>`。
+以下端点均返回 `AjaxResult<BusinessTaskDetailVO>`。暂停、恢复和取消使用 `BusinessTaskControlReq`，必须提供非负整数 `expectedVersion`。人工重试使用 `BusinessTaskRetryReq`，必须提供非空白的 `executionId` 和 `idempotencyKey`，兼容传入 `expectedVersion`。各操作均可传入 `reason`。
 
 | 操作 | 方法与路径 | 权限 |
 | --- | --- | --- |
@@ -80,7 +80,7 @@ GET /api/v1/business-task-executions/{executionId}
 | 取消 | `POST /api/v1/business-tasks/{taskId}:cancel` | `Task:Control` |
 | 人工重试 | `POST /api/v1/business-tasks/{taskId}:retry` | `Task:Control` |
 
-人工重试要求 `executionId` 与 `idempotencyKey`，会创建新的 ONCE 任务，原任务和执行历史保持不变。
+人工重试时，服务端核对失败执行的归属，并重新检查授权时读到的任务状态和版本。首次受理会创建新的 ONCE 任务，保留原任务和执行历史。同一所有者、同一任务类型下，用相同幂等键重放相同内容会返回已受理的任务。将该键用于不同内容会返回 HTTP 409 和业务码 `600007`。缺少必填字段或执行不属于当前可见任务时，返回 HTTP 409 和业务码 `720011`。
 
 ### BusinessTaskVO（安全任务摘要）
 
