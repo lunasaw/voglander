@@ -48,7 +48,7 @@
 
 | 必读 | 目的 |
 |------|------|
-| `CLAUDE.md` | 架构��定、编码规则全景 |
+| `CLAUDE.md` | 架构约定、编码规则全景 |
 | 同业务域的现有 Manager + Service + DO | 识别命名约定、缓存键格式 |
 | `voglander-common` 中对应枚举/异常 | 确认 `ServiceExceptionEnum` 是否已有对应类型 |
 | `sql/` 或已有 schema | 了解 DB 约束（UNIQUE KEY、索引） |
@@ -158,7 +158,7 @@ grep -rn "gb28181\|sip-gateway\|SipLayer\|ServerCommandSender" --include="*.java
 #### 缓存与一致性
 
 - [ ] Manager 中增/改/删后调用 `clearCache(id, oldKey, newKey)` 双清
-- [ ] Repository 层缓���只用 `@Cached`/`@Cacheable`，key 用主键或唯一字段，存 DO 的 JSON
+- [ ] Repository 层缓存只用 `@Cached`/`@Cacheable`，key 用主键或唯一字段，存 DO 的 JSON
 - [ ] `saveOrUpdate` 前先按业务主键查重，避免 UNIQUE 约束冲突
 
 #### 异常与校验
@@ -482,6 +482,6 @@ public void notify(GatewayEvent event) { ... }
 | Manager 公开方法返回 DO | 上层拿到 DO 直接操作 DB | 返回 DTO，DO 保持 private |
 | 时间字段用 `Date` / `Timestamp` | 序列化不一致 | DO/DTO 用 `LocalDateTime`，VO 用 Unix 毫秒 |
 | 用 Jackson 或 Gson | 与项目统一 FastJSON2 冲突 | 全部用 `FastJSON2` |
-| `saveOrUpdate` 不先查重 | UNIQUE 约束异��� | 先按业务主键查，再决定 save 或 update |
+| `saveOrUpdate` 不先查重 | UNIQUE 约束异常 | 先按业务主键查，再决定 save 或 update |
 | `@Cacheable` 放在 Manager 层 | 缓存粒度过粗，难以精准清理 | 缓存只放 Repository 层单对象查询 |
 | SIP 会话 `@Transactional` | 长事务 MySQL 锁等待 | 手动清理 + 唯一键并发隔离 |

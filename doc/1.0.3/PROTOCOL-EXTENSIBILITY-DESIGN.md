@@ -2,7 +2,7 @@
 
 > 版本：1.0.3 ｜ 编写日期：2026-06-01 ｜ 对应分支：`dev_merge_sip`
 > 基线：sip-gateway 1.8.0 接入完成 + GB28181 出站命令 envelope 化完成
-> 配套：[ARCHITECTURE.md](./ARCHITECTURE.md)（现状架构）｜ [OPTIMIZATION-DESIGN.md](./OPTIMIZATION-DESIGN.md)（高并发优化）｜ [BUSINESS-INTEGRATION-GUIDE.md](../../../sip-proxy/doc/plans/1.8.0/BUSINESS-INTEGRATION-GUIDE.md)（sip-gateway 接入指南）
+> 配套：[ARCHITECTURE.md](./ARCHITECTURE.md)（现状架构）｜ [OPTIMIZATION-DESIGN.md](./OPTIMIZATION-DESIGN.md)（高并发优化）｜ [BUSINESS-INTEGRATION-GUIDE.md](https://github.com/lunasaw/Sip-Proxy/blob/553ac85f27f09732d4cf8783f1251d40b4634bf7/doc/plans/1.8.0/BUSINESS-INTEGRATION-GUIDE.md)（sip-gateway 接入指南）
 >
 > **文档性质**：可扩展性设计稿（**非已落地代码**）。目标是让底层通信协议（乃至底层 gateway 产品）可插拔，新增一种协议/接入一个新 gateway 方案时，核心业务层（manager/service/web）零改动。所有接口签名为**建议定义**，落地前以本文为准、以源码现状为对照。
 
@@ -44,7 +44,7 @@
 
 ## 2. sip-gateway 1.8.0 完整性复核
 
-对照 [BUSINESS-INTEGRATION-GUIDE §2.8](../../../sip-proxy/doc/plans/1.8.0/BUSINESS-INTEGRATION-GUIDE.md) 服务端（角色 A）Checklist，逐项核验源码：
+对照 [BUSINESS-INTEGRATION-GUIDE §2.8](https://github.com/lunasaw/Sip-Proxy/blob/553ac85f27f09732d4cf8783f1251d40b4634bf7/doc/plans/1.8.0/BUSINESS-INTEGRATION-GUIDE.md) 服务端（角色 A）Checklist，逐项核验源码：
 
 | # | 项 | 状态 | 证据 |
 |---|---|------|------|
@@ -465,7 +465,7 @@ voglander-integration/wrapper/
 
 | 项 | 说明 | 缓解 |
 |----|------|------|
-| `DeviceEvent.payload` 仍是 `Map` | 归一化未到强类型，各 handler 仍�� FastJSON2 解析 | 与现状一致；强类型化是后续可选项，不阻塞可扩展性 |
+| `DeviceEvent.payload` 仍是 `Map` | 归一化未到强类型，各 handler 仍用 FastJSON2 解析 | 与现状一致；强类型化是后续可选项，不阻塞可扩展性 |
 | 门面方法的「协议能力差异」 | ONVIF 无 callId/国标语义，部分门面方法不适用 | 门面契约：不支持返回 `failure(NOT_SUPPORTED)`；调用方判 `ResultDTO` |
 | 单一 `BusinessNotifier` 限制 | 框架只允许一个 → 多 vendor 同进程时，sip-gateway 的 notifier 仍是它专属入口 | 不同 vendor 用各自 inbound 适配器（非 BusinessNotifier），统一汇入 dispatcher，无冲突 |
 | 搬迁 switch 的回归风险 | S2 平移逻辑可能漏分支 | 平移后逐条对照 `ARCHITECTURE.md §7.2` 事件表；保留原 notifier git 历史可比对 |

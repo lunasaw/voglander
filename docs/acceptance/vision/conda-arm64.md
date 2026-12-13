@@ -14,7 +14,7 @@
 
 ## 手工复跑
 
-[夹具与包锁](../../plugins/vision-runtime/runner/acceptance/arm64/) 仅供隔离 ARM64 验收。预载本次固定的 Linux ARM64 Maven/Temurin 17 镜像：本地 image ID `sha256:e46c5cbe19bc81a4422b94f45786ae3f9527352c25b740c5af3315b3065109b4`；对应发布镜像摘要 `docker.m.daocloud.io/library/maven@sha256:e4a7ace3dc0d645ed97f8d9ad0b0d3f0b14fa8d150138f27f116d7105a639b82`。本地 Git 必须包含上述 #151 pin；只用新临时目录。
+[夹具与包锁](../../../plugins/vision-runtime/runner/acceptance/arm64/) 仅供隔离 ARM64 验收。预载本次固定的 Linux ARM64 Maven/Temurin 17 镜像：本地 image ID `sha256:e46c5cbe19bc81a4422b94f45786ae3f9527352c25b740c5af3315b3065109b4`；对应发布镜像摘要 `docker.m.daocloud.io/library/maven@sha256:e4a7ace3dc0d645ed97f8d9ad0b0d3f0b14fa8d150138f27f116d7105a639b82`。本地 Git 必须包含上述 #151 pin；只用新临时目录。
 
 ```sh
 export FIXTURE_DIR=$(mktemp -d)

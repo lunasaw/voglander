@@ -3,7 +3,7 @@
 > **版本**：voglander `1.0.2-SNAPSHOT` · sip-gateway `1.8.0`
 > **首次撰写**：2026-05-29 · **回写更新**：2026-06-01 · **完成时间**：2026-06-01
 > **状态**：Stage 1-5 全部落地，63/63 测试通过
-> **关联文档**：[../../README.md](../../README.md) §📡 GB28181 接入方案、[sip-proxy/sip-gateway/README.md](../../../sip-proxy/sip-gateway/README.md)
+> **关联文档**：[Voglander 项目首页](../../README.md)、[sip-proxy/sip-gateway/README.md](https://github.com/lunasaw/Sip-Proxy/blob/553ac85f27f09732d4cf8783f1251d40b4634bf7/sip-gateway/README.md)
 
 ---
 
@@ -171,7 +171,7 @@ sip:
     enabled: ${local.sip.client.enabled:false}
     # ... 其他
 
-# sip-gateway 1.8.0 ���关配置
+# sip-gateway 1.8.0 网关配置
 gateway:
   node-id: ${local.gateway.node-id:node-1}
   forward-timeout-ms: ${local.gateway.forward-timeout-ms:3000}
@@ -364,7 +364,7 @@ gateway:
 ## 附录 D：关键文件清单（最终态）
 
 ### 新建（已完成）
-| ���径 | 用途 |
+| 路径 | 用途 |
 |---|---|
 | `voglander-integration/.../gb28181/notifier/VoglanderBusinessNotifier.java` | 统一事件回调 |
 | `voglander-integration/.../gb28181/store/RedisInviteContextStore.java` | 多节点 INVITE 上下文 |
@@ -395,9 +395,9 @@ gateway:
 
 ## 附录 E：参考资料
 
-- [sip-proxy / sip-gateway README](../../../sip-proxy/sip-gateway/README.md) — 接入面总览
-- [sip-proxy / SIP-GATEWAY-AGGREGATION-PLAN.md](../../../sip-proxy/doc/plans/1.8.0/SIP-GATEWAY-AGGREGATION-PLAN.md) — 父聚合主纲领
-- [sip-proxy / UNIFIED-ENVELOPE-PLAN.md](../../../sip-proxy/doc/plans/1.8.0/UNIFIED-ENVELOPE-PLAN.md) — envelope schema 与全量映射表
-- [sip-proxy / GB28181-GATEWAY-MODULE-PLAN.md](../../../sip-proxy/doc/plans/1.8.0/GB28181-GATEWAY-MODULE-PLAN.md) — 代码迁移执行手册
+- [sip-proxy / sip-gateway README](https://github.com/lunasaw/Sip-Proxy/blob/553ac85f27f09732d4cf8783f1251d40b4634bf7/sip-gateway/README.md) — 接入面总览
+- [sip-proxy / SIP-GATEWAY-AGGREGATION-PLAN.md](https://github.com/lunasaw/Sip-Proxy/blob/553ac85f27f09732d4cf8783f1251d40b4634bf7/doc/plans/1.8.0/SIP-GATEWAY-AGGREGATION-PLAN.md) — 父聚合主纲领
+- [sip-proxy / UNIFIED-ENVELOPE-PLAN.md](https://github.com/lunasaw/Sip-Proxy/blob/553ac85f27f09732d4cf8783f1251d40b4634bf7/doc/plans/1.8.0/UNIFIED-ENVELOPE-PLAN.md) — envelope schema 与全量映射表
+- [sip-proxy / GB28181-GATEWAY-MODULE-PLAN.md](https://github.com/lunasaw/Sip-Proxy/blob/553ac85f27f09732d4cf8783f1251d40b4634bf7/doc/plans/1.8.0/GB28181-GATEWAY-MODULE-PLAN.md) — 代码迁移执行手册
 - [voglander / CLAUDE.md](../../CLAUDE.md) §集成层 GB28181 — 业务方实施约束
 - [voglander / README.md](../../README.md) §📡 GB28181 接入方案 — 业务方接入文档

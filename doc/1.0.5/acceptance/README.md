@@ -1,6 +1,6 @@
 # 1.0.5 真实联调验收清单
 
-> 适用范围：本机/预发环境，不进 CI。自动化 E2E 在 `voglander-web/src/test/` 覆盖。
+> 这是 1.0.5 的历史清单。[直播验收脚本](run-live-acceptance.sh)依赖当时的表数量、测试账号和模拟通道，仅用于本机或预发的隔离环境，不进 CI。自动化 E2E 见[后端测试目录](../../../voglander-web/src/test/)，复核结果见[当版验收报告](../VISUALIZATION-ACCEPTANCE-REPORT.md)。
 
 ## 环境前置
 
@@ -23,6 +23,6 @@ mvn spring-boot:run -pl voglander-web -Dlocal.zlm.port=8082
 ## 执行
 
 ```bash
-cd doc/1.0.5/acceptance
-bash run-live-acceptance.sh
+# 在另一个终端从后端仓库根目录运行，脚本默认从这里查找 SQLite 文件
+bash doc/1.0.5/acceptance/run-live-acceptance.sh
 ```

@@ -172,7 +172,7 @@ SupplierSipTransportE2eTest.udp_unregister_sets_offline — 同上
 - 现象：`SqliteSchemaInitializer` 用 `ResourceDatabasePopulator`（`continueOnError=false`）执行 `voglander-sqlite.sql`，**只建出 15 张表即中断**（`tb_cascade_platform` 在 L681 未建），但 sentinel 表 `tb_user` 已建 → 后续启动判定"已初始化"跳过，schema 永久残缺；启动时 `CascadeClientScheduler.@PostConstruct` 查 `tb_cascade_platform` 报 `no such table` → 启动失败。
 - 关键证据：**同一脚本经 sqlite3 CLI 执行可建全 17 张 tb_ 表（EXIT=0）**，故脚本本身正确，问题在 Spring `ResourceDatabasePopulator` 的语句切分/执行。
 - 次生问题：`CascadeClientScheduler.@PostConstruct` 直接查库，与 `SqliteSchemaInitializer` 无依赖顺序保证（空库 + 二者 @PostConstruct 竞态）。
-- 验收处置：以权威脚本 `sqlite3 app.db < sql/voglander-sqlite.sql` 直接建全��（即 CLAUDE.md 记载的 DBA 初始化路径）后启动成功。
+- 验收处置：以权威脚本 `sqlite3 app.db < sql/voglander-sqlite.sql` 直接建全表（即 CLAUDE.md 记载的 DBA 初始化路径）后启动成功。
 - 建议修复：① 排查 populator 切分失败的具体语句（疑似多语句/分号转义）；② `CascadeClientScheduler` 启动查询加容错（表不存在跳过）或 `@DependsOn` 初始化器；③ 或改 `continueOnError=true` 但需保证幂等。
 
 ### 🟡 P1/P2 功能缺陷

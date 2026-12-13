@@ -60,7 +60,7 @@ Voglander 是基于 **Spring Boot 3.5.3 + Java 17** 的企业级视频监控平�
                                         │ HTTP/REST (AjaxResult)
                                         ▼
         ┌───────────────────────────────────────────────────────────┐
-        │                    Voglander 后端 (本工程)                  ���
+        │                    Voglander 后端 (本工程)                  │
         │                                                             │
         │   ┌──────────┐   GB28181/SIP    ┌─────────────────────┐    │
         │   │  SIP 网关 │◀────────────────▶│  IPC / NVR / 下级平台 │    │
@@ -312,7 +312,7 @@ VoglanderBusinessNotifier.notify(GatewayEvent)   @Async("sipNotifierExecutor")
 ShardDispatcher.dispatch(DeviceEvent)
    │   shardKey = deviceId 优先，null 退回 correlationId；哈希到 N 个 EventShard（默认 16）
    │   每槽 BlockingQueue(2000) + 单线程消费 → 同设备/同会话串行，跨设备并发
-   ��� ③ 协议路由
+   ▼ ③ 协议路由
 InboundEventDispatcher.dispatch(DeviceEvent)
    │   按 event.protocol() 路由；未注册协议安全丢弃（log.warn）
    ▼ ④ 协议处理
@@ -494,7 +494,7 @@ voglander-service/.../live/protocol/
 └── impl/Gb28181MediaProtocolHandler   # GB28181 实现
 ```
 
-- `MediaProtocolHandler.establish(ctx)`：**只下发指令、不等待流就绪**。GB28181 实现 = `resolveMediaIp(node)`（优先 `tb_media_node.extend.mediaIp` NAT 覆盖）+ `openRtpServer`（port=0 自动分配）+ `inviteRealTimePlayWithCallId`（同步��回真实 SIP Call-ID）。
+- `MediaProtocolHandler.establish(ctx)`：**只下发指令、不等待流就绪**。GB28181 实现 = `resolveMediaIp(node)`（优先 `tb_media_node.extend.mediaIp` NAT 覆盖）+ `openRtpServer`（port=0 自动分配）+ `inviteRealTimePlayWithCallId`（同步拿回真实 SIP Call-ID）。
 - `MediaProtocolHandler.terminate(ctx)`：须**幂等**。GB28181 实现 = `closeRtpServer` + `sendBye`，缺字段时跳过对应步骤而非报错。
 - `MediaProtocolRouter.resolveForDevice(deviceId)`：查设备 → `DeviceAgreementEnum.getProtocol()` 折算纯协议 → 路由表取 handler（与 §8.1 同构）。
 - `MediaPlayServiceImpl` 三处接线 handler：
