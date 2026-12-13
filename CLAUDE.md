@@ -19,8 +19,8 @@ mvn clean package -pl voglander-web         # 打包
 ### 测试
 ```bash
 mvn test                                              # 全部测试（集成测试自动跳过或按需执行）
-mvn test -Dtest=DeviceManagerTest                     # 单个测试类
-mvn test -Dtest=DeviceManagerTest#testCreateDevice    # 单个测试方法
+mvn test -pl voglander-web -am -Dsurefire.failIfNoSpecifiedTests=false -Dtest=ConfigBootSmokeTest  # 单个测试类
+mvn test -pl voglander-web -am -Dsurefire.failIfNoSpecifiedTests=false -Dtest=ConfigBootSmokeTest#inteYaml_noDuplicateKeys_loadsClean  # 单个测试方法
 mvn test -Dspring.profiles.active=test                # 指定 profile
 
 # 集成测试 Profile：显式运行需要外部服务的集成测试
@@ -44,7 +44,7 @@ mvn test -Dtest=PostgreSQLIntegrationTest
 >
 > **服务可用性检测**：集成测试使用 `Assumptions.assumeTrue()` 检测外部服务（Redis/PostgreSQL），不可用时自动跳过。
 >
-> 详细测试指南见 `doc/1.0.9/TEST_EXECUTION_GUIDE.md`
+> 详细测试指南见[测试文档索引](docs/development/testing/README.md)。
 
 ### 覆盖率（JaCoCo 聚合）
 ```bash
@@ -390,11 +390,7 @@ void checkRedisAvailable() {
 
 ### 详细文档
 
-完整测试执行指南、迁移指南、故障排查见 `doc/1.0.9/`：
-- `TEST_EXECUTION_GUIDE.md` — 测试执行命令与场景
-- `MIGRATION_GUIDE.md` — 从 BaseTest 迁移到 BaseAsyncTest
-- `SERVICE_SETUP.md` — Redis/PostgreSQL 本地设置
-- `TROUBLESHOOTING.md` — 常见问题与解决方案
+参阅[测试执行与排错](docs/development/testing/README.md#执行与排错)，包括 Maven 命令、异步测试清理、外部服务隔离和常见问题。
 
 - **业务层（Controller/Service）禁用** `@SpringBootTest`/`@WebMvcTest`/`@MockitoBean`，纯 Mockito 单元测试
 - **Manager 必须集成测试**（`BaseTest` 或 `BaseAsyncTest`）。依赖分层：`IService<DO>` 用 `@Autowired`；Assembler/外部集成用 `@MockitoBean`（Assembler 用 `thenAnswer` 做双向转换）；用 `@BeforeEach/@AfterEach` 清理数据 + 缓存

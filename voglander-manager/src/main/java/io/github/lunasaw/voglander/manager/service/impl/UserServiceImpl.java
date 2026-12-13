@@ -97,7 +97,8 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, UserDO> implements 
             .like(StringUtils.isNotBlank(dto.getEmail()), UserDO::getEmail, dto.getEmail())
             .like(StringUtils.isNotBlank(dto.getPhone()), UserDO::getPhone, dto.getPhone())
             .eq(dto.getStatus() != null, UserDO::getStatus, dto.getStatus())
-            .orderByDesc(UserDO::getCreateTime);
+            .orderByDesc(UserDO::getCreateTime)
+            .orderByAsc(UserDO::getId);
 
         IPage<UserDO> pageResult = this.page(page, queryWrapper);
         IPage<UserDTO> result = UserAssembler.toDTOPage(pageResult);

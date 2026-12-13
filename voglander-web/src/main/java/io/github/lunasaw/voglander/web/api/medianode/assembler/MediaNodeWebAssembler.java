@@ -1,5 +1,6 @@
 package io.github.lunasaw.voglander.web.api.medianode.assembler;
 
+import com.baomidou.mybatisplus.core.metadata.IPage;
 import io.github.lunasaw.voglander.manager.domaon.dto.MediaNodeDTO;
 import io.github.lunasaw.voglander.web.api.medianode.req.MediaNodeCreateReq;
 import io.github.lunasaw.voglander.web.api.medianode.req.MediaNodeUpdateReq;
@@ -7,7 +8,6 @@ import io.github.lunasaw.voglander.web.api.medianode.vo.MediaNodeListResp;
 import io.github.lunasaw.voglander.web.api.medianode.vo.MediaNodeVO;
 import org.springframework.stereotype.Component;
 
-import java.util.Collections;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -99,14 +99,10 @@ public class MediaNodeWebAssembler {
     }
 
     /**
-     * MediaNodeVO列表转MediaNodeListResp
-     *
-     * @param voList MediaNodeVO列表
-     * @return MediaNodeListResp
+     * 节点分页结果转列表响应。
      */
-    public static MediaNodeListResp toListResp(List<MediaNodeVO> voList) {
-        MediaNodeListResp resp = new MediaNodeListResp();
-        resp.setItems(voList != null ? voList : Collections.emptyList());
-        return resp;
+    public static MediaNodeListResp toListResp(IPage<MediaNodeDTO> page) {
+        List<MediaNodeVO> items = page.getRecords().stream().map(MediaNodeVO::convertVO).toList();
+        return new MediaNodeListResp(items, page.getTotal());
     }
 }

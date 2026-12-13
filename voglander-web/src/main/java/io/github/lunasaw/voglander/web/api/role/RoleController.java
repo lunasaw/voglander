@@ -57,7 +57,7 @@ public class RoleController {
         IPage<RoleDTO> page = roleService.getRoleList(dto);
         List<RoleVO> voList = RoleWebAssembler.toVOList(page.getRecords());
 
-        RoleListResp resp = new RoleListResp(voList);
+        RoleListResp resp = new RoleListResp(voList, page.getTotal());
         return AjaxResult.success(resp);
     }
 

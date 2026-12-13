@@ -34,8 +34,6 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.List;
-
 /**
  * 用户控制器
  *
@@ -87,10 +85,7 @@ public class UserController {
         UserDTO dto = UserWebAssembler.toDTO(req);
         IPage<UserDTO> page = userService.getUserList(dto);
 
-        List<UserVO> userVOList = UserWebAssembler.toVOList(page.getRecords());
-        UserListResp response = UserWebAssembler.toListResp(userVOList);
-
-        return AjaxResult.success(response);
+        return AjaxResult.success(UserWebAssembler.toListResp(page));
     }
 
     /**
