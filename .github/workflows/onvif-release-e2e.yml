@@ -94,11 +94,14 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends fonts-noto-cjk
           fc-match -f '%{family}\n' 'sans-serif:lang=zh-cn' | grep -F 'Noto Sans CJK'
-      - uses: actions/setup-java@v4
+      - name: Select the runner's JDK 17
+        run: |
+          echo "JAVA_HOME=${JAVA_HOME_17_X64:?}" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_17_X64/bin" >> "$GITHUB_PATH"
+      - uses: actions/cache@v4
         with:
-          distribution: temurin
-          java-version: '17'
-          cache: maven
+          path: ~/.m2/repository
+          key: maven17-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pom.xml', 'voglander-*/pom.xml') }}
       - name: Package the exact backend with released Maven dependencies
         shell: bash
         run: |
