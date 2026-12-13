@@ -4,6 +4,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
+import io.github.lunasaw.voglander.common.constant.media.MediaSessionConstant;
 import io.github.lunasaw.voglander.common.event.AlarmCreatedEvent;
 import io.github.lunasaw.voglander.common.event.NodeExitedEvent;
 import io.github.lunasaw.voglander.common.event.StreamOfflineEvent;
@@ -90,8 +91,13 @@ public class LiveStreamEventListener {
         if (streamId == null || streamId.isBlank()) {
             return;
         }
-        log.info("流下线事件, streamId={}, serverId={}, reason={}",
-            streamId, event.getServerId(), event.getReason());
+        // ZLM 同节点的不同应用可复用流名。RTP 超时和旧事件没有 app，仍按原节点校验处理。
+        String app = event.getApp();
+        if (app != null && !app.isBlank() && !MediaSessionConstant.ZLM_APP.equals(app)) {
+            return;
+        }
+        log.info("流下线事件, app={}, streamId={}, serverId={}, reason={}",
+            app, streamId, event.getServerId(), event.getReason());
         mediaPlayService.closeStreamFromNode(streamId, event.getServerId(), event.getReason());
     }
 

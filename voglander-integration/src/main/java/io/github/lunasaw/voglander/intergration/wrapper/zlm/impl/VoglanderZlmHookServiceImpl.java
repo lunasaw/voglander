@@ -182,11 +182,12 @@ public class VoglanderZlmHookServiceImpl extends AbstractZlmHookService {
             }
 
             // 流上线：唤醒首播等待 future，推 SSE live.ready
-            // 流下线：对称清直播缓存（不依赖 StreamProxy 表，rtp 直播流也覆盖）
+            // 流下线：保留来源应用，由直播监听器独立判断归属，不依赖 StreamProxy 表。
             if (param.isRegist()) {
                 eventPublisher.publishEvent(new StreamReadyEvent(param.getStream()));
             } else {
-                eventPublisher.publishEvent(new StreamOfflineEvent(param.getStream(), param.getMediaServerId()));
+                eventPublisher.publishEvent(new StreamOfflineEvent(param.getStream(), param.getMediaServerId(),
+                    StreamOfflineEvent.REASON_STREAM_OFFLINE, param.getApp()));
             }
         } catch (Exception e) {
             log.error("处理流状态变化回调失败 - app: {}, stream: {}, 状态: {}, 错误: {}",
@@ -214,10 +215,10 @@ public class VoglanderZlmHookServiceImpl extends AbstractZlmHookService {
             result.setClose(false);
             return result;
         }
-        // 到点回收：发 StreamOfflineEvent(reason=none_reader) → service 委托 closeStream（含标准 BYE，让设备停推）
-        // 同时 close=true 让 ZLM 立即丢弃流对象（释放下游 muxer）；两者职责不同，都要做。
-        log.info("无人观看到点，主动 BYE 回收, streamId={}", streamId);
-        eventPublisher.publishEvent(new StreamOfflineEvent(streamId, param.getMediaServerId(), "none_reader"));
+        // close=true 让 ZLM 回收本次回调的流对象，直播监听器另行核对应用和节点后才发 BYE。
+        log.info("无人观看到点，通知回收, app={}, streamId={}", param.getApp(), streamId);
+        eventPublisher.publishEvent(new StreamOfflineEvent(streamId, param.getMediaServerId(),
+            "none_reader", param.getApp()));
         result.setClose(true);
         return result;
     }
@@ -256,8 +257,9 @@ public class VoglanderZlmHookServiceImpl extends AbstractZlmHookService {
         try {
             MediaSessionDTO session = mediaSessionManager.getByStreamId(streamId);
             if (session != null && MediaSessionConstant.Status.ACTIVE == (session.getStatus() == null ? -1 : session.getStatus())) {
-                log.warn("直播流查无但会话仍 ACTIVE（幽灵会话），兜底回收, streamId={}", streamId);
-                eventPublisher.publishEvent(new StreamOfflineEvent(streamId, param.getMediaServerId()));
+                log.warn("未找到流但存在同名活跃会话，通知核对归属, app={}, streamId={}", param.getApp(), streamId);
+                eventPublisher.publishEvent(new StreamOfflineEvent(streamId, param.getMediaServerId(),
+                    StreamOfflineEvent.REASON_STREAM_OFFLINE, param.getApp()));
             } else {
                 // 无会话 / 会话非 ACTIVE：玩家请求了不存在或未就绪的流，属预期，仅日志
                 log.warn("直播流查无且无活跃会话, streamId={}", streamId);
