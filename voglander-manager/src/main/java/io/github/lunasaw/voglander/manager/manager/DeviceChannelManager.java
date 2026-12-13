@@ -23,6 +23,8 @@ import org.springframework.cache.CacheManager;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.LocalDateTime;
 import java.util.*;
@@ -958,6 +960,7 @@ public class DeviceChannelManager {
      *
      * @return 实际处理记录数；锁竞争或参数异常返回 0
      */
+    @Transactional(rollbackFor = Exception.class)
     public int batchUpsertWithStatus(String deviceId, List<DeviceChannelDTO> dtoList) {
         if (dtoList == null || dtoList.isEmpty() || deviceId == null) return 0;
         if (!enableStatusFromCatalog) {
@@ -965,20 +968,29 @@ public class DeviceChannelManager {
         }
 
         String lockKey = DEVICE_CHANNEL_LOCK_PREFIX + deviceId;
-        String lockValue = redisLockUtil.generateLockValue();
-        if (!redisLockUtil.tryLock(lockKey, lockValue, 10)) {
-            log.warn("batchUpsertWithStatus 锁竞争，丢弃本次 catalog - deviceId={}, size={}", deviceId, dtoList.size());
-            return 0;
+        /* 外层事务可能连续处理同一设备的多个批次，复用本事务已经持有的锁。 */
+        boolean held = TransactionSynchronizationManager.getSynchronizations().stream()
+            .anyMatch(sync -> sync instanceof CatalogLock lock && lock.key().equals(lockKey));
+        if (!held) {
+            String lockValue = redisLockUtil.generateLockValue();
+            if (!redisLockUtil.tryLock(lockKey, lockValue, 10)) {
+                log.warn("batchUpsertWithStatus 锁竞争，丢弃本次 catalog - deviceId={}, size={}", deviceId, dtoList.size());
+                return 0;
+            }
+            TransactionSynchronizationManager.registerSynchronization(new CatalogLock(lockKey, lockValue, redisLockUtil));
         }
-        try {
-            return doBatchUpsertWithStatus(deviceId, dtoList);
-        } finally {
-            redisLockUtil.unLock(lockKey, lockValue);
+        return doBatchUpsertWithStatus(deviceId, dtoList);
+    }
+
+    /* 代理在方法返回后才提交或回滚，设备锁须覆盖到实际事务结束。 */
+    private record CatalogLock(String key, String value, RedisLockUtil locks) implements TransactionSynchronization {
+        @Override
+        public void afterCompletion(int status) {
+            locks.unLock(key, value);
         }
     }
 
-    @Transactional(rollbackFor = Exception.class)
-    protected int doBatchUpsertWithStatus(String deviceId, List<DeviceChannelDTO> dtoList) {
+    private int doBatchUpsertWithStatus(String deviceId, List<DeviceChannelDTO> dtoList) {
         /* 同批内去重，保留后者 */
         Map<String, DeviceChannelDTO> dedup = new LinkedHashMap<>();
         for (DeviceChannelDTO dto : dtoList) {
@@ -1031,7 +1043,7 @@ public class DeviceChannelManager {
         }
         if (!toInsert.isEmpty()) {
             try {
-                deviceChannelService.saveBatch(toInsert);
+                deviceChannelService.saveCatalogBatch(toInsert);
                 affected += toInsert.size();
             } catch (DuplicateKeyException dup) {
                 affected += duplicateKeyFallback(toInsert);
@@ -1043,9 +1055,16 @@ public class DeviceChannelManager {
             markMissingChannelsInternal(deviceId, dedup.keySet(), snapshot, now);
         }
 
-        /* C4：事务结束后一次清缓存 */
-        clearCacheByDevice(deviceId);
-        log.info("batchUpsertWithStatus 完成 - deviceId={}, 新增={}, 更新={}", deviceId, toInsert.size(), toUpdate.size());
+        /* C4：仅在数据库提交后清理设备列表，避免其他读者回填旧数据。 */
+        int inserted = toInsert.size();
+        int updated = toUpdate.size();
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                clearCacheByDevice(deviceId);
+                log.info("batchUpsertWithStatus 完成 - deviceId={}, 新增={}, 更新={}", deviceId, inserted, updated);
+            }
+        });
         return affected;
     }
 
