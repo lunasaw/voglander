@@ -76,8 +76,9 @@ public class RoleAssembler {
         roleDO.setDescription(dto.getDescription());
         roleDO.setStatus(dto.getStatus() != null ? dto.getStatus() : 1);
         roleDO.setExtend(dto.getExtend());
-        roleDO.setCreateTime(LocalDateTime.now());
-        roleDO.setUpdateTime(LocalDateTime.now());
+        LocalDateTime now = LocalDateTime.now();
+        roleDO.setCreateTime(now);
+        roleDO.setUpdateTime(now);
         return roleDO;
     }
 

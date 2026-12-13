@@ -162,8 +162,9 @@ public class RoleManager {
 
             // 转为DO
             RoleDO roleDO = RoleAssembler.toDO(roleDTO);
-            roleDO.setCreateTime(LocalDateTime.now());
-            roleDO.setUpdateTime(LocalDateTime.now());
+            LocalDateTime now = LocalDateTime.now();
+            roleDO.setCreateTime(now);
+            roleDO.setUpdateTime(now);
 
             // 插入数据库
             int result = roleMapper.insert(roleDO);
@@ -572,7 +573,6 @@ public class RoleManager {
         Assert.hasText(dto.getRoleName(), "角色名称不能为空");
 
         RoleDO roleDO = RoleAssembler.createRoleDO(dto);
-        roleDO.setCreateTime(LocalDateTime.now());
 
         // 调用统一入口方法
         Long roleId = roleInternal(roleDO, "创建角色");
