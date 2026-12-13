@@ -36,6 +36,13 @@ Use four-space indentation, Java 17, `jakarta.*`, Lombok, and FastJSON2—not Ja
 
 Name tests `*Test`. Use JUnit 5 and Mockito for controller/service unit tests. Manager/repository tests use `@SpringBootTest` with `BaseTest`; asynchronous and HTTP tests require explicit cleanup, not `@Transactional`. Cover behavior changes and isolate fixtures with unique keys.
 
+## 接口 JSON Mock
+
+- 所有接口 JSON Mock 统一在 Apifox 的 Voglander 项目维护，覆盖页面、组件、共享登录、用户信息、权限、菜单、错误响应和脚本内联样例。新增或修订先更新 Apifox，仓库只保留可追溯的脱敏导出或生成物，禁止手写或修改本地接口样例。
+- 在私有交接记录中保存项目、分支、接口、示例或用例 ID 与场景 ID 的对应关系及导出版本。两端各持同版脱敏业务 JSON 的独立副本，按原始字节核对相同的 SHA-256。格式转换另记生成方式和产物摘要。
+- 前端离线按场景 ID 引用响应，本地维护操作、时序和视觉断言。后端隔离外部依赖，调用真实候选接口，核对请求、响应、权限、错误及状态变化。
+- 迁移存量样例前保留原输入和失败证据，逐项复核差异，在 Apifox 补齐并回读后再替换。未对齐项标明缺口，仅供历史复现，不能作为协议通过的依据。
+
 ## Commit & Pull Request Guidelines
 
 Use Conventional Commits: `feat(database): add PostgreSQL support`, `fix(scope): ...`, or `docs: ...`. PRs should explain the problem and solution, list verification, link issues/specifications, and include UI screenshots. Highlight schema, configuration, protocol, or compatibility impacts.
