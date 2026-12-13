@@ -244,7 +244,7 @@ public class MediaPlayServiceImpl implements MediaPlayService {
 
             // 5. 注册首播等待 future（先注册，避免 onStreamChanged 先到找不到 future）
             CompletableFuture<Void> future = new CompletableFuture<>();
-            liveStreamRegistry.registerFuture(streamId, future);
+            liveStreamRegistry.registerFuture(streamId, node.getServerId(), ZLM_APP, future);
 
             // 6. 建流：协议特定地让流进 ZLM（GB28181: openRtpServer + INVITE，返回真实 Call-ID）
             MediaEstablishContext establishCtx = MediaEstablishContext.builder()
@@ -281,14 +281,15 @@ public class MediaPlayServiceImpl implements MediaPlayService {
 
             // 7. 等待流就绪（ZLM on_stream_changed 触发 future）
             try {
-                future.get(FUTURE_TIMEOUT_SEC, TimeUnit.SECONDS);
-            } catch (TimeoutException e) {
-                cleanupFailed(streamId, node, handler);
-                sseEventBus.publish(new SseEvent("live.failed",
-                    java.util.Map.of("streamId", streamId, "reason", "no_rtp")));
-                throw new ServiceException(ServiceExceptionEnum.LIVE_NO_RTP, "等待 RTP 媒体超时（15 秒）");
+                // 超时也要结束 future，避免协议回滚期间迟到的上线回调再次宣布就绪。
+                future.orTimeout(FUTURE_TIMEOUT_SEC, TimeUnit.SECONDS).get();
             } catch (Exception e) {
                 cleanupFailed(streamId, node, handler);
+                if (e.getCause() instanceof TimeoutException) {
+                    sseEventBus.publish(new SseEvent("live.failed",
+                        java.util.Map.of("streamId", streamId, "reason", "no_rtp")));
+                    throw new ServiceException(ServiceExceptionEnum.LIVE_NO_RTP, "等待 RTP 媒体超时（15 秒）");
+                }
                 throw new ServiceException(ServiceExceptionEnum.STREAM_NOT_READY, e.getMessage());
             }
 
