@@ -107,7 +107,7 @@ jobs:
         run: |
           java -version
           for attempt in 1 2 3; do
-            if mvn -U -B --no-transfer-progress -Ponvif-lab -Dmaven.javadoc.skip=true -DskipTests -pl voglander-web -am package 2>&1 | tee "$RUNNER_TEMP/onvif-package.log"; then
+            if mvn -P\!ossrh -U -B --no-transfer-progress -Ponvif-lab -Dmaven.javadoc.skip=true -DskipTests -pl voglander-web -am package 2>&1 | tee "$RUNNER_TEMP/onvif-package.log"; then
               break
             fi
             if [[ $attempt == 3 ]] || ! grep -Eq '(HTTP Status: |status code: )429' "$RUNNER_TEMP/onvif-package.log"; then
