@@ -58,7 +58,7 @@ public class ResourcesConfig implements WebMvcConfigurer
     {
         registry.addInterceptor(repeatSubmitInterceptor).addPathPatterns("/**");
         registry.addInterceptor(jwtAuthInterceptor)
-            .addPathPatterns("/api/v1/**")
+            .addPathPatterns("/api/v1/**", "/system/role/**")
             .excludePathPatterns(
                 "/api/v1/auth/login",
                 "/api/v1/auth/refresh",

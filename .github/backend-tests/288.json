@@ -1,0 +1,17 @@
+{
+  "reason": "角色写入按操作及授权角色状态校验，核对拒绝后状态不变及合法写入。",
+  "files": [
+    "voglander-manager/src/main/java/io/github/lunasaw/voglander/manager/manager/UserManager.java",
+    "voglander-manager/src/main/java/io/github/lunasaw/voglander/manager/service/AuthService.java",
+    "voglander-manager/src/main/java/io/github/lunasaw/voglander/manager/service/impl/AuthServiceImpl.java",
+    "voglander-repository/src/main/java/io/github/lunasaw/voglander/repository/mapper/UserRoleMapper.java",
+    "voglander-web/src/main/java/io/github/lunasaw/voglander/web/config/ResourcesConfig.java",
+    "voglander-web/src/main/java/io/github/lunasaw/voglander/web/interceptor/JwtAuthInterceptor.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/runtime/RoleWriteAuthorizationHttpTest.java"
+  ],
+  "tests": [
+    "io.github.lunasaw.voglander.web.api.runtime.RoleWriteAuthorizationHttpTest#deniedWritesPreserveRoleAndGrants",
+    "io.github.lunasaw.voglander.web.api.runtime.RoleWriteAuthorizationHttpTest#eachWriteRequiresItsOwnPermission",
+    "io.github.lunasaw.voglander.web.api.runtime.RoleWriteAuthorizationHttpTest#disabledGrantCannotAuthorizeUntilRestored"
+  ]
+}
