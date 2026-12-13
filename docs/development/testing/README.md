@@ -26,27 +26,29 @@
 | Redis、PostgreSQL、ZLM 依赖如何隔离或按条件执行 | [外部依赖过滤机制](external-dependencies.md) · [本地开发步骤](external-dependencies.md#7-本地开发最佳实践) |
 | 集成测试为什么跳过，报告中如何区分跳过与失败 | [报告差异](external-dependencies.md#5-测试报告差异) · [Assumptions 排查](external-dependencies.md#8-故障排查) |
 
-按本次验证范围选用命令，在后端仓库根目录执行。
+小 Bug 从复现到独立 QA、返修、提交、PR 和合入 `dev` 每次只跑关联测试。按[工作流 §5](../workflow.md#5-阶段五验收门控)记录直接影响和选例依据，补齐缺少的自动化，在[选测清单](../../../scripts/backend-regression/README.md)列出具体方法。以下命令在后端仓库根目录执行。
 
 ```bash
-# 运行测试套件
-mvn test
+# 按方法复现和复验，替换为本单目标
+mvn test -pl voglander-web -am -Dsurefire.failIfNoSpecifiedTests=false -Dtest=ConfigBootSmokeTest#inteYaml_noDuplicateKeys_loadsClean
 
 # 单独验证测试环境或设备通道管理
 mvn test -pl voglander-web -am -Dtest=ConfigBootSmokeTest -Dsurefire.failIfNoSpecifiedTests=false
 mvn test -pl voglander-web -am -Dtest=DeviceChannelManagerTest -Dsurefire.failIfNoSpecifiedTests=false
 
-# 并行执行与聚合覆盖率
+# 仅完整回归使用整套、并行和聚合覆盖率命令
+mvn test
 mvn test -DforkCount=2
 ./generate-coverage-report.sh
 ```
 
-指定测试类时，`-Dsurefire.failIfNoSpecifiedTests=false` 允许上游模块没有匹配的测试。请核对 `voglander-web` 的报告，确认目标用例实际执行。
+指定测试类时，`-Dsurefire.failIfNoSpecifiedTests=false` 允许上游模块没有匹配的测试。请核对 `voglander-web/target/surefire-reports` 本次产生的 XML，逐方法确认实跑、通过、错误、失败和跳过数。空选、漏跑和跳过均不能通过。
 
 如需检查本地外部服务，可在隔离环境使用 `redis-cli ping` 和 `psql -h localhost -U postgres -c "SELECT 1"`，按实际配置调整地址和账号。
 
 ## 提交前清单
 
+- [ ] 原失败已复验，关联成功、权限、拒绝和状态回读有证据。范围变更只补新增影响，保留 GitHub 必需检查。
 - [ ] 涉及接口 JSON Mock 时，使用 Apifox 中 Voglander 项目的脱敏导出，核对来源版本和 SHA-256。
 - [ ] 按测试层级选择基类。协议层和 Controller 单元测试使用 Mockito，Manager 集成测试使用对应基类。
 - [ ] 用 `UniqueKeyFactory` 生成独立标识。启动 HTTP 服务时使用 `RANDOM_PORT`。
