@@ -83,7 +83,7 @@ public class CascadeNotifyPublisher {
             if (ep == null) {
                 continue;
             }
-            String targetDeviceId = cascadeDeviceId != null ? cascadeDeviceId : ep.to.getUserId();
+            String targetDeviceId = cascadeDeviceId != null ? cascadeDeviceId : ep.from.getUserId();
             DeviceAlarmNotify notify = new DeviceAlarmNotify();
             notify.setCmdType(CmdTypeEnum.ALARM.getType());
             notify.setSn(sub.getSn());
