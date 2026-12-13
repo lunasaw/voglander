@@ -853,11 +853,13 @@ public class MediaSessionManagerAsyncTest extends BaseAsyncTest {
 
 ## 8. 测试执行策略
 
+小 Bug 每次只跑关联测试。按[验收门控](../workflow.md#5-阶段五验收门控)选到方法或场景，逐项核对本轮报告。跳过或未执行不能通过。以下全量命令和历史 CI 示例仅供完整回归参考，日常 `dev` 检查见[选测清单](../../../scripts/backend-regression/README.md)。
+
 ### 8.1 测试命令矩阵
 
 | 命令 | 说明 | 适用场景 |
 |-----|------|---------|
-| `mvn test` | 执行所有测试，外部服务不可用时自动跳过 | 本地开发、CI快速验证 |
+| `mvn test` | 执行所有测试，外部服务不可用时自动跳过 | 完整回归 |
 | `mvn test -Pintegration-tests` | 强制执行集成测试，外部服务不可用时失败 | CI完整验证、发布前检查 |
 | `mvn test -pl voglander-web -am -Dsurefire.failIfNoSpecifiedTests=false -Dtest=ConfigBootSmokeTest` | 执行单个测试类 | 单模块开发 |
 | `mvn test -pl voglander-web -am -Dsurefire.failIfNoSpecifiedTests=false -Dtest=ConfigBootSmokeTest#inteYaml_noDuplicateKeys_loadsClean` | 执行单个测试方法 | 调试特定问题 |
@@ -996,6 +998,8 @@ mvn clean test verify -DforkCount=1
 ```
 
 ### 8.4 CI/CD 集成
+
+以下为历史完整回归示例。当前 `dev` 工作流按[选测清单](../../../scripts/backend-regression/README.md)执行。
 
 #### 8.4.1 GitHub Actions 示例
 
