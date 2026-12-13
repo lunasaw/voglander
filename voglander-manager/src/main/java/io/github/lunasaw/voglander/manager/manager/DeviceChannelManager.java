@@ -22,9 +22,11 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cache.CacheManager;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.LocalDateTime;
 import java.util.*;
@@ -78,6 +80,9 @@ public class DeviceChannelManager {
 
     @Autowired
     private DeviceChannelService deviceChannelService;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     @Autowired
     private DeviceManager deviceManager;
@@ -960,26 +965,32 @@ public class DeviceChannelManager {
      *
      * @return 实际处理记录数；锁竞争或参数异常返回 0
      */
-    @Transactional(rollbackFor = Exception.class)
     public int batchUpsertWithStatus(String deviceId, List<DeviceChannelDTO> dtoList) {
         if (dtoList == null || dtoList.isEmpty() || deviceId == null) return 0;
         if (!enableStatusFromCatalog) {
-            return batchUpsert(dtoList);
+            return new TransactionTemplate(transactionManager).execute(tx -> batchUpsert(dtoList));
         }
 
         String lockKey = DEVICE_CHANNEL_LOCK_PREFIX + deviceId;
         /* 外层事务可能连续处理同一设备的多个批次，复用本事务已经持有的锁。 */
-        boolean held = TransactionSynchronizationManager.getSynchronizations().stream()
-            .anyMatch(sync -> sync instanceof CatalogLock lock && lock.key().equals(lockKey));
-        if (!held) {
-            String lockValue = redisLockUtil.generateLockValue();
-            if (!redisLockUtil.tryLock(lockKey, lockValue, 10)) {
-                log.warn("batchUpsertWithStatus 锁竞争，丢弃本次 catalog - deviceId={}, size={}", deviceId, dtoList.size());
-                return 0;
-            }
+        boolean outer = TransactionSynchronizationManager.isSynchronizationActive();
+        if (outer && TransactionSynchronizationManager.getSynchronizations().stream()
+                .anyMatch(sync -> sync instanceof CatalogLock lock && lock.key().equals(lockKey))) {
+            return doBatchUpsertWithStatus(deviceId, dtoList);
+        }
+        String lockValue = redisLockUtil.generateLockValue();
+        if (!redisLockUtil.tryLock(lockKey, lockValue, 10)) {
+            log.warn("batchUpsertWithStatus 锁竞争，丢弃本次 catalog - deviceId={}, size={}", deviceId, dtoList.size());
+            return 0;
+        }
+        if (outer) {
             TransactionSynchronizationManager.registerSynchronization(new CatalogLock(lockKey, lockValue, redisLockUtil));
         }
-        return doBatchUpsertWithStatus(deviceId, dtoList);
+        try {
+            return doBatchUpsertWithStatus(deviceId, dtoList);
+        } finally {
+            if (!outer) redisLockUtil.unLock(lockKey, lockValue);
+        }
     }
 
     /* 代理在方法返回后才提交或回滚，设备锁须覆盖到实际事务结束。 */
@@ -999,15 +1010,20 @@ public class DeviceChannelManager {
         }
         if (dedup.isEmpty()) return 0;
 
-        /* R5：一次 SELECT snapshot */
+        /* R5：设备锁内只读一次快照，用于区分新增、更新和缺失。 */
         LambdaQueryWrapper<DeviceChannelDO> qw = new LambdaQueryWrapper<>();
         qw.eq(DeviceChannelDO::getDeviceId, deviceId)
-          .select(DeviceChannelDO::getId, DeviceChannelDO::getChannelId,
-                  DeviceChannelDO::getLastSeenTime, DeviceChannelDO::getStatus,
-                  DeviceChannelDO::getMissingCount);
+          .select(DeviceChannelDO::getId, DeviceChannelDO::getChannelId);
         Map<String, DeviceChannelDO> snapshot = deviceChannelService.list(qw).stream()
             .collect(Collectors.toMap(DeviceChannelDO::getChannelId, d -> d, (a, b) -> a));
 
+        /* 回退通知器没有外层事务。先释放 SQLite 读快照，避免通知已提交后升级写锁失败。
+         * R3：更新、新增、缺失扫描仍在同一事务中，有外层事务则加入。 */
+        return new TransactionTemplate(transactionManager).execute(tx -> writeCatalog(deviceId, dedup, snapshot));
+    }
+
+    private int writeCatalog(String deviceId, Map<String, DeviceChannelDTO> dedup,
+                             Map<String, DeviceChannelDO> snapshot) {
         List<DeviceChannelDO> toInsert = new ArrayList<>();
         List<DeviceChannelDO> toUpdate = new ArrayList<>();
         LocalDateTime now = LocalDateTime.now();
@@ -1019,14 +1035,6 @@ public class DeviceChannelManager {
             target.setUpdateTime(now);
 
             if (exist != null) {
-                /* R2 单调判定 */
-                if (dto.getLastSeenTime() != null && exist.getLastSeenTime() != null
-                        && dto.getLastSeenTime().isBefore(exist.getLastSeenTime())) {
-                    target.setStatus(null);
-                    target.setLastSeenTime(null);
-                    target.setStatusSource(null);
-                }
-                target.setMissingCount(0);
                 target.setId(exist.getId());
                 toUpdate.add(target);
             } else {
@@ -1038,7 +1046,7 @@ public class DeviceChannelManager {
 
         int affected = 0;
         if (!toUpdate.isEmpty()) {
-            deviceChannelService.updateBatchById(toUpdate);
+            deviceChannelService.updateCatalogBatch(toUpdate);
             affected += toUpdate.size();
         }
         if (!toInsert.isEmpty()) {
@@ -1076,17 +1084,8 @@ public class DeviceChannelManager {
 
         int n = 0;
         for (DeviceChannelDO ins : toInsert) {
-            LambdaUpdateWrapper<DeviceChannelDO> uw = new LambdaUpdateWrapper<DeviceChannelDO>()
-                .eq(DeviceChannelDO::getDeviceId, ins.getDeviceId())
-                .eq(DeviceChannelDO::getChannelId, ins.getChannelId())
-                .set(ins.getStatus() != null, DeviceChannelDO::getStatus, ins.getStatus())
-                .set(ins.getLastSeenTime() != null, DeviceChannelDO::getLastSeenTime, ins.getLastSeenTime())
-                .set(ins.getStatusSource() != null, DeviceChannelDO::getStatusSource, ins.getStatusSource())
-                .set(ins.getName() != null, DeviceChannelDO::getName, ins.getName())
-                .set(ins.getExtend() != null, DeviceChannelDO::getExtend, ins.getExtend())
-                .set(DeviceChannelDO::getMissingCount, 0)
-                .set(DeviceChannelDO::getUpdateTime, LocalDateTime.now());
-            if (deviceChannelService.update(null, uw)) {
+            ins.setUpdateTime(LocalDateTime.now());
+            if (deviceChannelService.updateCatalogByKey(ins)) {
                 n++;
             } else {
                 try { deviceChannelService.save(ins); n++; }
