@@ -1,0 +1,16 @@
+{
+  "files": [
+    "voglander-web/src/main/java/io/github/lunasaw/voglander/web/exception/GlobalExceptionHandler.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/repository/config/LegacyExportTaskRouteNegativeTest.java"
+  ],
+  "reason": "复验 #407 的 18 个退役导出入口和静态资源缺失分支，确认全局异常处理返回 HTTP 404 且无业务数据，保留鉴权和业务异常原有状态。",
+  "tests": [
+    "io.github.lunasaw.voglander.repository.config.LegacyExportTaskRouteNegativeTest#removedRoute_shouldReturnNotFound",
+    "io.github.lunasaw.voglander.repository.config.LegacyExportTaskRouteNegativeTest#missingStaticResourceShouldReturnNotFound",
+    "io.github.lunasaw.voglander.web.exception.GlobalExceptionHandlerTaskTest#existingErrorHttpBehaviorRemainsUnchanged",
+    "io.github.lunasaw.voglander.web.exception.GlobalExceptionHandlerTaskTest#missingAuthorizationHeaderUses401WhileOtherMissingHeadersUse400"
+  ],
+  "counts": {
+    "io.github.lunasaw.voglander.repository.config.LegacyExportTaskRouteNegativeTest#removedRoute_shouldReturnNotFound": 18
+  }
+}
