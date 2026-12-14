@@ -1,0 +1,16 @@
+{
+  "files": [
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/manager/manager/DeviceHeartbeatIsolationTest.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/manager/manager/DeviceHeartbeatWindowTest.java"
+  ],
+  "reason": "#408 确认普通测试即使连接 Redis 也保留通用缓存，仅心跳窗口测试启用专用缓存和路由。复验 #375 的落库、缓存、路由续期和清理。默认替身下的两个区域绑定场景用私有 Apifox 输入单独验证。",
+  "fixture": "redis",
+  "tests": [
+    "io.github.lunasaw.voglander.manager.manager.DeviceHeartbeatIsolationTest#sharedContextKeepsItsOwnCache",
+    "io.github.lunasaw.voglander.manager.manager.DeviceHeartbeatWindowTest#rejectedHeartbeatDoesNotBlockOnline",
+    "io.github.lunasaw.voglander.manager.manager.DeviceHeartbeatWindowTest#latestHeartbeatSurvivesDelayedEviction",
+    "io.github.lunasaw.voglander.manager.manager.DeviceHeartbeatWindowTest#offlineAndRecreationDiscardWindow",
+    "io.github.lunasaw.voglander.manager.manager.DeviceHeartbeatWindowTest#expiredWindowAcceptsOnlyNewerHeartbeat",
+    "io.github.lunasaw.voglander.manager.manager.DeviceHeartbeatWindowTest#metadataKeepsWindowButStatusChangeDoesNot"
+  ]
+}

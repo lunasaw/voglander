@@ -12,6 +12,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
@@ -19,6 +20,7 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.data.redis.cache.RedisCacheManager;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import io.github.lunasaw.voglander.BaseTest;
@@ -31,10 +33,13 @@ import io.github.lunasaw.voglander.support.UniqueKeyFactory;
 
 /** #375 通过真实设备缓存和独立的数据库查询区分心跳可见时间与落库时间。 */
 @EnabledIfSystemProperty(named = "voglander.test.mock-redis", matches = "false")
+@TestPropertySource(properties = "voglander.test.heartbeat-window=true")
 @Import(DeviceHeartbeatWindowTest.HeartbeatConfig.class)
 class DeviceHeartbeatWindowTest extends BaseTest {
 
+    // 应用全包扫描也会发现嵌套的测试配置，只有本测试才应覆盖通用缓存并注册路由服务。
     @TestConfiguration(proxyBeanMethods = false)
+    @ConditionalOnProperty(name = "voglander.test.heartbeat-window", havingValue = "true")
     static class HeartbeatConfig {
         @Bean
         @Primary
