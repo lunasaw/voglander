@@ -1,15 +1,10 @@
----
-name: diagnose-error-logs
-description: 'voglander 日志分诊与跨应用、前后端关联排查。用于 error/WARN 激增、启动失败、页面/API 4xx/5xx、上传失败、Spring 参数绑定、请求头/请求体或前后端契约异常；区分既有噪音、当前实例、前端、voglander、sip-proxy、ZLM 与外部依赖根因。'
----
-
 # error 日志排查 + 多应用关联分析
 
 voglander 工作区是 **一个集成应用（voglander）+ 三个上游依赖（sip-proxy / zlm-starter 以 jar 嵌入，vue-vben-admin 前端）+ 若干外部进程（ZLMediaKit / Redis / MySQL / SIP 对端设备）**。一条 ERROR 的"出处 logger"未必是它的"应用归属"，更未必是"根因应用"。
 
 核心心法：**ERROR 行数 ≠ 问题严重度。绝大多数 ERROR 是既有的真实‑SIP 测试/运行噪音；先建基线做差集，找出"新增/异常"的那几条，再按 logger 前缀归因、跨应用关联。**
 
-> 本 skill 是**通用日志分诊**方法论。若已确定是 GB28181/SIP 信令链路问题（注册不上、握手中断、收不到推送），直接用 [[debug-sip-comm]]，那里有 SIP 专项排查。本 skill 负责"先分诊出是哪类、哪个应用的问题"。
+> 本指南 是**通用日志分诊**方法论。若已确定是 GB28181/SIP 信令链路问题（注册不上、握手中断、收不到推送），直接用 [信令排障](sip.md)，那里有 SIP 专项排查。本指南 负责"先分诊出是哪类、哪个应用的问题"。
 
 ---
 
@@ -65,10 +60,10 @@ voglander 进程内同时跑着自身代码 + 上游框架 jar，**靠 logger �
 # 一眼看清这批 ERROR 主要是哪个应用引发的
 grep " ERROR " ~/logs/<dir>/<app>-error.log \
   | sed -E 's/.* ERROR +(i\.g\.l\.[a-z])\.[^ ]+.*/\1/' | sort | uniq -c | sort -rn
-#  i.g.l.v 多 → voglander 业务；i.g.l.g / i.g.l.s 多 → SIP 框架链路（转 debug-sip-comm）
+#  i.g.l.v 多 → voglander 业务；i.g.l.g / i.g.l.s 多 → SIP 框架链路（转 sip.md）
 ```
 
-⚠️ **"出处 ≠ 根因"**：`i.g.l.g.*`（sip-proxy 框架）报的异常，根因常在 voglander 喂给它的参数 / supplier 返回 null / 配置没绑上。框架行为存疑时务必 `javap` 反编译**实际加载的 jar 版本**（见 [[debug-sip-comm]] 第 3 步），别信本地 sip-proxy 源码（读取当前构建 pin 和包内依赖，不使用旧版本号）。
+⚠️ **"出处 ≠ 根因"**：`i.g.l.g.*`（sip-proxy 框架）报的异常，根因常在 voglander 喂给它的参数 / supplier 返回 null / 配置没绑上。框架行为存疑时务必 `javap` 反编译**实际加载的 jar 版本**（见 [信令排障](sip.md) 第 3 步），别信本地 sip-proxy 源码（读取当前构建 pin 和包内依赖，不使用旧版本号）。
 
 ---
 
@@ -87,7 +82,7 @@ grep -n "ERROR\|Caused by" ~/logs/voglander/voglander-error.log | tail    # 报�
 #  报错时间 < 进程启动 → 旧实例残留噪音，排除；改了非 web 模块没重装 jar → 你看的修复根本没跑
 ```
 
-详见 [[voglander-web-tests-use-installed-integration-jar]] 与 [[debug-sip-comm]] 第 0 步。
+详见 [信令排障](sip.md) 第 0 步。
 
 ---
 
@@ -115,13 +110,13 @@ vue-vben-admin(浏览器 Network/Console)  →  voglander REST(/api/*, /zlm/api/
 - 按固定证据顺序核对：**后端 Controller 契约 → 前端 API 调用 → RequestClient 默认配置/拦截器 → Axios/Fetch 实际转换 → 浏览器 Network**。源码里构造了 `FormData`，不等于线上发出的就是 multipart。
 - Controller 参数解析器抛错且业务方法没有入栈，说明请求在参数绑定前失败；先查 method、path、`Content-Type`、header、query/body/multipart，不要跳到 service。
 - 4xx/参数错通常是传输或契约问题；5xx 结合 Controller/Service/最底层 `Caused by` 归因；HTTP 200 但 `AjaxResult.code≠0` 是业务拒绝，不当作业务成功。
-- 完整命令、异常分类、Axios 转换验证和验收门禁见 [前后端请求关联排查](references/fullstack-request.md)。
+- 完整命令、异常分类、Axios 转换验证和验收门禁见 [前后端请求关联排查](fullstack-request.md)。
 
 ### 链路 B：设备不上线 / 收不到推送（SIP）
 ```
 SIP 设备/对端  →(报文)→  voglander-sip.log  →  gbproxy 框架(jar)  →  voglander supplier/notifier  →  DB/缓存
 ```
-- 主战场是 `voglander-sip.log`（握手停在 REGISTER/401/重发/200 哪环）。**直接转 [[debug-sip-comm]]**，那里是 SIP 专项全流程。
+- 主战场是 `voglander-sip.log`（握手停在 REGISTER/401/重发/200 哪环）。**直接转 [信令排障](sip.md)**，那里是 SIP 专项全流程。
 - error.log 里 `i.g.l.g.*`/`i.g.l.s.*` 的异常要结合 sip.log 同刻报文看，不要孤立读。
 
 ### 链路 C：流代理 / 媒体（ZLM）
@@ -137,7 +132,7 @@ SIP 设备/对端  →(报文)→  voglander-sip.log  →  gbproxy 框架(jar)  
 某个 bean 创建失败  →  级联 UnsatisfiedDependency  →  整个 context 加载失败  →  该 context 下所有测试瞬间(0s)失败
 ```
 - **大量测试 0s 失败 = 共享 context 一次加载失败被缓存**，根因是**单个** bean。顺着 `Caused by` 链找到**最底层那条**（往往一句 `Unable to connect to Redis` / `Cannot find cache named` / SQLite 建表不全）。
-- 起 Redis：`brew services start redis`；`redisBackedSseEventBus` 是**硬启动依赖**，Redis 不可达会拖垮整个 web context（实测一次 1s 超时即雪崩）。见 [[voglander-cache-manager-hijack]]。
+- 先核隔离 Redis 连通性。`redisBackedSseEventBus` 是**硬启动依赖**，Redis 不可达会拖垮整个 web context（实测一次 1s 超时即雪崩）。缓存区缺失见[信令排障](sip.md)的 CacheManager 抢占。
 
 ---
 
@@ -147,14 +142,14 @@ SIP 设备/对端  →(报文)→  voglander-sip.log  →  gbproxy 框架(jar)  
 "日志一堆 ERROR / 报错排查"
 ├─ 还没建基线？ → 第 0 步：grep -c + 按 logger 聚类 + 比较相关异常和实际业务行为
 │                  没发现新增日志不代表功能已通过。
-├─ 页面/API/上传报错 → 链路 A + references/fullstack-request.md
+├─ 页面/API/上传报错 → 链路 A + fullstack-request.md
 │   ├─ 后端无同刻日志 → baseURL/代理/CORS/错误实例/旧前端产物
 │   ├─ 绑定前异常或 400/415 → 对照 Controller 与实际 method/path/header/body/Content-Type
 │   ├─ 5xx 且进入业务栈 → 追最底层 Caused by 和下游依赖
 │   └─ HTTP 成功但页面失败 → AjaxResult 解包/业务码/类型映射/状态管理
 ├─ 差集后仍有可疑条目
 │   ├─ logger 是 i.g.l.v.* → voglander 自身，读栈改码(非web模块记得重装jar)
-│   ├─ logger 是 i.g.l.g.*/i.g.l.s.* → SIP 框架链路 → [[debug-sip-comm]]
+│   ├─ logger 是 i.g.l.g.*/i.g.l.s.* → SIP 框架链路 → [信令排障](sip.md)
 │   ├─ zlm/ZLM 相关 → 链路 C：分清 starter 代码 vs 外部 ZLM 进程
 │   └─ Redis/DB/Connection refused/timeout → 外部依赖不可达，非代码 bug
 ├─ 大量测试 0s 失败 → 链路 D：单个 bean 拖垮共享 context，找最底层 Caused by

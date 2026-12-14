@@ -94,6 +94,16 @@ class Selection(Isolated):
             write(path, 'updated\n')
             self.assertEqual(scope.plan('push', before, self.commit()), (expected, {}))
 
+    def test_governance_cannot_hide_unmapped_changes(self):
+        write('scripts/governance/api/baseline.json', 'modified')
+        self.assertEqual(scope.plan('push', self.base, self.commit()), ('policy', {}))
+        write(SOURCE, 'business')
+        with self.assertRaisesRegex(ValueError, 'missing changed'):
+            scope.plan('push', self.base, self.commit())
+        write('scripts/governance/unreviewed.py', 'unknown')
+        with self.assertRaisesRegex(ValueError, 'unmapped'):
+            scope.plan('push', self.base, self.commit())
+
     def test_small_unknown_requires_mapping_large_and_explicit_full_remain(self):
         for path in ('docs/tool.py', 'pom.xml', 'sql/new.sql'):
             write(path, 'change\n')

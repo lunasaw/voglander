@@ -5,6 +5,11 @@ on:
   push:
     branches: [dev]
   workflow_dispatch:
+    inputs:
+      sqlite_release:
+        description: Require V01 historical data preservation for a SQLite release
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -19,6 +24,27 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
           persist-credentials: false
+      - name: Establish governance comparison against the event base
+        env:
+          BEFORE: ${{ github.event.pull_request.base.sha || github.event.before || github.sha }}
+        run: |
+          set -euo pipefail
+          base="$BEFORE"
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            base=$(git merge-base "$base" HEAD)
+          elif [[ "$base" == 0000000000000000000000000000000000000000 ]]; then
+            base=75f4d6ee1cac6efaf27f58b8322c581a771a88ba
+          fi
+          echo "GOV_BASE=$base" >> "$GITHUB_ENV"
+          echo "GOV_STARTED_NS=$(date +%s%N)" >> "$GITHUB_ENV"
+          if git cat-file -e "$base:scripts/governance/gate.py" 2>/dev/null; then
+            git show "$base:scripts/governance/gate.py" > "$RUNNER_TEMP/trusted-gate.py"
+            git show "$base:scripts/governance/api/check.py" > "$RUNNER_TEMP/trusted-api.py"
+            python3 -I -B "$RUNNER_TEMP/trusted-gate.py" guard --base "$base"
+          else
+            test "$base" = 75f4d6ee1cac6efaf27f58b8322c581a771a88ba
+            git diff --exit-code "$base" HEAD -- '*/src/main/**' sql
+          fi
       - name: Check changed files and select tests
         id: scope
         run: python3 -B scripts/backend-regression/scope.py ci
@@ -71,6 +97,30 @@ jobs:
           }
           tail -4 "$RUNNER_TEMP/verify.log"
           test -s voglander-web/target/runtime-routes-v1.json
+      - name: Check governance and reuse the full build when available
+        env:
+          SCOPE: ${{ steps.scope.outputs.mode }}
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="${JAVA_HOME_17_X64:?}"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          if git diff --name-only "$GOV_BASE" HEAD | grep -E '(RedisLockUtil|UserManager|RoleManager|LockProtectionTest)\.java$|^scripts/governance/data/' >/dev/null; then
+            if ! command -v redis-server; then
+              sudo apt-get install -y redis-tools
+              (cd "$RUNNER_TEMP" && apt-get download redis-server redis-tools && \
+                dpkg-deb -x redis-server*.deb redis-local && dpkg-deb -x redis-tools*.deb redis-local)
+              export PATH="$RUNNER_TEMP/redis-local/usr/bin:$PATH"
+            fi
+          fi
+          python3 -B scripts/governance/gate.py ci --scope "$SCOPE" --base "$GOV_BASE"
+          if [[ -s "$RUNNER_TEMP/trusted-api.py" ]]; then
+            flags=()
+            if [[ -s voglander-web/target/api-contract.json ]]; then flags+=(--register); fi
+            python3 -I -B "$RUNNER_TEMP/trusted-api.py" protect "$GOV_BASE" "${flags[@]}"
+          fi
+      - name: Block affected SQLite releases until historical rows survive
+        if: github.event_name == 'workflow_dispatch' && inputs.sqlite_release
+        run: python3 -B scripts/governance/gate.py release
       - name: Prepare isolated HTTP fixtures
         if: steps.scope.outputs.mode == 'full'
         run: |
@@ -95,6 +145,12 @@ jobs:
             voglander-coverage-report/target/site/jacoco-aggregate/jacoco.xml
             voglander-coverage-report/target/site/jacoco-aggregate/jacoco.csv
             voglander-web/target/runtime-routes-v1.json
+            voglander-web/target/api-contract.json
+            voglander-web/target/api-runtime.json
+            voglander-web/target/architecture-scan.json
+            voglander-web/target/architecture-review.json
+            voglander-web/target/source-scan.json
+            voglander-web/target/review-candidates.json
             ${{ runner.temp }}/replay/routes.json
             ${{ runner.temp }}/replay/summary.json
             ${{ runner.temp }}/replay/main/summary.json

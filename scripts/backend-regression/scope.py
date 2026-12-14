@@ -10,6 +10,12 @@ POLICY = {
     '.github/workflows/backend-regression.yml', '.github/workflows/maven-build.yml',
     'scripts/backend-regression/scope.py', 'scripts/backend-regression/focused.py',
     'scripts/backend-regression/test_scope.py',
+    # Exact governance assets run their own checks. Never absorb any Java business diff.
+    'scripts/governance/gate.py', 'scripts/governance/test_gate.py', 'scripts/governance/Facts.java',
+    'scripts/governance/source-debt.json', 'scripts/governance/exceptions.json',
+    'scripts/governance/architecture/debt.json', 'scripts/governance/data/check.py',
+    'scripts/governance/api/check.py', 'scripts/governance/api/replay.py',
+    'scripts/governance/api/baseline.json', 'scripts/governance/api/runtime-digests.json',
 }
 MANIFEST = re.compile(r'\.github/backend-tests/([1-9][0-9]*)\.json')
 DOC = re.compile(r'(?:README|AGENTS|CLAUDE|(?:docs|api|scripts/backend-regression)/.+)\.md')

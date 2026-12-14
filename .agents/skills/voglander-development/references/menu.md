@@ -1,8 +1,3 @@
----
-name: add-menu-page
-description: 在 voglander 新增一个前端页面时，配套完成「后端菜单记录 + 权限码 + 三种数据库初始化 SQL + 已有实例的安全升级」的全流程。当用户说「新增页面/菜单」「加一个 XX 管理页」「页面进不去/菜单不显示」「补菜单权限」「把页面移到另一目录」时使用本 skill。
----
-
 # 新增页面 → 菜单 / 权限 / SQL 维护
 
 voglander 前端 `vue-vben-admin/apps/web-antd` 运行在 **`accessMode: 'backend'`**（见 `src/preferences.ts`）。
@@ -13,7 +8,7 @@ voglander 前端 `vue-vben-admin/apps/web-antd` 运行在 **`accessMode: 'backen
 
 ---
 
-## 何时需要本 skill
+## 何时需要本指南
 
 新增一个前端页面（`apps/web-antd/src/views/<area>/<page>.vue`）时，除了写组件，还要：
 

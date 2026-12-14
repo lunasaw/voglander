@@ -1,0 +1,8 @@
+# 实施前的影响分析
+
+1. 从用户入口、路由、表名、报错或变更方法出发，执行例如 `rg -n 'OnvifRegistry|tb_onvif_device|DeviceManager' voglander-*/src sql`。双向追踪调用者、接口实现、Bean 注册、事件订阅、测试及 SQL。按[总览](../../../../docs/architecture/overview.md)与[边界](../../../../docs/architecture/boundaries.md)核实际 POM 和模型归属。对照[参考方法](../../../../docs/development/references.md)逐个读源码、限制和测试，已有能力优先扩展。
+2. 记录领域、涉及模块、文件#方法链、读写模型、状态所有者与直接依赖。方案 A 允许 Web Controller 经 Assembler 调 Manager 做简单 CRUD。复杂业务由领域 Service 编排 Manager。两层都不得直用持久化 Service、Mapper、JDBC、DO。Manager 对外给业务模型，持久化归 Repository，协议适配归 Integration。查 common 枚举和错误类型、client 契约、配置及启动副作用。
+3. ORM 从 schema、唯一约束到 DO → Mapper/XML → Repository 持久化 Service → Manager，检查实际包和基类。例 DeviceServiceImpl 在 manager 模块但继承 ServiceImpl，仍是持久化接口。DeviceManager 用类内模板，先看 add、getPage 和 Lambda 条件、空谓词、排序、方言，核 DeviceAssembler、DTO/QO、DeviceWebAssembler、Req/VO 转换。标明事务代理、锁令牌、主键和业务键缓存失效、并发回填与回滚点。参考 DeviceChannelManager 的 afterCommit 和 afterCompletion，核具体适用性。
+4. ONVIF 登记沿 OnvifController、OnvifEnrollment 到 OnvifRegistry 查两表及信任记录，再查 DeviceMapper、DeviceService、DeviceManager 和读缓存的 RegionalMediaController。DeviceManager.clearCache 是私有方法，核对提交时机，优先扩展受控的业务写入口。V19/V20 是反例，禁止复制 Web JdbcTemplate CRUD。先验预热后修改和删除、第二表失败、唯一键与其他错误、孤儿保留，再决定缺失的仓储能力。
+5. 协议区分 ProtocolEventHandler 入站、DeviceCommandService 出站、MediaProtocolHandler 与 MediaProtocolRouter 分派。查注册唯一性、设备真实归属、分片 FIFO、callId、引用计数和事件驱动 SSE，禁止前缀猜测。
+6. 先按路径和符号筛选，只读命中行，不通读台账。用类名、方法及规则查[审计表](../../../../docs/development/audit-map.md) V01–V61、[观察项](../../../../docs/development/governance-review.md) N01 时间谓词和 N02 区域入口，涉及历史违规时再筛选 python3 -B scripts/governance/gate.py baseline 的实际指纹。输出相关编号、证据、拟复用点、API/数据影响、选测或缺口。未命中如实记录，疑似项先复现。跨模块新依赖、数据保留和对外差异列为 Check 决策。

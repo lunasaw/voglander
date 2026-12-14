@@ -1,7 +1,7 @@
 # Voglander 需求开发规范 — AI Agent 工作流
 
 > 本文档面向 **AI Agent（Claude / Cursor / Codex 等）**，描述在 voglander 工程中处理一项需求从接收到交付的完整执行规范。  
-> 编码规则与架构约定以 [CLAUDE.md](../../CLAUDE.md) 为唯一真相源，本文档仅定义**过程**，不重复规则。
+> 项目约束见 [AGENTS.md](../../AGENTS.md)，编码与架构按[专项索引](README.md)执行。本文件负责开发流程和验收。
 
 ---
 
@@ -48,7 +48,7 @@
 
 | 必读 | 目的 |
 |------|------|
-| `CLAUDE.md` | 架构约定、编码规则全景 |
+| [专项索引](README.md) | 按受影响领域选读 |
 | 同业务域的现有 Manager + Service + DO | 识别命名约定、缓存键格式 |
 | `voglander-common` 中对应枚举/异常 | 确认 `ServiceExceptionEnum` 是否已有对应类型 |
 | `sql/` 或已有 schema | 了解 DB 约束（UNIQUE KEY、索引） |
@@ -122,12 +122,7 @@ grep -rn "gb28181\|sip-gateway\|SipLayer\|ServerCommandSender" --include="*.java
 [新表/新字段/索引，或说明"无变动"]
 
 ### 分层实施顺序
-1. voglander-common（枚举、异常类型、常量）
-2. voglander-repository（DO、Mapper、缓存）
-3. voglander-service（Service 接口 + 实现）
-4. voglander-manager（Manager 模板方法）
-5. voglander-web（Controller、Assembler、Req/VO）
-6. voglander-integration（外部集成 Wrapper，如涉及）
+按实际依赖选择 Common / Client → Repository → Manager → Integration → 领域 Service → Web。仅实现受影响的部分。
 
 ### 关键代码变更
 [伪代码或关键片段]
@@ -142,35 +137,20 @@ grep -rn "gb28181\|sip-gateway\|SipLayer\|ServerCommandSender" --include="*.java
 
 #### 架构合规
 
-- [ ] 分层调用方向正确：`web→manager→service→repository`，不跨层
-- [ ] Manager 公开方法入参/返回均为 `*DTO`，无 `DO` 泄露
-- [ ] Controller 入参为 `*Req`，经 `WebAssembler` 转 `DTO`，不直接接收 `DTO`
-- [ ] 简单单表操作（无多表逻辑）可直接走 `IService`，无需强行经 Manager
-
-#### 代码规范
-
-- [ ] `LambdaQueryWrapper` 用 `new LambdaQueryWrapper<>()` + condition 链式，**不用** `new LambdaQueryWrapper<>(entity)`
-- [ ] 时间字段：DO/DTO 层用 `LocalDateTime`，VO 层用 Unix 毫秒 + `Time` 后缀
-- [ ] JSON：全部用 `FastJSON2`，无 Jackson/Gson 引入
-- [ ] 类型转换经 FastJSON2 序列化新建对象，**不手写**字段赋值
-- [ ] 使用 `jakarta.*`，无 `javax.*`
-
-#### 缓存与一致性
-
-- [ ] Manager 中增/改/删后调用 `clearCache(id, oldKey, newKey)` 双清
-- [ ] Repository 层缓存只用 `@Cached`/`@Cacheable`，key 用主键或唯一字段，存 DO 的 JSON
-- [ ] `saveOrUpdate` 前先按业务主键查重，避免 UNIQUE 约束冲突
+- [ ] 对照[模块边界](../architecture/boundaries.md)分别核查 POM、运行调用、SPI 回调和模型。简单 CRUD 由 Controller 调 Manager，复杂流程经领域 Service 编排。两条路径都禁止上层直调持久化接口。
+- [ ] 对照[接口与模型](api-rules.md)检查 Req、VO、装配器、时间与序列化。存量协议先固定输入输出，兼容性冲突单独确认。
+- [ ] 对照[数据规则](data-rules.md)检查条件 Lambda、事务、唯一约束竞争、缓存提交后失效和锁释放时点。
 
 #### 异常与校验
 
 - [ ] 抛 `ServiceException` 前确认 `ServiceExceptionEnum` 已有对应类型（无则先补）
-- [ ] 用 `Assert`（apache-commons-lang3）做参数校验
-- [ ] 无静默吞异常（catch 后 log.error + 继续处理，或 re-throw）
+- [ ] Web 使用 Jakarta Validation，领域校验复用现有断言与业务异常
+- [ ] 异常保留原因，明确失败、补偿或可验证的降级，不能仅记日志后报告成功
 
 #### Integration 层（如涉及）
 
 - [ ] Wrapper 统一走 `WrapperExceptionHandler.executeWithExceptionHandling`
-- [ ] 成功返回模型，异常返回 `null`，外层包成 `ResultDTO`
+- [ ] 检查 ResultDTO 成败与 data。WrapperExceptionHandler 对空结果或异常生成失败对象，不得仅检查对象非空
 - [ ] 无业务逻辑混入 Wrapper（职责单一：仅参数校验 + 异常捕获）
 
 #### 协议层（如涉及，参见附录 B）
@@ -197,10 +177,10 @@ grep -rn "gb28181\|sip-gateway\|SipLayer\|ServerCommandSender" --include="*.java
 严格按分层从底向上实施，每层"红绿重构"后再进入下一层：
 
 ```
-Repository → Service → Manager → Web (Controller)
+Common / Client → Repository → Manager → Integration → 领域 Service → Web
 ```
 
-> Integration 层如涉及，在 Service 之后单独处理。
+> 按依赖实施，不要求给简单 CRUD 补领域 Service。
 
 ### 4.2 测试位置（强制）
 
@@ -394,25 +374,25 @@ class XxxManagerTest extends BaseTest {
 开发新功能前，按此清单逐层确认：
 
 ### A.1 Repository 层
-- [ ] 需要新表 → 在 `sql/` 和 `schema-sqlite.sql` 同步 DDL
+- [ ] 需要新表时核对三方言建库和增量脚本，按 DB-01 验证旧数据保留
 - [ ] 新字段 → 加到 DO 并用 `@TableField`，依赖 DB 默认值，不硬编码
 - [ ] 缓存键 → 在 `CacheConstant` 或同类常量类定义，格式：`业务:主键/唯一字段`
 - [ ] 索引 → 按查询频率评估，UNIQUE 约束须在 Manager saveOrUpdate 前处理
 
 ### A.2 Service 层
-- [ ] 继承 `IService<XxxDO>`
+- [ ] 领域 Service 组合 Manager 与适配器，持久化接口单独识别
 - [ ] 主接口用 `*DTO` 参数
 - [ ] 业务异常抛 `ServiceException`（先确认 `ServiceExceptionEnum` 已有对应类型）
 
 ### A.3 Manager 层
-- [ ] 实现标准模板签名：`add` / `updateById` / `get` / `deleteOne` / `deleteBatch` / `getPage`
-- [ ] `clearCache` 做主键 + 业务键双清
+- [ ] 按场景复用已有模板，避免添加未使用的操作：`add` / `updateById` / `get` / `deleteOne` / `deleteBatch` / `getPage`
+- [ ] 提交成功后清主键、旧新业务键和相关集合
 - [ ] 公开方法无 DO 泄露
 
 ### A.4 Web 层
 - [ ] Controller 入参为 `*CreateReq` / `*UpdateReq` / `*QueryReq`
-- [ ] 经 `WebAssembler.xxxReqToDto()` 转 DTO 后传 Manager
-- [ ] 统一返回 `AjaxResult.success()` / `AjaxResult.error()`
+- [ ] 经 WebAssembler 转 DTO/QO 后传 Manager 或领域 Service
+- [ ] 新增普通 JSON 接口用 AjaxResult，流、文件及已有协议按 API-01
 - [ ] 类加 `@Tag`，方法加 `@Operation`，参数加 `@Parameter`
 - [ ] 用 `@Valid` 开启参数校验
 
@@ -420,7 +400,7 @@ class XxxManagerTest extends BaseTest {
 
 ## 附录 B：协议红线（不可突破）
 
-> 以下规则优先级高于本文档所有其他内容。
+> 以下协议红线与 API-01 同时适用。冲突必须单独决策，禁止自行改变现有报文。
 
 ### B.1 GB28181 编码规范
 
@@ -473,7 +453,7 @@ public void notify(GatewayEvent event) { ... }
 | 集成测试用 `@Transactional` 覆盖异步场景 | 事务不回滚，测试通过但生产失败 | `@BeforeEach`/`@AfterEach` 手动清理 |
 | Manager 公开方法返回 DO | 上层拿到 DO 直接操作 DB | 返回 DTO，DO 保持 private |
 | 时间字段用 `Date` / `Timestamp` | 序列化不一致 | DO/DTO 用 `LocalDateTime`，VO 用 Unix 毫秒 |
-| 用 Jackson 或 Gson | 与项目统一 FastJSON2 冲突 | 全部用 `FastJSON2` |
-| `saveOrUpdate` 不先查重 | UNIQUE 约束异常 | 先按业务主键查，再决定 save 或 update |
-| `@Cacheable` 放在 Manager 层 | 缓存粒度过粗，难以精准清理 | 缓存只放 Repository 层单对象查询 |
+| 新增 Jackson 或 Gson | 偏离统一编码 | 新增用 FastJSON2，存量按 MODEL-01 先证等价 |
+| `saveOrUpdate` 不先查重 | UNIQUE 约束异常 | 业务键预查后仍须处理并发唯一约束冲突 |
+| 同类调用绕过缓存代理 | 实际不命中 | 新单对象查询优先 Repository。V16 先验证现有 Bean 代理及双键失效 |
 | SIP 会话 `@Transactional` | 长事务 MySQL 锁等待 | 手动清理 + 唯一键并发隔离 |

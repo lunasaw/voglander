@@ -16,7 +16,7 @@
 ```bash
 export VOG_FRONTEND_DIR="/absolute/path/to/voglander-vben-frontend"
 (cd "$VOG_FRONTEND_DIR" && pnpm install --frozen-lockfile && pnpm exec playwright install chromium)
-bash .agents/skills/voglander-e2e/scripts/product-smoke.sh
+bash .agents/skills/voglander-development/scripts/product-smoke.sh
 ```
 
 脚本从当前 checkout 构建，在新的 Compose 项目和一次性卷运行，随机端口只用于 HTTP；现有 Compose 的 SIP/ICE/RTP 固定端口绑定到回环，如冲突先腾出实验端口或换机器。退出只清理本次 Compose 项目的容器/卷。测试使用产品管理页/正式接口，检验国标通道设备录像、媒体管理 FLV/WebRTC、平台云录像。证据输出到脚本打印的目录。若仅有后端 checkout，用 `scripts/lab-e2e/README.md` 的实验台验证 `FIRST_FRAME` 与独立重启后的 `NO_RTP`；这不能替代正式产品页面。
@@ -31,7 +31,7 @@ export VOG_JAR_PATH="$PWD/voglander-web/target/voglander.jar"
 export VOG_DIST="$VOG_FRONTEND_DIR/apps/web-antd/dist"
 export ZLM_BIN="/path/to/MediaServer" ZLM_CONFIG="/path/to/config.ini"
 # JAVA_BIN、REDIS_BIN、CHROMIUM_EXECUTABLE 可选；PATH 里的 ffmpeg 必须可运行。
-python3 .agents/skills/voglander-e2e/scripts/proxy-playback.py
+python3 .agents/skills/voglander-development/scripts/proxy-playback.py
 ```
 成功报告、截图路径会输出；非零代表没有通过。原生脚本默认用本机随机回环端口、独立 Java/Redis/ZLM 子进程、临时数据库；媒体用 FFmpeg 合成时间标记，不含人脸或来源不明的素材。验收跨文件/跨午夜时参阅前端仓库 `docs/acceptance/47098910413/` 的专门用例；不可用代理测试替代云录制。
 
@@ -44,4 +44,4 @@ python3 .agents/skills/voglander-e2e/scripts/proxy-playback.py
 
 ## 测试 skill 自身
 
-`bash .agents/skills/voglander-e2e/scripts/test-product-runner.sh` 会在不同工作目录、带空格的前端路径下，验证这里的启动参数、退出码传播与清理。它使用命令桩，不启动真实 Docker，不是产品验收。用上面的真实运行命令生成产品证据。
+`bash .agents/skills/voglander-development/scripts/test-product-runner.sh` 会在不同工作目录、带空格的前端路径下，验证这里的启动参数、退出码传播与清理。它使用命令桩，不启动真实 Docker，不是产品验收。用上面的真实运行命令生成产品证据。

@@ -1,6 +1,8 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+开发前先读 [AGENTS.md](AGENTS.md)。
+
+按[项目统一入口](.agents/skills/voglander-development/SKILL.md)选择专项资料和门禁。下方通用命令按范围使用，小修遵循关联选测。
 
 ## 项目概述
 
@@ -60,132 +62,9 @@ mvn test -Dtest=PostgreSQLIntegrationTest
 - 可选 **MySQL**：建库 `voglander` → 执行 `sql/voglander.sql` → 改 `application-repo.yml`
 - 可选 **PostgreSQL**：建库 `voglander` → 执行 `sql/voglander-postgresql.sql` → 改 `application-repo.yml`
 
-## 架构概述
+## 架构与编码
 
-### 多模块结构与依赖
-```
-voglander-web         # REST 控制器、过滤器、拦截器；应用主模块，承载所有测试
-voglander-manager     # 业务编排、复杂多服务协调（含 MediaSessionManager 等）
-voglander-service     # 核心业务服务，extends IService<DO>，单表单一职责
-voglander-repository  # 实体(DO)、Mapper、缓存
-voglander-integration # 外部系统集成（GB28181/ZLM/Excel），统一 ResultDTO
-voglander-client      # 外部服务客户端与 DTO
-voglander-common      # 常量、枚举、异常、工具
-voglander-test        # 测试配置与工具
-voglander-coverage-report  # JaCoCo 聚合报告（聚合上述模块）
-```
-依赖方向：`web → manager → service → repository → common`；`integration/client → common`。
-
-根包：`io.github.lunasaw.voglander`。
-
-### 分层职责
-- **Web**：REST 控制器、参数校验、Req/VO 格式转换（**入参必须用 Web 层 `*Req`，不得直接收 DTO**）
-- **Manager**：复杂业务流编排、多服务协调（**对外方法参数/返回一律用 DTO，不暴露 DO**）
-- **Service**：`extends IService<DO>`，单表核心逻辑
-- **Repository**：持久化与缓存
-- **Integration**：外部系统包装器，统一 `ResultDTO` 响应
-
-#### 分层调用选择
-- **复杂业务**（多表/复杂逻辑）：Controller → 专用 Service → 多个 Manager；该 Service 也可直接调 `IService` 基础方法
-- **简单单表**：Controller 可直接调 `IService`，无需经 Manager
-- 避免过度设计与不必要的层级嵌套
-
-## Web 层 Controller 模板方法规范
-
-Controller 对应 Manager 标准 CRUD，按优先级实现：
-- **必须（核心模板）**：`add` / `update` / `get` / `deleteOne` / `deleteBatch` / `getPage`
-- **可选（增强业务）**：含操作日志的 `createXxx` / `updateXxx` / `deleteXxx`
-- **避免（专用细粒度）**：状态更新、Key 更新等通常不在 Controller 暴露
-
-关键约定：
-- 入参：`*CreateReq` / `*UpdateReq`（含 `@NotNull` 的 ID）/ `*QueryReq`，经 `WebAssembler.xxxReqToDto()` 转 DTO
-- 出参：Manager 返回 DTO → `WebAssembler.dtoToVo()` → 前端
-- 更新：必带主键 ID，走 `manager.updateById(id, updateDTO)`
-- 查询：实现一个**全量分页条件查询**接口，由前端灵活组装条件
-- 统一返回 `AjaxResult.success()` / `AjaxResult.error()`；分页包装为 `*ListResp`（含 `total` + `items`）
-- 用 `@Valid` 校验；类加 `@Tag`，方法加 `@Operation`，参数加 `@Parameter`
-
-```java
-@PostMapping("/add")
-public AjaxResult<Long> add(@Valid @RequestBody StreamProxyCreateReq req) {
-    return AjaxResult.success(streamProxyManager.add(webAssembler.createReqToDto(req)));
-}
-
-@PutMapping("/update")
-public AjaxResult<Long> update(@Valid @RequestBody StreamProxyUpdateReq req) {
-    return AjaxResult.success(streamProxyManager.updateById(req.getId(), webAssembler.updateReqToDto(req)));
-}
-```
-
-## 关键设计模式
-
-- **Assembler**：层间数据转换（DTO ↔ DO ↔ VO）
-- **Manager 模板方法**：统一 CRUD + 缓存/日志
-- **Wrapper**：外部系统集成，统一异常处理与 `ResultDTO`
-- **Template**：统一内部方法承载缓存/日志等横切关注点
-
-### Manager 层设计与模板方法
-
-每个 Manager 实现统一模板方法签名：
-```java
-public Long add(XxxDTO dto)
-public Long update(XxxDTO queryDTO, XxxDTO updateDTO)   // 查询条件与更新内容分离
-public Long updateById(Long id, XxxDTO updateDTO)        // 最常用
-public XxxDTO get(XxxDTO dto)
-public Boolean deleteOne(XxxDTO dto)
-public Boolean deleteBatch(XxxDTO dto)
-public Page<XxxDTO> getPage(XxxDTO dto, int page, int size)  // 默认按 createTime 降序
-private void clearCache(Long id, String oldKey, String newKey)  // 主键 + 业务键双清理
-```
-
-规范：
-- **统一入口**：所有增/改/删走内部统一方法，集中做参数校验、缓存清理、日志，禁止散落直接操作 DB
-- **对外用 DTO**：公开方法参数/返回均为 DTO；内部可用 DO 但须 private；查询方法命名 `getXxxDTOByYyy`
-- **默认值**：依赖数据库字段默认值，不在代码硬编码
-- **UNIQUE 约束**：`saveOrUpdate` 前先按业务主键（如 `app+stream`）查现有记录，避免唯一约束冲突
-- 历史暴露 DO 的方法标 `@Deprecated` 并提供 DTO 替代
-
-#### LambdaQueryWrapper 查询构建标准（强制）
-必须用带 `condition` 参数的链式方法，禁止手动 null 判断，也**禁止** `new LambdaQueryWrapper<>(entityObject)`（会带入 null 字段污染条件）：
-```java
-LambdaQueryWrapper<DeviceDO> qw = new LambdaQueryWrapper<>();
-qw.eq(dto.getId() != null, DeviceDO::getId, dto.getId())
-  .like(dto.getName() != null, DeviceDO::getName, dto.getName())
-  .orderByDesc(DeviceDO::getCreateTime);
-```
-
-### Service 层接口设计
-- 主要接口用 `*DTO` 参数；可提供 `id`/`key` 等基本参数重载作为补充
-- 用 `Assert` 校验、`ServiceException` 抛业务异常
-
-### Wrapper 层（voglander-integration）
-- **职责单一**：仅参数校验 + 异常捕获，业务逻辑委托 Service 层
-- 统一走 `WrapperExceptionHandler.executeWithExceptionHandling(...)`；成功返回模型，异常返回 `null`，外层包成 `ResultDTO`
-- 通用校验放 `WrapperExceptionHandler`，业务专用校验放专用类（如 `ZlmWrapperValidator`）
-- `@Slf4j` 记录操作开始/成功/失败
-```java
-public ResultDTO<T> op(ReqDTO req) {
-    return WrapperExceptionHandler.executeWithExceptionHandling(() -> {
-        WrapperExceptionHandler.validateRequest(req, "请求参数");
-        T result = ExternalService.call(req);
-        if (result == null || !isValid(result)) { log.error("操作失败"); return null; }
-        return result;
-    }, "操作描述");
-}
-```
-
-## 数据/时间/JSON 规范（强制）
-
-- **MyBatis Plus**：简单 CRUD 一律用 `BaseMapper`/`IService` 基础方法，禁止自定义 SQL；仅复杂/联表/批量才写 SQL，一般无需新建 Mapper
-- **时间类型**：DO/DTO 层统一 `LocalDateTime`（禁止 Date/Timestamp）；VO 返回统一 **Unix 毫秒时间戳**，字段以 `Time` 结尾，在 DTO 提供 `xxxToEpochMilli()` 领域方法转换
-- **JSON**：全项目统一 **FastJSON2**，禁止 Jackson/Gson
-- **类型转换**：必须经 FastJSON2 正反序列化新建模型（`JSON.parseObject(JSON.toJSONString(src), Target.class)`），禁止手写字符串解析
-- **缓存**：`@Cached`/`@Cacheable` 仅用于 Repository 层单对象 DB 查询（key 用主键或唯一字段，存 DO 的 JSON）；复杂缓存用 `RedisCache`（值为 FastJSON 字符串）；分布式锁用 `RedisLockUtil`
-- **校验**：用 apache-commons-lang3 的 `Assert`
-- **异常**：抛 `ServiceException` 前先确认 `ServiceExceptionEnum` 有对应类型，没有则先补充；全局走 `GlobalExceptionHandler`
-- **Lombok**：`@Slf4j` 日志，`@Getter/@Setter/@ToString/@AllArgsConstructor/@NoArgsConstructor`
-- **注释**：优先块注释，避免行尾注释
-- **重构**：未被 Git 管理的新增代码可直接重构、无需向后兼容；已提交代码（尤其公共 API）需考虑兼容
+执行[项目约束](AGENTS.md)，按[规范索引](docs/development/README.md)选择专项。单表 CRUD 可直达 Manager，跨域编排走领域 Service。Controller 和领域 Service 均不可直调持久化接口。历史接口保留原契约。下文记录特定版本集成经验，使用前核对当前实现。
 
 ## 技术栈
 
@@ -197,7 +76,7 @@ public ResultDTO<T> op(ReqDTO req) {
 
 ## GB28181 集成架构（sip-gateway 1.8.0，含踩坑点）
 
-### 协议合规铁律（强制，最高优先级）
+### 协议合规铁律（冲突按 API-01 单独决策）
 
 **所有协议层实现必须严格对齐标准协议（GB/T 28181、SIP/RFC 3261、ONVIF 等），禁止凭空臆造规则。**
 
@@ -383,7 +262,7 @@ void checkRedisAvailable() {
 
 **集成测试执行**：
 - 默认：`mvn test` — 集成测试在服务不可用时自动跳过
-- 显式：`mvn test -Pintegration-tests` — 集成测试必须执行，服务不可用时失败
+- 显式选择的集成测试必须执行，服务不可用时验收失败。V11 已发现开关未落实，须核实本轮 XML
 
 ### 测试隔离与并发
 
@@ -403,12 +282,8 @@ void checkRedisAvailable() {
 
 - **设备**：多协议摄像头（GB28181/ONVIF），状态在线(1)/离线(0) + 心跳，SIP 注册认证，单设备多通道
 - **关键服务**：`DeviceRegisterService`(注册认证)、`DeviceCommandService`(PTZ/命令)、`MediaNodeService`(媒体节点)、`MediaSessionManager`(会话)、`BizTaskService`(持久化业务任务)
-- 异步任务用 `AsyncManager` + `ThreadPoolConfig`
+- 短时异步可复用现有受管执行器。持久化任务与技术调度按[内核分层](docs/architecture/overview.md#业务长任务内核分层)区分
 
 ## 配置文件
 
 `application.yml`（主）/ `application-dev.yml`（开发）/ `application-test.yml`（测试）/ `application-repo.yml`（数据库）/ `application-inte.yml`（集成，含 SIP `gateway:` 段）
-
-## 编码规则来源
-
-- `.cursorrules` — 完整 Java 编码标准（已在本文件提炼）

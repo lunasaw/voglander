@@ -1,11 +1,6 @@
----
-name: debug-sip-comm
-description: 排查 voglander GB28181/SIP 通信问题（注册失败、设备不上线、server 端收不到推送、信令握手中断、回调报错）的系统化方法论。当用户说「设备注册不上」「server 端没看到消息/推送」「SIP 报错」「401 后没反应」「Cannot find cache」「lab 自环不通」「发起注册无响应」时使用本 skill。
----
-
 # GB28181 / SIP 通信问题排查
 
-voglander 的 SIP 链路跨 **运行实例 + ~/.m2 框架 jar + 多 profile 配置 + DB/缓存**，问题往往不在第一眼看到的报错处。本 skill 给出**先定位真正阻塞点、再动手**的排查顺序，避免在表象上空转。
+voglander 的 SIP 链路跨 **运行实例 + ~/.m2 框架 jar + 多 profile 配置 + DB/缓存**，问题往往不在第一眼看到的报错处。本指南 给出**先定位真正阻塞点、再动手**的排查顺序，避免在表象上空转。
 
 核心心法：**报错信息 ≠ 根因。先读日志建时间线，再用反编译核实框架真实行为，最后才改代码。**
 
@@ -108,7 +103,7 @@ javap -p -c -l dec/io/.../XxxProcessor.class | grep -iE "invoke|getfield|line [0
 本类问题反编译要重点确认的几件事：
 - **客户端 401 重发**：`ClientRegisterResponseProcessor.processReAuthentication` 用 **响应 To 头 userId**（=平台 serverId）去调 `ClientDeviceSupplier.getDevice/getToDevice`。
 - **服务端鉴权**：`ServerDeviceSupplier.authenticate()` 的**默认实现字节码可能是 `iconst_1; ireturn`（恒 true，无条件放行）** —— 若如此，密码/realm 配置不影响握手成败，别在凭证上空耗。
-- **CacheManager 抢占**：`sip-common` 的 `CacheConfig` 用 `@ConditionalOnMissingBean(CacheManager.class)` 注册非动态 `ConcurrentMapCacheManager`（仅 `devices/subscribes/transactions/sipMessages`），抢占后 voglander 自有缓存区 `device/mediaNode/...` getCache 报 `Cannot find cache named 'device'`。详见 [[voglander-cache-manager-hijack]]。
+- **CacheManager 抢占**：`sip-common` 的 `CacheConfig` 用 `@ConditionalOnMissingBean(CacheManager.class)` 注册非动态 `ConcurrentMapCacheManager`（仅 `devices/subscribes/transactions/sipMessages`），抢占后 voglander 自有缓存区 `device/mediaNode/...` getCache 报 `Cannot find cache named 'device'`。核对生效的 CacheManager Bean 及缓存区列表。
 
 ---
 
@@ -167,7 +162,7 @@ grep -n "local.sip\|password\|realm" voglander-integration/src/main/resources/ap
 报错/不上线
 ├─ "Cannot find cache named 'device'"
 │   → CacheManager 被 sip-common 抢占。查 spring.cache.type=redis 是否在 active profile + RedisConfig @Primary。
-│     先确认运行的是新 jar(第 0 步)！[[voglander-cache-manager-hijack]]
+│     先确认运行的是新 jar(第 0 步)！核对 CacheManager 来源。
 ├─ server 端收不到推送 / 设备不上线
 │   → sip.log 看握手停在哪(第 2 步)
 │     ├─ 卡在 401 后无重发 → getDevice 返回 null?(第 4 步) 目标=平台自身→supplier 兜底
@@ -201,4 +196,4 @@ grep -n "local.sip\|password\|realm" voglander-integration/src/main/resources/ap
 - **profile 没全开**：lab 自环少了 `lab` profile，或缓存少了 `repo` profile，配置类条件不命中而静默降级。
 - **被旧实例关闭噪音误导**：error.log 里 `LettuceConnectionFactory STOPPING/STOPPED` 多为上一个实例关闭过程，按时间线排除。
 
-真实上下行、独立模拟设备和播放器验收标准见同目录 `voglander-e2e` 技能。
+真实上下行、独立模拟设备和播放器验收标准见同目录 [端到端验收](e2e.md)。

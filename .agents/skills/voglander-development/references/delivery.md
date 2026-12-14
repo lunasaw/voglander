@@ -1,8 +1,3 @@
----
-name: development-delivery-loop
-description: Use when starting, developing, handing off, independently accepting, repairing, merging, or deploying a software change, including when a task, review, or acceptance queue stalls across projects.
----
-
 # 开发交付闭环
 
 **每个项目都用这一套闭环；项目配置决定在哪里做、由谁做、验什么。** 先查工单、仓库规范和项目配置；例子不是全局默认。没有配置时，用可验证的现有记录确认，不能猜分支、执行器、环境、指标或部署授权。无 HiFox 或 GitHub 时，用该项目获批的等价工单、代码评审和事件入口，保持相同证据门槛。
@@ -43,4 +38,4 @@ description: Use when starting, developing, handing off, independently accepting
 
 - 区分真实 PR 事件与定时对账；普通 Issue、无 PR 或漏事件按对应项目规则复查，不把轮询称实时。不能靠卡片顶层旧状态或仅凭 Agent 自报认定执行事实。
 - 连续两次检查没有可核实进展，查真实执行器，追同一负责人一次；仍无回执则标阻塞，独立事项继续。未经核对不得重复启动、公开私有日志/运行 ID/凭据或把旧版本当新证据。
-- 按项目频率报告开发、CI、QA、合并、部署及下一步，明确哪些没有变。项目配置、分档与模板见 [执行手册](references/operations.md)；没有明确验收目标，不用另一个项目的门槛代替。
+- 按项目频率报告开发、CI、QA、合并、部署及下一步，明确哪些没有变。项目配置、分档与模板见 [执行手册](operations.md)；没有明确验收目标，不用另一个项目的门槛代替。
