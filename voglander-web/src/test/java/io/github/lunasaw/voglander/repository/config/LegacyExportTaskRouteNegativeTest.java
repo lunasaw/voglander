@@ -1,23 +1,30 @@
 package io.github.lunasaw.voglander.repository.config;
 
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.util.stream.Stream;
 
+import io.github.lunasaw.voglander.web.exception.GlobalExceptionHandler;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.NoHandlerFoundException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 @DisplayName("Removed ExportTask routes")
 class LegacyExportTaskRouteNegativeTest {
@@ -26,7 +33,8 @@ class LegacyExportTaskRouteNegativeTest {
 
     @BeforeEach
     void setUp() {
-        mockMvc = MockMvcBuilders.standaloneSetup(new RemainingRouteProbe()).build();
+        mockMvc = MockMvcBuilders.standaloneSetup(new MissingResourceProbe())
+            .setControllerAdvice(new GlobalExceptionHandler()).build();
     }
 
     static Stream<Arguments> removedRoutes() {
@@ -61,13 +69,27 @@ class LegacyExportTaskRouteNegativeTest {
             case "DELETE" -> delete(path);
             default -> get(path);
         };
-        mockMvc.perform(request).andExpect(status().isNotFound());
+        mockMvc.perform(request)
+            .andExpect(result -> assertInstanceOf(NoHandlerFoundException.class, result.getResolvedException()))
+            .andExpect(status().isNotFound())
+            .andExpect(jsonPath("$.code").value(404))
+            .andExpect(jsonPath("$.data").doesNotExist());
     }
 
-    private static class RemainingRouteProbe {
-        @GetMapping("/api/v1/health")
-        public String health() {
-            return "UP";
+    @Test
+    void missingStaticResourceShouldReturnNotFound() throws Exception {
+        mockMvc.perform(get("/missing.js"))
+            .andExpect(result -> assertInstanceOf(NoResourceFoundException.class, result.getResolvedException()))
+            .andExpect(status().isNotFound())
+            .andExpect(jsonPath("$.code").value(404))
+            .andExpect(jsonPath("$.data").doesNotExist());
+    }
+
+    @RestController
+    private class MissingResourceProbe {
+        @GetMapping("/missing.js")
+        public void missing() throws NoResourceFoundException {
+            throw new NoResourceFoundException(HttpMethod.GET, "missing.js");
         }
     }
 }
