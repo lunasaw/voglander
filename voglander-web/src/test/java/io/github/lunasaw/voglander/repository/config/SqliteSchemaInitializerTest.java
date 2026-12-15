@@ -47,7 +47,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 class SqliteSchemaInitializerTest {
 
     private static final String BUSINESS_SETTINGS_TABLE = "tb_business_setting_kv";
-    private static final String PUSH_KEY = "1.0.37-push-proxy-insert-token";
+    private static final String PUSH_KEY = SqliteTestSchema.PUSH_KEY;
     private static final String LEGACY_PUSH_COLUMNS =
         "id,create_time,update_time,app,stream,dst_url,schema,status,online_status,proxy_key,server_id,enabled,description,extend";
     private Path             dbFile;
@@ -422,12 +422,7 @@ class SqliteSchemaInitializerTest {
 
     private void preparePreviousPushSchema(JdbcTemplate db) {
         newInitializer(dataSource).initSchemaIfEmpty();
-        db.execute("DROP TRIGGER IF EXISTS trg_push_proxy_insert_token_guard_insert");
-        db.execute("DROP TRIGGER IF EXISTS trg_push_proxy_insert_token_guard_update");
-        db.execute("DROP TRIGGER IF EXISTS trg_push_proxy_insert_token_assign");
-        db.execute("DROP INDEX IF EXISTS uk_push_proxy_insert_token");
-        if (pushHistoryRows(db) != 0) db.execute("ALTER TABLE tb_push_proxy DROP COLUMN insert_token");
-        db.update("DELETE FROM schema_migration_history WHERE migration_key=?", PUSH_KEY);
+        SqliteTestSchema.removePushTokenMigration(db);
     }
 
     private static void insertPushProxy(JdbcTemplate db, long id, String stream) {
@@ -452,13 +447,8 @@ class SqliteSchemaInitializerTest {
     }
 
     private void preparePreviousRuntime(JdbcTemplate db) {
-        preparePreviousPushSchema(db);
-        // The application owned 1.0.35 tables and history before this migration.
-        db.execute("DROP TRIGGER IF EXISTS trg_stream_proxy_lifecycle_insert");
-        db.execute("DROP TRIGGER IF EXISTS trg_stream_proxy_lifecycle_delete");
-        db.execute("DROP TRIGGER IF EXISTS trg_stream_proxy_lifecycle_update");
-        db.execute("DROP TABLE IF EXISTS tb_stream_proxy_lifecycle");
-        db.update("DELETE FROM schema_migration_history WHERE migration_key='1.0.36-stream-proxy-lifecycle'");
+        newInitializer(dataSource).initSchemaIfEmpty();
+        SqliteTestSchema.restoreRuntime35(db);
     }
 
     private static void insertPullProxy(JdbcTemplate db, long id, String stream) {

@@ -168,6 +168,8 @@ class SqliteHistoricalSafetyTest {
 
         // A completed upgrade retains the obsolete tables. Their presence cannot excuse later data loss.
         // Model an already upgraded distribution predating the explicit runtime history key.
+        // The later proxy migrations require that key and did not exist on that distribution.
+        SqliteTestSchema.restoreRuntime35(db);
         db.update("DELETE FROM schema_migration_history WHERE migration_key=?", SqliteSchemaContract.RUNTIME_KEY);
         db.execute("DROP TABLE tb_image_collection_config");
         assertRefusesWithoutWriting(source, "tb_image_collection_config");

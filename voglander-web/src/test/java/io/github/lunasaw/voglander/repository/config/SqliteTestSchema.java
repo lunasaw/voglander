@@ -14,10 +14,12 @@ import java.util.regex.Pattern;
 import javax.sql.DataSource;
 
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 
 final class SqliteTestSchema {
 
+    static final String PUSH_KEY = "1.0.37-push-proxy-insert-token";
     private static final String LEGACY = "db/legacy-1.0.8.sql";
     private static final Pattern AUTHORITY_TABLE = Pattern.compile(
         "(?im)^\\s*CREATE[ \\t]+TABLE[ \\t]+(?:IF[ \\t]+NOT[ \\t]+EXISTS[ \\t]+)?"
@@ -30,6 +32,25 @@ final class SqliteTestSchema {
         new ResourceDatabasePopulator(new ClassPathResource(LEGACY)).execute(source);
         assertEquals(21, userTables(source).size());
         assertEquals(tablesFrom(LEGACY), userTables(source));
+    }
+
+    static void removePushTokenMigration(JdbcTemplate db) {
+        db.execute("DROP TRIGGER IF EXISTS trg_push_proxy_insert_token_guard_insert");
+        db.execute("DROP TRIGGER IF EXISTS trg_push_proxy_insert_token_guard_update");
+        db.execute("DROP TRIGGER IF EXISTS trg_push_proxy_insert_token_assign");
+        db.execute("DROP INDEX IF EXISTS uk_push_proxy_insert_token");
+        db.execute("ALTER TABLE tb_push_proxy DROP COLUMN insert_token");
+        db.update("DELETE FROM schema_migration_history WHERE migration_key=?", PUSH_KEY);
+    }
+
+    // Reconstruct the 1.0.35 schema on a fully initialized disposable database, newest migration first.
+    static void restoreRuntime35(JdbcTemplate db) {
+        removePushTokenMigration(db);
+        db.execute("DROP TRIGGER IF EXISTS trg_stream_proxy_lifecycle_insert");
+        db.execute("DROP TRIGGER IF EXISTS trg_stream_proxy_lifecycle_delete");
+        db.execute("DROP TRIGGER IF EXISTS trg_stream_proxy_lifecycle_update");
+        db.execute("DROP TABLE IF EXISTS tb_stream_proxy_lifecycle");
+        db.update("DELETE FROM schema_migration_history WHERE migration_key='1.0.36-stream-proxy-lifecycle'");
     }
 
     static Set<String> taskTables() throws IOException {

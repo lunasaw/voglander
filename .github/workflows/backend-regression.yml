@@ -80,7 +80,16 @@ jobs:
       - name: Run all Maven tests and aggregate JaCoCo
         if: steps.scope.outputs.mode == 'full'
         run: |
-          ./generate-coverage-report.sh -Ponvif-lab -Donvif.ptz.simulator.jar="$ONVIF_EVENT_TEST_SERVER_JAR" > "$RUNNER_TEMP/verify.log" 2>&1 || {
+          python3 -B - "$ONVIF_EVENT_TEST_SERVER_JAR" > "$RUNNER_TEMP/verify.log" 2>&1 <<'PYTHON' || {
+          import subprocess, sys
+          sys.path.insert(0, "scripts/backend-regression")
+          from focused import fixture
+
+          # Keep the normal Spring test configuration. The media tests open their own Redis connections.
+          with fixture("redis"):
+              subprocess.run(["./generate-coverage-report.sh", "-Ponvif-lab",
+                              "-Donvif.ptz.simulator.jar=" + sys.argv[1]], check=True)
+          PYTHON
             grep -E '^\[ERROR\] (Tests run:|Failed to execute goal|COMPILATION ERROR)' "$RUNNER_TEMP/verify.log" | cut -c1-240 | tail -35 || true
             python3 - "$RUNNER_TEMP/verify.log" <<'PY'
           import re, sys
