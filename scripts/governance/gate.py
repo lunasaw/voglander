@@ -338,6 +338,11 @@ def evidence(path, sha):
 def docs():
     files = [Path('AGENTS.md'), Path('CLAUDE.md'), *Path('docs/development').rglob('*.md'),
              *Path('docs/architecture').glob('*.md')]
+    skills = sorted(Path('.agents/skills').rglob('*.md'))
+    for path in skills:
+        require(path.is_file() and path.resolve() == Path.cwd() / path,
+                f'[CODE-01] invalid skill path {path}')
+    files.extend(skills)
     for f in ['gates','api-rules','data-rules','references','workflow','audit-map','governance-review']:
         require(Path(f'docs/development/{f}.md') in files, f'[CODE-01] missing {f}')
     links(files)

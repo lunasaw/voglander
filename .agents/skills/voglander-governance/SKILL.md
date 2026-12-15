@@ -13,7 +13,7 @@ description: Voglander 工程门禁执行、PR 基准核查、按 Issue 选测�
 
 |参数|范围|
 |---|---|
-|docs|根指令、开发和架构链接。Skill 链接另用入口 links 函数核对|
+|docs|根指令、开发、架构和 .agents/skills 链接。其他目录的转接文件另用入口 links 函数核对|
 |guard --base "$BASE"|可信清单、防扩大及改动分离，不能证明实际调用|
 |static --base "$BASE"|含 guard、文档、POM、AST、SQL，未验字节码|
 |quick --base "$BASE"|非空全 md 仅守卫和链接，其他看入口后缀分支。生产 Java 会跑架构、API、按路径生命周期及打包核对|
@@ -24,6 +24,10 @@ description: Voglander 工程门禁执行、PR 基准核查、按 Issue 选测�
 |templates、media、async、redis、lifecycle、locks、sqlite|查 BEHAVIOR 或 data/check.py 的方法集合。只在整组相关时单独跑。lifecycle-strict、locks-strict、release 检验目标行为，普通模式可能只复现旧缺陷。V01 未解除前阻断受影响旧库发布|
 
 ## TEST-01 与 FLOW-01
+
+交付前先按 PR 共同祖先跑 guard。首次安装和业务即使已有两个提交，合在一个 PR 仍可能触发 FLOW-01。先让目标分支实际包含已审安装提交，再重算共同祖先。不要替换 START 或用候选父提交代替真实基准。参见[生成治理摘要](../../../docs/development/governance-execution.md#生成治理摘要)。
+
+每次用全新目录预登记，创建失败即停止采集。失败、跳过、空选、中止或目录碰撞隔离保存，核对原执行者、输入、开始时间和原始输出后再决定补跑范围。安全审查中止不重放被拒操作。下列 reports 和 evidence 均为 gate.py 子命令，签字和实际运行另行核实。
 
 按[工作流 §5](../../../docs/development/workflow.md#5-阶段五验收门控)与[选测说明](../../../scripts/backend-regression/README.md)，小修先登记原失败、接口、状态和直接依赖。随修复维护 .github/backend-tests/<Issue号>.json，列精确 files、reason、tests（完整类#方法）、必要 counts 和 fixture。缺正例、拒绝、异常或回读就补。干净候选可预览 `python3 -B scripts/backend-regression/scope.py plan pull_request "$TARGET_SHA" "$(git rev-parse HEAD)"`。未映射项如 .agents 下文件核实实际分类，不冒充文档。按[测试指南](../../../docs/development/testing/README.md)在隔离环境以 -Dtest 指定方法，不因组名相关扩大到整组。保留必需 CI，ci --scope 由工作流调度，不手选范围绕过。
 

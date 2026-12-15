@@ -1,3 +1,4 @@
+import os
 import subprocess
 import hashlib
 import json
@@ -94,6 +95,28 @@ class GateTests(unittest.TestCase):
             doc.write_text(f'[invalid]({target})')
             with self.assertRaisesRegex(ValueError, 'CODE-01'):
                 gate.links([doc])
+
+    def test_docs_check_project_skill_references(self):
+        here = Path.cwd()
+        self.addCleanup(os.chdir, here)
+        os.chdir(self.root)
+        for path in ['AGENTS.md', 'CLAUDE.md'] + [
+                f'docs/development/{name}.md' for name in (
+                    'gates', 'api-rules', 'data-rules', 'references', 'workflow',
+                    'audit-map', 'governance-review')]:
+            Path(path).parent.mkdir(parents=True, exist_ok=True)
+            Path(path).write_text('[same](AGENTS.md)' if path == 'AGENTS.md' else '')
+        skill = Path('.agents/skills/voglander-debt/SKILL.md')
+        skill.parent.mkdir(parents=True)
+        skill.write_text('[current](../../../AGENTS.md)')
+        gate.docs()
+        skill.write_text('[missing](missing.md)')
+        with self.assertRaisesRegex(ValueError, 'CODE-01'):
+            gate.docs()
+        skill.unlink()
+        skill.symlink_to('../../../AGENTS.md')
+        with self.assertRaisesRegex(ValueError, 'invalid skill path'):
+            gate.docs()
 
     def test_sources(self):
         with self.assertRaises(ValueError):
