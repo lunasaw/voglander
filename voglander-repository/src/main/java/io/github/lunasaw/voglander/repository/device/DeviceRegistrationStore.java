@@ -51,6 +51,55 @@ public class DeviceRegistrationStore {
         });
     }
 
+    public record CascadeAssociation(Integer deviceType, String registration, String channelRegistration,
+                                     boolean ownedChannel, boolean foreignChannel) {}
+
+    /** Read current device and channel ownership together, bypassing cached device metadata. */
+    public CascadeAssociation cascadeAssociation(String deviceId, String channelId) {
+        return jdbc.execute((ConnectionCallback<CascadeAssociation>) connection -> {
+            String product = connection.getMetaData().getDatabaseProductName();
+            boolean registry = hasRegistrationTable(connection, product);
+            String registration = registry ? "r.id, c.id" : "NULL, NULL";
+            String joins = registry
+                ? " LEFT JOIN tb_onvif_device r ON " + assetKey(product, "r") + " = ?"
+                    + " LEFT JOIN tb_onvif_device c ON " + assetKey(product, "c") + " = ?"
+                : "";
+            String query = """
+                SELECT d.device_id, d.type, %s,
+                       EXISTS (SELECT 1 FROM tb_device_channel x WHERE x.device_id = ? AND x.channel_id = ?),
+                       EXISTS (SELECT 1 FROM tb_device_channel x WHERE x.channel_id = ?)
+                  FROM (SELECT 1) seed
+                  LEFT JOIN tb_device d ON d.device_id = ?
+                """.formatted(registration) + joins;
+            try (var statement = connection.prepareStatement(query)) {
+                statement.setString(1, deviceId);
+                statement.setString(2, channelId);
+                statement.setString(3, channelId);
+                statement.setString(4, deviceId);
+                if (registry) {
+                    statement.setString(5, deviceId);
+                    statement.setString(6, channelId);
+                }
+                try (var result = statement.executeQuery()) {
+                    if (!result.next()) throw new SQLException("Cascade association query returned no row");
+                    Integer type = deviceId != null && deviceId.equals(result.getString(1))
+                        ? result.getObject(2, Integer.class) : null;
+                    boolean owned = result.getBoolean(5);
+                    var association = new CascadeAssociation(type, result.getString(3), result.getString(4),
+                        owned, !owned && result.getBoolean(6));
+                    if (result.next()) throw new SQLException("Cascade association is ambiguous");
+                    return association;
+                }
+            }
+        });
+    }
+
+    private static String assetKey(String product, String alias) {
+        return "MySQL".equals(product)
+            ? "CONCAT('onvif-', CONVERT(" + alias + ".id USING utf8mb4)) COLLATE utf8mb4_bin"
+            : "('onvif-' || " + alias + ".id)";
+    }
+
     /** 与实际写操作共用事务。按主键重取当前资产，登记检查涵盖旧键和所有拟写键。 */
     public LockedAssets lockForWrite(List<Long> ids, List<String> targets) {
         if (ids.isEmpty() && targets.isEmpty()) {
@@ -126,7 +175,7 @@ public class DeviceRegistrationStore {
         throws SQLException {
         // MySQL 的登记列可使用库默认排序规则，资产唯一键按 tb_device.device_id 的 utf8mb4_bin 比较。
         boolean mysql = "MySQL".equals(product);
-        String asset = mysql ? "CONCAT('onvif-', CONVERT(o.id USING utf8mb4)) COLLATE utf8mb4_bin" : "('onvif-' || o.id)";
+        String asset = assetKey(product, "o");
         // InnoDB 锁定读使用当前版本，默认可重复读下也保护未命中的登记范围。
         String suffix = mysql && lock ? " LOCK IN SHARE MODE" : "";
         for (int start = 0; start < keys.size(); start += CHUNK) {

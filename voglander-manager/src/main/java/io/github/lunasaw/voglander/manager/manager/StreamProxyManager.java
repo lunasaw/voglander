@@ -2,6 +2,9 @@ package io.github.lunasaw.voglander.manager.manager;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.UUID;
+import org.springframework.transaction.annotation.Transactional;
+import io.github.lunasaw.voglander.repository.mapper.StreamProxyMapper;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.Cache;
@@ -247,6 +250,10 @@ public class StreamProxyManager {
 
     /** 保留旧查询的等值语义，只有 null 缺省，空串、零值和时间都参与匹配。 */
     private LambdaQueryWrapper<StreamProxyDO> exactQuery(StreamProxyDTO dto) {
+        return exactQuery(dto, false);
+    }
+
+    private LambdaQueryWrapper<StreamProxyDO> exactQuery(StreamProxyDTO dto, boolean stopped) {
         LambdaQueryWrapper<StreamProxyDO> query = new LambdaQueryWrapper<>();
         if (dto == null) {
             return query;
@@ -259,7 +266,8 @@ public class StreamProxyManager {
             .eq(dto.getStream() != null, StreamProxyDO::getStream, dto.getStream())
             .eq(dto.getUrl() != null, StreamProxyDO::getUrl, dto.getUrl())
             .eq(dto.getStatus() != null, StreamProxyDO::getStatus, dto.getStatus())
-            .eq(dto.getOnlineStatus() != null, StreamProxyDO::getOnlineStatus, dto.getOnlineStatus())
+            .eq(!stopped && dto.getOnlineStatus() != null, StreamProxyDO::getOnlineStatus, dto.getOnlineStatus())
+            .in(stopped, StreamProxyDO::getOnlineStatus, 0, 1)
             .eq(dto.getProxyKey() != null, StreamProxyDO::getProxyKey, dto.getProxyKey())
             .eq(dto.getServerId() != null, StreamProxyDO::getServerId, dto.getServerId())
             .eq(dto.getDescription() != null, StreamProxyDO::getDescription, dto.getDescription())
@@ -277,6 +285,10 @@ public class StreamProxyManager {
      * @throws RuntimeException 当数据库操作失败时或未找到记录时
      */
     public Long update(StreamProxyDTO queryDTO, StreamProxyDTO updateDTO) {
+        return update(queryDTO, updateDTO, null);
+    }
+
+    private Long update(StreamProxyDTO queryDTO, StreamProxyDTO updateDTO, String operation) {
         // 校验参数
         Assert.notNull(queryDTO, "查询条件不能为空");
         Assert.notNull(updateDTO, "更新内容不能为空");
@@ -305,7 +317,7 @@ public class StreamProxyManager {
             updateDO.setUpdateTime(LocalDateTime.now());
 
             // 3. 执行更新操作
-            boolean success = streamProxyService.updateById(updateDO);
+            boolean success = streamProxyService.writeLifecycle(updateDO, operation);
             if (!success) {
                 throw new ServiceException(ServiceExceptionEnum.STREAM_PROXY_OPERATION_FAILED, "数据库更新失败");
             }
@@ -487,15 +499,7 @@ public class StreamProxyManager {
      * @throws RuntimeException 当数据库操作失败时
      */
     public Boolean deleteBatch(StreamProxyDTO streamProxyDTO) {
-        // 校验DB not null 参数
-        Assert.notNull(streamProxyDTO, "删除条件不能为空");
-
-        Assert.isTrue(streamProxyDTO.getId() != null || StringUtils.hasText(streamProxyDTO.getProxyKey())
-            || StringUtils.hasText(streamProxyDTO.getApp()) || StringUtils.hasText(streamProxyDTO.getStream())
-            || StringUtils.hasText(streamProxyDTO.getServerId()) || StringUtils.hasText(streamProxyDTO.getUrl())
-            || streamProxyDTO.getStatus() != null || streamProxyDTO.getOnlineStatus() != null
-            || StringUtils.hasText(streamProxyDTO.getDescription()) || StringUtils.hasText(streamProxyDTO.getExtend())
-            || streamProxyDTO.getExtendObj() != null, "请指定批量删除条件");
+        validateBatchDelete(streamProxyDTO);
 
         try {
             log.info("开始批量删除流代理 - app: {}, stream: {}, status: {}, onlineStatus: {}",
@@ -535,6 +539,130 @@ public class StreamProxyManager {
             log.error("批量删除流代理失败 - 错误: {}", e.getMessage(), e);
             throw new ServiceException(ServiceExceptionEnum.STREAM_PROXY_OPERATION_FAILED, e.getMessage());
         }
+    }
+
+    private void validateBatchDelete(StreamProxyDTO streamProxyDTO) {
+        // 校验DB not null 参数
+        Assert.notNull(streamProxyDTO, "删除条件不能为空");
+
+        Assert.isTrue(streamProxyDTO.getId() != null || StringUtils.hasText(streamProxyDTO.getProxyKey())
+            || StringUtils.hasText(streamProxyDTO.getApp()) || StringUtils.hasText(streamProxyDTO.getStream())
+            || StringUtils.hasText(streamProxyDTO.getServerId()) || StringUtils.hasText(streamProxyDTO.getUrl())
+            || streamProxyDTO.getStatus() != null || streamProxyDTO.getOnlineStatus() != null
+            || StringUtils.hasText(streamProxyDTO.getDescription()) || StringUtils.hasText(streamProxyDTO.getExtend())
+            || streamProxyDTO.getExtendObj() != null, "请指定批量删除条件");
+    }
+
+    /** 内部快照只在 Manager 与领域服务间传递，不加入接口 DTO、缓存或 extend。 */
+    public record Target(StreamProxyDTO row, String generation, String operation) {}
+    public record Operation(Target target, String id) {}
+
+    private StreamProxyMapper lifecycle() {
+        return (StreamProxyMapper) streamProxyService.getBaseMapper();
+    }
+
+    private List<Target> snapshots(LambdaQueryWrapper<StreamProxyDO> query) {
+        try {
+            return lifecycle().snapshots(query).stream()
+                .map(r -> new Target(streamProxyAssembler.doToDto(r), r.getGeneration(), r.getOperationId())).toList();
+        } catch (RuntimeException e) {
+            throw new ServiceException(ServiceExceptionEnum.STREAM_PROXY_OPERATION_FAILED, e.getMessage());
+        }
+    }
+
+    public Target target(StreamProxyDTO selector) {
+        var query = exactQuery(selector);
+        Assert.isTrue(!query.isEmptyOfWhere(), "请指定代理条件");
+        return snapshots(query.last("limit 1")).stream().findFirst().orElse(null);
+    }
+
+    public Target targetById(Long id) {
+        Assert.notNull(id, "代理ID不能为空");
+        var key = new StreamProxyDTO();
+        key.setId(id);
+        return target(key);
+    }
+
+    public List<Target> deletionTargets(StreamProxyDTO filter) {
+        validateBatchDelete(filter);
+        var query = exactQuery(filter);
+        Assert.isTrue(!query.isEmptyOfWhere(), "请指定批量删除条件");
+        return snapshots(query);
+    }
+
+    /** 操作意图先独立落库。进程退出后禁止自动按时间接管尚未确认的远程命令。 */
+    public Operation begin(Target target, boolean deleting) {
+        String prior = target.operation();
+        if (!StringUtils.hasText(target.generation()) || TransactionSynchronizationManager.isActualTransactionActive()
+            || (prior != null && !(deleting && prior.startsWith("retry:")))) {
+            return null;
+        }
+        String id = (deleting ? "delete:" : "change:") + UUID.randomUUID();
+        return lifecycle().beginOperation(target.row().getId(), target.generation(), prior, id) == 1
+            ? new Operation(target, id) : null;
+    }
+
+    /** 同键重启会改变代次，只有本次意图可结清。结果不明时允许显式重试删除，禁止交叉启动。 */
+    public void finish(Operation intent, boolean retryDelete) {
+        String next = retryDelete ? "retry:" + UUID.randomUUID() : null;
+        lifecycle().finishOperation(intent.target().row().getId(), intent.id(), next);
+    }
+
+    public boolean updateOwned(Operation intent, StreamProxyDTO change) {
+        var key = new StreamProxyDTO();
+        key.setId(intent.target().row().getId());
+        return update(key, change, intent.id()) != null;
+    }
+
+    public StreamProxyDTO current(Operation intent) {
+        var current = targetById(intent.target().row().getId());
+        return current != null && intent.id().equals(current.operation()) ? current.row() : null;
+    }
+
+    private LambdaQueryWrapper<StreamProxyDO> deletionQuery(Operation intent, StreamProxyDTO filter,
+        boolean confirmed) {
+        StreamProxyDTO row = intent.target().row();
+        Assert.notNull(row.getId(), "代理ID不能为空");
+        // 仅已按原条件选中、且同代确认停流后，允许在线 1 变成 0。其他条件逐项保留。
+        boolean stopped = confirmed && filter != null && Integer.valueOf(1).equals(filter.getOnlineStatus())
+            && Integer.valueOf(1).equals(row.getOnlineStatus()) && StringUtils.hasText(row.getProxyKey());
+        var query = exactQuery(filter, stopped).eq(StreamProxyDO::getId, row.getId())
+            .eq(StreamProxyDO::getApp, row.getApp()).eq(StreamProxyDO::getStream, row.getStream())
+            .eq(StreamProxyDO::getUrl, row.getUrl())
+            .eq(row.getProxyKey() != null, StreamProxyDO::getProxyKey, row.getProxyKey())
+            .isNull(row.getProxyKey() == null, StreamProxyDO::getProxyKey)
+            .eq(row.getServerId() != null, StreamProxyDO::getServerId, row.getServerId())
+            .isNull(row.getServerId() == null, StreamProxyDO::getServerId);
+        if (!StringUtils.hasText(row.getProxyKey())) {
+            query.eq(StreamProxyDO::getOnlineStatus, 0);
+        }
+        return query;
+    }
+
+    public boolean stillMatchesDeletion(Operation intent, StreamProxyDTO filter, boolean stopped) {
+        var target = intent.target();
+        var query = lifecycle().owned(deletionQuery(intent, filter, stopped), target.row().getId(),
+            intent.id(), target.generation());
+        return streamProxyService.count(query) == 1;
+    }
+
+    /** 远端确认可能晚到。用原代次与操作号做条件写，再在短事务内删除，避免旧快照跨过并发上线。 */
+    @Transactional(rollbackFor = Exception.class)
+    public boolean removeConfirmed(Operation intent, StreamProxyDTO filter) {
+        var target = intent.target();
+        var row = target.row();
+        String committing = "confirm:" + UUID.randomUUID();
+        if (lifecycle().lockTarget(row.getId()) == null
+            || lifecycle().beginOperation(row.getId(), target.generation(), intent.id(), committing) != 1) {
+            return false;
+        }
+        var confirmed = new Operation(target, committing);
+        if (!streamProxyService.remove(deletionQuery(confirmed, filter, true))) {
+            finish(confirmed, false);
+            return false;
+        }
+        clearCache(row.getId(), row.getProxyKey(), null);
+        return true;
     }
 
     /**

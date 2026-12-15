@@ -138,6 +138,10 @@ public class RegionalMediaStore {
         repository.clearStalePending(now);
     }
 
+    public void releaseEstablishment(String leaseId, long ownerId, String recoveryState) {
+        repository.releaseEstablishment(leaseId, ownerId, recoveryState);
+    }
+
     public void release(String leaseId) {
         repository.release(leaseId);
     }

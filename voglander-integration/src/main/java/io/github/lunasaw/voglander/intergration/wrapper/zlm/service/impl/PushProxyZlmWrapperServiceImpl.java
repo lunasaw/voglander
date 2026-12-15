@@ -1,5 +1,9 @@
 package io.github.lunasaw.voglander.intergration.wrapper.zlm.service.impl;
 
+import java.util.HashMap;
+
+import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONObject;
 import com.luna.common.dto.ResultDTO;
 import com.luna.common.dto.ResultDTOUtils;
 import com.luna.common.dto.constant.ResultCode;
@@ -10,6 +14,7 @@ import io.github.lunasaw.voglander.intergration.wrapper.zlm.service.PushProxyZlm
 import io.github.lunasaw.voglander.intergration.wrapper.zlm.service.dto.MediaOnlineRequest;
 import io.github.lunasaw.voglander.intergration.wrapper.zlm.service.dto.PushProxyDeleteRequest;
 import io.github.lunasaw.voglander.intergration.wrapper.zlm.service.dto.PushProxyRequest;
+import io.github.lunasaw.voglander.intergration.wrapper.zlm.service.dto.PushProxyState;
 import io.github.lunasaw.zlm.api.ZlmRestService;
 import io.github.lunasaw.zlm.entity.MediaOnlineStatus;
 import io.github.lunasaw.zlm.entity.ServerResponse;
@@ -95,5 +100,46 @@ public class PushProxyZlmWrapperServiceImpl implements PushProxyZlmWrapperServic
         @SuppressWarnings("unchecked")
         final ResultDTO result = ResultDTOUtils.failure(ResultCode.ERROR_SYSTEM_EXCEPTION, "ZLM服务不可用");
         return result;
+    }
+
+    @Override
+    @CircuitBreaker(name = "zlm", fallbackMethod = "getPushProxyOnlineFallback")
+    public ResultDTO<Boolean> getPushProxyOnline(PushProxyState request) {
+        return WrapperExceptionHandler.executeWithExceptionHandling(() -> {
+            WrapperExceptionHandler.validateRequest(request, "推流状态请求");
+            ZlmWrapperValidator.validateZlmConnection(request.host(), request.secret());
+            ZlmWrapperValidator.validateProxyKey(request.proxyKey());
+            ZlmWrapperValidator.validateAppAndStream(request.app(), request.stream());
+            WrapperExceptionHandler.validateNotEmpty(request.dstUrl(), "推流目标地址");
+            // SDK 会将鉴权参数加入请求 Map，并将详情对象返回为字符串。
+            var params = new HashMap<String, String>();
+            params.put("key", request.proxyKey());
+            try {
+                var response = ZlmRestService.getProxyPusherInfo(request.host(), request.secret(), params);
+                if (response == null || !Integer.valueOf(0).equals(response.getCode()) || response.getData() == null) {
+                    return null;
+                }
+                var data = JSON.parseObject(response.getData());
+                if (data == null || !(data.get("src") instanceof JSONObject src)
+                    || !request.app().equals(src.get("app")) || !request.stream().equals(src.get("stream"))
+                    || !request.vhost().equals(src.get("vhost")) || !request.dstUrl().equals(data.get("url"))
+                    || !(data.get("status") instanceof Integer status)) {
+                    return null;
+                }
+                // ZLM a962dde 的推流详情状态与本地 onlineStatus 取值相反。
+                return switch (status) {
+                    case 0 -> Boolean.TRUE;
+                    case 1 -> Boolean.FALSE;
+                    default -> null;
+                };
+            } catch (RuntimeException e) {
+                log.warn("推流代理状态未知，异常类型={}", e.getClass().getSimpleName());
+                return null;
+            }
+        }, "核实推流代理状态");
+    }
+
+    public ResultDTO<Boolean> getPushProxyOnlineFallback(PushProxyState request, Throwable error) {
+        return ResultDTOUtils.failure(ResultCode.ERROR_SYSTEM_EXCEPTION, "推流代理状态未知", null);
     }
 }

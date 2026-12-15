@@ -101,7 +101,16 @@ public class RegionalMediaRepository {
     }
 
     public void clearStalePending(long now) {
-        jdbc.update("DELETE FROM tb_regional_media_lease WHERE releasable_before>0 AND releasable_before<?", now);
+        jdbc.update("DELETE FROM tb_regional_media_lease WHERE releasable_before>0 AND releasable_before<? "
+            + "AND NOT EXISTS (SELECT 1 FROM tb_media_session WHERE stream_id=tb_regional_media_lease.lease_id AND extend LIKE ?)",
+            now, "{\"liveEstablishmentRecovery\":%");
+    }
+
+    /** Guard the shared stream lease against a worker delayed past a successor's admission. */
+    public void releaseEstablishment(String leaseId, long ownerId, String recoveryState) {
+        jdbc.update("DELETE FROM tb_regional_media_lease WHERE lease_id=? AND EXISTS "
+            + "(SELECT 1 FROM tb_media_session WHERE id=? AND stream_id=? AND extend=?)",
+            leaseId, ownerId, leaseId, recoveryState);
     }
 
     public void release(String leaseId) {

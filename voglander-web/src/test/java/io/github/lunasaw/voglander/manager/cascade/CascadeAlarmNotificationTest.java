@@ -11,6 +11,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 import org.mybatis.spring.SqlSessionTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 import io.github.lunasaw.gb28181.common.entity.notify.DeviceAlarmNotify;
 import io.github.lunasaw.gb28181.common.entity.query.DeviceAlarmQuery;
@@ -43,6 +44,8 @@ class CascadeAlarmNotificationTest extends BaseTest {
     private CascadeNotifyPublisher publisher;
     @Autowired
     private SqlSessionTemplate sqlSession;
+    @Autowired
+    private JdbcTemplate jdbc;
 
     @Test
     void usesLocalClientForDeviceAlarmAfterChannelEvents() {
@@ -59,6 +62,8 @@ class CascadeAlarmNotificationTest extends BaseTest {
         var channel = new CascadeChannelDTO();
         channel.setPlatformId(platform.getPlatformId());
         channel.setLocalDeviceId(UniqueKeyFactory.deviceId());
+        jdbc.update("INSERT INTO tb_device (device_id, type, ip, port, server_ip) VALUES (?, 1, ?, 5060, ?)",
+            channel.getLocalDeviceId(), "127.0.0.1", "cascade-test");
         channel.setLocalChannelId(UniqueKeyFactory.channelId());
         channel.setCascadeChannelId(UniqueKeyFactory.channelId());
         var savedChannel = channels.getById(channels.add(channel));

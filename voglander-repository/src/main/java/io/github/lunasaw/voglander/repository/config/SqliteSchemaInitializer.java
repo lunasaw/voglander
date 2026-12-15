@@ -42,8 +42,14 @@ public class SqliteSchemaInitializer {
 
         var initial = new ResourceDatabasePopulator(new ClassPathResource("db/voglander-sqlite.sql"));
         var runtime = runtimeSettings();
+        var streamProxyLifecycle = new ResourceDatabasePopulator(
+            new ClassPathResource("db/migration/sqlite/1.0.36-stream-proxy-lifecycle.sql"));
+        streamProxyLifecycle.setSeparator("@@");
+        var pushProxyInsertToken = new ResourceDatabasePopulator(
+            new ClassPathResource("db/migration/sqlite/1.0.37-push-proxy-insert-token.sql"));
+        pushProxyInsertToken.setSeparator("@@");
         try {
-            var contract = SqliteSchemaContract.fromScripts(initial, runtime);
+            var contract = SqliteSchemaContract.fromScripts(initial, runtime, streamProxyLifecycle, pushProxyInsertToken);
             inTransaction(connection -> {
                 // Keep the read snapshot until commit. A competing writer must never cause a stale empty
                 // decision to be reused on another connection or after a lock upgrade failure.
@@ -60,6 +66,8 @@ public class SqliteSchemaInitializer {
             inTransaction(connection -> {
                 runtime.populate(connection);
                 contract.verifyAndRecordRuntime(connection);
+                contract.migrateStreamProxyLifecycle(connection, streamProxyLifecycle);
+                contract.migratePushProxyInsertToken(connection, pushProxyInsertToken);
             });
         } catch (SQLException e) {
             throw new IllegalStateException("SQLite 初始化失败，保留原库并核验备份与结构", e);

@@ -2,17 +2,22 @@ package io.github.lunasaw.voglander.service.live.impl;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import io.github.lunasaw.voglander.manager.cluster.RegionalMediaAdmissions;
 import io.github.lunasaw.voglander.manager.cluster.RegionalMediaPlanner.Operation;
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeLiveSource;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executor;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Predicate;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
@@ -24,17 +29,26 @@ import io.github.lunasaw.voglander.common.constant.media.MediaSessionConstant;
 import io.github.lunasaw.voglander.common.exception.ServiceException;
 import io.github.lunasaw.voglander.common.exception.ServiceExceptionEnum;
 import io.github.lunasaw.voglander.manager.domaon.dto.MediaSessionDTO;
+import io.github.lunasaw.voglander.manager.domaon.media.MediaEstablishmentRecovery;
+import io.github.lunasaw.voglander.manager.domaon.media.MediaEstablishmentRecovery.Attempt;
+import io.github.lunasaw.voglander.manager.domaon.media.MediaEstablishmentRecovery.Step;
+import io.github.lunasaw.voglander.service.live.protocol.MediaProtocolHandler.EstablishmentRecovery;
+import io.github.lunasaw.voglander.service.live.protocol.MediaProtocolHandler.EstablishmentRecovery.RtpClose;
 import io.github.lunasaw.voglander.manager.manager.MediaSessionManager;
 import io.github.lunasaw.voglander.repository.cache.redis.RedisLockUtil;
+import io.github.lunasaw.voglander.repository.cache.redis.RedisLockUtil.Fence;
 import io.github.lunasaw.voglander.service.live.CloudRecordingService;
 import io.github.lunasaw.voglander.service.live.LiveSessionInfo;
 import io.github.lunasaw.voglander.service.live.LiveStreamRegistry;
+import io.github.lunasaw.voglander.service.live.LiveStreamRegistry.ReadyFuture;
+import io.github.lunasaw.voglander.service.live.LiveStreamRegistry.Snapshot;
 import io.github.lunasaw.voglander.service.live.MediaPlayService;
 import io.github.lunasaw.voglander.service.live.dto.LivePlayDTO;
 import io.github.lunasaw.voglander.service.live.dto.LiveStartDTO;
 import io.github.lunasaw.voglander.service.live.protocol.MediaEstablishContext;
 import io.github.lunasaw.voglander.service.live.protocol.MediaEstablishResult;
 import io.github.lunasaw.voglander.service.live.protocol.MediaProtocolHandler;
+import io.github.lunasaw.voglander.service.live.protocol.MediaProtocolHandler.SourceReadiness;
 import io.github.lunasaw.voglander.service.live.protocol.MediaProtocolRouter;
 import io.github.lunasaw.voglander.service.live.protocol.MediaTerminateContext;
 import io.github.lunasaw.voglander.service.sse.SseEvent;
@@ -68,6 +82,7 @@ public class MediaPlayServiceImpl implements MediaPlayService {
     private static final String  ZLM_APP             = MediaSessionConstant.ZLM_APP;
     /** 首播等待流就绪超时（秒）。需 &lt; LOCK_HOLD_SEC(20)。8s 对 ffmpeg/真实摄像头冷启动偏紧，取 15s 留足余量 */
     private static final int     FUTURE_TIMEOUT_SEC  = 15;
+    private static final long    MEDIA_RECHECK_NANOS = TimeUnit.MILLISECONDS.toNanos(250);
     /** 会话保活 TTL（秒） */
     private static final long    KEEPALIVE_SEC       = 3600;
     /** 分布式锁持有时间（秒），需大于首播全流程耗时 */
@@ -112,6 +127,9 @@ public class MediaPlayServiceImpl implements MediaPlayService {
     private SseEventBus                 sseEventBus;
     @Autowired
     private StringRedisTemplate         stringRedisTemplate;
+    @Autowired
+    @Qualifier("scheduledExecutorService")
+    private Executor                    mediaProbeExecutor;
     @Autowired
     private io.github.lunasaw.voglander.manager.manager.DeviceChannelManager deviceChannelManager;
 
@@ -195,9 +213,14 @@ public class MediaPlayServiceImpl implements MediaPlayService {
         RegionalMediaAdmissions.Claim claim = null;
         boolean established = false;
         boolean interrupted = false;
+        boolean releaseClaim = true;
         try {
+            Fence fence = redisLockUtil.fence(lockKey, lockValue);
             // 1. 多路复用：已有 ACTIVE 会话直接复用，秒返回
-            LiveSessionInfo existing = liveStreamRegistry.getSession(streamId);
+            MediaSessionDTO owner = mediaSessionManager.getByStreamId(streamId);
+            if (hasRecovery(owner)) throw new ServiceException(ServiceExceptionEnum.STREAM_NOT_READY);
+            Snapshot previous = establishment().getSnapshot(streamId);
+            LiveSessionInfo existing = previous.info();
             if (existing != null && isActive(existing.getStatus())) {
                 Boolean online = recovery || reuseVerifyEnabled ? probeExistingStream(existing, streamId) : Boolean.TRUE;
                 if (recovery && online == null) {
@@ -207,11 +230,9 @@ public class MediaPlayServiceImpl implements MediaPlayService {
                     if (!tryCloseStream(streamId, "stale_media")) {
                         throw new ServiceException(ServiceExceptionEnum.STREAM_NOT_READY);
                     }
+                    previous = establishment().getSnapshot(streamId);
                 } else {
-                    liveStreamRegistry.incRef(streamId);
-                    renewLocked(streamId);
-                    reconcileRecording(existing.getNodeServerId(), streamId);
-                    return buildDTO(streamId, existing);
+                    return reuse(streamId, owner, previous, lockValue, fence);
                 }
             }
 
@@ -244,101 +265,223 @@ public class MediaPlayServiceImpl implements MediaPlayService {
             // 4. 预写 INVITING 占位会话（callId 暂用 streamId，建流成功后回填真实 callId）
             Long placeholderId = writePlaceholder(streamId, dto, node.getServerId(), type);
 
-            // 5. 注册首播等待 future（先注册，避免 onStreamChanged 先到找不到 future）
-            CompletableFuture<Void> future = new CompletableFuture<>();
-            liveStreamRegistry.registerFuture(streamId, node.getServerId(), ZLM_APP, future);
-
-            // 6. 建流：协议特定地让流进 ZLM（GB28181: openRtpServer + INVITE，返回真实 Call-ID）
-            MediaEstablishContext establishCtx = MediaEstablishContext.builder()
-                .node(node)
-                .streamId(streamId)
-                .deviceId(dto.getDeviceId())
-                .channelId(dto.getChannelId())
-                .streamMode(dto.getStreamMode())
-                .playbackStart(startTime)
-                .playbackEnd(endTime)
-                .preferNodeAddress(claim != null)
-                .build();
-            MediaEstablishResult establishResult;
+            // 5. 先注册等待项，避免 onStreamChanged 先到。
+            ReadyFuture future = new ReadyFuture(handler instanceof SourceReadiness);
+            String realCallId = null;
+            boolean acquiring = false;
+            boolean sourceRequested = false;
+            var openedPort = new java.util.concurrent.atomic.AtomicInteger();
+            var openRejected = new java.util.concurrent.atomic.AtomicBoolean();
+            var inviteRequested = new java.util.concurrent.atomic.AtomicBoolean();
             try {
-                establishResult = handler.establish(establishCtx);
+                liveStreamRegistry.registerFuture(streamId, node.getServerId(), ZLM_APP, future);
+                MediaEstablishContext establishCtx = MediaEstablishContext.builder()
+                    .node(node)
+                    .streamId(streamId)
+                    .deviceId(dto.getDeviceId())
+                    .channelId(dto.getChannelId())
+                    .streamMode(dto.getStreamMode())
+                    .playbackStart(startTime)
+                    .playbackEnd(endTime)
+                    .preferNodeAddress(claim != null)
+                    .rtpPortOpened(openedPort::set)
+                    .rtpOpenRejected(() -> openRejected.set(true))
+                    .inviteRequested(() -> inviteRequested.set(true))
+                    .build();
+                sourceRequested = true;
+                MediaEstablishResult result = handler.establish(establishCtx);
+                if (result == null || !result.isSuccess()) {
+                    throw new ServiceException(ServiceExceptionEnum.LIVE_INVITE_TIMEOUT.getCode(),
+                        result == null ? "建流失败" : result.getFailReason());
+                }
+                realCallId = result.getCallId();
+                if (result.getRtpPort() != null) openedPort.set(result.getRtpPort());
+                if (realCallId != null && !realCallId.isBlank()) {
+                    try {
+                        mediaSessionManager.backfillCallIdByStreamId(streamId, realCallId, placeholderId);
+                    } catch (Exception e) {
+                        log.warn("回填真实 callId 失败, streamId={}: {}", streamId, e.getMessage());
+                    }
+                }
+
+                awaitMedia(future, handler, establishCtx, result);
+                if (!redisLockUtil.renew(lockKey, lockValue, LOCK_HOLD_SEC)) {
+                    throw new ServiceException(ServiceExceptionEnum.STREAM_NOT_READY);
+                }
+                if (claim != null) {
+                    try {
+                        regional.activate(claim);
+                    } catch (RuntimeException ex) {
+                        throw new ServiceException(ServiceExceptionEnum.LIVE_NODE_UNAVAILABLE, "媒体预留未能确认");
+                    }
+                }
+
+                PlayUrl playUrl = fetchPlayUrls(node, streamId);
+                LiveSessionInfo info = new LiveSessionInfo();
+                info.setNodeServerId(node.getServerId());
+                info.setSdpIp(result.getSdpIp());
+                info.setRtpPort(result.getRtpPort() == null ? 0 : result.getRtpPort());
+                info.setStatus(MediaSessionConstant.Status.ACTIVE);
+                info.setSessionType(type);
+                info.setCallId(realCallId);
+                info.setCreateMs(System.currentTimeMillis());
+                info.setEstablishmentId(lockValue);
+                info.setPlayUrlsJson(playUrl == null ? null : JSON.toJSONString(playUrl));
+                if (!isEstablishing(mediaSessionManager.getByStreamId(streamId), placeholderId, node)) {
+                    throw new ServiceException(ServiceExceptionEnum.STREAM_NOT_READY);
+                }
+                acquiring = true;
+                long ref = confirmReference(streamId, previous, info, lockValue, fence);
+                LivePlayDTO response = buildDTO(streamId, info, ref);
+                if (cascade) relayNode.set(node);
+                else reconcileRecording(node.getServerId(), streamId);
+                established = true;
+                if (future.isFromHook()) publishReady(streamId);
+                forgetReferenceReceipt(streamId, lockValue);
+                log.info("直播首播建立成功, streamId={}, node={}, rtpPort={}", streamId, node.getServerId(),
+                    result.getRtpPort());
+                return response;
+            } catch (InterruptedException e) {
+                interrupted = true;
+                releaseClaim = false;
+                var failure = new ServiceException(ServiceExceptionEnum.STREAM_NOT_READY, e.getMessage());
+                recoverFailedStart(streamId, node, handler, placeholderId, realCallId, openedPort.get() > 0 ? openedPort.get() : null, future,
+                    lockValue, acquiring, sourceRequested && !openRejected.get(), inviteRequested.get(), claim, failure);
+                throw failure;
             } catch (RuntimeException e) {
-                cleanupFailed(streamId, node, handler);
+                releaseClaim = false;
+                recoverFailedStart(streamId, node, handler, placeholderId, realCallId, openedPort.get() > 0 ? openedPort.get() : null, future,
+                    lockValue, acquiring, sourceRequested && !openRejected.get(), inviteRequested.get(), claim, e);
+                if (e instanceof ServiceException serviceError
+                    && Objects.equals(serviceError.getCode(), ServiceExceptionEnum.LIVE_NO_RTP.getCode())) {
+                    sseEventBus.publish(new SseEvent("live.failed", Map.of("streamId", streamId, "reason", "no_rtp")));
+                }
                 throw e;
             }
-            if (establishResult == null || !establishResult.isSuccess()) {
-                cleanupFailed(streamId, node, handler);
-                throw new ServiceException(ServiceExceptionEnum.LIVE_INVITE_TIMEOUT.getCode(),
-                    establishResult == null ? "建流失败" : establishResult.getFailReason());
-            }
-            // 6.1 即刻把占位行 callId 回填为真实会话标识（关流据此终止，不依赖异步 InviteOk）
-            String realCallId = establishResult.getCallId();
-            if (realCallId != null && !realCallId.isBlank()) {
-                try {
-                    mediaSessionManager.backfillCallIdByStreamId(streamId, realCallId, placeholderId);
-                } catch (Exception e) {
-                    log.warn("回填真实 callId 失败, streamId={}: {}", streamId, e.getMessage());
-                }
-            }
-
-            // 7. 等待流就绪（ZLM on_stream_changed 触发 future）
-            try {
-                // 超时也要结束 future，避免协议回滚期间迟到的上线回调再次宣布就绪。
-                future.orTimeout(FUTURE_TIMEOUT_SEC, TimeUnit.SECONDS).get();
-            } catch (InterruptedException e) {
-                // 先结束等待，避免回滚期间迟到的同源回调发布 live.ready。
-                future.cancel(false);
-                interrupted = true;
-                cleanupFailed(streamId, node, handler);
-                throw new ServiceException(ServiceExceptionEnum.STREAM_NOT_READY, e.getMessage());
-            } catch (Exception e) {
-                cleanupFailed(streamId, node, handler);
-                if (e.getCause() instanceof TimeoutException) {
-                    sseEventBus.publish(new SseEvent("live.failed",
-                        java.util.Map.of("streamId", streamId, "reason", "no_rtp")));
-                    throw new ServiceException(ServiceExceptionEnum.LIVE_NO_RTP, "等待 RTP 媒体超时（15 秒）");
-                }
-                throw new ServiceException(ServiceExceptionEnum.STREAM_NOT_READY, e.getMessage());
-            }
-
-            if (claim != null) {
-                try {
-                    regional.activate(claim);
-                } catch (RuntimeException ex) {
-                    cleanupFailed(streamId, node, handler);
-                    throw new ServiceException(ServiceExceptionEnum.LIVE_NODE_UNAVAILABLE, "媒体预留未能确认");
-                }
-            }
-            // 8. 拉 PlayUrls
-            PlayUrl playUrl = fetchPlayUrls(node, streamId);
-
-            // 9. 写 Registry + 引用计数 + 续约
-            LiveSessionInfo info = new LiveSessionInfo();
-            info.setNodeServerId(node.getServerId());
-            info.setSdpIp(establishResult.getSdpIp());
-            info.setRtpPort(establishResult.getRtpPort() == null ? 0 : establishResult.getRtpPort());
-            info.setStatus(MediaSessionConstant.Status.ACTIVE);
-            info.setSessionType(type);
-            info.setCallId(realCallId);
-            info.setCreateMs(System.currentTimeMillis());
-            info.setPlayUrlsJson(playUrl == null ? null : JSON.toJSONString(playUrl));
-            liveStreamRegistry.putSession(streamId, info);
-            liveStreamRegistry.incRef(streamId);
-            renewLocked(streamId);
-
-            if (cascade) relayNode.set(node);
-            else reconcileRecording(node.getServerId(), streamId);
-            established = true;
-            log.info("直播首播建立成功, streamId={}, node={}, rtpPort={}", streamId, node.getServerId(),
-                establishResult.getRtpPort());
-            return buildDTO(streamId, info);
         } finally {
             try {
-                releaseEstablishment(established ? null : claim, lockKey, lockValue);
+                releaseEstablishment(established || !releaseClaim ? null : claim, lockKey, lockValue);
             } finally {
                 // Redis 和数据库清理也可能响应中断，等释放完本次资源再传回中断信号。
                 if (interrupted) Thread.currentThread().interrupt();
             }
+        }
+    }
+
+    private void awaitMedia(ReadyFuture future, MediaProtocolHandler handler,
+                            MediaEstablishContext context, MediaEstablishResult result) throws InterruptedException {
+        try {
+            if (handler instanceof SourceReadiness source) {
+                long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(FUTURE_TIMEOUT_SEC);
+                future.mediaSignal().get(FUTURE_TIMEOUT_SEC, TimeUnit.SECONDS);
+                while (!future.isDone()) {
+                    boolean ready = checkSourceWithinDeadline(source, context, result, deadline);
+                    long remaining = remainingMediaWait(deadline);
+                    if (ready) {
+                        future.confirmFromHook();
+                        break;
+                    }
+                    TimeUnit.NANOSECONDS.sleep(Math.min(remaining, MEDIA_RECHECK_NANOS));
+                }
+                future.get();
+            } else {
+                future.get(FUTURE_TIMEOUT_SEC, TimeUnit.SECONDS);
+            }
+        } catch (TimeoutException e) {
+            throw new ServiceException(ServiceExceptionEnum.LIVE_NO_RTP, "等待 RTP 媒体超时（15 秒）");
+        } catch (ExecutionException e) {
+            if (e.getCause() instanceof TimeoutException) {
+                throw new ServiceException(ServiceExceptionEnum.LIVE_NO_RTP, "等待 RTP 媒体超时（15 秒）");
+            }
+            throw new ServiceException(ServiceExceptionEnum.STREAM_NOT_READY, e.getMessage());
+        }
+    }
+
+    private boolean checkSourceWithinDeadline(SourceReadiness source, MediaEstablishContext context,
+                                              MediaEstablishResult result, long deadline)
+        throws InterruptedException, ExecutionException, TimeoutException {
+        remainingMediaWait(deadline);
+        FutureTask<Boolean> probe = new FutureTask<>(() -> source.isSourceReady(context, result));
+        try {
+            // The SDK's HTTP response timeout can exceed this attempt's entire media wait.
+            mediaProbeExecutor.execute(probe);
+            return probe.get(remainingMediaWait(deadline), TimeUnit.NANOSECONDS);
+        } finally {
+            probe.cancel(true);
+        }
+    }
+
+    private long remainingMediaWait(long deadline) throws TimeoutException {
+        long remaining = deadline - System.nanoTime();
+        if (remaining <= 0) {
+            throw new TimeoutException();
+        }
+        return remaining;
+    }
+
+    private LivePlayDTO reuse(String streamId, MediaSessionDTO owner, Snapshot previous, String attempt, Fence fence) {
+        LiveSessionInfo existing = previous.info();
+        try {
+            long ref = confirmReference(streamId, previous, null, attempt, fence);
+            reconcileRecording(existing.getNodeServerId(), streamId);
+            LivePlayDTO result = buildDTO(streamId, existing, ref);
+            forgetReferenceReceipt(streamId, attempt);
+            return result;
+        } catch (RuntimeException e) {
+            Boolean rolledBack = rollbackReference(streamId, attempt, fence, e);
+            if (rolledBack == null && owner != null && Objects.equals(owner.getCallId(), existing.getCallId())) {
+                rememberRecovery(owner.getId(), streamId, owner.getNodeServerId(),
+                    new Attempt(attempt, false, true, null, false, null, Step.CONFIRMED, Step.CONFIRMED), e);
+            }
+            throw e;
+        }
+    }
+
+    private LiveStreamRegistry.Establishment establishment() {
+        if (liveStreamRegistry instanceof LiveStreamRegistry.Establishment registry) {
+            return registry;
+        }
+        throw new ServiceException(ServiceExceptionEnum.STREAM_NOT_READY);
+    }
+
+    private long confirmReference(String streamId, Snapshot previous, LiveSessionInfo first, String attempt, Fence fence) {
+        long ref = establishment().acquire(streamId, previous, first, attempt, fence, KEEPALIVE_SEC);
+        if (ref < 1) throw new ServiceException(ServiceExceptionEnum.STREAM_NOT_READY);
+        return ref;
+    }
+
+    private Boolean rollbackReference(String streamId, String attempt, Fence fence, RuntimeException error) {
+        // Retry only the idempotent rollback of this exact receipt, never the acquisition or the SIP command.
+        for (int attemptNumber = 0; attemptNumber < 2; attemptNumber++) {
+            try {
+                return establishment().rollbackAcquire(streamId, attempt, fence, PENDING_CLOSE_SEC);
+            } catch (RuntimeException cleanup) {
+                error.addSuppressed(cleanup);
+                if (attemptNumber == 0 && (cleanup instanceof org.springframework.dao.TransientDataAccessException
+                    || cleanup instanceof org.springframework.data.redis.RedisConnectionFailureException)) {
+                    continue;
+                }
+                log.warn("补偿直播引用失败, streamId={}", streamId, cleanup);
+                break;
+            }
+        }
+        return null;
+    }
+
+    private void forgetReferenceReceipt(String streamId, String attempt) {
+        try {
+            establishment().forgetAcquire(streamId, attempt);
+        } catch (RuntimeException cleanup) {
+            // The confirmed acquisition remains valid. Its receipt has a finite TTL.
+            log.warn("清理直播确认回执失败, streamId={}", streamId, cleanup);
+        }
+    }
+
+    private void publishReady(String streamId) {
+        try {
+            sseEventBus.publish(new SseEvent("live.ready", Map.of("streamId", streamId)));
+        } catch (RuntimeException ex) {
+            log.warn("通知直播就绪失败, streamId={}", streamId, ex);
         }
     }
 
@@ -396,6 +539,7 @@ public class MediaPlayServiceImpl implements MediaPlayService {
     }
 
     private void releaseLocked(String streamId) {
+        if (hasFailedFirstStart(mediaSessionManager.getByStreamId(streamId))) return;
         LiveSessionInfo ending = liveStreamRegistry.getSession(streamId);
         // DECR 会在键不存在时创建零值引用。快照也可能只是过期，须确认会话已关闭。
         if (ending == null && isClosed(mediaSessionManager.getByStreamId(streamId))) {
@@ -479,7 +623,7 @@ public class MediaPlayServiceImpl implements MediaPlayService {
 
     private boolean matchesExitingSession(MediaSessionDTO snapshot, int expectedStatus) {
         MediaSessionDTO current = mediaSessionManager.getByStreamId(snapshot.getStreamId());
-        if (current == null || !Objects.equals(expectedStatus, current.getStatus())
+        if (current == null || hasRecovery(current) || !Objects.equals(expectedStatus, current.getStatus())
             || !Objects.equals(snapshot.getId(), current.getId())
             || !Objects.equals(snapshot.getNodeServerId(), current.getNodeServerId())
             || !Objects.equals(snapshot.getCallId(), current.getCallId())) {
@@ -540,6 +684,7 @@ public class MediaPlayServiceImpl implements MediaPlayService {
     }
 
     private void renewLocked(String streamId) {
+        if (hasFailedFirstStart(mediaSessionManager.getByStreamId(streamId))) return;
         liveStreamRegistry.keepAlive(streamId, KEEPALIVE_SEC);
         // 续约即取消延迟回收标记
         stringRedisTemplate.delete(PENDING_CLOSE_PREFIX + streamId);
@@ -626,7 +771,7 @@ public class MediaPlayServiceImpl implements MediaPlayService {
         }
         try {
             MediaSessionDTO session = mediaSessionManager.getByStreamId(streamId);
-            if (!canClose.test(session)) {
+            if (hasRecovery(session) || !canClose.test(session)) {
                 log.debug("忽略与当前会话不符的关流请求, streamId={}, reason={}", streamId, sseReason);
                 return false;
             }
@@ -790,9 +935,9 @@ public class MediaPlayServiceImpl implements MediaPlayService {
         // 清理可能残留的同 streamId 旧行（Redis 会话已过期但 DB 行未清），避免 UNIQUE 冲突
         MediaSessionDTO old = mediaSessionManager.getByStreamId(streamId);
         if (old != null) {
-            MediaSessionDTO del = new MediaSessionDTO();
-            del.setId(old.getId());
-            mediaSessionManager.deleteOne(del);
+            if (!mediaSessionManager.removeForNewEstablishment(old)) {
+                throw new ServiceException(ServiceExceptionEnum.STREAM_NOT_READY);
+            }
         }
         MediaSessionDTO placeholder = new MediaSessionDTO();
         placeholder.setCallId(streamId);
@@ -850,33 +995,196 @@ public class MediaPlayServiceImpl implements MediaPlayService {
         }
     }
 
-    private void cleanupFailed(String streamId, ZlmNode node, MediaProtocolHandler handler) {
-        // 协议特定收尾（建流失败回滚）：关收流端 + 终止会话。callId 此时多为空（建流即失败），terminate 幂等跳过。
-        try {
-            MediaSessionDTO row = mediaSessionManager.getByStreamId(streamId);
-            String callId = row != null ? row.getCallId() : null;
-            handler.terminate(MediaTerminateContext.builder()
-                .node(node).streamId(streamId).callId(callId).reason("establish_failed").build());
-        } catch (Exception e) {
-            log.warn("建流失败回滚协议收尾异常, streamId={}: {}", streamId, e.getMessage());
+    private static boolean hasFailedFirstStart(MediaSessionDTO row) {
+        return hasRecovery(row) && MediaEstablishmentRecovery.read(row.getExtend()).attempts().stream().anyMatch(Attempt::first);
+    }
+
+    private static boolean hasRecovery(MediaSessionDTO row) {
+        return row != null && MediaEstablishmentRecovery.pending(row.getExtend());
+    }
+
+    private void recoverFailedStart(String streamId, ZlmNode node, MediaProtocolHandler handler, long ownerId,
+        String realCallId, Integer rtpPort, CompletableFuture<Void> future, String token, boolean acquiring,
+        boolean sourceRequested, boolean inviteRequested, RegionalMediaAdmissions.Claim claim, RuntimeException failure) {
+        establishment().cancelFuture(streamId, future);
+        String callId = realCallId == null || realCallId.isBlank() ? null : realCallId;
+        var pending = new Attempt(token, true, acquiring, callId, claim != null, rtpPort,
+            sourceRequested ? Step.PENDING : Step.CONFIRMED,
+            callId != null ? Step.PENDING : inviteRequested ? Step.SENT : Step.CONFIRMED);
+        if (!rememberRecovery(ownerId, streamId, node.getServerId(), pending, failure)) {
+            // The original row may have been replaced. Retract the exact Redis receipt only.
+            if (acquiring) rollbackReference(streamId, token, redisLockUtil.fence(LOCK_PREFIX + streamId, token), failure);
+            return;
         }
         try {
-            MediaSessionDTO row = mediaSessionManager.getByStreamId(streamId);
-            if (row != null) {
-                mediaSessionManager.onInviteFailure(row.getCallId(), 408);
+            String lockKey = LOCK_PREFIX + streamId;
+            if (redisLockUtil.renew(lockKey, token, LOCK_HOLD_SEC)
+                || Boolean.TRUE.equals(redisLockUtil.lock(lockKey, token, LOCK_HOLD_SEC))) {
+                replayRecovery(streamId, ownerId, pending, token, node, handler, failure);
             }
-        } catch (Exception e) {
-            log.warn("标记会话失败状态异常, streamId={}: {}", streamId, e.getMessage());
+        } catch (RegionReleaseFailure release) {
+            // The previous outer finally propagated the release error independently of the media failure.
+            throw release.original;
+        } catch (RuntimeException error) {
+            failure.addSuppressed(error);
+            log.warn("直播建流补偿留待对账, streamId={}", streamId, error);
         }
-        liveStreamRegistry.remove(streamId);
+    }
+
+    private boolean rememberRecovery(long ownerId, String streamId, String nodeId, Attempt pending, RuntimeException failure) {
+        try {
+            for (int retry = 0; retry < 3; retry++) {
+                var row = mediaSessionManager.getByStreamId(streamId);
+                if (row == null || !Objects.equals(ownerId, row.getId()) || !Objects.equals(nodeId, row.getNodeServerId())) {
+                    return false;
+                }
+                if (mediaSessionManager.rememberEstablishmentRecovery(row, pending)) return true;
+            }
+        } catch (RuntimeException error) {
+            failure.addSuppressed(error);
+        }
+        log.warn("直播建流补偿写入失败, streamId={}", streamId);
+        return false;
+    }
+
+    /** Existing live-session maintenance retries only durable receipts under the same stream lock. */
+    public void reconcileEstablishmentRecovery(MediaSessionDTO candidate) {
+        String streamId = candidate.getStreamId();
+        for (Attempt pending : MediaEstablishmentRecovery.read(candidate.getExtend()).attempts()) {
+            String lockKey = LOCK_PREFIX + streamId;
+            String owner = redisLockUtil.generateLockValue();
+            try {
+                if (!Boolean.TRUE.equals(redisLockUtil.lock(lockKey, owner, LOCK_HOLD_SEC))) continue;
+                try {
+                    var failure = new IllegalStateException("直播补偿对账未完成");
+                    replayRecovery(streamId, candidate.getId(), pending, owner, null, null, failure);
+                } finally {
+                    redisLockUtil.unLock(lockKey, owner);
+                }
+            } catch (RuntimeException error) {
+                log.warn("直播补偿对账失败, streamId={}", streamId, error);
+            }
+        }
+    }
+
+    private void replayRecovery(String streamId, long ownerId, Attempt attempt, String lockOwner, ZlmNode node,
+        MediaProtocolHandler handler, RuntimeException failure) {
+        MediaSessionDTO row = recoveryOwner(streamId, ownerId, attempt);
+        if (row == null) return;
+        if (attempt.rollbackPending()) {
+            Boolean owns = rollbackReference(streamId, attempt.token(),
+                redisLockUtil.fence(LOCK_PREFIX + streamId, lockOwner), failure);
+            if (owns == null) return;
+            if (!attempt.first() || !owns) {
+                mediaSessionManager.updateEstablishmentRecovery(row, attempt, null, false);
+                return;
+            }
+            var rolledBack = attempt.rolledBack();
+            if (!mediaSessionManager.updateEstablishmentRecovery(row, attempt, rolledBack, false)) return;
+            attempt = rolledBack;
+            row = recoveryOwner(streamId, ownerId, attempt);
+            if (row == null) return;
+        }
+        if (!attempt.first()) return;
+        LiveSessionInfo cached = liveStreamRegistry.getSession(streamId);
+        if (cached != null && isActive(cached.getStatus())) return;
+        if (attempt.rtp() != Step.CONFIRMED || attempt.sip() != Step.CONFIRMED) {
+            if (handler == null) handler = mediaProtocolRouter.resolveForDevice(row.getDeviceId());
+            if (!(handler instanceof EstablishmentRecovery recoverable)) return;
+            if (node == null) {
+                node = nodeService.getAvailableNode(row.getNodeServerId());
+                if (node == null && regional != null) node = regional.registeredNode(row.getNodeServerId());
+            }
+            advanceProtocolRecovery(row, attempt, recoverable, node);
+            row = mediaSessionManager.getByStreamId(streamId);
+            if (row == null || !Objects.equals(ownerId, row.getId())) return;
+            final String token = attempt.token();
+            attempt = MediaEstablishmentRecovery.read(row.getExtend()).attempts().stream()
+                .filter(item -> token.equals(item.token())).findFirst().orElse(null);
+            if (attempt == null) return;
+        }
+        if (attempt.rtp() != Step.CONFIRMED || attempt.sip() != Step.CONFIRMED) return;
+        if (attempt.reserved()) {
+            if (regional == null) return;
+            try {
+                regional.releaseEstablishment(streamId, row.getId(), row.getExtend());
+            } catch (RuntimeException release) {
+                // Keep the receipt for the next maintenance pass, including when both transports have closed.
+                throw new RegionReleaseFailure(release);
+            }
+        }
+        mediaSessionManager.updateEstablishmentRecovery(row, attempt, null, true);
+    }
+
+    private static final class RegionReleaseFailure extends RuntimeException {
+        private final RuntimeException original;
+
+        RegionReleaseFailure(RuntimeException cause) {
+            super(cause);
+            original = cause;
+        }
+    }
+
+    private MediaSessionDTO recoveryOwner(String streamId, long ownerId, Attempt attempt) {
+        var row = mediaSessionManager.getByStreamId(streamId);
+        return row != null && Objects.equals(ownerId, row.getId())
+            && MediaEstablishmentRecovery.read(row.getExtend()).attempts().contains(attempt) ? row : null;
+    }
+
+    private void advanceProtocolRecovery(MediaSessionDTO row, Attempt attempt, EstablishmentRecovery handler, ZlmNode node) {
+        if (attempt.rtp() == Step.PENDING && node != null) {
+            var sending = attempt.withRtp(Step.SENT);
+            if (!mediaSessionManager.updateEstablishmentRecovery(row, attempt, sending, false)) return;
+            RtpClose outcome = handler.closeEstablishmentRtp(MediaTerminateContext.builder()
+                .node(node).streamId(row.getStreamId()).reason("establish_failed").build(), attempt.rtpPort());
+            row = mediaSessionManager.getByStreamId(row.getStreamId());
+            if (row == null) return;
+            final String token = sending.token();
+            var current = MediaEstablishmentRecovery.read(row.getExtend()).attempts().stream()
+                .filter(item -> token.equals(item.token()) && item.rtp() == Step.SENT)
+                .findFirst().orElse(null);
+            if (current == null) return;
+            attempt = current.withRtp(switch (outcome) {
+                case CONFIRMED -> Step.CONFIRMED;
+                case REJECTED -> Step.PENDING;
+                case UNKNOWN -> Step.SENT;
+            });
+            if (!mediaSessionManager.updateEstablishmentRecovery(row, current, attempt, false)) return;
+            row = recoveryOwner(row.getStreamId(), row.getId(), attempt);
+            if (row == null) return;
+        }
+        if (attempt.sip() != Step.PENDING) return;
+        if (Objects.equals(attempt.callId(), row.getCallId())
+            && Objects.equals(row.getStatus(), MediaSessionConstant.Status.FAILED)) {
+            mediaSessionManager.updateEstablishmentRecovery(row, attempt, attempt.withSip(Step.CONFIRMED), false);
+            return;
+        }
+        if (handler.canEndEstablishmentDialog(attempt.callId())
+            && mediaSessionManager.updateEstablishmentRecovery(row, attempt, attempt.withSip(Step.SENT), false)) {
+            handler.endEstablishmentDialog(attempt.callId());
+        }
+    }
+
+    private boolean isEstablishing(MediaSessionDTO row, Long placeholderId, ZlmNode node) {
+        return ownsPlaceholder(row, placeholderId, node)
+            && (isActive(row.getStatus()) || Objects.equals(MediaSessionConstant.Status.INVITING, row.getStatus()));
+    }
+
+    private boolean ownsPlaceholder(MediaSessionDTO row, Long placeholderId, ZlmNode node) {
+        return row != null && Objects.equals(placeholderId, row.getId())
+            && Objects.equals(node.getServerId(), row.getNodeServerId());
     }
 
     private LivePlayDTO buildDTO(String streamId, LiveSessionInfo info) {
+        return buildDTO(streamId, info, liveStreamRegistry.getRef(streamId));
+    }
+
+    private LivePlayDTO buildDTO(String streamId, LiveSessionInfo info, long ref) {
         LivePlayDTO dto = new LivePlayDTO();
         dto.setStreamId(streamId);
         dto.setCallId(info.getCallId());
         dto.setStatus(info.getStatus());
-        dto.setRefCount(liveStreamRegistry.getRef(streamId));
+        dto.setRefCount(ref);
         if (info.getPlayUrlsJson() != null) {
             try {
                 dto.setPlayUrls(JSON.parseObject(info.getPlayUrlsJson(), PlayUrl.class));

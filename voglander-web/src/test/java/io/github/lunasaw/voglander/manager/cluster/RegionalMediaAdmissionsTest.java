@@ -97,6 +97,10 @@ class RegionalMediaAdmissionsTest {
         one.setUrl("jdbc:sqlite:" + db + "?journal_mode=WAL&busy_timeout=5000");
         var two = new SQLiteDataSource();
         two.setUrl(one.getUrl());
+        if (!java.nio.file.Files.exists(db)) {
+            new org.springframework.jdbc.datasource.init.ResourceDatabasePopulator(
+                new org.springframework.core.io.ClassPathResource("db/voglander-sqlite.sql")).execute(one);
+        }
         var first = store(one);
         var second = store(two);
         var nodes = mock(MediaNodeManager.class);

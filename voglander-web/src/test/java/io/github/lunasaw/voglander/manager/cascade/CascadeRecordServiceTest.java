@@ -77,6 +77,7 @@ class CascadeRecordServiceTest {
         CascadePlatformDTO p = new CascadePlatformDTO();
         p.setPlatformId(platformId);
         p.setEnabled(1);
+        p.setRegisterStatus(1);
         when(cascadePlatformManager.getByPlatformId(platformId)).thenReturn(p);
         when(cascadeDeviceSupplier.buildFromDevice(p)).thenReturn(new FromDevice());
         when(cascadeDeviceSupplier.buildToDevice(p)).thenReturn(new ToDevice());
@@ -91,6 +92,8 @@ class CascadeRecordServiceTest {
         when(cascadeChannelManager.getByPlatformAndCascadeChannelId(pf, "CASCADE01"))
             .thenReturn(channel(pf, "LOCAL01", "CASCADE01"));
         stubPlatformEndpoint(pf);
+        when(cascadeChannelManager.forwardingTarget(any()))
+            .thenReturn(io.github.lunasaw.voglander.common.enums.DeviceAgreementEnum.GB28181_IPC);
 
         DeviceRecord record = new DeviceRecord();
         record.setDeviceId("DEV");

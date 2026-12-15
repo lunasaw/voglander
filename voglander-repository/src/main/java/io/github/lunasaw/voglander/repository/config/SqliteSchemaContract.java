@@ -19,7 +19,13 @@ final class SqliteSchemaContract {
     // The original additive runtime scripts did not record a version. After one verified startup,
     // a missing last table must no longer look like a legitimate pending upgrade.
     static final String RUNTIME_KEY = "1.0.35-cascade-media-lifecycle";
+    private static final String STREAM_PROXY_KEY = "1.0.36-stream-proxy-lifecycle";
+    private static final String PUSH_PROXY_KEY = "1.0.37-push-proxy-insert-token";
+    private static final String PUSH_PROXY = "tb_push_proxy";
+    private static final String PUSH_PROXY_INDEX = "uk_push_proxy_insert_token";
+    private static final String ROLLBACK = "schema_migration_rollback";
     private static final String HISTORY = "schema_migration_history";
+    private static final String STREAM_PROXY_LIFECYCLE = "tb_stream_proxy_lifecycle";
     private static final Set<String> TASK = Set.of("tb_biz_task", "tb_biz_task_execution", "tb_biz_task_event");
     private static final Set<String> IMAGE = Set.of("tb_image_asset", "tb_image_asset_source", "tb_image_collection_config");
     private static final Set<String> REGION = Set.of("tb_image_collection_region_scope", "tb_image_collection_region_setting");
@@ -32,9 +38,19 @@ final class SqliteSchemaContract {
 
     private final Map<String, Table> required;
     private final Set<String> core;
+    private final Table streamProxyLifecycle;
+    private final Map<String, String> streamProxyTriggers;
 
-    private SqliteSchemaContract(Map<String, Table> required) {
+    private final Table pushProxyWithToken;
+    private final Map<String, String> pushProxyTriggers;
+
+    private SqliteSchemaContract(Map<String, Table> required, Table streamProxyLifecycle, Map<String, String> streamProxyTriggers,
+                                 Table pushProxyWithToken, Map<String, String> pushProxyTriggers) {
         this.required = required;
+        this.streamProxyLifecycle = streamProxyLifecycle;
+        this.streamProxyTriggers = streamProxyTriggers;
+        this.pushProxyWithToken = pushProxyWithToken;
+        this.pushProxyTriggers = pushProxyTriggers;
         this.core = new TreeSet<>(required.keySet());
         for (var group : List.of(TASK, IMAGE, REGION, SETTINGS, DISPATCH, FENCE, Set.of(TICKET, MEDIA, RULE, HISTORY))) {
             core.removeAll(group);
@@ -43,8 +59,9 @@ final class SqliteSchemaContract {
 
     // Use SQLite itself to interpret the shipped DDL, including implicit unique indexes. This private,
     // empty in-memory connection never receives application rows or the application's JDBC URL.
-    static SqliteSchemaContract fromScripts(ResourceDatabasePopulator initial, ResourceDatabasePopulator runtime)
-        throws SQLException {
+    static SqliteSchemaContract fromScripts(ResourceDatabasePopulator initial, ResourceDatabasePopulator runtime,
+                                            ResourceDatabasePopulator streamProxyScripts,
+                                            ResourceDatabasePopulator pushProxyScripts) throws SQLException {
         try (Connection reference = DriverManager.getConnection("jdbc:sqlite::memory:")) {
             initial.populate(reference);
             runtime.populate(reference);
@@ -53,7 +70,10 @@ final class SqliteSchemaContract {
             for (String name : tables(reference)) {
                 tables.put(name, Table.read(reference, name));
             }
-            return new SqliteSchemaContract(tables);
+            streamProxyScripts.populate(reference);
+            pushProxyScripts.populate(reference);
+            return new SqliteSchemaContract(tables, Table.read(reference, STREAM_PROXY_LIFECYCLE), streamProxyTriggers(reference),
+                Table.read(reference, PUSH_PROXY), pushProxyTriggers(reference));
         }
     }
 
@@ -85,6 +105,8 @@ final class SqliteSchemaContract {
 
         // 1.0.8 carries tb_export_task. A completed group may never disappear under its migration key.
         Set<String> history = migrationKeys(connection, actual);
+        verifyStreamProxyMigrationState(connection, actual, history);
+        verifyPushProxyMigrationState(connection, actual, history);
         boolean taskApplied = history.contains(SqliteBusinessTaskSchemaMigrator.MIGRATION_KEY);
         boolean imageApplied = history.contains(SqliteImageSchemaMigrator.MIGRATION_KEY);
         if (imageApplied && !taskApplied) {
@@ -135,14 +157,180 @@ final class SqliteSchemaContract {
 
     void verifyAndRecordRuntime(Connection connection) throws SQLException {
         verify(connection, required.keySet(), tables(connection));
+        recordMigration(connection, RUNTIME_KEY);
+    }
+
+    void migrateStreamProxyLifecycle(Connection connection, ResourceDatabasePopulator scripts) throws SQLException {
+        var actual = tables(connection);
+        var history = migrationKeys(connection, actual);
+        if (verifyStreamProxyMigrationState(connection, actual, history)) {
+            return;
+        }
+        scripts.populate(connection);
+        verifyStreamProxyLifecycle(connection, streamProxyTriggers(connection));
+        recordMigration(connection, STREAM_PROXY_KEY);
+    }
+
+    private boolean verifyStreamProxyMigrationState(Connection connection, Set<String> actual, Set<String> history) throws SQLException {
+        var triggers = streamProxyTriggers(connection);
+        if (!history.contains(STREAM_PROXY_KEY)) {
+            if (actual.contains(STREAM_PROXY_LIFECYCLE) || !triggers.isEmpty()) {
+                throw incompatible(STREAM_PROXY_LIFECYCLE + " 缺少迁移记录 " + STREAM_PROXY_KEY);
+            }
+            return false;
+        }
+        if (!history.contains(RUNTIME_KEY)) {
+            throw incompatible(HISTORY + " 缺少 " + RUNTIME_KEY);
+        }
+        if (!actual.contains(STREAM_PROXY_LIFECYCLE)) {
+            throw incompatible("缺表 " + STREAM_PROXY_LIFECYCLE);
+        }
+        if (!actual.contains("tb_stream_proxy")) {
+            throw incompatible("缺表 tb_stream_proxy");
+        }
+        verifyStreamProxyLifecycle(connection, triggers);
+        return true;
+    }
+
+    private void verifyStreamProxyLifecycle(Connection connection, Map<String, String> triggers) throws SQLException {
+        streamProxyLifecycle.verify(STREAM_PROXY_LIFECYCLE, Table.read(connection, STREAM_PROXY_LIFECYCLE));
+        if (!streamProxyTriggers.equals(triggers)) {
+            throw incompatible(STREAM_PROXY_LIFECYCLE + " 触发器缺失或定义不匹配");
+        }
+        try (var statement = connection.createStatement();
+            var rows = statement.executeQuery("""
+                SELECT EXISTS (
+                    SELECT 1 FROM tb_stream_proxy p
+                    WHERE NOT EXISTS (SELECT 1 FROM tb_stream_proxy_lifecycle l WHERE l.proxy_id=p.id)
+                ) OR EXISTS (
+                    SELECT 1 FROM tb_stream_proxy_lifecycle l
+                    WHERE typeof(l.generation) <> 'text' OR length(l.generation) NOT BETWEEN 1 AND 80
+                        OR (l.operation_id IS NOT NULL AND
+                            (typeof(l.operation_id) <> 'text' OR length(l.operation_id) NOT BETWEEN 1 AND 80))
+                        OR NOT EXISTS (SELECT 1 FROM tb_stream_proxy p WHERE p.id=l.proxy_id)
+                )
+                """)) {
+            if (rows.next() && rows.getBoolean(1)) {
+                throw incompatible(STREAM_PROXY_LIFECYCLE + " 代次回填缺失或数据损坏");
+            }
+        }
+    }
+
+    void migratePushProxyInsertToken(Connection connection, ResourceDatabasePopulator script) throws SQLException {
+        var actual = tables(connection);
+        var history = migrationKeys(connection, actual);
+        switch (verifyPushProxyMigrationState(connection, actual, history)) {
+            case PENDING -> {
+                script.populate(connection);
+                verifyPushProxyInsertToken(connection, pushProxyTriggers(connection));
+                if (recordMigration(connection, PUSH_PROXY_KEY) != 1) {
+                    throw incompatible(HISTORY + " 未能登记 " + PUSH_PROXY_KEY);
+                }
+            }
+            case ROLLED_BACK -> restorePushProxyMigrationRecord(connection);
+            case APPLIED -> { }
+        }
+    }
+
+    private enum PushProxyMigrationState {
+        PENDING, APPLIED, ROLLED_BACK
+    }
+
+    private PushProxyMigrationState verifyPushProxyMigrationState(Connection connection, Set<String> actual,
+                                                                  Set<String> history) throws SQLException {
+        var triggers = pushProxyTriggers(connection);
+        boolean applied = history.contains(PUSH_PROXY_KEY);
+        boolean rolledBack = actual.contains(ROLLBACK) && hasPushProxyRollbackRecord(connection);
+        if (applied && rolledBack) {
+            throw incompatible(PUSH_PROXY_KEY + " 同时存在迁移和回退记录");
+        }
+        if (!applied && !rolledBack) {
+            Table pushProxy = actual.contains(PUSH_PROXY) ? Table.read(connection, PUSH_PROXY) : null;
+            if (!triggers.isEmpty() || (pushProxy != null
+                && (pushProxy.columns.containsKey("insert_token") || pushProxy.indexes.containsKey(PUSH_PROXY_INDEX)))) {
+                throw incompatible(PUSH_PROXY + " 缺少迁移记录 " + PUSH_PROXY_KEY);
+            }
+            return PushProxyMigrationState.PENDING;
+        }
+        if (!history.contains(STREAM_PROXY_KEY)) throw incompatible(HISTORY + " 缺少 " + STREAM_PROXY_KEY);
+        if (!actual.contains(PUSH_PROXY)) throw incompatible("缺表 " + PUSH_PROXY);
+        verifyPushProxyInsertToken(connection, triggers);
+        return applied ? PushProxyMigrationState.APPLIED : PushProxyMigrationState.ROLLED_BACK;
+    }
+
+    private void verifyPushProxyInsertToken(Connection connection, Map<String, String> triggers) throws SQLException {
+        pushProxyWithToken.verify(PUSH_PROXY, Table.read(connection, PUSH_PROXY));
+        if (!pushProxyTriggers.equals(triggers)) {
+            throw incompatible(PUSH_PROXY + " 插入标识触发器缺失或定义不匹配");
+        }
+        try (var statement = connection.createStatement();
+            var rows = statement.executeQuery("""
+                SELECT 1 FROM tb_push_proxy
+                WHERE typeof(insert_token) <> 'text' OR length(insert_token) <> 32
+                   OR length(CAST(insert_token AS BLOB)) <> 32 OR insert_token GLOB '*[^a-f0-9]*'
+                LIMIT 1
+                """)) {
+            if (rows.next()) throw incompatible(PUSH_PROXY + " 插入标识回填缺失或数据损坏");
+        }
+    }
+
+    private static boolean hasPushProxyRollbackRecord(Connection connection) throws SQLException {
+        try (var statement = connection.prepareStatement(
+            "SELECT applied_at FROM schema_migration_rollback WHERE migration_key=?")) {
+            statement.setString(1, PUSH_PROXY_KEY);
+            try (var rows = statement.executeQuery()) {
+                if (!rows.next()) return false;
+                if (rows.getString(1) == null || rows.next()) {
+                    throw incompatible(ROLLBACK + " 存在无效回退记录");
+                }
+                return true;
+            }
+        }
+    }
+
+    private static void restorePushProxyMigrationRecord(Connection connection) throws SQLException {
+        try (var restore = connection.prepareStatement("""
+                INSERT INTO schema_migration_history(migration_key, applied_at)
+                SELECT migration_key, applied_at FROM schema_migration_rollback WHERE migration_key=?
+                """);
+            var consume = connection.prepareStatement("DELETE FROM schema_migration_rollback WHERE migration_key=?")) {
+            restore.setString(1, PUSH_PROXY_KEY);
+            consume.setString(1, PUSH_PROXY_KEY);
+            if (restore.executeUpdate() != 1 || consume.executeUpdate() != 1) {
+                throw incompatible(ROLLBACK + " 恢复迁移记录未完成");
+            }
+        }
+    }
+
+    private static Map<String, String> pushProxyTriggers(Connection connection) throws SQLException {
+        return readTriggers(connection, "tbl_name='tb_push_proxy' OR lower(name) GLOB 'trg_push_proxy_insert_token_*'");
+    }
+
+    private static Map<String, String> streamProxyTriggers(Connection connection) throws SQLException {
+        return readTriggers(connection, "lower(name) GLOB 'trg_stream_proxy_lifecycle_*'");
+    }
+
+    private static Map<String, String> readTriggers(Connection connection, String filter) throws SQLException {
+        var triggers = new LinkedHashMap<String, String>();
+        try (var statement = connection.createStatement();
+            var rows = statement.executeQuery(
+                "SELECT name, tbl_name, sql FROM main.sqlite_master WHERE type='trigger' AND (" + filter + ")")) {
+            while (rows.next()) {
+                triggers.put(rows.getString(1), rows.getString(2) + ": " + rows.getString(3).replaceAll("\\s+", " ").strip());
+            }
+        }
+        return triggers;
+    }
+
+    private static int recordMigration(Connection connection, String key) throws SQLException {
         try (var insert = connection.prepareStatement("""
             INSERT INTO schema_migration_history(migration_key, applied_at)
             SELECT ?, CURRENT_TIMESTAMP WHERE NOT EXISTS
                 (SELECT 1 FROM schema_migration_history WHERE migration_key=?)
             """)) {
-            insert.setString(1, RUNTIME_KEY);
-            insert.setString(2, RUNTIME_KEY);
-            insert.executeUpdate();
+            insert.setString(1, key);
+            insert.setString(2, key);
+            return insert.executeUpdate();
         }
     }
 
@@ -154,6 +342,9 @@ final class SqliteSchemaContract {
             owners.put(table, table);
             shape.indexes.keySet().forEach(index -> owners.put(index, table));
         });
+        owners.put(STREAM_PROXY_LIFECYCLE, STREAM_PROXY_LIFECYCLE);
+        owners.put(PUSH_PROXY_INDEX, PUSH_PROXY);
+        owners.put(ROLLBACK, ROLLBACK);
         try (var statement = connection.createStatement();
             var rows = statement.executeQuery("SELECT type, name, tbl_name FROM main.sqlite_master WHERE type <> 'trigger'")) {
             while (rows.next()) {
@@ -195,7 +386,8 @@ final class SqliteSchemaContract {
             while (rows.next()) {
                 String key = rows.getString(1);
                 if ((!SqliteBusinessTaskSchemaMigrator.MIGRATION_KEY.equals(key)
-                    && !SqliteImageSchemaMigrator.MIGRATION_KEY.equals(key) && !RUNTIME_KEY.equals(key))
+                    && !SqliteImageSchemaMigrator.MIGRATION_KEY.equals(key) && !RUNTIME_KEY.equals(key)
+                    && !STREAM_PROXY_KEY.equals(key) && !PUSH_PROXY_KEY.equals(key))
                     || rows.getString(2) == null || !keys.add(key)) {
                     throw incompatible(HISTORY + " 存在未知或无效迁移记录");
                 }

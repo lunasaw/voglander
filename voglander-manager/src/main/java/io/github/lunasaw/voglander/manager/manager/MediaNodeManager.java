@@ -21,6 +21,7 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.Assert;
 
+import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.OrderItem;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
@@ -294,11 +295,11 @@ public class MediaNodeManager {
         return successCount;
     }
 
-    private MediaNodeDO getByServerId(String serverId) {
+    MediaNodeDO getByServerId(String serverId) {
         return serverId == null || serverId.trim().isEmpty() ? null : mediaNodeService.findByServerId(serverId);
     }
 
-    private MediaNodeDO getById(Long id) {
+    MediaNodeDO getById(Long id) {
         return id == null ? null : mediaNodeService.getById(id);
     }
 
@@ -311,9 +312,13 @@ public class MediaNodeManager {
      * @return 分页结果
      */
     public Page<MediaNodeDTO> pageQuery(int page, int size, MediaNodeDTO query) {
+        return queryNodePage(page, size, pageFilter(query));
+    }
+
+    Page<MediaNodeDTO> queryNodePage(int page, int size, Wrapper<MediaNodeDO> query) {
         Page<MediaNodeDO> pageParam = new Page<>(page, size);
         pageParam.addOrder(OrderItem.asc("id"));
-        Page<MediaNodeDO> pageResult = mediaNodeService.page(pageParam, pageFilter(query));
+        Page<MediaNodeDO> pageResult = mediaNodeService.page(pageParam, query);
 
         Page<MediaNodeDTO> dtoPage = new Page<>(page, size);
         dtoPage.setTotal(pageResult.getTotal());

@@ -48,6 +48,12 @@ class OnvifRegistry {
         return withStartupHistory(registration);
     }
 
+    Camera cascadeCamera(String deviceId, String channelId) {
+        Registration registration = devices.getCascadeRegistration(deviceId, channelId);
+        if (registration == null) throw missingCamera();
+        return withStartupHistory(registration);
+    }
+
     private static Camera camera(Registration registration) {
         return new Camera(registration.id(), registration.name(), registration.node(), registration.address());
     }

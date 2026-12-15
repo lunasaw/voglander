@@ -1,8 +1,12 @@
 package io.github.lunasaw.voglander.service.stream.impl;
 
+import java.util.List;
+
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.Assert;
+import org.springframework.util.StringUtils;
 
 import com.luna.common.dto.ResultDTO;
 
@@ -12,8 +16,10 @@ import io.github.lunasaw.voglander.intergration.wrapper.zlm.service.PushProxyZlm
 import io.github.lunasaw.voglander.intergration.wrapper.zlm.service.dto.MediaOnlineRequest;
 import io.github.lunasaw.voglander.intergration.wrapper.zlm.service.dto.PushProxyDeleteRequest;
 import io.github.lunasaw.voglander.intergration.wrapper.zlm.service.dto.PushProxyRequest;
+import io.github.lunasaw.voglander.intergration.wrapper.zlm.service.dto.PushProxyState;
 import io.github.lunasaw.voglander.manager.domaon.dto.MediaNodeDTO;
 import io.github.lunasaw.voglander.manager.domaon.dto.PushProxyDTO;
+import io.github.lunasaw.voglander.manager.domaon.qo.MediaNodeQuery;
 import io.github.lunasaw.voglander.manager.manager.MediaNodeManager;
 import io.github.lunasaw.voglander.manager.manager.PushProxyManager;
 import io.github.lunasaw.voglander.service.stream.PushProxyBizService;
@@ -218,32 +224,81 @@ public class PushProxyBizServiceImpl implements PushProxyBizService {
     @Override
     public boolean syncPushProxyOnlineStatus(PushProxyDTO syncDTO) {
         Assert.notNull(syncDTO, "同步推流代理信息不能为空");
-
-        // TODO: Implement ZLM status sync when PushProxyZlmWrapperService is available
-        log.info("同步推流代理在线状态 - ID: {}, 应用: {}, 流: {}",
-            syncDTO.getId(), syncDTO.getApp(), syncDTO.getStream());
-
-        // Placeholder implementation
-        return true;
+        if (TransactionSynchronizationManager.isActualTransactionActive() || Thread.currentThread().isInterrupted()) {
+            return false;
+        }
+        try {
+            var target = pushProxyManager.findSyncTarget(syncDTO);
+            if (target == null) {
+                return false;
+            }
+            var proxy = target.proxy();
+            if (!StringUtils.hasText(proxy.getProxyKey()) || !StringUtils.hasText(proxy.getServerId())) {
+                return false;
+            }
+            var lookup = new MediaNodeQuery(proxy.getServerId(), null, null, true, null);
+            var node = mediaNodeManager.getMediaNodeDTOByEntity(lookup);
+            if (node == null || node.getId() == null || !Boolean.TRUE.equals(node.getEnabled()) || !proxy.getServerId().equals(node.getServerId())
+                || !StringUtils.hasText(node.getHost()) || !StringUtils.hasText(node.getSecret())) {
+                return false;
+            }
+            Long nodeId = node.getId();
+            var ext = proxy.getExtendObj();
+            String vhost = ext == null || ext.getVhost() == null ? "__defaultVhost__" : ext.getVhost();
+            var request = new PushProxyState(node.getHost(), node.getSecret(), proxy.getProxyKey(),
+                proxy.getApp(), proxy.getStream(), vhost, proxy.getDstUrl());
+            ResultDTO<Boolean> result = zlmWrapperService.getPushProxyOnline(request);
+            if (result == null || !result.isSuccess() || result.getData() == null || Thread.currentThread().isInterrupted()) {
+                return false;
+            }
+            return pushProxyManager.confirmOnlineStatus(target, nodeId, request.host(), request.secret(), result.getData());
+        } catch (RuntimeException e) {
+            log.warn("推流代理状态同步失败，ID={}，异常类型={}", syncDTO.getId(), e.getClass().getSimpleName());
+            return false;
+        }
     }
 
     @Override
     public boolean syncPushProxyOnlineStatus(Long id) {
         Assert.notNull(id, "推流代理ID不能为空");
-
         PushProxyDTO syncDTO = new PushProxyDTO();
         syncDTO.setId(id);
-
         return syncPushProxyOnlineStatus(syncDTO);
     }
 
     @Override
     public int syncAllEnabledPushProxyStatus() {
-        // TODO: Implement batch sync when PushProxyZlmWrapperService is available
-        log.info("批量同步所有启用的推流代理在线状态");
-
-        // Placeholder implementation
-        return 0;
+        int confirmed = 0;
+        Long cursor = null;
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            return 0;
+        }
+        while (!Thread.currentThread().isInterrupted()) {
+            List<Long> ids;
+            try {
+                ids = pushProxyManager.nextSyncIds(cursor);
+            } catch (RuntimeException e) {
+                log.warn("读取推流同步批次失败，已核实={}，异常类型={}", confirmed, e.getClass().getSimpleName());
+                return confirmed;
+            }
+            if (ids.isEmpty()) {
+                break;
+            }
+            for (Long id : ids) {
+                if (Thread.currentThread().isInterrupted()) {
+                    return confirmed;
+                }
+                var filter = new PushProxyDTO();
+                filter.setId(id);
+                filter.setEnabled(1);
+                filter.setStatus(1);
+                if (syncPushProxyOnlineStatus(filter)) {
+                    confirmed++;
+                }
+                cursor = id;
+            }
+        }
+        return confirmed;
     }
 
     @Override

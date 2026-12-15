@@ -15,6 +15,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -43,6 +45,7 @@ import io.github.lunasaw.voglander.manager.service.AuthService;
 import io.github.lunasaw.voglander.manager.service.impl.MediaSessionServiceImpl;
 import io.github.lunasaw.voglander.repository.cache.redis.RedisCache;
 import io.github.lunasaw.voglander.repository.cache.redis.RedisLockUtil;
+import io.github.lunasaw.voglander.repository.config.RedisConfig;
 import io.github.lunasaw.voglander.repository.mapper.MediaSessionMapper;
 import io.github.lunasaw.voglander.service.live.LiveStreamEventListener;
 import io.github.lunasaw.voglander.service.live.RedisLiveStreamRegistry;
@@ -63,11 +66,18 @@ import io.github.lunasaw.voglander.web.api.live.domain.PlaybackStartReq;
 import io.github.lunasaw.voglander.web.exception.GlobalExceptionHandler;
 import io.github.lunasaw.voglander.web.interceptor.JwtAuthInterceptor;
 import io.github.lunasaw.zlm.api.ZlmRestService;
+import io.github.lunasaw.zlm.entity.MediaData;
+import io.github.lunasaw.zlm.entity.MediaPlayer;
 import io.github.lunasaw.zlm.entity.PlayUrl;
 import io.github.lunasaw.zlm.entity.ServerResponse;
 import io.github.lunasaw.zlm.entity.req.MediaReq;
 import io.github.lunasaw.zlm.entity.rtp.OpenRtpServerReq;
+import io.github.lunasaw.zlm.entity.rtp.CloseRtpServerResult;
+import io.github.lunasaw.voglander.intergration.wrapper.zlm.service.ZlmRtpListeners;
+import io.github.lunasaw.sip.common.transmit.DialogRegistry;
+import io.github.lunasaw.voglander.manager.domaon.media.MediaEstablishmentRecovery;
 import io.github.lunasaw.zlm.entity.rtp.OpenRtpServerResult;
+import io.github.lunasaw.zlm.entity.rtp.RtpInfoResult;
 import io.github.lunasaw.zlm.node.service.NodeService;
 import org.apache.ibatis.mapping.Environment;
 import org.awaitility.Awaitility;
@@ -119,7 +129,9 @@ class MediaPlayEstablishmentTest {
     private final AtomicReference<CompletableFuture<Void>> waiting = new AtomicReference<>();
     private final AtomicReference<String> stream = new AtomicReference<>();
     private MockMvc mvc;
+    private DriverManagerDataSource database;
     private boolean ready = true;
+    private boolean receiving;
 
     @BeforeAll
     static void connect() {
@@ -139,6 +151,8 @@ class MediaPlayEstablishmentTest {
 
     @AfterEach
     void cleanOwnStream() {
+        DialogRegistry.remove(callId);
+        DialogRegistry.remove(callId + "-alias");
         if (stream.get() != null) {
             registry.remove(stream.get());
             redis.delete("live:pending_close:" + stream.get());
@@ -148,6 +162,7 @@ class MediaPlayEstablishmentTest {
     @BeforeEach
     void setup() {
         var source = new DriverManagerDataSource("jdbc:sqlite:" + directory.resolve("media.db"));
+        database = source;
         new ResourceDatabasePopulator(new ClassPathResource("db/voglander-sqlite.sql")).execute(source);
         var cfg = new MybatisConfiguration(new Environment("media", new SpringManagedTransactionFactory(), source));
         cfg.addMapper(MediaSessionMapper.class);
@@ -160,7 +175,7 @@ class MediaPlayEstablishmentTest {
         setField(sessions, "stringRedisTemplate", redis);
         setField(registry, "stringRedisTemplate", redis);
         var cache = new RedisCache();
-        cache.redisTemplate = redis;
+        cache.redisTemplate = new RedisConfig().redisTemplate(connection);
         setField(locks, "redisCache", cache);
 
         var node = new MediaNodeDTO();
@@ -176,6 +191,9 @@ class MediaPlayEstablishmentTest {
         when(channels.getDtoByDeviceId(device, CHANNEL)).thenReturn(new DeviceChannelDTO());
         camera.setType(DeviceAgreementEnum.GB28181_IPC.getType());
         when(devices.getDtoByDeviceId(device)).thenReturn(camera);
+        var listeners = mock(ZlmRtpListeners.class);
+        when(listeners.read(any(), any())).thenAnswer(i -> Map.of(stream.get(), 40000));
+        setField(gb, "rtpListeners", listeners);
         setField(gb, "archive", archive);
         setField(gb, "voglanderServerMediaCommand", commands);
         setField(gb, "mediaNodeManager", mock(io.github.lunasaw.voglander.manager.manager.MediaNodeManager.class));
@@ -183,6 +201,14 @@ class MediaPlayEstablishmentTest {
             .thenReturn(callId);
         when(commands.inviteRealTimePlayWithCallId(eq(device), eq(CHANNEL), anyString(), eq(40000), any()))
             .thenReturn(ResultDTOUtils.success(callId));
+        var confirmed = mock(javax.sip.Dialog.class);
+        when(confirmed.getState()).thenReturn(javax.sip.DialogState.CONFIRMED);
+        DialogRegistry.register(callId, confirmed);
+        DialogRegistry.register(callId + "-alias", confirmed);
+        when(commands.sendBye(anyString())).thenAnswer(i -> {
+            sessions.confirmEstablishmentDialogEnded(i.getArgument(0));
+            return ResultDTOUtils.success();
+        });
         route(gb);
         setField(player, "deviceChannelManager", channels);
         setField(player, "mediaSessionManager", sessions);
@@ -192,6 +218,7 @@ class MediaPlayEstablishmentTest {
         setField(player, "redisLockUtil", locks);
         setField(player, "stringRedisTemplate", redis);
         setField(player, "sseEventBus", bus);
+        setField(player, "mediaProbeExecutor", (Executor) Runnable::run);
         setField(listener, "liveStreamRegistry", registry);
         setField(listener, "sseEventBus", bus);
 
@@ -211,6 +238,7 @@ class MediaPlayEstablishmentTest {
                 assertFalse(waiting.get().isDone());
                 online();
                 online();
+                verify(bus, never()).publish(any(SseEvent.class));
             }
             return result;
         }).when(sessions).backfillCallIdByStreamId(anyString(), anyString(), anyLong());
@@ -222,6 +250,7 @@ class MediaPlayEstablishmentTest {
     }
 
     private void online() {
+        receiving = true;
         listener.onStreamReady(new StreamReadyEvent(stream.get(), NODE, "rtp"));
     }
 
@@ -266,10 +295,49 @@ class MediaPlayEstablishmentTest {
         var rtp = new OpenRtpServerResult();
         rtp.setCode("0");
         rtp.setPort("40000");
-        zlm.when(() -> ZlmRestService.openRtpServer(any(), any(), any(OpenRtpServerReq.class))).thenReturn(rtp);
+        zlm.when(() -> ZlmRestService.openRtpServer(any(), any(), any(OpenRtpServerReq.class))).thenAnswer(i -> {
+            receiving = false;
+            return rtp;
+        });
+        zlm.when(() -> ZlmRestService.getRtpInfo(any(), any(), anyString())).thenAnswer(i -> {
+            var info = new RtpInfoResult();
+            if (receiving) {
+                info.setExist(true);
+                info.setLocalPort(40000);
+                info.setLocalIp("127.0.0.1");
+                info.setPeerPort(40001);
+                info.setPeerIp("127.0.0.1");
+            }
+            return info;
+        });
+        zlm.when(() -> ZlmRestService.getMediaList(any(), any(), any(MediaReq.class))).thenAnswer(i -> {
+            if (!receiving) {
+                return ServerResponse.success(null);
+            }
+            var socket = new MediaPlayer();
+            socket.setLocalPort(40000);
+            socket.setLocalIp("127.0.0.1");
+            socket.setPeerPort(40001);
+            socket.setPeerIp("127.0.0.1");
+            var source = new MediaData();
+            source.setOriginType(3);
+            source.setOriginSock(socket);
+            source.setApp("rtp");
+            source.setVhost("__defaultVhost__");
+            source.setStream(stream.get());
+            return ServerResponse.success(List.of(source));
+        });
+        zlm.when(() -> ZlmRestService.closeRtpServer(any(), any(), anyString())).thenReturn(rtpClosed());
         zlm.when(() -> ZlmRestService.getPlaybackUrls(any(), any(), any(MediaReq.class)))
             .thenReturn(ServerResponse.success(new PlayUrl()));
         return zlm;
+    }
+
+    private static CloseRtpServerResult rtpClosed() {
+        var closed = new CloseRtpServerResult();
+        closed.setCode("0");
+        closed.setHit("1");
+        return closed;
     }
 
     @Test
@@ -388,6 +456,113 @@ class MediaPlayEstablishmentTest {
     }
 
     @Test
+    void delayedSameSourceHookCannotConfirmAnUnreadyRetry() throws Exception {
+        ready = false;
+        listener.onStreamReady(new StreamReadyEvent(live, NODE, "rtp"));
+        when(commands.inviteRealTimePlayWithCallId(eq(device), eq(CHANNEL), anyString(), eq(40000), any()))
+            .thenAnswer(i -> {
+                // A new object models a retry of the same callback body.
+                listener.onStreamReady(new StreamReadyEvent(live, NODE, "rtp"));
+                assertFalse(waiting.get().isDone());
+                verifyNoInteractions(bus);
+                return ResultDTOUtils.success(callId);
+            });
+        try (var ignored = media()) {
+            var response = request(LIVE, "viewer", 200);
+            assertEquals(700008, response.getInteger("code"));
+            verify(bus).publish(new SseEvent("live.failed", Map.of("streamId", live, "reason", "no_rtp")));
+            verifyNoMoreInteractions(bus);
+            assertFailedOnce(live);
+        }
+    }
+
+    @Test
+    void singleCurrentHookBeforeInviteReturnsConfirmsVerifiedReceiver() throws Exception {
+        ready = false;
+        when(commands.inviteRealTimePlayWithCallId(eq(device), eq(CHANNEL), anyString(), eq(40000), any()))
+            .thenAnswer(i -> {
+                online();
+                assertFalse(waiting.get().isDone());
+                verifyNoInteractions(bus);
+                return ResultDTOUtils.success(callId);
+            });
+        try (var ignored = media()) {
+            assertEquals(live, assertStarted(request(LIVE, "viewer", 200), MediaSessionConstant.Type.PLAY));
+            assertEquals(callId, registry.getSession(live).getCallId());
+            assertEquals(1, registry.getRef(live));
+            verify(bus).publish(new SseEvent("live.ready", Map.of("streamId", live)));
+            verifyNoMoreInteractions(bus);
+        }
+    }
+
+    @Test
+    void oldHookDoesNotConsumeTheOnlyCurrentHook() throws Exception {
+        ready = false;
+        var stale = new StreamReadyEvent(live, NODE, "rtp");
+        when(commands.inviteRealTimePlayWithCallId(eq(device), eq(CHANNEL), anyString(), eq(40000), any()))
+            .thenAnswer(i -> {
+                listener.onStreamReady(stale);
+                assertFalse(waiting.get().isDone());
+                verifyNoInteractions(bus);
+                return ResultDTOUtils.success(callId);
+            });
+        try (var zlm = media()) {
+            var empty = new RtpInfoResult();
+            var current = new RtpInfoResult();
+            current.setExist(true);
+            current.setLocalPort(40000);
+            current.setLocalIp("127.0.0.1");
+            current.setPeerPort(40001);
+            current.setPeerIp("127.0.0.1");
+            zlm.when(() -> ZlmRestService.getRtpInfo(any(), any(), eq(live)))
+                .thenReturn(empty, empty)
+                .thenAnswer(i -> {
+                    online();
+                    return current;
+                });
+            assertEquals(live, assertStarted(request(LIVE, "viewer", 200), MediaSessionConstant.Type.PLAY));
+            verify(bus).publish(new SseEvent("live.ready", Map.of("streamId", live)));
+            verifyNoMoreInteractions(bus);
+        }
+    }
+
+    @Test
+    void sourceProbeCannotExtendTheMediaDeadline() throws Exception {
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch cancelled = new CountDownLatch(1);
+        var executor = Executors.newSingleThreadExecutor();
+        setField(player, "mediaProbeExecutor", executor);
+        var slowGb = spy(gb);
+        doAnswer(invocation -> {
+            entered.countDown();
+            try {
+                TimeUnit.SECONDS.sleep(40);
+                return true;
+            } catch (InterruptedException e) {
+                cancelled.countDown();
+                Thread.currentThread().interrupt();
+                return false;
+            }
+        }).when(slowGb).isSourceReady(any(), any());
+        route(slowGb);
+        try (var ignored = media()) {
+            long start = System.nanoTime();
+            var response = request(LIVE, "viewer", 200);
+            long elapsed = System.nanoTime() - start;
+            assertEquals(700008, response.getInteger("code"));
+            assertTrue(elapsed >= TimeUnit.SECONDS.toNanos(14));
+            assertTrue(elapsed < TimeUnit.SECONDS.toNanos(23));
+            assertEquals(0, entered.getCount());
+            assertTrue(cancelled.await(2, TimeUnit.SECONDS));
+            verify(bus).publish(new SseEvent("live.failed", Map.of("streamId", live, "reason", "no_rtp")));
+            verifyNoMoreInteractions(bus);
+            assertFailedOnce(live);
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
     void liveReuseAndIdleCloseKeepTheOriginalCallId() throws Exception {
         try (var zlm = media()) {
             assertEquals(live, assertStarted(request(LIVE, "viewer", 200), MediaSessionConstant.Type.PLAY));
@@ -464,21 +639,18 @@ class MediaPlayEstablishmentTest {
         when(commands.sendBye(callId)).thenAnswer(i -> {
             step("bye:terminal=" + waiting.get().isCompletedExceptionally());
             online();
-            return null;
+            assertTrue(sessions.confirmEstablishmentDialogEnded(callId));
+            return ResultDTOUtils.success();
         });
         doAnswer(i -> {
-            step("failure");
+            step("cancel");
             return i.callRealMethod();
-        }).when(sessions).onInviteFailure(callId, 408);
-        doAnswer(i -> {
-            step("remove");
-            return i.callRealMethod();
-        }).when(registry).remove(anyString());
+        }).when(registry).cancelFuture(anyString(), any());
         doAnswer(i -> {
             step("release");
             if (releaseFails) throw new IllegalStateException("lease storage unavailable");
             return null;
-        }).when(regional).release(any(RegionalMediaAdmissions.Claim.class));
+        }).when(regional).releaseEstablishment(anyString(), anyLong(), anyString());
         doAnswer(i -> {
             Object result = i.callRealMethod();
             step("unlock:" + result);
@@ -493,7 +665,7 @@ class MediaPlayEstablishmentTest {
                 try (var zlm = media()) {
                     zlm.when(() -> ZlmRestService.closeRtpServer(any(), any(), any())).thenAnswer(i -> {
                         step("close:terminal=" + waiting.get().isCompletedExceptionally());
-                        return null;
+                        return rtpClosed();
                     });
                     var result = request(path, "viewer", 200);
                     order.add("returned:interrupted=" + Thread.currentThread().isInterrupted());
@@ -516,16 +688,15 @@ class MediaPlayEstablishmentTest {
             online();
             System.out.println("wait shutdown " + path + " releaseFails=" + releaseFails + " " + order + " result=" + result
                 + " SSE=" + mockingDetails(bus).getInvocations().size());
-            // An independent failure in the outer finally retains its existing exception mapping.
             assertEquals(releaseFails ? 500 : 700003, result.getInteger("code"));
             assertEquals(releaseFails ? "系统异常，请稍后重试" : "流尚未就绪", result.getString("msg"));
             assertFalse(result.containsKey("data"));
-            assertFailedOnce(id);
+            if (!releaseFails) assertFailedOnce(id);
+            else assertTrue(MediaEstablishmentRecovery.pending(sessions.getByStreamId(id).getExtend()));
             assertAll(
                 () -> assertTrue(waiting.get().isCompletedExceptionally()),
                 () -> verifyNoInteractions(bus),
-                () -> assertEquals(List.of("close:terminal=true", "bye:terminal=true", "failure", "remove",
-                    "release", "unlock:true", "returned:interrupted=true"), order));
+                () -> assertEquals(List.of("cancel", "close:terminal=true", "bye:terminal=true", "release", "unlock:true", "returned:interrupted=true"), order));
         } finally {
             executor.shutdownNow();
             assertTrue(executor.awaitTermination(5, TimeUnit.SECONDS));
@@ -538,14 +709,472 @@ class MediaPlayEstablishmentTest {
 
     private void assertFailedOnce(String id) {
         verify(commands).sendBye(callId);
-        verify(sessions).onInviteFailure(callId, 408);
-        verify(registry).remove(id);
-        verify(regional).release(argThat((RegionalMediaAdmissions.Claim claim) -> claim.leaseId().equals(id)));
+        verify(registry).cancelFuture(eq(id), same(waiting.get()));
+        verify(regional).releaseEstablishment(eq(id), anyLong(), anyString());
         verify(regional, never()).activate(any());
         verify(locks).unLock(eq("live:lock:" + id), anyString());
         assertEquals(callId, sessions.getByStreamId(id).getCallId());
         assertEquals(FAILED, sessions.getByCallId(callId).getStatus());
         sessions.onInviteOk(callId);
+        assertEquals(FAILED, sessions.getByStreamId(id).getStatus());
+        assertNoStream(id);
+    }
+    @Test
+    void failedWaiterRegistrationDoesNotTerminateUnrequestedSource() throws Exception {
+        try (var zlm = media()) {
+            doThrow(new IllegalStateException("waiter unavailable"))
+                .when(registry).registerFuture(eq(live), eq(NODE), eq("rtp"), any());
+            assertInternalError(request(LIVE, "viewer", 200));
+            verifyNoInteractions(commands, bus);
+            zlm.verifyNoInteractions();
+            assertEquals(FAILED, sessions.getByStreamId(live).getStatus());
+            verify(regional).releaseEstablishment(eq(live), anyLong(), anyString());
+            verify(regional, never()).activate(any());
+            assertNoStream(live);
+        }
+    }
+
+    @Test
+    void sipFailureBeforeConfirmationStillClosesTheReservedRtpSource() throws Exception {
+        try (var zlm = media()) {
+            doAnswer(i -> {
+                sessions.onInviteFailure(callId, 486);
+                return null;
+            }).when(regional).activate(any());
+            var failure = request(LIVE, "viewer", 200);
+            assertEquals(700003, failure.getIntValue("code"));
+            assertEquals("流尚未就绪", failure.getString("msg"));
+            assertFalse(failure.containsKey("data"));
+            verify(commands, never()).sendBye(anyString());
+            zlm.verify(() -> ZlmRestService.closeRtpServer(any(), any(), eq(live)));
+            verify(regional).releaseEstablishment(eq(live), anyLong(), anyString());
+            assertEquals(FAILED, sessions.getByStreamId(live).getStatus());
+            assertNoStream(live);
+            verifyNoInteractions(bus);
+        }
+    }
+
+    @Test
+    void firstPlayFailureBeforeRedisConfirmationClosesOwnSource() throws Exception {
+        failFirstAcquire(false);
+    }
+
+    @Test
+    void firstPlayLostRedisReplyRetractsCacheAndRetryStartsFresh() throws Exception {
+        failFirstAcquire(true);
+    }
+
+    private void failFirstAcquire(boolean after) throws Exception {
+        try (var zlm = media()) {
+            failAcquire(after);
+            assertInternalError(request(LIVE, "viewer", 200));
+            assertFailedFirstPlay(live, zlm);
+            online();
+            verifyNoInteractions(bus);
+            verify(regional).activate(any());
+
+            var retryCall = callId + "-retry";
+            when(commands.inviteRealTimePlayWithCallId(any(), any(), any(), anyInt(), any()))
+                .thenReturn(ResultDTOUtils.success(retryCall));
+            doAnswer(i -> {
+                assertEquals(1, registry.getRef(live));
+                assertTrue(redis.getExpire("live:session:" + live) > 0);
+                assertTrue(redis.getExpire("live:refcount:" + live) > 0);
+                assertFalse(redis.hasKey("live:pending_close:" + live));
+                assertEquals(retryCall, sessions.getByStreamId(live).getCallId());
+                return null;
+            }).when(bus).publish(new SseEvent("live.ready", Map.of("streamId", live)));
+            var result = request(LIVE, "viewer", 200);
+            assertEquals(0, result.getIntValue("code"));
+            assertEquals(retryCall, result.getJSONObject("data").getString("callId"));
+            assertEquals(1, registry.getRef(live));
+            verify(bus).publish(new SseEvent("live.ready", Map.of("streamId", live)));
+            verify(commands, times(2)).inviteRealTimePlayWithCallId(any(), any(), any(), anyInt(), any());
+        }
+    }
+
+    @Test
+    void transientRollbackFailureStillReleasesFirstSource() throws Exception {
+        try (var zlm = media()) {
+            failAcquire(true);
+            doThrow(new org.springframework.data.redis.RedisConnectionFailureException("rollback disconnected"))
+                .doCallRealMethod().when(registry).rollbackAcquire(anyString(), anyString(), any(), anyInt());
+            assertInternalError(request(LIVE, "viewer", 200));
+            assertFailedFirstPlay(live, zlm);
+            verifyNoInteractions(bus);
+        }
+    }
+
+    @Test
+    void lostRollbackReplyCannotReleaseAnotherViewer() throws Exception {
+        try (var zlm = media()) {
+            doAnswer(i -> {
+                assertEquals(1L, i.callRealMethod());
+                assertEquals(2L, registry.incRef(live));
+                throw new IllegalStateException("lost acquisition response");
+            }).when(registry).acquire(anyString(), any(), notNull(), anyString(), any(), anyLong());
+            doAnswer(i -> {
+                assertEquals(false, i.callRealMethod());
+                throw new org.springframework.data.redis.RedisConnectionFailureException("lost rollback response");
+            }).doCallRealMethod().when(registry).rollbackAcquire(anyString(), anyString(), any(), anyInt());
+            assertInternalError(request(LIVE, "viewer", 200));
+            verify(registry, times(2)).rollbackAcquire(anyString(), anyString(), any(), anyInt());
+            assertEquals(1, registry.getRef(live));
+            assertEquals(callId, registry.getSession(live).getCallId());
+            verify(commands, never()).sendBye(any());
+            verify(regional, never()).releaseEstablishment(anyString(), anyLong(), anyString());
+            zlm.verify(() -> ZlmRestService.closeRtpServer(any(), any(), eq(live)), never());
+            verifyNoInteractions(bus);
+        }
+    }
+
+    @Test
+    void reuseLostRedisReplyRetractsOnlyItsOwnReference() throws Exception {
+        try (var zlm = media()) {
+            assertStarted(request(LIVE, "viewer", 200), MediaSessionConstant.Type.PLAY);
+            String sessionKey = "live:session:" + live;
+            String refKey = "live:refcount:" + live;
+            redis.expire(sessionKey, 40, TimeUnit.SECONDS);
+            redis.expire(refKey, 30, TimeUnit.SECONDS);
+            failAcquire(true);
+            assertInternalError(request(LIVE, "viewer", 200));
+            assertEquals(ACTIVE, sessions.getByStreamId(live).getStatus());
+            assertEquals(callId, registry.getSession(live).getCallId());
+            assertEquals(1, registry.getRef(live));
+            assertExpiration(sessionKey, 40);
+            assertExpiration(refKey, 30);
+            verifyNoMoreInteractions(bus);
+            verify(commands, never()).sendBye(any());
+            verify(regional, never()).releaseEstablishment(anyString(), anyLong(), anyString());
+            zlm.verify(() -> ZlmRestService.closeRtpServer(any(), any(), eq(live)), never());
+
+            assertEquals(2, request(LIVE, "viewer", 200).getJSONObject("data").getLongValue("refCount"));
+            assertTrue(redis.getExpire(sessionKey) > 3_500);
+            assertTrue(redis.getExpire(refKey) > 3_500);
+            verify(commands).inviteRealTimePlayWithCallId(any(), any(), any(), anyInt(), any());
+            verifyNoMoreInteractions(bus);
+        }
+    }
+
+    @Test
+    void reuseLostRedisReplyRestoresIdleMarkerAndItsDeadline() throws Exception {
+        try (var ignored = media()) {
+            assertStarted(request(LIVE, "viewer", 200), MediaSessionConstant.Type.PLAY);
+            player.stopLive(live);
+            String pending = "live:pending_close:" + live;
+            redis.expire(pending, 20, TimeUnit.SECONDS);
+            failAcquire(true);
+            assertInternalError(request(LIVE, "viewer", 200));
+            assertEquals(0, registry.getRef(live));
+            assertEquals("1", redis.opsForValue().get(pending));
+            assertExpiration(pending, 20);
+            verifyNoMoreInteractions(bus);
+            player.closeIfIdle(live);
+            assertClosed(live, "idle_gc");
+        }
+    }
+
+    @Test
+    void reuseReplyLossAfterLeaseExpiryKeepsOtherViewers() throws Exception {
+        try (var ignored = media()) {
+            assertStarted(request(LIVE, "viewer", 200), MediaSessionConstant.Type.PLAY);
+            doAnswer(i -> {
+                assertEquals(2L, i.callRealMethod());
+                redis.delete("DCS_LOCK_live:lock:" + live);
+                assertTrue(locks.lock("live:lock:" + live, "successor", 20));
+                assertEquals(3L, registry.incRef(live));
+                throw new IllegalStateException("Redis reply lost");
+            }).when(registry).acquire(anyString(), any(), isNull(), anyString(), any(), anyLong());
+            try {
+                assertInternalError(request(LIVE, "viewer", 200));
+                assertEquals(2, registry.getRef(live));
+                assertEquals(callId, registry.getSession(live).getCallId());
+                assertTrue(redis.hasKey("DCS_LOCK_live:lock:" + live));
+                verifyNoMoreInteractions(bus);
+                verify(commands, never()).sendBye(any());
+            } finally {
+                locks.unLock("live:lock:" + live, "successor");
+            }
+        }
+    }
+
+    @Test
+    void replacementIsPreservedWhenFirstPlayLeaseExpiresDuringFailure() throws Exception {
+        try (var zlm = media()) {
+            var replacement = new io.github.lunasaw.voglander.service.live.LiveSessionInfo();
+            replacement.setCallId("next-call");
+            replacement.setNodeServerId(NODE);
+            replacement.setStatus(ACTIVE);
+            doAnswer(i -> {
+                assertEquals(1L, i.callRealMethod());
+                redis.delete("DCS_LOCK_live:lock:" + live);
+                assertTrue(locks.lock("live:lock:" + live, "successor", 20));
+                var row = sessions.getByStreamId(live);
+                sessions.deleteOne(row);
+                row.setId(null);
+                row.setCallId(replacement.getCallId());
+                row.setStatus(ACTIVE);
+                sessions.add(row);
+                registry.putSession(live, replacement);
+                throw new IllegalStateException("Redis reply lost");
+            }).when(registry).acquire(anyString(), any(), notNull(), anyString(), any(), anyLong());
+            try {
+                assertInternalError(request(LIVE, "viewer", 200));
+                online();
+                assertEquals(replacement, registry.getSession(live));
+                assertEquals(1, registry.getRef(live));
+                assertEquals(replacement.getCallId(), sessions.getByStreamId(live).getCallId());
+                assertEquals(ACTIVE, sessions.getByStreamId(live).getStatus());
+                verifyNoInteractions(bus);
+                verify(regional, never()).releaseEstablishment(anyString(), anyLong(), anyString());
+                verify(commands, never()).sendBye(any());
+                zlm.verify(() -> ZlmRestService.closeRtpServer(any(), any(), eq(live)), never());
+            } finally {
+                locks.unLock("live:lock:" + live, "successor");
+            }
+        }
+    }
+
+    @Test
+    void playbackCommitFailurePreservesBothHttpAliases() throws Exception {
+        for (String path : List.of(PLAYBACK, ALIAS)) {
+            try (var zlm = media()) {
+                failAcquire(true);
+                assertInternalError(request(path, "viewer", 200));
+                assertFailedFirstPlay(stream.get(), zlm);
+                assertTrue(stream.get().startsWith("gb_back_"));
+                verifyNoInteractions(bus);
+            }
+            clearInvocations(commands, regional);
+            // Playbacks have distinct stream and SIP call IDs.
+            when(archive.invite(any(), any(), any(), anyInt(), any(), any(), any()))
+                .thenReturn(callId + "-alias");
+        }
+    }
+
+    @Test
+    void regionalCascadeCommitFailureReleasesBothOperationsAndNeverAnnouncesReady() {
+        var dto = new LiveStartDTO();
+        dto.setDeviceId(device);
+        dto.setChannelId(CHANNEL);
+        try (var zlm = media()) {
+            failAcquire(true);
+            assertThrows(IllegalStateException.class, () -> player.startRegionalGbCascade(dto, null, null));
+            assertFailedFirstPlay(stream.get(), zlm);
+            assertTrue(stream.get().startsWith("gb_cascade_"));
+            verify(regional).reserve(eq(stream.get()), eq(device), eq(Set.of(
+                io.github.lunasaw.voglander.manager.cluster.RegionalMediaPlanner.Operation.GB_RECEIVE,
+                io.github.lunasaw.voglander.manager.cluster.RegionalMediaPlanner.Operation.GB_SEND)));
+            verifyNoInteractions(bus);
+        }
+    }
+
+    @Test
+    void sustainedFirstRollbackFailureRetainsOwnershipForGc() throws Exception {
+        try (var zlm = media()) {
+            failAcquire(true);
+            doThrow(new org.springframework.data.redis.RedisConnectionFailureException("rollback unavailable"))
+                .when(registry).rollbackAcquire(anyString(), anyString(), any(), anyInt());
+            assertInternalError(request(LIVE, "viewer", 200));
+            verify(regional, never()).releaseEstablishment(anyString(), anyLong(), anyString());
+            assertEquals(1, registry.getRef(live));
+            var pending = sessions.getByStreamId(live);
+            assertTrue(MediaEstablishmentRecovery.pending(pending.getExtend()));
+            redis.expire("live:session:" + live, 40, TimeUnit.SECONDS);
+            player.stopLive(live);
+            player.keepAlive(live);
+            assertEquals(1, registry.getRef(live));
+            assertExpiration("live:session:" + live, 40);
+            assertFalse(redis.hasKey("live:pending_close:" + live));
+            doCallRealMethod().when(registry).rollbackAcquire(anyString(), anyString(), any(), anyInt());
+            player.reconcileEstablishmentRecovery(pending);
+            assertFailedFirstPlay(live, zlm);
+            assertNull(sessions.getByStreamId(live).getExtend());
+            player.reconcileEstablishmentRecovery(pending);
+            verifyNoInteractions(bus);
+        }
+    }
+
+    @Test
+    void sustainedReuseRollbackFailureRetainsOwnershipForGc() throws Exception {
+        try (var zlm = media()) {
+            assertStarted(request(LIVE, "viewer", 200), MediaSessionConstant.Type.PLAY);
+            failAcquire(true);
+            doThrow(new org.springframework.data.redis.RedisConnectionFailureException("rollback unavailable"))
+                .when(registry).rollbackAcquire(anyString(), anyString(), any(), anyInt());
+            assertInternalError(request(LIVE, "viewer", 200));
+            assertEquals(2, registry.getRef(live));
+            var pending = sessions.getByStreamId(live);
+            assertTrue(MediaEstablishmentRecovery.pending(pending.getExtend()));
+            doCallRealMethod().when(registry).rollbackAcquire(anyString(), anyString(), any(), anyInt());
+            player.reconcileEstablishmentRecovery(pending);
+            player.reconcileEstablishmentRecovery(pending);
+            assertEquals(1, registry.getRef(live));
+            assertEquals(callId, registry.getSession(live).getCallId());
+            assertEquals(ACTIVE, sessions.getByStreamId(live).getStatus());
+            assertNull(sessions.getByStreamId(live).getExtend());
+            verify(commands, never()).sendBye(any());
+            verify(regional, never()).releaseEstablishment(anyString(), anyLong(), anyString());
+        }
+    }
+
+    @Test
+    void anExistingViewerCanStillReleaseDuringReuseRecovery() throws Exception {
+        try (var zlm = media()) {
+            assertStarted(request(LIVE, "viewer", 200), MediaSessionConstant.Type.PLAY);
+            failAcquire(true);
+            doThrow(new org.springframework.data.redis.RedisConnectionFailureException("rollback unavailable"))
+                .when(registry).rollbackAcquire(anyString(), anyString(), any(), anyInt());
+            assertInternalError(request(LIVE, "viewer", 200));
+            assertEquals(2, registry.getRef(live));
+            player.stopLive(live);
+            assertEquals(1, registry.getRef(live));
+            doCallRealMethod().when(registry).rollbackAcquire(anyString(), anyString(), any(), anyInt());
+            player.reconcileEstablishmentRecovery(sessions.getByStreamId(live));
+            assertEquals(0, registry.getRef(live));
+            assertTrue(redis.hasKey("live:pending_close:" + live));
+            verify(commands, never()).sendBye(anyString());
+        }
+    }
+
+    @Test
+    void unconfirmedRtpCloseKeepsQuotaAndRetryState() throws Exception {
+        try (var zlm = media()) {
+            failAcquire(true);
+            zlm.when(() -> ZlmRestService.closeRtpServer(any(), any(), eq(live)))
+                .thenThrow(new IllegalStateException("close response unavailable"));
+            assertInternalError(request(LIVE, "viewer", 200));
+            verify(regional, never()).releaseEstablishment(anyString(), anyLong(), anyString());
+            assertNotEquals(FAILED, sessions.getByStreamId(live).getStatus());
+            var pending = sessions.getByStreamId(live);
+            assertTrue(MediaEstablishmentRecovery.pending(pending.getExtend()));
+            player.reconcileEstablishmentRecovery(pending);
+            assertEquals(700003, request(LIVE, "viewer", 200).getIntValue("code"));
+            zlm.verify(() -> ZlmRestService.closeRtpServer(any(), any(), eq(live)));
+            verify(regional, never()).releaseEstablishment(anyString(), anyLong(), anyString());
+            assertTrue(MediaEstablishmentRecovery.pending(sessions.getByStreamId(live).getExtend()));
+            verifyNoInteractions(bus);
+        }
+    }
+
+    @Test
+    void expiredRedisLeaseCannotReplaceTheSourceWhileRtpCloseIsInFlight() throws Exception {
+        try (var zlm = media()) {
+            failAcquire(true);
+            zlm.when(() -> ZlmRestService.closeRtpServer(any(), any(), eq(live))).thenAnswer(i -> {
+                assertTrue(redis.delete("DCS_LOCK_live:lock:" + live));
+                var row = sessions.getByStreamId(live);
+                assertEquals(700003, request(LIVE, "viewer", 200).getIntValue("code"));
+                assertEquals(row.getId(), sessions.getByStreamId(live).getId());
+                return rtpClosed();
+            });
+            assertInternalError(request(LIVE, "viewer", 200));
+            assertFailedFirstPlay(live, zlm);
+            verify(commands).inviteRealTimePlayWithCallId(anyString(), anyString(), anyString(), anyInt(), any());
+        }
+    }
+
+    @Test
+    void explicitRtpRejectionRetriesAndWaitsForExactSipConfirmation() throws Exception {
+        try (var zlm = media()) {
+            failAcquire(true);
+            when(commands.sendBye(callId)).thenReturn(ResultDTOUtils.success());
+            var rejected = new CloseRtpServerResult();
+            rejected.setCode("-1");
+            zlm.when(() -> ZlmRestService.closeRtpServer(any(), any(), eq(live)))
+                .thenReturn(rejected, rtpClosed());
+            assertInternalError(request(LIVE, "viewer", 200));
+            var pending = sessions.getByStreamId(live);
+            assertTrue(MediaEstablishmentRecovery.pending(pending.getExtend()));
+            assertEquals(700003, request(LIVE, "viewer", 200).getIntValue("code"));
+            assertFalse(sessions.confirmEstablishmentDialogEnded("another-call"));
+            player.reconcileEstablishmentRecovery(pending);
+            verify(regional, never()).releaseEstablishment(anyString(), anyLong(), anyString());
+            assertTrue(sessions.confirmEstablishmentDialogEnded(callId));
+            player.reconcileEstablishmentRecovery(sessions.getByStreamId(live));
+            verify(commands).sendBye(callId);
+            zlm.verify(() -> ZlmRestService.closeRtpServer(any(), any(), eq(live)), times(2));
+            verify(regional).releaseEstablishment(eq(live), eq(pending.getId()), anyString());
+            assertEquals(FAILED, sessions.getByStreamId(live).getStatus());
+            assertNull(sessions.getByStreamId(live).getExtend());
+            verifyNoInteractions(bus);
+        }
+    }
+
+    @Test
+    void rejectedOpenNeverClosesAnExistingUnownedRtpListener() throws Exception {
+        try (var zlm = media()) {
+            var collision = new OpenRtpServerResult();
+            collision.setCode("-300");
+            zlm.when(() -> ZlmRestService.openRtpServer(any(), any(), any(OpenRtpServerReq.class))).thenReturn(collision);
+            assertEquals(700001, request(LIVE, "viewer", 200).getIntValue("code"));
+            zlm.verify(() -> ZlmRestService.closeRtpServer(any(), any(), anyString()), never());
+            verifyNoInteractions(commands, bus);
+            verify(regional).releaseEstablishment(eq(live), anyLong(), anyString());
+            assertEquals(FAILED, sessions.getByStreamId(live).getStatus());
+        }
+    }
+
+    @Test
+    void sqliteQuotaGuardPreservesLeaseUntilExactRecoveryCompletes() throws Exception {
+        var jdbc = new org.springframework.jdbc.core.JdbcTemplate(database);
+        new io.github.lunasaw.voglander.repository.config.SqliteRegionalMediaSchemaMigrator(jdbc, database).migrate();
+        var store = new io.github.lunasaw.voglander.repository.cluster.RegionalMediaRepository(jdbc);
+        store.claim(new io.github.lunasaw.voglander.repository.cluster.RegionalMediaRepository.LeaseRow(
+            live, device, NODE, "east", "GB_RECEIVE", "test", java.time.Instant.now()), 1);
+        doAnswer(invocation -> {
+            store.releaseEstablishment(invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument(2));
+            return null;
+        }).when(regional).releaseEstablishment(anyString(), anyLong(), anyString());
+        try (var zlm = media()) {
+            failAcquire(true);
+            when(commands.sendBye(callId)).thenReturn(ResultDTOUtils.success());
+            assertInternalError(request(LIVE, "viewer", 200));
+            var pending = sessions.getByStreamId(live);
+            store.clearStalePending(2);
+            store.releaseEstablishment(live, pending.getId() + 1, pending.getExtend());
+            store.releaseEstablishment(live, pending.getId(), pending.getExtend() + "stale");
+            assertEquals(1, store.allocations(10).size());
+            assertTrue(sessions.confirmEstablishmentDialogEnded(callId));
+            player.reconcileEstablishmentRecovery(sessions.getByStreamId(live));
+            assertTrue(store.allocations(10).isEmpty());
+            assertEquals(FAILED, sessions.getByStreamId(live).getStatus());
+            verify(commands).sendBye(callId);
+        }
+    }
+
+    private void failAcquire(boolean after) {
+        doAnswer(new org.mockito.stubbing.Answer<Object>() {
+            private boolean injected;
+
+            @Override
+            public Object answer(org.mockito.invocation.InvocationOnMock call) throws Throwable {
+                if (injected) return call.callRealMethod();
+                injected = true;
+                if (after) call.callRealMethod();
+                throw new IllegalStateException("Redis confirmation failed");
+            }
+        }).when(registry).acquire(anyString(), any(), any(), anyString(), any(), anyLong());
+    }
+
+    private void assertExpiration(String key, long limitSeconds) {
+        long remaining = redis.getExpire(key, TimeUnit.MILLISECONDS);
+        assertTrue(remaining > 0 && remaining <= TimeUnit.SECONDS.toMillis(limitSeconds));
+    }
+
+    private void assertInternalError(JSONObject result) {
+        assertEquals(500, result.getIntValue("code"));
+        assertEquals("系统异常，请稍后重试", result.getString("msg"));
+        assertFalse(result.containsKey("data"));
+    }
+
+    private void assertFailedFirstPlay(String id, MockedStatic<ZlmRestService> zlm) {
+        var row = sessions.getByStreamId(id);
+        verify(commands).sendBye(row.getCallId());
+        zlm.verify(() -> ZlmRestService.closeRtpServer(eq("http://media.invalid"), any(), eq(id)));
+        verify(regional).releaseEstablishment(eq(id), anyLong(), anyString());
+        assertEquals(FAILED, row.getStatus());
+        sessions.onInviteOk(row.getCallId());
         assertEquals(FAILED, sessions.getByStreamId(id).getStatus());
         assertNoStream(id);
     }

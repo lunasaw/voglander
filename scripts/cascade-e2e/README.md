@@ -54,6 +54,23 @@ gateway:
 
 在受控 Linux 验收环境用 `CASCADE_RECOVERY_VERIFY=true CASCADE_SPLIT_NETWORK_VERIFY=true bash scripts/cascade-e2e/two-voglander.sh`。用不同回环 IP 绑定两个真实 Voglander 的 SIP，并将上级 ZLM 设在第三个地址。先确认实流/释放，然后挂起上级进程，以实际 SIP 响应消失触发恢复；恢复进程后要求自动注册成功、原通道映射无重复、新点播再次真实解码且两端释放。该测试能覆盖不同 SIP/RTP 地址及协议恢复，不等价于两台真实主机、网关/防火墙或 NAT 测试。
 
+### 上级平台的 UDP NAT 端点
+
+上下级经固定非对称 NAT 通信时，可以在下级为每个上级配置实际收到的 UDP 源端口及可选源 IP。以下示例的配置键为上级平台国标 ID。省略 `ip` 时沿用该平台的 `platformIp`。
+
+```yaml
+gateway:
+  cascade:
+    udp-inbound-endpoints:
+      "34020000002000000099":
+        ip: "10.20.0.45"
+        port: 15060
+```
+
+配置端口取值 1–65535，点播、录像查询和设备控制按实际数据包的源 IP 和端口核验。已确认对话内的回放控制沿用对话和来源 IP 校验，允许同地址的不同端口。平台的 `platformIp` 和 `platformPort` 仍用于发送 REGISTER、保活和业务响应。
+
+无此配置时，已上线的上级仍能从登记 IP 使用原 UDP 端点，也保留 NAT 改写源端口而 SIP 路由端口与登记端口一致的兼容路径。如果实际源端口和 SIP 路由端口都与登记端口不同，应配置固定映射。启用固定映射后按映射匹配该上级的独立入站请求。端口动态变化的 NAT 需要部署端固定映射。
+
 ### 区域媒体实流验收
 
 设置 `CASCADE_REGIONAL_VERIFY=true CASCADE_SPLIT_NETWORK_VERIFY=true`，使用相同入口；

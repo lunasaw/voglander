@@ -1,9 +1,12 @@
 package io.github.lunasaw.voglander.intergration.wrapper.zlm.service;
 
 import com.luna.common.dto.ResultDTO;
+import com.luna.common.dto.ResultDTOUtils;
+import com.luna.common.dto.constant.ResultCode;
 import io.github.lunasaw.voglander.intergration.wrapper.zlm.service.dto.MediaOnlineRequest;
 import io.github.lunasaw.voglander.intergration.wrapper.zlm.service.dto.PushProxyDeleteRequest;
 import io.github.lunasaw.voglander.intergration.wrapper.zlm.service.dto.PushProxyRequest;
+import io.github.lunasaw.voglander.intergration.wrapper.zlm.service.dto.PushProxyState;
 import io.github.lunasaw.zlm.entity.MediaOnlineStatus;
 import io.github.lunasaw.zlm.entity.StreamKey;
 
@@ -54,4 +57,8 @@ public interface PushProxyZlmWrapperService {
      */
     ResultDTO<MediaOnlineStatus> isSourceStreamOnline(MediaOnlineRequest request);
 
+    /** 仅成功响应中的布尔值表示已确认状态，未知结果按失败返回。 */
+    default ResultDTO<Boolean> getPushProxyOnline(PushProxyState request) {
+        return ResultDTOUtils.failure(ResultCode.ERROR_SYSTEM_EXCEPTION, "推流代理状态未知", null);
+    }
 }

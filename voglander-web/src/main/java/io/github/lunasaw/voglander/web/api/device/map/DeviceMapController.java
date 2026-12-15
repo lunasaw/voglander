@@ -16,6 +16,7 @@ import java.util.Set;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.CacheControl;
@@ -37,6 +38,7 @@ public class DeviceMapController {
     private final TianyanRegionCatalog regions;
     private final Map<String, String> bindings;
 
+    @Autowired
     public DeviceMapController(AuthService auth, DevicePositionQueryManager positions,
             AmapBusinessSettings settings, ImageCollectionRegionService regionBindings, TianyanRegionCatalog regions,
             @Value("${voglander.device-map.coordinate-system:UNKNOWN}") String datum,

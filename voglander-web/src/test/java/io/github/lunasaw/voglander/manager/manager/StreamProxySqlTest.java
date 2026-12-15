@@ -2,6 +2,7 @@ package io.github.lunasaw.voglander.manager.manager;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -31,6 +32,7 @@ import io.github.lunasaw.voglander.manager.assembler.StreamProxyAssembler;
 import io.github.lunasaw.voglander.manager.cache.DelayedCacheEviction;
 import io.github.lunasaw.voglander.manager.domaon.dto.MediaNodeDTO;
 import io.github.lunasaw.voglander.manager.domaon.dto.StreamProxyDTO;
+import io.github.lunasaw.voglander.service.stream.StreamProxyRemoval;
 import io.github.lunasaw.voglander.manager.service.impl.StreamProxyServiceImpl;
 import io.github.lunasaw.voglander.repository.config.MybatisPlusConfig;
 import io.github.lunasaw.voglander.repository.mapper.StreamProxyMapper;
@@ -39,7 +41,9 @@ import io.github.lunasaw.voglander.web.api.zlm.StreamProxyController;
 import io.github.lunasaw.voglander.web.api.zlm.assembler.StreamProxyWebAssembler;
 import io.github.lunasaw.voglander.web.api.zlm.req.StreamProxyUpdateReq;
 import io.github.lunasaw.voglander.web.exception.GlobalExceptionHandler;
+import io.github.lunasaw.voglander.intergration.wrapper.zlm.service.dto.StreamProxyDeleteRequest;
 import io.github.lunasaw.zlm.entity.MediaOnlineStatus;
+import io.github.lunasaw.zlm.entity.StreamKey;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.ibatis.mapping.Environment;
 import org.junit.jupiter.api.BeforeEach;
@@ -81,6 +85,10 @@ class StreamProxySqlTest {
                 app TEXT NOT NULL, stream TEXT NOT NULL, url TEXT NOT NULL, status INTEGER, online_status INTEGER,
                 proxy_key TEXT, server_id TEXT, enabled INTEGER, description TEXT, extend TEXT, UNIQUE(app, stream))
             """);
+        var migration = new org.springframework.jdbc.datasource.init.ResourceDatabasePopulator(
+            new org.springframework.core.io.ClassPathResource("db/migration/sqlite/1.0.36-stream-proxy-lifecycle.sql"));
+        migration.setSeparator("@@");
+        migration.execute(db.getDataSource());
     }
 
     void initialize(DataSource source) {
@@ -92,15 +100,403 @@ class StreamProxySqlTest {
         var plugins = new MybatisPlusConfig();
         setField(plugins, "dataSource", source);
         cfg.addInterceptor(plugins.mybatisPlusInterceptor());
+        try {
+            cfg.setDatabaseId(plugins.databaseIdProvider().getDatabaseId(source));
+        } catch (SQLException ex) {
+            throw new IllegalStateException(ex);
+        }
         cfg.addMapper(StreamProxyMapper.class);
         var session = new SqlSessionTemplate(new MybatisSqlSessionFactoryBuilder().build(cfg));
         var service = new StreamProxyServiceImpl();
         setField(service, "baseMapper", session.getMapper(StreamProxyMapper.class));
-        setField(manager, "streamProxyService", service);
+        setField(manager, "streamProxyService", transactional(service));
         setField(manager, "streamProxyAssembler", assembler);
         setField(manager, "cacheManager", caches);
         setField(controller, "streamProxyManager", manager);
         setField(controller, "streamProxyWebAssembler", new StreamProxyWebAssembler());
+        deletionFixture();
+    }
+
+    private Object transactional(Object target) {
+        var advice = new org.springframework.transaction.interceptor.TransactionInterceptor();
+        advice.setTransactionManager(transactions.getTransactionManager());
+        advice.setTransactionAttributeSource(
+            new org.springframework.transaction.annotation.AnnotationTransactionAttributeSource());
+        var proxy = new org.springframework.aop.framework.ProxyFactory(target);
+        proxy.addAdvice(advice);
+        return proxy.getProxy();
+    }
+
+    private final StreamProxyZlmWrapperService remote = mock(StreamProxyZlmWrapperService.class);
+    private final MediaNodeManager nodes = mock(MediaNodeManager.class);
+
+    private final StreamProxyBizServiceImpl lifecycle = new StreamProxyBizServiceImpl();
+
+    private void deletionFixture() {
+        var node = new MediaNodeDTO();
+        node.setEnabled(true);
+        node.setHost("http://node.invalid");
+        when(nodes.getDTOByServerId("node")).thenReturn(node);
+        when(remote.confirmsProxyAbsent(any())).thenReturn(true);
+        var service = lifecycle;
+        setField(service, "streamProxyManager", transactional(manager));
+        setField(service, "mediaNodeManager", nodes);
+        setField(service, "zlmWrapperService", remote);
+        setField(controller, "streamProxyBizService", service);
+        setField(controller, "streamProxyRemoval", service);
+    }
+
+    private static StreamKey.StringDelFlag deletionFlag(String value) {
+        var flag = new StreamKey.StringDelFlag();
+        flag.setFlag(value);
+        return flag;
+    }
+
+    @Test
+    void deletionTimeoutRetainsDataAndAllowsRetryOnAllRoutes() throws Exception {
+        var mvc = MockMvcBuilders.standaloneSetup(controller).setControllerAdvice(new GlobalExceptionHandler()).build();
+        var mapper = new ObjectMapper();
+        for (String name : List.of("deleteOne", "deleteBatch", "deleteStreamProxy")) {
+            seed(1, 1, "node", RAW);
+            db.update("UPDATE tb_stream_proxy SET online_status=1 WHERE id=1");
+            var cache = caches.getCache("streamProxy");
+            cache.put(1L, "warm");
+            cache.put("key:key1", "warm");
+            var request = new StreamProxyUpdateReq();
+            request.setId(1L);
+            var payload = mapper.writeValueAsBytes(name.equals("deleteBatch") ? Map.of("id", 1L) : request);
+            when(remote.deleteStreamProxy(any())).thenThrow(new IllegalStateException("timeout"))
+                .thenReturn(ResultDTOUtils.success(deletionFlag("false")));
+            String path = "/api/v1/proxy/" + name;
+            mvc.perform(delete(path).contentType("application/json").content(payload))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(500))
+                .andExpect(jsonPath("$.msg").value(name.equals("deleteBatch") ? "批量删除失败" : "删除失败"))
+                .andExpect(jsonPath("$.data").doesNotHaveJsonPath());
+            assertEquals(List.of(1), ids());
+            assertNotNull(cache.get(1L));
+            assertNotNull(cache.get("key:key1"));
+            mvc.perform(delete(path).contentType("application/json").content(payload))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(0));
+            assertEquals(List.of(), ids());
+            assertNull(cache.get(1L));
+            assertNull(cache.get("key:key1"));
+            var repeat = mvc.perform(delete(path).contentType("application/json").content(payload))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(0));
+            if (name.equals("deleteStreamProxy")) {
+                repeat.andExpect(jsonPath("$.data").value(false));
+            }
+        }
+        verify(remote, times(6)).deleteStreamProxy(any());
+    }
+
+    @Test
+    void partialBatchKeepsUnconfirmedRowsAndIgnoresUnmatchedRows() {
+        for (int id = 1; id <= 6; id++) {
+            seed(id, id == 6 ? 0 : 1, id == 4 ? "missing" : "node", RAW);
+        }
+        db.update("UPDATE tb_stream_proxy SET proxy_key=NULL WHERE id IN (2,3)");
+        db.update("UPDATE tb_stream_proxy SET online_status=1 WHERE id IN (1,3,4,5)");
+        when(remote.deleteStreamProxy(any())).thenAnswer(call -> {
+            StreamProxyDeleteRequest request = call.getArgument(0);
+            return ResultDTOUtils.success(deletionFlag(request.getProxyKey().equals("key1") ? "true" : "unknown"));
+        });
+        assertFalse(controller.deleteBatch(Map.of("app", "live", "status", 0)).isSuccess());
+        assertEquals(List.of(3, 4, 5, 6), ids());
+        verify(remote, times(2)).deleteStreamProxy(any());
+    }
+
+    @Test
+    void batchRechecksScopeBeforeStoppingTheNextTarget() {
+        seed(1, 1, "node", RAW);
+        seed(2, 1, "node", RAW);
+        when(remote.deleteStreamProxy(any())).thenAnswer(call -> {
+            StreamProxyDeleteRequest request = call.getArgument(0);
+            db.update("UPDATE tb_stream_proxy SET status=1 WHERE proxy_key<>?", request.getProxyKey());
+            return ResultDTOUtils.success(deletionFlag("true"));
+        });
+        assertFalse(controller.deleteBatch(Map.of("status", 0)).isSuccess());
+        assertEquals(1, ids().size());
+        assertEquals(1, db.queryForObject("SELECT status FROM tb_stream_proxy", Integer.class));
+        verify(remote, times(1)).deleteStreamProxy(any());
+    }
+
+    @Test
+    void deletionDoesNotRemoveReplacedTargetOrTrustEmptyRemoteResult() {
+        seed(1, 1, "node", RAW);
+        var request = new StreamProxyUpdateReq();
+        request.setId(1L);
+        when(remote.deleteStreamProxy(any())).thenReturn(null).thenAnswer(call -> {
+            db.update("UPDATE tb_stream_proxy SET proxy_key='new-key', server_id='other' WHERE id=1");
+            return ResultDTOUtils.success(deletionFlag("true"));
+        });
+        assertFalse(controller.deleteOne(request).isSuccess());
+        assertEquals(List.of(1), ids());
+        assertFalse(controller.deleteStreamProxy(request).isSuccess());
+        assertEquals("new-key", manager.getById(1L).getProxyKey());
+    }
+
+    private StreamProxyDTO onlineTarget() {
+        seed(1, 1, "node", RAW);
+        seed(2, 1, "node", RAW);
+        db.update("UPDATE tb_stream_proxy SET online_status=1 WHERE id=1");
+        var filter = new StreamProxyDTO();
+        filter.setId(1L);
+        filter.setOnlineStatus(1);
+        return filter;
+    }
+
+    @Test
+    void lateConfirmationCannotDeleteSameKeyRestart() {
+        var filter = onlineTarget();
+        warm(1L, "key:key1");
+        when(remote.deleteStreamProxy(any())).thenAnswer(call -> {
+            db.update("UPDATE tb_stream_proxy SET online_status=0 WHERE id=1");
+            db.update("UPDATE tb_stream_proxy SET online_status=1 WHERE id=1");
+            return ResultDTOUtils.success(deletionFlag("true"));
+        });
+        assertAll(
+            () -> assertFalse(lifecycle.removeBatch(filter)),
+            () -> assertEquals(StreamProxyRemoval.Result.UNCONFIRMED, lifecycle.removeOne(filter)),
+            () -> assertFalse(lifecycle.deleteStreamProxyWithTermination(filter)),
+            () -> assertFalse(lifecycle.deleteStreamProxyByKeyWithTermination("key1")),
+            () -> assertEquals(List.of(1, 2), ids()),
+            () -> assertWarm(1L, "key:key1"),
+            () -> verify(remote, times(4)).deleteStreamProxy(any()));
+    }
+
+    @Test
+    void confirmedOfflineStillDeletesOnlyOriginalOnlineTarget() {
+        var filter = onlineTarget();
+        filter.setId(null);
+        var delayed = warm(1L, "key:key1", 2L);
+        when(remote.deleteStreamProxy(any())).thenAnswer(call -> {
+            db.update("UPDATE tb_stream_proxy SET online_status=0 WHERE id=1");
+            return ResultDTOUtils.success(deletionFlag("true"));
+        });
+        assertTrue(lifecycle.removeBatch(filter));
+        assertEquals(1, filter.getOnlineStatus());
+        assertEquals(List.of(2), ids());
+        assertEvicted(delayed, 1L, "key:key1");
+        assertWarm(2L);
+    }
+
+    @Test
+    void sameKeyReplacementWithIdenticalValuesSurvives() {
+        var filter = onlineTarget();
+        when(remote.deleteStreamProxy(any())).thenAnswer(call -> {
+            db.update("DELETE FROM tb_stream_proxy WHERE id=1");
+            seed(1, 1, "node", RAW);
+            db.update("UPDATE tb_stream_proxy SET online_status=1 WHERE id=1");
+            return ResultDTOUtils.success(deletionFlag("false"));
+        });
+        assertFalse(lifecycle.removeBatch(filter));
+        assertEquals(List.of(1, 2), ids());
+    }
+
+    @Test
+    void batchSkipsNextTargetAfterSameKeyRestart() {
+        var filter = onlineTarget();
+        filter.setId(null);
+        db.update("UPDATE tb_stream_proxy SET online_status=1 WHERE id=2");
+        when(remote.deleteStreamProxy(any())).thenAnswer(call -> {
+            StreamProxyDeleteRequest request = call.getArgument(0);
+            for (int value : List.of(0, 1)) {
+                db.update("UPDATE tb_stream_proxy SET online_status=? WHERE proxy_key<>?", value, request.getProxyKey());
+            }
+            return ResultDTOUtils.success(deletionFlag("true"));
+        });
+        assertFalse(lifecycle.removeBatch(filter));
+        verify(remote).deleteStreamProxy(any());
+        assertEquals(1, ids().size());
+    }
+
+    @Test
+    void sameValueRegistrationInvalidatesPendingDelete() {
+        var filter = onlineTarget();
+        when(remote.deleteStreamProxy(any())).thenAnswer(call -> {
+            manager.updateStreamProxyOnlineStatus(1L, 1, "重复上线回调");
+            return ResultDTOUtils.success(deletionFlag("true"));
+        });
+        assertFalse(lifecycle.removeBatch(filter));
+        assertEquals(List.of(1, 2), ids());
+    }
+
+    @Test
+    void stopAcknowledgementStillRequiresOtherPredicates() {
+        var filter = onlineTarget();
+        filter.setExtend(RAW);
+        when(remote.deleteStreamProxy(any())).thenAnswer(call -> {
+            db.update("UPDATE tb_stream_proxy SET online_status=0, extend='changed' WHERE id=1");
+            return ResultDTOUtils.success(deletionFlag("true"));
+        });
+        assertFalse(lifecycle.removeBatch(filter));
+        assertEquals(List.of(1, 2), ids());
+    }
+
+    @Test
+    void startAndSecondDeleteCannotOvertakePendingDelete() {
+        var filter = onlineTarget();
+        when(remote.deleteStreamProxy(any())).thenAnswer(call -> {
+            assertFalse(lifecycle.startStreamProxy(1L));
+            assertFalse(lifecycle.stopStreamProxy(1L));
+            assertEquals(StreamProxyRemoval.Result.UNCONFIRMED, lifecycle.removeOne(filter));
+            assertFalse(lifecycle.updateStreamProxyStatus(1L, 1));
+            return ResultDTOUtils.success(deletionFlag("true"));
+        });
+        assertTrue(lifecycle.removeBatch(filter));
+        verify(remote).deleteStreamProxy(any());
+        verify(remote, times(2)).confirmsProxyAbsent(any());
+        verifyNoMoreInteractions(remote);
+        assertEquals(List.of(2), ids());
+    }
+
+    @Test
+    void successfulStopWithPresentOrUnknownRemoteProxyRetainsRow() {
+        var filter = onlineTarget();
+        when(remote.deleteStreamProxy(any())).thenReturn(ResultDTOUtils.success(deletionFlag("true")));
+        when(remote.confirmsProxyAbsent(any())).thenReturn(false)
+            .thenThrow(new IllegalStateException("unavailable")).thenReturn(true);
+        assertFalse(lifecycle.removeBatch(filter));
+        assertEquals(List.of(1, 2), ids());
+        assertEquals(StreamProxyRemoval.Result.UNCONFIRMED, lifecycle.removeOne(filter));
+        assertEquals(List.of(1, 2), ids());
+        assertTrue(lifecycle.deleteStreamProxyWithTermination(filter));
+        assertEquals(List.of(2), ids());
+    }
+
+    @Test
+    void unknownStopPreventsStartButAllowsExplicitRetry() {
+        var filter = onlineTarget();
+        when(remote.deleteStreamProxy(any())).thenThrow(new IllegalStateException("timeout"))
+            .thenReturn(ResultDTOUtils.success(deletionFlag("false")));
+        assertFalse(lifecycle.removeBatch(filter));
+        assertTrue(db.queryForObject("SELECT operation_id FROM tb_stream_proxy_lifecycle WHERE proxy_id=1",
+            String.class).startsWith("retry:"));
+        assertFalse(lifecycle.startStreamProxy(1L));
+        verify(remote, never()).addStreamProxy(any());
+        assertTrue(lifecycle.deleteStreamProxyWithTermination(filter));
+        assertEquals(List.of(2), ids());
+        assertEquals(0, db.queryForObject("SELECT count(*) FROM tb_stream_proxy_lifecycle WHERE proxy_id=1", Integer.class));
+    }
+
+    @Test
+    void generationMissingOrRemoteInsideTransactionNeverStops() {
+        var filter = onlineTarget();
+        transactions.executeWithoutResult(tx -> assertFalse(lifecycle.removeBatch(filter)));
+        db.update("DELETE FROM tb_stream_proxy_lifecycle WHERE proxy_id=1");
+        assertFalse(lifecycle.removeBatch(filter));
+        assertEquals(List.of(1, 2), ids());
+        verifyNoInteractions(remote);
+    }
+
+    @Test
+    void lateOwnerCannotCompleteOrReleaseAnotherOperation() {
+        var filter = onlineTarget();
+        var first = manager.begin(manager.target(filter), true);
+        assertNotNull(first);
+        manager.finish(first, false);
+        var second = manager.begin(manager.target(filter), true);
+        assertNotNull(second);
+        assertFalse(manager.removeConfirmed(first, filter));
+        manager.finish(first, true);
+        assertTrue(manager.stillMatchesDeletion(second, filter, false));
+        assertEquals(List.of(1, 2), ids());
+        manager.finish(second, false);
+    }
+
+    @Test
+    void restartOwnsIntentUntilSameKeyWriteCompletes() {
+        var dto = new StreamProxyDTO();
+        dto.setExtendObj(extension());
+        seed(1, 1, "node", assembler.dtoToDo(dto).getExtend());
+        var old = manager.targetById(1L);
+        var online = new MediaOnlineStatus();
+        online.setOnline(false);
+        when(remote.isMediaOnline(any())).thenReturn(ResultDTOUtils.success(online));
+        when(remote.addStreamProxy(any())).thenAnswer(call -> {
+            assertFalse(lifecycle.deleteStreamProxyWithTermination(old.row()));
+            assertFalse(lifecycle.startStreamProxy(1L));
+            assertFalse(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());
+            StreamKey key = mock(StreamKey.class);
+            when(key.getKey()).thenReturn("key1");
+            return ResultDTOUtils.success(key);
+        });
+        assertTrue(lifecycle.startStreamProxy(1L));
+        assertNull(manager.begin(old, true));
+        var current = manager.targetById(1L);
+        assertNull(current.operation());
+        assertNotEquals(old.generation(), current.generation());
+        assertEquals("key1", current.row().getProxyKey());
+        assertTrue(lifecycle.updateStreamProxyStatus(1L, 1));
+        assertEquals(1, manager.getById(1L).getStatus());
+        verify(remote, times(2)).addStreamProxy(any());
+        verify(remote, never()).deleteStreamProxy(any());
+    }
+
+    @Test
+    void registrationAndFinalDeleteRollBackOnSecondWriteFailure() {
+        var filter = onlineTarget();
+        var delayed = warm(1L, "key:key1");
+        var initial = manager.targetById(1L);
+        db.execute("""
+            CREATE TRIGGER fail_refresh BEFORE UPDATE OF generation ON tb_stream_proxy_lifecycle
+            BEGIN SELECT RAISE(ABORT,'refresh failed'); END
+            """);
+        var change = new StreamProxyDTO();
+        change.setOnlineStatus(1);
+        change.setDescription("rolled back");
+        assertThrows(ServiceException.class, () -> manager.updateById(1L, change));
+        assertEquals("", manager.getById(1L).getDescription());
+        assertEquals(initial.generation(), manager.targetById(1L).generation());
+        db.execute("DROP TRIGGER fail_refresh");
+        db.execute("""
+            CREATE TRIGGER fail_final BEFORE DELETE ON tb_stream_proxy_lifecycle
+            BEGIN SELECT RAISE(ABORT,'delete failed'); END
+            """);
+        when(remote.deleteStreamProxy(any())).thenReturn(ResultDTOUtils.success(deletionFlag("true")))
+            .thenReturn(ResultDTOUtils.success(deletionFlag("false")));
+        assertThrows(RuntimeException.class, () -> lifecycle.removeBatch(filter));
+        assertNull(manager.targetById(1L).operation());
+        assertEquals(List.of(1, 2), ids());
+        assertWarm(1L, "key:key1");
+        verifyNoInteractions(delayed);
+        db.execute("DROP TRIGGER fail_final");
+        assertTrue(lifecycle.removeBatch(filter));
+        assertEquals(List.of(2), ids());
+        assertEvicted(delayed, 1L, "key:key1");
+    }
+
+    @Test
+    void ownedWritesAndDeleteNeverReadTheirOwnTriggerTable() {
+        var filter = onlineTarget();
+        var old = manager.begin(manager.targetById(1L), false);
+        assertNotNull(old);
+        var update = new StreamProxyDTO();
+        update.setProxyKey("another");
+        assertTrue(manager.updateOwned(old, update));
+        manager.finish(old, false);
+        assertEquals("another", manager.getById(1L).getProxyKey());
+        when(remote.deleteStreamProxy(any())).thenReturn(ResultDTOUtils.success(deletionFlag("true")));
+        assertTrue(lifecycle.removeBatch(filter));
+        assertEquals(List.of(2), ids());
+        var mutations = sql.stream().filter(stmt -> stmt.startsWith("UPDATE tb_stream_proxy ")
+            || stmt.startsWith("DELETE FROM tb_stream_proxy ")).toList();
+        assertEquals(2, mutations.size());
+        assertTrue(mutations.stream().noneMatch(stmt -> stmt.contains("tb_stream_proxy_lifecycle")));
+    }
+
+    @Test
+    void delayedEmptyListCannotHideRestartDuringReadback() {
+        var filter = onlineTarget();
+        var delayed = warm(1L, "key:key1");
+        when(remote.deleteStreamProxy(any())).thenReturn(ResultDTOUtils.success(deletionFlag("true")));
+        when(remote.confirmsProxyAbsent(any())).thenReturn(true, false);
+        assertFalse(lifecycle.removeBatch(filter));
+        assertEquals(List.of(1, 2), ids());
+        assertWarm(1L, "key:key1");
+        verifyNoInteractions(delayed);
+        verify(remote).deleteStreamProxy(any());
+        verify(remote, times(2)).confirmsProxyAbsent(any());
     }
 
     private void seed(int id, int enabled, String server, String extend) {
@@ -238,7 +634,10 @@ class StreamProxySqlTest {
         assertNull(manager.get(q));
         assertTrue(manager.deleteBatch(q));
         assertEquals(List.of(2, 4), ids());
-        controller.deleteBatch(Map.of("app", "live", "extend", RAW, "status", 0));
+        assertFalse(controller.deleteBatch(Map.of("app", "live", "extend", RAW, "status", 0)).isSuccess());
+        assertEquals(List.of(2, 4), ids());
+        db.update("UPDATE tb_stream_proxy SET proxy_key=NULL WHERE id=2");
+        assertTrue(controller.deleteBatch(Map.of("app", "live", "extend", RAW, "status", 0)).isSuccess());
         assertEquals(List.of(4), ids());
     }
 
@@ -302,6 +701,9 @@ class StreamProxySqlTest {
         var page = controller.getPageWithConditions(null, 1, 1).getData();
         assertEquals(2L, page.getTotal());
         assertEquals(2L, page.getItems().get(0).getId());
+        assertFalse(controller.deleteBatch(Map.of("app", "live", "description", "edited")).isSuccess());
+        assertEquals(List.of(1, 2), ids());
+        db.update("UPDATE tb_stream_proxy SET proxy_key=NULL WHERE id=2");
         assertTrue(controller.deleteBatch(Map.of("app", "live", "description", "edited")).isSuccess());
         assertEquals("代理不存在", controller.getById(2L).getMsg());
         assertEquals(List.of(1), ids());
@@ -362,8 +764,9 @@ class StreamProxySqlTest {
         verify(nodes, times(2)).getDTOByServerId("node");
         verify(nodes).getDTOByServerId("missing");
         verifyNoMoreInteractions(nodes, zlm);
-        assertEquals(12, sql.size());
-        assertEquals(3, sql.stream().filter(s -> s.startsWith("UPDATE")).count());
+        assertEquals(13, sql.size());
+        assertEquals(3, sql.stream().filter(s -> s.startsWith("UPDATE tb_stream_proxy ")).count());
+        assertEquals(1, sql.stream().filter(s -> s.startsWith("UPDATE tb_stream_proxy_lifecycle SET generation")).count());
         assertEquals(List.of(1, 1, 1, 1, 0, 0), db.queryForList(
             "SELECT online_status FROM tb_stream_proxy ORDER BY id", Integer.class));
     }

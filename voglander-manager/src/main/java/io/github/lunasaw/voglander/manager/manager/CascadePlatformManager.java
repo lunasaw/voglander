@@ -45,6 +45,11 @@ public class CascadePlatformManager {
         return CascadeAssembler.toDTO(cascadePlatformService.getOne(qw));
     }
 
+    public static boolean isActiveUpper(CascadePlatformDTO platform) {
+        return platform != null && Integer.valueOf(1).equals(platform.getEnabled())
+            && Integer.valueOf(RegisterStatus.ONLINE).equals(platform.getRegisterStatus());
+    }
+
     public CascadePlatformDTO getByLocalClientId(String localClientId) {
         if (localClientId == null) return null;
         LambdaQueryWrapper<CascadePlatformDO> qw = new LambdaQueryWrapper<>();

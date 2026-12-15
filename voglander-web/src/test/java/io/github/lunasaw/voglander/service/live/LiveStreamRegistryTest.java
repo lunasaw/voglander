@@ -35,7 +35,7 @@ public class LiveStreamRegistryTest extends BaseAsyncTest {
     private static final String STREAM_ID = "gb_live_test_dev_test_ch";
 
     @Autowired
-    private LiveStreamRegistry  liveStreamRegistry;
+    private LiveStreamRegistry.Establishment  liveStreamRegistry;
 
     @Autowired
     private RedisConnectionFactory connectionFactory;
@@ -145,6 +145,8 @@ public class LiveStreamRegistryTest extends BaseAsyncTest {
         assertFalse(liveStreamRegistry.completeFromHook(STREAM_ID, "B", null));
         assertFalse(liveStreamRegistry.completeFromHook(STREAM_ID + "-other", "B", "rtp"));
         assertFalse(old.isDone());
+        liveStreamRegistry.cancelFuture(STREAM_ID, old);
+        assertTrue(old.isCancelled());
         assertFalse(current.isDone());
         assertTrue(liveStreamRegistry.completeFromHook(STREAM_ID, "B", "rtp"));
         assertTrue(current.isDone());

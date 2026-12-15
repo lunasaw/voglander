@@ -4,17 +4,25 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
+import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.CacheManager;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.Assert;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 
 import io.github.lunasaw.voglander.manager.assembler.PushProxyAssembler;
+import io.github.lunasaw.voglander.manager.cache.DelayedCacheEviction;
 import io.github.lunasaw.voglander.manager.domaon.dto.PushProxyDTO;
 import io.github.lunasaw.voglander.manager.service.PushProxyService;
+import io.github.lunasaw.voglander.repository.domain.PushProxySyncRow;
+import io.github.lunasaw.voglander.repository.domain.PushProxySyncSnapshot;
 import io.github.lunasaw.voglander.repository.entity.PushProxyDO;
 import io.github.lunasaw.voglander.common.exception.ServiceException;
 import io.github.lunasaw.voglander.common.exception.ServiceExceptionEnum;
@@ -81,6 +89,9 @@ public class PushProxyManager {
 
     @Autowired
     private CacheManager       cacheManager;
+
+    @Autowired(required = false)
+    private StringRedisTemplate stringRedisTemplate;
 
     /**
      * 模板方法：统一缓存清理
@@ -820,4 +831,106 @@ public class PushProxyManager {
         }
     }
 
+    /** 保存独立的业务快照。行标识与原始时间只供 Manager 核对，不进入业务 DTO。 */
+    public static final class SyncTarget {
+        private final PushProxyDTO proxy;
+        private final PushProxyDTO filter;
+        private final transient String insertToken;
+        private final transient String rawCreateTime;
+        private final transient String rawUpdateTime;
+
+        private SyncTarget(PushProxyDTO proxy, PushProxyDTO filter, String insertToken,
+                           String rawCreateTime, String rawUpdateTime) {
+            this.proxy = proxy;
+            this.filter = filter;
+            this.insertToken = insertToken;
+            this.rawCreateTime = rawCreateTime;
+            this.rawUpdateTime = rawUpdateTime;
+        }
+
+        public PushProxyDTO proxy() {
+            var copy = new PushProxyDTO();
+            BeanUtils.copyProperties(proxy, copy);
+            if (proxy.getExtendObj() != null) {
+                var extend = new PushProxyDTO.ExtendObj();
+                BeanUtils.copyProperties(proxy.getExtendObj(), extend);
+                copy.setExtendObj(extend);
+            }
+            return copy;
+        }
+    }
+
+    /** 从数据库同时读取记录和插入身份。无业务条件、空身份或匹配不唯一时拒绝查询远端。 */
+    public SyncTarget findSyncTarget(PushProxyDTO filter) {
+        var conditions = pushProxyAssembler.dtoToDo(filter);
+        if (conditions == null || (deleteConditions(filter).isEmptyOfWhere() && conditions.getDstUrl() == null
+            && conditions.getSchema() == null && conditions.getDescription() == null && conditions.getExtend() == null)) {
+            return null;
+        }
+        var matches = pushProxyService.findSyncRows(conditions);
+        if (matches.size() != 1) {
+            return null;
+        }
+        var row = matches.get(0);
+        // 先让数据库判定匹配数，再用精确值核对，防止 MySQL 非二进制匹配选错记录。
+        if (row.getInsertToken() == null || row.getInsertToken().isEmpty()
+            || !matchesValue(conditions.getCreateTime(), row.getCreateTime())
+            || !matchesValue(conditions.getUpdateTime(), row.getUpdateTime())
+            || !matchesValue(conditions.getApp(), row.getApp()) || !matchesValue(conditions.getStream(), row.getStream())
+            || !matchesValue(conditions.getServerId(), row.getServerId()) || !matchesValue(conditions.getProxyKey(), row.getProxyKey())
+            || !matchesValue(conditions.getSchema(), row.getSchema()) || !matchesValue(conditions.getDstUrl(), row.getDstUrl())
+            || !matchesValue(conditions.getDescription(), row.getDescription()) || !matchesValue(conditions.getExtend(), row.getExtend())) {
+            return null;
+        }
+        return new SyncTarget(pushProxyAssembler.doToDto(row), pushProxyAssembler.doToDto(conditions),
+            row.getInsertToken(), row.getRawCreateTime(), row.getRawUpdateTime());
+    }
+
+    private static boolean matchesValue(Object expected, Object actual) {
+        return expected == null || expected.equals(actual);
+    }
+
+    /** 按主键推进，每条开始同步时重新核对启用及状态。 */
+    public List<Long> nextSyncIds(Long afterId) {
+        var batch = new LambdaQueryWrapper<PushProxyDO>()
+            .select(PushProxyDO::getId)
+            .eq(PushProxyDO::getEnabled, 1)
+            .eq(PushProxyDO::getStatus, 1)
+            .gt(afterId != null, PushProxyDO::getId, afterId)
+            .orderByAsc(PushProxyDO::getId)
+            .last("limit 100");
+        return pushProxyService.list(batch).stream().map(PushProxyDO::getId).toList();
+    }
+
+    /** 用同一条条件语句核对原行、节点和匹配唯一性。只有实际更新才安排缓存失效。 */
+    @Transactional(rollbackFor = Exception.class)
+    public boolean confirmOnlineStatus(SyncTarget target, Long nodeId, String host, String secret, boolean online) {
+        var row = new PushProxySyncRow();
+        BeanUtils.copyProperties(target.proxy, row);
+        row.setInsertToken(target.insertToken);
+        row.setRawCreateTime(target.rawCreateTime);
+        row.setRawUpdateTime(target.rawUpdateTime);
+        int status = online ? 1 : 0;
+        var snapshot = new PushProxySyncSnapshot(row, pushProxyAssembler.dtoToDo(target.filter),
+            nodeId, host, secret);
+        if (pushProxyService.compareAndSetOnlineStatus(snapshot, status) != 1) {
+            return false;
+        }
+        if (!Integer.valueOf(status).equals(row.getOnlineStatus())) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    // 分别失效两键，避免其中一键的缓存故障跳过另一键。
+                    clearCache(row.getId(), null, null);
+                    clearCache(null, row.getProxyKey(), null);
+                    if (stringRedisTemplate != null) {
+                        var delayed = new DelayedCacheEviction(stringRedisTemplate, cacheManager);
+                        delayed.scheduleEvict("pushProxy", row.getId().toString());
+                        delayed.scheduleEvict("pushProxy", "key:" + row.getProxyKey());
+                    }
+                }
+            });
+        }
+        return true;
+    }
 }

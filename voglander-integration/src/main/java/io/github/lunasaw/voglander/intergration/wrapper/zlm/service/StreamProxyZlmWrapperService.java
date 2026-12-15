@@ -45,6 +45,11 @@ public interface StreamProxyZlmWrapperService {
      */
     ResultDTO<StreamKey.StringDelFlag> deleteStreamProxy(StreamProxyDeleteRequest request);
 
+    /** 仅真实列表能确认缺席。旧实现没有回读能力时不作肯定判断。 */
+    default boolean confirmsProxyAbsent(StreamProxyDeleteRequest request) {
+        return false;
+    }
+
     /**
      * 检查媒体流是否在线（DTO方式）
      * <p>

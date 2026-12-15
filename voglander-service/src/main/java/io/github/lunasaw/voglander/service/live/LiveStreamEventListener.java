@@ -22,7 +22,7 @@ import java.util.Map;
  * 直播流 Spring 事件监听器。
  * <p>
  * 消费 integration 层发布的 {@link StreamReadyEvent} / {@link NodeExitedEvent}，
- * 处理首播 future 唤醒、SSE 推送、节点故障流关闭等，
+ * 处理首播 future 唤醒、告警 SSE 推送、节点故障流关闭等，
  * 不直接依赖 integration 层 Bean，打破 service↔integration 循环依赖。
  * </p>
  *
@@ -42,14 +42,13 @@ public class LiveStreamEventListener {
     private MediaPlayService    mediaPlayService;
 
     /**
-     * 流上线：唤醒本节点首播 future + 推 SSE live.ready。
+     * 流上线：唤醒本节点首播 future。
      */
     @EventListener
     public void onStreamReady(StreamReadyEvent event) {
         String streamId = event.getStreamId();
         if (liveStreamRegistry.completeFromHook(streamId, event.getServerId(), event.getApp())) {
-            log.info("首播就绪, streamId={}, serverId={}, app={}", streamId, event.getServerId(), event.getApp());
-            sseEventBus.publish(new SseEvent("live.ready", Map.of("streamId", streamId)));
+            log.info("收到候选首播回调, streamId={}, serverId={}, app={}", streamId, event.getServerId(), event.getApp());
         }
     }
 

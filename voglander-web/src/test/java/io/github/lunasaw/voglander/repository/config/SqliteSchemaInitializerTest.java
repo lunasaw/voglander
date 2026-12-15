@@ -1,12 +1,16 @@
 package io.github.lunasaw.voglander.repository.config;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.sql.Connection;
 import java.sql.ResultSet;
@@ -19,6 +23,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.dao.DataAccessException;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -41,6 +47,9 @@ import org.springframework.test.util.ReflectionTestUtils;
 class SqliteSchemaInitializerTest {
 
     private static final String BUSINESS_SETTINGS_TABLE = "tb_business_setting_kv";
+    private static final String PUSH_KEY = "1.0.37-push-proxy-insert-token";
+    private static final String LEGACY_PUSH_COLUMNS =
+        "id,create_time,update_time,app,stream,dst_url,schema,status,online_status,proxy_key,server_id,enabled,description,extend";
     private Path             dbFile;
     private DataSource       dataSource;
 
@@ -93,6 +102,384 @@ class SqliteSchemaInitializerTest {
         newInitializer(dataSource).initSchemaIfEmpty();
         assertEquals(offer, db.queryForMap("SELECT * FROM tb_cascade_peer_offer"));
         assertEquals(ticket, db.queryForMap("SELECT * FROM tb_cascade_invite_ticket"));
+    }
+
+    @Test
+    void upgradesStreamProxyLifecycleAndPreservesLegacyRowsAndGenerationOnRestart() {
+        var db = new JdbcTemplate(dataSource);
+        preparePreviousRuntime(db);
+        insertPullProxy(db, 7, "pull");
+        insertPullProxy(db, 8, "other-pull");
+        db.update("INSERT INTO tb_push_proxy (id, app, stream, dst_url) VALUES (?,?,?,?)", 7, "live", "push", "rtmp://push");
+        var pullRows = db.queryForList("SELECT * FROM tb_stream_proxy ORDER BY id");
+        var pushRows = legacyPushRows(db);
+        assertEquals(0, lifecycleHistoryRows(db));
+
+        newInitializer(dataSource).initSchemaIfEmpty();
+        assertEquals(1, lifecycleHistoryRows(db));
+        var generations = db.queryForList("SELECT * FROM tb_stream_proxy_lifecycle ORDER BY proxy_id");
+        assertEquals(2, generations.size());
+        assertTrue(generation(db, 7).matches("[a-f0-9]{32}"));
+        assertNotEquals(generation(db, 7), generation(db, 8));
+
+        assertNull(generations.get(0).get("operation_id"));
+        assertNull(generations.get(1).get("operation_id"));
+        db.update("UPDATE tb_stream_proxy_lifecycle SET generation=?, operation_id=? WHERE proxy_id=7", "D:inflight", "claim");
+        newInitializer(dataSource).initSchemaIfEmpty();
+        assertEquals(1, lifecycleHistoryRows(db));
+        assertEquals("D:inflight", generation(db, 7));
+        assertEquals("claim", operation(db, 7));
+        assertEquals(generations.get(1).get("generation"), generation(db, 8));
+        assertEquals(pullRows, db.queryForList("SELECT * FROM tb_stream_proxy ORDER BY id"));
+        assertEquals(pushRows, legacyPushRows(db));
+    }
+
+    @Test
+    void tracksDirectStreamProxyRestartAndDeleteReinsertWithoutChangingPublicRow() {
+        newInitializer(dataSource).initSchemaIfEmpty();
+        var db = new JdbcTemplate(dataSource);
+        insertPullProxy(db, 7, "pull");
+        var original = db.queryForMap("SELECT * FROM tb_stream_proxy WHERE id=7");
+        String initial = generation(db, 7);
+        assertNull(operation(db, 7));
+        db.update("UPDATE tb_stream_proxy_lifecycle SET operation_id='claim' WHERE proxy_id=7");
+
+        db.update("UPDATE tb_stream_proxy SET extend='callback', update_time='2026-12-15 12:00:01' WHERE id=7");
+        assertEquals(initial, generation(db, 7));
+        db.update("UPDATE tb_stream_proxy SET online_status=0 WHERE id=7");
+        assertEquals(initial, generation(db, 7));
+        db.update("UPDATE tb_stream_proxy SET online_status=1 WHERE id=7");
+        String restarted = generation(db, 7);
+        assertNotEquals(initial, restarted);
+        assertEquals("claim", operation(db, 7));
+        db.update("""
+            UPDATE tb_stream_proxy SET extend=NULL, update_time='2026-12-15 12:00:00' WHERE id=7
+            """);
+        assertEquals(original, db.queryForMap("SELECT * FROM tb_stream_proxy WHERE id=7"));
+        assertEquals(restarted, generation(db, 7));
+
+        db.update("UPDATE tb_stream_proxy SET id=9 WHERE id=7");
+        assertEquals("claim", operation(db, 9));
+        assertNotEquals(restarted, generation(db, 9));
+        assertEquals(0, db.queryForObject("SELECT count(*) FROM tb_stream_proxy_lifecycle WHERE proxy_id=7", Integer.class));
+        db.update("UPDATE tb_stream_proxy SET id=7 WHERE id=9");
+        String beforeDelete = generation(db, 7);
+        assertEquals("claim", operation(db, 7));
+        assertEquals(original, db.queryForMap("SELECT * FROM tb_stream_proxy WHERE id=7"));
+
+        db.update("DELETE FROM tb_stream_proxy WHERE id=7");
+        assertEquals(0, db.queryForObject("SELECT count(*) FROM tb_stream_proxy_lifecycle WHERE proxy_id=7", Integer.class));
+        insertPullProxy(db, 7, "pull");
+        assertEquals(original, db.queryForMap("SELECT * FROM tb_stream_proxy WHERE id=7"));
+        assertNotEquals(beforeDelete, generation(db, 7));
+        assertNull(operation(db, 7));
+    }
+
+    @Test
+    void refusesDamagedStreamProxyLifecycleBeforeRepairingIt() {
+        var db = new JdbcTemplate(dataSource);
+        newInitializer(dataSource).initSchemaIfEmpty();
+        insertPullProxy(db, 7, "pull");
+        db.update("DELETE FROM tb_stream_proxy_lifecycle WHERE proxy_id=7");
+        assertThrows(IllegalStateException.class, () -> newInitializer(dataSource).initSchemaIfEmpty());
+        assertEquals(0, db.queryForObject("SELECT count(*) FROM tb_stream_proxy_lifecycle", Integer.class));
+        db.update("INSERT INTO tb_stream_proxy_lifecycle (proxy_id, generation) VALUES (7, ?)", "a".repeat(32));
+
+        db.execute("DROP TRIGGER trg_stream_proxy_lifecycle_update");
+        assertThrows(IllegalStateException.class, () -> newInitializer(dataSource).initSchemaIfEmpty());
+        db.execute("""
+            CREATE TRIGGER trg_stream_proxy_lifecycle_update AFTER UPDATE ON tb_stream_proxy
+            BEGIN SELECT 1; END;
+            """);
+        assertThrows(IllegalStateException.class, () -> newInitializer(dataSource).initSchemaIfEmpty());
+        assertEquals("a".repeat(32), generation(db, 7));
+        assertEquals(1, lifecycleHistoryRows(db));
+    }
+
+    @Test
+    void requiresPreviousRuntimeBeforeAcceptingStreamProxyLifecycle() {
+        var db = new JdbcTemplate(dataSource);
+        newInitializer(dataSource).initSchemaIfEmpty();
+        insertPullProxy(db, 7, "pull");
+        String existing = generation(db, 7);
+        db.update("DELETE FROM schema_migration_history WHERE migration_key=?", SqliteSchemaContract.RUNTIME_KEY);
+
+        var error = assertThrows(IllegalStateException.class, () -> newInitializer(dataSource).initSchemaIfEmpty());
+        assertTrue(error.getMessage().contains(SqliteSchemaContract.RUNTIME_KEY));
+        assertEquals(0, db.queryForObject("SELECT count(*) FROM schema_migration_history WHERE migration_key=?",
+            Integer.class, SqliteSchemaContract.RUNTIME_KEY));
+        assertEquals(1, lifecycleHistoryRows(db));
+        assertEquals(existing, generation(db, 7));
+    }
+
+    @Test
+    void rollsBackStreamProxyLifecycleTogetherWithFailedHistoryWriteAndRetries() {
+        var db = new JdbcTemplate(dataSource);
+        preparePreviousRuntime(db);
+        insertPullProxy(db, 7, "pull");
+        var previous = db.queryForMap("SELECT * FROM tb_stream_proxy WHERE id=7");
+        db.execute("""
+            CREATE TRIGGER fail_stream_proxy_lifecycle_history BEFORE INSERT ON schema_migration_history
+            WHEN NEW.migration_key='1.0.36-stream-proxy-lifecycle'
+            BEGIN SELECT RAISE(ABORT, 'injected history write failure'); END;
+            """);
+        assertThrows(IllegalStateException.class, () -> newInitializer(dataSource).initSchemaIfEmpty());
+        assertEquals(0, lifecycleHistoryRows(db));
+        assertEquals(0, db.queryForObject("""
+            SELECT count(*) FROM sqlite_master WHERE name LIKE '%stream_proxy_lifecycle%'
+              AND type IN ('table','trigger') AND name <> 'fail_stream_proxy_lifecycle_history'
+            """, Integer.class));
+        assertEquals(previous, db.queryForMap("SELECT * FROM tb_stream_proxy WHERE id=7"));
+
+        db.execute("DROP TRIGGER fail_stream_proxy_lifecycle_history");
+        newInitializer(dataSource).initSchemaIfEmpty();
+        assertEquals(1, lifecycleHistoryRows(db));
+        assertTrue(generation(db, 7).matches("[a-f0-9]{32}"));
+        assertEquals(previous, db.queryForMap("SELECT * FROM tb_stream_proxy WHERE id=7"));
+    }
+
+    @Test
+    void upgradesPushProxyTokensAndPreservesAllLegacyFields() {
+        var db = new JdbcTemplate(dataSource);
+        preparePreviousPushSchema(db);
+        insertPushProxy(db, 7, "same");
+        insertPushProxy(db, 8, "other");
+        var oldRows = legacyPushRows(db);
+        var oldSequence = db.queryForMap("SELECT * FROM sqlite_sequence WHERE name='tb_push_proxy'");
+        var oldIndexes = db.queryForList("SELECT name FROM pragma_index_list('tb_push_proxy') ORDER BY name");
+
+        newInitializer(dataSource).initSchemaIfEmpty();
+        assertEquals(1, pushHistoryRows(db));
+        String token = pushToken(db, 7);
+        assertTrue(token.matches("[a-f0-9]{32}"));
+        assertNotEquals(token, pushToken(db, 8));
+        assertEquals(oldRows, legacyPushRows(db));
+        assertEquals(oldSequence, db.queryForMap("SELECT * FROM sqlite_sequence WHERE name='tb_push_proxy'"));
+        assertEquals(oldIndexes, db.queryForList("""
+            SELECT name FROM pragma_index_list('tb_push_proxy') WHERE name <> 'uk_push_proxy_insert_token' ORDER BY name
+            """));
+        newInitializer(dataSource).initSchemaIfEmpty();
+        assertEquals(1, pushHistoryRows(db));
+        assertEquals(token, pushToken(db, 7));
+        assertEquals(oldRows, legacyPushRows(db));
+    }
+
+    @Test
+    void allocatesPushTokensForOldInsertsAndReplacementWithoutAllowingForgery() {
+        newInitializer(dataSource).initSchemaIfEmpty();
+        var db = new JdbcTemplate(dataSource);
+        insertPushProxy(db, 7, "same");
+        insertPushProxy(db, 8, "other");
+        String original = pushToken(db, 7);
+        String other = pushToken(db, 8);
+        var originalRows = legacyPushRows(db);
+
+        db.update("""
+            INSERT OR REPLACE INTO tb_push_proxy (""" + LEGACY_PUSH_COLUMNS + ") SELECT "
+            + LEGACY_PUSH_COLUMNS + " FROM tb_push_proxy WHERE id=7");
+        String replacement = pushToken(db, 7);
+        assertNotEquals(original, replacement);
+        assertEquals(originalRows, legacyPushRows(db));
+        assertEquals(other, pushToken(db, 8));
+
+        assertThrows(DataAccessException.class, () -> db.update("""
+            INSERT OR REPLACE INTO tb_push_proxy (id, app, stream, dst_url, insert_token)
+            VALUES (7, 'live', 'same', 'rtmp://push', ?)
+            """, other));
+        assertEquals(originalRows, legacyPushRows(db));
+        assertEquals(replacement, pushToken(db, 7));
+        assertEquals(other, pushToken(db, 8));
+        assertThrows(DataAccessException.class,
+            () -> db.update("UPDATE OR IGNORE tb_push_proxy SET insert_token=? WHERE id=7", original));
+        assertThrows(DataAccessException.class,
+            () -> db.update("UPDATE tb_push_proxy SET insert_token='' WHERE id=7"));
+
+        db.update("""
+            INSERT INTO tb_push_proxy (id, app, stream, dst_url) VALUES (7, 'live', 'same', 'rtmp://push')
+            ON CONFLICT (id) DO UPDATE SET online_status=0
+            """);
+        db.update("UPDATE tb_push_proxy SET insert_token=insert_token WHERE id=7");
+        assertEquals(0, db.queryForObject("SELECT online_status FROM tb_push_proxy WHERE id=7", Integer.class));
+        assertEquals(replacement, pushToken(db, 7));
+        db.update("DELETE FROM tb_push_proxy WHERE id=7");
+        insertPushProxy(db, 7, "same");
+        assertNotEquals(replacement, pushToken(db, 7));
+        assertEquals(originalRows, legacyPushRows(db));
+        assertEquals(other, pushToken(db, 8));
+        assertEquals(0, db.update("""
+            INSERT OR IGNORE INTO tb_push_proxy (app, stream, dst_url) VALUES ('live', 'same', 'rtmp://push')
+            """));
+        assertEquals(2, db.update("""
+            INSERT OR REPLACE INTO tb_push_proxy (app, stream, dst_url)
+            VALUES ('live',?,'rtmp://push'), ('live',?,'rtmp://push')
+            """, "auto1", "auto2"));
+        assertEquals(4, db.queryForObject("SELECT count(DISTINCT insert_token) FROM tb_push_proxy", Integer.class));
+        assertEquals(2, db.queryForObject("SELECT count(*) FROM tb_push_proxy WHERE id>8", Integer.class));
+    }
+
+    @Test
+    void rejectsDamagedPushTokenIndexTriggerAndRows() {
+        newInitializer(dataSource).initSchemaIfEmpty();
+        var db = new JdbcTemplate(dataSource);
+        insertPushProxy(db, 7, "same");
+        String original = pushToken(db, 7);
+        db.execute("DROP INDEX uk_push_proxy_insert_token");
+        assertThrows(IllegalStateException.class, () -> newInitializer(dataSource).initSchemaIfEmpty());
+        db.execute("CREATE INDEX uk_push_proxy_insert_token ON tb_push_proxy (insert_token)");
+        assertThrows(IllegalStateException.class, () -> newInitializer(dataSource).initSchemaIfEmpty());
+        db.execute("DROP INDEX uk_push_proxy_insert_token");
+        db.execute("CREATE UNIQUE INDEX uk_push_proxy_insert_token ON tb_push_proxy (insert_token)");
+        String updateTrigger = db.queryForObject("""
+            SELECT sql FROM sqlite_master WHERE name='trg_push_proxy_insert_token_guard_update'
+            """, String.class);
+        db.execute("DROP TRIGGER trg_push_proxy_insert_token_guard_update");
+        assertThrows(IllegalStateException.class, () -> newInitializer(dataSource).initSchemaIfEmpty());
+        db.execute("""
+            CREATE TRIGGER trg_push_proxy_insert_token_guard_update BEFORE UPDATE ON tb_push_proxy
+            BEGIN SELECT 1; END;
+            """);
+        assertThrows(IllegalStateException.class, () -> newInitializer(dataSource).initSchemaIfEmpty());
+        assertEquals(original, pushToken(db, 7));
+        db.execute("DROP TRIGGER trg_push_proxy_insert_token_guard_update");
+        db.update("UPDATE tb_push_proxy SET insert_token='' WHERE id=7");
+        db.execute(updateTrigger);
+        assertThrows(IllegalStateException.class, () -> newInitializer(dataSource).initSchemaIfEmpty());
+        assertEquals("", pushToken(db, 7));
+        assertEquals(1, pushHistoryRows(db));
+    }
+
+    @Test
+    void rollsBackPushMigrationWhenHistoryWriteFailsAndReopensCleanly() {
+        var db = new JdbcTemplate(dataSource);
+        preparePreviousPushSchema(db);
+        insertPushProxy(db, 7, "same");
+        var oldRows = legacyPushRows(db);
+        db.execute("""
+            CREATE TRIGGER fail_push_history BEFORE INSERT ON schema_migration_history
+            WHEN NEW.migration_key='1.0.37-push-proxy-insert-token'
+            BEGIN SELECT RAISE(ABORT, 'injected history write failure'); END;
+            """);
+        assertThrows(IllegalStateException.class, () -> newInitializer(dataSource).initSchemaIfEmpty());
+        assertEquals(0, pushHistoryRows(db));
+        assertEquals(0, db.queryForObject("""
+            SELECT count(*) FROM pragma_table_xinfo('tb_push_proxy') WHERE name='insert_token'
+            """, Integer.class));
+        assertEquals(0, db.queryForObject("""
+            SELECT count(*) FROM sqlite_master WHERE name LIKE '%push_proxy_insert_token%'
+            """, Integer.class));
+        assertEquals(oldRows, legacyPushRows(db));
+        db.execute("DROP TRIGGER fail_push_history");
+        newInitializer(dataSource).initSchemaIfEmpty();
+        assertEquals(1, pushHistoryRows(db));
+        assertEquals(oldRows, legacyPushRows(db));
+        assertTrue(pushToken(db, 7).matches("[a-f0-9]{32}"));
+    }
+
+    @Test
+    void restoresVerifiedRollbackRecordWithoutReassigningTokens() {
+        var db = new JdbcTemplate(dataSource);
+        newInitializer(dataSource).initSchemaIfEmpty();
+        insertPushProxy(db, 7, "same");
+        String initialToken = pushToken(db, 7);
+        String appliedAt = db.queryForObject(
+            "SELECT applied_at FROM schema_migration_history WHERE migration_key=?", String.class, PUSH_KEY);
+
+        db.update("DELETE FROM schema_migration_history WHERE migration_key=?", PUSH_KEY);
+        assertThrows(IllegalStateException.class, () -> newInitializer(dataSource).initSchemaIfEmpty());
+        assertEquals(initialToken, pushToken(db, 7));
+        db.update("INSERT INTO schema_migration_history (migration_key, applied_at) VALUES (?,?)", PUSH_KEY, appliedAt);
+        db.execute("""
+            CREATE TABLE schema_migration_rollback (migration_key TEXT PRIMARY KEY, applied_at TEXT NOT NULL)
+            """);
+        db.update("""
+            INSERT INTO schema_migration_rollback (migration_key, applied_at)
+            SELECT migration_key, applied_at FROM schema_migration_history WHERE migration_key=?
+            """, PUSH_KEY);
+        assertThrows(IllegalStateException.class, () -> newInitializer(dataSource).initSchemaIfEmpty());
+        db.update("DELETE FROM schema_migration_history WHERE migration_key=?", PUSH_KEY);
+
+        db.update("DELETE FROM tb_push_proxy WHERE id=7");
+        insertPushProxy(db, 7, "same");
+        String replacement = pushToken(db, 7);
+        assertNotEquals(initialToken, replacement);
+        db.update("UPDATE tb_push_proxy SET schema='rtsp', online_status=0 WHERE id=7");
+        var rowsDuringRollback = legacyPushRows(db);
+
+        db.execute("DROP INDEX uk_push_proxy_insert_token");
+        assertThrows(IllegalStateException.class, () -> newInitializer(dataSource).initSchemaIfEmpty());
+        assertEquals(0, pushHistoryRows(db));
+        assertEquals(1, db.queryForObject("SELECT count(*) FROM schema_migration_rollback", Integer.class));
+        db.execute("CREATE UNIQUE INDEX uk_push_proxy_insert_token ON tb_push_proxy (insert_token)");
+
+        newInitializer(dataSource).initSchemaIfEmpty();
+        assertEquals(1, pushHistoryRows(db));
+        assertEquals(appliedAt, db.queryForObject(
+            "SELECT applied_at FROM schema_migration_history WHERE migration_key=?", String.class, PUSH_KEY));
+        assertEquals(0, db.queryForObject("SELECT count(*) FROM schema_migration_rollback", Integer.class));
+        assertEquals(rowsDuringRollback, legacyPushRows(db));
+        assertEquals(replacement, pushToken(db, 7));
+    }
+
+    private void preparePreviousPushSchema(JdbcTemplate db) {
+        newInitializer(dataSource).initSchemaIfEmpty();
+        db.execute("DROP TRIGGER IF EXISTS trg_push_proxy_insert_token_guard_insert");
+        db.execute("DROP TRIGGER IF EXISTS trg_push_proxy_insert_token_guard_update");
+        db.execute("DROP TRIGGER IF EXISTS trg_push_proxy_insert_token_assign");
+        db.execute("DROP INDEX IF EXISTS uk_push_proxy_insert_token");
+        if (pushHistoryRows(db) != 0) db.execute("ALTER TABLE tb_push_proxy DROP COLUMN insert_token");
+        db.update("DELETE FROM schema_migration_history WHERE migration_key=?", PUSH_KEY);
+    }
+
+    private static void insertPushProxy(JdbcTemplate db, long id, String stream) {
+        db.update("""
+            INSERT INTO tb_push_proxy
+                (id, app, stream, dst_url, schema, proxy_key, server_id, online_status, create_time, update_time, description, extend)
+            VALUES (?, 'live', ?, 'rtmp://push', 'rtmp', 'same-key', 'same-node', 1,
+                '2026-12-15 12:00:00', '2026-12-15 12:00:00', '说明', NULL)
+            """, id, stream);
+    }
+
+    private static List<Map<String, Object>> legacyPushRows(JdbcTemplate db) {
+        return db.queryForList("SELECT " + LEGACY_PUSH_COLUMNS + " FROM tb_push_proxy ORDER BY id");
+    }
+
+    private static String pushToken(JdbcTemplate db, long id) {
+        return db.queryForObject("SELECT insert_token FROM tb_push_proxy WHERE id=?", String.class, id);
+    }
+
+    private static int pushHistoryRows(JdbcTemplate db) {
+        return db.queryForObject("SELECT count(*) FROM schema_migration_history WHERE migration_key=?", Integer.class, PUSH_KEY);
+    }
+
+    private void preparePreviousRuntime(JdbcTemplate db) {
+        preparePreviousPushSchema(db);
+        // The application owned 1.0.35 tables and history before this migration.
+        db.execute("DROP TRIGGER IF EXISTS trg_stream_proxy_lifecycle_insert");
+        db.execute("DROP TRIGGER IF EXISTS trg_stream_proxy_lifecycle_delete");
+        db.execute("DROP TRIGGER IF EXISTS trg_stream_proxy_lifecycle_update");
+        db.execute("DROP TABLE IF EXISTS tb_stream_proxy_lifecycle");
+        db.update("DELETE FROM schema_migration_history WHERE migration_key='1.0.36-stream-proxy-lifecycle'");
+    }
+
+    private static void insertPullProxy(JdbcTemplate db, long id, String stream) {
+        db.update("""
+            INSERT INTO tb_stream_proxy (id, app, stream, url, proxy_key, server_id, online_status, create_time, update_time)
+            VALUES (?, 'live', ?, 'rtsp://pull', 'same-key', 'same-node', 1, '2026-12-15 12:00:00', '2026-12-15 12:00:00')
+            """, id, stream);
+    }
+
+    private static String generation(JdbcTemplate db, long id) {
+        return db.queryForObject("SELECT generation FROM tb_stream_proxy_lifecycle WHERE proxy_id=?", String.class, id);
+    }
+
+    private static String operation(JdbcTemplate db, long id) {
+        return db.queryForObject("SELECT operation_id FROM tb_stream_proxy_lifecycle WHERE proxy_id=?", String.class, id);
+    }
+
+    private static int lifecycleHistoryRows(JdbcTemplate db) {
+        return db.queryForObject("""
+            SELECT count(*) FROM schema_migration_history WHERE migration_key='1.0.36-stream-proxy-lifecycle'
+            """, Integer.class);
     }
 
     private void assertAuthoritySchema(String scenario) throws Exception {

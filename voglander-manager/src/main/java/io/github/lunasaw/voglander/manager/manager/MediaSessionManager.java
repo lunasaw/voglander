@@ -2,7 +2,14 @@ package io.github.lunasaw.voglander.manager.manager;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
+
+import io.github.lunasaw.voglander.manager.domaon.media.MediaEstablishmentRecovery;
+import io.github.lunasaw.voglander.manager.domaon.media.MediaEstablishmentRecovery.Attempt;
+import io.github.lunasaw.voglander.manager.domaon.media.MediaEstablishmentRecovery.Step;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.CacheManager;
@@ -294,6 +301,76 @@ public class MediaSessionManager {
         return placeholderId;
     }
 
+    public boolean removeForNewEstablishment(MediaSessionDTO previous) {
+        boolean removed = mediaSessionService.remove(new LambdaQueryWrapper<MediaSessionDO>()
+            .eq(MediaSessionDO::getId, previous.getId())
+            .and(w -> w.isNull(MediaSessionDO::getExtend)
+                .or().notLikeRight(MediaSessionDO::getExtend, MediaEstablishmentRecovery.PREFIX)));
+        if (removed) clearCache(previous.getId(), previous.getStreamId(), previous.getCallId());
+        return removed;
+    }
+
+    public List<MediaSessionDTO> pendingEstablishmentRecoveries(long afterId) {
+        return mediaSessionAssembler.doListToDtoList(mediaSessionService.list(new LambdaQueryWrapper<MediaSessionDO>()
+            .gt(MediaSessionDO::getId, afterId)
+            .likeRight(MediaSessionDO::getExtend, MediaEstablishmentRecovery.PREFIX)
+            .orderByAsc(MediaSessionDO::getId)
+            .last("LIMIT 100")));
+    }
+
+    public boolean rememberEstablishmentRecovery(MediaSessionDTO owner, Attempt attempt) {
+        var saved = MediaEstablishmentRecovery.read(owner.getExtend());
+        if (saved.attempts().stream().anyMatch(item -> item.token().equals(attempt.token()))) return true;
+        List<Attempt> next = new ArrayList<>(saved.attempts());
+        next.add(attempt);
+        return writeEstablishmentRecovery(owner, new MediaEstablishmentRecovery(saved.previousExtend(), next), false);
+    }
+
+    public boolean updateEstablishmentRecovery(MediaSessionDTO owner, Attempt expected, Attempt replacement, boolean fail) {
+        var saved = MediaEstablishmentRecovery.read(owner.getExtend());
+        if (!saved.attempts().contains(expected)) return false;
+        var next = new ArrayList<>(saved.attempts());
+        int index = next.indexOf(expected);
+        if (replacement == null) next.remove(index);
+        else next.set(index, replacement);
+        return writeEstablishmentRecovery(owner, new MediaEstablishmentRecovery(saved.previousExtend(), next), fail);
+    }
+
+    /** Exact Call-ID only. Notifications may race a worker persisting the RTP outcome. */
+    public boolean confirmEstablishmentDialogEnded(String callId) {
+        if (callId == null || callId.isBlank()) return false;
+        for (int retry = 0; retry < 3; retry++) {
+            var row = getByCallId(callId);
+            if (row == null || !MediaEstablishmentRecovery.pending(row.getExtend())) return false;
+            var owned = MediaEstablishmentRecovery.read(row.getExtend()).attempts().stream()
+                .filter(attempt -> Objects.equals(callId, attempt.callId()) && attempt.first())
+                .findFirst().orElse(null);
+            if (owned == null) return false;
+            if (owned.sip() == Step.CONFIRMED
+                || updateEstablishmentRecovery(row, owned, owned.withSip(Step.CONFIRMED), false)) return true;
+        }
+        // Do not fall back to the legacy device-wide BYE handler for a correlated cleanup.
+        return true;
+    }
+
+    private boolean writeEstablishmentRecovery(MediaSessionDTO owner, MediaEstablishmentRecovery next, boolean fail) {
+        var update = new LambdaUpdateWrapper<MediaSessionDO>()
+            .eq(MediaSessionDO::getId, owner.getId())
+            .eq(MediaSessionDO::getStreamId, owner.getStreamId())
+            .eq(MediaSessionDO::getNodeServerId, owner.getNodeServerId())
+            .eq(MediaSessionDO::getCallId, owner.getCallId())
+            .isNull(owner.getExtend() == null, MediaSessionDO::getExtend)
+            .eq(owner.getExtend() != null, MediaSessionDO::getExtend, owner.getExtend())
+            .set(MediaSessionDO::getExtend, next.encode());
+        if (fail) {
+            update.set(MediaSessionDO::getStatus, MediaSessionConstant.Status.FAILED)
+                .set(MediaSessionDO::getUpdateTime, LocalDateTime.now());
+        }
+        if (!mediaSessionService.update(update)) return false;
+        clearCache(owner.getId(), owner.getStreamId(), owner.getCallId());
+        return true;
+    }
+
     /**
      * 查询所有 ACTIVE 会话（GC 对账用）。
      *
@@ -349,7 +426,9 @@ public class MediaSessionManager {
         Assert.notNull(deadline, "deadline不能为空");
         LambdaQueryWrapper<MediaSessionDO> qw = new LambdaQueryWrapper<MediaSessionDO>()
             .eq(MediaSessionDO::getStatus, MediaSessionConstant.Status.INVITING)
-            .lt(MediaSessionDO::getCreateTime, deadline);
+            .lt(MediaSessionDO::getCreateTime, deadline)
+            .and(w -> w.isNull(MediaSessionDO::getExtend)
+                .or().notLikeRight(MediaSessionDO::getExtend, MediaEstablishmentRecovery.PREFIX));
 
         MediaSessionDO update = new MediaSessionDO();
         update.setStatus(MediaSessionConstant.Status.FAILED);
@@ -512,6 +591,20 @@ public class MediaSessionManager {
         dto.setStatus(MediaSessionConstant.Status.FAILED);
         // Phase 4 / B3：跨节点并发 upsert 同 callId 时撞 UNIQUE → 捕获 DuplicateKey 转更新兜底（M1）。
         return insertOrUpdateOnDuplicate(dto, MediaSessionConstant.Status.FAILED, null);
+    }
+
+    /** Fail a local start by its original placeholder identity, without upserting a SIP event row. */
+    public void failEstablishment(Long id, String streamId, String callId) {
+        LambdaUpdateWrapper<MediaSessionDO> update = new LambdaUpdateWrapper<>();
+        update.eq(MediaSessionDO::getId, id)
+            .eq(MediaSessionDO::getStreamId, streamId)
+            .eq(MediaSessionDO::getCallId, callId)
+            .in(MediaSessionDO::getStatus, MediaSessionConstant.Status.INVITING, MediaSessionConstant.Status.ACTIVE)
+            .set(MediaSessionDO::getStatus, MediaSessionConstant.Status.FAILED)
+            .set(MediaSessionDO::getUpdateTime, LocalDateTime.now());
+        if (mediaSessionService.update(update)) {
+            clearCache(id, streamId, callId);
+        }
     }
 
     private Long markInviteFailed(MediaSessionDTO session) {

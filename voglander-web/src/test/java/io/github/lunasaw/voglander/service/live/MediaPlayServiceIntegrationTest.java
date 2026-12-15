@@ -44,6 +44,7 @@ import io.github.lunasaw.zlm.entity.ServerResponse;
 import io.github.lunasaw.zlm.entity.req.MediaReq;
 import io.github.lunasaw.zlm.entity.rtp.OpenRtpServerReq;
 import io.github.lunasaw.zlm.entity.rtp.OpenRtpServerResult;
+import io.github.lunasaw.zlm.entity.rtp.RtpInfoResult;
 import io.github.lunasaw.zlm.node.service.NodeService;
 import io.github.lunasaw.voglander.test.util.ServiceAvailabilityChecker;
 
@@ -158,6 +159,9 @@ public class MediaPlayServiceIntegrationTest extends BaseAsyncTest {
         try (MockedStatic<ZlmRestService> zlmMock = mockStatic(ZlmRestService.class)) {
             zlmMock.when(() -> ZlmRestService.openRtpServer(any(), any(), any(OpenRtpServerReq.class)))
                 .thenReturn(rtpResult);
+            zlmMock.when(() -> ZlmRestService.getRtpInfo(any(), any(), eq(STREAM_ID))).thenReturn(new RtpInfoResult());
+            zlmMock.when(() -> ZlmRestService.getMediaList(any(), any(), any(MediaReq.class)))
+                .thenReturn(ServerResponse.success(null));
             zlmMock.when(() -> ZlmRestService.getPlaybackUrls(any(), any(), any(MediaReq.class)))
                 .thenReturn(playResp);
 

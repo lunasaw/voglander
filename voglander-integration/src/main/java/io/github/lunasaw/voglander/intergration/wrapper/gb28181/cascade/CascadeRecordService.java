@@ -17,6 +17,7 @@ import io.github.lunasaw.voglander.manager.domaon.dto.cascade.CascadeChannelDTO;
 import io.github.lunasaw.voglander.manager.domaon.dto.cascade.CascadePlatformDTO;
 import io.github.lunasaw.voglander.manager.domaon.dto.cascade.CascadeRecordRequestDTO;
 import io.github.lunasaw.voglander.manager.manager.CascadeChannelManager;
+import io.github.lunasaw.voglander.common.enums.DeviceAgreementEnum;
 import io.github.lunasaw.voglander.manager.manager.CascadePlatformManager;
 import io.github.lunasaw.voglander.manager.manager.CascadeRecordRequestManager;
 import lombok.RequiredArgsConstructor;
@@ -69,8 +70,13 @@ public class CascadeRecordService {
             return;
         }
         CascadePlatformDTO platform = cascadePlatformManager.getByPlatformId(req.getPlatformId());
-        if (platform == null || !Integer.valueOf(1).equals(platform.getEnabled())) {
+        if (!CascadeInviteAuthorization.activeUpper(platform)) {
             log.warn("录像响应找到请求但上级平台配置缺失, platformId={}", req.getPlatformId());
+            cascadeRecordRequestManager.markResponded(req.getId());
+            return;
+        }
+        var target = cascadeChannelManager.forwardingTarget(ch);
+        if (target != DeviceAgreementEnum.GB28181_IPC && target != DeviceAgreementEnum.GB28181_NVR) {
             cascadeRecordRequestManager.markResponded(req.getId());
             return;
         }

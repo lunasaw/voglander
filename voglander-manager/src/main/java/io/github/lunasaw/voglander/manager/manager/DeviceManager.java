@@ -33,6 +33,7 @@ import io.github.lunasaw.voglander.manager.domaon.dto.DeviceQueryDTO;
 import io.github.lunasaw.voglander.manager.domaon.qo.DeviceExactQuery;
 import io.github.lunasaw.voglander.manager.service.DeviceService;
 import io.github.lunasaw.voglander.repository.config.DatabaseTypeDetector;
+import io.github.lunasaw.voglander.repository.device.DevicePageProjection;
 import io.github.lunasaw.voglander.repository.entity.DeviceDO;
 
 import javax.sql.DataSource;
@@ -444,7 +445,7 @@ public class DeviceManager {
         return queryDevicePage(deviceQuery(deviceDTO), page, size);
     }
 
-    private Page<DeviceDTO> queryDevicePage(LambdaQueryWrapper<DeviceDO> query, int page, int size) {
+    Page<DeviceDTO> queryDevicePage(LambdaQueryWrapper<DeviceDO> query, int page, int size) {
         if (page < 1)
             throw new IllegalArgumentException("页码必须大于0");
         if (size < 1 || size > 1000)
@@ -515,7 +516,7 @@ public class DeviceManager {
             throw new IllegalArgumentException("页大小必须在1-1000之间");
 
         try {
-            LambdaQueryWrapper<DeviceDO> queryWrapper = new LambdaQueryWrapper<>();
+            LambdaQueryWrapper<DeviceDO> queryWrapper = sqlite ? DevicePageProjection.sqlite() : new LambdaQueryWrapper<>();
 
             if (query != null) {
                 queryWrapper.eq(query.getId() != null, DeviceDO::getId, query.getId())
@@ -536,7 +537,7 @@ public class DeviceManager {
                 }
             }
 
-            queryWrapper.orderByDesc(DeviceDO::getCreateTime);
+            queryWrapper.orderByDesc(DeviceDO::getCreateTime).orderByAsc(DeviceDO::getId);
 
             Page<DeviceDO> pageQuery = new Page<>(page, size);
             Page<DeviceDO> doPage = deviceService.page(pageQuery, queryWrapper);

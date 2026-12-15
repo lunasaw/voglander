@@ -5,14 +5,17 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.util.StringUtils;
 
 import com.alibaba.fastjson2.JSON;
 
 import io.github.lunasaw.voglander.common.enums.DeviceAgreementEnum;
+import io.github.lunasaw.voglander.repository.device.DeviceRegistrationStore;
 import io.github.lunasaw.voglander.repository.onvif.OnvifDeviceStore;
 import io.github.lunasaw.voglander.repository.onvif.OnvifDeviceStore.RegistrationRow;
 
@@ -26,6 +29,34 @@ public class OnvifDeviceManager {
     public OnvifDeviceManager(OnvifDeviceStore store, DeviceManager deviceManager) {
         this.store = store;
         this.deviceManager = deviceManager;
+    }
+
+    @Autowired
+    private DeviceRegistrationStore associations;
+
+    record CascadeTarget(Integer type, String cameraId, boolean conflict) {
+        boolean registered() {
+            return cameraId != null;
+        }
+    }
+
+    CascadeTarget cascadeTarget(String deviceId, String channelId) {
+        var association = associations.cascadeAssociation(deviceId, channelId);
+        String registration = association.registration();
+        String channelRegistration = association.channelRegistration();
+        boolean registeredDevice = registration != null && assetDeviceId(registration).equals(deviceId);
+        boolean registeredChannel = channelRegistration != null && assetDeviceId(channelRegistration).equals(channelId);
+        boolean conflict = (StringUtils.hasText(deviceId) && association.foreignChannel())
+            || (registeredDevice && (!Integer.valueOf(ASSET_TYPE).equals(association.deviceType())
+                || !deviceId.equals(channelId)))
+            || (registeredChannel && !registeredDevice)
+            || (registration != null && !registeredDevice) || (channelRegistration != null && !registeredChannel);
+        return new CascadeTarget(association.deviceType(), registeredDevice ? registration : null, conflict);
+    }
+
+    public Registration getCascadeRegistration(String deviceId, String channelId) {
+        CascadeTarget target = cascadeTarget(deviceId, channelId);
+        return target.registered() && !target.conflict() ? get(target.cameraId()) : null;
     }
 
     public record Registration(String id, String name, String node, String address) {}

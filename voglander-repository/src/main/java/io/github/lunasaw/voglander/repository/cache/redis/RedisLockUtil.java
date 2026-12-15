@@ -1,5 +1,6 @@
 package io.github.lunasaw.voglander.repository.cache.redis;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -11,6 +12,7 @@ import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -42,6 +44,11 @@ public class RedisLockUtil {
             "else " +
             "return 0 " +
             "end";
+
+    private static final RedisScript<Long> RENEW_SCRIPT = RedisScript.of("""
+        if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
+        return redis.call('EXPIRE', KEYS[1], ARGV[2])
+        """, Long.class);
 
     @Autowired
     private RedisCache redisCache;
@@ -116,6 +123,21 @@ public class RedisLockUtil {
 
         log.debug("获取锁超时: key={}, timeout={}s", key, getTimeOut);
         return false;
+    }
+
+    /** The exact key and serialized owner used by a Redis operation that must verify this lease. */
+    public record Fence(byte[] key, byte[] owner) {}
+
+    public Fence fence(String key, String owner) {
+        return new Fence(redisCache.serializeKey(LOCK_PREFIX + key), redisCache.serializeValue(owner));
+    }
+
+    /** Extend the lease only if it still belongs to the caller. */
+    public boolean renew(String key, String owner, int seconds) {
+        Long renewed = redisCache.executeLuaWithSerializedArguments(RENEW_SCRIPT, List.of(LOCK_PREFIX + key),
+            redisCache.serializeValue(owner),
+            Integer.toString(seconds).getBytes(StandardCharsets.UTF_8));
+        return Long.valueOf(1).equals(renewed);
     }
 
     /**

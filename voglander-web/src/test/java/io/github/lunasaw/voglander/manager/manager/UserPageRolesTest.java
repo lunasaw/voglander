@@ -239,6 +239,8 @@ class UserPageRolesTest {
         assertTrue(menus.getUserMenus(null).isEmpty());
         assertTrue(menus.getUserMenus(4L).isEmpty());
         assertTrue(menus.getUserMenus(5L).isEmpty());
+        assertEquals(List.of(2L, 4L, 1L), users.getUserMenuDTOs(1L).stream().map(MenuDTO::getId).toList());
+        assertEquals(List.of(2L, 4L, 1L), users.userMenuRows(1L).stream().map(row -> row.getId()).toList());
         var visible = menus.getUserMenus(1L);
         assertEquals(List.of(2L, 4L, 1L), visible.stream().map(MenuDTO::getId).toList());
         assertNull(visible.get(2).getPermission());

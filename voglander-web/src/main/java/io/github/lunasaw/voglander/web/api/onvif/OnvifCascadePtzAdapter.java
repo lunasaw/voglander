@@ -15,10 +15,7 @@ class OnvifCascadePtzAdapter implements CascadeOnvifPtz {
     private final OnvifPtz ptz;
 
     @Override public void execute(CascadeChannelDTO binding, Motion motion) {
-        String id = binding.getLocalDeviceId();
-        if (id == null || !id.matches("onvif-[0-9a-f-]{36}") || !id.equals(binding.getLocalChannelId()))
-            throw new IllegalArgumentException("Not an enrolled ONVIF default channel");
-        var camera = devices.get(id.substring("onvif-".length()));
+        var camera = devices.cascadeCamera(binding.getLocalDeviceId(), binding.getLocalChannelId());
         var device = networks.device(camera.address());
         var trusted = credentials.trust(camera);
         if (trusted == null || trusted.serial() == null || trusted.serial().isBlank())

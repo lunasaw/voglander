@@ -26,7 +26,10 @@ import io.github.lunasaw.voglander.manager.domaon.dto.MediaNodeDTO;
 import io.github.lunasaw.voglander.manager.domaon.dto.StreamProxyDTO;
 import io.github.lunasaw.voglander.manager.manager.MediaNodeManager;
 import io.github.lunasaw.voglander.manager.manager.StreamProxyManager;
+import io.github.lunasaw.voglander.manager.manager.StreamProxyManager.Operation;
+import io.github.lunasaw.voglander.manager.manager.StreamProxyManager.Target;
 import io.github.lunasaw.voglander.service.stream.StreamProxyBizService;
+import io.github.lunasaw.voglander.service.stream.StreamProxyRemoval;
 import io.github.lunasaw.zlm.entity.MediaOnlineStatus;
 import io.github.lunasaw.zlm.entity.StreamKey;
 import io.github.lunasaw.zlm.entity.StreamProxyItem;
@@ -45,7 +48,7 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 @Service
 @TechnicalScheduler(category = TechnicalScheduler.Category.MAINTENANCE)
-public class StreamProxyBizServiceImpl implements StreamProxyBizService {
+public class StreamProxyBizServiceImpl implements StreamProxyBizService, StreamProxyRemoval {
 
     @Autowired
     private StreamProxyManager           streamProxyManager;
@@ -118,12 +121,17 @@ public class StreamProxyBizServiceImpl implements StreamProxyBizService {
         log.info("开始更新流代理 - updateDTO: {}", JSON.toJSONString(updateDTO));
 
         // 获取现有记录
-        StreamProxyDTO existingProxy = streamProxyManager.getById(updateDTO.getId());
-        if (existingProxy == null) {
+        Target target = streamProxyManager.targetById(updateDTO.getId());
+        if (target == null) {
             log.error("更新流代理失败：记录不存在 - ID: {}", updateDTO.getId());
             throw new ServiceException(ServiceExceptionEnum.DATA_NOT_EXISTS, "流代理记录不存在");
         }
 
+        return change(target, op -> recreate(op, updateDTO));
+    }
+
+    private boolean recreate(Operation op, StreamProxyDTO updateDTO) {
+        var existingProxy = op.target().row();
         // 检查是否需要重新创建（URL、app、stream有变化）
         boolean needRecreation = needStreamRecreation(existingProxy, updateDTO);
 
@@ -149,14 +157,12 @@ public class StreamProxyBizServiceImpl implements StreamProxyBizService {
             }
 
             // 更新数据库记录
-            Boolean updated = streamProxyManager.updateStreamProxy(updateDTO, "更新流代理-需要重新创建");
+            Boolean updated = streamProxyManager.updateOwned(op, updateDTO);
 
             if (updated) {
                 try {
                     // 启动新的代理
-                    StreamProxyDTO startDTO = new StreamProxyDTO();
-                    startDTO.setId(updateDTO.getId());
-                    boolean started = startStreamProxy(startDTO);
+                    boolean started = startOwned(op);
                     log.info("流代理重新创建完成 - ID: {}, 启动状态: {}", updateDTO.getId(), started);
                 } catch (Exception e) {
                     log.error("更新流代理后重新创建失败 - ID: {}, 异常: {}", updateDTO.getId(), e.getMessage(), e);
@@ -167,7 +173,7 @@ public class StreamProxyBizServiceImpl implements StreamProxyBizService {
         } else {
             // 普通更新，不需要重新创建代理
             log.info("流信息未变化，执行普通更新 - ID: {}", updateDTO.getId());
-            return streamProxyManager.updateStreamProxy(updateDTO, "更新流代理-普通更新");
+            return streamProxyManager.updateOwned(op, updateDTO);
         }
     }
 
@@ -189,20 +195,118 @@ public class StreamProxyBizServiceImpl implements StreamProxyBizService {
             "请指定代理ID、代理key或应用和流名称");
 
         // 按主键操作时，停流及删除均以库中同一条记录为准。
-        StreamProxyDTO existingProxy = deleteDTO.getId() != null
-            ? streamProxyManager.getById(deleteDTO.getId()) : streamProxyManager.get(deleteDTO);
-        if (existingProxy == null) {
+        Target target = deleteDTO.getId() != null
+            ? streamProxyManager.targetById(deleteDTO.getId()) : streamProxyManager.target(deleteDTO);
+        if (target == null) {
             log.warn("删除流代理：记录不存在 - ID: {}", JSON.toJSONString(deleteDTO));
             return true;
         }
 
-        // 停止ZLM上的代理
-        if (existingProxy.getProxyKey() != null && existingProxy.getServerId() != null) {
-            stopStreamProxyByKey(existingProxy.getServerId(), existingProxy.getProxyKey());
-        }
+        return removeTarget(target, null);
+    }
 
-        // 删除数据库记录
-        return streamProxyManager.deleteStreamProxy(existingProxy, "删除流代理");
+    @Override
+    public Result removeOne(StreamProxyDTO selector) {
+        Assert.notNull(selector, "删除条件不能为空");
+        var key = new StreamProxyDTO();
+        if (selector.getId() != null) {
+            key.setId(selector.getId());
+        } else if (StringUtils.hasText(selector.getProxyKey())) {
+            key.setProxyKey(selector.getProxyKey());
+        } else {
+            Assert.isTrue(StringUtils.hasText(selector.getApp()) && StringUtils.hasText(selector.getStream()),
+                "请指定代理ID、代理key或应用和流名称");
+            key.setApp(selector.getApp());
+            key.setStream(selector.getStream());
+        }
+        Target row = streamProxyManager.target(key);
+        if (row == null) {
+            return Result.ABSENT;
+        }
+        return removeTarget(row, null) ? Result.DELETED : Result.UNCONFIRMED;
+    }
+
+    @Override
+    public boolean removeBatch(StreamProxyDTO filter) {
+        boolean complete = true;
+        for (Target row : streamProxyManager.deletionTargets(filter)) {
+            if (!removeTarget(row, filter)) {
+                complete = false;
+            }
+        }
+        return complete;
+    }
+
+    private boolean removeTarget(Target target, StreamProxyDTO filter) {
+        Operation intent = streamProxyManager.begin(target, true);
+        if (intent == null) {
+            return false;
+        }
+        boolean retry = target.operation() != null;
+        boolean removed = false;
+        try {
+            if (!streamProxyManager.stillMatchesDeletion(intent, filter, false)) {
+                return false;
+            }
+            var row = target.row();
+            if (StringUtils.hasText(row.getProxyKey())) {
+                var request = deletionRequest(row);
+                if (request == null) {
+                    return false;
+                }
+                retry = true;
+                if (!confirmedStopped(request, row.getId())) {
+                    return false;
+                }
+                retry = false;
+                try {
+                    // 第一次空列表可能在传输期间过时。核对本地代次后再向原节点重新取一次。
+                    if (!zlmWrapperService.confirmsProxyAbsent(request)
+                        || !streamProxyManager.stillMatchesDeletion(intent, filter, true)
+                        || !zlmWrapperService.confirmsProxyAbsent(request)) {
+                        return false;
+                    }
+                } catch (RuntimeException ex) {
+                    log.warn("拉流代理回读失败 - ID: {}, 原因: {}", row.getId(), ex.getClass().getSimpleName());
+                    return false;
+                }
+            }
+            removed = streamProxyManager.removeConfirmed(intent, filter);
+            return removed;
+        } finally {
+            if (!removed) {
+                streamProxyManager.finish(intent, retry);
+            }
+        }
+    }
+
+    private StreamProxyDeleteRequest deletionRequest(StreamProxyDTO row) {
+        if (!StringUtils.hasText(row.getServerId())) {
+            return null;
+        }
+        try {
+            MediaNodeDTO node = mediaNodeManager.getDTOByServerId(row.getServerId());
+            return node == null || !Boolean.TRUE.equals(node.getEnabled()) ? null
+                : StreamProxyDeleteRequest.of(node.getHost(), node.getSecret(), row.getProxyKey());
+        } catch (RuntimeException ex) {
+            log.warn("读取拉流节点失败 - ID: {}, 原因: {}", row.getId(), ex.getClass().getSimpleName());
+            return null;
+        }
+    }
+
+    private boolean confirmedStopped(StreamProxyDeleteRequest request, Long id) {
+        try {
+            var result = zlmWrapperService.deleteStreamProxy(request);
+            if (result == null || !result.isSuccess() || result.getData() == null) {
+                return false;
+            }
+            // ZLM 的 false 表示该 key 已不存在。空值和未知标志不确认。
+            String flag = result.getData().getFlag();
+            return "true".equals(flag) || "false".equals(flag);
+        } catch (RuntimeException ex) {
+            log.warn("未确认拉流代理停止，保留记录供重试 - ID: {}, 原因: {}", id, ex.getClass().getSimpleName());
+            return false;
+        }
     }
 
     @Override
@@ -214,13 +318,7 @@ public class StreamProxyBizServiceImpl implements StreamProxyBizService {
         // 根据代理key查找记录
         StreamProxyDTO streamProxyDTO = new StreamProxyDTO();
         streamProxyDTO.setProxyKey(proxyKey);
-        StreamProxyDTO existingProxy = streamProxyManager.get(streamProxyDTO);
-        if (existingProxy == null) {
-            log.warn("根据代理key删除流代理：记录不存在 - key: {}", proxyKey);
-            return true;
-        }
-
-        return deleteStreamProxyWithTermination(existingProxy);
+        return removeOne(streamProxyDTO) != Result.UNCONFIRMED;
     }
 
     @Override
@@ -234,23 +332,29 @@ public class StreamProxyBizServiceImpl implements StreamProxyBizService {
         log.info("开始更新流代理状态 - ID: {}, 状态: {}", id, status);
 
         // 获取现有记录
-        StreamProxyDTO existingProxy = streamProxyManager.getById(id);
-        if (existingProxy == null) {
+        Target target = streamProxyManager.targetById(id);
+        if (target == null) {
             log.error("更新流代理状态失败：记录不存在 - ID: {}", id);
             throw new ServiceException(ServiceExceptionEnum.DATA_NOT_EXISTS, "流代理记录不存在");
         }
 
-        if (status == 1) {
+        return change(target, op -> changeStatus(op, statusDTO));
+    }
+
+    private boolean changeStatus(Operation op, StreamProxyDTO statusDTO) {
+        var existingProxy = op.target().row();
+        Long id = existingProxy.getId();
+        if (statusDTO.getStatus() == 1) {
             // 启用：检查流是否在线，不在线则触发拉流代理
             log.info("启用流代理 - ID: {}, 应用: {}, 流: {}", id, existingProxy.getApp(), existingProxy.getStream());
 
             // 更新数据库状态
-            boolean updated = streamProxyManager.updateStreamProxy(statusDTO, "启用流代理");
+            boolean updated = streamProxyManager.updateOwned(op, statusDTO);
 
             if (updated) {
                 try {
                     // 启动流代理
-                    startStreamProxy(existingProxy);
+                    startOwned(op);
                 } catch (Exception e) {
                     log.error("启用流代理后启动失败 - ID: {}, 异常: {}", id, e.getMessage(), e);
                 }
@@ -267,7 +371,7 @@ public class StreamProxyBizServiceImpl implements StreamProxyBizService {
             }
 
             // 更新数据库状态
-            return streamProxyManager.updateStreamProxy(statusDTO, "禁用流代理");
+            return streamProxyManager.updateOwned(op, statusDTO);
         }
     }
 
@@ -381,13 +485,28 @@ public class StreamProxyBizServiceImpl implements StreamProxyBizService {
         Assert.notNull(startDTO, "启动DTO不能为空");
         Assert.notNull(startDTO.getId(), "流代理ID不能为空");
 
-        Long id = startDTO.getId();
-        StreamProxyDTO proxy = streamProxyManager.getById(id);
-        if (proxy == null) {
-            log.error("启动流代理失败：记录不存在 - ID: {}", id);
+        Target target = streamProxyManager.targetById(startDTO.getId());
+        return target != null && change(target, this::startOwned);
+    }
+
+    private boolean change(Target target, java.util.function.Predicate<Operation> action) {
+        Operation intent = streamProxyManager.begin(target, false);
+        if (intent == null) {
             return false;
         }
+        try {
+            return action.test(intent);
+        } finally {
+            streamProxyManager.finish(intent, false);
+        }
+    }
 
+    private boolean startOwned(Operation intent) {
+        StreamProxyDTO proxy = streamProxyManager.current(intent);
+        if (proxy == null) {
+            return false;
+        }
+        Long id = proxy.getId();
         if (proxy.getServerId() == null) {
             log.error("启动流代理失败：节点ID为空 - ID: {}", id);
             return false;
@@ -400,8 +519,9 @@ public class StreamProxyBizServiceImpl implements StreamProxyBizService {
         if (isOnline) {
             log.info("流已在线，无需启动代理 - ID: {}, 应用: {}, 流: {}", id, proxy.getApp(), proxy.getStream());
             // 更新在线状态
-            streamProxyManager.updateStreamProxyOnlineStatus(id, 1, "检测到流已在线");
-            return true;
+            var online = new StreamProxyDTO();
+            online.setOnlineStatus(1);
+            return streamProxyManager.updateOwned(intent, online);
         }
 
         // 获取节点信息
@@ -422,7 +542,10 @@ public class StreamProxyBizServiceImpl implements StreamProxyBizService {
             String proxyKey = result.getData().getKey();
 
             // 更新代理key
-            streamProxyManager.updateStreamProxyKey(id, proxyKey, "启动流代理成功");
+            Assert.hasText(proxyKey, "代理密钥不能为空");
+            var started = new StreamProxyDTO();
+            started.setProxyKey(proxyKey);
+            streamProxyManager.updateOwned(intent, started);
 
             log.info("启动流代理成功 - ID: {}, 应用: {}, 流: {}, 代理key: {}",
                 id, proxy.getApp(), proxy.getStream(), proxyKey);
@@ -450,22 +573,15 @@ public class StreamProxyBizServiceImpl implements StreamProxyBizService {
         Assert.notNull(stopDTO, "停止DTO不能为空");
         Assert.notNull(stopDTO.getId(), "流代理ID不能为空");
 
-        Long id = stopDTO.getId();
-        StreamProxyDTO proxy = streamProxyManager.getById(id);
-        if (proxy == null) {
-            log.warn("停止流代理：记录不存在 - ID: {}", id);
-            // 记录不存在也算停止成功
+        Target target = streamProxyManager.targetById(stopDTO.getId());
+        if (target == null) {
             return true;
         }
-
-        if (proxy.getProxyKey() == null || proxy.getServerId() == null) {
-            log.warn("停止流代理：代理key或节点ID为空 - ID: {}, key: {}, serverId: {}",
-                id, proxy.getProxyKey(), proxy.getServerId());
-            // 没有代理key也算停止成功
-            return true;
-        }
-
-        return stopStreamProxyByKey(proxy.getServerId(), proxy.getProxyKey());
+        return change(target, op -> {
+            var proxy = op.target().row();
+            return proxy.getProxyKey() == null || proxy.getServerId() == null
+                || stopStreamProxyByKey(proxy.getServerId(), proxy.getProxyKey());
+        });
     }
 
     @Override

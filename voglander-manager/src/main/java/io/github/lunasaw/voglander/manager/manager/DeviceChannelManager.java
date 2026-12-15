@@ -148,7 +148,7 @@ public class DeviceChannelManager {
         return deleteDeviceChannelInternal(deviceChannelDO.getId(), "删除设备通道");
     }
 
-    private DeviceChannelDO getByDeviceId(String deviceId, String channelId) {
+    DeviceChannelDO getByDeviceId(String deviceId, String channelId) {
         Assert.hasText(deviceId, "设备ID不能为空");
         Assert.hasText(channelId, "通道ID不能为空");
         QueryWrapper<DeviceChannelDO> queryWrapper = new QueryWrapper<DeviceChannelDO>().eq("device_id", deviceId)

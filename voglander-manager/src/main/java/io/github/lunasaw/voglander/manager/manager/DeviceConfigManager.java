@@ -49,7 +49,7 @@ public class DeviceConfigManager {
         return Optional.ofNullable(byKey).map(DeviceConfigDO::getConfigValue).orElse(defaultValue);
     }
 
-    private DeviceConfigDO getByKey(String deviceId, String key) {
+    DeviceConfigDO getByKey(String deviceId, String key) {
         AssertUtil.notNull(deviceId, ServiceException.PARAMETER_ERROR);
         AssertUtil.notNull(key, ServiceException.PARAMETER_ERROR);
 

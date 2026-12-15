@@ -54,7 +54,7 @@ public class MenuManager {
      * @return 菜单列表
      */
     public List<MenuDTO> getUserMenus(Long userId) {
-        return userManager.getUserMenus(userId);
+        return userManager.getUserMenuDTOs(userId);
     }
 
     /**

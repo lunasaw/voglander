@@ -1,5 +1,11 @@
 package io.github.lunasaw.voglander.intergration.wrapper.zlm.service.impl;
 
+import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONObject;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+
 import com.luna.common.dto.ResultDTO;
 import com.luna.common.dto.ResultDTOUtils;
 import com.luna.common.dto.constant.ResultCode;
@@ -58,6 +64,32 @@ public class StreamProxyZlmWrapperServiceImpl implements StreamProxyZlmWrapperSe
         @SuppressWarnings("unchecked")
         final ResultDTO result = ResultDTOUtils.failure(ResultCode.ERROR_SYSTEM_EXCEPTION, "ZLM服务不可用");
         return result;
+    }
+
+    /** 媒体离线时代理仍可自动重拉。SDK 的删除标记只确认执行当时的结果。 */
+    @Override
+    public boolean confirmsProxyAbsent(StreamProxyDeleteRequest request) {
+        String body = ZlmRestService.doApi(request.getHost(), request.getSecret(),
+            "/index/api/listStreamProxy", new HashMap<>());
+        JSONObject reply = JSON.parseObject(body);
+        if (reply == null || !Integer.valueOf(0).equals(reply.get("code"))) {
+            return false;
+        }
+        // 实测空列表省略 data。显式 null、异常行和重复键都不能证明目标已消失。
+        if (!reply.containsKey("data")) {
+            return true;
+        }
+        if (!(reply.get("data") instanceof List<?> rows)) {
+            return false;
+        }
+        var keys = new HashSet<String>();
+        for (Object item : rows) {
+            if (!(item instanceof JSONObject row) || !(row.get("key") instanceof String key)
+                || key.isBlank() || !keys.add(key) || key.equals(request.getProxyKey())) {
+                return false;
+            }
+        }
+        return true;
     }
 
     @CircuitBreaker(name = "zlm", fallbackMethod = "deleteStreamProxyFallback")

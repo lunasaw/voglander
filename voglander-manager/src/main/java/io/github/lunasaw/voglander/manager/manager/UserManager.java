@@ -415,6 +415,15 @@ public class UserManager {
      * @return 菜单列表
      */
     public List<MenuDTO> getUserMenus(Long userId) {
+        return getUserMenuDTOs(userId);
+    }
+
+    /** 应用内部使用有明确元素类型的入口。旧 Java 客户端对 getUserMenus 的元素做 MenuDO 强制转换。 */
+    public List<MenuDTO> getUserMenuDTOs(Long userId) {
+        return MenuAssembler.toDTOList(userMenuRows(userId));
+    }
+
+    List<MenuDO> userMenuRows(Long userId) {
         if (userId == null) {
             return Collections.emptyList();
         }
@@ -444,7 +453,7 @@ public class UserManager {
             .eq(MenuDO::getStatus, 1)
             .orderByAsc(MenuDO::getSortOrder);
 
-        return MenuAssembler.toDTOList(menuMapper.selectList(menuWrapper));
+        return menuMapper.selectList(menuWrapper);
     }
 
     /**
