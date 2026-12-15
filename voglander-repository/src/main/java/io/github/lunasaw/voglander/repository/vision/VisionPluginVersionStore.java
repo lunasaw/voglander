@@ -1,0 +1,56 @@
+package io.github.lunasaw.voglander.repository.vision;
+
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.util.List;
+import java.util.Optional;
+
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Repository;
+
+@Repository
+public class VisionPluginVersionStore {
+    private static final String COLS = "site_key, plugin_id, plugin_version, zip_sha256, manifest_sha256, runtime_profiles, "
+        + "request_key, upload_ref, lifecycle_state, revision, updated_epoch_ms, evidence_sha256, image_set";
+    private final JdbcTemplate jdbc;
+
+    public VisionPluginVersionStore(JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    public record Row(String site, String pluginId, String version, String zipSha, String manifestSha, String profiles,
+        String requestKey, String uploadRef, String state, long revision, long updatedAt, String evidenceSha, String imageSet) {}
+
+    public void insert(Row row) {
+        jdbc.update("INSERT INTO tb_vision_plugin_version (" + COLS + ") VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            row.site(), row.pluginId(), row.version(), row.zipSha(), row.manifestSha(), row.profiles(), row.requestKey(),
+            row.uploadRef(), row.state(), row.revision(), row.updatedAt(), row.evidenceSha(), row.imageSet());
+    }
+
+    public Optional<Row> byRequest(String site, String requestKey) {
+        return jdbc.query("SELECT " + COLS + " FROM tb_vision_plugin_version WHERE site_key=? AND request_key=?",
+            VisionPluginVersionStore::row, site, requestKey).stream().findFirst();
+    }
+
+    public Optional<Row> find(String site, String pluginId, String version) {
+        return jdbc.query("SELECT " + COLS + " FROM tb_vision_plugin_version WHERE site_key=? AND plugin_id=? AND plugin_version=?",
+            VisionPluginVersionStore::row, site, pluginId, version).stream().findFirst();
+    }
+
+    public List<Row> list(String site) {
+        return jdbc.query("SELECT " + COLS + " FROM tb_vision_plugin_version WHERE site_key=? "
+            + "ORDER BY updated_epoch_ms DESC, plugin_id, plugin_version LIMIT 100", VisionPluginVersionStore::row, site);
+    }
+
+    public boolean transition(Row current, String next, long expected, long now, String report, String images) {
+        return jdbc.update("""
+            UPDATE tb_vision_plugin_version SET lifecycle_state=?,revision=revision+1,updated_epoch_ms=?,evidence_sha256=?,image_set=?
+            WHERE site_key=? AND plugin_id=? AND plugin_version=? AND lifecycle_state=? AND revision=?
+            """, next, now, report, images, current.site(), current.pluginId(), current.version(), current.state(), expected) == 1;
+    }
+
+    private static Row row(ResultSet rs, int index) throws SQLException {
+        return new Row(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5), rs.getString(6),
+            rs.getString(7), rs.getString(8), rs.getString(9), rs.getLong(10), rs.getLong(11), rs.getString(12), rs.getString(13));
+    }
+}

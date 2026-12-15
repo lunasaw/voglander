@@ -6,8 +6,6 @@ import java.util.stream.Collectors;
 import io.github.lunasaw.voglander.common.constant.ApiConstant;
 import io.github.lunasaw.voglander.manager.domaon.dto.DeviceChannelDTO;
 import io.github.lunasaw.voglander.manager.manager.DeviceChannelManager;
-import io.github.lunasaw.voglander.manager.service.DeviceChannelService;
-import io.github.lunasaw.voglander.repository.entity.DeviceChannelDO;
 import io.github.lunasaw.voglander.web.api.channel.assembler.DeviceChannelWebAssembler;
 import io.github.lunasaw.voglander.web.api.channel.req.DeviceChannelCreateReq;
 import io.github.lunasaw.voglander.web.api.channel.req.DeviceChannelQueryReq;
@@ -17,8 +15,6 @@ import io.github.lunasaw.voglander.web.api.channel.vo.DeviceChannelVO;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
-import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 
 import io.github.lunasaw.voglander.common.domain.AjaxResult;
@@ -41,9 +37,6 @@ import jakarta.validation.Valid;
 @RequestMapping(ApiConstant.API_INDEX_V1 + "/deviceChannel")
 @Tag(name = "设备通道管理", description = "设备通道管理相关接口")
 public class DeviceChannelController {
-
-    @Autowired
-    private DeviceChannelService deviceChannelService;
 
     @Autowired
     private DeviceChannelManager deviceChannelManager;

@@ -11,7 +11,7 @@ import org.springframework.stereotype.Component;
 
 @Component
 @ConditionalOnProperty(prefix = "voglander.tianyan", name = "enabled", havingValue = "true")
-public class SqliteTianyanSchemaMigrator {
+public class SqliteTianyanSchemaMigrator implements RequiresSqliteSchema {
     private final DataSource dataSource;
 
     public SqliteTianyanSchemaMigrator(DataSource dataSource) {

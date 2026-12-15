@@ -5,7 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
@@ -16,7 +16,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.test.web.servlet.setup.MockMvcBuilders.webAppContextSetup;
 
-import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 
@@ -24,16 +23,13 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.ArgumentMatchers;
 import org.slf4j.LoggerFactory;
 import org.springframework.aop.support.AopUtils;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.EnableAspectJAutoProxy;
 import org.springframework.context.annotation.Import;
 import org.springframework.core.env.MapPropertySource;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.PreparedStatementSetter;
-import org.springframework.jdbc.core.RowMapper;
+import io.github.lunasaw.voglander.manager.manager.DevicePositionQueryManager;
 import org.springframework.mock.web.MockServletContext;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.web.context.support.AnnotationConfigWebApplicationContext;
@@ -49,7 +45,6 @@ import io.github.lunasaw.voglander.manager.domaon.dto.UserDTO;
 import io.github.lunasaw.voglander.manager.service.AuthService;
 import io.github.lunasaw.voglander.service.image.ImageCollectionRegionService;
 import io.github.lunasaw.voglander.service.tianyan.TianyanRegionCatalog;
-import io.github.lunasaw.voglander.web.api.device.map.DeviceMapController.Pin;
 import io.github.lunasaw.voglander.web.api.pubcheck.HealthCheckController;
 import io.github.lunasaw.voglander.web.aspect.ControllerExceptionLogAspect;
 import io.github.lunasaw.voglander.web.config.ResourcesConfig;
@@ -88,7 +83,7 @@ class DeviceMapHttpStatusTest {
         }
 
         @Bean RepeatSubmitInterceptor repeatSubmit() { return mock(RepeatSubmitInterceptor.class, CALLS_REAL_METHODS); }
-        @Bean JdbcTemplate data() { return mock(JdbcTemplate.class); }
+        @Bean DevicePositionQueryManager data() { return mock(DevicePositionQueryManager.class); }
         @Bean AmapBusinessSettings settings() { return mock(AmapBusinessSettings.class); }
         @Bean ImageCollectionRegionService bindings() { return mock(ImageCollectionRegionService.class); }
         @Bean TianyanRegionCatalog regions() { return mock(TianyanRegionCatalog.class); }
@@ -150,10 +145,10 @@ class DeviceMapHttpStatusTest {
             var mvc = webAppContextSetup(context).build();
             when(context.getBean(AmapBusinessSettings.class).current())
                 .thenReturn(new AmapBusinessSettings.Config("", "", false));
-            var pin = new Pin(DEVICE, "Synthetic Map A", 1, new double[]{121.43, 31.20}, null, null,
-                "WGS84", "GB28181", null, false, List.of(), List.of());
-            when(context.getBean(JdbcTemplate.class).query(anyString(), any(PreparedStatementSetter.class),
-                ArgumentMatchers.<RowMapper<Pin>>any())).thenReturn(List.of(pin)).thenReturn(List.of());
+            var position = new DevicePositionQueryManager.MapPosition(DEVICE, "Synthetic Map A", 1, null,
+                new DevicePositionQueryManager.Coordinates(121.43, 31.20), null, null, false, null);
+            when(context.getBean(DevicePositionQueryManager.class).receivedBy(eq(DEVICE), eq(Long.parseLong(MILLIS)), any()))
+                .thenReturn(position).thenReturn(null);
 
             mvc.perform(get(ROOT).header("Authorization", ADMIN)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0)).andExpect(jsonPath("$.data.devices").isArray());
@@ -218,7 +213,7 @@ class DeviceMapHttpStatusTest {
     }
 
     private static void verifyMapNotRead(AnnotationConfigWebApplicationContext context) {
-        verifyNoInteractions(context.getBean(JdbcTemplate.class), context.getBean(AmapBusinessSettings.class),
+        verifyNoInteractions(context.getBean(DevicePositionQueryManager.class), context.getBean(AmapBusinessSettings.class),
             context.getBean(ImageCollectionRegionService.class), context.getBean(TianyanRegionCatalog.class));
     }
 
@@ -231,7 +226,7 @@ class DeviceMapHttpStatusTest {
         }
         context.register(Web.class);
         context.refresh();
-        clearInvocations(context.getBean(JdbcTemplate.class), context.getBean(AmapBusinessSettings.class),
+        clearInvocations(context.getBean(DevicePositionQueryManager.class), context.getBean(AmapBusinessSettings.class),
             context.getBean(ImageCollectionRegionService.class), context.getBean(TianyanRegionCatalog.class));
         return context;
     }

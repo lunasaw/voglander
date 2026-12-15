@@ -1,5 +1,7 @@
 package io.github.lunasaw.voglander.service.sse;
 
+import io.github.lunasaw.voglander.test.util.ServiceAvailabilityChecker;
+
 import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -9,7 +11,6 @@ import java.util.Map;
 import java.util.UUID;
 
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.connection.RedisStandaloneConfiguration;
@@ -31,12 +32,12 @@ class RealRedisSseEventBusIntegrationTest {
         firstFactory = connectionFactory();
         secondFactory = connectionFactory();
         boolean available;
-        try {
-            available = "PONG".equalsIgnoreCase(firstFactory.getConnection().ping());
+        try (var connection = firstFactory.getConnection()) {
+            available = "PONG".equalsIgnoreCase(connection.ping());
         } catch (Exception e) {
             available = false;
         }
-        Assumptions.assumeTrue(available, "真实 Redis 不可用，跳过跨节点 SSE 门禁");
+        ServiceAvailabilityChecker.requireAvailable(available, "跨节点 SSE 测试所需的 Redis 不可用");
 
         String channel = "sse:broadcast:test:" + UUID.randomUUID();
         firstBus = redisBus(firstFactory, channel);

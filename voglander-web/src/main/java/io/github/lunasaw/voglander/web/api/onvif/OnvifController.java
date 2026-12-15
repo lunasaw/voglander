@@ -72,7 +72,12 @@ public class OnvifController {
     public AjaxResult<OnvifRegistry.Camera> edit(@PathVariable String id, @RequestBody Target target) { return save(id, target); }
 
     private AjaxResult<OnvifRegistry.Camera> save(String id, Target target) {
-        return AjaxResult.success(enrollment.save(id, target.name(), target.node(), target.address()));
+        try {
+            return AjaxResult.success(enrollment.save(id, target.name(), target.node(), target.address()));
+        } catch (OnvifRegistry.RegistrationConstraint constraint) {
+            // Only manual registration exposes the sanitized system-error response.
+            throw registry.manualFailure(constraint);
+        }
     }
 
     @DeleteMapping("/devices/{id}")

@@ -37,8 +37,11 @@ class ImageCollectionRegionRuleTest {
         {"taskName":"上海未来机位采集","regionCode":"310000","regionVersion":"offline-seed-v1","intervalSeconds":60}
         """;
 
+    @TempDir
+    private Path dir;
+
     @Test
-    void persistsWithoutCamerasAndDoesNotEnqueueAnOrdinaryTask(@TempDir Path dir) throws Exception {
+    void persistsWithoutCamerasAndDoesNotEnqueueAnOrdinaryTask() throws Exception {
         DriverManagerDataSource data = open(dir);
         JdbcTemplate jdbc = new JdbcTemplate(data);
         MockMvc app = bootstrap(data);
@@ -75,7 +78,7 @@ class ImageCollectionRegionRuleTest {
     }
 
     @Test
-    void rejectsUnknownOrUnauthorizedConfigurations(@TempDir Path dir) throws Exception {
+    void rejectsUnknownOrUnauthorizedConfigurations() throws Exception {
         var db = open(dir);
         var app = bootstrap(db);
         app.perform(get(BASE)).andExpect(status().isUnauthorized());
@@ -92,7 +95,7 @@ class ImageCollectionRegionRuleTest {
     }
 
     @Test
-    void concurrentReplayStoresOneDefinition(@TempDir Path dir) throws Exception {
+    void concurrentReplayStoresOneDefinition() throws Exception {
         var db = open(dir);
         bootstrap(db);
         var store = new ImageCollectionRegionRuleStore(new JdbcTemplate(db));

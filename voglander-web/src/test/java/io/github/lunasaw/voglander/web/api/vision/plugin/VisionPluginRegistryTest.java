@@ -9,6 +9,8 @@ import org.sqlite.SQLiteDataSource;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
+import io.github.lunasaw.voglander.manager.manager.VisionPluginVersionManager;
+import io.github.lunasaw.voglander.repository.vision.VisionPluginVersionStore;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -112,7 +114,8 @@ class VisionPluginRegistryTest {
         var source = new SQLiteDataSource();
         source.setUrl("jdbc:sqlite:" + home.resolve("registry.db") + "?busy_timeout=5000");
         new ResourceDatabasePopulator(new ClassPathResource("db/migration/sqlite/1.0.25-vision-plugin-registry.sql")).execute(source);
-        return new VisionPluginStore(new JdbcTemplate(source));
+        return new VisionPluginStore(new VisionPluginVersionManager(
+            new VisionPluginVersionStore(new JdbcTemplate(source))));
     }
 
     private VisionPluginRegistry registry(VisionPluginStore store) {

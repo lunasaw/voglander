@@ -2,7 +2,7 @@ package io.github.lunasaw.voglander.web.api.vision.plugin;
 
 import java.lang.reflect.Proxy;
 import io.github.lunasaw.voglander.web.api.business.runtime.PythonPluginManagementSettings;
-import io.github.lunasaw.voglander.web.api.business.runtime.RuntimeSettingsStore;
+import io.github.lunasaw.voglander.manager.manager.RuntimeSettingsManager;
 
 import io.github.lunasaw.voglander.manager.domaon.dto.UserDTO;
 import io.github.lunasaw.voglander.manager.service.AuthService;
@@ -68,7 +68,7 @@ class VisionPluginManagementCapabilityControllerTest {
         return new ApplicationContextRunner()
             .withInitializer(app -> app.getEnvironment().addActiveProfile("plugin-capability-fixtures"))
             .withUserConfiguration(CapabilityOnly.class)
-            .withBean(RuntimeSettingsStore.class, () -> org.mockito.Mockito.mock(RuntimeSettingsStore.class))
+            .withBean(RuntimeSettingsManager.class, () -> org.mockito.Mockito.mock(RuntimeSettingsManager.class))
             .withBean(AuthService.class, () -> (AuthService) Proxy.newProxyInstance(
                 AuthService.class.getClassLoader(), new Class<?>[]{AuthService.class}, (proxy, method, args) -> {
                     if (!"getUserByToken".equals(method.getName())) {

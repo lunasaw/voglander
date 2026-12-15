@@ -10,6 +10,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 
@@ -39,12 +41,17 @@ class CatalogSyncIntegrationTest extends BaseTest {
     private DeviceChannelMapper  channelMapper;
 
     private String lastDeviceId;
+    private Long lastRowId;
 
     @AfterEach
     void cleanup() {
         if (lastDeviceId != null) {
             channelMapper.delete(Wrappers.<DeviceChannelDO>lambdaQuery()
                 .eq(DeviceChannelDO::getDeviceId, lastDeviceId));
+            DeviceDTO device = new DeviceDTO();
+            device.setId(lastRowId);
+            device.setDeviceId(lastDeviceId);
+            assertThat(deviceManager.deleteOne(device)).isTrue();
         }
     }
 
@@ -56,7 +63,7 @@ class CatalogSyncIntegrationTest extends BaseTest {
         dto.setPort(5060);
         dto.setType(1);
         dto.setServerIp("127.0.0.1");
-        deviceManager.add(dto);
+        lastRowId = deviceManager.add(dto);
         lastDeviceId = deviceId;
         return deviceId;
     }
@@ -93,6 +100,8 @@ class CatalogSyncIntegrationTest extends BaseTest {
     }
 
     @Test
+    // 目录和下线由不同事件触发。目录持有设备锁直至提交，不能把两次调用包进同一测试事务。
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     @DisplayName("cascadeOffline 把该设备所有在线通道置为离线")
     void cascadeOffline_sets_all_channels_offline() {
         String deviceId = prepareDevice();
@@ -102,11 +111,11 @@ class CatalogSyncIntegrationTest extends BaseTest {
         deviceChannelManager.batchUpsertWithStatus(deviceId,
             List.of(buildChannel(deviceId, ch1, 1), buildChannel(deviceId, ch2, 1)));
 
-        deviceChannelManager.cascadeOffline(deviceId);
+        assertThat(deviceChannelManager.cascadeOffline(deviceId)).isEqualTo(2);
 
         List<DeviceChannelDO> after = channelMapper.selectList(
             Wrappers.<DeviceChannelDO>lambdaQuery().eq(DeviceChannelDO::getDeviceId, deviceId));
-        assertThat(after).allMatch(c -> c.getStatus() == 0);
+        assertThat(after).hasSize(2).allMatch(c -> c.getStatus() == 0);
     }
 
     @Test

@@ -16,6 +16,16 @@ import java.util.List;
 @Mapper
 public interface UserRoleMapper extends BaseMapper<UserRoleDO> {
 
+    // 保留单用户等值查询和原投影。IN 在 MySQL 上可能切换为全表扫描，改变关联返回次序。
+    @Select("""
+        <script>
+        <foreach collection="userIds" item="userId" separator=" UNION ALL ">
+            SELECT id, create_time, user_id, role_id FROM tb_user_role WHERE user_id = #{userId}
+        </foreach>
+        </script>
+        """)
+    List<UserRoleDO> selectLinksByUserIds(@Param("userIds") List<Long> userIds);
+
     @Select("""
         SELECT m.permission FROM tb_user_role ur
         JOIN tb_role r ON r.id = ur.role_id AND r.status = 1

@@ -57,7 +57,7 @@ V60 [LabMediaPushService](../../voglander-integration/src/main/java/io/github/lu
 
 ## TEST-01 可核验的测试
 
-新增 Java 测试 MUST 位于 [Web 测试根](../../voglander-web/src/test/java/io/github/lunasaw/voglander/)，使用 JUnit 5 和 `*Test` 后缀。V48 [LocalImageStorageServiceTest](../../voglander-integration/src/test/java/io/github/lunasaw/voglander/intergration/wrapper/image/storage/LocalImageStorageServiceTest.java) 是存量位置偏差，迁移前后核对发现数量与执行环境。按[工作流](workflow.md)和[测试指南](testing/README.md)选场景。
+新增 Java 测试 MUST 位于 [Web 测试根](../../voglander-web/src/test/java/io/github/lunasaw/voglander/)，使用 JUnit 5 和 `*Test` 后缀。V48 [LocalImageStorageServiceTest](../../voglander-web/src/test/java/io/github/lunasaw/voglander/intergration/wrapper/image/storage/LocalImageStorageServiceTest.java) 已迁入 Web 测试根。迁移前后核对同名方法的发现数量和执行环境。按[工作流](workflow.md)和[测试指南](testing/README.md)选场景。
 
 - Controller、领域 Service 单元测试用 Mockito 隔离直接依赖。Manager、Repository 用 BaseTest 与 SpringBootTest 验真实持久化，不能 Mock 被验证的 SQL、事务或缓存效果。架构测试可复用 [TaskContractDependencyArchitectureTest](../../voglander-web/src/test/java/io/github/lunasaw/voglander/architecture/TaskContractDependencyArchitectureTest.java) 的模块依赖检查，另验运行时行为。
 - 接口 JSON Mock 依 [Apifox 规则](../../AGENTS.md#接口-json-mock)保留可追溯脱敏导出和同版字节摘要。契约测试请求真实候选入口。迁移按 DB-01 在副本验证旧记录逐行保留、失败恢复和幂等，V03 仅断言表存在不足。

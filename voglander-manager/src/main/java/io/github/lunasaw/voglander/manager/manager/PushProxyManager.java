@@ -379,17 +379,61 @@ public class PushProxyManager {
         }
     }
 
+    /** 停流前按与删除相同的条件判断。地址、协议、描述和扩展信息均不参与筛选。 */
+    public static boolean hasDeleteCondition(PushProxyDTO filter) {
+        return filter != null && !deleteConditions(filter).isEmptyOfWhere();
+    }
+
+    private static LambdaQueryWrapper<PushProxyDO> deleteConditions(PushProxyDTO filter) {
+        return new LambdaQueryWrapper<PushProxyDO>()
+            .eq(filter.getId() != null, PushProxyDO::getId, filter.getId())
+            .eq(filter.getApp() != null, PushProxyDO::getApp, filter.getApp())
+            .eq(filter.getStream() != null, PushProxyDO::getStream, filter.getStream())
+            .eq(filter.getProxyKey() != null, PushProxyDO::getProxyKey, filter.getProxyKey())
+            .eq(filter.getServerId() != null, PushProxyDO::getServerId, filter.getServerId())
+            .eq(filter.getStatus() != null, PushProxyDO::getStatus, filter.getStatus())
+            .eq(filter.getOnlineStatus() != null, PushProxyDO::getOnlineStatus, filter.getOnlineStatus())
+            .eq(filter.getEnabled() != null, PushProxyDO::getEnabled, filter.getEnabled());
+    }
+
+    /** 单删保留 ID、代理键、应用与流的优先顺序，批删则始终使用所有有效条件。 */
+    private static LambdaQueryWrapper<PushProxyDO> singleDeleteConditions(PushProxyDTO filter) {
+        var query = new LambdaQueryWrapper<PushProxyDO>();
+        if (filter.getId() != null) {
+            return query.eq(PushProxyDO::getId, filter.getId());
+        }
+        if (filter.getProxyKey() != null) {
+            return query.eq(PushProxyDO::getProxyKey, filter.getProxyKey());
+        }
+        if (filter.getApp() != null && filter.getStream() != null) {
+            return query.eq(PushProxyDO::getApp, filter.getApp()).eq(PushProxyDO::getStream, filter.getStream());
+        }
+        return deleteConditions(filter);
+    }
+
     /**
      * 模板方法：删除单条记录
      * 标准的单条删除流程：校验参数 -> 通过唯一索引查找 -> 删除数据库记录 -> 清理缓存
      * 删除策略：优先使用ID，其次使用proxyKey，最后使用app+stream
      *
-     * @param pushProxyDTO 删除条件（必须包含唯一索引字段）
+     * @param pushProxyDTO 删除条件（优先使用唯一索引字段）
      * @return 删除结果，true表示删除成功，false表示未找到记录
      * @throws IllegalArgumentException 当删除条件为空或无效时
      * @throws RuntimeException 当数据库操作失败时
      */
     public Boolean deleteOne(PushProxyDTO pushProxyDTO) {
+        return deleteOne(pushProxyDTO, false);
+    }
+
+    /** 只删除已经选定的停流目标。并发删除与查询时未命中具有相同结果。 */
+    public boolean deleteAfterStop(Long id) {
+        Assert.notNull(id, "代理ID不能为空");
+        var target = new PushProxyDTO();
+        target.setId(id);
+        return executeWithOperationLogging(target, "删除推流代理", () -> deleteOne(target, true));
+    }
+
+    private boolean deleteOne(PushProxyDTO pushProxyDTO, boolean afterStop) {
         // 校验DB not null 参数
         Assert.notNull(pushProxyDTO, "删除条件不能为空");
 
@@ -398,29 +442,8 @@ public class PushProxyManager {
                 pushProxyDTO.getId(), pushProxyDTO.getProxyKey(),
                 pushProxyDTO.getApp(), pushProxyDTO.getStream());
 
-            PushProxyDO pushProxyDO = pushProxyAssembler.dtoToDo(pushProxyDTO);
-            LambdaQueryWrapper<PushProxyDO> queryWrapper = new LambdaQueryWrapper<>();
-
-            // 构建删除查询条件，优先使用ID，其次proxyKey，最后app+stream
-            if (pushProxyDO.getId() != null) {
-                queryWrapper.eq(PushProxyDO::getId, pushProxyDO.getId());
-            } else if (pushProxyDO.getProxyKey() != null) {
-                queryWrapper.eq(PushProxyDO::getProxyKey, pushProxyDO.getProxyKey());
-            } else if (pushProxyDO.getApp() != null && pushProxyDO.getStream() != null) {
-                queryWrapper.eq(PushProxyDO::getApp, pushProxyDO.getApp())
-                    .eq(PushProxyDO::getStream, pushProxyDO.getStream());
-            } else {
-                // 如果没有足够的查询条件，使用所有非null字段
-                queryWrapper.eq(pushProxyDO.getId() != null, PushProxyDO::getId, pushProxyDO.getId())
-                    .eq(pushProxyDO.getApp() != null, PushProxyDO::getApp, pushProxyDO.getApp())
-                    .eq(pushProxyDO.getStream() != null, PushProxyDO::getStream, pushProxyDO.getStream())
-                    .eq(pushProxyDO.getProxyKey() != null, PushProxyDO::getProxyKey, pushProxyDO.getProxyKey())
-                    .eq(pushProxyDO.getServerId() != null, PushProxyDO::getServerId, pushProxyDO.getServerId())
-                    .eq(pushProxyDO.getStatus() != null, PushProxyDO::getStatus, pushProxyDO.getStatus())
-                    .eq(pushProxyDO.getOnlineStatus() != null, PushProxyDO::getOnlineStatus, pushProxyDO.getOnlineStatus())
-                    .eq(pushProxyDO.getEnabled() != null, PushProxyDO::getEnabled, pushProxyDO.getEnabled());
-            }
-
+            LambdaQueryWrapper<PushProxyDO> queryWrapper = singleDeleteConditions(pushProxyDTO);
+            Assert.isTrue(!queryWrapper.isEmptyOfWhere(), "请指定有效的推流代理删除条件");
             queryWrapper.last("limit 1");
             PushProxyDO existingRecord = pushProxyService.getOne(queryWrapper);
             if (existingRecord == null) {
@@ -432,6 +455,9 @@ public class PushProxyManager {
             // 执行删除操作
             boolean success = pushProxyService.removeById(existingRecord);
             if (!success) {
+                if (afterStop && pushProxyService.getById(existingRecord.getId()) == null) {
+                    return false;
+                }
                 throw new ServiceException(ServiceExceptionEnum.PUSH_PROXY_OPERATION_FAILED, "数据库删除失败");
             }
 
@@ -472,17 +498,8 @@ public class PushProxyManager {
                 pushProxyDTO.getApp(), pushProxyDTO.getStream(), pushProxyDTO.getStatus(),
                 pushProxyDTO.getOnlineStatus());
 
-            // 转为DO 批量删除 - 构建查询条件
-            PushProxyDO pushProxyDO = pushProxyAssembler.dtoToDo(pushProxyDTO);
-            LambdaQueryWrapper<PushProxyDO> queryWrapper = new LambdaQueryWrapper<>();
-            queryWrapper.eq(pushProxyDO.getId() != null, PushProxyDO::getId, pushProxyDO.getId())
-                .eq(pushProxyDO.getApp() != null, PushProxyDO::getApp, pushProxyDO.getApp())
-                .eq(pushProxyDO.getStream() != null, PushProxyDO::getStream, pushProxyDO.getStream())
-                .eq(pushProxyDO.getProxyKey() != null, PushProxyDO::getProxyKey, pushProxyDO.getProxyKey())
-                .eq(pushProxyDO.getServerId() != null, PushProxyDO::getServerId, pushProxyDO.getServerId())
-                .eq(pushProxyDO.getStatus() != null, PushProxyDO::getStatus, pushProxyDO.getStatus())
-                .eq(pushProxyDO.getOnlineStatus() != null, PushProxyDO::getOnlineStatus, pushProxyDO.getOnlineStatus())
-                .eq(pushProxyDO.getEnabled() != null, PushProxyDO::getEnabled, pushProxyDO.getEnabled());
+            LambdaQueryWrapper<PushProxyDO> queryWrapper = deleteConditions(pushProxyDTO);
+            Assert.isTrue(!queryWrapper.isEmptyOfWhere(), "请指定有效的推流代理删除条件");
 
             // 先查询要删除的记录，用于清理缓存
             List<PushProxyDO> toDeleteRecords = pushProxyService.list(queryWrapper);

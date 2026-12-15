@@ -1,11 +1,8 @@
 package io.github.lunasaw.voglander.service.stream.impl;
 
 import java.util.List;
-import java.util.Optional;
 
 import com.alibaba.fastjson2.JSONReader;
-import io.github.lunasaw.voglander.manager.service.MediaNodeService;
-import io.github.lunasaw.voglander.manager.service.StreamProxyService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -15,7 +12,6 @@ import org.springframework.util.CollectionUtils;
 import org.springframework.util.StringUtils;
 
 import com.alibaba.fastjson2.JSON;
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.luna.common.dto.ResultDTO;
 
@@ -30,7 +26,6 @@ import io.github.lunasaw.voglander.manager.domaon.dto.MediaNodeDTO;
 import io.github.lunasaw.voglander.manager.domaon.dto.StreamProxyDTO;
 import io.github.lunasaw.voglander.manager.manager.MediaNodeManager;
 import io.github.lunasaw.voglander.manager.manager.StreamProxyManager;
-import io.github.lunasaw.voglander.repository.entity.StreamProxyDO;
 import io.github.lunasaw.voglander.service.stream.StreamProxyBizService;
 import io.github.lunasaw.zlm.entity.MediaOnlineStatus;
 import io.github.lunasaw.zlm.entity.StreamKey;
@@ -57,9 +52,6 @@ public class StreamProxyBizServiceImpl implements StreamProxyBizService {
 
     @Autowired
     private MediaNodeManager             mediaNodeManager;
-
-    @Autowired
-    private StreamProxyService           streamProxyService;
 
     @Autowired
     private StreamProxyZlmWrapperService zlmWrapperService;
@@ -354,16 +346,8 @@ public class StreamProxyBizServiceImpl implements StreamProxyBizService {
         int pageNum = 1;
 
         while (true) {
-            // 分页查询启用的流代理
-            Page<StreamProxyDO> page = new Page<>(pageNum, pageSize);
-            QueryWrapper<StreamProxyDO> queryWrapper = new QueryWrapper<>();
-            queryWrapper.eq("enabled", 1);
-            queryWrapper.isNotNull("server_id");
-            queryWrapper.orderByAsc("id");
-
-            // 分页查询启用的流代理
-            page = streamProxyService.page(page, queryWrapper);
-            List<StreamProxyDO> records = page.getRecords();
+            Page<StreamProxyDTO> page = streamProxyManager.getEnabledSyncPage(pageNum, pageSize);
+            List<StreamProxyDTO> records = page.getRecords();
 
             if (CollectionUtils.isEmpty(records)) {
                 // 没有更多记录
@@ -371,7 +355,7 @@ public class StreamProxyBizServiceImpl implements StreamProxyBizService {
             }
 
             // 同步当前页的记录
-            for (StreamProxyDO proxy : records) {
+            for (StreamProxyDTO proxy : records) {
                 try {
                     syncStreamProxyOnlineStatus(proxy.getId());
                     syncCount++;

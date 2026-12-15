@@ -1,0 +1,135 @@
+package io.github.lunasaw.voglander.manager.manager;
+
+import java.net.URI;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import org.springframework.dao.DataAccessException;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+
+import com.alibaba.fastjson2.JSON;
+
+import io.github.lunasaw.voglander.common.enums.DeviceAgreementEnum;
+import io.github.lunasaw.voglander.repository.onvif.OnvifDeviceStore;
+import io.github.lunasaw.voglander.repository.onvif.OnvifDeviceStore.RegistrationRow;
+
+@Component
+public class OnvifDeviceManager {
+    private static final int ASSET_TYPE = DeviceAgreementEnum.ONVIF_IPC.getType();
+
+    private final OnvifDeviceStore store;
+    private final DeviceManager deviceManager;
+
+    public OnvifDeviceManager(OnvifDeviceStore store, DeviceManager deviceManager) {
+        this.store = store;
+        this.deviceManager = deviceManager;
+    }
+
+    public record Registration(String id, String name, String node, String address) {}
+
+    public Registration find(String node, String endpoint) {
+        return toRegistration(store.find(node, endpoint));
+    }
+
+    public boolean duplicateAfterRollback(DataAccessException failure) {
+        // A caller may have joined an outer transaction. Never read from its snapshot or borrow another connection.
+        if (!(failure instanceof OnvifDeviceStore.EndpointRecheck pending)
+            || TransactionSynchronizationManager.isActualTransactionActive()
+            || TransactionSynchronizationManager.isSynchronizationActive()) return false;
+        try {
+            Registration owner = find(pending.node(), pending.endpoint());
+            return owner != null && !pending.cameraId().equals(owner.id());
+        } catch (RuntimeException readFailure) {
+            pending.getCause().addSuppressed(readFailure);
+            throw pending;
+        }
+    }
+
+    public List<Registration> list() {
+        return store.list().stream().map(OnvifDeviceManager::toRegistration).toList();
+    }
+
+    public Registration get(String id) {
+        return toRegistration(store.get(id));
+    }
+
+    public String assetMetadata(String cameraId) {
+        return store.assetMetadata(assetDeviceId(cameraId), ASSET_TYPE);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public Registration save(String id, String label, String node, String endpoint) {
+        URI address = URI.create(endpoint);
+        int port = address.getPort() >= 0 ? address.getPort() : ("https".equals(address.getScheme()) ? 443 : 80);
+        String extend = JSON.toJSONString(Map.of("onvif",
+            Map.of("schemaVersion", 1, "serviceAddress", endpoint, "mediaNodeId", node)));
+
+        Registration existing = find(node, endpoint);
+        if (existing != null && !existing.id().equals(id)) {
+            throw new DuplicateRegistration();
+        }
+
+        boolean creating = id == null;
+        String cameraId = creating ? UUID.randomUUID().toString() : id;
+        String deviceId = assetDeviceId(cameraId);
+        try {
+            if (creating) {
+                store.insertAsset(deviceId, ASSET_TYPE, label, address.getHost(), port, node, extend);
+                store.insertRegistration(cameraId, label, node, endpoint);
+            } else {
+                if (store.updateRegistration(cameraId, label, node, endpoint) != 1) {
+                    throw new MissingCamera();
+                }
+                if (store.updateAsset(deviceId, ASSET_TYPE, label, address.getHost(), port, node, extend) != 1) {
+                    throw new MissingAsset();
+                }
+            }
+        } catch (OnvifDeviceStore.EndpointConflict conflict) {
+            throw new DuplicateRegistration(conflict);
+        }
+
+        Long assetId = store.findAssetId(deviceId, ASSET_TYPE);
+        deviceManager.invalidateAfterCommit(assetId, creating ? null : deviceId, deviceId);
+        return new Registration(cameraId, label, node, endpoint);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public void delete(String id) {
+        if (store.deleteRegistration(id) != 1) {
+            throw new MissingCamera();
+        }
+        if (store.hasTrustTable()) {
+            store.deleteTrust(id);
+        }
+        String deviceId = assetDeviceId(id);
+        Long assetId = store.findAssetId(deviceId, ASSET_TYPE);
+        if (store.deleteAsset(deviceId, ASSET_TYPE) > 0) {
+            deviceManager.invalidateAfterCommit(assetId, deviceId, null);
+        } else {
+            deviceManager.invalidateMissingAssetAfterCommit(deviceId, ASSET_TYPE);
+        }
+    }
+
+    private static Registration toRegistration(RegistrationRow row) {
+        return row == null ? null : new Registration(row.id(), row.label(), row.serverId(), row.endpoint());
+    }
+
+    private static String assetDeviceId(String cameraId) {
+        return "onvif-" + cameraId;
+    }
+
+    public static class DuplicateRegistration extends RuntimeException {
+        public DuplicateRegistration() {}
+
+        private DuplicateRegistration(Throwable cause) {
+            super(cause);
+        }
+    }
+
+    public static class MissingCamera extends RuntimeException {}
+
+    public static class MissingAsset extends RuntimeException {}
+}

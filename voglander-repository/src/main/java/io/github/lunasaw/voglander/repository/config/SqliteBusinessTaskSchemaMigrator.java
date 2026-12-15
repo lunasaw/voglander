@@ -43,15 +43,14 @@ public class SqliteBusinessTaskSchemaMigrator {
         if (dataSource == null || DatabaseTypeDetector.detectDbType(dataSource) != DbType.SQLITE) {
             return;
         }
-        ensureHistoryTable();
         if (isApplied()) {
             // A database may have been marked by an earlier additive build before
             // the legacy table-removal gate was deployed. Re-run the guarded,
             // idempotent removal on every startup so the breaking change cannot
             // silently leave the old table behind.
             try (Connection connection = dataSource.getConnection()) {
-                dropLegacyExportTaskWhenAuthorized(connection);
                 verifySchema(connection);
+                dropLegacyExportTaskWhenAuthorized(connection);
             } catch (SQLException e) {
                 throw new IllegalStateException("Cannot verify SQLite business-task schema", e);
             }
@@ -62,6 +61,7 @@ public class SqliteBusinessTaskSchemaMigrator {
             connection.setAutoCommit(false);
             try {
                 dropLegacyExportTaskWhenAuthorized(connection);
+                ensureHistoryTable(connection);
                 ResourceDatabasePopulator populator = new ResourceDatabasePopulator();
                 populator.addScript(new ClassPathResource(migrationScript));
                 populator.setContinueOnError(false);
@@ -117,33 +117,27 @@ public class SqliteBusinessTaskSchemaMigrator {
         }
     }
 
-    private void ensureHistoryTable() {
-        try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
+    static void ensureHistoryTable(Connection connection) throws SQLException {
+        try (Statement statement = connection.createStatement()) {
             statement.execute("CREATE TABLE IF NOT EXISTS schema_migration_history ("
                 + "migration_key VARCHAR(128) PRIMARY KEY, applied_at DATETIME NOT NULL)");
-        } catch (SQLException e) {
-            throw new IllegalStateException("Cannot initialize SQLite migration history", e);
         }
     }
 
     private boolean isApplied() {
-        try (Connection connection = dataSource.getConnection();
-            PreparedStatement statement = connection.prepareStatement(
+        try (Connection connection = dataSource.getConnection()) {
+            if (!objectExists(connection, "table", "schema_migration_history")) {
+                return false;
+            }
+            try (PreparedStatement statement = connection.prepareStatement(
                 "SELECT 1 FROM schema_migration_history WHERE migration_key=?")) {
-            statement.setString(1, MIGRATION_KEY);
-            try (ResultSet resultSet = statement.executeQuery()) {
-                return resultSet.next();
+                statement.setString(1, MIGRATION_KEY);
+                try (ResultSet resultSet = statement.executeQuery()) {
+                    return resultSet.next();
+                }
             }
         } catch (SQLException e) {
             throw new IllegalStateException("Cannot read SQLite migration history", e);
-        }
-    }
-
-    private void verifySchema() {
-        try (Connection connection = dataSource.getConnection()) {
-            verifySchema(connection);
-        } catch (SQLException e) {
-            throw new IllegalStateException("Cannot verify SQLite business-task schema", e);
         }
     }
 

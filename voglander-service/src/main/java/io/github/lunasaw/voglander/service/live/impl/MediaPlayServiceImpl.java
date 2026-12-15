@@ -194,6 +194,7 @@ public class MediaPlayServiceImpl implements MediaPlayService {
 
         RegionalMediaAdmissions.Claim claim = null;
         boolean established = false;
+        boolean interrupted = false;
         try {
             // 1. 多路复用：已有 ACTIVE 会话直接复用，秒返回
             LiveSessionInfo existing = liveStreamRegistry.getSession(streamId);
@@ -236,7 +237,7 @@ public class MediaPlayServiceImpl implements MediaPlayService {
                 throw new ServiceException(ServiceExceptionEnum.PARAM_ERROR, "设备无对应媒体协议处理器: " + dto.getDeviceId());
             }
 
-            if (playback && !(handler instanceof io.github.lunasaw.voglander.service.live.protocol.impl.Gb28181MediaProtocolHandler)) {
+            if (playback && !handler.supportsPlayback()) {
                 throw new ServiceException(ServiceExceptionEnum.PARAM_ERROR, "当前只支持 GB28181 录像回放");
             }
 
@@ -284,6 +285,12 @@ public class MediaPlayServiceImpl implements MediaPlayService {
             try {
                 // 超时也要结束 future，避免协议回滚期间迟到的上线回调再次宣布就绪。
                 future.orTimeout(FUTURE_TIMEOUT_SEC, TimeUnit.SECONDS).get();
+            } catch (InterruptedException e) {
+                // 先结束等待，避免回滚期间迟到的同源回调发布 live.ready。
+                future.cancel(false);
+                interrupted = true;
+                cleanupFailed(streamId, node, handler);
+                throw new ServiceException(ServiceExceptionEnum.STREAM_NOT_READY, e.getMessage());
             } catch (Exception e) {
                 cleanupFailed(streamId, node, handler);
                 if (e.getCause() instanceof TimeoutException) {
@@ -327,10 +334,19 @@ public class MediaPlayServiceImpl implements MediaPlayService {
             return buildDTO(streamId, info);
         } finally {
             try {
-                if (!established && claim != null) regional.release(claim);
+                releaseEstablishment(established ? null : claim, lockKey, lockValue);
             } finally {
-                redisLockUtil.unLock(lockKey, lockValue);
+                // Redis 和数据库清理也可能响应中断，等释放完本次资源再传回中断信号。
+                if (interrupted) Thread.currentThread().interrupt();
             }
+        }
+    }
+
+    private void releaseEstablishment(RegionalMediaAdmissions.Claim pending, String lockKey, String lockValue) {
+        try {
+            if (pending != null) regional.release(pending);
+        } finally {
+            redisLockUtil.unLock(lockKey, lockValue);
         }
     }
 

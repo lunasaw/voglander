@@ -45,6 +45,7 @@ import io.github.lunasaw.zlm.entity.req.MediaReq;
 import io.github.lunasaw.zlm.entity.rtp.OpenRtpServerReq;
 import io.github.lunasaw.zlm.entity.rtp.OpenRtpServerResult;
 import io.github.lunasaw.zlm.node.service.NodeService;
+import io.github.lunasaw.voglander.test.util.ServiceAvailabilityChecker;
 
 /**
  * MediaPlayService 集成测试（首播、复用、停流、getLive、keepAlive）。
@@ -86,7 +87,7 @@ public class MediaPlayServiceIntegrationTest extends BaseAsyncTest {
         } catch (Exception e) {
             available = false;
         }
-        org.junit.jupiter.api.Assumptions.assumeTrue(available, "Redis 不可用，跳过");
+        ServiceAvailabilityChecker.requireAvailable(available, "Redis 不可用");
         assertNull(liveStreamRegistry.getSession(STREAM_ID));
         assertEquals(0, liveStreamRegistry.getRef(STREAM_ID));
         cleanup.push(() -> liveStreamRegistry.remove(STREAM_ID));

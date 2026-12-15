@@ -172,19 +172,16 @@ class SqliteSchemaInitializerTest {
     }
 
     @Test
-    @DisplayName("旧坏库自愈（sentinel 改判核心）：旧 tb_user 在但末表缺失 → 重新建出权威脚本业务表")
-    void oldBrokenStateWithLegacySentinel_shouldSelfHeal() throws Exception {
-        // 模拟 D3 历史坏库：旧 sentinel tb_user 已建（建表序列靠前），但脚本在末尾中断，
-        // 真正最后一张 tb_cascade_channel 缺失。旧实现以 tb_user 为 sentinel 会误判已初始化、永久残缺。
-        try (Connection conn = dataSource.getConnection();
-            Statement stmt = conn.createStatement()) {
-            stmt.execute("CREATE TABLE tb_user (id INTEGER PRIMARY KEY, username VARCHAR(64))");
-        }
+    @DisplayName("历史初始化仅留下空的用户表时拒绝启动并保留原结构")
+    void oldBrokenStateWithLegacySentinel_shouldRefuseWithoutRebuilding() {
+        var db = new org.springframework.jdbc.core.JdbcTemplate(dataSource);
+        db.execute("CREATE TABLE tb_user (id INTEGER PRIMARY KEY, username VARCHAR(64))");
+        String schemaQuery = "SELECT type, name, sql FROM sqlite_master ORDER BY type, name";
+        var before = db.queryForList(schemaQuery);
 
-        // 新 sentinel = tb_cascade_channel 缺失 → 应重新执行建表 → 恢复全量脚本定义
-        newInitializer(dataSource).initSchemaIfEmpty();
+        assertThrows(IllegalStateException.class, () -> newInitializer(dataSource).initSchemaIfEmpty());
 
-        assertAuthoritySchema("旧坏库自愈后的数据库");
-        assertTrue(tableExists(dataSource, "tb_cascade_channel"), "自愈后末表 tb_cascade_channel 应存在");
+        assertEquals(before, db.queryForList(schemaQuery));
+        assertEquals(0, db.queryForObject("SELECT count(*) FROM tb_user", Integer.class));
     }
 }

@@ -12,6 +12,7 @@ import io.github.lunasaw.voglander.manager.domaon.dto.DeviceDTO;
 import io.github.lunasaw.voglander.manager.domaon.dto.DeviceChannelDTO;
 import io.github.lunasaw.voglander.manager.manager.DeviceManager;
 import io.github.lunasaw.voglander.manager.manager.DeviceChannelManager;
+import io.github.lunasaw.voglander.manager.manager.ImageCollectionRegionBindingManager;
 import io.github.lunasaw.voglander.service.tianyan.TianyanRegionCatalog;
 
 class ImageCollectionRegionServiceTest {
@@ -62,10 +63,10 @@ class ImageCollectionRegionServiceTest {
 
     @Test
     void runtimeEmptySettingsAndStaleDatabaseVersionDoNotRestoreLegacyAssignments() {
-        var store = mock(ImageCollectionRegionBindingStore.class);
-        when(store.current()).thenReturn(new ImageCollectionRegionBindingStore.Row(0, null, null),
-            new ImageCollectionRegionBindingStore.Row(1, "fixture-v1", "[]"),
-            new ImageCollectionRegionBindingStore.Row(2, "past-version", "[{\"deviceId\":\"d\",\"channelId\":\"c\",\"regionCode\":\"440100\"}]"));
+        var store = mock(ImageCollectionRegionBindingManager.class);
+        when(store.current()).thenReturn(new ImageCollectionRegionBindingManager.Revision(0, null, null),
+            new ImageCollectionRegionBindingManager.Revision(1, "fixture-v1", "[]"),
+            new ImageCollectionRegionBindingManager.Revision(2, "past-version", "[{\"deviceId\":\"d\",\"channelId\":\"c\",\"regionCode\":\"440100\"}]"));
         var service = new ImageCollectionRegionService(new TianyanRegionCatalog(false, "", "", ""),
             devices, channels, store, "fixture-v1", "d/c=440100");
         assertEquals("LEGACY", service.settings().source());
@@ -77,8 +78,8 @@ class ImageCollectionRegionServiceTest {
     }
 
     private ImageCollectionRegionService service(String version, String config) {
-        var store = mock(ImageCollectionRegionBindingStore.class);
-        when(store.current()).thenReturn(new ImageCollectionRegionBindingStore.Row(0, null, null));
+        var store = mock(ImageCollectionRegionBindingManager.class);
+        when(store.current()).thenReturn(new ImageCollectionRegionBindingManager.Revision(0, null, null));
         return new ImageCollectionRegionService(new TianyanRegionCatalog(false, "", "", ""), devices, channels, store, version, config);
     }
 }

@@ -20,6 +20,8 @@ import java.util.concurrent.TimeUnit;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.lunasaw.voglander.manager.domaon.dto.MediaNodeDTO;
 import io.github.lunasaw.voglander.manager.manager.MediaNodeManager;
+import io.github.lunasaw.voglander.repository.cluster.RegionalMediaRepository;
+import io.github.lunasaw.voglander.repository.config.SqliteRegionalMediaSchemaMigrator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -95,10 +97,8 @@ class RegionalMediaAdmissionsTest {
         one.setUrl("jdbc:sqlite:" + db + "?journal_mode=WAL&busy_timeout=5000");
         var two = new SQLiteDataSource();
         two.setUrl(one.getUrl());
-        var first = new RegionalMediaStore(new JdbcTemplate(one),new ObjectMapper(),one);
-        var second = new RegionalMediaStore(new JdbcTemplate(two),new ObjectMapper(),two);
-        first.migrateSqlite();
-        second.migrateSqlite();
+        var first = store(one);
+        var second = store(two);
         var nodes = mock(MediaNodeManager.class);
         var health = mock(RegionalMediaHealth.class);
         for (String id : List.of("east","west")) {
@@ -111,6 +111,12 @@ class RegionalMediaAdmissionsTest {
         }
         return new Fixture(first, second, new RegionalMediaAdmissions(first,nodes,health), new RegionalMediaAdmissions(second,nodes,health),
             new TransactionTemplate(new DataSourceTransactionManager(one)),new TransactionTemplate(new DataSourceTransactionManager(two)));
+    }
+
+    private static RegionalMediaStore store(SQLiteDataSource source) {
+        var jdbc = new JdbcTemplate(source);
+        new SqliteRegionalMediaSchemaMigrator(jdbc, source).migrate();
+        return new RegionalMediaStore(new RegionalMediaRepository(jdbc), new ObjectMapper());
     }
 
     private static void seedLabels(RegionalMediaStore store) {

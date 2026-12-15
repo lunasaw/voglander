@@ -2,7 +2,8 @@ package io.github.lunasaw.voglander.web.api.vision.plugin;
 
 import java.net.URI;
 import io.github.lunasaw.voglander.web.api.business.runtime.PythonPluginManagementSettings;
-import io.github.lunasaw.voglander.web.api.business.runtime.RuntimeSettingsStore;
+import io.github.lunasaw.voglander.manager.manager.RuntimeSettingsManager;
+import io.github.lunasaw.voglander.repository.runtime.RuntimeSettingsStore;
 import io.github.lunasaw.voglander.web.api.business.runtime.RuntimeSettingsController;
 import io.github.lunasaw.voglander.web.config.ProtocolLabRuntimeSettings;
 import io.github.lunasaw.voglander.repository.config.SqliteVisionPluginSchemaMigrator;
@@ -26,6 +27,8 @@ import org.springframework.context.annotation.*;
 import org.springframework.core.env.MapPropertySource;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
+import io.github.lunasaw.voglander.manager.manager.VisionPluginVersionManager;
+import io.github.lunasaw.voglander.repository.vision.VisionPluginVersionStore;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.web.servlet.DispatcherServlet;
 import org.springframework.web.servlet.config.annotation.EnableWebMvc;
@@ -48,8 +51,9 @@ class VisionPluginRegistryHttpTest {
     @EnableWebMvc
     @EnableAspectJAutoProxy(proxyTargetClass = true)
     @Import({HealthCheckController.class, ControllerExceptionLogAspect.class, VisionPluginRegistryController.class,
-        VisionPluginRegistry.class, VisionPluginStore.class, PythonPluginManagementSettings.class,
-        RuntimeSettingsStore.class, RuntimeSettingsController.class, ProtocolLabRuntimeSettings.class,
+        VisionPluginRegistry.class, VisionPluginStore.class,
+        VisionPluginVersionManager.class, VisionPluginVersionStore.class, PythonPluginManagementSettings.class,
+        RuntimeSettingsStore.class, RuntimeSettingsManager.class, RuntimeSettingsController.class, ProtocolLabRuntimeSettings.class,
         VisionPluginManagementCapabilityController.class, SqliteVisionPluginSchemaMigrator.class})
     static class Server {
         @Bean TomcatServletWebServerFactory factory() throws Exception {

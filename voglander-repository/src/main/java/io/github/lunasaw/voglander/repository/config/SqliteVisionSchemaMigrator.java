@@ -11,7 +11,7 @@ import org.springframework.stereotype.Component;
 
 @Component
 @ConditionalOnProperty(name = "voglander.vision.enabled", havingValue = "true")
-public class SqliteVisionSchemaMigrator {
+public class SqliteVisionSchemaMigrator implements RequiresSqliteSchema {
     private final DataSource dataSource;
 
     public SqliteVisionSchemaMigrator(DataSource dataSource) {

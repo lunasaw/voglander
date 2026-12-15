@@ -8,6 +8,7 @@ import io.github.lunasaw.voglander.common.enums.DeviceAgreementEnum;
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.server.command.media.VoglanderServerMediaCommand;
 import io.github.lunasaw.voglander.manager.manager.DeviceChannelManager;
 import io.github.lunasaw.voglander.manager.manager.DeviceManager;
+import io.github.lunasaw.voglander.manager.manager.talk.TalkLease;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import java.io.IOException;
@@ -44,8 +45,6 @@ import org.springframework.web.server.ResponseStatusException;
 public class GbTalkService {
     private static final Logger LOG = LoggerFactory.getLogger(GbTalkService.class);
     private static final int QUEUE_FRAMES = 10;
-    private static final int MAX_SESSIONS = 12;
-    private static final long NEGOTIATE_MS = 8_000, SILENCE_MS = 3_500, MAX_MS = 45_000;
     private final Signaling commands;
     private final PeerRegistry peers;
 
@@ -74,32 +73,27 @@ public class GbTalkService {
 
     private static final class Talk {
         final String token = UUID.randomUUID().toString();
-        final String device, channel, owner;
+        final TalkLease lease;
         final int ssrc;
         final Inet4Address peer;
         final DatagramChannel socket;
         final boolean duplex;
         final ArrayDeque<byte[]> downlink = new ArrayDeque<>();
-        final long created;
         final ArrayDeque<byte[]> frames = new ArrayDeque<>();
         String call;
         GbTalkRtp rtp;
         GbTalkRtp.Receiver receiver;
-        long deadline, nextFrame;
+        long nextFrame;
 
         Talk(String device, String channel, String owner, Inet4Address peer, DatagramChannel socket,
              int ssrc, long created, boolean duplex) {
-            this.device = device;
-            this.channel = channel;
-            this.owner = owner;
+            this.lease = new TalkLease(device, channel, owner, created);
             this.peer = peer;
             this.socket = socket;
             this.ssrc = ssrc;
             this.duplex = duplex;
-            this.created = created;
-            this.deadline = created + NEGOTIATE_MS;
         }
-        State state() { return new State(token, rtp == null ? "negotiating" : "ready", deadline, duplex); }
+        State state() { return new State(token, rtp == null ? "negotiating" : "ready", lease.deadline(), duplex); }
     }
 
     @Autowired
@@ -146,9 +140,12 @@ public class GbTalkService {
     public synchronized State start(String device, String channel, String owner, boolean duplex) {
         if (!enabled(device, channel)) throw error(HttpStatus.UNPROCESSABLE_ENTITY, "此通道未启用国标语音喊话");
         Inet4Address peer = peers.peer(device, channel);
-        if (sessions.size() >= MAX_SESSIONS) throw error(HttpStatus.TOO_MANY_REQUESTS, "喊话席位已满");
-        if (sessions.values().stream().anyMatch(s -> s.device.equals(device) && s.channel.equals(channel)))
-            throw error(HttpStatus.CONFLICT, "该通道正在喊话");
+        var active = sessions.values().stream().map(session -> session.lease).toList();
+        switch (TalkLease.admit(active, device, channel)) {
+            case FULL -> throw error(HttpStatus.TOO_MANY_REQUESTS, "喊话席位已满");
+            case BUSY -> throw error(HttpStatus.CONFLICT, "该通道正在喊话");
+            case AVAILABLE -> { }
+        }
         Talk talk;
         try {
             String ssrc = GbUtil.genSsrc(channel);
@@ -183,7 +180,7 @@ public class GbTalkService {
         if (s.frames.size() + pcm.length / bytes > QUEUE_FRAMES)
             throw error(HttpStatus.TOO_MANY_REQUESTS, "音频队列已满");
         for (int i = 0; i < pcm.length; i += bytes) s.frames.addLast(Arrays.copyOfRange(pcm, i, i + bytes));
-        s.deadline = Math.min(s.created + MAX_MS, System.currentTimeMillis() + SILENCE_MS);
+        s.lease.renew(System.currentTimeMillis());
     }
 
     public synchronized byte[] downlink(String id, String owner) {
@@ -211,13 +208,13 @@ public class GbTalkService {
             }
             return true;
         }
-        if (!talk.channel.equals(device) && !talk.device.equals(device)) return true;
+        if (!talk.lease.channel().equals(device) && !talk.lease.device().equals(device)) return true;
         if (talk.rtp != null) return true;
         try {
             var target = GbTalkRtp.answer(answer, talk.peer, talk.duplex);
             talk.rtp = new GbTalkRtp(talk.socket, target, talk.ssrc);
             if (talk.duplex) talk.receiver = new GbTalkRtp.Receiver(target);
-            talk.deadline = Math.min(talk.created + MAX_MS, System.currentTimeMillis() + SILENCE_MS);
+            talk.lease.renew(System.currentTimeMillis());
         } catch (IllegalArgumentException refusal) {
             finish(talk, true);
         }
@@ -228,19 +225,19 @@ public class GbTalkService {
         if (call == null) return false;
         var s = calls.get(call);
         if (s == null) return retired.containsKey(call);
-        if (s.channel.equals(device) || s.device.equals(device)) finish(s, false);
+        if (s.lease.channel().equals(device) || s.lease.device().equals(device)) finish(s, false);
         return true;
     }
 
     public synchronized void deviceOffline(String device) {
-        for (var s : List.copyOf(sessions.values())) if (s.device.equals(device)) finish(s, true);
+        for (var s : List.copyOf(sessions.values())) if (s.lease.device().equals(device)) finish(s, true);
     }
 
     private synchronized void tick() {
         long now = System.currentTimeMillis();
         retired.values().removeIf(r -> r.until() <= now);
         for (var s : List.copyOf(sessions.values())) {
-            if (now >= s.deadline) {
+            if (s.lease.expired(now)) {
                 finish(s, true);
                 continue;
             }
@@ -266,12 +263,14 @@ public class GbTalkService {
 
     private Talk owned(String id, String owner) {
         var s = sessions.get(id);
-        if (s == null || !s.owner.equals(owner)) throw error(HttpStatus.NOT_FOUND, "喊话会话已关闭或不存在");
-        if (s.deadline <= System.currentTimeMillis()) {
-            finish(s, true);
-            throw error(HttpStatus.GONE, "喊话会话已超时");
-        }
-        return s;
+        return switch (TalkLease.access(s == null ? null : s.lease, owner, System.currentTimeMillis())) {
+            case MISSING -> throw error(HttpStatus.NOT_FOUND, "喊话会话已关闭或不存在");
+            case EXPIRED -> {
+                finish(s, true);
+                throw error(HttpStatus.GONE, "喊话会话已超时");
+            }
+            case GRANTED -> s;
+        };
     }
 
     private void finish(Talk s, boolean bye) {
@@ -284,7 +283,7 @@ public class GbTalkService {
             retired.put(s.call, new Retired(System.currentTimeMillis() + 45_000, bye && s.rtp == null));
             if (bye) sendBye(s.call);
         }
-        LOG.info("[AUDIT] talk closed actor={} device={} channel={}", s.owner, s.device, s.channel);
+        LOG.info("[AUDIT] talk closed actor={} device={} channel={}", s.lease.owner(), s.lease.device(), s.lease.channel());
     }
 
     private void sendBye(String call) {

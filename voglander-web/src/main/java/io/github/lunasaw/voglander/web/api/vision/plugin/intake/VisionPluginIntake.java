@@ -19,7 +19,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
-import org.springframework.jdbc.core.JdbcTemplate;
+import io.github.lunasaw.voglander.manager.manager.VisionPluginIntakeManager;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -28,7 +28,6 @@ import org.springframework.web.server.ResponseStatusException;
 @ConditionalOnProperty(prefix = "voglander.vision-plugins", name={"enabled","intake.enabled"}, havingValue="true")
 public class VisionPluginIntake implements VisionPluginRegistry.TrustedIntake {
     private static final long MAX_BYTES=64L*1024*1024;
-    private static final int MAX_SLOTS=8;
     private static final long RECEIPT_MAX_MS=600_000;
     private static final Pattern TICKET=Pattern.compile("[a-f0-9]{32}");
     private static final Pattern SHA=Pattern.compile("[a-f0-9]{64}");
@@ -41,7 +40,7 @@ public class VisionPluginIntake implements VisionPluginRegistry.TrustedIntake {
     private static final Set<PosixFilePermission> PRIVATE_NEW=PosixFilePermissions.fromString("rw-------");
     private static final Set<PosixFilePermission> PRIVATE_READ=PosixFilePermissions.fromString("r--------");
 
-    private final JdbcTemplate jdbc;
+    private final VisionPluginIntakeManager manager;
     private final Path directory;
     private final String site;
     private final String validatorDigest;
@@ -49,17 +48,17 @@ public class VisionPluginIntake implements VisionPluginRegistry.TrustedIntake {
     private final Clock clock;
 
     @Autowired
-    public VisionPluginIntake(JdbcTemplate jdbc,
+    public VisionPluginIntake(VisionPluginIntakeManager manager,
         @Value("${voglander.vision-plugins.intake.private-directory:}") String directory,
         @Value("${voglander.vision-plugins.site-key:single-site}") String site,
         @Value("${voglander.vision-plugins.intake.validator-sha256:}") String validatorDigest,
         @Value("${voglander.vision-plugins.intake.validator-public-key:}") String validatorPublicKey) {
-        this(jdbc,directory.isEmpty() ? null : Path.of(directory),site,validatorDigest,key(validatorPublicKey),Clock.systemUTC());
+        this(manager,directory.isEmpty() ? null : Path.of(directory),site,validatorDigest,key(validatorPublicKey),Clock.systemUTC());
     }
 
-    VisionPluginIntake(JdbcTemplate jdbc,Path root,String site,String validatorDigest,PublicKey validatorKey,Clock clock) {
+    VisionPluginIntake(VisionPluginIntakeManager manager,Path root,String site,String validatorDigest,PublicKey validatorKey,Clock clock) {
         if (!matches(SITE,site) || (validatorKey!=null && !matches(SHA,validatorDigest))) throw new IllegalArgumentException("Invalid intake configuration");
-        this.jdbc=jdbc;
+        this.manager=manager;
         this.site=site;
         this.directory=root==null ? null : privateDirectory(root,site);
         this.validatorDigest=validatorDigest;
@@ -115,10 +114,7 @@ public class VisionPluginIntake implements VisionPluginRegistry.TrustedIntake {
             Files.setPosixFilePermissions(partial,PRIVATE_READ);
             Files.move(partial,immutable,StandardCopyOption.ATOMIC_MOVE);
             String sha=HexFormat.of().formatHex(digest.digest());
-            if(jdbc.update("""
-                UPDATE tb_vision_plugin_intake SET intake_state='QUARANTINED',zip_sha256=?
-                WHERE site_key=? AND ticket=? AND intake_state='RECEIVING'
-                """,sha,site,ticket)!=1) throw unavailable();
+            if (!manager.quarantine(site, ticket, sha)) throw unavailable();
             return new Ticket(ticket,"QUARANTINED",length,sha,null);
         } catch (RuntimeException | IOException failure) {
             abort(ticket,partial,immutable);
@@ -162,11 +158,10 @@ public class VisionPluginIntake implements VisionPluginRegistry.TrustedIntake {
         if (!"QUARANTINED".equals(ticket.state())) throw conflict();
         verifyBundle(ticket);
         try {
-            if(jdbc.update("""
-                UPDATE tb_vision_plugin_intake SET intake_state='ACCEPTED',manifest_sha256=?,plugin_id=?,plugin_version=?,
-                  runtime_profiles=?,receipt_until_ms=? WHERE site_key=? AND ticket=? AND intake_state='QUARANTINED' AND zip_sha256=?
-                """,proof.manifestSha256(),proof.pluginId(),proof.version(),String.join(",",proof.profiles()),
-                proof.validUntilEpochMs(),site,proof.ticket(),proof.zipSha256())!=1 && !same(require(proof.ticket()),proof)) throw conflict();
+            var acceptance = new VisionPluginIntakeManager.Acceptance(proof.ticket(), proof.zipSha256(),
+                proof.manifestSha256(), proof.pluginId(), proof.version(), String.join(",", proof.profiles()),
+                proof.validUntilEpochMs());
+            if (!manager.accept(site, acceptance) && !same(require(proof.ticket()), proof)) throw conflict();
             return require(proof.ticket()).ticket();
         } catch(DataAccessException failure) { throw unavailable(); }
     }
@@ -181,20 +176,10 @@ public class VisionPluginIntake implements VisionPluginRegistry.TrustedIntake {
     }
 
     private void reserve(String ticket,long length) {
-        for(int slot=1;slot<=MAX_SLOTS;slot++) {
-            try {
-                jdbc.update("""
-                    INSERT INTO tb_vision_plugin_intake (site_key,slot,ticket,intake_state,compressed_bytes,created_epoch_ms)
-                    VALUES (?,?,?,'RECEIVING',?,?)
-                    """,site,slot,ticket,length,clock.millis());
-                return;
-            } catch(DataAccessException possibleConflict) {
-                try {
-                    Integer occupied=jdbc.queryForObject("SELECT COUNT(*) FROM tb_vision_plugin_intake WHERE site_key=? AND slot=?",
-                        Integer.class,site,slot);
-                    if(occupied==null || occupied==0) throw unavailable();
-                } catch(DataAccessException notReady) { throw unavailable(); }
-            }
+        try {
+            if (manager.reserve(site, ticket, length, clock)) return;
+        } catch (DataAccessException failure) {
+            throw unavailable();
         }
         throw response(HttpStatus.TOO_MANY_REQUESTS,"站点隔离制品配额已满，需运维清理");
     }
@@ -204,7 +189,7 @@ public class VisionPluginIntake implements VisionPluginRegistry.TrustedIntake {
         try {
             Files.deleteIfExists(partial);
             Files.deleteIfExists(immutable);
-            jdbc.update("DELETE FROM tb_vision_plugin_intake WHERE site_key=? AND ticket=? AND intake_state='RECEIVING'",site,ticket);
+            manager.abortReceiving(site, ticket);
         } catch(IOException | DataAccessException failure) { /* fail closed: quota remains reserved */ }
     }
 
@@ -216,18 +201,14 @@ public class VisionPluginIntake implements VisionPluginRegistry.TrustedIntake {
 
     private Row byTicket(String ticket) {
         try {
-            return jdbc.query("""
-                SELECT ticket,intake_state,compressed_bytes,zip_sha256,receipt_until_ms,manifest_sha256,
-                       plugin_id,plugin_version,runtime_profiles FROM tb_vision_plugin_intake WHERE site_key=? AND ticket=?
-                """,(rs,i) -> new Row(new Ticket(rs.getString(1),rs.getString(2),rs.getLong(3),rs.getString(4),
-                nullableLong(rs,5)),rs.getString(6),rs.getString(7),rs.getString(8),rs.getString(9)),
-                site,ticket).stream().findFirst().orElse(null);
-        } catch(DataAccessException failure) { throw unavailable(); }
-    }
-
-    private static Long nullableLong(java.sql.ResultSet rs,int column) throws java.sql.SQLException {
-        long value=rs.getLong(column);
-        return rs.wasNull() ? null : value;
+            return manager.byTicket(site, ticket)
+                .map(value -> new Row(new Ticket(value.ticket(), value.state(), value.compressedBytes(),
+                    value.zipSha256(), value.acceptedUntilEpochMs()), value.manifest(), value.pluginId(),
+                    value.version(), value.profiles()))
+                .orElse(null);
+        } catch (DataAccessException failure) {
+            throw unavailable();
+        }
     }
 
     private static boolean same(Row row,ValidationReceipt proof) {

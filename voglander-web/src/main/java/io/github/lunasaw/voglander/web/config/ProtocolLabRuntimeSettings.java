@@ -13,8 +13,8 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import io.github.lunasaw.voglander.web.api.business.runtime.RuntimeSettingsController.Item;
-import io.github.lunasaw.voglander.web.api.business.runtime.RuntimeSettingsStore;
-import io.github.lunasaw.voglander.web.api.business.runtime.RuntimeSettingsStore.Definition;
+import io.github.lunasaw.voglander.manager.manager.RuntimeSettingsManager;
+import io.github.lunasaw.voglander.manager.manager.RuntimeSettingsManager.Definition;
 import org.springframework.dao.DataAccessException;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 import org.springframework.beans.factory.ObjectProvider;
@@ -38,14 +38,14 @@ public class ProtocolLabRuntimeSettings implements WebMvcConfigurer {
     private final ObjectProvider<LabKeepaliveScheduler> keepalive;
     private final ObjectProvider<LabSipClient> sip;
     private final Path flag;
-    private final RuntimeSettingsStore runtime;
+    private final RuntimeSettingsManager runtime;
     private final boolean available;
     private final ReentrantReadWriteLock lock = new ReentrantReadWriteLock(true);
     private static final String READ_LOCK = ProtocolLabRuntimeSettings.class.getName() + ".readLock";
 
     public ProtocolLabRuntimeSettings(AuthService auth, ObjectProvider<LabMediaPushService> media,
         ObjectProvider<LabKeepaliveScheduler> keepalive, ObjectProvider<LabSipClient> sip,
-        @Value("${voglander.protocol-lab.enabled:false}") boolean available, @Value("${user.home}") String home, RuntimeSettingsStore runtime) {
+        @Value("${voglander.protocol-lab.enabled:false}") boolean available, @Value("${user.home}") String home, RuntimeSettingsManager runtime) {
         this.auth = auth;
         this.media = media;
         this.keepalive = keepalive;

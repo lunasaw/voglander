@@ -16,6 +16,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import io.github.lunasaw.voglander.BaseAsyncTest;
 import io.github.lunasaw.voglander.common.exception.ServiceException;
@@ -42,6 +44,8 @@ class DeviceDeletionCacheTest extends BaseAsyncTest {
     private CacheManager caches;
     @Autowired
     private JdbcTemplate jdbc;
+    @Autowired
+    private PlatformTransactionManager transactions;
 
     private final List<DeviceDO> fixtures = new ArrayList<>();
 
@@ -84,15 +88,38 @@ class DeviceDeletionCacheTest extends BaseAsyncTest {
     @Test
     void protectedDeviceBlocksSingleAndWholeBatch() {
         DeviceDO regular = seed(UniqueKeyFactory.deviceId());
-        DeviceDO managed = seed("onvif-" + UniqueKeyFactory.deviceId());
-        warmViaChannel(regular);
-        warmViaChannel(managed);
+        String cameraId = UniqueKeyFactory.deviceId();
+        DeviceDO managed = seed("onvif-" + cameraId);
+        jdbc.update("INSERT INTO tb_onvif_device (id, label, server_id, endpoint) VALUES (?, ?, ?, ?)",
+            cameraId, "registered", "lab", "http://192.0.2.21/" + cameraId);
+        try {
+            warmViaChannel(regular);
+            warmViaChannel(managed);
 
-        assertEquals(409, controller.deleteOne(managed.getId()).getCode());
-        assertRetained(managed);
-        assertEquals(409, controller.deleteBatch(List.of(regular.getId(), managed.getId())).getCode());
-        assertRetained(regular);
-        assertRetained(managed);
+            assertEquals(409, controller.deleteOne(managed.getId()).getCode());
+            assertRetained(managed);
+            assertEquals(409, controller.deleteBatch(List.of(regular.getId(), managed.getId())).getCode());
+            assertRetained(regular);
+            assertRetained(managed);
+        } finally {
+            jdbc.update("DELETE FROM tb_onvif_device WHERE id = ?", cameraId);
+        }
+    }
+
+    @Test
+    void rollbackOfBatchDeleteKeepsBothCacheKeys() {
+        DeviceDO first = seed(UniqueKeyFactory.deviceId());
+        DeviceDO second = seed(UniqueKeyFactory.deviceId());
+        warmViaChannel(first);
+        warmViaChannel(second);
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            assertEquals(true, controller.deleteBatch(List.of(first.getId(), second.getId())).getData());
+            assertNull(devices.getById(first.getId()));
+            assertNull(devices.getById(second.getId()));
+            status.setRollbackOnly();
+        });
+        assertRetained(first);
+        assertRetained(second);
     }
 
     private DeviceDO seed(String deviceId) {

@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.lunasaw.voglander.manager.cluster.RegionalMediaPlanner.Operation;
 import io.github.lunasaw.voglander.manager.cluster.RegionalMediaTopology.NodePolicy;
 import io.github.lunasaw.voglander.manager.cluster.RegionalMediaTopology.RegionTag;
+import io.github.lunasaw.voglander.repository.cluster.RegionalMediaRepository;
+import io.github.lunasaw.voglander.repository.config.SqliteRegionalMediaSchemaMigrator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -24,13 +26,15 @@ import java.util.Set;
 import static org.junit.jupiter.api.Assertions.*;
 
 class RegionalMediaTagStoreTest {
+    @TempDir Path directory;
+
     @Test
     void legacyJsonRetainsReferencesAndOldClientDoesNotLoseTitlesOrUnassignedTags() throws Exception {
         try (var source = new SingleConnectionDataSource("jdbc:sqlite::memory:", true)) {
             var jdbc = new JdbcTemplate(source);
             var json = new ObjectMapper();
-            var store = new RegionalMediaStore(jdbc, json, source);
-            store.migrateSqlite();
+            new SqliteRegionalMediaSchemaMigrator(jdbc, source).migrate();
+            var store = new RegionalMediaStore(new RegionalMediaRepository(jdbc), json);
             jdbc.update("UPDATE tb_regional_media_policy SET revision=7, body=? WHERE id=1", """
                 {"revision":7,"dispatchEnabled":false,"deviceRegions":{"old":"legacy"},"fallbacks":{"beijing":["other"]},
                 "nodes":{"zlm-shanghai":{"region":"shanghai","capacity":64,"draining":false,"operations":["ONVIF_PULL"]}}}
@@ -67,8 +71,8 @@ class RegionalMediaTagStoreTest {
     void validatesTagLifecycleIncludingLiveAllocationsAndRejectsFreehandAssignments() {
         try (var source = new SingleConnectionDataSource("jdbc:sqlite::memory:", true)) {
             var jdbc = new JdbcTemplate(source);
-            var store = new RegionalMediaStore(jdbc, new ObjectMapper(), source);
-            store.migrateSqlite();
+            new SqliteRegionalMediaSchemaMigrator(jdbc, source).migrate();
+            var store = new RegionalMediaStore(new RegionalMediaRepository(jdbc), new ObjectMapper());
             var tags = new java.util.HashMap<>(store.read().orElseThrow().regionTags());
             tags.put("east", new RegionTag("东部", true));
             tags.put("west", new RegionTag("西部", true));
@@ -95,10 +99,11 @@ class RegionalMediaTagStoreTest {
     }
 
     @Test
-    void simultaneousTagAndTopologyWritesAllowOnlyOneRevision(@TempDir Path directory) throws Exception {
+    void simultaneousTagAndTopologyWritesAllowOnlyOneRevision() throws Exception {
         var source = new DriverManagerDataSource("jdbc:sqlite:" + directory.resolve("policy.db") + "?busy_timeout=5000");
-        var store = new RegionalMediaStore(new JdbcTemplate(source), new ObjectMapper(), source);
-        store.migrateSqlite();
+        var jdbc = new JdbcTemplate(source);
+        new SqliteRegionalMediaSchemaMigrator(jdbc, source).migrate();
+        var store = new RegionalMediaStore(new RegionalMediaRepository(jdbc), new ObjectMapper());
         var transactions = new TransactionTemplate(new DataSourceTransactionManager(source));
         var start = new CountDownLatch(1);
         var pool = Executors.newFixedThreadPool(2);

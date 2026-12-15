@@ -14,8 +14,10 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import com.alibaba.fastjson2.JSON;
 
+import io.github.lunasaw.voglander.manager.manager.ImageCollectionRegionBindingManager;
 import io.github.lunasaw.voglander.common.exception.ServiceException;
 import io.github.lunasaw.voglander.repository.config.SqliteSchemaInitializer;
+import io.github.lunasaw.voglander.repository.image.ImageCollectionRegionBindingStore;
 import io.github.lunasaw.voglander.repository.image.ImageCollectionRegionDispatchStore;
 import io.github.lunasaw.voglander.repository.image.ImageCollectionRegionRuleStore;
 import io.github.lunasaw.voglander.service.tianyan.TianyanRegionCatalog;
@@ -25,6 +27,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ImageCollectionRegionDispatchTest {
+    @TempDir Path dir;
+
     private static final String VERSION = "offline-seed-v1";
     private static final String REGION = "500000";
     private static final String CHILD = "500103";
@@ -64,7 +68,7 @@ class ImageCollectionRegionDispatchTest {
     }
 
     @Test
-    void disableRevocationRebindingAndOfflineAllFailBeforeLeasing(@TempDir Path dir) {
+    void disableRevocationRebindingAndOfflineAllFailBeforeLeasing() {
         Fixture f = new Fixture(dir);
         var rule = f.createRule();
         f.addCamera(DEVICE, 1, 1);
@@ -156,7 +160,8 @@ class ImageCollectionRegionDispatchTest {
             db.execute("CREATE TABLE IF NOT EXISTS capture_fixture (child_key VARCHAR(128) UNIQUE, task_id VARCHAR(64))");
             var catalog = new TianyanRegionCatalog(false, "", "", "", true);
             catalogIdentity = catalog.bindingIdentity();
-            var regions = new ImageCollectionRegionService(catalog, null, null, new ImageCollectionRegionBindingStore(db), "", "");
+            var regions = new ImageCollectionRegionService(catalog, null, null,
+                new ImageCollectionRegionBindingManager(new ImageCollectionRegionBindingStore(db)), "", "");
             var store = new ImageCollectionRegionDispatchStore(db);
             var rules = new ImageCollectionRegionRuleStore(db);
             policy = new ImageCollectionRegionExecutionPolicy(store, rules, regions, enabled);

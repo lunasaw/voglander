@@ -26,7 +26,7 @@
 |旧文档把所有缓存限定在 Repository，并把查重当成唯一性保证|V16 核实代理命中，先保留原键。V05、V19 区分提交失效与完成解锁。数据库唯一约束处理并发竞争|
 |旧工作流把 Wrapper 异常描述成直接返回 null|[executeWithExceptionHandling](../../voglander-integration/src/main/java/io/github/lunasaw/voglander/intergration/wrapper/common/WrapperExceptionHandler.java#L35) 将空结果或异常转换成失败 ResultDTO。业务须检查失败状态，不复制原始异常消息|
 |V11 显式开关与实际跳过不一致，V43 聚合报告可能掩盖漏跑|选中项目按当次方法对账。历史测试指南描述默认过滤，不能作为已通过证据。保留工作流 §5、小修选测和 GitHub 必需检查|
-|V48 模块测试位置偏离，V50 测试工具链接失效|测试集中 Web。存量 Integration 文件待验证发现范围后迁移，未授予永久豁免。已更正唯一键工具链接|
+|V48 模块测试位置偏离，V50 测试工具链接失效|测试集中 Web。V48 原 Integration 测试已迁入 Web，两版分别发现七个方法且全部通过。已更正唯一键工具链接|
 |实验、调度和报告代码的表面特征可能触发误报|按 V59–61 限定事务快照、显式实验开关与聚合用途。技术调度独立于业务任务开关，不能凭名称或目录放行|
 
 ## 新观察与后续决策

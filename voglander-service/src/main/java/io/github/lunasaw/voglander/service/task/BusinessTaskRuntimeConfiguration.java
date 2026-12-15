@@ -8,7 +8,6 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -25,7 +24,7 @@ class BusinessTaskRuntimeConfiguration {
     BusinessTaskRuntime businessTaskRuntime(BizTaskManager tasks, BizTaskExecutionManager executions,
         BizTaskCompletionManager completion, LongTaskHandlerRegistry handlers, RedisLockUtil lock,
         PlatformTransactionManager transaction, @Qualifier(TaskConstant.EXECUTOR_BEAN_NAME) Executor executor,
-        BusinessTaskProperties props, JdbcTemplate jdbc) {
+        BusinessTaskProperties props) {
         Clock clock = Clock.systemDefaultZone();
         var materializer = new TaskScheduleMaterializer(
             new TaskSchedulePlanner(clock, TaskConstant.DEFAULT_ALLOWED_DELAY_SECONDS),
@@ -37,7 +36,7 @@ class BusinessTaskRuntimeConfiguration {
         var dispatcher = new BizTaskDispatcher(executions, executor, worker, clock, TaskConstant.DEFAULT_SCAN_BATCH);
         var recovery = new BizTaskLeaseRecovery(executions, clock, TaskConstant.DEFAULT_SCAN_BATCH,
             TaskConstant.DEFAULT_RETRY_INITIAL_DELAY_SECONDS, TaskConstant.DEFAULT_RETRY_MAX_DELAY_SECONDS);
-        return new BusinessTaskRuntime(recovery::recoverExpiredLeases, new BusinessTaskCancellationReconciler(jdbc, tx),
+        return new BusinessTaskRuntime(recovery::recoverExpiredLeases, new BusinessTaskCancellationReconciler(tasks),
             scheduler::scanDueTasks, dispatcher::dispatchRunnableExecutions);
     }
 }

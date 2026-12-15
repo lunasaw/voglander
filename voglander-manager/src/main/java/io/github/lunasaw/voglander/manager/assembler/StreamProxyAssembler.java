@@ -42,16 +42,16 @@ public class StreamProxyAssembler {
         streamProxyDO.setDescription(dto.getDescription());
         streamProxyDO.setServerId(dto.getServerId());
 
-        // Handle extend field conversion - prioritize extend string over extendObj
-        if (dto.getExtend() != null) {
-            streamProxyDO.setExtend(dto.getExtend());
-        } else if (dto.getExtendObj() != null) {
-            streamProxyDO.setExtend(JSON.toJSONString(dto.getExtendObj()));
-        } else {
-            streamProxyDO.setExtend(null);
-        }
-
+        streamProxyDO.setExtend(persistedExtend(dto));
         return streamProxyDO;
+    }
+
+    /** 写入和精确筛选共用原始扩展值，只有未提供原文时才序列化结构化参数。 */
+    public String persistedExtend(StreamProxyDTO dto) {
+        if (dto.getExtend() != null) {
+            return dto.getExtend();
+        }
+        return dto.getExtendObj() == null ? null : JSON.toJSONString(dto.getExtendObj());
     }
 
     /**

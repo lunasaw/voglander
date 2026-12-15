@@ -16,6 +16,7 @@ import org.springframework.jdbc.datasource.DataSourceUtils;
 import io.github.lunasaw.voglander.BaseTest;
 import io.github.lunasaw.voglander.common.exception.ServiceException;
 import io.github.lunasaw.voglander.manager.domaon.dto.task.BizTaskAccessScopeDTO;
+import io.github.lunasaw.voglander.manager.manager.ImageCollectionRegionBindingManager;
 import io.github.lunasaw.voglander.manager.service.DeviceChannelService;
 import io.github.lunasaw.voglander.manager.service.DeviceService;
 import io.github.lunasaw.voglander.repository.entity.DeviceChannelDO;
@@ -32,7 +33,7 @@ class ImageCollectionRegionalFlowIntegrationTest extends BaseTest {
     @Autowired private DataSource dataSource;
     @Autowired private io.github.lunasaw.voglander.manager.manager.DeviceManager deviceManager;
     @Autowired private io.github.lunasaw.voglander.manager.manager.DeviceChannelManager channelManager;
-    @Autowired private ImageCollectionRegionBindingStore bindings;
+    @Autowired private ImageCollectionRegionBindingManager bindings;
     @org.junit.jupiter.api.io.TempDir java.nio.file.Path fixtureDir;
 
     @Test

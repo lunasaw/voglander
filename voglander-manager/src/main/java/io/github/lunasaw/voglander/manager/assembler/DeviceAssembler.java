@@ -3,6 +3,7 @@ package io.github.lunasaw.voglander.manager.assembler;
 
 import io.github.lunasaw.voglander.common.enums.DeviceAgreementEnum;
 import io.github.lunasaw.voglander.manager.domaon.dto.DeviceDTO;
+import io.github.lunasaw.voglander.manager.domaon.qo.DeviceExactQuery;
 import io.github.lunasaw.voglander.repository.entity.DeviceDO;
 import org.springframework.stereotype.Component;
 
@@ -19,6 +20,27 @@ import java.util.stream.Collectors;
  */
 @Component
 public class DeviceAssembler {
+
+    /** 旧分页和计数直接匹配原始扩展串，不执行详情转换中的解析和默认值填充。 */
+    public static DeviceExactQuery toExactQuery(DeviceDO device) {
+        DeviceDTO filter = new DeviceDTO();
+        if (device != null) {
+            filter.setId(device.getId());
+            filter.setCreateTime(device.getCreateTime());
+            filter.setUpdateTime(device.getUpdateTime());
+            filter.setDeviceId(device.getDeviceId());
+            filter.setStatus(device.getStatus());
+            filter.setName(device.getName());
+            filter.setIp(device.getIp());
+            filter.setPort(device.getPort());
+            filter.setRegisterTime(device.getRegisterTime());
+            filter.setKeepaliveTime(device.getKeepaliveTime());
+            filter.setServerIp(device.getServerIp());
+            filter.setType(device.getType());
+            filter.setExtend(device.getExtend());
+        }
+        return new DeviceExactQuery(filter);
+    }
 
     /**
      * 将 DeviceDO 转换为 DeviceDTO

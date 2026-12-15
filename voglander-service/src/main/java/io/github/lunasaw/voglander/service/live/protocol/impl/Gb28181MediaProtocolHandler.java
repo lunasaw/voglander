@@ -54,6 +54,11 @@ public class Gb28181MediaProtocolHandler implements MediaProtocolHandler {
     }
 
     @Override
+    public boolean supportsPlayback() {
+        return true;
+    }
+
+    @Override
     public MediaEstablishResult establish(MediaEstablishContext ctx) {
         ZlmNode node = ctx.getNode();
         String streamId = ctx.getStreamId();

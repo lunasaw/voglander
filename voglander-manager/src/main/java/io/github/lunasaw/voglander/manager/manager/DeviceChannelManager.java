@@ -148,7 +148,7 @@ public class DeviceChannelManager {
         return deleteDeviceChannelInternal(deviceChannelDO.getId(), "删除设备通道");
     }
 
-    public DeviceChannelDO getByDeviceId(String deviceId, String channelId) {
+    private DeviceChannelDO getByDeviceId(String deviceId, String channelId) {
         Assert.hasText(deviceId, "设备ID不能为空");
         Assert.hasText(channelId, "通道ID不能为空");
         QueryWrapper<DeviceChannelDO> queryWrapper = new QueryWrapper<DeviceChannelDO>().eq("device_id", deviceId)
@@ -158,7 +158,7 @@ public class DeviceChannelManager {
 
     public DeviceChannelDTO getDtoByDeviceId(String deviceId, String channelId) {
         DeviceChannelDO byDeviceId = getByDeviceId(deviceId, channelId);
-        return DeviceChannelDTO.convertDTO(byDeviceId);
+        return DeviceChannelAssembler.fromEntity(byDeviceId);
     }
 
     /**
@@ -166,27 +166,47 @@ public class DeviceChannelManager {
      */
     public DeviceChannelDTO getDeviceChannelDTOById(Long id) {
         DeviceChannelDO deviceChannelDO = deviceChannelService.getById(id);
-        return DeviceChannelDTO.convertDTO(deviceChannelDO);
+        return DeviceChannelAssembler.fromEntity(deviceChannelDO);
     }
 
     /**
      * 根据条件获取设备通道DTO
      */
-    public DeviceChannelDTO getDeviceChannelDTOByEntity(DeviceChannelDO deviceChannel) {
-        QueryWrapper<DeviceChannelDO> query = new QueryWrapper<>(deviceChannel).last("limit 1");
+    DeviceChannelDTO getDeviceChannelDTOByEntity(DeviceChannelDO deviceChannel) {
+        LambdaQueryWrapper<DeviceChannelDO> query = exactChannelQuery(deviceChannel).last("limit 1");
         DeviceChannelDO deviceChannelDO = deviceChannelService.getOne(query);
-        return DeviceChannelDTO.convertDTO(deviceChannelDO);
+        return DeviceChannelAssembler.fromEntity(deviceChannelDO);
     }
 
     /**
      * 获取设备通道DTO列表
      */
-    public List<DeviceChannelDTO> listDeviceChannelDTO(DeviceChannelDO deviceChannel) {
-        QueryWrapper<DeviceChannelDO> query = new QueryWrapper<>(deviceChannel);
+    List<DeviceChannelDTO> listDeviceChannelDTO(DeviceChannelDO deviceChannel) {
+        LambdaQueryWrapper<DeviceChannelDO> query = exactChannelQuery(deviceChannel);
         List<DeviceChannelDO> deviceChannelList = deviceChannelService.list(query);
         return deviceChannelList.stream()
-                .map(DeviceChannelDTO::convertDTO)
+                .map(DeviceChannelAssembler::fromEntity)
                 .collect(Collectors.toList());
+    }
+
+    // 保留原实体查询的等值语义，只有 null 才跳过条件，空字符串和 0 参与匹配。
+    private LambdaQueryWrapper<DeviceChannelDO> exactChannelQuery(DeviceChannelDO filter) {
+        var query = new LambdaQueryWrapper<DeviceChannelDO>();
+        if (filter == null) {
+            return query;
+        }
+        return query
+            .eq(filter.getId() != null, DeviceChannelDO::getId, filter.getId())
+            .eq(filter.getCreateTime() != null, DeviceChannelDO::getCreateTime, filter.getCreateTime())
+            .eq(filter.getUpdateTime() != null, DeviceChannelDO::getUpdateTime, filter.getUpdateTime())
+            .eq(filter.getStatus() != null, DeviceChannelDO::getStatus, filter.getStatus())
+            .eq(filter.getChannelId() != null, DeviceChannelDO::getChannelId, filter.getChannelId())
+            .eq(filter.getDeviceId() != null, DeviceChannelDO::getDeviceId, filter.getDeviceId())
+            .eq(filter.getName() != null, DeviceChannelDO::getName, filter.getName())
+            .eq(filter.getExtend() != null, DeviceChannelDO::getExtend, filter.getExtend())
+            .eq(filter.getLastSeenTime() != null, DeviceChannelDO::getLastSeenTime, filter.getLastSeenTime())
+            .eq(filter.getStatusSource() != null, DeviceChannelDO::getStatusSource, filter.getStatusSource())
+            .eq(filter.getMissingCount() != null, DeviceChannelDO::getMissingCount, filter.getMissingCount());
     }
 
     /** Ignore the synthetic device-self catalog row. */
@@ -237,14 +257,14 @@ public class DeviceChannelManager {
     /**
      * 分页查询设备通道DTO
      */
-    public Page<DeviceChannelDTO> pageQuery(int page, int size, QueryWrapper<DeviceChannelDO> query) {
+    Page<DeviceChannelDTO> pageQuery(int page, int size, QueryWrapper<DeviceChannelDO> query) {
         Page<DeviceChannelDO> queryPage = new Page<>(page, size);
         Page<DeviceChannelDO> pageInfo = deviceChannelService.page(queryPage, query);
 
         // 转换为DTO分页对象
         Page<DeviceChannelDTO> resultPage = new Page<>(page, size);
         List<DeviceChannelDTO> dtoList = pageInfo.getRecords().stream()
-                .map(DeviceChannelDTO::convertDTO)
+                .map(DeviceChannelAssembler::fromEntity)
                 .collect(Collectors.toList());
 
         resultPage.setRecords(dtoList);
@@ -266,7 +286,7 @@ public class DeviceChannelManager {
         // 转换为DTO分页对象
         Page<DeviceChannelDTO> resultPage = new Page<>(page, size);
         List<DeviceChannelDTO> dtoList = pageInfo.getRecords().stream()
-                .map(DeviceChannelDTO::convertDTO)
+                .map(DeviceChannelAssembler::fromEntity)
                 .collect(Collectors.toList());
 
         resultPage.setRecords(dtoList);
@@ -302,7 +322,7 @@ public class DeviceChannelManager {
             throw new ServiceException("设备通道已存在: " + deviceChannelDTO.getChannelId());
         }
 
-        DeviceChannelDO deviceChannelDO = DeviceChannelDTO.convertDO(deviceChannelDTO);
+        DeviceChannelDO deviceChannelDO = DeviceChannelAssembler.toLegacyEntity(deviceChannelDTO);
         deviceChannelDO.setCreateTime(LocalDateTime.now());
 
         // 调用统一入口方法
@@ -353,7 +373,7 @@ public class DeviceChannelManager {
             throw new ServiceException("设备通道不存在，ID: " + deviceChannelDTO.getId());
         }
 
-        DeviceChannelDO deviceChannelDO = DeviceChannelDTO.convertDO(deviceChannelDTO);
+        DeviceChannelDO deviceChannelDO = DeviceChannelAssembler.toLegacyEntity(deviceChannelDTO);
         deviceChannelDO.setUpdateTime(LocalDateTime.now());
 
         // 调用统一入口方法
@@ -400,12 +420,7 @@ public class DeviceChannelManager {
         String lockKey = DEVICE_CHANNEL_LOCK_PREFIX + deviceChannelDO.getDeviceId() + ":" +
             (deviceChannelDO.getChannelId() != null ? deviceChannelDO.getChannelId() : "new");
 
-        try {
-            // 获取分布式锁
-            if (!redisLockUtil.tryLock(lockKey, 5)) {
-                throw new ServiceException("系统繁忙，请稍后重试");
-            }
-
+        try (var write = redisLockUtil.acquireForWrite(lockKey, 5)) {
             boolean isUpdate = deviceChannelDO.getId() != null;
             boolean result;
 
@@ -416,8 +431,7 @@ public class DeviceChannelManager {
             }
 
             if (result) {
-                // 清理相关缓存
-                clearDeviceChannelCache(deviceChannelDO.getDeviceId(), deviceChannelDO.getChannelId(), deviceChannelDO.getId());
+                write.invalidateAfterCommit(() -> clearDeviceChannelCache(deviceChannelDO.getDeviceId(), deviceChannelDO.getChannelId(), deviceChannelDO.getId()));
 
                 log.info("{}成功，设备ID：{}，通道ID：{}，数据库ID：{}", operationType,
                     deviceChannelDO.getDeviceId(), deviceChannelDO.getChannelId(), deviceChannelDO.getId());
@@ -429,9 +443,6 @@ public class DeviceChannelManager {
             log.error("{}失败，设备ID：{}，通道ID：{}，错误信息：{}", operationType,
                 deviceChannelDO.getDeviceId(), deviceChannelDO.getChannelId(), e.getMessage());
             throw e;
-        } finally {
-            // 释放分布式锁
-            redisLockUtil.unLock(lockKey);
         }
     }
 
@@ -453,17 +464,11 @@ public class DeviceChannelManager {
 
         String lockKey = DEVICE_CHANNEL_LOCK_PREFIX + existingChannel.getDeviceId() + ":" + existingChannel.getChannelId();
 
-        try {
-            // 获取分布式锁
-            if (!redisLockUtil.tryLock(lockKey, 5)) {
-                throw new ServiceException("系统繁忙，请稍后重试");
-            }
-
+        try (var write = redisLockUtil.acquireForWrite(lockKey, 5)) {
             boolean result = deviceChannelService.removeById(deviceChannelId);
 
             if (result) {
-                // 清理相关缓存
-                clearDeviceChannelCache(existingChannel.getDeviceId(), existingChannel.getChannelId(), deviceChannelId);
+                write.invalidateAfterCommit(() -> clearDeviceChannelCache(existingChannel.getDeviceId(), existingChannel.getChannelId(), deviceChannelId));
 
                 log.info("{}成功，设备ID：{}，通道ID：{}，数据库ID：{}", operationType,
                     existingChannel.getDeviceId(), existingChannel.getChannelId(), deviceChannelId);
@@ -475,9 +480,6 @@ public class DeviceChannelManager {
             log.error("{}失败，设备ID：{}，通道ID：{}，错误信息：{}", operationType,
                 existingChannel.getDeviceId(), existingChannel.getChannelId(), e.getMessage());
             throw e;
-        } finally {
-            // 释放分布式锁
-            redisLockUtil.unLock(lockKey);
         }
     }
 
@@ -1012,12 +1014,7 @@ public class DeviceChannelManager {
     }
 
     private int doBatchUpsertWithStatus(String deviceId, List<DeviceChannelDTO> dtoList) {
-        /* 同批内去重，保留后者 */
-        Map<String, DeviceChannelDTO> dedup = new LinkedHashMap<>();
-        for (DeviceChannelDTO dto : dtoList) {
-            if (dto == null || dto.getChannelId() == null) continue;
-            dedup.put(dto.getChannelId(), dto);
-        }
+        var dedup = CatalogChanges.index(dtoList);
         if (dedup.isEmpty()) return 0;
 
         /* R5：设备锁内只读一次快照，用于区分新增、更新和缺失。 */
@@ -1034,25 +1031,10 @@ public class DeviceChannelManager {
 
     private int writeCatalog(String deviceId, Map<String, DeviceChannelDTO> dedup,
                              Map<String, DeviceChannelDO> snapshot) {
-        List<DeviceChannelDO> toInsert = new ArrayList<>();
-        List<DeviceChannelDO> toUpdate = new ArrayList<>();
         LocalDateTime now = LocalDateTime.now();
-
-        for (Map.Entry<String, DeviceChannelDTO> e : dedup.entrySet()) {
-            DeviceChannelDTO dto = e.getValue();
-            DeviceChannelDO exist = snapshot.get(e.getKey());
-            DeviceChannelDO target = deviceChannelAssembler.dtoToDo(dto);
-            target.setUpdateTime(now);
-
-            if (exist != null) {
-                target.setId(exist.getId());
-                toUpdate.add(target);
-            } else {
-                target.setCreateTime(now);
-                target.setMissingCount(0);
-                toInsert.add(target);
-            }
-        }
+        var changes = CatalogChanges.plan(dedup, snapshot, deviceChannelAssembler, now);
+        var toUpdate = changes.updates();
+        var toInsert = changes.inserts();
 
         int affected = 0;
         if (!toUpdate.isEmpty()) {
@@ -1261,10 +1243,7 @@ public class DeviceChannelManager {
                                             Map<String, DeviceChannelDO> snapshot, LocalDateTime now) {
         if (!missingScanEnabled || snapshot.isEmpty()) return 0;
 
-        List<Long> missingIds = snapshot.entrySet().stream()
-            .filter(e -> !presentIds.contains(e.getKey()))
-            .map(e -> e.getValue().getId())
-            .collect(Collectors.toList());
+        List<Long> missingIds = CatalogChanges.missingIds(presentIds, snapshot);
         if (missingIds.isEmpty()) return 0;
 
         int totalAffected = 0;

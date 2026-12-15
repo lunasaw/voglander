@@ -6,18 +6,17 @@ import java.util.stream.Collectors;
 import io.github.lunasaw.voglander.common.constant.ApiConstant;
 import io.github.lunasaw.voglander.common.domain.AjaxResult;
 import io.github.lunasaw.voglander.manager.domaon.dto.MediaNodeDTO;
+import io.github.lunasaw.voglander.manager.domaon.qo.MediaNodeQuery;
 import io.github.lunasaw.voglander.manager.manager.MediaNodeManager;
-import io.github.lunasaw.voglander.repository.entity.MediaNodeDO;
 import io.github.lunasaw.voglander.web.api.medianode.assembler.MediaNodeWebAssembler;
 import io.github.lunasaw.voglander.web.api.medianode.req.MediaNodeCreateReq;
+import io.github.lunasaw.voglander.web.api.medianode.req.MediaNodeFilterReq;
 import io.github.lunasaw.voglander.web.api.medianode.req.MediaNodeUpdateReq;
 import io.github.lunasaw.voglander.web.api.medianode.vo.MediaNodeListResp;
 import io.github.lunasaw.voglander.web.api.medianode.vo.MediaNodeVO;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
-import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -73,8 +72,8 @@ public class MediaNodeController {
 
     @GetMapping("/get")
     @Operation(summary = "根据条件查询节点", description = "通过节点实体条件查询流媒体节点信息")
-    public AjaxResult<MediaNodeVO> getByEntity(MediaNodeDO mediaNode) {
-        MediaNodeDTO mediaNodeDTO = mediaNodeManager.getMediaNodeDTOByEntity(mediaNode);
+    public AjaxResult<MediaNodeVO> getByEntity(MediaNodeFilterReq mediaNode) {
+        MediaNodeDTO mediaNodeDTO = mediaNodeManager.getMediaNodeDTOByEntity(MediaNodeQuery.from(mediaNode));
         if (mediaNodeDTO == null) {
             return AjaxResult.error("节点不存在");
         }
@@ -84,8 +83,8 @@ public class MediaNodeController {
 
     @GetMapping("/list")
     @Operation(summary = "获取节点列表", description = "根据条件获取流媒体节点列表")
-    public AjaxResult<List<MediaNodeVO>> list(MediaNodeDO mediaNode) {
-        List<MediaNodeDTO> mediaNodeDTOList = mediaNodeManager.listMediaNodeDTO(mediaNode);
+    public AjaxResult<List<MediaNodeVO>> list(MediaNodeFilterReq mediaNode) {
+        List<MediaNodeDTO> mediaNodeDTOList = mediaNodeManager.listMediaNodeDTO(MediaNodeQuery.from(mediaNode));
         List<MediaNodeVO> mediaNodeVOList = mediaNodeDTOList.stream()
                 .map(MediaNodeVO::convertVO)
                 .collect(Collectors.toList());
@@ -119,8 +118,8 @@ public class MediaNodeController {
     public AjaxResult<MediaNodeListResp> listPageByEntity(
         @Parameter(description = "页码") @PathVariable(value = "page") int page,
         @Parameter(description = "每页大小") @PathVariable(value = "size") int size,
-        MediaNodeDO mediaNode) {
-        QueryWrapper<MediaNodeDO> query = Wrappers.query(mediaNode);
+        MediaNodeFilterReq mediaNode) {
+        MediaNodeDTO query = MediaNodeWebAssembler.toPageFilter(mediaNode);
         Page<MediaNodeDTO> pageInfo = mediaNodeManager.pageQuery(page, size, query);
 
         return AjaxResult.success(MediaNodeWebAssembler.toListResp(pageInfo));
@@ -231,9 +230,12 @@ public class MediaNodeController {
 
     @DeleteMapping("/deleteByCondition")
     @Operation(summary = "根据条件删除节点", description = "根据指定条件删除流媒体节点")
-    public AjaxResult deleteByCondition(@RequestBody MediaNodeDO mediaNode) {
+    public AjaxResult deleteByCondition(@RequestBody MediaNodeFilterReq mediaNode) {
         try {
-            int successCount = mediaNodeManager.deleteMediaNodeByCondition(mediaNode);
+            int successCount = mediaNodeManager.deleteMediaNodeByCondition(MediaNodeQuery.from(mediaNode));
+            if (successCount == MediaNodeManager.MISSING_DELETE_CONDITION) {
+                return AjaxResult.error("按条件删除失败: 请指定有效的节点筛选条件");
+            }
             return AjaxResult.success("成功删除 " + successCount + " 个节点");
         } catch (Exception e) {
             return AjaxResult.error("按条件删除失败: " + e.getMessage());

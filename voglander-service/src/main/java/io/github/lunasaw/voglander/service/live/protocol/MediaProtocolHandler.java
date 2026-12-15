@@ -26,6 +26,11 @@ public interface MediaProtocolHandler {
      */
     Set<Integer> supportProtocols();
 
+    /** 默认仅支持直播，录像回放需由对应协议处理器显式声明。 */
+    default boolean supportsPlayback() {
+        return false;
+    }
+
     /**
      * 建流：让流以 {@code ctx.streamId} 进入 {@code ctx.node} 指定的 ZLM 节点。
      * 仅负责下发协议指令，<strong>不等待流就绪</strong>（就绪由编排层 on_stream_changed future 处理）。

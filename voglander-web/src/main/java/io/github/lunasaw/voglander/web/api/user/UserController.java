@@ -7,7 +7,7 @@ import io.github.lunasaw.voglander.common.exception.ServiceExceptionEnum;
 import io.github.lunasaw.voglander.manager.domaon.dto.UserDTO;
 import io.github.lunasaw.voglander.web.api.user.vo.UserInfoVO;
 import io.github.lunasaw.voglander.manager.service.AuthService;
-import io.github.lunasaw.voglander.manager.service.UserService;
+import io.github.lunasaw.voglander.manager.manager.UserManager;
 import io.github.lunasaw.voglander.web.api.user.assembler.UserWebAssembler;
 import io.github.lunasaw.voglander.web.api.user.req.UserCreateReq;
 import io.github.lunasaw.voglander.web.api.user.req.UserQueryReq;
@@ -49,7 +49,7 @@ public class UserController {
     private AuthService authService;
 
     @Autowired
-    private UserService userService;
+    private UserManager userManager;
 
     /**
      * 获取用户信息
@@ -83,7 +83,7 @@ public class UserController {
         content = @Content(schema = @Schema(implementation = UserListResp.class)))
     public AjaxResult<UserListResp> getUserList(@Parameter(description = "查询条件") UserQueryReq req) {
         UserDTO dto = UserWebAssembler.toDTO(req);
-        IPage<UserDTO> page = userService.getUserList(dto);
+        IPage<UserDTO> page = userManager.getUserList(dto);
 
         return AjaxResult.success(UserWebAssembler.toListResp(page));
     }
@@ -96,7 +96,7 @@ public class UserController {
     @ApiResponse(responseCode = "200", description = "获取成功",
         content = @Content(schema = @Schema(implementation = UserVO.class)))
     public AjaxResult<UserVO> getUserById(@Parameter(description = "用户ID") @PathVariable Long id) {
-        UserDTO userDTO = userService.getUserById(id);
+        UserDTO userDTO = userManager.getUserById(id);
         if (userDTO == null) {
             throw new ServiceException(ServiceExceptionEnum.BUSINESS_EXCEPTION.getCode(), "用户不存在");
         }
@@ -113,7 +113,7 @@ public class UserController {
     @ApiResponse(responseCode = "200", description = "创建成功")
     public AjaxResult<Long> createUser(@Parameter(description = "用户创建信息") @Valid @RequestBody UserCreateReq req) {
         UserDTO dto = UserWebAssembler.toDTO(req);
-        Long userId = userService.createUser(dto);
+        Long userId = userManager.createUser(dto);
         return AjaxResult.success(userId);
     }
 
@@ -131,7 +131,7 @@ public class UserController {
         req.setId(id);
 
         UserDTO dto = UserWebAssembler.toDTO(req);
-        boolean result = userService.updateUser(id, dto);
+        boolean result = userManager.updateUser(id, dto);
         return AjaxResult.success(result);
     }
 
@@ -142,7 +142,7 @@ public class UserController {
     @Operation(summary = "删除用户", description = "根据用户ID删除用户")
     @ApiResponse(responseCode = "200", description = "删除成功")
     public AjaxResult<Boolean> deleteUser(@Parameter(description = "用户ID") @PathVariable Long id) {
-        boolean result = userService.deleteUser(id);
+        boolean result = userManager.deleteUser(id);
         return AjaxResult.success(result);
     }
 
@@ -156,7 +156,7 @@ public class UserController {
         @Parameter(description = "用户名") @PathVariable String username,
         @Parameter(description = "排除的用户ID") Long excludeId) {
 
-        boolean exists = userService.isUsernameExists(username, excludeId);
+        boolean exists = userManager.isUsernameExists(username, excludeId);
         return AjaxResult.success(exists);
     }
 
@@ -170,7 +170,7 @@ public class UserController {
         @Parameter(description = "邮箱") @PathVariable String email,
         @Parameter(description = "排除的用户ID") Long excludeId) {
 
-        boolean exists = userService.isEmailExists(email, excludeId);
+        boolean exists = userManager.isEmailExists(email, excludeId);
         return AjaxResult.success(exists);
     }
 
@@ -184,7 +184,7 @@ public class UserController {
         @Parameter(description = "手机号") @PathVariable String phone,
         @Parameter(description = "排除的用户ID") Long excludeId) {
 
-        boolean exists = userService.isPhoneExists(phone, excludeId);
+        boolean exists = userManager.isPhoneExists(phone, excludeId);
         return AjaxResult.success(exists);
     }
 }

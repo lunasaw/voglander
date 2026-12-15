@@ -2,6 +2,7 @@ package io.github.lunasaw.voglander.web.api.vision.plugin.events;
 
 import io.github.lunasaw.voglander.common.constant.task.TaskConstant;
 import io.github.lunasaw.voglander.manager.domaon.dto.UserDTO;
+import io.github.lunasaw.voglander.manager.manager.vision.VisionPluginEventManager;
 import io.github.lunasaw.voglander.service.vision.plugin.events.VisionPluginRuntimeTask;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -9,6 +10,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Import;
 
 import javax.sql.DataSource;
 import java.sql.SQLException;
@@ -18,6 +20,7 @@ import java.util.Optional;
 /** Single-site authenticated operator access, independent of upload approval or the built-in admin ID. */
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnProperty(prefix = "voglander.vision.plugins", name = "native-runtime-binding-enabled", havingValue = "true")
+@Import(VisionPluginEventManager.class)
 public class NativeVisionPluginTaskReadAccess {
     @Bean
     VisionPlanExecutionScope visionPlanExecutionScope(
@@ -27,13 +30,18 @@ public class NativeVisionPluginTaskReadAccess {
         return new VisionPlanExecutionScope(site, assignments.getIfUnique(), access);
     }
 
-    @Bean
-    public VisionPluginRuntimeTask nativeVisionPluginRuntime(DataSource source,
+    public VisionPluginRuntimeTask nativeVisionPluginRuntime(DataSource source, String site,
+        ObjectProvider<VisionPluginRuntimeTask.PublishedCpuProfileLookup> catalog) {
+        return runtime(new VisionPluginEventManager(source), site, catalog);
+    }
+
+    @Bean("nativeVisionPluginRuntime")
+    VisionPluginRuntimeTask runtime(VisionPluginEventManager events,
         @Value("${voglander.vision-plugins.site-key:single-site}") String site,
         ObjectProvider<VisionPluginRuntimeTask.PublishedCpuProfileLookup> catalog) {
         var published = catalog.getIfUnique();
-        return new VisionPluginRuntimeTask(source, Clock.systemDefaultZone(), site,
-            published == null ? (s, p, v, r, d) -> Optional.empty() : published);
+        return new VisionPluginRuntimeTask(Clock.systemDefaultZone(), site,
+            published == null ? (s, p, v, r, d) -> Optional.empty() : published, events);
     }
 
     @Bean

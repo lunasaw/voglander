@@ -7,18 +7,16 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 
-import org.springframework.jdbc.core.JdbcTemplate;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 
 import io.github.lunasaw.voglander.common.constant.device.DeviceConstant;
 import io.github.lunasaw.voglander.manager.manager.DeviceChannelManager;
 import io.github.lunasaw.voglander.manager.manager.DeviceManager;
+import io.github.lunasaw.voglander.manager.manager.DevicePositionQueryManager;
 
 /** Translates independently generated fixture media aliases into registered platform channels. */
 final class LoopbackVisionTaskInput implements VisionTaskInput {
@@ -29,24 +27,24 @@ final class LoopbackVisionTaskInput implements VisionTaskInput {
     private final URI worker;
     private final DeviceManager devices;
     private final DeviceChannelManager channels;
-    private final JdbcTemplate jdbc;
+    private final DevicePositionQueryManager positions;
     private final FixtureBindings bindings;
     private final boolean gcj02;
     private final OnvifPersonSource onvif;
 
     LoopbackVisionTaskInput(String internalToken, DeviceManager devices, DeviceChannelManager channels,
-        JdbcTemplate jdbc, FixtureBindings bindings, String coordinateSystem, OnvifPersonSource onvif) {
-        this(internalToken, devices, channels, jdbc, bindings, coordinateSystem, onvif, WORKER);
+        DevicePositionQueryManager positions, FixtureBindings bindings, String coordinateSystem, OnvifPersonSource onvif) {
+        this(internalToken, devices, channels, positions, bindings, coordinateSystem, onvif, WORKER);
     }
 
     LoopbackVisionTaskInput(String internalToken, DeviceManager devices, DeviceChannelManager channels,
-        JdbcTemplate jdbc, FixtureBindings bindings, String coordinateSystem, OnvifPersonSource onvif, URI worker) {
+        DevicePositionQueryManager positions, FixtureBindings bindings, String coordinateSystem, OnvifPersonSource onvif, URI worker) {
         if (internalToken.length() < 32) throw new IllegalArgumentException("Missing vision task worker token");
         this.internalToken = internalToken;
         this.worker = worker;
         this.devices = devices;
         this.channels = channels;
-        this.jdbc = jdbc;
+        this.positions = positions;
         this.bindings = bindings;
         this.onvif = onvif;
         gcj02 = "GCJ02".equalsIgnoreCase(coordinateSystem);
@@ -130,24 +128,8 @@ final class LoopbackVisionTaskInput implements VisionTaskInput {
 
     @Override public VisionObservation.Position positionAt(Work work, Instant at) {
         if (!gcj02) return null;
-        var limit = LocalDateTime.ofInstant(at, ZoneId.systemDefault());
-        return jdbc.query("""
-            SELECT longitude,latitude FROM tb_device_position
-            WHERE device_id=? AND create_time<=? AND position_time<=?
-            ORDER BY position_time DESC,id DESC LIMIT 1
-            """, bind -> {
-            bind.setString(1, work.deviceId());
-            bind.setObject(2, limit);
-            bind.setObject(3, limit);
-        }, (row, idx) -> {
-            try {
-                double lng = Double.parseDouble(row.getString(1));
-                double lat = Double.parseDouble(row.getString(2));
-                return lng == 0.0 && lat == 0.0 ? null : new VisionObservation.Position(lng, lat);
-            } catch (NullPointerException | IllegalArgumentException invalid) {
-                return null;
-            }
-        }).stream().filter(java.util.Objects::nonNull).findFirst().orElse(null);
+        var point = positions.reportedAndReceivedBy(work.deviceId(), at);
+        return point == null ? null : new VisionObservation.Position(point.longitude(), point.latitude());
     }
 
     private static JSONObject window(VisionTaskTemplate.Plan plan) {

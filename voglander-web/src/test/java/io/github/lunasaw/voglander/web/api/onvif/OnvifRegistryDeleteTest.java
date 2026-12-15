@@ -9,12 +9,8 @@ import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.DataSourceTransactionManager;
-import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
-import org.springframework.transaction.interceptor.TransactionInterceptor;
 import org.springframework.web.server.ResponseStatusException;
 import org.sqlite.SQLiteDataSource;
 
@@ -31,17 +27,12 @@ class OnvifRegistryDeleteTest {
         source.setUrl("jdbc:sqlite:" + directory.resolve("registry.db"));
         db = new JdbcTemplate(source);
         db.execute("CREATE TABLE tb_onvif_device (id TEXT PRIMARY KEY)");
-        db.execute("CREATE TABLE tb_device (device_id TEXT, type INTEGER)");
+        db.execute("CREATE TABLE tb_device (id INTEGER PRIMARY KEY AUTOINCREMENT, device_id TEXT, type INTEGER)");
         db.update("INSERT INTO tb_onvif_device VALUES ('one'),('two')");
-        db.update("INSERT INTO tb_device VALUES ('onvif-one',?),('onvif-two',?),('onvif-one',-1)",
+        db.update("INSERT INTO tb_device (device_id, type) VALUES ('onvif-one',?),('onvif-two',?),('onvif-one',-1)",
             DeviceAgreementEnum.ONVIF_IPC.getType(), DeviceAgreementEnum.ONVIF_IPC.getType());
 
-        TransactionInterceptor interceptor = new TransactionInterceptor();
-        interceptor.setTransactionManager(new DataSourceTransactionManager(source));
-        interceptor.setTransactionAttributeSource(new AnnotationTransactionAttributeSource());
-        ProxyFactory factory = new ProxyFactory(new OnvifRegistry(db));
-        factory.addAdvice(interceptor);
-        registry = (OnvifRegistry) factory.getProxy();
+        registry = OnvifRegistryTestFixture.registry(db);
     }
 
     @Test

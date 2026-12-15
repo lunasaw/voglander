@@ -19,21 +19,19 @@
 
 |文件|模块|判定|边界或治理方向|
 |---|---|---|---|
-|[RegionalMediaStore](../../voglander-manager/src/main/java/io/github/lunasaw/voglander/manager/cluster/RegionalMediaStore.java)|manager|越层|V17 区域策略表结构交迁移，存储编码下沉|
-|[BusinessTaskCancellationReconciler](../../voglander-service/src/main/java/io/github/lunasaw/voglander/service/task/BusinessTaskCancellationReconciler.java)|service|越层|V09 取消条件更新交任务 Manager|
-|[ImageCollectionRegionBindingStore](../../voglander-service/src/main/java/io/github/lunasaw/voglander/service/image/ImageCollectionRegionBindingStore.java)|service|越层|V26 绑定读写移至 Repository|
-|[LoopbackVisionTaskInput](../../voglander-service/src/main/java/io/github/lunasaw/voglander/service/vision/LoopbackVisionTaskInput.java)|service|越层|V27 历史位置改用查询 DTO|
-|[DeviceMapController](../../voglander-web/src/main/java/io/github/lunasaw/voglander/web/api/device/map/DeviceMapController.java)|web|越层|V23 地图联查下沉，筛选交 Manager|
-|[OnvifCredentialBook](../../voglander-web/src/main/java/io/github/lunasaw/voglander/web/api/onvif/OnvifCredentialBook.java)|web|越层|V39 信任记录下沉，规则留在领域层|
-|[OnvifRegistry](../../voglander-web/src/main/java/io/github/lunasaw/voglander/web/api/onvif/OnvifRegistry.java)|web|越层|V19、V20 资产绑定交设备事务并清缓存|
-|[RuntimeSettingsStore](../../voglander-web/src/main/java/io/github/lunasaw/voglander/web/api/business/runtime/RuntimeSettingsStore.java)|web|越层|V45 版本条件写入下沉|
-|[OnvifNetworkSettingsStore](../../voglander-web/src/main/java/io/github/lunasaw/voglander/web/api/onvif/OnvifNetworkSettingsStore.java)|web|越层|V53 网络配置存储下沉|
-|[StartupOfflineDeviceInitializer](../../voglander-web/src/main/java/io/github/lunasaw/voglander/web/config/StartupOfflineDeviceInitializer.java)|web|越层|V55 初始化调用 Manager，不自行建事务|
-|[VisionPluginStore](../../voglander-web/src/main/java/io/github/lunasaw/voglander/web/api/vision/plugin/VisionPluginStore.java)|web|越层|V54 插件版本表下沉|
-|[VisionPluginIntake](../../voglander-web/src/main/java/io/github/lunasaw/voglander/web/api/vision/plugin/intake/VisionPluginIntake.java)|web|越层|V40 槽位竞争交仓储条件 SQL|
+|[RegionalMediaRepository](../../voglander-repository/src/main/java/io/github/lunasaw/voglander/repository/cluster/RegionalMediaRepository.java) 和 [SqliteRegionalMediaSchemaMigrator](../../voglander-repository/src/main/java/io/github/lunasaw/voglander/repository/config/SqliteRegionalMediaSchemaMigrator.java)|repository|已迁移|V17 原条件 SQL 和增量建表。策略编码仍保留原两处入口|
+|[BizTaskMapper](../../voglander-repository/src/main/resources/mapper/BizTaskMapper.xml)|repository|已迁移|V09 由 BizTaskManager 在每项事务内按父状态、执行状态和计数更新|
+|[ImageCollectionRegionBindingStore](../../voglander-repository/src/main/java/io/github/lunasaw/voglander/repository/image/ImageCollectionRegionBindingStore.java)|repository|已迁移|V26 由 ImageCollectionRegionBindingManager 提供版本读取和条件替换。目录身份和历史回退留在领域 Service|
+|[DevicePositionQueryStore](../../voglander-repository/src/main/java/io/github/lunasaw/voglander/repository/device/DevicePositionQueryStore.java)|repository|已迁移|V23、V27 固定查询和时间读取。DevicePositionQueryManager 分别处理地图与视觉选点|
+|[OnvifCredentialStore](../../voglander-repository/src/main/java/io/github/lunasaw/voglander/repository/onvif/OnvifCredentialStore.java)|repository|已迁移|V39 OnvifCredentialManager 负责信任替换事务，Web 保留原有校验与错误映射|
+|[OnvifDeviceStore](../../voglander-repository/src/main/java/io/github/lunasaw/voglander/repository/onvif/OnvifDeviceStore.java)|repository|已迁移|V19 由 OnvifDeviceManager 统一事务，提交后复用设备失效逻辑。V20 的错误分类按独立审批实施|
+|[RuntimeSettingsStore](../../voglander-repository/src/main/java/io/github/lunasaw/voglander/repository/runtime/RuntimeSettingsStore.java)|repository|已迁移|V45 由 RuntimeSettingsManager 暴露两类站点开关与版本条件写入|
+|[OnvifNetworkSettingsStore](../../voglander-repository/src/main/java/io/github/lunasaw/voglander/repository/onvif/OnvifNetworkSettingsStore.java)|repository|已迁移|V53 网络配置通过 Manager 区分版本冲突和存储失败|
+|[StartupOfflineDeviceStore](../../voglander-repository/src/main/java/io/github/lunasaw/voglander/repository/bootstrap/StartupOfflineDeviceStore.java)|repository|已迁移|V55 初始化器仅在显式启用后调用 StartupOfflineDeviceManager，按库存和位置分别写标记并执行对应事务|
+|[VisionPluginVersionStore](../../voglander-repository/src/main/java/io/github/lunasaw/voglander/repository/vision/VisionPluginVersionStore.java)|repository|已迁移|V54 版本登记由 VisionPluginVersionManager 核对申请及修订，保留冲突后回读|
+|[VisionPluginIntakeStore](../../voglander-repository/src/main/java/io/github/lunasaw/voglander/repository/vision/VisionPluginIntakeStore.java)|repository|已迁移|V40 由 VisionPluginIntakeManager 处理站点配额、票据和条件状态更新。文件失败仅补偿接收中的票据|
 |[ManagedCascadeAttemptController](../../voglander-web/src/main/java/io/github/lunasaw/voglander/web/api/cascade/ManagedCascadeAttemptController.java)|web|越层|V52 对端事实交 Manager 维护|
 |[BusinessTaskRuntimeConfiguration](../../voglander-service/src/main/java/io/github/lunasaw/voglander/service/task/BusinessTaskRuntimeConfiguration.java)|service|装配|构造取消协调器，随 V09 换为 Manager 依赖|
-|[VisionTaskConfiguration](../../voglander-service/src/main/java/io/github/lunasaw/voglander/service/vision/VisionTaskConfiguration.java)|service|装配|构造 fixtureInput，随 V27 改为查询入口|
 |[VisionEventStore](../../voglander-repository/src/main/java/io/github/lunasaw/voglander/repository/vision/VisionEventStore.java)|repository|合理仓储|按任务及执行批次存取事件，核对 complete 原子性|
 |[TianyanStore](../../voglander-repository/src/main/java/io/github/lunasaw/voglander/repository/tianyan/TianyanStore.java)|repository|合理仓储|事件与 Feed 存储，核对序号并发|
 |[ImageCollectionRegionDispatchStore](../../voglander-repository/src/main/java/io/github/lunasaw/voglander/repository/image/ImageCollectionRegionDispatchStore.java)|repository|合理仓储|调度评估和关联查询，核对并发领取|
@@ -43,7 +41,7 @@
 
 适用 Repository 启动初始化及所有数据库发布，关联 V01–V03、V17、V55。
 
-**V01 独立 P0 发布阻断。** [SqliteSchemaInitializer](../../voglander-repository/src/main/java/io/github/lunasaw/voglander/repository/config/SqliteSchemaInitializer.java#L114) 以缺少 `tb_cascade_channel` 触发[含 DROP 的全量脚本](../../sql/voglander-sqlite.sql#L12)，可能清除有效设备和用户。未证明发生实际损失。在排除非空库进入重建路径且保留数据回归通过前，阻断受影响的 SQLite 发布和升级。
+**V01 独立 P0 发布阻断。** 原版（75f4d6ee）以缺少 `tb_cascade_channel` 触发全量重建。当前 [SqliteSchemaInitializer](../../voglander-repository/src/main/java/io/github/lunasaw/voglander/repository/config/SqliteSchemaInitializer.java) 只允许在同一事务内确认空库后运行[含 DROP 的全量脚本](../../sql/voglander-sqlite.sql#L12)。已有对象的库须先按[打包结构](../../voglander-repository/src/main/java/io/github/lunasaw/voglander/repository/config/SqliteSchemaContract.java)核对。无法识别或结构不符时拒启，保留原文件，在副本验证备份与恢复，禁止用旧版本重试损坏库。在排除非空库进入重建路径且保留数据回归通过前，阻断受影响的 SQLite 发布和升级。
 
 1. **MUST** 先只读识别方言、业务对象、版本及必需表、列、索引、约束。确认空库才执行对应初始脚本。非空缺表、总表数够但结构不全、版本未知均不得推断为空库。可识别版本走增量，无法识别时停止并给出差异。
 2. **MUST** 对齐[三方言增量目录](../../sql/migration/)与[早期脚本](../../sql/migrations/)，保留历史版本顺序。SQLite 按启动迁移链验证，MySQL、PostgreSQL 按部署步骤预执行并核对。记录脚本摘要、版本、备份和恢复点，重复执行按实际结构校验后跳过已完成步骤。失败停写，支持事务的步骤回滚，遇到隐式提交先核对残留，再从验证过的备份恢复或执行已审查的修复脚本，校验通过才续跑。

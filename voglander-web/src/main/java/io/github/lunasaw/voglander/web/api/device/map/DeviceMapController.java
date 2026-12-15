@@ -1,7 +1,7 @@
 package io.github.lunasaw.voglander.web.api.device.map;
 
-import io.github.lunasaw.voglander.common.constant.device.StartupExampleIdentity;
 import io.github.lunasaw.voglander.common.domain.AjaxResult;
+import io.github.lunasaw.voglander.manager.manager.DevicePositionQueryManager;
 import io.github.lunasaw.voglander.manager.service.AuthService;
 import io.github.lunasaw.voglander.service.image.ImageCollectionRegionService;
 import io.github.lunasaw.voglander.service.tianyan.TianyanRegionCatalog;
@@ -9,11 +9,6 @@ import io.github.lunasaw.voglander.service.tianyan.TianyanRegionCatalog.RegionLa
 import io.github.lunasaw.voglander.web.api.vision.VisionController;
 import io.github.lunasaw.voglander.web.config.StartupOfflineDeviceExamples;
 import io.github.lunasaw.voglander.web.config.StartupOfflineDeviceExamples.History;
-import java.sql.ResultSet;
-import java.sql.SQLException;
-import java.time.Instant;
-import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.util.LinkedHashMap;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -26,7 +21,6 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -36,19 +30,19 @@ import org.springframework.web.server.ResponseStatusException;
 @ConditionalOnProperty(name = "voglander.device-map.enabled", havingValue = "true")
 public class DeviceMapController {
     private final AuthService auth;
-    private final JdbcTemplate data;
+    private final DevicePositionQueryManager positions;
     private final AmapBusinessSettings settings;
     private final String datum;
     private final ImageCollectionRegionService regionBindings;
     private final TianyanRegionCatalog regions;
     private final Map<String, String> bindings;
 
-    public DeviceMapController(AuthService auth, JdbcTemplate data,
+    public DeviceMapController(AuthService auth, DevicePositionQueryManager positions,
             AmapBusinessSettings settings, ImageCollectionRegionService regionBindings, TianyanRegionCatalog regions,
             @Value("${voglander.device-map.coordinate-system:UNKNOWN}") String datum,
             @Value("${voglander.device-map.evidence-bindings:}") String configuredBindings) {
         this.auth = auth;
-        this.data = data;
+        this.positions = positions;
         this.settings = settings;
         this.regionBindings = regionBindings;
         this.regions = regions;
@@ -89,19 +83,8 @@ public class DeviceMapController {
     public AjaxResult<Overview> overview(@RequestHeader(value = "Authorization", required = false) String token) {
         authorize(token);
         var regionCodes = deviceRegionCodes();
-        var rows = data.query("""
-            SELECT d.device_id, d.name, d.type, d.status, d.extend AS device_extend,
-                   p.longitude, p.latitude, p.position_time, p.create_time, p.extend AS position_extend
-            FROM tb_device d
-            LEFT JOIN tb_device_position p ON p.id = (
-                SELECT p2.id FROM tb_device_position p2 WHERE p2.device_id = d.device_id
-                ORDER BY p2.position_time DESC, p2.id DESC LIMIT 1)
-            WHERE (d.type IN (1, 2) AND LENGTH(d.device_id) = 20)
-               OR (d.type = 3 AND SUBSTRING(d.device_id, 1, 6) = 'onvif-' AND EXISTS (
-                    SELECT 1 FROM tb_onvif_device o WHERE o.id = SUBSTRING(d.device_id, 7)
-               ))
-            ORDER BY d.device_id LIMIT 500
-            """, (rs, n) -> fromRow(rs, regionCodes));
+        var rows = positions.overview(DeviceMapController::seededLocation).stream()
+            .map(position -> toPin(position, regionCodes)).toList();
         var config = settings.current();
         return AjaxResult.success(new Overview(config.ready() ? config.webKey() : "", datum, bindings, rows));
     }
@@ -110,22 +93,8 @@ public class DeviceMapController {
     public AjaxResult<Pin> at(@RequestHeader(value = "Authorization", required = false) String token,
                              @RequestParam("source") String source, @RequestParam("millis") long millis) {
         authorize(token);
-        String device = bindings.get(source);
-        if (device == null || StartupExampleIdentity.gbDevice(device) || millis < 0 || millis > System.currentTimeMillis()+60_000L) {
-            return AjaxResult.success((Pin) null);
-        }
-        var receivedBy = LocalDateTime.ofInstant(Instant.ofEpochMilli(millis), ZoneId.systemDefault());
-        var rows = data.query("""
-            SELECT d.device_id, d.name, d.type, d.status, d.extend AS device_extend,
-                   p.longitude, p.latitude, p.position_time, p.create_time, p.extend AS position_extend
-            FROM tb_device_position p JOIN tb_device d ON d.device_id = p.device_id
-            WHERE p.device_id = ? AND p.create_time <= ?
-            ORDER BY p.position_time DESC, p.id DESC LIMIT 1
-            """, setter -> {
-            setter.setString(1, device);
-            setter.setObject(2, receivedBy);
-        }, (rs, n) -> fromRow(rs, Map.of()));
-        return AjaxResult.success(rows.isEmpty() ? null : rows.get(0));
+        var position = positions.receivedBy(bindings.get(source), millis, DeviceMapController::seededLocation);
+        return AjaxResult.success(position == null ? null : toPin(position, Map.of()));
     }
 
     /** Use only explicit channel assignments which agree on one region for a device. */
@@ -140,41 +109,30 @@ public class DeviceMapController {
         return result;
     }
 
-    private Pin fromRow(ResultSet rs, Map<String, Set<String>> regionCodes) throws SQLException {
-        String deviceId = rs.getString("device_id");
-        var history = StartupOfflineDeviceExamples.readHistory(deviceId, rs.getString("device_extend"));
-        boolean startup = !history.isEmpty();
-        boolean seededPosition = startup && StartupOfflineDeviceExamples.seededLocation(rs.getString("position_extend"));
-        boolean onvif = rs.getInt("type") == 3;
-        String reportedAt = time(rs, "position_time", seededPosition);
-        String receivedAt = time(rs, "create_time", seededPosition);
-        var assigned = new HashSet<>(regionCodes.getOrDefault(deviceId, Set.of()));
-        if (onvif) assigned.addAll(regionCodes.getOrDefault(deviceId.substring(6), Set.of()));
-        String regionCode = assigned.size() == 1 ? assigned.iterator().next()
-            : assigned.isEmpty() && seededPosition ? StartupOfflineDeviceExamples.seededRegion(deviceId) : null;
-        return new Pin(deviceId, rs.getString("name"), rs.getInt("status"),
-            coordinates(rs.getString("longitude"), rs.getString("latitude")), reportedAt,
-            receivedAt, seededPosition ? "GCJ02" : datum, onvif ? "ONVIF" : "GB28181",
-            onvif ? deviceId.substring(6) : null, startup, history, regions.administrativePath(regionCode));
+    private static boolean seededLocation(String id, String deviceExtend, String positionExtend) {
+        return !StartupOfflineDeviceExamples.readHistory(id, deviceExtend).isEmpty()
+            && StartupOfflineDeviceExamples.seededLocation(positionExtend);
     }
 
-    private static String time(ResultSet rs, String column, boolean canonical) throws SQLException {
-        if (!canonical) return rs.getString(column);
-        var timestamp = rs.getTimestamp(column);
-        return timestamp == null ? null : timestamp.toInstant().toString();
+    private Pin toPin(DevicePositionQueryManager.MapPosition position, Map<String, Set<String>> regionCodes) {
+        String deviceId = position.deviceId();
+        var history = StartupOfflineDeviceExamples.readHistory(deviceId, position.deviceExtend());
+        var assigned = new HashSet<>(regionCodes.getOrDefault(deviceId, Set.of()));
+        if (position.onvifId() != null) assigned.addAll(regionCodes.getOrDefault(position.onvifId(), Set.of()));
+        String regionCode = assigned.size() == 1 ? assigned.iterator().next()
+            : assigned.isEmpty() && position.seeded() ? StartupOfflineDeviceExamples.seededRegion(deviceId) : null;
+        return new Pin(deviceId, position.name(), position.status(), raw(position.coordinates()),
+            position.reportedAt(), position.receivedAt(), position.seeded() ? "GCJ02" : datum,
+            position.onvifId() == null ? "GB28181" : "ONVIF", position.onvifId(), !history.isEmpty(), history,
+            regions.administrativePath(regionCode));
     }
 
     static double[] coordinates(String lon, String lat) {
-        if (lon == null || lat == null) return null;
-        try {
-            double x = Double.parseDouble(lon);
-            double y = Double.parseDouble(lat);
-            if (!Double.isFinite(x) || !Double.isFinite(y) || Math.abs(x)>180 || Math.abs(y)>90
-                || (x == 0 && y == 0)) return null;
-            return new double[]{x,y};
-        } catch (NumberFormatException malformed) {
-            return null;
-        }
+        return raw(DevicePositionQueryManager.coordinates(lon, lat));
+    }
+
+    private static double[] raw(DevicePositionQueryManager.Coordinates point) {
+        return point == null ? null : new double[]{point.longitude(), point.latitude()};
     }
 
     public record Pin(String deviceId, String name, int status, double[] raw, String reportedAt,
