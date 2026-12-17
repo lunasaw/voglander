@@ -93,6 +93,12 @@ class Selection(Isolated):
             before = git('rev-parse', 'HEAD')
             write(path, 'updated\n')
             self.assertEqual(scope.plan('push', before, self.commit()), (expected, {}))
+        for path in ('.github/workflows/image-collection-db-e2e.yml',
+                     '.github/workflows/tianyan-mysql-e2e.yml',
+                     '.github/workflows/tianyan-paired-e2e.yml'):
+            before = git('rev-parse', 'HEAD')
+            write(path, 'updated\n')
+            self.assertEqual(scope.plan('push', before, self.commit()), ('policy', {}))
 
     def test_project_skill_review_is_bounded(self):
         skill = '.agents/skills/voglander-development/SKILL.md'

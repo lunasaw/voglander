@@ -24,6 +24,7 @@ SKILL_DOCS = {
     '.agents/skills/voglander-governance/SKILL.md',
     '.agents/skills/voglander-debt/SKILL.md',
 }
+WORKFLOW = re.compile(r'\.github/workflows/[\w.-]+\.ya?ml')
 MANIFEST = re.compile(r'\.github/backend-tests/([1-9][0-9]*)\.json')
 DOC = re.compile(r'(?:README|AGENTS|CLAUDE|(?:docs|api|scripts/backend-regression)/.+)\.md')
 TEST_ROOT = 'voglander-web/src/test/java/'
@@ -123,6 +124,7 @@ def plan(event, base, head):
     files = {p for p in stats if not DOC.fullmatch(p)}
     # Only edits to existing guides qualify. Never subtract skills from a business diff.
     guides = files & SKILL_DOCS
+    policy_files = {f for f in files if f in POLICY or WORKFLOW.fullmatch(f)}
     if guides and files <= POLICY | SKILL_DOCS:
         modified = set(git('diff', '--no-renames', '--diff-filter=M', '--name-only', '-z',
                            base, head, '--', *sorted(guides)).split('\0'))
@@ -130,14 +132,14 @@ def plan(event, base, head):
                 'project skill review requires existing regular Markdown files')
         git('diff', '--check', base, head)
         return 'policy', {}
-    if not files or files <= POLICY:
+    if not files or files <= policy_files:
         git('diff', '--check', base, head)
         return ('policy' if files else 'docs'), {}
 
     manifests = {f for f in files if MANIFEST.fullmatch(f)}
     require(all(not f.startswith('.github/backend-tests/') or f in manifests for f in files),
             'invalid manifest filename')
-    changed = files - manifests - POLICY
+    changed = files - manifests - policy_files
     selections = {}
     for name in sorted(manifests):
         require(regular(name), 'missing or non-regular manifest')
@@ -165,7 +167,7 @@ def plan(event, base, head):
     for name, data in selections.items():
         covered.update(read_selection(name, data, changed, groups))
     require(covered == changed and groups, 'manifest coverage does not match the actual diff')
-    if files & POLICY:
+    if policy_files:
         groups['policy'] = ['test_scope.py']
     mode = 'focused' if FIXTURES.intersection(groups) else 'assets'
     return mode, groups
