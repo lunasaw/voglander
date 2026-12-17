@@ -167,8 +167,7 @@ class SqliteHistoricalSafetyTest {
         assertEquals(1, db.queryForObject("SELECT id FROM tb_image_collection_task", Integer.class));
 
         // A completed upgrade retains the obsolete tables. Their presence cannot excuse later data loss.
-        // Model an already upgraded distribution predating the explicit runtime history key.
-        db.update("DELETE FROM schema_migration_history WHERE migration_key=?", SqliteSchemaContract.RUNTIME_KEY);
+        // The current contract requires the runtime history key before checking the final table inventory.
         db.execute("DROP TABLE tb_image_collection_config");
         assertRefusesWithoutWriting(source, "tb_image_collection_config");
     }
