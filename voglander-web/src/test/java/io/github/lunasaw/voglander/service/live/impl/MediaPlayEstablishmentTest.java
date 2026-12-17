@@ -615,7 +615,19 @@ class MediaPlayEstablishmentTest {
             online();
             verify(bus).publish(new SseEvent("live.failed", Map.of("streamId", live, "reason", "no_rtp")));
             verifyNoMoreInteractions(bus);
-            assertFailedOnce(live);
+
+            // A late ready event is not a BYE confirmation. Keep the lease until the original dialog ends.
+            var pending = sessions.getByStreamId(live);
+            assertTrue(MediaEstablishmentRecovery.pending(pending.getExtend()));
+            assertFalse(sessions.confirmEstablishmentDialogEnded("another-call"));
+            verify(regional, never()).releaseEstablishment(anyString(), anyLong(), anyString());
+            verify(locks).unLock(eq("live:lock:" + live), anyString());
+
+            assertTrue(sessions.confirmEstablishmentDialogEnded(callId));
+            player.reconcileEstablishmentRecovery(sessions.getByStreamId(live));
+            assertNull(sessions.getByStreamId(live).getExtend());
+            assertFailedOnce(live, 2);
+            verifyNoMoreInteractions(bus);
         }
     }
 
@@ -708,11 +720,15 @@ class MediaPlayEstablishmentTest {
     }
 
     private void assertFailedOnce(String id) {
+        assertFailedOnce(id, 1);
+    }
+
+    private void assertFailedOnce(String id, int expectedUnlocks) {
         verify(commands).sendBye(callId);
         verify(registry).cancelFuture(eq(id), same(waiting.get()));
         verify(regional).releaseEstablishment(eq(id), anyLong(), anyString());
         verify(regional, never()).activate(any());
-        verify(locks).unLock(eq("live:lock:" + id), anyString());
+        verify(locks, times(expectedUnlocks)).unLock(eq("live:lock:" + id), anyString());
         assertEquals(callId, sessions.getByStreamId(id).getCallId());
         assertEquals(FAILED, sessions.getByCallId(callId).getStatus());
         sessions.onInviteOk(callId);

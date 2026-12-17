@@ -9,15 +9,15 @@
 | 阶段一 调研 | 已完成 | 读取项目入口、工作流、治理总账、接口与数据规则，核对当前工作树和候选 SHA，复查 SQLite、治理指纹、兼容性待决项与 Apifox 资产 |
 | 阶段二 Check | 已完成 | 沿用已确认的五项 Check。没有发现需要改变外部 API、数据库迁移策略或协议时序的新决策点 |
 | 阶段三 方案设计 | 已完成 | 当前候选已经包含 SQLite 结构契约、分阶段迁移、失败回滚、恢复重启和治理门禁实现。本轮对抗式复核未发现需要新增生产代码的缺口 |
-| 阶段四 TDD 实施 | 已完成 | 历史本地基线 SQLite 相关 6 个测试类 60/60 通过。当前 `dev` 基线复跑同一范围并包含新增断言后为 70/70。本轮只修正了一个测试夹具对当前运行时历史契约的陈旧预期，没有修改生产 Java、SQL、配置或协议实现 |
-| 阶段五 验收门控 | 已完成本地验收 | 历史基线 `gate.py full` 通过 17/17。当前 `dev` 基线 `gate.py full` 也通过 17/17，SQLite 放行模式为 70/70，兼容性选测 56/56，隔离 Redis 后媒体建立测试 11/11。Python 门禁和选测器通过 |
+| 阶段四 TDD 实施 | 已完成 | 历史本地基线 SQLite 相关 6 个测试类 60/60 通过。当前 `dev` 基线复跑同一范围并包含新增断言后为 70/70，兼容性回归修正后 116/116 通过。本轮只修正了 SQLite 测试夹具和媒体超时测试预期，没有修改生产 Java、SQL、配置或协议实现 |
+| 阶段五 验收门控 | 已完成本地验收 | 历史基线 `gate.py full` 通过 17/17。当前 `dev` 基线 `gate.py full` 也通过 17/17，SQLite 放行模式为 70/70，兼容性选测为 116/116，隔离 Redis 后媒体建立测试 35/35。Python 门禁和选测器通过 |
 | 阶段六 实施报告 | 已完成 | 本文件记录改动、测试、Apifox 只读核对、遗留风险和交付结论 |
 
 本地结果达到“已完成本地验收，待远端或正式发布”。正式发布条件尚未达到。远端可信基准、正式 CI、正式 PR 验收、真实设备或媒体链路、同版 Apifox 场景回放和发布授权仍缺少证据。
 
 ## 2. 改动清单
 
-本轮保留工作树已有修改，没有重置、覆盖、删除或提交这些修改。已有修改集中在开发技能、治理文档、工作流和 Python 门禁脚本，涉及以下文件。本轮额外提交的 Java 文件只有 SQLite 测试夹具修正。
+本轮保留工作树已有修改，没有重置、覆盖、删除或提交这些修改。已有修改集中在开发技能、治理文档、工作流和 Python 门禁脚本，涉及以下文件。本轮额外提交的 Java 文件只有 SQLite 测试夹具和媒体超时测试预期修正，均位于测试目录。
 
 | 文件组 | 改动类型 | 说明 | API、数据库、协议和媒体影响 |
 | --- | --- | --- | --- |
@@ -26,6 +26,7 @@
 | `scripts/backend-regression/README.md`、`scope.py`、`test_scope.py` | 门禁脚本与测试 | 收窄选测清单校验和工作流路径策略 | 不改变业务 API |
 | `scripts/governance/gate.py`、`test_gate.py` | 门禁脚本与测试 | 补充治理扫描和测试校准 | 不改变业务 API |
 | `voglander-web/src/test/java/io/github/lunasaw/voglander/repository/config/SqliteHistoricalSafetyTest.java` | 测试夹具修正 | 保留当前契约要求的运行时历史键，使缺表拒绝断言在正确阶段执行 | 不改变运行时、数据库或 API 行为 |
+| `voglander-web/src/test/java/io/github/lunasaw/voglander/service/live/impl/MediaPlayEstablishmentTest.java` | 测试期望修正 | 将无 RTP 超时场景改为先验证待对账回执和精确 BYE 确认，再验证配额释放与 FAILED 状态，避免把晚到 ready 误当成信令结束 | 不改变生产代码、HTTP、SSE、SIP 或媒体行为 |
 | `docs/development/phase6-implementation-report.md` | 新增报告 | 记录本次六阶段闭环结果 | 不改变运行时行为 |
 | `docs/development/sqlite-release-evidence-20261217.md` | 新增证据记录 | 记录 SQLite 放行模式、隔离副本、哈希、回读和证据边界 | 不改变运行时行为 |
 
@@ -60,12 +61,12 @@ mvn -P\!jdk-1.8 -pl voglander-web -am clean test \
 
 | 命令 | 结果 |
 | --- | --- |
-| `JAVA_HOME=... python3 -B scripts/governance/gate.py full` | 通过。AST 待复核 111，源码指纹 6，治理测试 17/17，420 条路由、226 个结构、69 组错误 |
+| `JAVA_HOME=... python3 -B scripts/governance/gate.py full` | 通过。AST 待复核 113，源码指纹 0，治理测试 17/17，420 条路由、226 个结构、69 组错误 |
 | `JAVA_HOME=... python3 -B scripts/governance/test_gate.py -v` | 7/7 通过 |
 | `python3 -B scripts/backend-regression/test_scope.py -v` | 30/30 通过 |
 | `python3 -B scripts/governance/gate.py selftest` | 数据 4/4、API 11/11、选测器 30/30 通过 |
-| `python3 -B scripts/governance/gate.py docs` | 通过，CODE-01 链接 546 |
-| `python3 -B scripts/governance/gate.py sqlite` | 通过，SQLite 资源 28 个匹配，放行测试 4/4 |
+| `python3 -B scripts/governance/gate.py docs` | 通过，CODE-01 链接 543 |
+| `python3 -B scripts/governance/gate.py sqlite` | 通过，SQLite 资源 30 个匹配，放行测试 4/4 |
 | `git diff --check` | 通过 |
 
 ### 提交 `dev` 前的当前基线复跑
@@ -82,7 +83,7 @@ mvn -P\!jdk-1.8 -pl voglander-web -am test \
 
 退出状态为 `0`。6 个测试类共执行 70 个测试，70 个通过，0 个失败，0 个错误，0 个跳过。首次执行发现 `SqliteHistoricalSafetyTest.upgradesKnownPreReleaseImageFootprintThroughInitializer` 仍删除当前契约要求的运行时历史键，导致先于目标缺表断言拒绝。已将夹具改为保留该键，再次执行 70/70 通过。该修正只改变测试前置状态，不改变生产行为。
 
-`gate.py full` 的数据库扫描比较了 86 个 SQL 脚本，并确认 28 个 SQLite 资源匹配。构建日志存在已有代码的弃用 API 和 unchecked 操作提示，来源为 `RedisLockUtil` 与 `LocalCacheBase`。本轮没有新增生产代码，因此没有新增 unchecked warning。
+`gate.py full` 的数据库扫描比较了 92 个 SQL 脚本，并确认 30 个 SQLite 资源匹配。构建日志存在已有代码的弃用 API 和 unchecked 操作提示，来源为 `RedisLockUtil` 与 `LocalCacheBase`。本轮没有新增生产代码，因此没有新增 unchecked warning。
 
 当前 `dev` 基线的完整治理门禁再次通过 17/17，API 保护扫描为 420 条路由、226 个结构、69 组错误，数据库扫描比较 92 个 SQL 脚本并匹配 30 个 SQLite 资源。第一次直接运行未设置 `JAVA_HOME` 的命令因系统找不到 Java 退出 1，随后显式使用 JDK 17 重跑并通过。该环境问题未改仓库文件。
 
@@ -90,7 +91,28 @@ mvn -P\!jdk-1.8 -pl voglander-web -am test \
 
 ### 兼容性待决选测
 
-兼容性核对没有修改生产代码和外部行为。去除真实 Redis 依赖的关联选测执行 56 个测试，56 个通过，0 个失败，0 个错误，0 个跳过。范围包括级联登记边界、通道控制、流代理生命周期、设备分页与 SQLite 时间边界、区域规则输入、GB Talk 租约和 Java 异常入口。`MediaPlayEstablishmentTest` 使用临时本地 Redis 6380、关闭持久化并在测试后关闭实例，另执行 11 个测试，11 个通过。
+兼容性核对没有修改生产代码和外部行为。当前 `dev` 基线在隔离本地 Redis 6380 下执行 15 个类共 116 个测试，116 个通过，0 个失败，0 个错误，0 个跳过。范围覆盖级联登记边界、通道控制、GB Talk 租约和双通道信令、设备分页与 SQLite 时间边界、流代理生命周期、区域规则输入和媒体建立恢复。`MediaPlayEstablishmentTest` 单独执行 35/35，超时场景保留待对账回执，精确 BYE 确认后再释放区域配额。历史 56/56 结果仍保留为较早候选证据，不能替代本次 116/116 结果。
+
+本次 116 项选测使用以下测试类：`MediaPlayEstablishmentTest`、`GbTalkContractTest`、`GbTalkLeaseTest`、`GbTalkSignalingTest`、`CascadeControlHandlerTest`、`ManagedCascadeAttemptHttpBoundaryTest`、`ManagedCascadeOfferWriteTest`、`DeviceManagerPageQueryTest`、`DeviceEntityPagingTest`、`DeviceUpdateTimeIntegrationTest`、`StreamProxyLifecycleTest`、`PushProxyLifecycleResultTest`、`ImageCollectionRegionRuleTest`、`ImageCollectionRegionControllerTest`、`RegionRuleResponseTest`。执行命令和原始日志保存在 `/tmp/voglander-compat-current-dev.log`。
+
+| 测试类 | 执行 | 通过 | 失败 | 错误 | 跳过 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `MediaPlayEstablishmentTest` | 35 | 35 | 0 | 0 | 0 |
+| `GbTalkContractTest` | 4 | 4 | 0 | 0 | 0 |
+| `GbTalkLeaseTest` | 2 | 2 | 0 | 0 | 0 |
+| `GbTalkSignalingTest` | 7 | 7 | 0 | 0 | 0 |
+| `CascadeControlHandlerTest` | 6 | 6 | 0 | 0 | 0 |
+| `ManagedCascadeAttemptHttpBoundaryTest` | 4 | 4 | 0 | 0 | 0 |
+| `ManagedCascadeOfferWriteTest` | 5 | 5 | 0 | 0 | 0 |
+| `DeviceManagerPageQueryTest` | 11 | 11 | 0 | 0 | 0 |
+| `DeviceEntityPagingTest` | 4 | 4 | 0 | 0 | 0 |
+| `DeviceUpdateTimeIntegrationTest` | 2 | 2 | 0 | 0 | 0 |
+| `StreamProxyLifecycleTest` | 7 | 7 | 0 | 0 | 0 |
+| `PushProxyLifecycleResultTest` | 19 | 19 | 0 | 0 | 0 |
+| `ImageCollectionRegionRuleTest` | 3 | 3 | 0 | 0 | 0 |
+| `ImageCollectionRegionControllerTest` | 2 | 2 | 0 | 0 | 0 |
+| `RegionRuleResponseTest` | 5 | 5 | 0 | 0 | 0 |
+| 合计 | 116 | 116 | 0 | 0 | 0 |
 
 首次包含该测试的组合因本机 6379 未启动出现 1 个 Redis 连接错误，该次不计为通过。错误已通过隔离 Redis 重跑消除，未修改项目配置。
 
@@ -119,7 +141,7 @@ mvn -P\!jdk-1.8 -pl voglander-web -am test \
 | V32 Java 异常 | `GbTalkService` 与 talk Controller/HTTP 层是仓内调用者。外部 Java 二进制和反射调用者未知 | `TalkLease` 已拆席位和租约，`ResponseStatusException` 类型及 HTTP 映射保持 | `GbTalkLeaseTest` 2/2、`GbTalkContractTest` 4/4。外部 Java 调用者未核 | 保持旧行为，待外部证据 |
 | V42 信令时序 | `GbTalkService.start/tick/finish` 在同一同步边界处理 INVITE、RTP 和 BYE | 当前保留同步锁和 callId 会话顺序，没有异步化 | 三轮双通道慢 INVITE/BYE 回环复现首路 181.37–185.14 ms 间隔，端口可复用。真实 SIP、迟到应答和自然超时未测 | 等待兼容性决策 |
 | V25 同号重建 | `syncPushProxyOnlineStatus` 与 `syncStreamProxyOnlineStatus` 是状态写入调用者 | 当前按节点/ZLM 回读并仅在状态变化时更新，PushProxy 旧批量返回语义保留。内部标识和三库迁移未批准 | 53 项、7 项反例、6 项 ZLM 回环通过，但三库同秒同号重建仍有误写和保守拒写 | 等待架构决策 |
-| V12 就绪发布 | `MediaPlayServiceImpl.establish`、Redis 注册表、SSE 和媒体协议 Handler | 预留、锁、ready、会话写入、引用和续约的旧顺序保持，失败收尾保持 | q-media 注入场景和 `MediaPlayEstablishmentTest` 11/11。临时 Redis 6380 已验证，真实 Redis 分步失败、RTP/BYE 和真实回收未测 | 等待兼容性决策 |
+| V12 就绪发布 | `MediaPlayServiceImpl.establish`、Redis 注册表、SSE 和媒体协议 Handler | 预留、锁、ready、会话写入、引用和续约的旧顺序保持，失败收尾保持 | 隔离 Redis 6380 下 `MediaPlayEstablishmentTest` 35/35，包含无 RTP 超时、迟到 ready、精确 BYE 确认、RTP/BYE 回收和锁释放。真实设备、真实 ZLM 和跨实例回收未测 | 等待兼容性决策 |
 | V13 拉流删除 | Controller → `StreamProxyBizServiceImpl.deleteStreamProxyWithTermination`，批删经 `StreamProxyManager` | 单删、批删和超时语义保持，未把远端失败改写为新响应 | `StreamProxyLifecycleTest` 7/7、`PushProxyLifecycleResultTest` 19/19，固定 ZLM 证据显示批删不调用远端、单删超时仍可能删行 | 等待兼容性决策 |
 | N01 同值排序与 SQLite 时间回显 | `DeviceManager.getPage` 默认按 `createTime`，SQLite 查询使用 `applySqliteTimeRange` | 保持旧排序、时间编码、半开区间和 SQLite 文本转换 | `DeviceManagerPageQueryTest` 11/11、`DeviceEntityPagingTest` 4/4、`DeviceUpdateTimeIntegrationTest` 2/2。三方言同值页和微秒差异仍存在 | 等待兼容性决策 |
 | N02 创建输入 | `ImageCollectionRegionRuleController` 绑定 `CreateCommand`，调用 Service/Assembler | 保留 `CreateCommand`、Capabilities、RulePage、默认 limit=50、错误码和空值语义 | `ImageCollectionRegionRuleTest` 3/3、Controller 2/2、`RegionRuleResponseTest` 5/5，独立 22/22。缺同版 Apifox 样例和外部 Java 消费者 | 等待兼容性决策 |
@@ -155,7 +177,7 @@ Apifox 项目、分支、定义、调试用例和场景均能读取。项目统�
 | V32 Java 异常 | 等待兼容性决策 | 当前保持原 Java 异常语义，未知调用者尚未完成外部核对 | 需外部 Java 消费者证据和拒绝回读 |
 | V42 信令时序 | 等待兼容性决策 | 本地双通道回环已复现慢信令影响，当前保持旧顺序 | 需真实 SIP 终端和跨实例时序证据 |
 | V25 同号重建 | 等待兼容性决策 | 同步规则已确认，旧实现和当前实现仍可能误写同号重建记录，内部标识与三库迁移未获批准 | 需批准数据模型变化、迁移和回滚方案 |
-| V12 就绪发布 | 等待兼容性决策 | 本地 Redis 隔离测试 11/11 通过，但 q-media 仍复现部分写入后的 ready 泄漏，当前保留旧发布语义 | 需确认消费者期望、真实 Redis 分步失败、媒体会话回收和 SSE 时序 |
+| V12 就绪发布 | 等待兼容性决策 | 本地 Redis 隔离测试 35/35 通过，当前保留旧发布语义；真实设备、真实 ZLM、跨实例和 q-media 外部链路仍未核 | 需确认消费者期望、真实 Redis 分步失败、媒体会话回收和 SSE 时序 |
 | V13 拉流删除 | 等待兼容性决策 | 本地确认部分删除路径在远端未确认时仍可能删除本地记录，当前保留旧结果 | 需 ZLM 实际远端确认、在线批删和超时映射证据 |
 | N01 同值排序 | 等待兼容性决策 | 对照 SQL 增加稳定排序后可消除部分漏行，设备分页次级排序与 SQLite 时间回显仍待决定 | 需固定排序和时间编码的外部消费者证据 |
 | N02 创建输入 | 等待兼容性决策 | 当前保留现有创建绑定、默认值和错误语义，Apifox 没有同版场景回放 | 需同版请求、响应、权限和拒绝后状态回读 |
@@ -166,4 +188,4 @@ Apifox 项目、分支、定义、调试用例和场景均能读取。项目统�
 
 **已完成本地验收，待远端或正式发布。**
 
-本结论基于历史基线 SQLite 放行模式 60/60、当前 `dev` 基线放行模式 70/70、兼容性选测 56/56、隔离 Redis 媒体建立 11/11、治理门禁 17/17、Python 选测和门禁自测通过。正式发布、远端可信基准、Apifox 同版回放、真实 SIP/ZLM/设备媒体链路和未决兼容性项目仍需按原编号补证。本轮只将交付提交推送到 `dev`，没有创建 PR、合并、部署或发布。
+本结论基于历史基线 SQLite 放行模式 60/60、当前 `dev` 基线放行模式 70/70、当前兼容性选测 116/116、隔离 Redis 媒体建立 35/35、治理门禁 17/17、Python 选测和门禁自测通过。正式发布、远端可信基准、Apifox 同版回放、真实 SIP/ZLM/设备媒体链路和未决兼容性项目仍需按原编号补证。本轮只将交付提交推送到 `dev`，没有创建 PR、合并、部署或发布。
