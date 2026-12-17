@@ -11,6 +11,10 @@ description: Voglander 仓库日常需求入口。新增设备管理等业务功
 
 ## 场景、规则与选测
 
+先用变动路径、调用者和原失败选行。交接时核实 HEAD、未跟踪和删除项、验收副本摘要，历史任务先查[当前进度](../../../docs/development/governance-execution.md#当前进度)，按编号回查原判。已确认范围直接沿用，仅新增的可观察差异另案。引用同一份输入清单和已读章节，统计、链接、XML 对账交给轻量执行器。跨协议、数据迁移或竞争证据矛盾时再升级复核。开发与独立 QA 分开留证。
+
+涉及登记、锁、远端状态、历史编解码或延迟队列时，按[故障对照](../../../docs/development/skill-validation.md#故障对照)选相关反例。先查当前调用和原测试，历史审计行号只定位当时实现。
+
 下表的边界指[模块边界](../../../docs/architecture/boundaries.md)，数据指[数据规则](../../../docs/development/data-rules.md)，接口指[接口与质量](../../../docs/development/api-rules.md)。仅选相应章节。触及外部行为或其内部实现时前后应用 [API 保护](../voglander-api-contract/SKILL.md)。执行时按[门禁与对账](../voglander-governance/SKILL.md)收窄下列候选组，quick 已执行的 api 无需重复。小 Bug 优先按方法选测，组名仅作索引（media 还含 ONVIF 删除，redis 含直播、目录和节点，均不等于登记缓存覆盖）。普通 lifecycle 仅诊断，quick 不自动补 sqlite 或 locks。
 
 |任务|规范与复用|验证重点及入口|

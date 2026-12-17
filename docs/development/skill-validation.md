@@ -6,6 +6,23 @@
 
 只在仓库 .agents/skills 注册四个入口。原五个独立 Skill 已删除，专项按需读取，原菜单维护、SIP、日志、交付闭环、E2E 分别迁为 [menu](../../.agents/skills/voglander-development/references/menu.md)、[sip](../../.agents/skills/voglander-development/references/sip.md)、[logs](../../.agents/skills/voglander-development/references/logs.md)、[delivery](../../.agents/skills/voglander-development/references/delivery.md)、[e2e](../../.agents/skills/voglander-development/references/e2e.md)。E2E 的三个脚本改用 .agents/skills/voglander-development/scripts/。原始盘点及历史规格中的旧名仅供追溯。
 
+## 故障对照
+
+按影响只选相关行。先查[治理总账](governance-execution.md#第五阶段治理总账)中的对应编号和调用者。表中反例用于选测，历史结论和待决方案不能直接当作本轮通过依据。
+
+|涉及的变更|容易漏掉的失败|应观察的结果|
+|---|---|---|
+|V01 旧库启动|单个哨兵表缺失就判空|临时库拒启前后查结构、业务行和序列。另从健康备份恢复，连续启动两次|
+|V04、V05 锁与事务|未获得也解锁、租期易主、内层返回即解锁|等待者不得删除继任者令牌。外层事务结束才释放，提交后清缓存，回滚保留|
+|V06 条件删除|对象有字段但实际谓词为空|核生成条件，空条件零查询零写，另验 false、零匹配、旁行和双键|
+|V07、V08 推流启停|把无返回当成功或把配置已保存当启停成功|分别核动作次数、远端确认、配置、在线值和代理键。拉流删除另行判断|
+|V19、V21 登记与资产|仅删一把缓存、按编号前缀认设备|提交后回读双键，第二写失败保留原值。测孤立登记、异协议同号、登记与写入交错|
+|V25 状态同步|按 ID、同秒时间和内容匹配到重建行|旧请求在途时另连接同号重建，检查写入和不变值计数两条分支。旧失败方案不得接入|
+|V29、V46 事件及 SSE|只比解析结果，忽略拒绝、摘要与帧字节|对照空值、重复、尾随、深度、指数边界及历史摘要。验证重连、空窗口、特殊字符和事件顺序|
+|V41 延迟失效|领取即删除或旧确认清掉同键重投|核批次接管、同刻旧确认、截止时间及最终清理。区分普通待领取成员与租约中的成员|
+
+交接只写一次编号、旧现象、已确认范围、候选与输入摘要、预期方法、执行者和原始报告。按[交付配置](../../.agents/skills/voglander-development/references/operations.md)区分本地复核与正式签收。审查 Skill 时用相应正反例检查路由、真实符号、测试范围和停止条件，另用 gate.links 检查技能相对链接。
+
 ## 2026-12-14 本地记录
 
 HEAD 为 `75f4d6ee1cac6efaf27f58b8322c581a771a88ba`，有第二、三阶段未提交输入，无新候选 SHA。业务门禁使用本地临时克隆叠加当时 Git 可见工作树，在迁移前校准工具。默认 Maven 镜像核对依赖停滞，中止相关进程，改用临时空 settings 与本机离线缓存。Python 3.11.15、Corretto 17、Maven 3.10.2。迁移后另验项目入口、链接和脚本。没有改业务、SQL、测试调度或清单。

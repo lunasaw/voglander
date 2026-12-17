@@ -94,6 +94,39 @@ class Selection(Isolated):
             write(path, 'updated\n')
             self.assertEqual(scope.plan('push', before, self.commit()), (expected, {}))
 
+    def test_project_skill_review_is_bounded(self):
+        skill = '.agents/skills/voglander-development/SKILL.md'
+        impact = '.agents/skills/voglander-development/references/impact.md'
+        for path in (skill, impact):
+            write(path, 'original\n')
+        base = self.commit()
+        for path in (skill, impact, 'docs/development/skill-validation.md'):
+            write(path, 'reviewed\n')
+        head = self.commit()
+        self.assertEqual(scope.plan('pull_request', base, head), ('policy', {}))
+        write('scripts/governance/gate.py', 'policy change\n')
+        self.assertEqual(scope.plan('push', base, self.commit()), ('policy', {}))
+        for path in (SOURCE, '.agents/skills/new/SKILL.md', '.agents/skills/voglander-development/run.sh'):
+            with self.subTest(path=path):
+                write(path, 'changed\n')
+                with self.assertRaises(ValueError):
+                    scope.plan('push', base, self.commit())
+                if path == SOURCE:
+                    write(path, 'before\n')
+                else:
+                    Path(path).unlink()
+
+    def test_skill_deletion_and_symlink_are_not_policy_docs(self):
+        skill = Path('.agents/skills/voglander-debt/SKILL.md')
+        write(skill, 'original\n')
+        base = self.commit()
+        skill.unlink()
+        with self.assertRaises(ValueError):
+            scope.plan('push', base, self.commit())
+        skill.symlink_to(Path(SOURCE).absolute())
+        with self.assertRaises(ValueError):
+            scope.plan('push', base, self.commit())
+
     def test_governance_cannot_hide_unmapped_changes(self):
         write('scripts/governance/api/baseline.json', 'modified')
         self.assertEqual(scope.plan('push', self.base, self.commit()), ('policy', {}))

@@ -18,6 +18,8 @@
 
 ## 验收与交付
 
+**后端独立验收。** 默认只验后端。用 Apifox 或自动化工具请求隔离候选的真实接口，核对响应、鉴权和状态回读。接口样例在 Apifox 维护，前端副本有差异时交付场景 ID、版本、摘要和差异证据。除非用户明确要求前端或联调，不改前端仓库、不跑页面或截图回归，也不把前端进度作为后端通过条件。拉流异常用 FFmpeg 分别检查上游和代理输出的实际视频帧，再核对 ZLM、会话和回收状态。详见[工作流 §5](docs/development/workflow.md#后端独立验收)。
+
 **小 Bug 每次只跑关联测试。** 复现、开发自验、独立 QA、返修、提交、提 PR 和合入 `dev` 都按 Issue 选到具体方法或场景。先登记原失败、影响的接口、状态与直接依赖，缺用例就补。验证相关正常、拒绝和状态回读，用本轮报告逐项核对实跑、通过、失败和跳过。空选、漏跑或跳过不得放行。范围变化只补新增影响，不追加全量 Maven、聚合覆盖率、Apifox 或跨端回归。保留 GitHub 必需检查。按[工作流 §5](docs/development/workflow.md#5-阶段五验收门控)和[选测清单](scripts/backend-regression/README.md)随修复提交 `.github/backend-tests/<Issue号>.json`。
 
 选测所需依赖独立提供，Redis 不可用导致的跳过不算通过。涉及派发、GitHub/HiFox 交接、独立验收、dev 合入或 Mac 部署时，先读[开发交付闭环](.agents/skills/voglander-development/references/delivery.md)，按 Voglander 服务配置执行。模拟器和 SDK 用各自配置。执行器、范围与 PR 回执按[工作流 §5](docs/development/workflow.md#5-阶段五验收门控)记录候选 SHA、实测项、复用依据和未测项。合入、部署和发布分别核对授权。

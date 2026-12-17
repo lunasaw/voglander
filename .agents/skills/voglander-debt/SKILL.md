@@ -5,6 +5,8 @@ description: 按 Voglander 审计编号、规则、模块、类方法、指纹�
 
 # 先证明行为，再核清退
 
+先按[当前进度](../../../docs/development/governance-execution.md#当前进度)查已确认边界，再读命中编号。查已清退项用原安装提交的两份 JSON 按 audit 精确筛选，当前 baseline 为空不能证明原判不存在。保留项继续计数。归档 eventMatches 及依赖按已定范围冻结，编解码先验证历史字节和拒绝行为，级联写入与转发分别决策。例外只按 exceptions.json 原成员及 recheck 复查。
+
 从[审计表](../../../docs/development/audit-map.md)、[执行记录](../../../docs/development/governance-execution.md)、[字节码](../../../scripts/governance/architecture/debt.json)、[源码](../../../scripts/governance/source-debt.json)和[例外](../../../scripts/governance/exceptions.json)交叉查证。根目录例如：
 
 ```sh

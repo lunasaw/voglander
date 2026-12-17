@@ -17,6 +17,13 @@ POLICY = {
     'scripts/governance/api/check.py', 'scripts/governance/api/replay.py',
     'scripts/governance/api/baseline.json', 'scripts/governance/api/runtime-digests.json',
 }
+SKILL_DOCS = {
+    '.agents/skills/voglander-development/SKILL.md',
+    '.agents/skills/voglander-development/references/impact.md',
+    '.agents/skills/voglander-api-contract/SKILL.md',
+    '.agents/skills/voglander-governance/SKILL.md',
+    '.agents/skills/voglander-debt/SKILL.md',
+}
 MANIFEST = re.compile(r'\.github/backend-tests/([1-9][0-9]*)\.json')
 DOC = re.compile(r'(?:README|AGENTS|CLAUDE|(?:docs|api|scripts/backend-regression)/.+)\.md')
 TEST_ROOT = 'voglander-web/src/test/java/'
@@ -114,6 +121,15 @@ def plan(event, base, head):
             stats[path] = None if added == '-' else int(added) + int(removed)
     require(stats, 'empty change set')
     files = {p for p in stats if not DOC.fullmatch(p)}
+    # Only edits to existing guides qualify. Never subtract skills from a business diff.
+    guides = files & SKILL_DOCS
+    if guides and files <= POLICY | SKILL_DOCS:
+        modified = set(git('diff', '--no-renames', '--diff-filter=M', '--name-only', '-z',
+                           base, head, '--', *sorted(guides)).split('\0'))
+        require(guides <= modified and all(regular(p) and stats[p] is not None for p in guides),
+                'project skill review requires existing regular Markdown files')
+        git('diff', '--check', base, head)
+        return 'policy', {}
     if not files or files <= POLICY:
         git('diff', '--check', base, head)
         return ('policy' if files else 'docs'), {}

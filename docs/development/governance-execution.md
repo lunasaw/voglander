@@ -27,6 +27,55 @@ python3 -B scripts/governance/gate.py docs
 - [scope.py](../../scripts/backend-regression/scope.py) 只将明确列举的治理资产归入 policy。小修复继续提供 [Issue 选测清单](../../scripts/backend-regression/README.md)，不接受无关方法。full 路径复用 clean verify 的同轮 XML 和编译输出。focused 在原选测后单独调度治理方法，复用 Maven 增量编译。锁、SQLite 执行器按影响启用。独立选择 Backend regression 的 sqlite_release 输入将额外运行发布阻断。
 - 失败先查看规则号、位置、目标和实际差异，查 [接口规范](api-rules.md)、[模块矩阵](../architecture/boundaries.md)、[数据规范](data-rules.md) 及下表。回退仅限单独评审的检查器修正，原必需检查和历史指纹不能删除或放宽。
 
+## 生成治理摘要
+
+在仓库根目录，仅对已核实候选、环境和命令的同轮 full 或 cleared 输出使用。BASE 指含清单的可信历史提交，SCAN 指该轮冻结输出目录。以下只读汇总不运行门禁，不从 target 自动挑选报告。先核验执行退出码、候选输入和 XML，再将摘要与原始回执一起归档。基准缺失、扫描中止或清单与扫描不符时，保留失败及差异，不能用上次的结果补齐。
+
+```sh
+python3 -B - "$BASE" "$SCAN" <<'PY'
+import json, re, sys
+from pathlib import Path
+sys.path.insert(0, "scripts/governance")
+import gate
+
+base = gate.git("rev-parse", "--verify", "--end-of-options", sys.argv[1] + "^{commit}")
+directory = Path(sys.argv[2])
+files = (gate.SOURCE, gate.ARCH)
+old = gate.index([row for p in files for row in json.loads(
+    gate.git("show", f"{base}:{p}"), object_pairs_hook=gate.unique)])
+source, arch = map(gate.read, files)
+current = gate.index(source + arch)
+ast = gate.read(directory / "source-scan.json")
+asm = gate.read(directory / "architecture-scan.json")
+scan = gate.index(ast + asm)
+api = gate.read(directory / "api-contract.json")
+runtime = gate.read(directory / "api-runtime.json")
+rules = re.findall(r"^\|([A-Z]+-01)\|([^|]+)\|", Path("docs/development/gates.md").read_text(), re.M)
+print("历史基准", base, "登记 HEAD", gate.git("rev-parse", "HEAD"))
+print("规则组", len(rules), "标有静或增", [r for r, mode in rules if set(mode.split("·")[0]) & set("静增")])
+print("例外", {k: len(v) for k, v in gate.read(gate.HERE / "exceptions.json").items()})
+print("扫描指纹、次数", len(scan), sum(v["count"] for v in scan.values()))
+print("新增、消失", len(scan.keys() - old.keys()), len(old.keys() - scan.keys()))
+print("同指纹扩大", sum(scan[k]["count"] > old[k]["count"] for k in scan.keys() & old.keys()))
+print("静态规模", {k: len(api[k]) for k in ("routes", "schemas", "errors")}, "运行观测", len(runtime))
+gate.require(gate.index(ast) == gate.index(source), "源码扫描与登记不同，逐条复核")
+metadata = {"audit", "batch", "owner", "reason", "retire"}
+expected = [{k: v for k, v in row.items() if k not in metadata} for row in arch]
+gate.require(gate.index(asm) == gate.index(expected), "字节码扫描与登记不同，逐条复核")
+gate.compare(list(old.values()), list(current.values()))
+PY
+```
+
+静、增是[设计分类](gates.md)，实际自动阻断和仅报告的子项查[实施矩阵](#规则实施状态)。消失项须排除移位，核对行为和授权后才计清退。运行观测数不等于通过路由数。用同一候选的 `gate.py reports --record` 核对选测，分列开发、独立 QA、正式 CI 的预期、实跑、通过、失败、错误、跳过和原始证据。按[当前进度](#当前进度)补待决项、已批差异、未测项和责任人，不能从指纹数推断。版本交付另列数据保护、恢复、受影响的锁与媒体严格检查、真实回放和回滚点。
+
+## 第六阶段接管
+
+2026-12-15 复核时，首次安装提交 `90ab8c36` 后的业务提交为 `40081fb9b8cabc896064e51449ab2959c533dfc5`。最终 close5-full 清单 SHA-256 为 `5c4455fca377124086e81a418bd751a3470073be402269b44b07ad318410bd51`，相对首次安装 246 条变动全部匹配。此前 q41c-full 仅三份文档不同。以下各阶段的 Git 状态和失败记录按当时输入理解。
+
+- 保留 4 条归档依赖、21 条历史编解码和 6 条级联判断。按 fingerprint 和 count 对照原清单。三项审阅例外与一项测试桥接例外另计。原有历史清退项不得重新登记。
+- V41 中止的扩展试验不计通过。V52 证据目录冲突的采集作废，核实原件及新目录的复跑记录。签名历史正例核对文件系统能力，保留 macOS 失败和 Linux 同源复验，不能跨平台代签。
+- 首次安装须在未改生产的原点独立审查。业务 PR 的共同祖先应已含获审门禁，按实际目标重算。核当前远端规则、候选 SHA、工单、正式验收和工作流结果。新提交、合并、部署和发布分别按授权执行。
+
 ## 规则实施状态
 
 本节保留第三阶段交接结果。最新进度见[第五阶段治理总账](#第五阶段治理总账)。
