@@ -7,7 +7,8 @@ import org.sqlite.SQLiteDataSource;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
-import io.github.lunasaw.voglander.web.api.business.runtime.RuntimeSettingsStore;
+import io.github.lunasaw.voglander.manager.manager.RuntimeSettingsManager;
+import io.github.lunasaw.voglander.repository.runtime.RuntimeSettingsStore;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
@@ -60,7 +61,7 @@ class ProtocolLabRuntimeSettingsTest {
         var source = new SQLiteDataSource();
         source.setUrl("jdbc:sqlite:" + home.resolve("settings.db"));
         new ResourceDatabasePopulator(new ClassPathResource("db/migration/sqlite/1.0.21-business-runtime-settings.sql")).execute(source);
-        var store = new RuntimeSettingsStore(new JdbcTemplate(source));
+        var store = new RuntimeSettingsManager(new RuntimeSettingsStore(new JdbcTemplate(source)));
         var beans = new StaticListableBeanFactory();
         AuthService auth = (AuthService) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{AuthService.class}, (p, m, args) -> {
             if (!"getUserByToken".equals(m.getName())) throw new UnsupportedOperationException(m.getName());

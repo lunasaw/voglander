@@ -12,12 +12,12 @@ import io.github.lunasaw.voglander.manager.cluster.RegionalMediaStore;
 import io.github.lunasaw.voglander.manager.cluster.RegionalMediaAdmissions;
 import io.github.lunasaw.voglander.manager.cluster.RegionalMediaTopology;
 import io.github.lunasaw.voglander.manager.cluster.RegionalMediaPlanner.*;
+import io.github.lunasaw.voglander.manager.domaon.qo.MediaNodeQuery;
 import io.github.lunasaw.voglander.manager.manager.CascadeChannelManager;
 import io.github.lunasaw.voglander.manager.manager.CascadePlatformManager;
 import io.github.lunasaw.voglander.manager.manager.DeviceManager;
 import io.github.lunasaw.voglander.manager.manager.MediaNodeManager;
 import io.github.lunasaw.voglander.manager.manager.MediaSessionManager;
-import io.github.lunasaw.voglander.repository.entity.MediaNodeDO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -77,7 +77,7 @@ public class RegionalMediaController {
 
     @GetMapping("/node-options")
     public AjaxResult<List<NodeOption>> nodeOptions() {
-        var registered = nodes.listMediaNodeDTO(new MediaNodeDO());
+        var registered = nodes.listMediaNodeDTO(MediaNodeQuery.all());
         return AjaxResult.success(registered.stream().filter(node -> validId(node.getServerId()))
             .map(node -> new NodeOption(node.getServerId(),
                 node.getName() == null || node.getName().isBlank() ? node.getServerId() : node.getName()))

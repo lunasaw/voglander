@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="io.github.lunasaw.voglander.repository.mapper.PushProxyMapper">
+    <resultMap id="syncRow" type="io.github.lunasaw.voglander.repository.domain.PushProxySyncRow">
+        <id property="id" column="id"/>
+        <result property="createTime" column="create_time"/>
+        <result property="updateTime" column="update_time"/>
+        <result property="app" column="app"/>
+        <result property="stream" column="stream"/>
+        <result property="dstUrl" column="dst_url"/>
+        <result property="schema" column="schema"/>
+        <result property="status" column="status"/>
+        <result property="onlineStatus" column="online_status"/>
+        <result property="proxyKey" column="proxy_key"/>
+        <result property="serverId" column="server_id"/>
+        <result property="enabled" column="enabled"/>
+        <result property="description" column="description"/>
+        <result property="extend" column="extend"/>
+        <result property="insertToken" column="insert_token"/>
+        <result property="rawCreateTime" column="raw_create_time"/>
+        <result property="rawUpdateTime" column="raw_update_time"/>
+    </resultMap>
+
+    <sql id="syncFilter">
+        <if test="${filterPath}.id != null">AND id = #{${filterPath}.id}</if>
+        <if test="${filterPath}.serverId != null">AND server_id = #{${filterPath}.serverId}</if>
+        <if test="${filterPath}.proxyKey != null">AND proxy_key = #{${filterPath}.proxyKey}</if>
+        <if test="${filterPath}.app != null">AND app = #{${filterPath}.app}</if>
+        <if test="${filterPath}.stream != null">AND stream = #{${filterPath}.stream}</if>
+        <if test="${filterPath}.dstUrl != null">AND dst_url = #{${filterPath}.dstUrl}</if>
+        <if test="${filterPath}.schema != null">
+            <choose>
+                <when test="_databaseId == 'mysql'">AND `schema` = #{${filterPath}.schema}</when>
+                <otherwise>AND schema = #{${filterPath}.schema}</otherwise>
+            </choose>
+        </if>
+        <if test="${filterPath}.status != null">AND status = #{${filterPath}.status}</if>
+        <if test="${filterPath}.onlineStatus != null">AND online_status = #{${filterPath}.onlineStatus}</if>
+        <if test="${filterPath}.enabled != null">AND enabled = #{${filterPath}.enabled}</if>
+        <if test="${filterPath}.description != null">AND description = #{${filterPath}.description}</if>
+        <if test="${filterPath}.extend != null">AND extend = #{${filterPath}.extend}</if>
+    </sql>
+
+    <select id="selectSyncRows" resultMap="syncRow" useCache="false">
+        SELECT *,
+        <choose>
+            <when test="_databaseId == 'mysql'">
+                CAST(create_time AS CHAR) AS raw_create_time, CAST(update_time AS CHAR) AS raw_update_time
+            </when>
+            <otherwise>
+                CAST(create_time AS TEXT) AS raw_create_time, CAST(update_time AS TEXT) AS raw_update_time
+            </otherwise>
+        </choose>
+        FROM tb_push_proxy
+        <where>
+            <include refid="syncFilter">
+                <property name="filterPath" value="filter"/>
+            </include>
+        </where>
+        LIMIT 2
+    </select>
+
+    <!-- 单表 Wrapper 不能原子判断节点身份与代理唯一性。核实和写回共用同一快照条件。 -->
+    <sql id="syncIdentity">
+        id = #{s.row.id}
+        AND enabled = #{s.row.enabled} AND status = #{s.row.status} AND online_status = #{s.row.onlineStatus}
+        AND insert_token = #{s.row.insertToken}
+        <choose>
+            <when test="_databaseId == 'mysql'">
+                AND CAST(create_time AS CHAR) = #{s.row.rawCreateTime}
+                AND CAST(update_time AS CHAR) = #{s.row.rawUpdateTime}
+            </when>
+            <otherwise>
+                AND CAST(create_time AS TEXT) = #{s.row.rawCreateTime}
+                AND CAST(update_time AS TEXT) = #{s.row.rawUpdateTime}
+            </otherwise>
+        </choose>
+        <choose>
+            <when test="_databaseId == 'mysql'">
+                <!-- utf8mb4_bin 仍可能忽略尾随空格，按字节核对原值。 -->
+                AND CAST(server_id AS BINARY) = #{s.row.serverId}
+                AND CAST(proxy_key AS BINARY) = #{s.row.proxyKey}
+                AND CAST(app AS BINARY) = #{s.row.app} AND CAST(stream AS BINARY) = #{s.row.stream}
+                AND CAST(`schema` AS BINARY) = #{s.row.schema} AND CAST(dst_url AS BINARY) = #{s.row.dstUrl}
+                AND CAST(description AS BINARY) &lt;=> #{s.row.description}
+                AND CAST(extend AS BINARY) &lt;=> #{s.row.extend}
+            </when>
+            <otherwise>
+                AND server_id = #{s.row.serverId} AND proxy_key = #{s.row.proxyKey}
+                AND app = #{s.row.app} AND stream = #{s.row.stream}
+                AND schema = #{s.row.schema} AND dst_url = #{s.row.dstUrl}
+                <choose>
+                    <when test="s.row.description == null">AND description IS NULL</when>
+                    <otherwise>AND description = #{s.row.description}</otherwise>
+                </choose>
+                <choose>
+                    <when test="s.row.extend == null">AND extend IS NULL</when>
+                    <otherwise>AND extend = #{s.row.extend}</otherwise>
+                </choose>
+            </otherwise>
+        </choose>
+        AND EXISTS (
+            SELECT 1 FROM tb_media_node WHERE id = #{s.nodeId} AND enabled = 1
+            <choose>
+                <when test="_databaseId == 'mysql'">
+                    AND CAST(server_id AS BINARY) = #{s.row.serverId}
+                    AND CAST(host AS BINARY) = #{s.host} AND CAST(secret AS BINARY) = #{s.secret}
+                </when>
+                <otherwise>
+                    AND server_id = #{s.row.serverId} AND host = #{s.host} AND secret = #{s.secret}
+                </otherwise>
+            </choose>
+        )
+        <!-- 聚合派生表避免 MySQL 合并自表查询。除节点与代理键外，无 ID 时也不能新增另一条命中原条件的记录。 -->
+        AND 1 = (SELECT matches FROM (
+            SELECT COUNT(*) AS matches FROM tb_push_proxy
+            WHERE (server_id = #{s.row.serverId} AND proxy_key = #{s.row.proxyKey})
+            <if test="s.filter.id == null">
+                OR
+                <trim prefix="(" suffix=")" prefixOverrides="AND ">
+                    <include refid="syncFilter">
+                        <property name="filterPath" value="s.filter"/>
+                    </include>
+                </trim>
+            </if>
+        ) matching_proxies)
+    </sql>
+
+    <select id="countSyncSnapshot" resultType="int" useCache="false">
+        SELECT COUNT(*) FROM tb_push_proxy WHERE <include refid="syncIdentity"/>
+    </select>
+    <update id="compareAndSetOnlineStatus">
+        UPDATE tb_push_proxy SET online_status = #{status} WHERE <include refid="syncIdentity"/>
+    </update>
+</mapper>

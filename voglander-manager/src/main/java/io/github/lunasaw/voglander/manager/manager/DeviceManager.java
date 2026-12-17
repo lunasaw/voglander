@@ -1,18 +1,23 @@
 package io.github.lunasaw.voglander.manager.manager;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.Cacheable;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import com.baomidou.mybatisplus.annotation.DbType;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.luna.common.check.Assert;
 
@@ -25,13 +30,16 @@ import io.github.lunasaw.voglander.manager.cache.DelayedCacheEviction;
 import io.github.lunasaw.voglander.manager.cache.DeviceCacheKey;
 import io.github.lunasaw.voglander.manager.domaon.dto.DeviceDTO;
 import io.github.lunasaw.voglander.manager.domaon.dto.DeviceQueryDTO;
+import io.github.lunasaw.voglander.manager.domaon.qo.DeviceExactQuery;
 import io.github.lunasaw.voglander.manager.service.DeviceService;
 import io.github.lunasaw.voglander.repository.config.DatabaseTypeDetector;
+import io.github.lunasaw.voglander.repository.device.DevicePageProjection;
 import io.github.lunasaw.voglander.repository.entity.DeviceDO;
 
 import javax.sql.DataSource;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -78,6 +86,9 @@ public class DeviceManager {
     private DeviceService deviceService;
 
     @Autowired
+    private ObjectProvider<DeviceRegistrationManager> registrations;
+
+    @Autowired
     private DeviceAssembler deviceAssembler;
 
     @Autowired
@@ -122,6 +133,10 @@ public class DeviceManager {
      */
     @Transactional(rollbackFor = Exception.class)
     public Long add(DeviceDTO deviceDTO) {
+        return add(deviceDTO, false);
+    }
+
+    private Long add(DeviceDTO deviceDTO, boolean deferEviction) {
         // 校验必要参数
         Assert.notNull(deviceDTO, "设备信息不能为空");
         Assert.hasText(deviceDTO.getDeviceId(), "设备ID不能为空");
@@ -150,14 +165,18 @@ public class DeviceManager {
             }
 
             // 清理相关缓存
-            clearCache(deviceDO.getId(), null, deviceDTO.getDeviceId());
+            evictAfterWrite(deferEviction, () -> clearCache(deviceDO.getId(), null, deviceDO.getDeviceId()));
 
             return deviceDO.getId();
         } catch (ServiceException e) {
             throw e;
         } catch (Exception e) {
             log.error("新增设备失败 - 错误: {}", e.getMessage(), e);
-            throw new ServiceException(ServiceExceptionEnum.DEVICE_OPERATION_FAILED, e.getMessage());
+            var failure = new ServiceException(ServiceExceptionEnum.DEVICE_OPERATION_FAILED, e.getMessage());
+            if (deferEviction) {
+                failure.initCause(e);
+            }
+            throw failure;
         }
     }
 
@@ -221,6 +240,10 @@ public class DeviceManager {
      */
     @Transactional(rollbackFor = Exception.class)
     public Long updateById(Long id, DeviceDTO updateDTO) {
+        return updateById(id, updateDTO, false);
+    }
+
+    private Long updateById(Long id, DeviceDTO updateDTO, boolean deferEviction) {
         Assert.notNull(id, "设备ID不能为空");
         Assert.notNull(updateDTO, "更新内容不能为空");
 
@@ -244,13 +267,17 @@ public class DeviceManager {
                 throw new ServiceException(ServiceExceptionEnum.DEVICE_OPERATION_FAILED, "数据库更新失败");
             }
 
-            clearAfterUpdate(existingRecord, updateDO);
+            evictAfterWrite(deferEviction, () -> clearAfterUpdate(existingRecord, updateDO));
             return id;
         } catch (ServiceException e) {
             throw e;
         } catch (Exception e) {
             log.error("通过ID更新设备失败 - 错误: {}", e.getMessage(), e);
-            throw new ServiceException(ServiceExceptionEnum.DEVICE_OPERATION_FAILED, e.getMessage());
+            var failure = new ServiceException(ServiceExceptionEnum.DEVICE_OPERATION_FAILED, e.getMessage());
+            if (deferEviction) {
+                failure.initCause(e);
+            }
+            throw failure;
         }
     }
 
@@ -295,6 +322,10 @@ public class DeviceManager {
      */
     @Transactional(rollbackFor = Exception.class)
     public Boolean deleteOne(DeviceDTO deviceDTO) {
+        return deleteOne(deviceDTO, false);
+    }
+
+    private Boolean deleteOne(DeviceDTO deviceDTO, boolean deferEviction) {
         Assert.notNull(deviceDTO, "删除条件不能为空");
 
         try {
@@ -319,7 +350,7 @@ public class DeviceManager {
 
             boolean success = deviceService.removeById(existingRecord.getId());
             if (success) {
-                clearCache(existingRecord.getId(), existingRecord.getDeviceId(), null);
+                evictAfterWrite(deferEviction, () -> clearCache(existingRecord.getId(), existingRecord.getDeviceId(), null));
                 return true;
             } else {
                 throw new ServiceException(ServiceExceptionEnum.DEVICE_OPERATION_FAILED, "数据库删除失败");
@@ -328,13 +359,21 @@ public class DeviceManager {
             throw e;
         } catch (Exception e) {
             log.error("删除设备失败 - 错误: {}", e.getMessage(), e);
-            throw new ServiceException(ServiceExceptionEnum.DEVICE_OPERATION_FAILED, e.getMessage());
+            var failure = new ServiceException(ServiceExceptionEnum.DEVICE_OPERATION_FAILED, e.getMessage());
+            if (deferEviction) {
+                failure.initCause(e);
+            }
+            throw failure;
         }
     }
 
     /** 按主键批量删除，删除前保留业务键，成功后逐台执行缓存双删。 */
     @Transactional(rollbackFor = Exception.class)
     public boolean deleteBatchByIds(List<Long> ids) {
+        return deleteBatchByIds(ids, false);
+    }
+
+    private boolean deleteBatchByIds(List<Long> ids, boolean deferEviction) {
         if (ids.isEmpty()) {
             return false;
         }
@@ -344,7 +383,8 @@ public class DeviceManager {
             .list();
         boolean success = deviceService.removeBatchByIds(ids);
         if (success) {
-            targets.forEach(device -> clearCache(device.getId(), device.getDeviceId(), null));
+            evictAfterWrite(deferEviction, () -> targets.forEach(device ->
+                clearCache(device.getId(), device.getDeviceId(), null)));
         }
         return success;
     }
@@ -405,7 +445,7 @@ public class DeviceManager {
         return queryDevicePage(deviceQuery(deviceDTO), page, size);
     }
 
-    private Page<DeviceDTO> queryDevicePage(LambdaQueryWrapper<DeviceDO> query, int page, int size) {
+    Page<DeviceDTO> queryDevicePage(LambdaQueryWrapper<DeviceDO> query, int page, int size) {
         if (page < 1)
             throw new IllegalArgumentException("页码必须大于0");
         if (size < 1 || size > 1000)
@@ -476,7 +516,7 @@ public class DeviceManager {
             throw new IllegalArgumentException("页大小必须在1-1000之间");
 
         try {
-            LambdaQueryWrapper<DeviceDO> queryWrapper = new LambdaQueryWrapper<>();
+            LambdaQueryWrapper<DeviceDO> queryWrapper = sqlite ? DevicePageProjection.sqlite() : new LambdaQueryWrapper<>();
 
             if (query != null) {
                 queryWrapper.eq(query.getId() != null, DeviceDO::getId, query.getId())
@@ -497,7 +537,7 @@ public class DeviceManager {
                 }
             }
 
-            queryWrapper.orderByDesc(DeviceDO::getCreateTime);
+            queryWrapper.orderByDesc(DeviceDO::getCreateTime).orderByAsc(DeviceDO::getId);
 
             Page<DeviceDO> pageQuery = new Page<>(page, size);
             Page<DeviceDO> doPage = deviceService.page(pageQuery, queryWrapper);
@@ -670,6 +710,52 @@ public class DeviceManager {
         clearCache(existing.getId(), existing.getDeviceId(), deviceId);
     }
 
+    /** 同一事务内的关联资产写入复用设备缓存双删。回滚不影响已有缓存。 */
+    void invalidateAfterCommit(Long id, String oldDeviceId, String newDeviceId) {
+        afterCommit(() -> clearCache(id, oldDeviceId, newDeviceId));
+    }
+
+    /** 登记存在而资产已缺失时，只从匹配的旧缓存补取需要失效的主键。 */
+    void invalidateMissingAssetAfterCommit(String deviceId, int type) {
+        afterCommit(() -> {
+            Long id = null;
+            try {
+                var cache = cacheManager.getCache(DeviceCacheKey.CACHE_NAME);
+                DeviceDTO cached = cache == null ? null : cache.get(DeviceCacheKey.byDeviceId(deviceId), DeviceDTO.class);
+                if (cached != null) {
+                    if (!deviceId.equals(cached.getDeviceId()) || !Objects.equals(type, cached.getType())) {
+                        return;
+                    }
+                    id = cached.getId();
+                }
+            } catch (RuntimeException failure) {
+                log.warn("读取已删除资产的缓存主键失败，仍按设备编号失效", failure);
+            }
+            clearCache(id, deviceId, null);
+        });
+    }
+
+    private static void evictAfterWrite(boolean deferEviction, Runnable eviction) {
+        if (deferEviction) {
+            afterCommit(eviction);
+        } else {
+            eviction.run();
+        }
+    }
+
+    private static void afterCommit(Runnable eviction) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            eviction.run();
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                eviction.run();
+            }
+        });
+    }
+
     /**
      * 统一缓存清理模板方法（Phase 1：精确 evict，去 cache.clear()）
      * <p>
@@ -688,21 +774,28 @@ public class DeviceManager {
             Optional.ofNullable(cacheManager.getCache(DeviceCacheKey.CACHE_NAME))
                 .ifPresent(cache -> {
                     if (id != null) {
-                        cache.evict(DeviceCacheKey.byId(id));
-                        scheduleDelayedEvict(DeviceCacheKey.CACHE_NAME, DeviceCacheKey.byId(id));
+                        evictDeviceKey(cache, DeviceCacheKey.byId(id));
                     }
                     if (oldDeviceId != null) {
-                        cache.evict(DeviceCacheKey.byDeviceId(oldDeviceId));
-                        scheduleDelayedEvict(DeviceCacheKey.CACHE_NAME, DeviceCacheKey.byDeviceId(oldDeviceId));
+                        evictDeviceKey(cache, DeviceCacheKey.byDeviceId(oldDeviceId));
                     }
                     if (newDeviceId != null && !newDeviceId.equals(oldDeviceId)) {
-                        cache.evict(DeviceCacheKey.byDeviceId(newDeviceId));
-                        scheduleDelayedEvict(DeviceCacheKey.CACHE_NAME, DeviceCacheKey.byDeviceId(newDeviceId));
+                        evictDeviceKey(cache, DeviceCacheKey.byDeviceId(newDeviceId));
                     }
                 });
         } catch (Exception e) {
             log.warn("缓存清理异常，但不影响业务流程: {}", e.getMessage());
         }
+    }
+
+    private void evictDeviceKey(Cache cache, String key) {
+        try {
+            cache.evict(key);
+        } catch (RuntimeException e) {
+            // 单键失败时仍投递该键的延迟任务，并继续处理本次变更的其他键。
+            log.warn("设备缓存即时失效失败，继续尝试延迟失效", e);
+        }
+        scheduleDelayedEvict(DeviceCacheKey.CACHE_NAME, key);
     }
 
     // ================================
@@ -922,15 +1015,15 @@ public class DeviceManager {
     }
 
     // ================================
-    // 原有查询方法保持不变（向下兼容）
+    // 设备查询
     // ================================
 
-    public DeviceDO getByDeviceId(String deviceId) {
+    /** 直接读取持久化状态，不叠加缓存中的心跳窗口。 */
+    public DeviceDTO getByDeviceId(String deviceId) {
         Assert.hasText(deviceId, "设备ID不能为空");
         DeviceDTO queryDTO = new DeviceDTO();
         queryDTO.setDeviceId(deviceId);
-        DeviceDTO result = get(queryDTO);
-        return result != null ? deviceAssembler.toDeviceDO(result) : null;
+        return get(queryDTO);
     }
 
     @Cacheable(value = DeviceCacheKey.CACHE_NAME, key = "T(io.github.lunasaw.voglander.manager.cache.DeviceCacheKey).byDeviceId(#deviceId)", unless = "#result == null")
@@ -953,13 +1046,7 @@ public class DeviceManager {
         return get(queryDTO);
     }
 
-    public DeviceDTO getDeviceDTOByEntity(DeviceDO device) {
-        DeviceDTO queryDTO = deviceAssembler.toDeviceDTO(device);
-        return get(queryDTO);
-    }
-
-    public List<DeviceDTO> listDeviceDTO(DeviceDO device) {
-        DeviceDTO queryDTO = device != null ? deviceAssembler.toDeviceDTO(device) : new DeviceDTO();
+    public List<DeviceDTO> listDeviceDTO(DeviceDTO queryDTO) {
         try {
             return deviceAssembler.toDeviceDTOList(deviceService.list(deviceQuery(queryDTO)));
         } catch (Exception e) {
@@ -972,14 +1059,40 @@ public class DeviceManager {
         return getPage(new DeviceDTO(), page, size);
     }
 
-    public Page<DeviceDTO> pageQuery(int page, int size, QueryWrapper<DeviceDO> queryWrapper) {
-        if (queryWrapper == null) {
+    public Page<DeviceDTO> pageQuery(int page, int size, DeviceExactQuery query) {
+        if (query == null) {
             return pageQuerySimple(page, size);
         }
-        return queryDevicePage(queryWrapper.lambda().orderByDesc(DeviceDO::getCreateTime), page, size);
+        return queryDevicePage(exactConditions(query).orderByDesc(DeviceDO::getCreateTime), page, size);
     }
 
-    public List<DeviceDO> list() {
+    public long count() {
+        return deviceService.count();
+    }
+
+    public long count(DeviceExactQuery query) {
+        return deviceService.count(exactConditions(query));
+    }
+
+    private LambdaQueryWrapper<DeviceDO> exactConditions(DeviceExactQuery query) {
+        DeviceDTO filter = query.getEntity();
+        return new LambdaQueryWrapper<DeviceDO>()
+            .eq(filter.getId() != null, DeviceDO::getId, filter.getId())
+            .eq(filter.getCreateTime() != null, DeviceDO::getCreateTime, filter.getCreateTime())
+            .eq(filter.getUpdateTime() != null, DeviceDO::getUpdateTime, filter.getUpdateTime())
+            .eq(filter.getDeviceId() != null, DeviceDO::getDeviceId, filter.getDeviceId())
+            .eq(filter.getStatus() != null, DeviceDO::getStatus, filter.getStatus())
+            .eq(filter.getName() != null, DeviceDO::getName, filter.getName())
+            .eq(filter.getIp() != null, DeviceDO::getIp, filter.getIp())
+            .eq(filter.getPort() != null, DeviceDO::getPort, filter.getPort())
+            .eq(filter.getRegisterTime() != null, DeviceDO::getRegisterTime, filter.getRegisterTime())
+            .eq(filter.getKeepaliveTime() != null, DeviceDO::getKeepaliveTime, filter.getKeepaliveTime())
+            .eq(filter.getServerIp() != null, DeviceDO::getServerIp, filter.getServerIp())
+            .eq(filter.getType() != null, DeviceDO::getType, filter.getType())
+            .eq(filter.getExtend() != null, DeviceDO::getExtend, filter.getExtend());
+    }
+
+    List<DeviceDO> list() {
         return deviceService.list();
     }
 
@@ -1031,5 +1144,111 @@ public class DeviceManager {
         }
 
         return successCount;
+    }
+
+    // 通用设备入口专用。空结果表示本次写事务命中登记，外层保留各自的拒绝消息。
+    public Optional<Long> createUnregistered(DeviceDTO device) {
+        var guard = registrations.getObject();
+        return guard.write(transaction -> {
+            var access = guard.lockWrites(Collections.singletonList(device));
+            return access.registered() ? Optional.empty() : Optional.of(add(device, true));
+        });
+    }
+
+    public Optional<Long> updateUnregistered(DeviceDTO device) {
+        var guard = registrations.getObject();
+        return guard.write(transaction -> {
+            var access = guard.lockWrites(Collections.singletonList(device));
+            if (access.registered()) {
+                return Optional.empty();
+            }
+            Assert.notNull(device, "设备信息不能为空");
+            Assert.notNull(device.getId(), "设备ID不能为空");
+            if (!access.existing().contains(device.getId())) {
+                throw new ServiceException(ServiceExceptionEnum.DEVICE_NOT_FOUND, "设备不存在，ID: " + device.getId());
+            }
+            return Optional.of(updateById(device.getId(), device, true));
+        });
+    }
+
+    public Optional<Integer> batchCreateUnregistered(List<DeviceDTO> changes) {
+        var guard = registrations.getObject();
+        return guard.write(transaction -> {
+            var access = guard.lockWrites(changes);
+            return access.registered() ? Optional.empty() : Optional.of(writeBatch(transaction, changes, true));
+        });
+    }
+
+    public Optional<Integer> batchUpdateUnregistered(List<DeviceDTO> changes) {
+        var guard = registrations.getObject();
+        return guard.write(transaction -> {
+            var access = guard.lockWrites(changes);
+            if (access.registered()) {
+                return Optional.empty();
+            }
+            // 锁定时不存在的主键不能在之后被重新定位到新登记的资产。
+            List<DeviceDTO> existing = changes.stream()
+                .filter(change -> change.getId() != null && access.existing().contains(change.getId())).toList();
+            return Optional.of(writeBatch(transaction, existing, false));
+        });
+    }
+
+    private int writeBatch(TransactionStatus transaction, List<DeviceDTO> changes, boolean create) {
+        // 已通过整批登记检查。普通请求仍逐项计数，用保存点隔离单项失败，避免 PostgreSQL 中止后续项。
+        int successes = 0;
+        for (DeviceDTO device : changes) {
+            var point = transaction.createSavepoint();
+            try {
+                if (create) {
+                    add(device, true);
+                } else {
+                    updateById(device.getId(), device, true);
+                }
+                successes++;
+            } catch (RuntimeException failure) {
+                // 死锁可能已回滚整个事务，不能继续计数或让失效的保存点掩盖驱动错误。
+                if (failure instanceof PessimisticLockingFailureException
+                    || failure.getCause() instanceof PessimisticLockingFailureException) {
+                    throw failure;
+                }
+                try {
+                    transaction.rollbackToSavepoint(point);
+                    transaction.releaseSavepoint(point);
+                } catch (RuntimeException cleanupFailure) {
+                    failure.addSuppressed(cleanupFailure);
+                    throw failure;
+                }
+                log.error("批量写入设备失败，deviceId: {}", device.getDeviceId(), failure);
+                continue;
+            }
+            transaction.releaseSavepoint(point);
+        }
+        return successes;
+    }
+
+    public Optional<Boolean> deleteUnregistered(Long id) {
+        var guard = registrations.getObject();
+        return guard.write(transaction -> {
+            var access = guard.lockDeletes(Collections.singletonList(id));
+            if (access.registered()) {
+                return Optional.empty();
+            }
+            DeviceDTO target = new DeviceDTO();
+            target.setId(id);
+            return Optional.of(access.existing().contains(id) && deleteOne(target, true));
+        });
+    }
+
+    public Optional<Boolean> batchDeleteUnregistered(List<Long> ids) {
+        var guard = registrations.getObject();
+        return guard.write(transaction -> {
+            var access = guard.lockDeletes(ids);
+            if (access.registered()) {
+                return Optional.empty();
+            }
+            List<Long> existing = ids.stream().filter(Objects::nonNull).filter(access.existing()::contains).toList();
+            // 非空批删重试仍成功。锁定时全缺失的主键不再交给 DELETE，避免命中后来新增的资产。
+            return Optional.of(existing.isEmpty() ? !ids.isEmpty() : deleteBatchByIds(existing, true));
+        });
     }
 }

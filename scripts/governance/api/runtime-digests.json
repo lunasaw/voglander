@@ -1,0 +1,90 @@
+{
+  "V22-empty" : {
+    "headers" : {
+      "Content-Type" : [ "application/json" ]
+    },
+    "http" : 200,
+    "length" : 95,
+    "sha256" : "b285fa2eb7953aed38f6250ac7704f0644a7e89e5839d3c531c51a9483f9ecd8"
+  },
+  "V22-invalid" : {
+    "headers" : { },
+    "http" : 400,
+    "length" : 0,
+    "sha256" : "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "V29-empty" : [ 400, "INVALID_EVENT" ],
+  "V37-anonymous" : {
+    "headers" : {
+      "Cache-Control" : [ "no-store" ],
+      "Content-Type" : [ "application/json" ]
+    },
+    "http" : 401,
+    "length" : 33,
+    "sha256" : "d6f9a1cbf929d59e04221eb156a325306126b3abed92a946ebf8136406313906"
+  },
+  "V37-default" : {
+    "headers" : {
+      "Cache-Control" : [ "no-store" ],
+      "Content-Type" : [ "application/json" ]
+    },
+    "http" : 200,
+    "length" : 69,
+    "sha256" : "64fed443275bb2854ea224124fe56f9f30fed4de8eeef3d37a7cc9a537298edc"
+  },
+  "V37-forbidden" : {
+    "headers" : {
+      "Cache-Control" : [ "no-store" ],
+      "Content-Type" : [ "application/json" ]
+    },
+    "http" : 403,
+    "length" : 75,
+    "sha256" : "0ceb9fd0cf21777d902d7a79cc26b64c8492db3cfc572f1c17363e8e96c098f6"
+  },
+  "V37-missing" : {
+    "headers" : {
+      "Cache-Control" : [ "no-store" ],
+      "Content-Type" : [ "application/json" ]
+    },
+    "http" : 404,
+    "length" : 28,
+    "sha256" : "4ed52fb609e33f7e2ccc04ad2e0e5bc38ce4ac52103840c806b16924ca770772"
+  },
+  "V38-missing" : {
+    "headers" : {
+      "Content-Type" : [ "application/json" ]
+    },
+    "http" : 200,
+    "length" : 36,
+    "sha256" : "2b82beaf38b9876f0bb8bd8f8aa3e8a082b35dc169d2be6a324b4f2f398c3213"
+  },
+  "V46-no-grant" : {
+    "headers" : { },
+    "http" : 403,
+    "length" : 0,
+    "sha256" : "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "V46-reconnect" : {
+    "headers" : {
+      "Cache-Control" : [ "no-store" ],
+      "Content-Length" : [ "164" ],
+      "Content-Type" : [ "text/event-stream;charset=UTF-8" ],
+      "X-Accel-Buffering" : [ "no" ]
+    },
+    "http" : 200,
+    "length" : 164,
+    "sha256" : "14ec4f700cb53860651e94874c2c0d73da943fd034161ec6e31f4aafbd089155"
+  },
+  "V46-unauthorized" : {
+    "headers" : { },
+    "http" : 401,
+    "length" : 0,
+    "sha256" : "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "V51-empty-body" : {
+    "headers" : { },
+    "http" : 400,
+    "length" : 0,
+    "sha256" : "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  }
+}

@@ -2,6 +2,8 @@ package io.github.lunasaw.voglander.service.live;
 
 import java.util.concurrent.CompletableFuture;
 
+import io.github.lunasaw.voglander.repository.cache.redis.RedisLockUtil.Fence;
+
 /**
  * 直播流注册中心。
  * <p>
@@ -12,6 +14,63 @@ import java.util.concurrent.CompletableFuture;
  * @author luna
  */
 public interface LiveStreamRegistry {
+
+    /** A callback can signal a wait. A verified protocol confirms readiness against its media source. */
+    final class ReadyFuture extends CompletableFuture<Void> {
+        private final boolean sourceVerificationRequired;
+        private final CompletableFuture<Void> hookSignal = new CompletableFuture<>();
+        private volatile boolean fromHook;
+
+        public ReadyFuture() {
+            this(true);
+        }
+
+        public ReadyFuture(boolean sourceVerificationRequired) {
+            this.sourceVerificationRequired = sourceVerificationRequired;
+        }
+
+        boolean requiresSourceVerification() {
+            return sourceVerificationRequired;
+        }
+
+        boolean signalHook() {
+            return !isDone() && hookSignal.complete(null);
+        }
+
+        public CompletableFuture<Object> mediaSignal() {
+            return CompletableFuture.anyOf(this, hookSignal);
+        }
+
+        public boolean confirmFromHook() {
+            if (isDone()) {
+                return false;
+            }
+            fromHook = true;
+            return complete(null);
+        }
+
+        public boolean isFromHook() {
+            return fromHook;
+        }
+    }
+
+    record Snapshot(LiveSessionInfo info, String encoded) {}
+
+    /** 首播编排需要原子确认及按调用回退。普通读取和回收仍使用原注册中心接口。 */
+    interface Establishment extends LiveStreamRegistry {
+        Snapshot getSnapshot(String streamId);
+
+        /** Confirm the session and its reference and TTLs together under the stream lease. */
+        long acquire(String streamId, Snapshot previous, LiveSessionInfo first, String attempt, Fence fence, long ttlSeconds);
+
+        /** Undo the contribution of this attempt if Redis applied it before returning an error. */
+        boolean rollbackAcquire(String streamId, String attempt, Fence fence, int pendingCloseSeconds);
+
+        void forgetAcquire(String streamId, String attempt);
+
+        /** Remove only the specified wait, even if the stream name has already been reused. */
+        void cancelFuture(String streamId, CompletableFuture<Void> future);
+    }
 
     /**
      * 增加引用计数，返回新值。
@@ -76,7 +135,7 @@ public interface LiveStreamRegistry {
     /** 仅供内部直接唤醒。媒体回调须经 {@link #completeFromHook} 核对来源。 */
     void completeFuture(String streamId);
 
-    /** 仅当回调匹配并首次成功唤醒当前等待者时返回 true。 */
+    /** 仅当回调匹配并首次通知当前等待者时返回 true。 */
     boolean completeFromHook(String streamId, String serverId, String app);
 
     /**

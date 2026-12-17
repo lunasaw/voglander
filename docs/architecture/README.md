@@ -1,5 +1,7 @@
 # 专题架构
 
+[模块边界与四种关系](boundaries.md) · [统一开发规范](../development/README.md)
+
 [文档总览](../README.md) · [系统架构与时序图](overview.md) · [设计与实施计划](../superpowers/README.md)
 
 ## 业务设置、设备与级联

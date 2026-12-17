@@ -20,6 +20,7 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 
 import io.github.lunasaw.voglander.BaseTest;
+import io.github.lunasaw.voglander.manager.assembler.DeviceAssembler;
 import io.github.lunasaw.voglander.manager.domaon.dto.DeviceDTO;
 import io.github.lunasaw.voglander.manager.service.DeviceService;
 import io.github.lunasaw.voglander.repository.entity.DeviceDO;
@@ -78,7 +79,7 @@ class DeviceEntityPagingTest extends BaseTest {
     @Test
     void unfilteredPagesKeepNewestFirst() {
         assertEntityPage(null, List.of(newer, older));
-        Page<DeviceDTO> second = manager.pageQuery(2, 1, Wrappers.query(new DeviceDO()));
+        Page<DeviceDTO> second = manager.pageQuery(2, 1, DeviceAssembler.toExactQuery(new DeviceDO()));
         assertEquals(2, second.getTotal());
         assertEquals(2, second.getPages());
         assertEquals(2, second.getCurrent());
@@ -88,19 +89,21 @@ class DeviceEntityPagingTest extends BaseTest {
 
     @Test
     void rejectsInvalidPageBounds() {
-        assertThrows(IllegalArgumentException.class, () -> manager.pageQuery(0, 10, Wrappers.query(new DeviceDO())));
-        assertThrows(IllegalArgumentException.class, () -> manager.pageQuery(1, 0, Wrappers.query(new DeviceDO())));
-        assertThrows(IllegalArgumentException.class, () -> manager.pageQuery(1, 1001, Wrappers.query(new DeviceDO())));
+        assertThrows(IllegalArgumentException.class, () -> manager.pageQuery(0, 10, DeviceAssembler.toExactQuery(new DeviceDO())));
+        assertThrows(IllegalArgumentException.class, () -> manager.pageQuery(1, 0, DeviceAssembler.toExactQuery(new DeviceDO())));
+        assertThrows(IllegalArgumentException.class, () -> manager.pageQuery(1, 1001, DeviceAssembler.toExactQuery(new DeviceDO())));
         assertEquals(2, service.count());
+        assertEquals(2, manager.count());
     }
 
     private void assertEntityPage(String deviceId, List<String> expected) {
         DeviceDO filter = new DeviceDO();
         filter.setDeviceId(deviceId);
         assertEquals(expected.size(), service.count(Wrappers.query(filter)));
-        assertEquals(expected, ids(manager.listDeviceDTO(filter)));
+        assertEquals(expected.size(), manager.count(DeviceAssembler.toExactQuery(filter)));
+        assertEquals(expected, ids(manager.listDeviceDTO(DeviceDTO.convertDTO(filter))));
 
-        Page<DeviceDTO> page = manager.pageQuery(1, 10, Wrappers.query(filter));
+        Page<DeviceDTO> page = manager.pageQuery(1, 10, DeviceAssembler.toExactQuery(filter));
         assertEquals(expected.size(), page.getTotal());
         assertEquals(expected.isEmpty() ? 0 : 1, page.getPages());
         assertEquals(1, page.getCurrent());

@@ -20,6 +20,7 @@ import io.github.lunasaw.voglander.common.exception.ServiceException;
 import io.github.lunasaw.voglander.common.exception.ServiceExceptionEnum;
 import io.github.lunasaw.voglander.manager.manager.DeviceChannelManager;
 import io.github.lunasaw.voglander.manager.manager.DeviceManager;
+import io.github.lunasaw.voglander.manager.manager.ImageCollectionRegionBindingManager;
 import io.github.lunasaw.voglander.service.tianyan.TianyanRegionCatalog;
 import io.github.lunasaw.voglander.service.tianyan.TianyanRegionCatalog.AdministrativeRegion;
 
@@ -33,16 +34,16 @@ public class ImageCollectionRegionService {
     private final DeviceManager devices;
     private final DeviceChannelManager channels;
     private final Map<CameraId, Snapshot> legacyBindings;
-    private final ImageCollectionRegionBindingStore store;
+    private final ImageCollectionRegionBindingManager bindingManager;
 
     public ImageCollectionRegionService(TianyanRegionCatalog catalog, DeviceManager devices, DeviceChannelManager channels,
-        ImageCollectionRegionBindingStore store,
+        ImageCollectionRegionBindingManager bindingManager,
         @Value("${voglander.image.collection.region-bindings-version:}") String bindingVersion,
         @Value("${voglander.image.collection.region-bindings:}") String configuredBindings) {
         this.catalog = catalog;
         this.devices = devices;
         this.channels = channels;
-        this.store = store;
+        this.bindingManager = bindingManager;
         this.legacyBindings = parseBindings(bindingVersion, configuredBindings);
     }
 
@@ -66,7 +67,7 @@ public class ImageCollectionRegionService {
 
     private record StoredBindings(String identity, List<Binding> bindings) {}
 
-    private List<Binding> currentBindings(ImageCollectionRegionBindingStore.Row row) {
+    private List<Binding> currentBindings(ImageCollectionRegionBindingManager.Revision row) {
         if (IDENTITY_FORMAT.equals(row.regionVersion())) {
             var saved = JSON.parseObject(row.contents(), StoredBindings.class);
             return catalog.bindingIdentity().equals(saved.identity()) ? saved.bindings() : List.of();
@@ -80,7 +81,7 @@ public class ImageCollectionRegionService {
     private record CameraId(String deviceId, String channelId) {}
 
     public Settings settings() {
-        var row = store.current();
+        var row = bindingManager.current();
         if (row.revision() == 0) {
             var legacy = legacyBindings.entrySet().stream()
                 .map(e -> new Binding(e.getKey().deviceId(), e.getKey().channelId(), e.getValue().regionCode())).toList();
@@ -120,14 +121,15 @@ public class ImageCollectionRegionService {
             }
         }
         var bindings = sorted(replacement.bindings());
-        if (!store.replace(replacement.revision(), IDENTITY_FORMAT, JSON.toJSONString(new StoredBindings(catalog.bindingIdentity(), bindings)))) {
+        if (!bindingManager.replace(replacement.revision(), IDENTITY_FORMAT,
+            JSON.toJSONString(new StoredBindings(catalog.bindingIdentity(), bindings)))) {
             throw new ServiceException(409, "机位区划绑定已更新，请重新加载");
         }
         return new Settings(catalog.version(), replacement.revision() + 1, "DATABASE", bindings, catalog.bindingIdentity());
     }
 
     private Map<CameraId, Snapshot> activeBindings() {
-        var row = store.current();
+        var row = bindingManager.current();
         if (row.revision() == 0) return legacyBindings;
         var result = new HashMap<CameraId, Snapshot>();
         for (var item : currentBindings(row)) {

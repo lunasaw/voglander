@@ -1,6 +1,11 @@
 package io.github.lunasaw.voglander.service.vision.plugin.events;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.jdbc.datasource.DelegatingDataSource;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.sqlite.SQLiteConfig;
 import org.springframework.jdbc.datasource.init.ScriptUtils;
 import org.springframework.core.io.FileSystemResource;
@@ -25,6 +30,116 @@ final class VisionPluginRuntimeTaskSqliteTest {
     private static final String SITE="test-site", TASK="test-task", EXEC="test-execution";
     private static final String TOKEN_A="synthetic-test-claim-token-one", TOKEN_B="synthetic-test-claim-token-two";
     private static final Instant NOW=Instant.parse("2026-12-08T05:00:00Z");
+
+    @TempDir Path directory;
+
+    @Test void outerRollbackDoesNotCancelAnAcceptedEvent() throws Exception {
+        var source = new SQLiteDataSource();
+        source.setUrl("jdbc:sqlite:" + directory.resolve("transaction.sqlite"));
+        try (var c = source.getConnection()) {
+            ScriptUtils.executeSqlScript(c, new FileSystemResource("../sql/migration/sqlite/1.0.27-vision-plugin-events.sql"));
+        }
+        var clock = Clock.fixed(NOW, ZoneOffset.UTC);
+        var core = new VisionPluginEventCore(source, clock);
+        var scope = new VisionPluginEventCore.Binding(SITE, TASK, EXEC, "fixture.presence", 1);
+        var db = new JdbcTemplate(source);
+        var outer = new TransactionTemplate(new DataSourceTransactionManager(source));
+        outer.executeWithoutResult(status -> {
+            assertDoesNotThrow(() -> {
+                core.open(scope, NOW.plusSeconds(30).toEpochMilli());
+                assertEquals(1, core.append(scope, event("independent")).cursor());
+                assertEquals(1, core.readOutbox(SITE, 0, 10).size());
+            });
+            // This change belongs only to the caller. An independent read must still see the committed outbox.
+            assertEquals(1, db.update("DELETE FROM tb_vision_plugin_event_outbox WHERE event_cursor=1"));
+            assertEquals(0, db.queryForObject("SELECT count(*) FROM tb_vision_plugin_event_outbox", Integer.class));
+            assertDoesNotThrow(() -> assertEquals(1, new VisionPluginEventReader(source).read(SITE, TASK, 0, 1).events().size()));
+            status.setRollbackOnly();
+        });
+        assertEquals(1, new VisionPluginEventCore(source, clock).append(scope, event("independent")).cursor());
+        assertEquals(1, db.queryForObject("SELECT count(*) FROM tb_vision_plugin_event_outbox", Integer.class));
+        assertEquals(1, db.queryForObject("SELECT event_cursor FROM tb_vision_plugin_event_sequence", Integer.class));
+    }
+
+    @Test void missingSchemaPreservesCheckedFailureForCallers() {
+        var source = new SQLiteDataSource();
+        source.setUrl("jdbc:sqlite:" + directory.resolve("missing.sqlite"));
+        var core = new VisionPluginEventCore(source, Clock.systemUTC());
+        var scope = new VisionPluginEventCore.Binding(SITE, TASK, EXEC, "fixture.presence", 1);
+        assertThrows(java.sql.SQLException.class, () -> core.open(scope, NOW.toEpochMilli()));
+        assertThrows(java.sql.SQLException.class, () -> core.readOutbox(SITE, 0, 1));
+        assertThrows(java.sql.SQLException.class, () -> new VisionPluginEventReader(source).read(SITE, TASK, 0, 1));
+        assertThrows(java.sql.SQLException.class, () -> new VisionPluginRuntimeTask(source, Clock.systemUTC(), SITE,
+            (site, plugin, version, profile, detector) -> Optional.empty()).mayRead(7, TASK));
+    }
+
+    @Test void executionErrorsPreserveCodeAndStatusBeforeAndAfterStop() throws Exception {
+        var source = new SQLiteDataSource();
+        source.setUrl("jdbc:sqlite:" + directory.resolve("execution.sqlite"));
+        try (var c = source.getConnection()) {
+            ScriptUtils.executeSqlScript(c, new FileSystemResource("../sql/migration/sqlite/1.0.27-vision-plugin-events.sql"));
+        }
+        var core = new VisionPluginEventCore(source, Clock.fixed(NOW, ZoneOffset.UTC));
+        var scope = new VisionPluginEventCore.Binding(SITE, TASK, EXEC, "fixture.presence", 1);
+        var mismatch = new VisionPluginEventCore.Binding(SITE, "wrong-task", EXEC, "fixture.presence", 1);
+        var next = new VisionPluginEventCore.Binding(SITE, TASK, EXEC, "fixture.presence", 2);
+        long now = NOW.toEpochMilli();
+        rejection(400, "INVALID_LEASE", () -> core.open(scope, now));
+        rejection(400, "INVALID_LEASE", () -> core.open(scope, now + 300_001));
+        rejection(409, "STALE_EXECUTION", () -> core.stop(scope));
+        core.open(scope, now + 300_000);
+        rejection(409, "STALE_EXECUTION", () -> core.open(scope, now + 299_999));
+        rejection(403, "BINDING_MISMATCH", () -> core.open(mismatch, now + 300_000));
+        rejection(403, "BINDING_MISMATCH", () -> core.stop(mismatch));
+        rejection(403, "BINDING_MISMATCH", () -> core.append(mismatch, event("wrong-scope")));
+        rejection(409, "STALE_EXECUTION", () -> core.stop(next));
+        var receipt = core.append(scope, event("accepted"));
+        assertEquals(1, receipt.cursor());
+        core.stop(scope);
+        rejection(409, "STALE_EXECUTION", () -> core.open(next, now + 300_000));
+        rejection(409, "STALE_EXECUTION", () -> core.append(scope, event("accepted")));
+        assertEquals(1, core.readOutbox(SITE, 0, 10).size());
+    }
+
+    private static void rejection(int status, String code, org.junit.jupiter.api.function.Executable action) {
+        var failure = assertThrows(VisionPluginEventCore.Rejected.class, action);
+        assertEquals(status, failure.status());
+        assertEquals(code, failure.code());
+    }
+
+    @Test void commitFailureRollsBackBeforeRestoringAutoCommit() throws Exception {
+        var source = new SQLiteDataSource();
+        source.setUrl("jdbc:sqlite:" + directory.resolve("commit.sqlite"));
+        try (var c = source.getConnection()) {
+            ScriptUtils.executeSqlScript(c, new FileSystemResource("../sql/migration/sqlite/1.0.27-vision-plugin-events.sql"));
+        }
+        var clock = Clock.fixed(NOW, ZoneOffset.UTC);
+        var scope = new VisionPluginEventCore.Binding(SITE, TASK, EXEC, "fixture.presence", 1);
+        var normal = new VisionPluginEventCore(source, clock);
+        normal.open(scope, NOW.plusSeconds(30).toEpochMilli());
+        var error = new java.sql.SQLException("induced commit failure");
+        var failing = new DelegatingDataSource(source) {
+            @Override public java.sql.Connection getConnection() throws java.sql.SQLException {
+                var connection = super.getConnection();
+                return (java.sql.Connection) java.lang.reflect.Proxy.newProxyInstance(getClass().getClassLoader(),
+                    new Class<?>[]{java.sql.Connection.class}, (proxy, method, args) -> {
+                        if (method.getName().equals("commit")) throw error;
+                        try {
+                            return method.invoke(connection, args);
+                        } catch (java.lang.reflect.InvocationTargetException ex) {
+                            throw ex.getCause();
+                        }
+                    });
+            }
+        };
+        var broken = new VisionPluginEventCore(failing, clock);
+        assertSame(error, assertThrows(java.sql.SQLException.class, () -> broken.append(scope, event("retry"))));
+        assertTrue(normal.readOutbox(SITE, 0, 10).isEmpty());
+        var db = new JdbcTemplate(source);
+        assertEquals(0, db.queryForObject("SELECT COUNT(*) FROM tb_vision_plugin_event", Integer.class));
+        assertEquals(0, db.queryForObject("SELECT event_cursor FROM tb_vision_plugin_event_sequence", Integer.class));
+        assertEquals(1, normal.append(scope, event("retry")).cursor());
+    }
 
     @Test void nativeOwnershipClaimsExpiryAndCommitAreAuthoritative() throws Exception {
         var path=Files.createTempFile("vision-runtime-test-", ".sqlite");

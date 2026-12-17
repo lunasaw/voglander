@@ -49,6 +49,9 @@ public class LiveSessionInfo {
      */
     private long    createMs;
 
+    /** Unique identity for newly established cached sessions. Older snapshots omit it. */
+    private String  establishmentId;
+
     /**
      * FastJSON2 序列化后的 PlayUrl（ZLM 多协议播放地址）。
      */

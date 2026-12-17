@@ -15,4 +15,5 @@ INSERT OR IGNORE INTO tb_menu (id, parent_id, menu_code, menu_name, menu_type, p
  'mdi:lan-connect', 2, 1, 'Media:Onvif:List', '{"title":"media.onvif.labTitle","icon":"mdi:lan-connect","hideInMenu":false}');
 
 INSERT OR IGNORE INTO tb_role_menu (role_id, menu_id)
-SELECT 1, id FROM tb_menu WHERE menu_code IN ('MediaOnvif','MediaOnvifOperate','ProtocolLabOnvif');
+SELECT 1, id FROM tb_menu WHERE menu_code IN ('MediaOnvif','MediaOnvifOperate','ProtocolLabOnvif')
+  AND NOT EXISTS (SELECT 1 FROM tb_role_menu WHERE role_id = 1 AND menu_id = tb_menu.id);

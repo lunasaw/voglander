@@ -9,7 +9,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.sqlite.SQLiteDataSource;
 import io.github.lunasaw.voglander.manager.domaon.dto.UserDTO;
+import io.github.lunasaw.voglander.manager.manager.OnvifNetworkSettingsManager;
 import io.github.lunasaw.voglander.manager.service.AuthService;
+import io.github.lunasaw.voglander.repository.onvif.OnvifNetworkSettingsStore;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -32,7 +34,8 @@ class OnvifNetworkSettingsControllerTest {
             user.setStatus(1);
             return user;
         });
-        var settings = new OnvifNetworkSettings(new OnvifNetworkSettingsStore(jdbc), "", false);
+        var manager = new OnvifNetworkSettingsManager(new OnvifNetworkSettingsStore(jdbc));
+        var settings = new OnvifNetworkSettings(manager, "", false);
         var mvc = standaloneSetup(new OnvifNetworkSettingsController(auth, settings)).build();
         String change = """
             {"allowedSubnets":["192.168.44.0/24"],"discoveryEnabled":true,"expectedVersion":0}

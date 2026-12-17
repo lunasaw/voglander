@@ -1,6 +1,8 @@
 package io.github.lunasaw.voglander.web.api.business.runtime;
 
-import static io.github.lunasaw.voglander.web.api.business.runtime.RuntimeSettingsStore.Definition.PYTHON_PLUGIN_MANAGEMENT_ENABLED;
+import static io.github.lunasaw.voglander.manager.manager.RuntimeSettingsManager.Definition.PYTHON_PLUGIN_MANAGEMENT_ENABLED;
+
+import io.github.lunasaw.voglander.manager.manager.RuntimeSettingsManager;
 
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 import java.util.function.Supplier;
@@ -13,19 +15,19 @@ import org.springframework.web.server.ResponseStatusException;
 /** Governs registry management only. The original launch flag still independently gates intake/validation. */
 @Service
 public class PythonPluginManagementSettings {
-    private final RuntimeSettingsStore store;
+    private final RuntimeSettingsManager runtime;
     private final boolean launchDefault;
     private final ReentrantReadWriteLock lock = new ReentrantReadWriteLock(true);
 
-    public PythonPluginManagementSettings(RuntimeSettingsStore store,
+    public PythonPluginManagementSettings(RuntimeSettingsManager runtime,
             @Value("${voglander.vision-plugins.enabled:false}") boolean launchDefault) {
-        this.store = store;
+        this.runtime = runtime;
         this.launchDefault = launchDefault;
     }
 
     public RuntimeSettingsController.Item read() {
         try {
-            return store.read(PYTHON_PLUGIN_MANAGEMENT_ENABLED).map(PythonPluginManagementSettings::saved)
+            return runtime.read(PYTHON_PLUGIN_MANAGEMENT_ENABLED).map(PythonPluginManagementSettings::saved)
                 .orElseGet(() -> new RuntimeSettingsController.Item(
                     PYTHON_PLUGIN_MANAGEMENT_ENABLED.id(), "BOOLEAN", launchDefault, 0, "DEFAULT", null));
         } catch (DataAccessException | IllegalStateException e) {
@@ -39,7 +41,7 @@ public class PythonPluginManagementSettings {
             var previous = read();
             if (previous.version() != expectedVersion) throw conflict();
             if (previous.version() > 0 && previous.value() == enabled) return previous;
-            return store.compareAndSet(PYTHON_PLUGIN_MANAGEMENT_ENABLED, enabled, expectedVersion)
+            return runtime.compareAndSet(PYTHON_PLUGIN_MANAGEMENT_ENABLED, enabled, expectedVersion)
                 .map(PythonPluginManagementSettings::saved).orElseThrow(PythonPluginManagementSettings::conflict);
         } catch (DataAccessException e) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "插件管理设置未能保存");
@@ -58,7 +60,7 @@ public class PythonPluginManagementSettings {
         }
     }
 
-    private static RuntimeSettingsController.Item saved(RuntimeSettingsStore.Value value) {
+    private static RuntimeSettingsController.Item saved(RuntimeSettingsManager.Value value) {
         return new RuntimeSettingsController.Item(PYTHON_PLUGIN_MANAGEMENT_ENABLED.id(),
             "BOOLEAN", value.enabled(), value.version(), "DATABASE", value.updatedAt());
     }

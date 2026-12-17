@@ -1,13 +1,14 @@
 package io.github.lunasaw.voglander.support;
 
-import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.extension.BeforeAllCallback;
 import org.junit.jupiter.api.extension.ExtensionContext;
+
+import io.github.lunasaw.voglander.test.util.ServiceAvailabilityChecker;
 
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * JUnit5 扩展：检测 Redis 是否可用，不可用则跳过整个测试类
+ * JUnit 5 扩展。Redis 不可用时按集成测试 profile 跳过或失败。
  *
  * 用法：@ExtendWith(RedisAvailableExtension.class)
  *
@@ -18,7 +19,7 @@ public class RedisAvailableExtension implements BeforeAllCallback {
 
     @Override
     public void beforeAll(ExtensionContext context) {
-        Assumptions.assumeTrue(isRedisAvailable(), "Redis 不可用，跳过 Redis 相关测试");
+        ServiceAvailabilityChecker.requireAvailable(isRedisAvailable(), "Redis 不可用");
     }
 
     private boolean isRedisAvailable() {
@@ -27,7 +28,7 @@ public class RedisAvailableExtension implements BeforeAllCallback {
             log.info("Redis 可用 (localhost:6379)");
             return true;
         } catch (Exception e) {
-            log.info("Redis 不可用: {}，跳过相关测试", e.getMessage());
+            log.info("Redis 不可用 (localhost:6379)");
             return false;
         }
     }

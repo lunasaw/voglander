@@ -15,6 +15,7 @@ import com.alibaba.fastjson2.JSON;
 import io.github.lunasaw.voglander.common.domain.AjaxResult;
 import io.github.lunasaw.voglander.common.exception.ServiceException;
 import io.github.lunasaw.voglander.common.exception.ServiceExceptionEnum;
+import io.github.lunasaw.voglander.web.exception.ControllerFailureMessage;
 import lombok.extern.slf4j.Slf4j;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -109,18 +110,7 @@ public class ControllerExceptionLogAspect {
             return code != null ? AjaxResult.error(code, serviceException.getMessage()) : AjaxResult.error(serviceException.getMessage());
         }
 
-        // 运行时异常
-        if (throwable instanceof RuntimeException) {
-            return AjaxResult.error(throwable.getMessage());
-        }
-
-        // 参数校验异常
-        if (throwable instanceof IllegalArgumentException) {
-            return AjaxResult.error("参数校验失败: " + throwable.getMessage());
-        }
-
-        // 其他异常
-        return AjaxResult.error("系统异常: " + throwable.getMessage());
+        return AjaxResult.error(ControllerFailureMessage.forAspect(throwable));
     }
 
     /**

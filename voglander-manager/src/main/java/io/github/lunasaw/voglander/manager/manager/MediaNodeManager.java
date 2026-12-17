@@ -3,25 +3,33 @@ package io.github.lunasaw.voglander.manager.manager;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
+import java.util.function.Function;
+import java.util.function.Supplier;
 
 import org.apache.commons.lang3.BooleanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
-import org.springframework.cache.annotation.Cacheable;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.dao.QueryTimeoutException;
+import org.springframework.data.redis.RedisConnectionFailureException;
+import org.springframework.data.redis.RedisSystemException;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.serializer.SerializationException;
 import org.springframework.stereotype.Component;
-
-import io.github.lunasaw.voglander.manager.cache.DelayedCacheEviction;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.Assert;
 
+import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.OrderItem;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 
+import io.github.lunasaw.voglander.client.domain.media.MediaNodeCriteria;
 import io.github.lunasaw.voglander.manager.assembler.MediaNodeAssembler;
+import io.github.lunasaw.voglander.manager.cache.DelayedCacheEviction;
+import io.github.lunasaw.voglander.manager.cache.DelayedCacheEviction.FillWindow;
 import io.github.lunasaw.voglander.manager.domaon.dto.MediaNodeDTO;
 import io.github.lunasaw.voglander.manager.service.MediaNodeService;
 import io.github.lunasaw.voglander.repository.entity.MediaNodeDO;
@@ -57,6 +65,9 @@ import lombok.extern.slf4j.Slf4j;
 @Component
 public class MediaNodeManager {
 
+    /** A rejected selector must be distinct from a valid query that matched zero rows. */
+    public static final int MISSING_DELETE_CONDITION = -1;
+
     @Autowired
     private MediaNodeService   mediaNodeService;
 
@@ -78,18 +89,66 @@ public class MediaNodeManager {
         return delayedEviction;
     }
 
+    private void clearNodeCacheAfterCommit(Long nodeId, String oldServerId, String newServerId) {
+        if (!TransactionSynchronizationManager.isActualTransactionActive()) {
+            clearNodeCache(nodeId, oldServerId, newServerId);
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                try {
+                    clearNodeCache(nodeId, oldServerId, newServerId);
+                } catch (RuntimeException e) {
+                    log.warn("节点已提交，缓存失效失败: id={}", nodeId, e);
+                }
+            }
+        });
+    }
+
+    private void clearCreatedNodeCache(MediaNodeDO node) {
+        try {
+            clearNodeCacheAfterCommit(node.getId(), null, node.getServerId());
+        } catch (RuntimeException e) {
+            log.warn("新建节点缓存失效失败: id={}", node.getId(), e);
+        }
+    }
+
     private void clearNodeCache(Long nodeId, String oldServerId, String newServerId) {
+        if (cacheManager == null) {
+            return;
+        }
+        List<Object> keys = new ArrayList<>(3);
         if (nodeId != null) {
-            Optional.ofNullable(cacheManager.getCache("mediaNode")).ifPresent(e -> e.evict(nodeId));
-            scheduleEvict("mediaNode", String.valueOf(nodeId));
+            keys.add(nodeId);
         }
         if (oldServerId != null) {
-            Optional.ofNullable(cacheManager.getCache("mediaNode")).ifPresent(e -> e.evict("unique:" + oldServerId));
-            scheduleEvict("mediaNode", "unique:" + oldServerId);
+            keys.add("unique:" + oldServerId);
         }
         if (newServerId != null && !newServerId.equals(oldServerId)) {
-            Optional.ofNullable(cacheManager.getCache("mediaNode")).ifPresent(e -> e.evict("unique:" + newServerId));
-            scheduleEvict("mediaNode", "unique:" + newServerId);
+            keys.add("unique:" + newServerId);
+        }
+
+        // 单键超时不能阻断本键的延迟重试和其他键的清理。全部尝试后保留原有异常语义。
+        RuntimeException failure = null;
+        for (Object key : keys) {
+            try {
+                Cache cache = cacheManager.getCache("mediaNode");
+                if (cache != null) {
+                    cache.evict(key);
+                }
+            } catch (RuntimeException e) {
+                if (failure == null) {
+                    failure = e;
+                } else if (failure != e) {
+                    failure.addSuppressed(e);
+                }
+            } finally {
+                scheduleEvict("mediaNode", key.toString());
+            }
+        }
+        if (failure != null) {
+            throw failure;
         }
     }
 
@@ -135,6 +194,7 @@ public class MediaNodeManager {
 
         boolean saved = mediaNodeService.save(mediaNodeDO);
         Assert.isTrue(saved, "节点创建失败");
+        clearCreatedNodeCache(mediaNodeDO);
 
         log.info("成功创建流媒体节点，节点ID: {}, 数据库ID: {}", mediaNodeDTO.getServerId(), mediaNodeDO.getId());
         return mediaNodeDO.getId();
@@ -188,7 +248,7 @@ public class MediaNodeManager {
         Assert.isTrue(updated, "节点更新失败");
 
         // 统一清除缓存
-        clearNodeCache(mediaNodeDO.getId(), existingNode.getServerId(), mediaNodeDO.getServerId());
+        clearNodeCacheAfterCommit(mediaNodeDO.getId(), existingNode.getServerId(), mediaNodeDO.getServerId());
 
         log.info("成功{}流媒体节点，节点ID: {}, 数据库ID: {}", operationType,
             mediaNodeDO.getServerId() != null ? mediaNodeDO.getServerId() : existingNode.getServerId(),
@@ -235,34 +295,12 @@ public class MediaNodeManager {
         return successCount;
     }
 
-    /**
-     * 根据节点ID获取节点
-     *
-     * @param serverId 节点ID
-     * @return MediaNodeDO
-     */
-    @Cacheable(value = "mediaNode", key = "'unique:' + #serverId", unless = "#result == null")
-    public MediaNodeDO getByServerId(String serverId) {
-        if (serverId == null || serverId.trim().isEmpty()) {
-            return null;
-        }
-        QueryWrapper<MediaNodeDO> query = new QueryWrapper<>();
-        query.eq("server_id", serverId);
-        return mediaNodeService.getOne(query);
+    MediaNodeDO getByServerId(String serverId) {
+        return serverId == null || serverId.trim().isEmpty() ? null : mediaNodeService.findByServerId(serverId);
     }
 
-    /**
-     * 根据数据库主键ID获取节点
-     *
-     * @param id 数据库主键ID
-     * @return MediaNodeDO
-     */
-    @Cacheable(value = "mediaNode", key = "#id", unless = "#result == null")
-    public MediaNodeDO getById(Long id) {
-        if (id == null) {
-            return null;
-        }
-        return mediaNodeService.getById(id);
+    MediaNodeDO getById(Long id) {
+        return id == null ? null : mediaNodeService.getById(id);
     }
 
     /**
@@ -273,7 +311,11 @@ public class MediaNodeManager {
      * @param query 查询条件
      * @return 分页结果
      */
-    public Page<MediaNodeDTO> pageQuery(int page, int size, QueryWrapper<MediaNodeDO> query) {
+    public Page<MediaNodeDTO> pageQuery(int page, int size, MediaNodeDTO query) {
+        return queryNodePage(page, size, pageFilter(query));
+    }
+
+    Page<MediaNodeDTO> queryNodePage(int page, int size, Wrapper<MediaNodeDO> query) {
         Page<MediaNodeDO> pageParam = new Page<>(page, size);
         pageParam.addOrder(OrderItem.asc("id"));
         Page<MediaNodeDO> pageResult = mediaNodeService.page(pageParam, query);
@@ -290,6 +332,33 @@ public class MediaNodeManager {
         return dtoPage;
     }
 
+    // 分页按全部字段等值匹配，空串也是条件。不能复用仅支持五个字段的单查或列表谓词。
+    private static LambdaQueryWrapper<MediaNodeDO> pageFilter(MediaNodeDTO node) {
+        var filter = new LambdaQueryWrapper<MediaNodeDO>();
+        if (node == null) {
+            return filter;
+        }
+        return filter.eq(node.getId() != null, MediaNodeDO::getId, node.getId())
+            .eq(node.getCreateTime() != null, MediaNodeDO::getCreateTime, node.getCreateTime())
+            .eq(node.getUpdateTime() != null, MediaNodeDO::getUpdateTime, node.getUpdateTime())
+            .eq(node.getServerId() != null, MediaNodeDO::getServerId, node.getServerId())
+            .eq(node.getName() != null, MediaNodeDO::getName, node.getName())
+            .eq(node.getHost() != null, MediaNodeDO::getHost, node.getHost())
+            .eq(node.getSecret() != null, MediaNodeDO::getSecret, node.getSecret())
+            .eq(node.getEnabled() != null, MediaNodeDO::getEnabled, pageFlag(node.getEnabled()))
+            .eq(node.getHookEnabled() != null, MediaNodeDO::getHookEnabled, pageFlag(node.getHookEnabled()))
+            .eq(node.getWeight() != null, MediaNodeDO::getWeight, node.getWeight())
+            .eq(node.getKeepalive() != null, MediaNodeDO::getKeepalive, node.getKeepalive())
+            .eq(node.getStatus() != null, MediaNodeDO::getStatus, node.getStatus())
+            .eq(node.getDescription() != null, MediaNodeDO::getDescription, node.getDescription())
+            .eq(node.getExtend() != null, MediaNodeDO::getExtend, node.getExtend());
+    }
+
+    // 显式条件不经过字段 TypeHandler，沿用 NumericBooleanTypeHandler 的 JDBC setShort 绑定。
+    private static Short pageFlag(Boolean flag) {
+        return flag == null ? null : (short) (flag ? 1 : 0);
+    }
+
     /**
      * 简单分页查询
      *
@@ -298,7 +367,7 @@ public class MediaNodeManager {
      * @return 分页结果
      */
     public Page<MediaNodeDTO> pageQuerySimple(int page, int size) {
-        return pageQuery(page, size, new QueryWrapper<>());
+        return pageQuery(page, size, null);
     }
 
     /**
@@ -308,8 +377,12 @@ public class MediaNodeManager {
      * @return MediaNodeDTO
      */
     public MediaNodeDTO getDTOByServerId(String serverId) {
-        MediaNodeDO byServerId = getByServerId(serverId);
-        return mediaNodeAssembler.toMediaNodeDTO(byServerId);
+        if (serverId == null || serverId.trim().isEmpty()) {
+            return mediaNodeAssembler.toMediaNodeDTO(null);
+        }
+        MediaNodeDO node = readNode("unique:" + serverId, () -> getByServerId(serverId),
+            fill -> mediaNodeService.findCachedByServerId(serverId, fill));
+        return mediaNodeAssembler.toMediaNodeDTO(node);
     }
 
     /**
@@ -319,8 +392,51 @@ public class MediaNodeManager {
      * @return MediaNodeDTO
      */
     public MediaNodeDTO getMediaNodeDTOById(Long id) {
-        MediaNodeDO mediaNodeDO = getById(id);
-        return mediaNodeAssembler.toMediaNodeDTO(mediaNodeDO);
+        if (id == null) {
+            return mediaNodeAssembler.toMediaNodeDTO(null);
+        }
+        MediaNodeDO node = readNode(id, () -> getById(id), fill -> mediaNodeService.findCachedById(id, fill));
+        return mediaNodeAssembler.toMediaNodeDTO(node);
+    }
+
+    private MediaNodeDO readNode(Object key, Supplier<MediaNodeDO> query,
+                                 Function<FillWindow<MediaNodeDO>, MediaNodeDO> cached) {
+        if (cacheManager == null || TransactionSynchronizationManager.isActualTransactionActive()) {
+            return query.get();
+        }
+        Cache cache = null;
+        var fill = new FillWindow<MediaNodeDO>();
+        try {
+            // 固定缓存列表可能没有 mediaNode 区域。
+            cache = cacheManager.getCache("mediaNode");
+            if (cache != null) {
+                return cached.apply(fill);
+            }
+        } catch (RedisConnectionFailureException | RedisSystemException | SerializationException | QueryTimeoutException e) {
+            if (fill.queryFailed()) {
+                throw e;
+            }
+            if (fill.selected() != null) {
+                log.warn("节点缓存回填失败，返回已查询结果: key={}", key, e);
+                return fill.selected();
+            }
+            log.warn("节点缓存读取失败，回查数据库: key={}", key, e);
+        } finally {
+            // 序列化或 Redis 写入本身也可能跨过第二次删除。
+            if (cache != null && fill.isLateWrite()) {
+                evictLateWrite(cache, key);
+            }
+        }
+        return query.get();
+    }
+
+    private void evictLateWrite(Cache cache, Object key) {
+        try {
+            cache.evict(key);
+        } catch (RuntimeException e) {
+            log.warn("节点迟到回填清理失败: key={}", key, e);
+            scheduleEvict("mediaNode", key.toString());
+        }
     }
 
     /** Wrapper 的显式条件不经过实体字段的 TypeHandler，需按数值列绑定 0/1。 */
@@ -329,7 +445,7 @@ public class MediaNodeManager {
             .eq(enabled != null, MediaNodeDO::getEnabled, BooleanUtils.toIntegerObject(enabled));
     }
 
-    private static LambdaQueryWrapper<MediaNodeDO> exactQuery(MediaNodeDO node) {
+    private static LambdaQueryWrapper<MediaNodeDO> exactQuery(MediaNodeCriteria node) {
         return enabledQuery(node.getEnabled())
             .eq(node.getServerId() != null, MediaNodeDO::getServerId, node.getServerId())
             .eq(node.getName() != null, MediaNodeDO::getName, node.getName())
@@ -343,7 +459,7 @@ public class MediaNodeManager {
      * @param mediaNode 查询条件
      * @return MediaNodeDTO
      */
-    public MediaNodeDTO getMediaNodeDTOByEntity(MediaNodeDO mediaNode) {
+    public MediaNodeDTO getMediaNodeDTOByEntity(MediaNodeCriteria mediaNode) {
         MediaNodeDO mediaNodeDO = mediaNodeService.getOne(exactQuery(mediaNode));
         return mediaNodeAssembler.toMediaNodeDTO(mediaNodeDO);
     }
@@ -354,7 +470,7 @@ public class MediaNodeManager {
      * @param mediaNode 查询条件
      * @return MediaNodeDTO列表
      */
-    public List<MediaNodeDTO> listMediaNodeDTO(MediaNodeDO mediaNode) {
+    public List<MediaNodeDTO> listMediaNodeDTO(MediaNodeCriteria mediaNode) {
         LambdaQueryWrapper<MediaNodeDO> query = enabledQuery(mediaNode.getEnabled())
             .eq(mediaNode.getServerId() != null, MediaNodeDO::getServerId, mediaNode.getServerId())
             .like(mediaNode.getName() != null, MediaNodeDO::getName, mediaNode.getName())
@@ -430,7 +546,7 @@ public class MediaNodeManager {
         Assert.isTrue(removed, "节点删除失败");
 
         // 统一清除缓存
-        clearNodeCache(id, existingNode.getServerId(), null);
+        clearNodeCacheAfterCommit(id, existingNode.getServerId(), null);
 
         log.info("成功{}流媒体节点，节点ID: {}, 数据库ID: {}", operationType, existingNode.getServerId(), id);
         return true;
@@ -490,11 +606,14 @@ public class MediaNodeManager {
      * 根据条件删除节点 - 使用统一删除逻辑保证缓存一致性
      *
      * @param mediaNode 删除条件
-     * @return 成功删除的数量
+     * @return 成功删除的数量，无有效条件时返回 {@link #MISSING_DELETE_CONDITION}
      */
-    public int deleteMediaNodeByCondition(MediaNodeDO mediaNode) {
-        // 先查询要删除的节点，然后逐个删除以保证缓存一致性
-        List<MediaNodeDO> nodesToDelete = mediaNodeService.list(exactQuery(mediaNode));
+    public int deleteMediaNodeByCondition(MediaNodeCriteria mediaNode) {
+        LambdaQueryWrapper<MediaNodeDO> query = exactQuery(mediaNode);
+        if (query.isEmptyOfWhere()) {
+            return MISSING_DELETE_CONDITION;
+        }
+        List<MediaNodeDO> nodesToDelete = mediaNodeService.list(query);
 
         int successCount = 0;
         for (MediaNodeDO node : nodesToDelete) {
@@ -557,6 +676,7 @@ public class MediaNodeManager {
             try {
                 boolean saved = mediaNodeService.save(newNode);
                 Assert.isTrue(saved, "创建节点失败");
+                clearCreatedNodeCache(newNode);
                 log.info("创建新节点，节点ID: {}, host: {}, 心跳: {}", serverId, host, newNode.getKeepalive());
                 return newNode.getId();
             } catch (Exception e) {

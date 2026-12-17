@@ -57,8 +57,13 @@ public class LiveSessionGcService {
     @Autowired private NodeService         nodeService;
     @Autowired private RedisLockUtil       redisLockUtil;
 
+    @Autowired(required = false)
+    private io.github.lunasaw.voglander.service.live.impl.MediaPlayServiceImpl establishmentRecovery;
+
     @Scheduled(fixedDelay = 60_000)
     public void gc() {
+        reconcileEstablishmentRecoveries();
+
         // 1. INVITING 超时 → FAILED
         LocalDateTime deadline = LocalDateTime.now().minusMinutes(INVITING_TIMEOUT_MIN);
         int failed = mediaSessionManager.markTimeoutInvitingAsFailed(deadline);
@@ -71,6 +76,17 @@ public class LiveSessionGcService {
 
         // 3. reconcileActiveSessions：以 ZLM 为准对账 ACTIVE 会话，兜底回调丢失
         reconcileActiveSessions();
+    }
+
+    private void reconcileEstablishmentRecoveries() {
+        if (establishmentRecovery == null) return;
+        long afterId = 0;
+        while (true) {
+            var pending = mediaSessionManager.pendingEstablishmentRecoveries(afterId);
+            if (pending.isEmpty()) return;
+            for (var candidate : pending) establishmentRecovery.reconcileEstablishmentRecovery(candidate);
+            afterId = pending.get(pending.size() - 1).getId();
+        }
     }
 
     void drainPendingClose() {

@@ -2,7 +2,7 @@ package io.github.lunasaw.voglander.manager.manager;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 import java.time.LocalDateTime;
 
@@ -126,9 +126,17 @@ public class DeviceManagerLivenessTest extends BaseTest {
 
     @Test
     public void testPatchLivenessOnNonExistentDeviceIsNoop() {
-        // 不存在的设备：定向更新影响 0 行，不抛异常
-        deviceManager.patchLiveness("NOT_EXIST_DEVICE_XYZ", DeviceConstant.Status.ONLINE, LocalDateTime.now());
-        assertTrue(true, "对不存在设备的 patchLiveness 应安全无副作用");
-        log.info("不存在设备的 patchLiveness 安全无副作用");
+        String missingId = TEST_DEVICE + "_MISSING";
+        LocalDateTime heartbeat = LocalDateTime.of(2025, 1, 2, 10, 30);
+        createDevice(DeviceConstant.Status.OFFLINE, heartbeat.minusMinutes(10));
+        DeviceDO existing = reload();
+        assertNotNull(existing);
+        assertNull(deviceService.lambdaQuery().eq(DeviceDO::getDeviceId, missingId).one());
+
+        deviceManager.patchLiveness(missingId, DeviceConstant.Status.ONLINE, heartbeat);
+
+        assertNull(deviceService.lambdaQuery().eq(DeviceDO::getDeviceId, missingId).one(),
+            "心跳不应创建缺失的设备");
+        assertEquals(existing, reload(), "心跳不应修改其他设备");
     }
 }

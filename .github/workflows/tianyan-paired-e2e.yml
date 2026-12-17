@@ -61,7 +61,14 @@ jobs:
           pnpm --filter @vben/web-antd build
       - name: Build backend and install Chromium and fonts
         run: |
-          mvn -B --no-transfer-progress -pl voglander-web -am -DskipTests -Dmaven.javadoc.skip=true package
+          for attempt in 1 2 3; do
+            if mvn -B --no-transfer-progress -Dmaven.wagon.http.retryHandler.count=5 \
+              -pl voglander-web -am -DskipTests -Dmaven.javadoc.skip=true package; then
+              break
+            fi
+            if [[ "$attempt" == 3 ]]; then exit 1; fi
+            sleep $((attempt * 20))
+          done
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends fonts-noto-cjk ffmpeg
           mkdir -p "$RUNNER_TEMP/ty-playwright" "$RUNNER_TEMP/ty-chrome"

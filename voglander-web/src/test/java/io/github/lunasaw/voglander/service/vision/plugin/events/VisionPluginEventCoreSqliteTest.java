@@ -1,5 +1,10 @@
 package io.github.lunasaw.voglander.service.vision.plugin.events;
 
+import com.alibaba.fastjson2.JSON;
+import java.math.BigDecimal;
+import java.util.Map;
+import java.util.List;
+import java.util.LinkedHashMap;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -130,6 +135,61 @@ final class VisionPluginEventCoreSqliteTest {
             pool.shutdownNow();
             Files.deleteIfExists(db);
         }
+    }
+
+    @Test
+    void historicalDigestsPreservePrecisionOrderingAndSupplementaryCharacters() {
+        var binding = new VisionPluginEventCore.Binding(SITE, "task-A", EXEC, "person", 1);
+        var fields = new LinkedHashMap<String, Object>();
+        fields.put("b", 2);
+        fields.put("a", 1);
+        var first = VisionPluginEventCore.parse(binding, encodedEvent("0.70", fields));
+        assertEquals("4b5111fe9744c648d31bdda58167b8c075a2af4abe582211009836cdd86b3acd", first.digest());
+        fields.clear();
+        fields.put("a", 1.0);
+        fields.put("b", 2.0);
+        assertEquals(first, VisionPluginEventCore.parse(binding, encodedEvent("0.7", fields)));
+        assertEquals("2e3a5f24acf735b4b401ae6fa662bbbf5f1e4292efdd5661b1ee09e1f54219ef",
+            VisionPluginEventCore.parse(binding, encodedEvent("0.123456789012345678901234567890", fields)).digest());
+        assertEquals("4e341fc364ad859f04aba9cd5e7b96a96d418f9409a29ec9dd2825eb8d7c3412",
+            VisionPluginEventCore.parse(binding, encodedEvent("0.7", Map.of("value", "时间👋"))).digest());
+        assertEquals("6988b2cbabd2f8dc05252fb2480aa5a0948a82a593a76710920a3772e3d3edd9",
+            VisionPluginEventCore.parse(binding, encodedEvent("0.7", Map.of("value", String.valueOf((char) 11)))).digest());
+    }
+
+    @Test
+    void duplicateTrailingDepthAndNumberLimitsKeepTheirRejections() {
+        var binding = new VisionPluginEventCore.Binding(SITE, "task-A", EXEC, "person", 1);
+        var fields = Map.of("value", 1);
+        String text = new String(encodedEvent("0.70", fields), StandardCharsets.UTF_8);
+        String confidence = JSON.toJSONString("confidence") + ":0.70";
+        assertTrue(text.contains(confidence));
+        assertInvalid(binding, bytes(text.replace(confidence, confidence + "," + confidence)));
+        assertInvalid(binding, bytes(text + text));
+        Object nested = 1;
+        for (int i = 0; i < 17; i++) nested = List.of(nested);
+        VisionPluginEventCore.parse(binding, encodedEvent("0.7", Map.of("value", nested)));
+        assertInvalid(binding, encodedEvent("0.7", Map.of("value", List.of(nested))));
+        VisionPluginEventCore.parse(binding, encodedEvent("0." + "1".repeat(47), fields));
+        assertInvalid(binding, encodedEvent("0." + "1".repeat(48), fields));
+        assertInvalid(binding, encodedEvent("0.7", Map.of("value", new BigDecimal("1E-1001"))));
+        // 结果字段的序列化器会展开小数，直接传短指数才能单独验证规范化时的 scale 限制。
+        var accepted = encodedEvent(new BigDecimal("1E-1000").toString(), fields);
+        var rejected = encodedEvent(new BigDecimal("1E-1001").toString(), fields);
+        assertTrue(new String(accepted, StandardCharsets.UTF_8).contains("1E-1000"));
+        assertTrue(new String(rejected, StandardCharsets.UTF_8).contains("1E-1001"));
+        VisionPluginEventCore.parse(binding, accepted);
+        assertInvalid(binding, rejected);
+    }
+
+    private static byte[] encodedEvent(String confidence, Object result) {
+        return event("compare", "person", confidence, JSON.toJSONString(result));
+    }
+
+    private static void assertInvalid(VisionPluginEventCore.Binding binding, byte[] input) {
+        var error = assertThrows(VisionPluginEventCore.Rejected.class, () -> VisionPluginEventCore.parse(binding, input));
+        assertEquals(400, error.status());
+        assertEquals("INVALID_EVENT", error.code());
     }
 
     private static byte[] event(String id, String detector, String confidence, String result) {

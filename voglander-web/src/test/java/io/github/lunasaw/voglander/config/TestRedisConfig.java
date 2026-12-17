@@ -1,5 +1,8 @@
 package io.github.lunasaw.voglander.config;
 
+import java.util.List;
+import java.util.concurrent.ConcurrentHashMap;
+
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
@@ -14,8 +17,12 @@ import org.springframework.data.redis.core.HashOperations;
 import org.springframework.data.redis.core.ListOperations;
 import org.springframework.data.redis.core.SetOperations;
 import org.springframework.data.redis.listener.RedisMessageListenerContainer;
+import org.springframework.data.redis.core.script.RedisScript;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.doNothing;
@@ -117,6 +124,21 @@ public class TestRedisConfig {
         ValueOperations<String, String> valueOps = mock(ValueOperations.class);
         when(template.opsForValue()).thenReturn(valueOps);
         when(valueOps.setIfAbsent(any(), any(), any(long.class), any())).thenReturn(true);
+
+        // A transaction may write the same key twice. Model token ownership for these keys only.
+        // Lease expiry and the actual compare-and-delete script are exercised with isolated Redis.
+        var owners = new ConcurrentHashMap<String, String>();
+        when(valueOps.setIfAbsent(startsWith("DCS_LOCK_"), anyString(), any(long.class), any()))
+            .thenAnswer(call -> owners.putIfAbsent(call.getArgument(0), call.getArgument(1)) == null);
+        when(valueOps.get(startsWith("DCS_LOCK_"))).thenAnswer(call -> owners.get(call.getArgument(0)));
+        when(template.delete(startsWith("DCS_LOCK_"))).thenAnswer(call -> owners.remove(call.getArgument(0)) != null);
+        when(template.execute(any(RedisScript.class),
+            argThat((List<String> keys) -> keys != null && keys.size() == 1
+                && keys.get(0) != null && keys.get(0).startsWith("DCS_LOCK_")), anyString()))
+            .thenAnswer(call -> {
+                List<?> keys = call.getArgument(1);
+                return owners.remove(keys.get(0), call.getArgument(2)) ? 1L : 0L;
+            });
 
         // Mock opsForZSet
         ZSetOperations<String, String> zsetOps = mock(ZSetOperations.class);

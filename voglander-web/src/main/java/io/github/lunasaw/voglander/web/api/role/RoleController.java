@@ -5,7 +5,7 @@ import io.github.lunasaw.voglander.common.domain.AjaxResult;
 import io.github.lunasaw.voglander.manager.domaon.dto.RoleDTO;
 import io.github.lunasaw.voglander.web.api.role.vo.RoleVO;
 import io.github.lunasaw.voglander.web.api.role.vo.RoleListResp;
-import io.github.lunasaw.voglander.manager.service.RoleService;
+import io.github.lunasaw.voglander.manager.manager.RoleManager;
 import io.github.lunasaw.voglander.web.api.role.req.RoleCreateReq;
 import io.github.lunasaw.voglander.web.api.role.req.RoleQueryReq;
 import io.github.lunasaw.voglander.web.api.role.req.RoleUpdateReq;
@@ -33,7 +33,7 @@ import java.util.List;
 public class RoleController {
 
     @Autowired
-    private RoleService roleService;
+    private RoleManager roleManager;
 
     /**
      * 获取角色列表
@@ -54,7 +54,7 @@ public class RoleController {
         dto.setPageNum(req != null ? req.getPageNum() : 1);
         dto.setPageSize(req != null ? req.getPageSize() : 10);
 
-        IPage<RoleDTO> page = roleService.getRoleList(dto);
+        IPage<RoleDTO> page = roleManager.getRoleList(dto);
         List<RoleVO> voList = RoleWebAssembler.toVOList(page.getRecords());
 
         RoleListResp resp = new RoleListResp(voList, page.getTotal());
@@ -70,7 +70,7 @@ public class RoleController {
     public AjaxResult<RoleVO> getRoleById(@PathVariable @Parameter(description = "角色ID") String id) {
         log.info("获取角色详情，角色ID：{}", id);
 
-        RoleDTO dto = roleService.getRoleById(Long.valueOf(id));
+        RoleDTO dto = roleManager.getRoleById(Long.valueOf(id));
         if (dto == null) {
             return AjaxResult.error("角色不存在");
         }
@@ -89,7 +89,7 @@ public class RoleController {
         log.info("创建角色，请求参数：{}", req);
 
         RoleDTO dto = RoleWebAssembler.toDTO(req);
-        boolean result = roleService.createRole(dto);
+        boolean result = roleManager.createRole(dto);
 
         if (result) {
             return AjaxResult.success("角色创建成功");
@@ -109,7 +109,7 @@ public class RoleController {
         log.info("更新角色，角色ID：{}，请求参数：{}", id, req);
 
         RoleDTO dto = RoleWebAssembler.toDTO(req);
-        boolean result = roleService.updateRole(Long.valueOf(id), dto);
+        boolean result = roleManager.updateRole(Long.valueOf(id), dto);
 
         if (result) {
             return AjaxResult.success("角色更新成功");
@@ -127,7 +127,7 @@ public class RoleController {
     public AjaxResult<Void> deleteRole(@PathVariable @Parameter(description = "角色ID") String id) {
         log.info("删除角色，角色ID：{}", id);
 
-        boolean result = roleService.deleteRole(Long.valueOf(id));
+        boolean result = roleManager.deleteRole(Long.valueOf(id));
 
         if (result) {
             return AjaxResult.success("角色删除成功");

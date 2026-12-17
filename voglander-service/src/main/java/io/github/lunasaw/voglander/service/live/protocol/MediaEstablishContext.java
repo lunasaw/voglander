@@ -1,5 +1,7 @@
 package io.github.lunasaw.voglander.service.live.protocol;
 
+import java.util.function.IntConsumer;
+
 import io.github.lunasaw.zlm.config.ZlmNode;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -49,6 +51,17 @@ public class MediaEstablishContext {
     private String  playbackStart;
     private String  playbackEnd;
     private boolean preferNodeAddress;
+
+    /** Notifies the caller once this attempt has opened its receiver, before signaling. */
+    private IntConsumer rtpPortOpened;
+    private Runnable rtpOpenRejected;
+    private Runnable inviteRequested;
+
+    public MediaEstablishContext(ZlmNode node, String streamId, String deviceId, String channelId,
+                                 String streamMode, String playbackStart, String playbackEnd, boolean preferNodeAddress) {
+        this(node, streamId, deviceId, channelId, streamMode, playbackStart, playbackEnd, preferNodeAddress,
+            null, null, null);
+    }
 
     public boolean isPlayback() {
         return playbackStart != null;

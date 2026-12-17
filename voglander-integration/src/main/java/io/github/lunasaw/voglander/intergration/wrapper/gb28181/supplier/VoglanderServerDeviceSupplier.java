@@ -58,34 +58,30 @@ public class VoglanderServerDeviceSupplier implements ServerDeviceSupplier {
     private FromDevice                         serverFromDevice;
 
     @Override
-    public FromDevice getServerFromDevice() {
+    public synchronized FromDevice getServerFromDevice() {
         if (serverFromDevice == null) {
-            serverFromDevice = new FromDevice();
-            serverFromDevice.setUserId(serverProperties.getServerId());
-            serverFromDevice.setIp(serverProperties.getIp());
-            serverFromDevice.setPort(serverProperties.getPort());
-
-            // 设置hostAddress - 关键字段，用于SIP URI创建
-            serverFromDevice.setHostAddress(serverProperties.getIp() + ":" + serverProperties.getPort());
-
-            serverFromDevice.setRealm(extractRealm(serverProperties.getDomain()));
-            serverFromDevice.setTransport("UDP");
-            serverFromDevice.setCharset("UTF-8");
-
-            // 添加缺失的关键字段
-            serverFromDevice.setFromTag(SipRequestUtils.getNewFromTag());
-            serverFromDevice.setAgent(Constant.AGENT);
+            // Keep the instance private until the SIP identity and address are complete.
+            FromDevice device = new FromDevice();
+            device.setUserId(serverProperties.getServerId());
+            device.setIp(serverProperties.getIp());
+            device.setPort(serverProperties.getPort());
+            device.setHostAddress(device.getIp() + ":" + device.getPort());
+            device.setRealm(extractRealm(serverProperties.getDomain()));
+            device.setTransport("UDP");
+            device.setCharset("UTF-8");
+            device.setFromTag(SipRequestUtils.getNewFromTag());
+            device.setAgent(Constant.AGENT);
+            serverFromDevice = device;
 
             log.info("创建服务端FromDevice: serverId={}, hostAddress={}, ip={}, port={}, fromTag={}, agent={}",
-                serverProperties.getServerId(), serverFromDevice.getHostAddress(),
-                serverProperties.getIp(), serverProperties.getPort(),
-                serverFromDevice.getFromTag(), serverFromDevice.getAgent());
+                device.getUserId(), device.getHostAddress(), device.getIp(), device.getPort(),
+                device.getFromTag(), device.getAgent());
         }
         return serverFromDevice;
     }
 
     @Override
-    public void setServerFromDevice(FromDevice fromDevice) {
+    public synchronized void setServerFromDevice(FromDevice fromDevice) {
         this.serverFromDevice = fromDevice;
         log.debug("设置服务端FromDevice: {}", fromDevice);
     }

@@ -10,6 +10,10 @@ import io.github.lunasaw.voglander.web.api.zlm.assembler.StreamProxyWebAssembler
 import io.github.lunasaw.voglander.web.api.zlm.req.StreamProxyCreateReq;
 import io.github.lunasaw.voglander.web.api.zlm.req.StreamProxyUpdateReq;
 import java.util.Map;
+import io.github.lunasaw.voglander.intergration.wrapper.zlm.service.StreamProxyZlmWrapperService;
+import io.github.lunasaw.voglander.manager.domaon.dto.MediaNodeDTO;
+import io.github.lunasaw.zlm.entity.StreamKey;
+import com.luna.common.dto.ResultDTOUtils;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -24,6 +28,7 @@ import static org.mockito.Mockito.*;
 class StreamProxyLifecycleTest {
     @Mock private StreamProxyManager proxies;
     @Mock private MediaNodeManager nodes;
+    @Mock private StreamProxyZlmWrapperService remote;
     @InjectMocks private StreamProxyBizServiceImpl service;
 
     private final StreamProxyWebAssembler web = new StreamProxyWebAssembler();
@@ -76,14 +81,33 @@ class StreamProxyLifecycleTest {
         stored.setId(42L);
         stored.setServerId("stored");
         stored.setProxyKey("online");
-        when(proxies.getById(42L)).thenReturn(stored);
-        when(proxies.deleteStreamProxy(same(stored), anyString())).thenReturn(true);
+        var target = new StreamProxyManager.Target(stored, "generation", null);
+        var intent = new StreamProxyManager.Operation(target, "operation");
+        when(proxies.targetById(42L)).thenReturn(target);
+        when(proxies.begin(target, true)).thenReturn(intent);
+        when(proxies.stillMatchesDeletion(intent, null, false)).thenReturn(true);
+        var node = new MediaNodeDTO();
+        node.setEnabled(true);
+        node.setHost("http://node.invalid");
+        var flag = new StreamKey.StringDelFlag();
+        flag.setFlag("true");
+        when(nodes.getDTOByServerId("stored")).thenReturn(node);
+        when(remote.deleteStreamProxy(any())).thenReturn(ResultDTOUtils.success(flag));
+        when(remote.confirmsProxyAbsent(any())).thenReturn(true);
+        when(proxies.stillMatchesDeletion(intent, null, true)).thenReturn(true);
+        when(proxies.removeConfirmed(intent, null)).thenReturn(true);
         assertTrue(service.deleteStreamProxyWithTermination(request));
-        var order = inOrder(proxies, nodes);
-        order.verify(proxies).getById(42L);
+        var order = inOrder(proxies, nodes, remote);
+        order.verify(proxies).targetById(42L);
+        order.verify(proxies).begin(target, true);
+        order.verify(proxies).stillMatchesDeletion(intent, null, false);
         order.verify(nodes).getDTOByServerId("stored");
-        order.verify(proxies).deleteStreamProxy(same(stored), anyString());
-        verifyNoMoreInteractions(proxies, nodes);
+        order.verify(remote).deleteStreamProxy(any());
+        order.verify(remote).confirmsProxyAbsent(any());
+        order.verify(proxies).stillMatchesDeletion(intent, null, true);
+        order.verify(remote).confirmsProxyAbsent(any());
+        order.verify(proxies).removeConfirmed(intent, null);
+        verifyNoMoreInteractions(proxies, nodes, remote);
     }
 
     @Test
@@ -93,8 +117,8 @@ class StreamProxyLifecycleTest {
         request.setApp("live");
         request.setStream("other");
         assertTrue(service.deleteStreamProxyWithTermination(request));
-        verify(proxies).getById(42L);
-        verifyNoMoreInteractions(proxies, nodes);
+        verify(proxies).targetById(42L);
+        verifyNoMoreInteractions(proxies, nodes, remote);
     }
 
     @Test

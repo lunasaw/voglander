@@ -10,6 +10,7 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 import io.github.lunasaw.voglander.BaseTest;
 import io.github.lunasaw.voglander.manager.domaon.dto.cascade.CascadeChannelDTO;
@@ -28,6 +29,8 @@ class CascadeEditTimeTest extends BaseTest {
     private CascadePlatformManager platforms;
     @Autowired
     private CascadeChannelManager channels;
+    @Autowired
+    private JdbcTemplate jdbc;
 
     @Test
     void platformEditRefreshesTime() {
@@ -109,7 +112,12 @@ class CascadeEditTimeTest extends BaseTest {
     private CascadeChannelDTO addChannel() {
         CascadeChannelDTO dto = new CascadeChannelDTO();
         dto.setPlatformId(UniqueKeyFactory.deviceId());
-        dto.setLocalDeviceId("onvif-" + UUID.randomUUID());
+        String registrationId = UUID.randomUUID().toString();
+        dto.setLocalDeviceId("onvif-" + registrationId);
+        jdbc.update("INSERT INTO tb_device (device_id, type, ip, port, server_ip) VALUES (?, 3, ?, 80, ?)",
+            dto.getLocalDeviceId(), "127.0.0.1", "cascade-test");
+        jdbc.update("INSERT INTO tb_onvif_device (id, label, server_id, endpoint) VALUES (?, ?, ?, ?)",
+            registrationId, "cascade-test", "cascade-test", "http://127.0.0.1/" + registrationId);
         dto.setLocalChannelId(dto.getLocalDeviceId());
         dto.setCascadeChannelId("34020000001310000001");
         dto.setCascadeName("Original");

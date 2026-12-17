@@ -18,10 +18,11 @@ import io.github.lunasaw.voglander.common.domain.AjaxResult;
 import io.github.lunasaw.voglander.common.exception.ServiceException;
 import io.github.lunasaw.voglander.common.exception.ServiceExceptionEnum;
 import io.github.lunasaw.voglander.service.image.ImageCollectionRegionRuleService;
-import io.github.lunasaw.voglander.service.image.ImageCollectionRegionRuleService.Capabilities;
 import io.github.lunasaw.voglander.service.image.ImageCollectionRegionRuleService.CreateCommand;
-import io.github.lunasaw.voglander.service.image.ImageCollectionRegionRuleService.RuleDTO;
-import io.github.lunasaw.voglander.service.image.ImageCollectionRegionRuleService.RulePage;
+import io.github.lunasaw.voglander.web.api.image.assembler.ImageCollectionWebAssembler;
+import io.github.lunasaw.voglander.web.api.image.vo.ImageCollectionRegionRuleCapabilitiesVO;
+import io.github.lunasaw.voglander.web.api.image.vo.ImageCollectionRegionRulePageVO;
+import io.github.lunasaw.voglander.web.api.image.vo.ImageCollectionRegionRuleVO;
 
 @RestController
 @ConditionalOnProperty(prefix = "voglander.image", name = "enabled", havingValue = "true", matchIfMissing = true)
@@ -36,35 +37,35 @@ public class ImageCollectionRegionRuleController {
     }
 
     @GetMapping("/capabilities")
-    public ResponseEntity<AjaxResult<Capabilities>> capabilities(
+    public ResponseEntity<AjaxResult<ImageCollectionRegionRuleCapabilitiesVO>> capabilities(
         @RequestHeader(value = "Authorization", required = false) String bearer) {
-        return view(service.capabilities(admin(bearer)));
+        return view(ImageCollectionWebAssembler.toCapabilitiesVO(service.capabilities(admin(bearer))));
     }
 
     @PostMapping
-    public ResponseEntity<AjaxResult<RuleDTO>> create(
+    public ResponseEntity<AjaxResult<ImageCollectionRegionRuleVO>> create(
         @RequestHeader(value = "Authorization", required = false) String bearer,
         @RequestHeader(value = "Idempotency-Key", required = false) String key, @RequestBody CreateCommand input) {
-        return view(service.create(admin(bearer), key, input));
+        return view(ImageCollectionWebAssembler.toRuleVO(service.create(admin(bearer), key, input)));
     }
 
     @GetMapping
-    public ResponseEntity<AjaxResult<RulePage>> list(
+    public ResponseEntity<AjaxResult<ImageCollectionRegionRulePageVO>> list(
         @RequestHeader(value = "Authorization", required = false) String bearer,
         @RequestParam(required = false) String after, @RequestParam(defaultValue = "50") int limit) {
-        return view(service.list(admin(bearer), after, limit));
+        return view(ImageCollectionWebAssembler.toRulePageVO(service.list(admin(bearer), after, limit)));
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<AjaxResult<RuleDTO>> detail(
+    public ResponseEntity<AjaxResult<ImageCollectionRegionRuleVO>> detail(
         @RequestHeader(value = "Authorization", required = false) String bearer, @PathVariable String id) {
-        return view(service.detail(admin(bearer), id));
+        return view(ImageCollectionWebAssembler.toRuleVO(service.detail(admin(bearer), id)));
     }
 
     @PostMapping("/{id}/disable")
-    public ResponseEntity<AjaxResult<RuleDTO>> disable(
+    public ResponseEntity<AjaxResult<ImageCollectionRegionRuleVO>> disable(
         @RequestHeader(value = "Authorization", required = false) String bearer, @PathVariable String id) {
-        return view(service.disable(admin(bearer), id));
+        return view(ImageCollectionWebAssembler.toRuleVO(service.disable(admin(bearer), id)));
     }
 
     private long admin(String bearer) {

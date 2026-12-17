@@ -21,8 +21,15 @@ import io.github.lunasaw.voglander.service.live.protocol.MediaEstablishResult;
 import io.github.lunasaw.voglander.service.live.protocol.MediaTerminateContext;
 import io.github.lunasaw.zlm.api.ZlmRestService;
 import io.github.lunasaw.zlm.config.ZlmNode;
+import io.github.lunasaw.zlm.entity.MediaData;
+import io.github.lunasaw.zlm.entity.MediaPlayer;
+import io.github.lunasaw.zlm.entity.ServerResponse;
+import io.github.lunasaw.zlm.entity.req.MediaReq;
 import io.github.lunasaw.zlm.entity.rtp.OpenRtpServerReq;
 import io.github.lunasaw.zlm.entity.rtp.OpenRtpServerResult;
+import io.github.lunasaw.zlm.entity.rtp.RtpInfoResult;
+
+import java.util.List;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -85,6 +92,9 @@ class Gb28181MediaProtocolHandlerTest {
 
         try (MockedStatic<ZlmRestService> zlm = mockStatic(ZlmRestService.class)) {
             zlm.when(() -> ZlmRestService.openRtpServer(any(), any(), any(OpenRtpServerReq.class))).thenReturn(rtp);
+            zlm.when(() -> ZlmRestService.getRtpInfo(any(), any(), any())).thenReturn(new RtpInfoResult());
+            zlm.when(() -> ZlmRestService.getMediaList(any(), any(), any(MediaReq.class)))
+                .thenReturn(ServerResponse.success(null));
 
             MediaEstablishResult result = handler.establish(ctx());
 
@@ -111,6 +121,37 @@ class Gb28181MediaProtocolHandlerTest {
         }
         verify(voglanderServerMediaCommand, never())
             .inviteRealTimePlayWithCallId(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void mediaOnSameNamedStreamMustComeFromCurrentReceiver() {
+        var rtp = new RtpInfoResult();
+        rtp.setExist(true);
+        rtp.setLocalIp("127.0.0.1");
+        rtp.setLocalPort(40000);
+        rtp.setPeerIp("127.0.0.1");
+        rtp.setPeerPort(40001);
+        var publishedSocket = new MediaPlayer();
+        publishedSocket.setLocalIp("127.0.0.1");
+        publishedSocket.setLocalPort(40000);
+        publishedSocket.setPeerIp("127.0.0.1");
+        publishedSocket.setPeerPort(40002);
+        var media = new MediaData();
+        media.setOriginSock(publishedSocket);
+        media.setOriginType(3);
+        media.setStream(STREAM_ID);
+        media.setApp("rtp");
+        media.setVhost("__defaultVhost__");
+        try (var zlm = mockStatic(ZlmRestService.class)) {
+            zlm.when(() -> ZlmRestService.getRtpInfo(any(), any(), eq(STREAM_ID))).thenReturn(rtp);
+            zlm.when(() -> ZlmRestService.getMediaList(any(), any(), any(MediaReq.class)))
+                .thenReturn(ServerResponse.success(List.of(media)));
+            var result = MediaEstablishResult.success("current-call", "127.0.0.1", 40000);
+            assertFalse(handler.isSourceReady(ctx(), result));
+            publishedSocket.setPeerPort(rtp.getPeerPort());
+            assertTrue(handler.isSourceReady(ctx(), result));
+            assertFalse(handler.isSourceReady(ctx(), MediaEstablishResult.success("wrong-receiver", "127.0.0.1", 40002)));
+        }
     }
 
     @Test

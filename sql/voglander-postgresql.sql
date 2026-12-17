@@ -480,6 +480,53 @@ CREATE TABLE tb_stream_proxy
     UNIQUE (app, stream)
 );
 
+CREATE TABLE IF NOT EXISTS tb_stream_proxy_lifecycle (
+    proxy_id BIGINT NOT NULL PRIMARY KEY,
+    generation VARCHAR(80) NOT NULL,
+    operation_id VARCHAR(80)
+);
+
+-- Use built-ins also available on PostgreSQL 12, without installing an extension.
+CREATE OR REPLACE FUNCTION new_stream_proxy_generation() RETURNS VARCHAR
+LANGUAGE sql VOLATILE AS $$
+    SELECT md5(pg_backend_pid()::text || clock_timestamp()::text || random()::text || random()::text);
+$$;
+
+CREATE OR REPLACE FUNCTION maintain_stream_proxy_lifecycle() RETURNS trigger
+LANGUAGE plpgsql SET search_path FROM CURRENT AS $$
+BEGIN
+    IF TG_OP = 'DELETE' THEN
+        DELETE FROM tb_stream_proxy_lifecycle WHERE proxy_id = OLD.id;
+        RETURN NULL;
+    ELSIF TG_OP = 'UPDATE' THEN
+        IF OLD.id IS DISTINCT FROM NEW.id THEN
+            UPDATE tb_stream_proxy_lifecycle SET proxy_id = NEW.id WHERE proxy_id = OLD.id;
+        ELSIF NOT ((OLD.online_status IS DISTINCT FROM 1 AND NEW.online_status IS NOT DISTINCT FROM 1)
+            OR OLD.proxy_key COLLATE "C" IS DISTINCT FROM NEW.proxy_key
+            OR OLD.server_id COLLATE "C" IS DISTINCT FROM NEW.server_id
+            OR OLD.app COLLATE "C" IS DISTINCT FROM NEW.app
+            OR OLD.stream COLLATE "C" IS DISTINCT FROM NEW.stream
+            OR OLD.url COLLATE "C" IS DISTINCT FROM NEW.url
+            OR OLD.status IS DISTINCT FROM NEW.status) THEN
+            RETURN NULL;
+        END IF;
+    END IF;
+
+    INSERT INTO tb_stream_proxy_lifecycle (proxy_id, generation)
+    VALUES (NEW.id, new_stream_proxy_generation())
+    ON CONFLICT (proxy_id) DO UPDATE SET generation = EXCLUDED.generation;
+    RETURN NULL;
+END;
+$$;
+
+CREATE TRIGGER trg_stream_proxy_lifecycle_insert AFTER INSERT ON tb_stream_proxy
+FOR EACH ROW EXECUTE FUNCTION maintain_stream_proxy_lifecycle();
+CREATE TRIGGER trg_stream_proxy_lifecycle_delete AFTER DELETE ON tb_stream_proxy
+FOR EACH ROW EXECUTE FUNCTION maintain_stream_proxy_lifecycle();
+CREATE TRIGGER trg_stream_proxy_lifecycle_update AFTER UPDATE ON tb_stream_proxy
+FOR EACH ROW EXECUTE FUNCTION maintain_stream_proxy_lifecycle();
+
+
 -- ----------------------------
 -- Table structure for tb_push_proxy
 -- ----------------------------
@@ -499,9 +546,28 @@ CREATE TABLE tb_push_proxy
     enabled       SMALLINT                                              NOT NULL DEFAULT 1,
     description   VARCHAR(500)           DEFAULT '',
     extend TEXT,
+    insert_token TEXT NOT NULL,
+    CONSTRAINT ck_push_proxy_insert_token CHECK (insert_token COLLATE "C" ~ '^[a-f0-9]{32}$'),
+    CONSTRAINT uk_push_proxy_insert_token UNIQUE (insert_token),
     PRIMARY KEY (id),
     UNIQUE (app, stream)
 );
+
+
+-- PostgreSQL 12-compatible built-ins; no extensions are required.
+CREATE FUNCTION maintain_push_proxy_insert_token() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog AS $$
+BEGIN
+    IF TG_OP = 'INSERT' THEN
+        NEW.insert_token := md5(pg_backend_pid()::text || clock_timestamp()::text || random()::text || random()::text);
+    ELSIF OLD.insert_token COLLATE "C" IS DISTINCT FROM NEW.insert_token THEN
+        RAISE EXCEPTION 'tb_push_proxy.insert_token is immutable' USING ERRCODE = '23000';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+CREATE TRIGGER trg_push_proxy_insert_token BEFORE INSERT OR UPDATE ON tb_push_proxy
+FOR EACH ROW EXECUTE FUNCTION maintain_push_proxy_insert_token();
 
 -- ----------------------------
 -- Table structure for tb_media_session

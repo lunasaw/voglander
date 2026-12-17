@@ -4,15 +4,19 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.function.Supplier;
 
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.Assert;
+import org.springframework.util.StringUtils;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 
+import io.github.lunasaw.voglander.common.enums.DeviceAgreementEnum;
 import io.github.lunasaw.voglander.manager.assembler.CascadeAssembler;
 import io.github.lunasaw.voglander.manager.domaon.dto.cascade.CascadeChannelDTO;
 import io.github.lunasaw.voglander.manager.service.CascadeChannelService;
@@ -33,6 +37,28 @@ public class CascadeChannelManager {
         this.cascadeChannelService = cascadeChannelService;
         this.bindingWrites = new TransactionTemplate(transactions);
         this.bindingWrites.setIsolationLevel(TransactionDefinition.ISOLATION_SERIALIZABLE);
+    }
+
+    @Autowired
+    private OnvifDeviceManager onvifDevices;
+
+    @Autowired
+    private CascadePlatformManager platforms;
+
+    /** A writable legacy binding does not confer permission to send a downstream command. */
+    public DeviceAgreementEnum forwardingTarget(CascadeChannelDTO channel) {
+        if (channel == null || !Integer.valueOf(1).equals(channel.getEnabled())
+            || !StringUtils.hasText(channel.getLocalDeviceId()) || !StringUtils.hasText(channel.getLocalChannelId())) return null;
+        try {
+            var target = onvifDevices.cascadeTarget(channel.getLocalDeviceId(), channel.getLocalChannelId());
+            if (target.conflict()) return null;
+            DeviceAgreementEnum type = DeviceAgreementEnum.getByType(target.type());
+            if (target.registered()) return type;
+            return type == DeviceAgreementEnum.GB28181_IPC || type == DeviceAgreementEnum.GB28181_NVR ? type : null;
+        } catch (DataAccessException failure) {
+            log.warn("无法核实级联通道归属: bindingId={}", channel.getId());
+            return null;
+        }
     }
 
     /* 编码检查与写入共用可串行化事务。单实例内排队至提交，避免 SQLite 并发读后升级写锁失败。 */
@@ -106,6 +132,11 @@ public class CascadeChannelManager {
         return matches.isEmpty() ? null : CascadeAssembler.toDTO(matches.get(0));
     }
 
+    public CascadeChannelDTO findBindingForActiveUpper(String platformId, String cascadeChannelId) {
+        if (!CascadePlatformManager.isActiveUpper(platforms.getByPlatformId(platformId))) return null;
+        return getByPlatformAndCascadeChannelId(platformId, cascadeChannelId);
+    }
+
     private LambdaQueryWrapper<CascadeChannelDO> aliasQuery(String platformId, String alias) {
         return new LambdaQueryWrapper<CascadeChannelDO>()
             .eq(CascadeChannelDO::getPlatformId, platformId)
@@ -140,13 +171,15 @@ public class CascadeChannelManager {
     private boolean updateBinding(CascadeChannelDTO dto) {
         CascadeChannelDTO previous = getById(dto.getId());
         if (previous == null) return false;
-        if (previous.getLocalDeviceId() != null && previous.getLocalDeviceId().startsWith("onvif-")) {
+        var current = onvifDevices.cascadeTarget(previous.getLocalDeviceId(), previous.getLocalChannelId());
+        if (current.registered()) {
             Assert.isTrue(dto.getPlatformId() == null || dto.getPlatformId().equals(previous.getPlatformId()), "不能修改 ONVIF 映射的所属上级");
             Assert.isTrue(dto.getLocalDeviceId() == null || dto.getLocalDeviceId().equals(previous.getLocalDeviceId()), "不能修改 ONVIF 映射的本地设备");
             Assert.isTrue(dto.getLocalChannelId() == null || dto.getLocalChannelId().equals(previous.getLocalChannelId()), "不能修改 ONVIF 映射的本地通道");
         }
         String alias = dto.getCascadeChannelId() == null ? previous.getCascadeChannelId() : dto.getCascadeChannelId();
-        validateExport(previous.getPlatformId(), previous.getLocalDeviceId(), previous.getLocalChannelId(), alias, previous.getId());
+        // The persistence mapping keeps all three identity fields immutable.
+        validateExport(previous.getPlatformId(), previous.getLocalDeviceId(), alias, previous.getId(), current);
         CascadeChannelDO update = CascadeAssembler.toDO(dto);
         update.setPlatformId(previous.getPlatformId());
         update.setCreateTime(null);
@@ -155,8 +188,13 @@ public class CascadeChannelManager {
     }
 
     private void validateExport(String upper, String device, String channel, String alias, Long id) {
-        if (device != null && device.startsWith("onvif-")) {
-            Assert.isTrue(device.matches("onvif-[a-f0-9-]{36}") && device.equals(channel), "请选择已纳管的 ONVIF 默认通道");
+        validateExport(upper, device, alias, id, onvifDevices.cascadeTarget(device, channel));
+    }
+
+    private void validateExport(String upper, String device, String alias, Long id, OnvifDeviceManager.CascadeTarget target) {
+        Assert.isTrue(!target.conflict() && (!StringUtils.hasText(device) || target.type() != null),
+            "请选择已纳管的 ONVIF 默认通道");
+        if (target.registered()) {
             Assert.isTrue(alias != null && alias.matches("[0-9]{20}"), "ONVIF 级联通道编码必须为 20 位国标数字");
         }
         var conflicts = aliasQuery(upper, alias).ne(id != null, CascadeChannelDO::getId, id);

@@ -1,6 +1,7 @@
 package io.github.lunasaw.voglander.web.api.onvif;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import io.github.lunasaw.voglander.manager.manager.OnvifCredentialManager;
 import java.net.URI;
 import java.security.GeneralSecurityException;
 import java.util.List;
@@ -8,7 +9,6 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
@@ -22,15 +22,14 @@ class OnvifCredentialBook {
         @Override public String toString() { return "ONVIF credential rule input (redacted)"; }
     }
     record Trust(String cameraId, String node, String endpoint, String manufacturer, String serial) {}
-    private record Stored(RuleView view, String account, String secret) {}
 
-    private final JdbcTemplate jdbc;
+    private final OnvifCredentialManager manager;
     private final OnvifNetwork network;
     private final OnvifCredentialCipher cipher;
 
-    OnvifCredentialBook(JdbcTemplate jdbc, OnvifNetwork network,
+    OnvifCredentialBook(OnvifCredentialManager manager, OnvifNetwork network,
                         @Value("${voglander.onvif.credential-key:}") String key) {
-        this.jdbc = jdbc;
+        this.manager = manager;
         this.network = network;
         if (key == null || key.isBlank()) {
             cipher = null;
@@ -43,8 +42,8 @@ class OnvifCredentialBook {
     boolean available() { return cipher != null; }
 
     List<RuleView> rules() {
-        return jdbc.query("SELECT id, label, node_id, cidr, vendor FROM tb_onvif_credential_rule ORDER BY label, id",
-            (rs, i) -> new RuleView(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5)));
+        return manager.rules().stream().map(rule -> new RuleView(rule.id(), rule.label(), rule.node(),
+            rule.cidr(), rule.vendor())).toList();
     }
 
     RuleView save(String id, RuleInput in) {
@@ -60,17 +59,15 @@ class OnvifCredentialBook {
         }
         boolean create = id == null;
         if (create) id = UUID.randomUUID().toString().replace("-", "");
-        Stored previous = create ? null : stored(id);
+        var previous = create ? null : stored(id);
         String account = in.username() == null || in.username().isBlank() ?
-            previous == null ? null : previous.account : seal(id, "account", required(in.username(), 256));
+            previous == null ? null : previous.account() : seal(id, "account", required(in.username(), 256));
         String password = in.password() == null || in.password().isEmpty() ?
-            previous == null ? null : previous.secret : seal(id, "password", validPassword(in.password()));
+            previous == null ? null : previous.password() : seal(id, "password", validPassword(in.password()));
         if (account == null || password == null) throw bad("请输入设备账号与密码");
         try {
-            if (create) jdbc.update("INSERT INTO tb_onvif_credential_rule (id,label,node_id,cidr,vendor,sealed_account,sealed_password) VALUES (?,?,?,?,?,?,?)",
-                id, label, node, cidr, vendor, account, password);
-            else jdbc.update("UPDATE tb_onvif_credential_rule SET label=?, node_id=?, cidr=?, vendor=?, sealed_account=?, sealed_password=? WHERE id=?",
-                label, node, cidr, vendor, account, password, id);
+            var rule = new OnvifCredentialManager.Rule(id, label, node, cidr, vendor);
+            manager.save(new OnvifCredentialManager.SealedRule(rule, account, password), create);
         } catch (DataIntegrityViolationException ex) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "媒体节点、网段和厂商组合已存在");
         }
@@ -78,20 +75,17 @@ class OnvifCredentialBook {
     }
 
     void delete(String id) {
-        if (jdbc.update("DELETE FROM tb_onvif_credential_rule WHERE id = ?", id) != 1) throw missing();
+        if (!manager.delete(id)) throw missing();
     }
 
     Trust trust(OnvifRegistry.Camera camera) {
-        return jdbc.query("SELECT camera_id, node_id, endpoint, vendor, serial_number FROM tb_onvif_credential_trust WHERE camera_id = ? AND node_id = ? AND endpoint = ?",
-            (rs, i) -> new Trust(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5)),
-            camera.id(), camera.node(), camera.address()).stream().findFirst().orElse(null);
+        return manager.trust(camera.id(), camera.node(), camera.address())
+            .map(row -> new Trust(row.cameraId(), row.node(), row.endpoint(), row.vendor(), row.serial())).orElse(null);
     }
 
     void trust(OnvifRegistry.Camera camera, OnvifSoap.Information info) {
-        jdbc.update("DELETE FROM tb_onvif_credential_trust WHERE camera_id = ?", camera.id());
-        jdbc.update("INSERT INTO tb_onvif_credential_trust (camera_id,node_id,endpoint,vendor,serial_number) VALUES (?,?,?,?,?)",
-            camera.id(), camera.node(), camera.address(), OnvifCredentialPolicy.vendor(optional(info.manufacturer(), 128)),
-            optional(info.serial(), 256));
+        manager.replaceTrust(new OnvifCredentialManager.Trust(camera.id(), camera.node(), camera.address(),
+            OnvifCredentialPolicy.vendor(optional(info.manufacturer(), 128)), optional(info.serial(), 256)));
     }
 
     Optional<RuleView> match(Trust trust, URI endpoint) {
@@ -106,23 +100,21 @@ class OnvifCredentialBook {
     OnvifSoap.Credentials credentials(String id, String node, URI endpoint, String declaredVendor) {
         requireAvailable();
         var rule = stored(id);
-        var view = rule.view;
-        if (!view.node.equals(node) || (!view.cidr.isEmpty() && !range(view.cidr).contains(endpoint.getHost()))
-            || (!view.manufacturer.isEmpty() && !view.manufacturer.equals(OnvifCredentialPolicy.vendor(declaredVendor)))) {
+        var view = rule.rule();
+        if (!view.node().equals(node) || (!view.cidr().isEmpty() && !range(view.cidr()).contains(endpoint.getHost()))
+            || (!view.vendor().isEmpty() && !view.vendor().equals(OnvifCredentialPolicy.vendor(declaredVendor)))) {
             throw bad("凭据规则不匹配当前媒体节点、网段或确认的厂商");
         }
         try {
-            return new OnvifSoap.Credentials(cipher.decrypt(id + "/account", rule.account),
-                cipher.decrypt(id + "/password", rule.secret));
+            return new OnvifSoap.Credentials(cipher.decrypt(id + "/account", rule.account()),
+                cipher.decrypt(id + "/password", rule.password()));
         } catch (GeneralSecurityException | IllegalArgumentException ex) {
             throw unavailable();
         }
     }
 
-    private Stored stored(String id) {
-        return jdbc.query("SELECT id,label,node_id,cidr,vendor,sealed_account,sealed_password FROM tb_onvif_credential_rule WHERE id = ?",
-            (rs, i) -> new Stored(new RuleView(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5)),
-                rs.getString(6), rs.getString(7)), id).stream().findFirst().orElseThrow(OnvifCredentialBook::missing);
+    private OnvifCredentialManager.SealedRule stored(String id) {
+        return manager.find(id).orElseThrow(OnvifCredentialBook::missing);
     }
 
     private String seal(String id, String field, String value) {

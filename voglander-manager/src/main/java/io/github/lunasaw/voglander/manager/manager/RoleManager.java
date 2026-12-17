@@ -671,12 +671,7 @@ public class RoleManager {
 
         String lockKey = ROLE_LOCK_PREFIX + (roleDO.getId() != null ? roleDO.getId() : "new");
 
-        try {
-            // 获取分布式锁
-            if (!redisLockUtil.tryLock(lockKey, 5)) {
-                throw new ServiceException("系统繁忙，请稍后重试");
-            }
-
+        try (var write = redisLockUtil.acquireForWrite(lockKey, 5)) {
             boolean isUpdate = roleDO.getId() != null;
             boolean result;
 
@@ -687,8 +682,7 @@ public class RoleManager {
             }
 
             if (result) {
-                // 清理相关缓存
-                clearRoleCache(roleDO.getId());
+                write.invalidateAfterCommit(() -> clearRoleCache(roleDO.getId()));
 
                 log.info("{}成功，角色ID：{}，角色名称：{}", operationType, roleDO.getId(), roleDO.getRoleName());
                 return roleDO.getId();
@@ -698,9 +692,6 @@ public class RoleManager {
         } catch (Exception e) {
             log.error("{}失败，角色ID：{}，错误信息：{}", operationType, roleDO.getId(), e.getMessage());
             throw e;
-        } finally {
-            // 释放分布式锁
-            redisLockUtil.unLock(lockKey);
         }
     }
 
@@ -717,20 +708,14 @@ public class RoleManager {
 
         String lockKey = ROLE_LOCK_PREFIX + roleId;
 
-        try {
-            // 获取分布式锁
-            if (!redisLockUtil.tryLock(lockKey, 5)) {
-                throw new ServiceException("系统繁忙，请稍后重试");
-            }
-
+        try (var write = redisLockUtil.acquireForWrite(lockKey, 5)) {
             // 先删除角色权限关联
             roleMapper.deleteRoleMenuByRoleId(roleId);
 
             boolean result = roleMapper.deleteById(roleId) > 0;
 
             if (result) {
-                // 清理相关缓存
-                clearRoleCache(roleId);
+                write.invalidateAfterCommit(() -> clearRoleCache(roleId));
 
                 log.info("{}成功，角色ID：{}", operationType, roleId);
                 return true;
@@ -740,9 +725,6 @@ public class RoleManager {
         } catch (Exception e) {
             log.error("{}失败，角色ID：{}，错误信息：{}", operationType, roleId, e.getMessage());
             throw e;
-        } finally {
-            // 释放分布式锁
-            redisLockUtil.unLock(lockKey);
         }
     }
 
@@ -773,7 +755,6 @@ public class RoleManager {
             log.info("清空角色权限，角色ID：{}", roleId);
         }
 
-        // 权限更新后需要清理相关缓存
-        clearRoleCache(roleId);
+        // 两个调用入口均已在 roleInternal 登记事务提交后的缓存清理。
     }
 }

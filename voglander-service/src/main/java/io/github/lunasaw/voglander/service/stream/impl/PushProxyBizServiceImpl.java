@@ -1,8 +1,12 @@
 package io.github.lunasaw.voglander.service.stream.impl;
 
+import java.util.List;
+
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.Assert;
+import org.springframework.util.StringUtils;
 
 import com.luna.common.dto.ResultDTO;
 
@@ -12,8 +16,10 @@ import io.github.lunasaw.voglander.intergration.wrapper.zlm.service.PushProxyZlm
 import io.github.lunasaw.voglander.intergration.wrapper.zlm.service.dto.MediaOnlineRequest;
 import io.github.lunasaw.voglander.intergration.wrapper.zlm.service.dto.PushProxyDeleteRequest;
 import io.github.lunasaw.voglander.intergration.wrapper.zlm.service.dto.PushProxyRequest;
+import io.github.lunasaw.voglander.intergration.wrapper.zlm.service.dto.PushProxyState;
 import io.github.lunasaw.voglander.manager.domaon.dto.MediaNodeDTO;
 import io.github.lunasaw.voglander.manager.domaon.dto.PushProxyDTO;
+import io.github.lunasaw.voglander.manager.domaon.qo.MediaNodeQuery;
 import io.github.lunasaw.voglander.manager.manager.MediaNodeManager;
 import io.github.lunasaw.voglander.manager.manager.PushProxyManager;
 import io.github.lunasaw.voglander.service.stream.PushProxyBizService;
@@ -115,38 +121,44 @@ public class PushProxyBizServiceImpl implements PushProxyBizService {
         Assert.notNull(id, "推流代理ID不能为空");
         Assert.notNull(updateDTO, "更新信息不能为空");
 
-        // 构造查询条件DTO
-        PushProxyDTO queryDTO = new PushProxyDTO();
-        queryDTO.setId(id);
+        Assert.isTrue(updateDTO.getId() == null || id.equals(updateDTO.getId()), "推流代理ID与更新信息中的ID不一致");
 
-        // 调用主要方法
-        return updatePushProxyWithRecreation(updateDTO);
+        try {
+            return id.equals(pushProxyManager.updateById(id, updateDTO));
+        } catch (RuntimeException e) {
+            log.error("按ID更新推流代理失败 - ID: {}, 异常类型: {}", id, e.getClass().getSimpleName());
+            throw new ServiceException(ServiceExceptionEnum.BUSINESS_EXCEPTION);
+        }
     }
 
     @Override
     public boolean deletePushProxyWithTermination(PushProxyDTO deleteDTO) {
         Assert.notNull(deleteDTO, "删除条件不能为空");
+        if (!PushProxyManager.hasDeleteCondition(deleteDTO)) {
+            throw new ServiceException(ServiceExceptionEnum.BUSINESS_EXCEPTION, "请指定有效的推流代理删除条件");
+        }
 
         try {
             log.info("开始删除推流代理 - ID: {}, 应用: {}, 流: {}, proxyKey: {}",
                 deleteDTO.getId(), deleteDTO.getApp(), deleteDTO.getStream(), deleteDTO.getProxyKey());
 
-            // 先停止推流代理
+            // 停流会改变在线状态，多行匹配时再次按原条件查询可能选中另一行。
+            PushProxyDTO selected = null;
             try {
-                stopPushProxy(deleteDTO);
+                selected = pushProxyManager.get(deleteDTO);
+                if (selected != null) {
+                    stopResolvedProxy(selected);
+                }
             } catch (Exception e) {
-                log.warn("停止推流代理失败但继续删除数据库记录 - 错误: {}", e.getMessage());
+                log.warn("停止推流代理失败但继续删除数据库记录 - ID: {}, 异常类型: {}",
+                    selected == null ? deleteDTO.getId() : selected.getId(), e.getClass().getSimpleName());
             }
 
-            // 删除数据库记录
-            boolean deleted = pushProxyManager.deletePushProxy(deleteDTO, "删除推流代理");
-
-            if (deleted) {
-                log.info("删除推流代理成功 - ID: {}", deleteDTO.getId());
-            } else {
-                log.warn("删除推流代理失败 - ID: {}", deleteDTO.getId());
-            }
-
+            // 未匹配停流目标时，保留单删对 ID、代理键和应用与流的原有优先级。
+            boolean deleted = selected == null
+                ? pushProxyManager.deletePushProxy(deleteDTO, "删除推流代理")
+                : pushProxyManager.deleteAfterStop(selected.getId());
+            log.info("推流代理删除结果 - ID: {}, 已删除: {}", selected == null ? deleteDTO.getId() : selected.getId(), deleted);
             return deleted;
 
         } catch (Exception e) {
@@ -176,22 +188,23 @@ public class PushProxyBizServiceImpl implements PushProxyBizService {
                 statusDTO.getId(), statusDTO.getStatus());
 
             boolean updated = pushProxyManager.updatePushProxy(statusDTO, "更新推流代理状态");
-
-            if (updated) {
-                // 根据状态启动或停止推流代理
-                if (statusDTO.getStatus() == 1) {
-                    startPushProxy(statusDTO);
-                } else {
-                    stopPushProxy(statusDTO);
-                }
-                log.info("更新推流代理状态成功 - ID: {}, 状态: {}", statusDTO.getId(), statusDTO.getStatus());
+            if (!updated) {
+                return false;
             }
 
-            return updated;
+            boolean actionSucceeded = statusDTO.getStatus() == 1
+                ? startPushProxy(statusDTO)
+                : stopPushProxy(statusDTO);
+            if (actionSucceeded) {
+                log.info("更新推流代理状态成功 - ID: {}, 状态: {}", statusDTO.getId(), statusDTO.getStatus());
+            } else {
+                log.warn("推流代理状态配置已保存，远端动作未成功 - ID: {}, 状态: {}", statusDTO.getId(), statusDTO.getStatus());
+            }
+            return actionSucceeded;
 
         } catch (Exception e) {
-            log.error("更新推流代理状态异常 - ID: {}, 状态: {}, 错误: {}",
-                statusDTO.getId(), statusDTO.getStatus(), e.getMessage(), e);
+            log.error("更新推流代理状态异常 - ID: {}, 状态: {}, 异常类型: {}",
+                statusDTO.getId(), statusDTO.getStatus(), e.getClass().getSimpleName());
             throw new ServiceException(ServiceExceptionEnum.BUSINESS_EXCEPTION, "更新推流代理状态失败: " + e.getMessage());
         }
     }
@@ -211,32 +224,81 @@ public class PushProxyBizServiceImpl implements PushProxyBizService {
     @Override
     public boolean syncPushProxyOnlineStatus(PushProxyDTO syncDTO) {
         Assert.notNull(syncDTO, "同步推流代理信息不能为空");
-
-        // TODO: Implement ZLM status sync when PushProxyZlmWrapperService is available
-        log.info("同步推流代理在线状态 - ID: {}, 应用: {}, 流: {}",
-            syncDTO.getId(), syncDTO.getApp(), syncDTO.getStream());
-
-        // Placeholder implementation
-        return true;
+        if (TransactionSynchronizationManager.isActualTransactionActive() || Thread.currentThread().isInterrupted()) {
+            return false;
+        }
+        try {
+            var target = pushProxyManager.findSyncTarget(syncDTO);
+            if (target == null) {
+                return false;
+            }
+            var proxy = target.proxy();
+            if (!StringUtils.hasText(proxy.getProxyKey()) || !StringUtils.hasText(proxy.getServerId())) {
+                return false;
+            }
+            var lookup = new MediaNodeQuery(proxy.getServerId(), null, null, true, null);
+            var node = mediaNodeManager.getMediaNodeDTOByEntity(lookup);
+            if (node == null || node.getId() == null || !Boolean.TRUE.equals(node.getEnabled()) || !proxy.getServerId().equals(node.getServerId())
+                || !StringUtils.hasText(node.getHost()) || !StringUtils.hasText(node.getSecret())) {
+                return false;
+            }
+            Long nodeId = node.getId();
+            var ext = proxy.getExtendObj();
+            String vhost = ext == null || ext.getVhost() == null ? "__defaultVhost__" : ext.getVhost();
+            var request = new PushProxyState(node.getHost(), node.getSecret(), proxy.getProxyKey(),
+                proxy.getApp(), proxy.getStream(), vhost, proxy.getDstUrl());
+            ResultDTO<Boolean> result = zlmWrapperService.getPushProxyOnline(request);
+            if (result == null || !result.isSuccess() || result.getData() == null || Thread.currentThread().isInterrupted()) {
+                return false;
+            }
+            return pushProxyManager.confirmOnlineStatus(target, nodeId, request.host(), request.secret(), result.getData());
+        } catch (RuntimeException e) {
+            log.warn("推流代理状态同步失败，ID={}，异常类型={}", syncDTO.getId(), e.getClass().getSimpleName());
+            return false;
+        }
     }
 
     @Override
     public boolean syncPushProxyOnlineStatus(Long id) {
         Assert.notNull(id, "推流代理ID不能为空");
-
         PushProxyDTO syncDTO = new PushProxyDTO();
         syncDTO.setId(id);
-
         return syncPushProxyOnlineStatus(syncDTO);
     }
 
     @Override
     public int syncAllEnabledPushProxyStatus() {
-        // TODO: Implement batch sync when PushProxyZlmWrapperService is available
-        log.info("批量同步所有启用的推流代理在线状态");
-
-        // Placeholder implementation
-        return 0;
+        int confirmed = 0;
+        Long cursor = null;
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            return 0;
+        }
+        while (!Thread.currentThread().isInterrupted()) {
+            List<Long> ids;
+            try {
+                ids = pushProxyManager.nextSyncIds(cursor);
+            } catch (RuntimeException e) {
+                log.warn("读取推流同步批次失败，已核实={}，异常类型={}", confirmed, e.getClass().getSimpleName());
+                return confirmed;
+            }
+            if (ids.isEmpty()) {
+                break;
+            }
+            for (Long id : ids) {
+                if (Thread.currentThread().isInterrupted()) {
+                    return confirmed;
+                }
+                var filter = new PushProxyDTO();
+                filter.setId(id);
+                filter.setEnabled(1);
+                filter.setStatus(1);
+                if (syncPushProxyOnlineStatus(filter)) {
+                    confirmed++;
+                }
+                cursor = id;
+            }
+        }
+        return confirmed;
     }
 
     @Override
@@ -316,49 +378,51 @@ public class PushProxyBizServiceImpl implements PushProxyBizService {
                 return true; // 认为已经停止
             }
 
-            // 如果没有proxyKey，则认为已经停止
-            if (fullProxyInfo.getProxyKey() == null || fullProxyInfo.getProxyKey().trim().isEmpty()) {
-                log.info("推流代理已停止（无proxyKey） - ID: {}", fullProxyInfo.getId());
-                pushProxyManager.updatePushProxyOnlineStatus(fullProxyInfo.getId(), 0, "停止推流代理");
-                return true;
-            }
-
-            // 获取节点信息
-            MediaNodeDTO node = mediaNodeManager.getDTOByServerId(fullProxyInfo.getServerId());
-            if (node == null || !node.getEnabled()) {
-                log.warn("停止推流代理：节点不存在或未启用，仅更新本地状态 - 节点ID: {}", fullProxyInfo.getServerId());
-                pushProxyManager.updatePushProxyOnlineStatus(fullProxyInfo.getId(), 0, "停止推流代理");
-                return true;
-            }
-
-            // 调用ZLM API删除推流代理
-            PushProxyDeleteRequest request = PushProxyDeleteRequest.builder()
-                .host(node.getHost())
-                .secret(node.getSecret())
-                .proxyKey(fullProxyInfo.getProxyKey())
-                .build();
-
-            ResultDTO<StreamKey.StringDelFlag> result = zlmWrapperService.deletePushProxy(request);
-            if (result == null || result.getData() == null) {
-                log.warn("停止推流代理：ZLM API调用失败，仅更新本地状态 - {}", result != null ? result.getMessage() : "响应为空");
-            } else {
-                log.info("停止推流代理成功 - ID: {}, proxyKey: {}", fullProxyInfo.getId(), fullProxyInfo.getProxyKey());
-            }
-
-            // 更新本地状态
-            pushProxyManager.updatePushProxyOnlineStatus(fullProxyInfo.getId(), 0, "停止推流代理");
-            return true;
-
+            return stopResolvedProxy(fullProxyInfo);
         } catch (Exception e) {
-            log.error("停止推流代理异常 - ID: {}, 错误: {}", stopDTO.getId(), e.getMessage(), e);
-            // 即使出现异常，也尝试更新本地状态
-            try {
-                pushProxyManager.updatePushProxyOnlineStatus(stopDTO.getId(), 0, "停止推流代理（异常）");
-            } catch (Exception ex) {
-                log.error("更新推流代理状态异常: {}", ex.getMessage());
-            }
+            log.error("停止推流代理异常 - ID: {}, 异常类型: {}", stopDTO.getId(), e.getClass().getSimpleName());
             return false;
         }
+    }
+
+    private boolean stopResolvedProxy(PushProxyDTO fullProxyInfo) {
+        // 如果没有proxyKey，则认为已经停止
+        if (fullProxyInfo.getProxyKey() == null || fullProxyInfo.getProxyKey().trim().isEmpty()) {
+            log.info("推流代理已停止（无proxyKey） - ID: {}", fullProxyInfo.getId());
+            pushProxyManager.updatePushProxyOnlineStatus(fullProxyInfo.getId(), 0, "停止推流代理");
+            return true;
+        }
+
+        // 获取节点信息
+        MediaNodeDTO node = mediaNodeManager.getDTOByServerId(fullProxyInfo.getServerId());
+        if (node == null || !Boolean.TRUE.equals(node.getEnabled())) {
+            log.warn("停止推流代理：节点不存在或未启用 - 节点ID: {}", fullProxyInfo.getServerId());
+            return false;
+        }
+
+        // 调用ZLM API删除推流代理
+        PushProxyDeleteRequest request = PushProxyDeleteRequest.builder()
+            .host(node.getHost())
+            .secret(node.getSecret())
+            .proxyKey(fullProxyInfo.getProxyKey())
+            .build();
+
+        ResultDTO<StreamKey.StringDelFlag> result = zlmWrapperService.deletePushProxy(request);
+        if (result == null || !result.isSuccess() || result.getData() == null) {
+            log.warn("停止推流代理：未收到 ZLM 确认 - ID: {}", fullProxyInfo.getId());
+            return false;
+        }
+
+        // ZLM 返回删除结果：true 表示已删除，false 表示该 key 已不存在。
+        String deleted = result.getData().getFlag();
+        if (!"true".equals(deleted) && !"false".equals(deleted)) {
+            log.warn("停止推流代理：ZLM 删除标志无效 - ID: {}", fullProxyInfo.getId());
+            return false;
+        }
+
+        pushProxyManager.updatePushProxyOnlineStatus(fullProxyInfo.getId(), 0, "停止推流代理");
+        log.info("停止推流代理成功 - ID: {}", fullProxyInfo.getId());
+        return true;
     }
 
     @Override

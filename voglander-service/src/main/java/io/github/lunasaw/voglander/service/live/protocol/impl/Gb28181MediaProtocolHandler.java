@@ -1,5 +1,8 @@
 package io.github.lunasaw.voglander.service.live.protocol.impl;
 
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -12,6 +15,7 @@ import com.luna.common.dto.ResultDTO;
 import io.github.lunasaw.gb28181.common.entity.enums.StreamModeEnum;
 import io.github.lunasaw.voglander.common.enums.DeviceProtocolEnum;
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.server.command.media.VoglanderServerMediaCommand;
+import io.github.lunasaw.voglander.intergration.wrapper.zlm.service.ZlmRtpListeners;
 import io.github.lunasaw.voglander.manager.domaon.dto.MediaNodeDTO;
 import io.github.lunasaw.voglander.manager.manager.MediaNodeManager;
 import io.github.lunasaw.voglander.service.live.protocol.MediaEstablishContext;
@@ -20,8 +24,13 @@ import io.github.lunasaw.voglander.service.live.protocol.MediaProtocolHandler;
 import io.github.lunasaw.voglander.service.live.protocol.MediaTerminateContext;
 import io.github.lunasaw.zlm.api.ZlmRestService;
 import io.github.lunasaw.zlm.config.ZlmNode;
+import io.github.lunasaw.zlm.entity.MediaData;
+import io.github.lunasaw.zlm.entity.MediaPlayer;
+import io.github.lunasaw.zlm.entity.ServerResponse;
+import io.github.lunasaw.zlm.entity.req.MediaReq;
 import io.github.lunasaw.zlm.entity.rtp.OpenRtpServerReq;
 import io.github.lunasaw.zlm.entity.rtp.OpenRtpServerResult;
+import io.github.lunasaw.zlm.entity.rtp.RtpInfoResult;
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -36,8 +45,15 @@ import lombok.extern.slf4j.Slf4j;
  */
 @Slf4j
 @Component
-public class Gb28181MediaProtocolHandler implements MediaProtocolHandler {
+public class Gb28181MediaProtocolHandler implements MediaProtocolHandler.SourceReadiness,
+        MediaProtocolHandler.EstablishmentRecovery {
 
+    private static final String RTP_APP = "rtp";
+    private static final String DEFAULT_VHOST = "__defaultVhost__";
+    private static final int RTP_PUSH_ORIGIN_TYPE = 3;
+
+    @Autowired
+    private ZlmRtpListeners rtpListeners;
     @Autowired
     private VoglanderServerMediaCommand voglanderServerMediaCommand;
     @Autowired
@@ -54,6 +70,11 @@ public class Gb28181MediaProtocolHandler implements MediaProtocolHandler {
     }
 
     @Override
+    public boolean supportsPlayback() {
+        return true;
+    }
+
+    @Override
     public MediaEstablishResult establish(MediaEstablishContext ctx) {
         ZlmNode node = ctx.getNode();
         String streamId = ctx.getStreamId();
@@ -67,11 +88,24 @@ public class Gb28181MediaProtocolHandler implements MediaProtocolHandler {
         rtpReq.setTcpMode(toTcpMode(ctx.getStreamMode()));
         rtpReq.setStreamId(streamId);
         OpenRtpServerResult rtpResult = ZlmRestService.openRtpServer(node.getHost(), node.getSecret(), rtpReq);
-        if (rtpResult == null || rtpResult.getPort() == null) {
+        if (rtpResult != null && rtpResult.getCode() != null && !"0".equals(rtpResult.getCode())) {
+            if (ctx.getRtpOpenRejected() != null) ctx.getRtpOpenRejected().run();
+            return MediaEstablishResult.failure("openRtpServer 失败");
+        }
+        if (rtpResult == null || !"0".equals(rtpResult.getCode()) || rtpResult.getPort() == null) {
             return MediaEstablishResult.failure("openRtpServer 失败");
         }
         int rtpPort = Integer.parseInt(rtpResult.getPort());
+        if (ctx.getRtpPortOpened() != null) {
+            ctx.getRtpPortOpened().accept(rtpPort);
+        }
+        // A recycled port may have the same socket tuple as before. Require an empty receiver and
+        // no published media after opening it and before asking the device to send this attempt's RTP.
+        if (!isReceiverEmpty(ctx)) {
+            return MediaEstablishResult.failure("openRtpServer 失败");
+        }
 
+        if (ctx.getInviteRequested() != null) ctx.getInviteRequested().run();
         if (ctx.isPlayback()) {
             String callId = archive.invite(ctx.getDeviceId(), ctx.getChannelId(), sdpIp, rtpPort,
                 toStreamModeEnum(ctx.getStreamMode()), ctx.getPlaybackStart(), ctx.getPlaybackEnd());
@@ -85,6 +119,114 @@ public class Gb28181MediaProtocolHandler implements MediaProtocolHandler {
             return MediaEstablishResult.failure("INVITE 下发失败");
         }
         return MediaEstablishResult.success(inviteResult.getData(), sdpIp, rtpPort);
+    }
+
+    private boolean isReceiverEmpty(MediaEstablishContext ctx) {
+        try {
+            RtpInfoResult rtp = getRtpInfo(ctx);
+            ServerResponse<List<MediaData>> media = getPublishedMedia(ctx);
+            return rtp != null && rtp.getCode() == 0 && !rtp.isExist()
+                && media != null && Integer.valueOf(0).equals(media.getCode())
+                && (media.getData() == null || media.getData().isEmpty());
+        } catch (RuntimeException e) {
+            log.debug("未能核实 RTP 接收端为空, streamId={}", ctx.getStreamId(), e);
+            return false;
+        }
+    }
+
+    @Override
+    public boolean isSourceReady(MediaEstablishContext ctx, MediaEstablishResult result) {
+        try {
+            RtpInfoResult rtp = getRtpInfo(ctx);
+            if (rtp == null || rtp.getCode() != 0 || !rtp.isExist()
+                || rtp.getLocalPort() != result.getRtpPort() || rtp.getPeerPort() <= 0) {
+                return false;
+            }
+            ServerResponse<List<MediaData>> published = getPublishedMedia(ctx);
+            return published != null && Integer.valueOf(0).equals(published.getCode()) && published.getData() != null
+                && published.getData().stream().anyMatch(media -> matchesReceiver(ctx.getStreamId(), media, rtp));
+        } catch (RuntimeException e) {
+            log.debug("未能核实本次 RTP 发布, streamId={}", ctx.getStreamId(), e);
+            return false;
+        }
+    }
+
+    private RtpInfoResult getRtpInfo(MediaEstablishContext ctx) {
+        ZlmNode node = ctx.getNode();
+        return ZlmRestService.getRtpInfo(node.getHost(), node.getSecret(), ctx.getStreamId());
+    }
+
+    private ServerResponse<List<MediaData>> getPublishedMedia(MediaEstablishContext ctx) {
+        ZlmNode node = ctx.getNode();
+        MediaReq req = new MediaReq();
+        req.setVhost(DEFAULT_VHOST);
+        req.setApp(RTP_APP);
+        req.setStream(ctx.getStreamId());
+        return ZlmRestService.getMediaList(node.getHost(), node.getSecret(), req);
+    }
+
+    private boolean matchesReceiver(String streamId, MediaData media, RtpInfoResult rtp) {
+        MediaPlayer socket = media.getOriginSock();
+        return media.getOriginType() == RTP_PUSH_ORIGIN_TYPE && streamId.equals(media.getStream())
+            && RTP_APP.equals(media.getApp()) && DEFAULT_VHOST.equals(media.getVhost()) && socket != null
+            && socket.getLocalPort() == rtp.getLocalPort() && socket.getPeerPort() == rtp.getPeerPort()
+            && Objects.equals(socket.getLocalIp(), rtp.getLocalIp()) && Objects.equals(socket.getPeerIp(), rtp.getPeerIp());
+    }
+
+    @Override
+    public RtpClose closeEstablishmentRtp(MediaTerminateContext ctx, Integer expectedPort) {
+        if (expectedPort == null || expectedPort <= 0) return RtpClose.UNKNOWN;
+        if (ctx.getNode() == null) return RtpClose.REJECTED;
+        String host = ctx.getNode().getHost();
+        String secret = ctx.getNode().getSecret();
+        // The receiving server can exist before getRtpInfo sees any packets.
+        var listeners = readRtpListeners(host, secret);
+        if (listeners == null) return RtpClose.REJECTED;
+        Integer port = listeners.get(ctx.getStreamId());
+        if (port == null) return confirmGone(host, secret, ctx.getStreamId());
+        if (!expectedPort.equals(port)) return RtpClose.REJECTED;
+        var result = ZlmRestService.closeRtpServer(host, secret, ctx.getStreamId());
+        if (result == null || result.getCode() == null) return RtpClose.UNKNOWN;
+        if (!"0".equals(result.getCode())) return RtpClose.REJECTED;
+        if ("1".equals(result.getHit())) return RtpClose.CONFIRMED;
+        // A successful response without a hit is useful only with authoritative listener readback.
+        return confirmGone(host, secret, ctx.getStreamId());
+    }
+
+    private RtpClose confirmGone(String host, String secret, String streamId) {
+        var listeners = readRtpListeners(host, secret);
+        if (listeners == null || listeners.containsKey(streamId)) {
+            return RtpClose.REJECTED;
+        }
+        var req = new io.github.lunasaw.zlm.entity.req.MediaReq();
+        req.setApp(io.github.lunasaw.voglander.common.constant.media.MediaSessionConstant.ZLM_APP);
+        req.setSchema("rtsp");
+        req.setVhost("__defaultVhost__");
+        req.setStream(streamId);
+        var online = ZlmRestService.isMediaOnline(host, secret, req);
+        return online != null && Integer.valueOf(0).equals(online.getCode()) && Boolean.FALSE.equals(online.getOnline())
+            ? RtpClose.CONFIRMED : RtpClose.REJECTED;
+    }
+
+    private Map<String, Integer> readRtpListeners(String host, String secret) {
+        try {
+            return rtpListeners.read(host, secret);
+        } catch (RuntimeException failure) {
+            log.warn("无法确认建流补偿的 RTP 监听端口", failure);
+            return null;
+        }
+    }
+
+    @Override
+    public boolean canEndEstablishmentDialog(String callId) {
+        var dialog = io.github.lunasaw.sip.common.transmit.DialogRegistry.get(callId);
+        return dialog != null && javax.sip.DialogState.CONFIRMED.equals(dialog.getState());
+    }
+
+    @Override
+    public void endEstablishmentDialog(String callId) {
+        // The command result only acknowledges dispatch. The matched final SIP response confirms closure.
+        voglanderServerMediaCommand.sendBye(callId);
     }
 
     @Override

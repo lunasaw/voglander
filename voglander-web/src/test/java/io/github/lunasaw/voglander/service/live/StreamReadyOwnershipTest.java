@@ -4,8 +4,10 @@ import static io.github.lunasaw.voglander.common.constant.media.MediaSessionCons
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.AfterEach;
@@ -37,13 +39,19 @@ import io.github.lunasaw.voglander.service.live.protocol.MediaProtocolRouter;
 import io.github.lunasaw.voglander.service.live.protocol.impl.Gb28181MediaProtocolHandler;
 import io.github.lunasaw.voglander.service.sse.SseEvent;
 import io.github.lunasaw.voglander.service.sse.SseEventBus;
+import io.github.lunasaw.voglander.intergration.wrapper.zlm.service.ZlmRtpListeners;
+import io.github.lunasaw.sip.common.transmit.DialogRegistry;
+import io.github.lunasaw.zlm.entity.rtp.CloseRtpServerResult;
 import io.github.lunasaw.zlm.api.ZlmRestService;
 import io.github.lunasaw.zlm.config.ZlmNode;
+import io.github.lunasaw.zlm.entity.MediaData;
+import io.github.lunasaw.zlm.entity.MediaPlayer;
 import io.github.lunasaw.zlm.entity.PlayUrl;
 import io.github.lunasaw.zlm.entity.ServerResponse;
 import io.github.lunasaw.zlm.entity.req.MediaReq;
 import io.github.lunasaw.zlm.entity.rtp.OpenRtpServerReq;
 import io.github.lunasaw.zlm.entity.rtp.OpenRtpServerResult;
+import io.github.lunasaw.zlm.entity.rtp.RtpInfoResult;
 import io.github.lunasaw.zlm.hook.param.OnStreamChangedHookParam;
 import io.github.lunasaw.zlm.node.service.NodeService;
 
@@ -59,6 +67,7 @@ class StreamReadyOwnershipTest extends BaseAsyncTest {
     @Autowired private MediaSessionManager sessions;
     @Autowired private LiveStreamRegistry registry;
     @Autowired private StringRedisTemplate stringRedisTemplate;
+    @MockitoBean private ZlmRtpListeners rtpListeners;
     @MockitoBean private DeviceChannelManager channels;
     @MockitoBean private NodeService nodes;
     @MockitoBean private MediaProtocolRouter router;
@@ -66,12 +75,14 @@ class StreamReadyOwnershipTest extends BaseAsyncTest {
     @MockitoBean private CloudRecordingService recording;
     @MockitoBean private RegionalMediaAdmissions regional;
     @MockitoBean private SseEventBus bus;
+    @MockitoBean(name = "scheduledExecutorService") private ScheduledExecutorService mediaProbeExecutor;
 
     private final String device = "dev-366-" + UUID.randomUUID();
     private final String stream = "gb_live_" + device + "_ch";
     private final LiveStartDTO request = new LiveStartDTO();
     private MockedStatic<ZlmRestService> zlm;
     private Long firstId;
+    private String receivingHost;
 
     @BeforeEach
     void exitFirstNode() {
@@ -80,11 +91,58 @@ class StreamReadyOwnershipTest extends BaseAsyncTest {
         when(channels.getDtoByDeviceId(device, "ch")).thenReturn(new DeviceChannelDTO());
         when(nodes.selectNode()).thenReturn(node("A"), node("B"), node("C"));
         when(router.resolveForDevice(device)).thenReturn(handler);
+        doAnswer(i -> {
+            i.getArgument(0, Runnable.class).run();
+            return null;
+        }).when(mediaProbeExecutor).execute(any());
         zlm = mockStatic(ZlmRestService.class);
+        when(rtpListeners.read(eq("http://B.invalid"), any())).thenReturn(Map.of(stream, 40000));
+        var closed = new CloseRtpServerResult();
+        closed.setCode("0");
+        closed.setHit("1");
+        zlm.when(() -> ZlmRestService.closeRtpServer(eq("http://B.invalid"), any(), eq(stream))).thenReturn(closed);
+        var dialog = mock(javax.sip.Dialog.class);
+        when(dialog.getState()).thenReturn(javax.sip.DialogState.CONFIRMED);
+        DialogRegistry.register(device + "-B", dialog);
+        doAnswer(invocation -> {
+            assertTrue(sessions.confirmEstablishmentDialogEnded(device + "-B"));
+            return ResultDTOUtils.success();
+        }).when(command).sendBye(device + "-B");
         var rtp = new OpenRtpServerResult();
         rtp.setCode("0");
         rtp.setPort("40000");
-        zlm.when(() -> ZlmRestService.openRtpServer(any(), any(), any(OpenRtpServerReq.class))).thenReturn(rtp);
+        zlm.when(() -> ZlmRestService.openRtpServer(any(), any(), any(OpenRtpServerReq.class))).thenAnswer(i -> {
+            receivingHost = null;
+            return rtp;
+        });
+        zlm.when(() -> ZlmRestService.getRtpInfo(any(), any(), eq(stream))).thenAnswer(i -> {
+            var info = new RtpInfoResult();
+            if (i.getArgument(0, String.class).equals(receivingHost)) {
+                info.setExist(true);
+                info.setLocalPort(40000);
+                info.setLocalIp("127.0.0.1");
+                info.setPeerPort(40001);
+                info.setPeerIp("127.0.0.1");
+            }
+            return info;
+        });
+        zlm.when(() -> ZlmRestService.getMediaList(any(), any(), any(MediaReq.class))).thenAnswer(i -> {
+            if (!i.getArgument(0, String.class).equals(receivingHost)) {
+                return ServerResponse.success(null);
+            }
+            var socket = new MediaPlayer();
+            socket.setLocalPort(40000);
+            socket.setLocalIp("127.0.0.1");
+            socket.setPeerPort(40001);
+            socket.setPeerIp("127.0.0.1");
+            var media = new MediaData();
+            media.setOriginType(3);
+            media.setOriginSock(socket);
+            media.setApp("rtp");
+            media.setVhost("__defaultVhost__");
+            media.setStream(stream);
+            return ServerResponse.success(List.of(media));
+        });
         zlm.when(() -> ZlmRestService.getPlaybackUrls(any(), any(), any(MediaReq.class)))
             .thenReturn(ServerResponse.success(new PlayUrl()));
 
@@ -107,6 +165,7 @@ class StreamReadyOwnershipTest extends BaseAsyncTest {
 
     @AfterEach
     void cleanup() {
+        DialogRegistry.remove(device + "-B");
         if (zlm != null) zlm.close();
         registry.remove(stream);
         stringRedisTemplate.delete("live:pending_close:" + stream);
@@ -122,6 +181,9 @@ class StreamReadyOwnershipTest extends BaseAsyncTest {
     }
 
     private void online(String serverId, String app) {
+        if (List.of("A", "B", "C").contains(serverId == null ? "" : serverId) && "rtp".equals(app)) {
+            receivingHost = node(serverId).getHost();
+        }
         var param = new OnStreamChangedHookParam();
         param.setApp(app);
         param.setStream(stream);
@@ -198,7 +260,8 @@ class StreamReadyOwnershipTest extends BaseAsyncTest {
         // 超时已决定，但协议清理尚未结束。此时到达的正确来源也不能再发 ready。
         doAnswer(invocation -> {
             online("B", "rtp");
-            return null;
+            assertTrue(sessions.confirmEstablishmentDialogEnded(device + "-B"));
+            return ResultDTOUtils.success();
         }).when(command).sendBye(device + "-B");
         assertTimedOutOnB();
 

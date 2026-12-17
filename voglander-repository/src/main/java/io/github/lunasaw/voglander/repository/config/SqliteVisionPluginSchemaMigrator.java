@@ -9,7 +9,7 @@ import org.springframework.stereotype.Component;
 
 /** Versioned, non-destructive SQLite registry migration, independent from synthetic vision. */
 @Component
-public class SqliteVisionPluginSchemaMigrator {
+public class SqliteVisionPluginSchemaMigrator implements RequiresSqliteSchema {
     private final DataSource dataSource;
 
     public SqliteVisionPluginSchemaMigrator(DataSource dataSource) {

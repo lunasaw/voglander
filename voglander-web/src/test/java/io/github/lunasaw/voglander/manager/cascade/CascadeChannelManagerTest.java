@@ -26,7 +26,7 @@ class CascadeChannelManagerTest extends BaseTest {
     private CascadeChannelDTO buildDto(String platformId, String localChannelId) {
         CascadeChannelDTO dto = new CascadeChannelDTO();
         dto.setPlatformId(platformId);
-        dto.setLocalDeviceId(UniqueKeyFactory.deviceId());
+        dto.setLocalDeviceId("");
         dto.setLocalChannelId(localChannelId);
         dto.setCascadeChannelId(localChannelId); // 默认同 localChannelId
         return dto;

@@ -10,7 +10,7 @@ import org.springframework.stereotype.Component;
 
 @Component
 @ConditionalOnProperty(prefix = "voglander.vision-plugins", name={"enabled","intake.enabled"}, havingValue="true")
-public class SqliteVisionPluginIntakeSchemaMigrator {
+public class SqliteVisionPluginIntakeSchemaMigrator implements RequiresSqliteSchema {
     private final DataSource dataSource;
 
     public SqliteVisionPluginIntakeSchemaMigrator(DataSource dataSource) {

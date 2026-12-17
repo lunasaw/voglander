@@ -9,7 +9,6 @@ import java.util.List;
 import javax.sql.DataSource;
 
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -65,7 +64,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * </pre>
  *
  * <p>
- * 如果 PostgreSQL 不可用或未配置，测试将自动跳过（使用 Assumptions.assumeTrue）
+ * 默认在 PostgreSQL 不可用时跳过，integration-tests profile 下视为失败。
  * </p>
  *
  * @author voglander
@@ -92,33 +91,18 @@ public class PostgreSQLIntegrationTest {
      */
     @BeforeEach
     void checkPostgreSQLAvailable() {
-        try {
-            // 检查当前数据源是否为 PostgreSQL
-            Connection conn = dataSource.getConnection();
-            String url = conn.getMetaData().getURL();
-            conn.close();
-
-            boolean isPostgreSQL = url != null && url.contains("postgresql");
-            if (!isPostgreSQL) {
-                log.warn("PostgreSQL integration test skipped: current datasource is {}", url);
-                Assumptions.assumeTrue(false,
-                    "PostgreSQL not configured, skipping tests. Current datasource: " + url);
-                return;
-            }
-
-            // 进一步检查 PostgreSQL 实际可用性
-            boolean available = ServiceAvailabilityChecker.isPostgreSQLAvailable();
-            if (!available) {
-                log.warn("PostgreSQL integration test skipped: {}", ServiceAvailabilityChecker.getPostgreSQLSkipMessage());
-            }
-            Assumptions.assumeTrue(available, ServiceAvailabilityChecker.getPostgreSQLSkipMessage());
-
-            log.info("PostgreSQL detected and available, running integration tests. URL: {}", url);
+        String url;
+        try (Connection connection = dataSource.getConnection()) {
+            url = connection.getMetaData().getURL();
         } catch (SQLException e) {
-            log.warn("PostgreSQL integration test skipped: connection failed - {}", e.getMessage());
-            Assumptions.assumeTrue(false,
-                "Failed to connect to PostgreSQL: " + e.getMessage());
+            ServiceAvailabilityChecker.requireAvailable(false, "无法连接 PostgreSQL 测试数据源");
+            return;
         }
+
+        ServiceAvailabilityChecker.requireAvailable(url != null && url.contains("postgresql"),
+            "测试数据源未配置为 PostgreSQL");
+        ServiceAvailabilityChecker.requireAvailable(ServiceAvailabilityChecker.isPostgreSQLAvailable(),
+            "PostgreSQL 不可用");
     }
 
     /**

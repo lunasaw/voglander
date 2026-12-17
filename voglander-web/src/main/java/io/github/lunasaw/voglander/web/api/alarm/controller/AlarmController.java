@@ -6,6 +6,7 @@ import io.github.lunasaw.voglander.common.domain.AjaxResult;
 import io.github.lunasaw.voglander.manager.domaon.dto.AlarmDTO;
 import io.github.lunasaw.voglander.manager.manager.AlarmManager;
 import io.github.lunasaw.voglander.web.api.alarm.assembler.AlarmWebAssembler;
+import io.github.lunasaw.voglander.web.api.alarm.domain.AlarmAckReq;
 import io.github.lunasaw.voglander.web.api.alarm.domain.AlarmListResp;
 import io.github.lunasaw.voglander.web.api.alarm.domain.AlarmQueryReq;
 import io.github.lunasaw.voglander.web.api.alarm.domain.AlarmVO;
@@ -42,6 +43,8 @@ public class AlarmController {
 
     @PostMapping("/ack")
     public AjaxResult<Boolean> ack(@RequestBody Map<String, Long> body) {
-        return AjaxResult.success(alarmManager.ack(body.get("id")));
+        // 保留历史绑定的类型转换、额外字段校验和请求体错误提示。
+        AlarmAckReq request = AlarmAckReq.from(body);
+        return AjaxResult.success(alarmManager.ack(request.id()));
     }
 }

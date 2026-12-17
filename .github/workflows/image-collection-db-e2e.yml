@@ -39,13 +39,20 @@ jobs:
           dialect=$1 driver=$2 url=$3
           report=voglander-web/target/surefire-reports/TEST-io.github.lunasaw.voglander.service.image.ImageCollectionRegionalFlowIntegrationTest.xml
           rm -f "$report"
-          mvn -B --no-transfer-progress -pl voglander-web -am \
-            -Dtest=ImageCollectionRegionalFlowIntegrationTest -Dsurefire.failIfNoSpecifiedTests=false \
-            -Dvoglander.test.expected-database="$dialect" \
-            -Dspring.datasource.dynamic.datasource.master.driver-class-name="$driver" \
-            -Dspring.datasource.dynamic.datasource.master.url="$url" \
-            -Dspring.datasource.dynamic.datasource.master.username=fixture \
-            test
+          for attempt in 1 2 3; do
+            if mvn -B --no-transfer-progress -Dmaven.wagon.http.retryHandler.count=5 \
+              -pl voglander-web -am \
+              -Dtest=ImageCollectionRegionalFlowIntegrationTest -Dsurefire.failIfNoSpecifiedTests=false \
+              -Dvoglander.test.expected-database="$dialect" \
+              -Dspring.datasource.dynamic.datasource.master.driver-class-name="$driver" \
+              -Dspring.datasource.dynamic.datasource.master.url="$url" \
+              -Dspring.datasource.dynamic.datasource.master.username=fixture \
+              test; then
+              break
+            fi
+            if [[ "$attempt" == 3 ]]; then exit 1; fi
+            sleep $((attempt * 20))
+          done
           python3 - "$report" "$dialect" <<'PY'
           import pathlib
           import sys
@@ -74,23 +81,24 @@ jobs:
           MYSQL_ROOT_PASSWORD=$(openssl rand -hex 32)
           export MYSQL_ROOT_PASSWORD
           echo "::add-mask::$MYSQL_ROOT_PASSWORD"
-          DB_ID=$(docker run -d --rm -p 127.0.0.1::3306 -e MYSQL_ROOT_PASSWORD -e MYSQL_PASSWORD \
+          DB_ID=$(docker run -d --rm -p 127.0.0.1::3306 \
+            -e MYSQL_ROOT_PASSWORD -e MYSQL_PASSWORD \
             -e MYSQL_USER=fixture -e MYSQL_DATABASE=image_region_ci mysql:8.4)
           trap 'docker rm -f "$DB_ID" >/dev/null' EXIT
-          unset MYSQL_ROOT_PASSWORD MYSQL_PASSWORD
+          unset MYSQL_PASSWORD
           unset db_password
           binding=$(docker port "$DB_ID" 3306/tcp)
           DB_PORT=${binding##*:}
-          mysql_ci() { docker exec -i "$DB_ID" sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" exec mysql -h 127.0.0.1 -u fixture image_region_ci'; }
+          mysql_root_ci() { docker exec -i "$DB_ID" sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -h 127.0.0.1 -u root image_region_ci'; }
           for attempt in {1..20}; do
-            if mysql_ci <<< "SELECT 1" >/dev/null 2>&1; then break; fi
+            if mysql_root_ci <<< "SELECT 1" >/dev/null 2>&1; then break; fi
             if (( attempt == 20 )); then echo "Database readiness timed out" >&2; exit 1; fi
             sleep 5
           done
-          mysql_ci < sql/voglander.sql
-          mysql_ci < sql/migrations/1.0.13-regional-media.mysql.sql
+          mysql_root_ci < sql/voglander.sql
+          mysql_root_ci < sql/migrations/1.0.13-regional-media.mysql.sql
           for attempt in 1 2; do
-            mysql_ci < sql/migration/mysql/1.0.20-image-collection-region-settings.sql
+            mysql_root_ci < sql/migration/mysql/1.0.20-image-collection-region-settings.sql
           done
           bash "$RUNNER_TEMP/image-test.sh" MySQL com.mysql.cj.jdbc.Driver \
             "jdbc:mysql://127.0.0.1:$DB_PORT/image_region_ci?sslMode=DISABLED&allowPublicKeyRetrieval=true&serverTimezone=UTC"

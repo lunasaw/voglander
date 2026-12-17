@@ -9,6 +9,7 @@ import io.github.lunasaw.voglander.intergration.wrapper.gb28181.config.propertie
 import jakarta.annotation.PreDestroy;
 import io.github.lunasaw.sip.common.transmit.SipSender;
 import io.github.lunasaw.sip.common.utils.XmlUtils;
+import io.github.lunasaw.voglander.common.enums.DeviceAgreementEnum;
 import io.github.lunasaw.voglander.manager.manager.CascadePlatformManager;
 import javax.sip.TransactionState;
 import java.io.ByteArrayInputStream;
@@ -59,9 +60,11 @@ class CascadePtzControlObserver extends SipRequestProcessorAbstract {
         String target = control.get("DeviceID");
         if (target == null || !target.matches("[0-9]{20}")) return;
         var binding = authorization.allowedChannel(request, target);
+        if (binding == null) return;
         String hex = control.get("PTZCmd");
-        if (binding == null || binding.getLocalDeviceId() == null) return;
-        boolean onvif = binding.getLocalDeviceId().startsWith("onvif-");
+        var protocol = authorization.forwardingTarget(binding);
+        if (protocol == null) return;
+        boolean onvif = protocol == DeviceAgreementEnum.ONVIF_IPC;
         if (hex == null) {
             String action = control.get("GuardCmd");
             String sn = control.get("SN");
@@ -84,6 +87,7 @@ class CascadePtzControlObserver extends SipRequestProcessorAbstract {
                 if (current == null || !binding.getLocalDeviceId().equals(current.getLocalDeviceId())
                     || !java.util.Objects.equals(binding.getLocalChannelId(), current.getLocalChannelId())) return;
                 try {
+                    if (authorization.forwardingTarget(current) != protocol) return;
                     if (onvif) {
                         ptz.execute(current, motion);
                         log.info("ONVIF cascade PTZ device confirmed, channel={}, stop={}", target, motion.stop());
@@ -110,7 +114,8 @@ class CascadePtzControlObserver extends SipRequestProcessorAbstract {
             if (transaction.getState() != TransactionState.COMPLETED) return;
             var channel = authorization.allowedChannel(request, alias);
             var platform = platforms.getByPlatformId(SipUtils.getUserIdFromFromHeader(request));
-            if (channel == null || !local.equals(channel.getLocalDeviceId()) || platform == null) return;
+            if (channel == null || !local.equals(channel.getLocalDeviceId()) || platform == null
+                || authorization.forwardingTarget(channel) != DeviceAgreementEnum.ONVIF_IPC) return;
             var peer = supplier.buildToDevice(platform);
             if (!"UDP".equalsIgnoreCase(peer.getTransport())) return;
             var error = new CascadeGuardResult(sn, alias, "ERROR");

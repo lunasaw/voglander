@@ -2,6 +2,7 @@ package io.github.lunasaw.voglander.manager.manager;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicReference;
@@ -10,13 +11,17 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.springframework.aop.framework.Advised;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.CacheManager;
+import org.springframework.cache.interceptor.CacheInterceptor;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 
 import io.github.lunasaw.voglander.BaseAsyncTest;
 import io.github.lunasaw.voglander.manager.domaon.dto.MediaNodeDTO;
+import io.github.lunasaw.voglander.manager.service.MediaNodeService;
 import io.github.lunasaw.voglander.repository.entity.MediaNodeDO;
 import io.github.lunasaw.voglander.repository.mapper.MediaNodeMapper;
 import io.github.lunasaw.voglander.support.CacheInspector;
@@ -38,9 +43,6 @@ class MediaNodeManagerTest extends BaseAsyncTest {
 
     @Autowired
     private MediaNodeMapper  mediaNodeMapper;
-
-    @Autowired
-    private CacheManager     cacheManager;
 
     @Autowired
     private TestDataCleaner  cleaner;
@@ -196,19 +198,42 @@ class MediaNodeManagerTest extends BaseAsyncTest {
     @DisplayName("缓存行为")
     class Cache {
 
+        @Autowired
+        private CacheManager cacheManager;
+
+        @Autowired
+        private MediaNodeService service;
+
         @Test
-        @DisplayName("getByServerId 二次调用应命中缓存")
+        @DisplayName("getDTOByServerId 应使用服务 ID 缓存")
         void should_hit_cache_on_second_call() {
+            assertFalse(TransactionSynchronizationManager.isActualTransactionActive());
+            var proxy = assertInstanceOf(Advised.class, service);
+            assertTrue(Arrays.stream(proxy.getAdvisors()).anyMatch(a -> a.getAdvice() instanceof CacheInterceptor));
+            assertNotNull(cacheManager.getCache("device"), "应用缓存不应被 mediaNode 单区域测试配置替换");
+            assertNotNull(cacheManager.getCache("mediaNode"),
+                () -> cacheManager.getClass().getName() + " available regions " + cacheManager.getCacheNames());
             String serverId = UniqueKeyFactory.serverId();
             mediaNodeManager.saveOrUpdateNodeStatus(serverId, "s", 1L, "127.0.0.1", "n");
 
-            // 触发写缓存
-            mediaNodeManager.getByServerId(serverId);
-            // 验证缓存命中
             CacheInspector ci = new CacheInspector(cacheManager);
-            assertTrue(ci.isHit("mediaNode", "unique:" + serverId));
+            String key = "unique:" + serverId;
+            try {
+                var first = mediaNodeManager.getDTOByServerId(serverId);
+                var cached = assertInstanceOf(MediaNodeDO.class, ci.get("mediaNode", key));
+                assertEquals(serverId, cached.getServerId());
 
-            cleaner.deleteMediaNodeByServerId(serverId);
+                // 仅改隔离键中的名称，使第二次查库与命中缓存可区分。
+                cached.setName("cached node");
+                cacheManager.getCache("mediaNode").put(key, cached);
+                var second = mediaNodeManager.getDTOByServerId(serverId);
+                assertNotSame(first, second);
+                assertEquals(first.getId(), second.getId());
+                assertEquals("cached node", second.getName());
+            } finally {
+                ci.evict("mediaNode", key);
+                cleaner.deleteMediaNodeByServerId(serverId);
+            }
         }
     }
 }

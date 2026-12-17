@@ -28,6 +28,7 @@ import lombok.extern.slf4j.Slf4j;
  * 持久设置（写入文件头），对任一连接执行一次后，后续所有新连接自动以 WAL 打开，故启动时执行一次即可。
  * </p>
  * <p>
+ * 启用基础 schema 初始化时，先校验和初始化存储结构，再修改日志模式。
  * 仅当数据源为 SQLite 时生效；MySQL 等其他数据库直接跳过，零副作用。
  * 可通过 {@code voglander.sqlite.wal.enabled=false} 关闭（默认开启）。
  * </p>
@@ -40,7 +41,7 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 @Configuration
 @ConditionalOnProperty(name = "voglander.sqlite.wal.enabled", havingValue = "true", matchIfMissing = true)
-public class SqlitePragmaConfig {
+public class SqlitePragmaConfig implements RequiresSqliteSchema {
 
     @Autowired(required = false)
     private DataSource dataSource;

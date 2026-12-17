@@ -1,0 +1,40 @@
+{
+  "source": [
+    {
+      "fact": {
+        "rule": "CODE-01",
+        "module": "voglander-web",
+        "path": "voglander-web/src/test/java/org/springframework/web/servlet/mvc/method/annotation/SseEmitterTestCapture.java",
+        "owner": "org.springframework.web.servlet.mvc.method.annotation.SseEmitterTestCapture",
+        "member": "package declaration",
+        "kind": "package",
+        "target": "org.springframework.web.servlet.mvc.method.annotation",
+        "fingerprint": "5be9d9f73771189b72f1625db1c8e0705f3effa199d5fe2d2b8d67b1f7d51447",
+        "count": 1,
+        "audit": "P3-E1",
+        "reason": "package",
+        "batch": "B3",
+        "exit": "恢复规范包或核实测试桥接需求"
+      },
+      "reason": "测试桥接 ResponseBodyEmitter.initialize 包级方法",
+      "recheck": "包、测试桥接入口或 Spring 版本变化"
+    }
+  ],
+  "review": [
+    {
+      "id": "V59",
+      "scope": "DeviceChannelManager catalog snapshot / TransactionTemplate",
+      "recheck": "快照、锁顺序、写事务变化时重跑 CatalogBatchTransactionTest"
+    },
+    {
+      "id": "V60",
+      "scope": "LabMediaPushService @ConditionalOnProperty(voglander.protocol-lab.enabled=true)",
+      "recheck": "配置键、默认值、实验数据源和启动副作用变化"
+    },
+    {
+      "id": "V61",
+      "scope": "voglander-coverage-report verify/report-aggregate 七条直接依赖",
+      "recheck": "新增业务代码、变更聚合阶段或模块集合"
+    }
+  ]
+}

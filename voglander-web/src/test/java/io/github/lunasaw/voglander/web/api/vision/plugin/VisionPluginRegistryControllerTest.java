@@ -2,7 +2,7 @@ package io.github.lunasaw.voglander.web.api.vision.plugin;
 
 import java.lang.reflect.Proxy;
 import io.github.lunasaw.voglander.web.api.business.runtime.PythonPluginManagementSettings;
-import io.github.lunasaw.voglander.web.api.business.runtime.RuntimeSettingsStore;
+import io.github.lunasaw.voglander.manager.manager.RuntimeSettingsManager;
 
 import java.nio.file.Path;
 import java.util.List;
@@ -14,6 +14,8 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
+import io.github.lunasaw.voglander.manager.manager.VisionPluginVersionManager;
+import io.github.lunasaw.voglander.repository.vision.VisionPluginVersionStore;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import io.github.lunasaw.voglander.manager.domaon.dto.UserDTO;
 import io.github.lunasaw.voglander.manager.service.AuthService;
@@ -32,7 +34,7 @@ class VisionPluginRegistryControllerTest {
         new ApplicationContextRunner().withUserConfiguration(RegistryBeans.class)
             .withBean(AuthService.class, () -> org.mockito.Mockito.mock(AuthService.class))
             .withBean(JdbcTemplate.class, () -> org.mockito.Mockito.mock(JdbcTemplate.class))
-            .withBean(RuntimeSettingsStore.class, () -> org.mockito.Mockito.mock(RuntimeSettingsStore.class))
+            .withBean(RuntimeSettingsManager.class, () -> org.mockito.Mockito.mock(RuntimeSettingsManager.class))
             .run(context -> {
                 org.junit.jupiter.api.Assertions.assertNull(context.getStartupFailure());
                 assertTrue(context.getBeansOfType(VisionPluginRegistryController.class).size() == 1);
@@ -44,6 +46,7 @@ class VisionPluginRegistryControllerTest {
 
     @Configuration(proxyBeanMethods=false)
     @Import({VisionPluginRegistryController.class, VisionPluginRegistry.class, VisionPluginStore.class,
+        VisionPluginVersionManager.class, VisionPluginVersionStore.class,
         PythonPluginManagementSettings.class})
     static class RegistryBeans {}
 
@@ -52,7 +55,8 @@ class VisionPluginRegistryControllerTest {
         source.setUrl("jdbc:sqlite:" + home.resolve("registry-api.db"));
         new ResourceDatabasePopulator(new ClassPathResource("db/migration/sqlite/1.0.25-vision-plugin-registry.sql")).execute(source);
         var digest = "a".repeat(64);
-        var store = new VisionPluginStore(new JdbcTemplate(source));
+        var store = new VisionPluginStore(new VisionPluginVersionManager(
+            new VisionPluginVersionStore(new JdbcTemplate(source))));
         var registry = new VisionPluginRegistry(store,(site,ref) -> new VisionPluginRegistry.ImportReceipt(site,
             "com.example.detector","1.0.0",digest,"b".repeat(64),List.of("linux-64-cpu")),null,"site-a");
         AuthService auth = (AuthService) Proxy.newProxyInstance(getClass().getClassLoader(),new Class<?>[]{AuthService.class},(p,m,args) -> {
@@ -63,7 +67,7 @@ class VisionPluginRegistryControllerTest {
             return user;
         });
         var mvc = standaloneSetup(new VisionPluginRegistryController(auth,registry,
-            new PythonPluginManagementSettings(org.mockito.Mockito.mock(RuntimeSettingsStore.class),true))).build();
+            new PythonPluginManagementSettings(org.mockito.Mockito.mock(RuntimeSettingsManager.class),true))).build();
         String body = "{\"uploadRef\":\"upload-1\",\"zipSha256\":\"" + digest + "\"}";
         mvc.perform(get(API)).andExpect(status().isForbidden());
         mvc.perform(get(API).header("Authorization","Bearer viewer")).andExpect(status().isForbidden());

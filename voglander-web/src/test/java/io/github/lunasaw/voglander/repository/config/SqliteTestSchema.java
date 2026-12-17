@@ -77,8 +77,9 @@ final class SqliteTestSchema {
             "db/migration/sqlite/1.0.24-onvif-network-settings.sql",
             "db/migration/sqlite/1.0.28-cascade-attempt-fence.sql",
             "db/migration/sqlite/1.0.30-cascade-invite-ticket.sql",
-            "db/migration/sqlite/1.0.35-cascade-media-lifecycle.sql");
-        assertEquals(37, names.size(), "新增或移除权威业务表时须复核迁移范围");
+            "db/migration/sqlite/1.0.35-cascade-media-lifecycle.sql",
+            "db/migration/sqlite/1.0.36-stream-proxy-lifecycle.sql");
+        assertEquals(38, names.size(), "新增或移除权威业务表时须复核迁移范围");
         return names;
     }
 }

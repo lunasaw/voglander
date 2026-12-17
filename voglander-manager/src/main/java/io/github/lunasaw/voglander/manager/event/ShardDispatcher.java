@@ -40,6 +40,8 @@ public class ShardDispatcher {
     private final List<EventShard> shards;
 
     private final ExecutorService executor;
+    private volatile boolean stopping;
+    private boolean started;
 
     /**
      * 构造函数，默认 16 个分片，每槽队列容量 2000。
@@ -77,7 +79,10 @@ public class ShardDispatcher {
     /**
      * 启动所有分片消费线程。
      */
-    public void start() {
+    public synchronized void start() {
+        // 构造时已启动。不能在排空队列时再为同一分片调度第二个消费者。
+        if (started && !executor.isShutdown()) return;
+        started = true;
         log.info("启动 {} 个事件分片消费线程", shardCount);
         for (EventShard shard : shards) {
             executor.submit(shard::start);
@@ -88,7 +93,7 @@ public class ShardDispatcher {
      * 分发事件到对应分片。
      */
     public void dispatch(DeviceEvent event) {
-        if (event == null) {
+        if (event == null || stopping) {
             return;
         }
 
@@ -122,9 +127,10 @@ public class ShardDispatcher {
      */
     @PreDestroy
     public void shutdown() {
+        stopping = true;
         log.info("开始关闭 ShardDispatcher");
 
-        // 停止所有分片
+        // 先关闭所有分片入口，再等待消费结束
         for (EventShard shard : shards) {
             shard.shutdown();
         }
@@ -134,17 +140,23 @@ public class ShardDispatcher {
         try {
             if (!executor.awaitTermination(10, TimeUnit.SECONDS)) {
                 log.warn("分片线程池 10 秒内未完全停止，强制关闭");
-                executor.shutdownNow();
+                forceStop();
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            executor.shutdownNow();
+            forceStop();
         }
 
         // 统计信息
         long totalProcessed = shards.stream().mapToLong(EventShard::getProcessedCount).sum();
         long totalDropped = shards.stream().mapToLong(EventShard::getDroppedKeepaliveCount).sum();
         log.info("ShardDispatcher 已关闭，总处理 {} 事件，总丢弃 {} 个 Keepalive", totalProcessed, totalDropped);
+    }
+
+    private void forceStop() {
+        // 即使下游吞掉中断，返回后也不能继续投递剩余事件。
+        shards.forEach(EventShard::forceStop);
+        executor.shutdownNow();
     }
 
     /**

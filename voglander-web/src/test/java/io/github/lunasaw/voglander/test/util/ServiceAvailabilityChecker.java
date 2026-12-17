@@ -3,6 +3,9 @@ package io.github.lunasaw.voglander.test.util;
 import java.sql.Connection;
 import java.sql.DriverManager;
 
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Assumptions;
+
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -10,12 +13,9 @@ import lombok.extern.slf4j.Slf4j;
  * 用于集成测试中检测外部服务（Redis、PostgreSQL 等）是否可用
  *
  * <h3>使用场景</h3>
- * <p>
- * 在集成测试中，配合 JUnit 5 的 {@code Assumptions.assumeTrue()} 实现优雅的测试跳过：
- * </p>
  * <ul>
  *   <li>服务可用 → 测试正常执行</li>
- *   <li>服务不可用 → 测试自动跳过（不算失败）</li>
+ *   <li>服务不可用 → 默认跳过，integration-tests profile 下测试失败</li>
  * </ul>
  *
  * <h3>使用示例</h3>
@@ -25,8 +25,7 @@ import lombok.extern.slf4j.Slf4j;
  *
  *     @BeforeEach
  *     void checkRedisAvailable() {
- *         // 如果 Redis 不可用，跳过测试
- *         Assumptions.assumeTrue(
+ *         ServiceAvailabilityChecker.requireAvailable(
  *             ServiceAvailabilityChecker.isRedisAvailable("localhost", 6379),
  *             "Redis not available at localhost:6379"
  *         );
@@ -44,6 +43,15 @@ import lombok.extern.slf4j.Slf4j;
  */
 @Slf4j
 public class ServiceAvailabilityChecker {
+
+    /** The integration-tests profile requires every selected dependency to be available. */
+    public static void requireAvailable(boolean available, String message) {
+        if (Boolean.getBoolean("integration-tests.enabled")) {
+            Assertions.assertTrue(available, message);
+        } else {
+            Assumptions.assumeTrue(available, message);
+        }
+    }
 
     /**
      * 检测 Redis 服务是否可用
@@ -90,7 +98,7 @@ public class ServiceAvailabilityChecker {
             log.info("PostgreSQL is available at {}:{}/{}", host, port, database);
             return true;
         } catch (Exception e) {
-            log.warn("PostgreSQL not available at {}:{}/{} - {}", host, port, database, e.getMessage());
+            log.warn("PostgreSQL not available at {}:{}/{}", host, port, database);
             return false;
         }
     }
