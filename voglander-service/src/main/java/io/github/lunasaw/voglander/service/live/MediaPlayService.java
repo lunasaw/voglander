@@ -105,7 +105,8 @@ public interface MediaPlayService {
 
     /**
      * 处理媒体节点的流下线回调。与同名流建流互斥，仅收尾归属于来源节点的会话。
-     * 旧回调未携带 serverId 时沿用按 streamId 关流的语义。事件不含 Call-ID，无法区分同节点上的两次建流。
+     * 等待建流锁前记录会话身份，取锁后只收尾同一会话。旧事件未携带 serverId 时不限制来源节点。
+     * 事件本身没有 Call-ID，无法追溯首次处理前已经发生的同节点换流。
      */
     void closeStreamFromNode(String streamId, String serverId, String reason);
 }

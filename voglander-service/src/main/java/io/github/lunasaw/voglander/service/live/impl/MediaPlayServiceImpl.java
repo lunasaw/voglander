@@ -704,6 +704,11 @@ public class MediaPlayServiceImpl implements MediaPlayService {
     @Override
     public void closeStreamFromNode(String streamId, String serverId, String reason) {
         Assert.hasText(streamId, "streamId不能为空");
+        // 同一节点可立即重用 streamId。旧回调等待建流锁期间，原会话可能已被 GC 回收并重建。
+        OfflineTarget target = offlineTarget(streamId, serverId, mediaSessionManager.getByStreamId(streamId));
+        if (target == null) {
+            return;
+        }
         // 与建流时清理 stale_media 顺序一致：先持建流锁，再取关流锁。只在回调入口获取，避免重入。
         String lockKey = LOCK_PREFIX + streamId;
         String token = redisLockUtil.generateLockValue();
@@ -712,7 +717,7 @@ public class MediaPlayServiceImpl implements MediaPlayService {
             return;
         }
         try {
-            tryCloseStream(streamId, reason, serverId);
+            tryCloseWhen(streamId, reason, session -> target.matches(streamId, offlineTarget(streamId, serverId, session)));
         } finally {
             redisLockUtil.unLock(lockKey, token);
         }
@@ -751,11 +756,6 @@ public class MediaPlayServiceImpl implements MediaPlayService {
         return tryCloseWhen(streamId, sseReason, session -> true);
     }
 
-    private boolean tryCloseStream(String streamId, String reason, String serverId) {
-        return tryCloseWhen(streamId, reason, session -> serverId == null || serverId.isBlank()
-            || ownsStream(streamId, serverId, session));
-    }
-
     private boolean tryCloseWhen(String streamId, String reason, Predicate<MediaSessionDTO> canClose) {
         String sseReason = (reason == null || reason.isBlank()) ? "idle_gc" : reason;
         // 关流去重：ZLM 多 schema 并发回调下，仅首个抢到锁的线程执行真实收尾，其余短路。
@@ -787,17 +787,38 @@ public class MediaPlayServiceImpl implements MediaPlayService {
         }
     }
 
-    // 数据库决定协议终止目标，Redis 决定实际被清理的播放会话。二者存在时均须匹配。
-    private boolean ownsStream(String streamId, String serverId, MediaSessionDTO session) {
-        if (session != null && !serverId.equals(session.getNodeServerId())) {
-            return false;
+    private record OfflineTarget(Long sessionId, String node, String callId, boolean cached, String establishmentId) {
+        boolean matches(String streamId, OfflineTarget current) {
+            if (current == null || !Objects.equals(sessionId, current.sessionId)
+                || !Objects.equals(node, current.node) || !Objects.equals(callId, current.callId)) {
+                return false;
+            }
+            if (cached == current.cached) {
+                return Objects.equals(establishmentId, current.establishmentId);
+            }
+            // 等锁期间缓存可能刚发布或已过期。仅同一行的真实 Call-ID 能跨过这段空窗，占位值不能。
+            return sessionId != null && callId != null && !callId.isBlank() && !streamId.equals(callId);
         }
+    }
+
+    // DB 决定 BYE 目标，Redis 决定要清理的播放会话。允许单边快照，但二者同时存在时必须属于同一次通话。
+    private OfflineTarget offlineTarget(String streamId, String serverId, MediaSessionDTO session) {
         LiveSessionInfo cached = liveStreamRegistry.getSession(streamId);
-        if (cached != null) {
-            return serverId.equals(cached.getNodeServerId());
+        if (cached == null && (session == null || isClosed(session))) {
+            return null;
         }
-        // 重复回调可能在上一次收尾释放建流锁后才进入，避免再次终止已关会话。
-        return session != null && !isClosed(session);
+        String node = session != null ? session.getNodeServerId() : cached.getNodeServerId();
+        String callId = session != null ? session.getCallId() : cached.getCallId();
+        if (serverId != null && !serverId.isBlank() && !serverId.equals(node)) {
+            return null;
+        }
+        if (cached != null && (!Objects.equals(node, cached.getNodeServerId())
+            || !Objects.equals(callId, cached.getCallId()))) {
+            return null;
+        }
+        // 首播就绪时 INVITE 可能尚未应答。身份不包含会话状态、引用计数或心跳时间，兼容旧缓存无建流标识。
+        return new OfflineTarget(session == null ? null : session.getId(), node, callId, cached != null,
+            cached == null ? null : cached.getEstablishmentId());
     }
 
     private static boolean isClosed(MediaSessionDTO session) {
