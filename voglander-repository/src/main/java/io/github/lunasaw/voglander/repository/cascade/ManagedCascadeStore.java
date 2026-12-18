@@ -24,6 +24,20 @@ import io.github.lunasaw.voglander.repository.cascade.CascadeMediaLifecycleStore
  */
 public final class ManagedCascadeStore {
     private static final String VHOST = "__defaultVhost__";
+    private static final String RECEIVER_IDENTITY = """
+        f.site_id=? AND f.peer_id=? AND f.leg='UPPER' AND f.media_app='rtp'
+        AND f.media_vhost='__defaultVhost__' AND f.lease_id IS NULL AND f.revision=0
+        AND f.attempt_id=s.attempt_id AND f.leg=s.leg AND f.owner_epoch=s.owner_epoch
+        """;
+    private static final String READ_RECEIVER = """
+        SELECT f.attempt_id, f.owner_epoch, f.node_id, f.node_epoch, f.stream_id, f.site_id, f.peer_id
+        FROM tb_cascade_receiver r JOIN tb_cascade_attempt_fence f
+          ON f.attempt_id=r.attempt_id AND f.stream_id=r.stream_id
+        JOIN tb_cascade_media_lifecycle s ON
+        """ + RECEIVER_IDENTITY;
+    private static final RowMapper<Binding> RECEIVER = (r, index) -> new Binding(UUID.fromString(r.getString("attempt_id")),
+        Leg.UPPER, r.getString("site_id"), r.getString("peer_id"), UUID.fromString(r.getString("owner_epoch")),
+        r.getString("node_id"), r.getString("node_epoch"), VHOST, "rtp", r.getString("stream_id"), null);
     private static final String READ_ENTRY = """
         SELECT p.*,s.phase,s.revision FROM tb_cascade_media_pair p
           JOIN tb_cascade_media_lifecycle s ON s.attempt_id=p.attempt_id AND s.leg=p.leg
@@ -64,22 +78,33 @@ public final class ManagedCascadeStore {
             lifecycle.stage(connection, upper, null);
             return null;
         });
-        require(upperByStream(upper.siteId(), upper.peerId(), upper.streamId()).filter(upper::equals).isPresent());
+        require(jdbc.update("INSERT INTO tb_cascade_receiver (attempt_id,stream_id) VALUES (?,?)",
+            upper.attemptId().toString(), upper.streamId()) == 1);
     }
 
     /** Staging precedes the RTP port assignment and creation of the exact INVITE. */
     public Optional<Binding> upperByStream(String site, String peer, String stream) {
-        var rows = jdbc.query("""
-            SELECT f.attempt_id, f.owner_epoch, f.node_id, f.node_epoch, f.stream_id
-            FROM tb_cascade_attempt_fence f JOIN tb_cascade_media_lifecycle s
-              ON f.attempt_id=s.attempt_id AND f.leg=s.leg AND f.owner_epoch=s.owner_epoch
-            WHERE f.site_id=? AND f.peer_id=? AND f.leg='UPPER' AND f.stream_id=? AND f.media_app='rtp'
-              AND f.media_vhost='__defaultVhost__' AND f.lease_id IS NULL AND f.revision=0
-            """, (r, index) -> new Binding(UUID.fromString(r.getString("attempt_id")), Leg.UPPER, site, peer,
-                UUID.fromString(r.getString("owner_epoch")), r.getString("node_id"), r.getString("node_epoch"),
-                VHOST, "rtp", r.getString("stream_id"), null), site, peer, stream);
-        require(rows.size() <= 1);
-        return rows.stream().findFirst().filter(row -> row.streamId().equals(stream));
+        return jdbc.query(READ_RECEIVER + " WHERE r.stream_id=?", RECEIVER, site, peer, stream)
+            .stream().findFirst().filter(row -> row.streamId().equals(stream));
+    }
+
+    public List<Binding> stoppingReceivers(String site, String peer) {
+        return jdbc.query(READ_RECEIVER + """
+            WHERE r.stop_confirmed=0 AND s.phase='EVIDENCE_PENDING' ORDER BY r.attempt_id
+            """, RECEIVER, site, peer);
+    }
+
+    /** Never rewrite the binding or the evidence state that serves peer proof requests. */
+    public boolean receiverStopped(Binding upper) {
+        return jdbc.update("""
+            UPDATE tb_cascade_receiver SET stop_confirmed=1
+            WHERE attempt_id=? AND stream_id=? AND stop_confirmed=0 AND EXISTS (
+                SELECT 1 FROM tb_cascade_attempt_fence f JOIN tb_cascade_media_lifecycle s ON
+            """ + RECEIVER_IDENTITY + """
+                WHERE f.attempt_id=tb_cascade_receiver.attempt_id AND f.stream_id=tb_cascade_receiver.stream_id
+                  AND f.owner_epoch=? AND f.node_id=? AND f.node_epoch=? AND s.phase='EVIDENCE_PENDING')
+            """, upper.attemptId().toString(), upper.streamId(), upper.siteId(), upper.peerId(),
+            upper.ownerEpoch().toString(), upper.nodeId(), upper.nodeEpoch()) == 1;
     }
 
     public void pairUpper(Agreement agreement) {

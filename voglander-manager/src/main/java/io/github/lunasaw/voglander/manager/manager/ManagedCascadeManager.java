@@ -134,6 +134,19 @@ public class ManagedCascadeManager {
         return store.upperByStream(site, peer, stream).map(ManagedCascadeManager::toLeg);
     }
 
+    public List<Leg> stoppingReceivers() {
+        if (localRole != CascadeAttemptStore.Leg.UPPER) return List.of();
+        return store.stoppingReceivers(site, peer).stream().map(ManagedCascadeManager::toLeg).toList();
+    }
+
+    /** Only a terminal stop response from this receiver's supervisor may end local retries. */
+    @Transactional(rollbackFor = Exception.class)
+    public boolean receiverStopped(Leg leg) {
+        if (localRole != CascadeAttemptStore.Leg.UPPER || !"UPPER".equals(leg.role())) return false;
+        requireLocal(leg, "UPPER");
+        return store.receiverStopped(leg.binding());
+    }
+
     public Optional<Entry> byStream(String stream, String role) {
         if (!localRole.name().equals(role)) return Optional.empty();
         return store.byStream(stream, localRole).filter(this::matchesSite).map(ManagedCascadeManager::toEntry);

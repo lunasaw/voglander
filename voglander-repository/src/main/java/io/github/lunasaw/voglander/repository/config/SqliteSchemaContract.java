@@ -23,6 +23,7 @@ final class SqliteSchemaContract {
     private static final String PUSH_PROXY_KEY = "1.0.37-push-proxy-insert-token";
     private static final String PAIR_KEY = "1.0.38-managed-cascade-pair";
     private static final String PAIR_TABLE = "tb_cascade_media_pair";
+    private static final String RECEIVER_TABLE = "tb_cascade_receiver";
     private static final String PUSH_PROXY = "tb_push_proxy";
     private static final String PUSH_PROXY_INDEX = "uk_push_proxy_insert_token";
     private static final String ROLLBACK = "schema_migration_rollback";
@@ -43,13 +44,13 @@ final class SqliteSchemaContract {
     private final Table streamProxyLifecycle;
     private final Map<String, String> streamProxyTriggers;
 
-    private final Table pair;
+    private final Map<String, Table> managedTables;
     private final Table pushProxyWithToken;
     private final Map<String, String> pushProxyTriggers;
 
     private SqliteSchemaContract(Map<String, Table> required, Table streamProxyLifecycle, Map<String, String> streamProxyTriggers,
-                                 Table pushProxyWithToken, Map<String, String> pushProxyTriggers, Table pair) {
-        this.pair = pair;
+                                 Table pushProxyWithToken, Map<String, String> pushProxyTriggers, Map<String, Table> managedTables) {
+        this.managedTables = managedTables;
         this.required = required;
         this.streamProxyLifecycle = streamProxyLifecycle;
         this.streamProxyTriggers = streamProxyTriggers;
@@ -79,7 +80,8 @@ final class SqliteSchemaContract {
             pushProxyScripts.populate(reference);
             pairScripts.populate(reference);
             return new SqliteSchemaContract(tables, Table.read(reference, STREAM_PROXY_LIFECYCLE), streamProxyTriggers(reference),
-                Table.read(reference, PUSH_PROXY), pushProxyTriggers(reference), Table.read(reference, PAIR_TABLE));
+                Table.read(reference, PUSH_PROXY), pushProxyTriggers(reference),
+                Map.of(PAIR_TABLE, Table.read(reference, PAIR_TABLE), RECEIVER_TABLE, Table.read(reference, RECEIVER_TABLE)));
         }
     }
 
@@ -242,13 +244,22 @@ final class SqliteSchemaContract {
     private boolean verifyPairMigration(Connection connection, Set<String> actual, Set<String> history,
                                         boolean hasPrevious) throws SQLException {
         if (!history.contains(PAIR_KEY)) {
-            if (actual.contains(PAIR_TABLE)) throw incompatible(PAIR_TABLE + " 缺少迁移记录 " + PAIR_KEY);
+            for (String name : managedTables.keySet()) {
+                if (actual.contains(name)) throw incompatible(name + " 缺少迁移记录 " + PAIR_KEY);
+            }
             return false;
         }
         if (!hasPrevious) throw incompatible(HISTORY + " 缺少 " + PUSH_PROXY_KEY);
-        if (!actual.contains(PAIR_TABLE)) throw incompatible("缺表 " + PAIR_TABLE);
-        pair.verify(PAIR_TABLE, Table.read(connection, PAIR_TABLE));
+        verifyManagedTables(connection, actual);
         return true;
+    }
+
+    private void verifyManagedTables(Connection connection, Set<String> actual) throws SQLException {
+        for (var entry : managedTables.entrySet()) {
+            String name = entry.getKey();
+            if (!actual.contains(name)) throw incompatible("缺表 " + name);
+            entry.getValue().verify(name, Table.read(connection, name));
+        }
     }
 
     void migrateManagedPair(Connection connection, ResourceDatabasePopulator script) throws SQLException {
@@ -256,7 +267,7 @@ final class SqliteSchemaContract {
         var history = migrationKeys(connection, actual);
         if (verifyPairMigration(connection, actual, history, history.contains(PUSH_PROXY_KEY))) return;
         script.populate(connection);
-        pair.verify(PAIR_TABLE, Table.read(connection, PAIR_TABLE));
+        verifyManagedTables(connection, tables(connection));
         if (recordMigration(connection, PAIR_KEY) != 1) throw incompatible(HISTORY + " 未能登记 " + PAIR_KEY);
     }
 
@@ -374,6 +385,7 @@ final class SqliteSchemaContract {
         owners.put(PUSH_PROXY_INDEX, PUSH_PROXY);
         owners.put(ROLLBACK, ROLLBACK);
         owners.put(PAIR_TABLE, PAIR_TABLE);
+        owners.put(RECEIVER_TABLE, RECEIVER_TABLE);
         try (var statement = connection.createStatement();
             var rows = statement.executeQuery("SELECT type, name, tbl_name FROM main.sqlite_master WHERE type <> 'trigger'")) {
             while (rows.next()) {

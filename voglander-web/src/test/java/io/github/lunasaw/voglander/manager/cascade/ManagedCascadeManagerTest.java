@@ -111,6 +111,53 @@ class ManagedCascadeManagerTest {
     }
 
     @Test
+    void retriesOnlyUnconfirmedReceiverStopsAfterRestartEvenWithoutPair() {
+        var waiting = pair().upper();
+        var paired = pair();
+        var active = pair().upper();
+        try (var first = site("UPPER")) {
+            var manager = first.getBean(ManagedCascadeManager.class);
+            for (Leg leg : List.of(waiting, paired.upper(), active)) {
+                manager.stageUpper(leg);
+                assertFalse(manager.receiverStopped(leg));
+                assertTrue(manager.start(leg));
+            }
+            manager.pairUpper(paired);
+            assertFalse(manager.receiverStopped(active));
+            assertTrue(manager.stoppingReceivers().isEmpty());
+            assertTrue(manager.stop(waiting));
+            assertTrue(manager.stop(paired.upper()));
+        }
+        try (var branch = site("LOWER"); var second = site("UPPER")) {
+            var manager = second.getBean(ManagedCascadeManager.class);
+            var lower = branch.getBean(ManagedCascadeManager.class);
+            assertTrue(lower.stoppingReceivers().isEmpty());
+            assertFalse(lower.receiverStopped(waiting));
+            assertEquals(Set.of(waiting, paired.upper()), Set.copyOf(manager.stoppingReceivers()));
+            var replaced = new Leg(waiting.attempt(), waiting.role(), waiting.site(), waiting.peer(), waiting.owner(),
+                waiting.node(), "reboot", waiting.app(), waiting.stream(), null);
+            assertFalse(manager.receiverStopped(replaced));
+            assertTrue(manager.receiverStopped(waiting));
+            assertFalse(manager.receiverStopped(waiting));
+            assertEquals(List.of(paired.upper()), manager.stoppingReceivers());
+            var expected = new Entry(paired, null, "EVIDENCE_PENDING", 2);
+            assertEquals(expected, manager.find(paired.upper().attempt(), "UPPER").orElseThrow());
+            assertTrue(manager.receiverStopped(paired.upper()));
+            assertEquals(expected, manager.find(paired.upper().attempt(), "UPPER").orElseThrow());
+            assertEquals(waiting, manager.upperByStream(waiting.stream()).orElseThrow());
+        }
+        try (var third = site("UPPER")) {
+            var manager = third.getBean(ManagedCascadeManager.class);
+            assertTrue(manager.stop(waiting));
+            assertTrue(manager.stoppingReceivers().isEmpty());
+            assertFalse(manager.start(waiting));
+            assertTrue(manager.stop(active));
+            assertEquals(List.of(active), manager.stoppingReceivers());
+            assertTrue(manager.receiverStopped(active));
+        }
+    }
+
+    @Test
     void upperWillNotPairADifferentBootOrReopenAfterRestart() {
         var p = pair();
         try (var first = site("UPPER")) {

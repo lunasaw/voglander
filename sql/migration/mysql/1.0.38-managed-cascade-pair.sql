@@ -38,3 +38,13 @@ CREATE TABLE IF NOT EXISTS tb_cascade_media_pair (
     CHECK ((device_id IS NULL AND lease_created_at IS NULL AND released=0)
         OR (leg='LOWER' AND device_id IS NOT NULL AND lease_created_at IS NOT NULL AND released IN (0,1)))
 ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_bin;
+
+-- An upper receiver can need a stop before a port or INVITE is available.
+-- Confirmation ends local retries only. It does not authorize releasing any lease.
+CREATE TABLE IF NOT EXISTS tb_cascade_receiver (
+    attempt_id VARCHAR(36) NOT NULL PRIMARY KEY,
+    stream_id VARCHAR(128) NOT NULL UNIQUE,
+    stop_confirmed INTEGER NOT NULL DEFAULT 0,
+    UNIQUE (stop_confirmed, attempt_id),
+    CHECK (stop_confirmed IN (0,1))
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_bin;

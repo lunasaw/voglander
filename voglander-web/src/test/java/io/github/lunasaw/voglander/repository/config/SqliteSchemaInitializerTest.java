@@ -49,6 +49,7 @@ class SqliteSchemaInitializerTest {
     private static final String BUSINESS_SETTINGS_TABLE = "tb_business_setting_kv";
     private static final String PAIR_KEY = "1.0.38-managed-cascade-pair";
     private static final String PAIR_TABLE = "tb_cascade_media_pair";
+    private static final String RECEIVER_TABLE = "tb_cascade_receiver";
     private static final String PUSH_KEY = "1.0.37-push-proxy-insert-token";
     private static final String LEGACY_PUSH_COLUMNS =
         "id,create_time,update_time,app,stream,dst_url,schema,status,online_status,proxy_key,server_id,enabled,description,extend";
@@ -427,6 +428,7 @@ class SqliteSchemaInitializerTest {
         var db = new JdbcTemplate(dataSource);
         newInitializer(dataSource).initSchemaIfEmpty();
         assertTrue(tableExists(dataSource, PAIR_TABLE));
+        assertTrue(tableExists(dataSource, RECEIVER_TABLE));
         removePairMigration(db);
         db.update("INSERT INTO tb_cascade_peer_offer VALUES (?,?,?,?,?)", "legacy","lower","upper","UPPER","owner");
         var offer = db.queryForMap("SELECT * FROM tb_cascade_peer_offer");
@@ -438,6 +440,7 @@ class SqliteSchemaInitializerTest {
             """);
         assertThrows(IllegalStateException.class, () -> newInitializer(dataSource).initSchemaIfEmpty());
         assertTrue(!tableExists(dataSource, PAIR_TABLE));
+        assertTrue(!tableExists(dataSource, RECEIVER_TABLE));
         assertEquals(history, db.queryForList("SELECT * FROM schema_migration_history ORDER BY migration_key"));
         db.execute("DROP TRIGGER fail_pair_history");
         newInitializer(dataSource).initSchemaIfEmpty();
@@ -450,7 +453,18 @@ class SqliteSchemaInitializerTest {
         assertEquals(offer, db.queryForMap("SELECT * FROM tb_cascade_peer_offer"));
     }
 
+    @Test
+    void missingManagedReceiverTableRefusesRestartWithoutLosingPairs() throws Exception {
+        var db = new JdbcTemplate(dataSource);
+        newInitializer(dataSource).initSchemaIfEmpty();
+        db.execute("DROP TABLE tb_cascade_receiver");
+        assertThrows(IllegalStateException.class, () -> newInitializer(dataSource).initSchemaIfEmpty());
+        assertTrue(tableExists(dataSource, PAIR_TABLE));
+        assertTrue(!tableExists(dataSource, RECEIVER_TABLE));
+    }
+
     private static void removePairMigration(JdbcTemplate db) {
+        db.execute("DROP TABLE IF EXISTS tb_cascade_receiver");
         db.execute("DROP TABLE IF EXISTS tb_cascade_media_pair");
         db.update("DELETE FROM schema_migration_history WHERE migration_key=?", PAIR_KEY);
     }
