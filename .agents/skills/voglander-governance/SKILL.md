@@ -25,7 +25,9 @@ description: Voglander 工程门禁执行、PR 基准核查、按 Issue 选测�
 
 ## TEST-01 与 FLOW-01
 
-设备、媒体场景按[公共环境](../voglander-development/references/e2e.md#公共环境)默认复用 `vog-shared`。对账时分列公共依赖版本、被测后端实际 SHA 或制品摘要和本轮场景证据。公共栈自检、别的候选报告及延时重开的对照结果都不能代替原失败场景。无关协议不追加选测。
+设备、媒体场景默认[复用 `vog-shared`](../voglander-development/references/e2e.md#公共环境)。分别记录公共依赖版本、被测后端实际 SHA、制品摘要和本轮场景证据。运行版本与候选不一致时，公共自检只能证明环境可用。按影响选测，不追加无关协议。
+
+[国标直播快速重开](../voglander-development/references/e2e.md#国标停流和快速重开)按立即重开和延时对照分别记录执行次数、每次帧数和回收结果。区分公共脚本自检与专项回读，未测的时序、鉴权或状态项如实标注。延时对照不能代替立即重开。
 
 交付前先按 PR 共同祖先跑 guard。首次安装和业务即使已有两个提交，合在一个 PR 仍可能触发 FLOW-01。先让目标分支实际包含已审安装提交，再重算共同祖先。不要替换 START 或用候选父提交代替真实基准。参见[生成治理摘要](../../../docs/development/governance-execution.md#生成治理摘要)。
 

@@ -20,7 +20,9 @@
 
 **后端独立验收。** 默认只验后端。用 Apifox 或自动化工具请求隔离候选的真实接口，核对响应、鉴权和状态回读。接口样例在 Apifox 维护，前端副本有差异时交付场景 ID、版本、摘要和差异证据。除非用户明确要求前端或联调，不改前端仓库、不跑页面或截图回归，也不把前端进度作为后端通过条件。拉流异常用 FFmpeg 分别检查上游和代理输出的实际视频帧，再核对 ZLM、会话和回收状态。详见[工作流 §5](docs/development/workflow.md#后端独立验收)。
 
-**设备和媒体默认复用。** Mac 后端自验和独立 QA 优先用 [`vog-shared` 公共 ZLM、模拟设备与合成流](.agents/skills/voglander-development/references/e2e.md#公共环境)。常驻视频可并发读取，国标单通道串行使用。公共后端 `28181` 只验证其实际运行版本。按本轮候选隔离业务数据、回调和可写状态，只清理本轮资源。普通接口不附加媒体检查。
+**设备和媒体默认复用。** Mac 上的后端自验和独立 QA 默认复用 [`vog-shared` 公共 ZLM、模拟设备与合成流](.agents/skills/voglander-development/references/e2e.md#公共环境)。公共后端 `28181` 仅验证其实际运行版本，先核对提交和制品。其他候选需要接收注册或回调时，复用同版镜像并隔离 SIP 上级、Hook 和业务数据。常驻视频可并发读取，国标单通道先查空闲再串行使用，只清理本轮资源。普通接口不附加媒体检查。
+
+**[国标直播快速重开](.agents/skills/voglander-development/references/e2e.md#国标停流和快速重开)。** 公共链路可在 `.vog-ci/shared-media/` 运行 `python3 -B check.py gb --twice` 自检。验收时确认目标会话、RTP 监听和媒体流都已回收，立即重开同一通道。两次 Call-ID 应不同，FFmpeg 每次至少解出 10 帧，最后再次核对回收。
 
 **小 Bug 每次只跑关联测试。** 复现、开发自验、独立 QA、返修、提交、提 PR 和合入 `dev` 都按 Issue 选到具体方法或场景。先登记原失败、影响的接口、状态与直接依赖，缺用例就补。验证相关正常、拒绝和状态回读，用本轮报告逐项核对实跑、通过、失败和跳过。空选、漏跑或跳过不得放行。范围变化只补新增影响，不追加全量 Maven、聚合覆盖率、Apifox 或跨端回归。保留 GitHub 必需检查。按[工作流 §5](docs/development/workflow.md#5-阶段五验收门控)和[选测清单](scripts/backend-regression/README.md)随修复提交 `.github/backend-tests/<Issue号>.json`。
 
