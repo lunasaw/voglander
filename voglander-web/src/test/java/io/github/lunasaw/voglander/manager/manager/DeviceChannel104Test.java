@@ -8,6 +8,8 @@ import java.util.List;
 
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 
@@ -162,96 +164,117 @@ class DeviceChannel104Test extends BaseTest {
     // Stage 2: cascadeOffline
     // =========================================================
 
-    @Nested
-    @DisplayName("Stage 2: cascadeOffline")
-    class Stage2 {
+    // 目录事务提交后才会释放设备锁，离线事件需在独立的事务边界调用。
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @DisplayName("设备离线应把所有通道写 OFFLINE")
+    void shouldOfflineAllChannels() {
+        List<DeviceChannelDTO> channels = new ArrayList<>();
+        for (int i = 0; i < 3; i++) {
+            channels.add(dto(UniqueKeyFactory.channelId(), DeviceConstant.Status.ONLINE, LocalDateTime.now()));
+        }
+        deviceChannelManager.batchUpsertWithStatus(deviceId, channels);
 
-        @Test
-        @DisplayName("设备离线应把所有通道写 OFFLINE")
-        void shouldOfflineAllChannels() {
-            List<DeviceChannelDTO> channels = new ArrayList<>();
-            for (int i = 0; i < 3; i++) {
-                channels.add(dto(UniqueKeyFactory.channelId(), DeviceConstant.Status.ONLINE, LocalDateTime.now()));
-            }
-            deviceChannelManager.batchUpsertWithStatus(deviceId, channels);
+        assertEquals(channels.size(), deviceChannelManager.cascadeOffline(deviceId));
 
-            deviceChannelManager.cascadeOffline(deviceId);
+        long onlineCount = deviceChannelService.count(
+            new LambdaQueryWrapper<DeviceChannelDO>()
+                .eq(DeviceChannelDO::getDeviceId, deviceId)
+                .eq(DeviceChannelDO::getStatus, DeviceConstant.Status.ONLINE));
+        assertEquals(0, onlineCount, "级联后所有通道应为 OFFLINE");
+        for (var channel : channels) {
+            assertEquals(DeviceConstant.Status.OFFLINE, row(channel.getChannelId()).getStatus());
+        }
+    }
 
-            long onlineCount = deviceChannelService.count(
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @DisplayName("cascadeOffline 应写入 statusSource=OFFLINE_CASCADE")
+    void shouldSetStatusSource() {
+        String ch = UniqueKeyFactory.channelId();
+        deviceChannelManager.batchUpsertWithStatus(deviceId,
+            List.of(dto(ch, DeviceConstant.Status.ONLINE, LocalDateTime.now())));
+
+        deviceChannelManager.cascadeOffline(deviceId);
+
+        assertEquals("OFFLINE_CASCADE", row(ch).getStatusSource());
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @DisplayName("cascadeOffline 幂等：重复调用不抛异常，第二次行数=0")
+    void shouldBeIdempotent() {
+        String ch = UniqueKeyFactory.channelId();
+        deviceChannelManager.batchUpsertWithStatus(deviceId,
+            List.of(dto(ch, DeviceConstant.Status.ONLINE, LocalDateTime.now())));
+
+        assertEquals(1, deviceChannelManager.cascadeOffline(deviceId));
+        assertEquals(0, deviceChannelManager.cascadeOffline(deviceId), "第二次调用应返回 0");
+        assertEquals(DeviceConstant.Status.OFFLINE, row(ch).getStatus());
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @DisplayName("R1：cascadeOffline 不受 lastSeenTime 单调条件约束")
+    void shouldNotApplyMonotonicGuard() {
+        String ch = UniqueKeyFactory.channelId();
+        // 故意设一个未来时间
+        deviceChannelManager.batchUpsertWithStatus(deviceId,
+            List.of(dto(ch, DeviceConstant.Status.ONLINE, LocalDateTime.now().plusHours(1))));
+
+        deviceChannelManager.cascadeOffline(deviceId);
+
+        assertEquals(DeviceConstant.Status.OFFLINE, row(ch).getStatus(), "终态强写不受单调条件约束");
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @DisplayName("cascadeOffline 不影响其他设备通道")
+    void shouldNotAffectOtherDevice() {
+        String otherDevice = UniqueKeyFactory.deviceId();
+        String otherCh = UniqueKeyFactory.channelId();
+        try {
+            DeviceChannelDTO other = new DeviceChannelDTO();
+            other.setDeviceId(otherDevice);
+            other.setChannelId(otherCh);
+            other.setName("other");
+            other.setStatus(DeviceConstant.Status.ONLINE);
+            other.setLastSeenTime(LocalDateTime.now());
+            other.setStatusSource("CATALOG");
+            deviceChannelManager.batchUpsertWithStatus(otherDevice, List.of(other));
+
+            String ownCh = UniqueKeyFactory.channelId();
+            deviceChannelManager.batchUpsertWithStatus(deviceId,
+                List.of(dto(ownCh, DeviceConstant.Status.ONLINE, LocalDateTime.now())));
+            assertEquals(1, deviceChannelManager.cascadeOffline(deviceId));
+            assertEquals(DeviceConstant.Status.OFFLINE, row(ownCh).getStatus());
+
+            DeviceChannelDO otherRow = deviceChannelService.getOne(
                 new LambdaQueryWrapper<DeviceChannelDO>()
-                    .eq(DeviceChannelDO::getDeviceId, deviceId)
-                    .eq(DeviceChannelDO::getStatus, DeviceConstant.Status.ONLINE));
-            assertEquals(0, onlineCount, "级联后所有通道应为 OFFLINE");
+                    .eq(DeviceChannelDO::getDeviceId, otherDevice)
+                    .eq(DeviceChannelDO::getChannelId, otherCh));
+            assertNotNull(otherRow);
+            assertEquals(DeviceConstant.Status.ONLINE, otherRow.getStatus(), "其他设备通道不受影响");
+        } finally {
+            deviceChannelService.remove(
+                new LambdaQueryWrapper<DeviceChannelDO>().eq(DeviceChannelDO::getDeviceId, otherDevice));
         }
+    }
 
-        @Test
-        @DisplayName("cascadeOffline 应写入 statusSource=OFFLINE_CASCADE")
-        void shouldSetStatusSource() {
-            String ch = UniqueKeyFactory.channelId();
-            deviceChannelManager.batchUpsertWithStatus(deviceId,
-                List.of(dto(ch, DeviceConstant.Status.ONLINE, LocalDateTime.now())));
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @DisplayName("cascadeOffline 应绕过单调条件（R1）")
+    void cascadeOfflineShouldBypassMonotonic() {
+        String ch = UniqueKeyFactory.channelId();
+        LocalDateTime now = LocalDateTime.now();
+        deviceChannelManager.batchUpsertWithStatus(deviceId,
+            List.of(dto(ch, DeviceConstant.Status.ONLINE, now.plusHours(1))));
 
-            deviceChannelManager.cascadeOffline(deviceId);
-
-            assertEquals("OFFLINE_CASCADE", row(ch).getStatusSource());
-        }
-
-        @Test
-        @DisplayName("cascadeOffline 幂等：重复调用不抛异常，第二次行数=0")
-        void shouldBeIdempotent() {
-            String ch = UniqueKeyFactory.channelId();
-            deviceChannelManager.batchUpsertWithStatus(deviceId,
-                List.of(dto(ch, DeviceConstant.Status.ONLINE, LocalDateTime.now())));
-
-            deviceChannelManager.cascadeOffline(deviceId);
-            assertDoesNotThrow(() -> {
-                int second = deviceChannelManager.cascadeOffline(deviceId);
-                assertEquals(0, second, "第二次调用应返回 0");
-            });
-        }
-
-        @Test
-        @DisplayName("R1：cascadeOffline 不受 lastSeenTime 单调条件约束")
-        void shouldNotApplyMonotonicGuard() {
-            String ch = UniqueKeyFactory.channelId();
-            // 故意设一个未来时间
-            deviceChannelManager.batchUpsertWithStatus(deviceId,
-                List.of(dto(ch, DeviceConstant.Status.ONLINE, LocalDateTime.now().plusHours(1))));
-
-            deviceChannelManager.cascadeOffline(deviceId);
-
-            assertEquals(DeviceConstant.Status.OFFLINE, row(ch).getStatus(), "终态强写不受单调条件约束");
-        }
-
-        @Test
-        @DisplayName("cascadeOffline 不影响其他设备通道")
-        void shouldNotAffectOtherDevice() {
-            String otherDevice = UniqueKeyFactory.deviceId();
-            String otherCh = UniqueKeyFactory.channelId();
-            try {
-                DeviceChannelDTO other = new DeviceChannelDTO();
-                other.setDeviceId(otherDevice);
-                other.setChannelId(otherCh);
-                other.setName("other");
-                other.setStatus(DeviceConstant.Status.ONLINE);
-                other.setLastSeenTime(LocalDateTime.now());
-                other.setStatusSource("CATALOG");
-                deviceChannelManager.batchUpsertWithStatus(otherDevice, List.of(other));
-
-                // 对 deviceId 执行级联
-                deviceChannelManager.cascadeOffline(deviceId);
-
-                DeviceChannelDO otherRow = deviceChannelService.getOne(
-                    new LambdaQueryWrapper<DeviceChannelDO>()
-                        .eq(DeviceChannelDO::getDeviceId, otherDevice)
-                        .eq(DeviceChannelDO::getChannelId, otherCh));
-                assertNotNull(otherRow);
-                assertEquals(DeviceConstant.Status.ONLINE, otherRow.getStatus(), "其他设备通道不受影响");
-            } finally {
-                deviceChannelService.remove(
-                    new LambdaQueryWrapper<DeviceChannelDO>().eq(DeviceChannelDO::getDeviceId, otherDevice));
-            }
-        }
+        assertFalse(deviceChannelManager.patchChannelStatus(
+            deviceId, ch, DeviceConstant.Status.OFFLINE, now, "CATALOG"));
+        assertEquals(DeviceConstant.Status.ONLINE, row(ch).getStatus());
+        assertEquals(1, deviceChannelManager.cascadeOffline(deviceId));
+        assertEquals(DeviceConstant.Status.OFFLINE, row(ch).getStatus());
     }
 
     // =========================================================
@@ -292,19 +315,6 @@ class DeviceChannel104Test extends BaseTest {
 
             assertFalse(updated, "旧时间戳应被单调挡下");
             assertEquals(DeviceConstant.Status.ONLINE, row(ch).getStatus(), "status 应保持 ONLINE");
-        }
-
-        @Test
-        @DisplayName("cascadeOffline 应绕过单调条件（R1）")
-        void cascadeOfflineShouldBypassMonotonic() {
-            String ch = UniqueKeyFactory.channelId();
-            // 设一个未来时间
-            deviceChannelManager.batchUpsertWithStatus(deviceId,
-                List.of(dto(ch, DeviceConstant.Status.ONLINE, LocalDateTime.now().plusHours(1))));
-
-            deviceChannelManager.cascadeOffline(deviceId);
-
-            assertEquals(DeviceConstant.Status.OFFLINE, row(ch).getStatus());
         }
     }
 

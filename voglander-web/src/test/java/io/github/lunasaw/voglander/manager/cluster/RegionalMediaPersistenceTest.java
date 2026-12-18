@@ -24,10 +24,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.transaction.annotation.EnableTransactionManagement;
 
 class RegionalMediaPersistenceTest {
@@ -137,7 +139,10 @@ class RegionalMediaPersistenceTest {
 
     @Test
     void cleansOnlyExpiredPendingAndUnchangedManualLeases() {
-        verifyLeases(database());
+        var source = database();
+        // Pending lease cleanup also checks for unfinished recovery in tb_media_session.
+        new ResourceDatabasePopulator(new ClassPathResource("db/voglander-sqlite.sql")).execute(source);
+        verifyLeases(source);
     }
 
     static void verifyLeases(DataSource source) {
