@@ -1,8 +1,12 @@
 # 异机运行指南
 
+后端设备和媒体验收先看[公共环境](e2e.md#公共环境)。异机或需隔离 SIP 上级、回调时，从[单站点目录](../../../../deploy/single-site/)的 Compose 配置选所需组件，国标外置模拟器用独立项目和凭据，只启动 `external-simulator` 及其依赖。采用单节点时在测试覆盖文件中把 `media.environment.VOG_ZLM_STOCK_KEEPALIVE` 设为 `"false"`，确保与后端单节点回调匹配。在共享网络命名空间内调用候选 API，或用本轮专属回环入口访问。
+
+下文包含完整产品页面的复跑流程。只有明确要求前端或联调时才准备前端仓库、浏览器和截图。后端独立验收只取所需后端步骤。
+
 ## 准备
 
-签出要验收的 Voglander 和 voglander-vben-frontend，记录各自 `git rev-parse HEAD`，可用任意目录。不要依赖旧的 PR 分支名、开发机已有数据库、共享 Maven 本地构建或 Cloud 专属路径。生产构建之外，另跑所改模块的针对性测试；CI 和本地要用相同 SHA。浏览器必须支持 H.264，不能用无相应解码器的构建替代。
+签出 Voglander 并记录 `git rev-parse HEAD`。页面验收另签出匹配的 voglander-vben-frontend 并记录 SHA。不要依赖旧的 PR 分支名、开发机已有数据库、共享 Maven 本地构建或 Cloud 专属路径。生产构建之外，另跑所改模块的针对性测试；CI 和本地要用相同 SHA。页面出画验收使用支持 H.264 的浏览器。
 
 - 推荐 Linux + Docker Engine/Compose v2；macOS 用 Docker Desktop 并从宿主机确认 ICE/回环可达。Windows 用 WSL2 或 Linux VM，浏览器和实验栈尽量在同一网络命名空间，不能把 WSL 与 Windows/物理网络 NAT 当成已验证。
 - 前端依赖由仓库的 Node engine、`packageManager` 和锁文件决定；按 `pnpm install --frozen-lockfile` 安装，`pnpm exec playwright install chromium` 准备浏览器（Linux 缺系统依赖时安装对应依赖）。使用系统 Chrome 时传 `CHROMIUM_EXECUTABLE`，不要为日常环境关闭浏览器沙箱。

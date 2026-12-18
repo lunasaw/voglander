@@ -19,7 +19,13 @@ POLICY = {
 }
 SKILL_DOCS = {
     '.agents/skills/voglander-development/SKILL.md',
+    '.agents/skills/voglander-development/references/e2e.md',
+    '.agents/skills/voglander-development/references/gates.md',
     '.agents/skills/voglander-development/references/impact.md',
+    '.agents/skills/voglander-development/references/onvif.md',
+    '.agents/skills/voglander-development/references/operations.md',
+    '.agents/skills/voglander-development/references/runbook.md',
+    '.agents/skills/voglander-development/references/sip.md',
     '.agents/skills/voglander-api-contract/SKILL.md',
     '.agents/skills/voglander-governance/SKILL.md',
     '.agents/skills/voglander-debt/SKILL.md',
