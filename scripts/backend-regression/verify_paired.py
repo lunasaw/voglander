@@ -1,179 +1,212 @@
 #!/usr/bin/env python3
-"""Validate private HTTP traces against the same unmodified Apifox export and Surefire results."""
+"""Bind a private #287 Java run to its candidate, selected HTTP steps, v4 input and Surefire results."""
 import argparse
+import base64
 import json
+import os
 import re
+import secrets
 import subprocess
-from collections import Counter, defaultdict
 from pathlib import Path
+from typing import NamedTuple, Optional
 from xml.etree import ElementTree
 
 from verify_apifox import HERE, load_contract, read, require, sha
 
 ROOT = HERE.parents[1]
-PACKAGE = 'io.github.lunasaw.voglander.web.api.runtime'
-SOURCE = ROOT / 'voglander-web/src/test/java' / PACKAGE.replace('.', '/')
-LAYERS = {'ApifoxBusinessIT': 'application', 'ApifoxVisionIT': 'application',
-          'ApifoxPluginComponentsIT': 'component', 'ApifoxPluginIT': 'startup'}
-CONTROLLERS = {'taskPlanning': 'VisionPluginTasksController', 'eventRead': 'VisionPluginEventReadController',
-               'evidenceRead': 'VisionClipEvidenceController'}
+SUITE = 'io.github.lunasaw.voglander.web.api.runtime.ApifoxBusinessIT'
 
 
-def request_index(contract):
-    endpoints = {e['id']: e for e in contract['endpoints']}
-    mocks = {m['id']: m for m in contract['mocks']}
-    examples = {}
-    for case in contract['requestCases']:
-        identity = case['id']
-        key = case['binding']
-        require(identity not in examples and contract['bindings'].get(key) == case['mockId'],
-                f'Mislinked or duplicate request case {identity}')
-        mock = mocks[case['mockId']]
-        endpoint = endpoints.get(case['endpointId'])
-        require(endpoint and mock['apiDetailId'] == endpoint['id'] and
-                endpoint['method'] == case['customHttpRequest']['method'], f'Endpoint mismatch for case {identity}')
-        declared = [r['code'] for r in endpoint['responses'] if str(r['id']) == str(case['responseId'])]
-        require(declared == [mock['response']['code']], f'Response mismatch for case {identity}')
-        examples[identity] = case
-    require(examples, 'Empty request selection')
-    return examples
+class Step(NamedTuple):
+    key: str
+    check: str = 'envelope'
+    example: Optional[int] = None
 
 
-ACTIVE_METHODS = {
-    'unknownAccount', 'invalidPassword', 'disabledAccount', 'logoutInvalidatesOnlyItsOwnRefreshChain',
-    'roleLifecycle', 'anonymousRoleWriteDenied', 'memberRoleWriteDenied',
-    'failedProtocolLabSaveLeavesOriginalValue', 'damagedOnvifSettingIsNotSilentlyReplaced',
-    'labPlaybackRejectsConcurrentAndInactiveReaders', 'labClientRegisterAndAdvertiseChannels', 'labCommandAndTimeline',
+def role_steps():
+    def role(key, check='envelope', example=None):
+        return Step('pair:role:' + key, check, example)
+
+    def page(key, example):
+        return role(key, 'synthetic-role-projection', example)
+
+    steps = [role('menus', example=441341794), page('empty', 441341786), role('empty'),
+             role('created', 'exact'), role('list'), role('list'), role('detail'), page('list', 441341787),
+             role('invalid', 'exact'), role('list'), role('detail')]
+    for state, detail, example in [('disabled', 'afterDisable', 441341788), ('list', 'detail', 441341787),
+                                   ('renamed', 'afterRename', 441341789), ('added', 'afterAdd', 441341790),
+                                   ('replaced', 'afterReplace', 441341791), ('cleared', 'afterClear', 441341792)]:
+        steps.extend([role('updated', 'exact'), role(state), role(detail), page(state, example)])
+    return steps + [role('updated', 'exact', 441341796), role('emptyRenamed'), page('emptyRenamed', 441341793),
+                    role('deleted', 'exact'), role('empty'), role('missing', 'exact'), page('empty', 441341786)]
+
+
+# Both credentials are generated in the isolated SQLite database. Only canonical requests earn example credit.
+LOGIN = [Step('preview:468952853')] * 2
+LAB = Step('page:BusinessSettings:labOn')
+ONVIF = Step('component:OnvifNetworkSettings:defaults', 'exact')
+INACTIVE = Step('pair:gb:noPlayback', 'exact', 441341354)
+PLANS = {
+    'roleLifecycle': LOGIN + role_steps(),
+    'failedProtocolLabSaveLeavesOriginalValue': LOGIN + [LAB, Step('page:BusinessSettings:labFailure', 'exact'), LAB],
+    'damagedOnvifSettingIsNotSilentlyReplaced': LOGIN + [
+        ONVIF, Step('component:OnvifNetworkSettings:readFailed', 'exact'), ONVIF],
+    'labPlaybackRejectsConcurrentAndInactiveReaders': LOGIN + [
+        INACTIVE, Step('preview:547579764', 'exact', 441341721), Step('sample:547581539', 'exact-bytes'),
+        Step('pair:gb:busy', 'exact', 441341723), Step('preview:547579764', 'exact', 441341722), INACTIVE],
 }
 
 
 def active_methods(raw):
-    methods = raw.split(',')
-    require(set(methods) <= ACTIVE_METHODS and len(set(methods)) == len(methods), 'Invalid or suspended method')
+    methods = list(PLANS) if raw is None else raw.split(',')
+    require(set(methods) <= PLANS.keys() and len(set(methods)) == len(methods), 'Invalid or duplicate method')
     return methods
 
 
-def suite_results(xml, methods=None):
-    suites = {}
-    for class_name, layer in LAYERS.items():
-        if methods and class_name != 'ApifoxBusinessIT':
-            continue
-        name = PACKAGE + '.' + class_name
-        expected = re.findall(r'@Test\s+void\s+(\w+)\(', (SOURCE / (class_name + '.java')).read_text())
-        if methods:
-            require(set(methods) <= set(expected), 'Missing selected method')
-            expected = methods
-        report = xml / ('TEST-' + name + '.xml')
-        suite = ElementTree.parse(report).getroot()
-        cases = suite.findall('testcase')
-        require(expected and sorted(t.get('name') for t in cases) == sorted(expected)
-                and int(suite.get('tests')) == len(expected), f'Partial or duplicate suite {name}')
-        for test in cases:
-            method = test.get('name')
-            require(test.get('classname') == name and method not in suites and test.find('skipped') is None,
-                    f'Wrong or skipped test {method}')
-            status = 'fail' if test.find('failure') is not None else 'error' if test.find('error') is not None else 'pass'
-            result = dict(suite=class_name, layer=layer, outcome=status, surefireSha256=sha(report))
-            if method in CONTROLLERS and status == 'error':
-                cause = 'Cannot subclass final class '
-                detail = test.find('error').text or ''
-                if cause + 'io.github.lunasaw.voglander.web.api.vision.plugin.events.' + CONTROLLERS[method] in detail:
-                    result['startupBlocker'] = cause + CONTROLLERS[method]
-            suites[method] = result
-    return suites
+def candidate(digest, methods):
+    def git(*args):
+        return subprocess.check_output(['git', *args], cwd=ROOT, text=True).strip()
+
+    require(not git('status', '--porcelain'), 'Use a clean checkout')
+    commit, tree = git('rev-parse', 'HEAD', 'HEAD^{tree}').splitlines()
+    return dict(commit=commit, tree=tree, contractSha256=digest, selection=methods)
 
 
-def collect(contract, digest, evidence, xml, methods=None):
-    examples = request_index(contract)
+def regular(path):
+    require(path.is_file() and not path.is_symlink(), f'Missing or linked file {path.name}')
+    return path
+
+
+def check_identity(run, expected):
+    path = regular(run / 'identity.json')
+    saved = read(path)
+    nonce = saved.pop('nonce', '')
+    require(saved == expected and re.fullmatch('[0-9a-f]{32}', nonce), 'Wrong candidate, input or selection')
+    require(regular(run / 'maven.exit').read_text().strip() == '0', 'Maven did not succeed')
+    return sha(path)
+
+
+def suite_results(directory, methods, run_id):
+    report = regular(directory / ('TEST-' + SUITE + '.xml'))
+    require(not directory.is_symlink() and list(directory.glob('*.xml')) == [report], 'Unexpected Surefire XML')
+    suite = ElementTree.parse(report).getroot()
+    require(suite.tag == 'testsuite' and suite.get('name') == SUITE and suite.get('tests') == str(len(methods))
+            and all(suite.get(k) == '0' for k in ('errors', 'failures', 'skipped')), 'Invalid Surefire totals')
+    stamps = suite.findall("./properties/property[@name='voglander.paired.run']")
+    require([p.get('value') for p in stamps] == [run_id], 'Stale Surefire XML')
+    cases = suite.findall('testcase')
+    require(sorted(t.get('name', '') for t in cases) == sorted(methods), 'Partial, extra or duplicate test')
+    for case in cases:
+        require(case.get('classname') == SUITE and not any(case.find(k) is not None for k in
+                ('failure', 'error', 'skipped', 'flakyFailure', 'flakyError', 'rerunFailure', 'rerunError')),
+                'Unexpected, skipped or failed test')
+    return sha(report)
+
+
+def check_steps(name, requests):
+    actual = [Step(r.get('key'), r.get('check'), r.get('requestCaseId')) for r in requests]
+    require(actual == PLANS[name], f'Wrong steps, checks or request examples for {name}')
+
+
+def expectations(contract, methods):
+    require(contract['version'] == 'vog-paired-287-v4', 'Expected the reviewed v4 freeze')
     endpoints = {e['id']: e for e in contract['endpoints']}
     mocks = {m['id']: m for m in contract['mocks']}
-    results = suite_results(xml, methods)
-    require({p.stem for p in evidence.glob('*.json')} == set(results), 'Partial or stale evidence')
-    linked, blocked, used = defaultdict(list), set(), set()
-    for name, result in results.items():
-        trace = evidence / (name + '.json')
-        packet = read(trace)
-        require(packet['contractSha256'] == digest and packet['case'] == name, f'Mixed provenance {name}')
-        metrics, requests = packet['metrics'], packet['requests']
-        result.update(traceSha256=sha(trace), requests=len(requests), differences=[])
-        if result['layer'] == 'startup':
-            require(not requests and metrics['routes'], 'Startup must not be counted as business HTTP evidence')
-            for route in metrics['routes']:
-                endpoint = endpoints[route['endpointId']]
-                require(endpoint['path'].startswith('/api/v1/vision/plugins/tasks') and endpoint['path'] == route['path']
-                        and endpoint['method'].upper() == route['method']
-                        and contract['bindings'][route['key']] == route['mockId']
-                        and mocks[route['mockId']]['apiDetailId'] == endpoint['id'], f'Wrong startup route {name}')
-                if not route['registered'] or result['outcome'] != 'pass':
-                    blocked.add(endpoint['id'])
+    examples = {e['id']: e for e in contract['requestCases']}
+    require(len(endpoints) == len(contract['endpoints']) and len(mocks) == len(contract['mocks']) and
+            len(examples) == len(contract['requestCases']), 'Duplicate contract IDs')
+    expected = {}
+    for step in {s for method in methods for s in PLANS[method]}:
+        mock = mocks[contract['bindings'][step.key]]
+        endpoint = endpoints[mock['apiDetailId']]
+        response = mock['response']
+        fields = dict(mockId=mock['id'], endpointId=endpoint['id'], path=endpoint['path'],
+                      method=endpoint['method'].upper(), bearer=step not in LOGIN,
+                      expectedHttp=response['code'], actualHttp=response['code'])
+        if step.check == 'exact-bytes':
+            fields.update(contentType='video/x-flv', byteCount=len(base64.b64decode(response['bodyData'], validate=True)))
         else:
-            require(requests, f'No HTTP evidence {name}')
-        for position, action in enumerate(requests, 1):
-            binding = action['key']
-            used.add(binding)
-            mock = mocks[contract['bindings'][binding]]
-            endpoint = endpoints[mock['apiDetailId']]
-            require(mock['id'] == action['mockId'] and endpoint['id'] == action['endpointId'] and
-                    endpoint['method'].upper() == action['method'] and endpoint['path'] == action['path'] and
-                    mock['response']['code'] == action['expectedHttp'], f'Wrong request binding {name}/{position}')
-            if 'expectedCode' in action:
-                source = json.loads(mock['response']['bodyData'])
-                require(source.get('code') == action['expectedCode'], f'Changed code expectation {name}/{position}')
-            if (action.get('actualHttp') != action['expectedHttp'] or
-                    'expectedCode' in action and action.get('actualCode') != action['expectedCode']):
-                result['differences'].append({k: action[k] for k in
-                    ('key', 'endpointId', 'expectedHttp', 'actualHttp', 'expectedCode', 'actualCode') if k in action})
-                require(result['outcome'] != 'pass', f'Unreported response mismatch {name}/{position}')
-            case_id = action.get('requestCaseId')
-            if case_id is not None:
-                case = examples[case_id]
-                require(case['binding'] == binding and case['responseId'] == action.get('responseId') and
-                        action.get('requestMatch') in ('exact', 'bound-identifiers', 'bound-time-window'),
-                        f'Wrong candidate request reference {name}/{position}')
-                auth = case['customHttpRequest']['auth']
-                require(action['bearer'] == (auth['type'] == 'bearer'), f'Wrong auth for {case_id}')
-                if action['bearer'] and auth['bearer']['token'] == '{{qaMemberToken}}':
-                    require(action.get('actor') == 'member', f'Not the member for {case_id}')
-                window = '?from=' in case['customHttpRequest']['path']
-                require(window == (action['requestMatch'] == 'bound-time-window'), f'Wrong time window for {case_id}')
-                if window:
-                    require(action['windowSeconds'] == 900 and isinstance(action['clockShiftMs'], int),
-                            f'Unverified clock shift for {case_id}')
-                linked[case_id].append(dict(method=name, step=position, layer=result['layer'],
-                                            outcome=result['outcome'], match=action['requestMatch'],
-                                            check=action.get('check'), intermediate=action.get('check') == 'await-sampling'))
-    missing = sorted(set(examples) - set(linked))
-    tested = {layer: sum(any(t['layer'] == layer and t['outcome'] == 'pass' and not t['intermediate'] for t in values)
-                         for values in linked.values()) for layer in ('application', 'component')}
-    counts = Counter(test['outcome'] for test in results.values())
-    # A controller-only success cannot supply application acceptance even if Spring starts in a later revision.
-    application_missing = sorted(k for k in examples if not any(
-        t['layer'] == 'application' and t['outcome'] == 'pass' and not t['intermediate'] for t in linked.get(k, [])))
-    return dict(contractSha256=digest, version=contract['version'], cases=results, totals=dict(counts),
-                passed=methods is None and counts['pass'] == len(results) and not application_missing,
-                selection=methods, selectionPassed=bool(methods) and counts['pass'] == len(methods),
-                requestCases=len(examples), verified=tested, matchedRequests=dict(linked), missing=missing,
-                requiresApplication=application_missing, blockedEndpoints=sorted(blocked),
-                untestedBindings=sorted(k for k in contract['bindings'] if k.startswith('pair:') and not k.startswith('pair:align:') and k not in used))
+            body = json.loads(response['bodyData'])
+            fields.update(expectedCode=body['code'], actualCode=body['code'])
+            if step.check == 'synthetic-role-projection':
+                fields.update(expectedSyntheticRows=len(body['data']['items']), totalPresent=True)
+        if response['code'] >= 400:
+            fields.update(noStore=True)
+        if step.example is not None:
+            example = examples[step.example]
+            request = example['customHttpRequest']
+            codes = [r['code'] for r in endpoint['responses'] if str(r['id']) == str(example['responseId'])]
+            require(example['binding'] == step.key and example['mockId'] == mock['id']
+                    and example['endpointId'] == endpoint['id'] and request['method'] == endpoint['method']
+                    and request['auth']['type'] == 'bearer' and request['auth']['bearer']['token'] == '{{qaToken}}'
+                    and codes == [response['code']], f'Mislinked request example {step.example}')
+            fields.update(responseId=example['responseId'], actor='principal')
+        expected[step] = fields
+    return expected
+
+
+def collect(run, identity, contract, expected):
+    methods = identity['selection']
+    run_id = check_identity(run, identity)
+    xml_sha = suite_results(run / 'xml', methods, run_id)
+    traces = run / 'traces'
+    require(not traces.is_symlink() and {p.stem for p in traces.glob('*.json')} == set(methods),
+            'Partial or stale traces')
+    cases = {}
+    for name in methods:
+        trace = regular(traces / (name + '.json'))
+        packet = read(trace)
+        require(packet.get('runId') == run_id and packet['contractSha256'] == identity['contractSha256']
+                and packet['case'] == name, f'Mixed provenance {name}')
+        requests = packet['requests']
+        check_steps(name, requests)
+        for position, (row, step) in enumerate(zip(requests, PLANS[name]), 1):
+            require(all(row.get(k) == v for k, v in expected[step].items()), f'Wrong HTTP result {name}/{position}')
+            if step.example is not None:
+                matches = ('exact', 'bound-identifiers') if step.key == 'pair:role:updated' else ('exact',)
+                require(row.get('requestMatch') in matches, f'Wrong request match {name}/{position}')
+        ids = sorted({s.example for s in PLANS[name] if s.example is not None})
+        cases[name] = dict(traceSha256=sha(trace), requests=len(requests), requestCases=ids)
+    examples = {key for case in cases.values() for key in case['requestCases']}
+    return dict(**identity, runId=run_id, version=contract['version'], surefireSha256=xml_sha,
+                mavenExitSha256=sha(run / 'maven.exit'), mavenLogSha256=sha(regular(run / 'maven.log')),
+                cases=cases, totals=dict(tests=len(cases), passed=len(cases), failures=0, errors=0, skipped=0),
+                requests=sum(c['requests'] for c in cases.values()), requestCases=len(examples),
+                selectionPassed=True, passed=set(methods) == PLANS.keys())
+
+
+def save(path, data):
+    with path.open('x', encoding='utf-8') as stream:
+        json.dump(data, stream, ensure_ascii=False, indent=2)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--evidence', type=Path, required=True)
-    parser.add_argument('--xml', type=Path, required=True)
-    parser.add_argument('--output', type=Path, required=True)
-    parser.add_argument('--methods', type=active_methods)
+    parser.add_argument('run', type=Path)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--prepare', action='store_true', help='Create the pre-run identity in a new directory')
+    mode.add_argument('--finish', action='store_true', help='Check this run and create its summary once')
     args = parser.parse_args()
+    run = args.run
+    require(run.is_dir() and not run.is_symlink() and ROOT not in (run.resolve(), *run.resolve().parents),
+            'Use a private directory outside the repository')
+    methods = active_methods(os.environ.get('VOG_PAIRED_METHODS'))
     contract, digest = load_contract()
-    summary = collect(contract, digest, args.evidence, args.xml, args.methods)
-    summary['commit'] = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
-    summary['dirty'] = bool(subprocess.check_output(['git', 'status', '--porcelain'], cwd=ROOT))
-    with args.output.open('x', encoding='utf-8') as stream:
-        json.dump(summary, stream, ensure_ascii=False, indent=2)
-    print('tests', summary['totals'], 'request cases', summary['requestCases'], 'verified', summary['verified'],
-          'missing', len(summary['missing']), 'blocked endpoints', len(summary['blockedEndpoints']))
-    if not summary['selectionPassed' if args.methods else 'passed'] or summary['dirty']:
-        raise SystemExit(1)
+    identity = candidate(digest, methods)
+    expected = expectations(contract, methods)
+    if args.prepare:
+        require(not any(run.iterdir()), 'Run directory is not empty')
+        path = run / 'identity.json'
+        save(path, dict(**identity, nonce=secrets.token_hex(16)))
+        print(identity['commit'], sha(path), 'ApifoxBusinessIT#' + '+'.join(methods))
+        return
+    summary = collect(run, identity, contract, expected)
+    path = run / 'summary.json'
+    if args.finish:
+        save(path, summary)
+    else:
+        require(read(regular(path)) == summary, 'Evidence changed after the run')
+    print('tests', summary['totals'], 'requests', summary['requests'], 'unique examples', summary['requestCases'])
 
 
 if __name__ == '__main__':

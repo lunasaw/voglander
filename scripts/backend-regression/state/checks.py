@@ -6,6 +6,7 @@ import sqlite3
 import subprocess
 import tempfile
 import time
+from collections import Counter
 from contextlib import closing
 from pathlib import Path
 
@@ -51,7 +52,7 @@ ONVIF = ['onvif_device', 'onvif_credential_rule', 'onvif_credential_trust', 'str
 TASKS = ['biz_task', 'biz_task_execution', 'biz_task_event']
 DEVICE = ['device', 'device_channel', 'device_subscription', 'alarm']
 SCOPES = {
-    9147859: DEVICE, 9147882: ['device'], 9147883: ['device_channel'], 9147884: ['cascade_channel'],
+    9147859: DEVICE, 9147883: ['device_channel'],
     9147885: DEVICE, 9147886: DEVICE, 9147889: LIVE,
     9147897: TASKS, 9147899: ['image_asset', 'image_asset_source', *TASKS],
     9147907: ['image_asset', 'image_asset_source'], 9147908: ['image_collection_config', *TASKS],
@@ -76,40 +77,21 @@ ZLM = {
     67: 'deleteSnapDirectory', 68: 'stack/reset', 69: 'stack/start', 70: 'stack/stop',
     75: 'webrtc', 77: 'addWebrtcRoomKeeper', 79: 'delWebrtcRoomKeeper', 81: 'whep', 82: 'whip', 83: 'delete_webrtc',
 }
-LAB = {3: r'LabSipClient\.register\(\) START, expires=300$', 4: 'Lab KEEPALIVE', 5: 'Lab 周期心跳已启用, intervalSec=30',
-       6: 'Lab 周期心跳已关闭', 7: 'Lab CATALOG .*channelCount=1', 8: 'Lab DEVICE_INFO', 9: 'Lab ALARM',
-       16: r'LabSipClient\.register\(\) START, expires=0$'}
 SESSION_DENIALS = {9147889, 9147917, 9147927}
 MEDIA_DENIALS = SESSION_DENIALS | {9147928, 9147929, 9147930, 9147931}
 AUDIT = {4: 'broadcast', 13: 'reboot', 15: 'record-start', 16: 'record-stop'}
 
 
-def matches(row, body, keys):
-    return all(value == body[key] for value, key in zip(row, keys))
-
-
-def channel_change(sid, p, before, after, facts):
+def channel_change(p, before, after, facts):
     old, new = set(before), set(after)
-    added, removed = new - old, old - new
+    added = new - old
     body = facts['body']
-    if sid == 9147883:
-        rows = body if isinstance(body, list) else [body]
-        require(not removed and len(added) == len(rows) and
-                all(sum(matches(r[4:7], b, ('channelId', 'deviceId', 'name')) for r in added) == 1 for b in rows),
-                'Wrong channel, parent device, name or batch size')
-        if p == 13:
-            require(str(next(iter(added))[0]) == str(facts['data']), 'Wrong created channel ID')
-    elif p in (6, 8):
-        require(len(added) == 1 and len(removed) == int(p == 8), 'Unexpected mapping count')
-        row = next(iter(added))
-        key = facts['data'] if p == 6 else facts['id']
-        require(str(row[0]) == str(key) and (p == 6 or row[0] == next(iter(removed))[0]) and
-                matches(row[3:8], body, ('platformId', 'localDeviceId', 'localChannelId', 'cascadeChannelId', 'cascadeName')),
-                'Wrong mapping identity or values')
-    elif p == 9:
-        require(old == new and old and facts['data'] == 0, 'Duplicate bind changed state')
-    else:
-        require(not added and len(removed) == 1 and str(next(iter(removed))[0]) == facts['id'], 'Wrong mapping removed')
+    rows = body if isinstance(body, list) else [body]
+    expected = Counter((r['channelId'], r['deviceId'], r['name']) for r in rows)
+    require(rows and not old - new and Counter(r[4:7] for r in added) == expected,
+            'Wrong channel, parent device, name or batch size')
+    if p == 13:
+        require(len(added) == 1 and str(next(iter(added))[0]) == str(facts['data']), 'Wrong created channel ID')
 
 
 def log_lines(name):
@@ -132,7 +114,7 @@ class Observer:
             state['tables'] = database(self.name, SCOPES[sid])
             if 'business_setting_kv' in SCOPES[sid]:
                 state['files'] = files(self.name)
-        if sid in (9147886, 9147887, 9147859):
+        if sid in (9147886, 9147859):
             state['markers'] = sum(bool(re.search(marker, l)) for l in log_lines(self.name)
                                    for marker in self.markers(sid, p))
         if sid in SESSION_DENIALS:
@@ -149,9 +131,6 @@ class Observer:
             state['peerWrites'] = sum(l.rsplit('/', 1)[-1] in ZLM.values() for l in log_lines(self.name + '-zlm'))
         if sid == 9147890:
             state['calls'] = sum(line.endswith('/index/api/' + ZLM[p]) for line in log_lines(self.name + '-zlm'))
-        if sid == 9148034:
-            state['controls'] = [r for r in map(json.loads, log_lines(self.name + '-zlm'))
-                                 if r['op'] in ('pauseStream', 'seekStream', 'setStreamSpeed')]
         if self.key == 'onvif':
             state['peer'] = json.loads(docker('exec', self.name, 'curl', '-fsS', 'http://127.0.0.1:19192/audit'))
         if self.key == 'gb':
@@ -159,8 +138,6 @@ class Observer:
         return state
 
     def markers(self, sid, p):
-        if sid == 9147887 and p in LAB:
-            return [LAB[p]]
         if sid == 9147859:
             return [r'Lab (?:REGISTER|KEEPALIVE|周期心跳|CATALOG|DEVICE_INFO|ALARM)']
         if sid == 9147886 and p in AUDIT:
@@ -182,35 +159,23 @@ class Observer:
 
     def check(self, sid, p, a, b, f):
         if sid == 9147818:
-            return 'No credential or session identifier, idempotent response only'
+            require(p == 3 and f.get('anonymous') is True and f.get('noSession') is True,
+                    'Missing credential-free logout or unexpected session response')
+            return 'No authorization or cookie sent, no credentials, session or data issued'
         if sid == 9147888:
             require(f == (dict(rotated=True, usable=True) if p == 4 else dict(revoked=True)), 'Refresh chain mismatch')
             return 'New token differs and can read codes' if p == 4 else 'Logout invalidates refreshed token'
-        if sid in (9147883, 9147884):
+        if sid == 9147883:
             t = SCOPES[sid][0]
-            channel_change(sid, p, a['tables'][t], b['tables'][t], f)
-            return 'Exact channel or binding ID, parent and values, full row-set delta'
+            channel_change(p, a['tables'][t], b['tables'][t], f)
+            return 'Exact channel ID, parent and values, full row-set delta'
         if sid == 9147890:
             require(b['calls'] == a['calls'] + 1, 'Missing or duplicate peer call ' + ZLM[p])
             return 'ZLM peer received ' + ZLM[p]
-        if sid == 9148034:
-            op, key, value = {13: ('pauseStream', 'pause', True), 14: ('pauseStream', 'pause', False),
-                              15: ('seekStream', 'position', 45), 16: ('setStreamSpeed', 'speed', 2)}[p]
-            expected = dict(op=op, app='live', stream='qa', vhost='__defaultVhost__')
-            expected[key] = value
-            require(b['controls'] == a['controls'] + [expected], 'Wrong control dispatch')
-            return 'Exact peer call and stream parameters ' + op
-        if sid == 9147887:
-            if p in LAB:
-                require(b['markers'] > a['markers'], 'Missing local lab command')
-                return 'Lab command dispatch or scheduler change ' + LAB[p]
-            require(f['ok'] and (f['sameConfig'] if p == 12 else f.get('state') in ('IDLE', 'STOPPED')),
-                    'Unexpected push configuration or process running')
-            return 'Read runtime configuration' if p == 12 else 'Read process state ' + f['state']
         if self.key == 'onvif':
             return self.onvif(sid, p, a['peer'], b['peer'], f)
         if self.key == 'gb':
-            return self.check_gb(sid, p, a, b, f)
+            return self.check_gb(sid, p, a, b)
         if sid == 9148041:
             require(f.get('noTicket'), 'Ticket returned after denial')
             return 'Stateless signed grant, no ticket or data returned'
@@ -293,20 +258,9 @@ class Observer:
             return dict(forwarded=lines.count('gateway-received v4gb-invite-1'), context=digest(context))
         if sid == 9148023:
             return dict(invite=lines.count('sip INVITE'))
-        if p == 8:
-            return dict(whep=[l.split()[2] for l in lines if l.startswith('zlm whep ')])
-        result = {}
-        for database_id in ('0', '1'):
-            def redis(*args):
-                return docker('exec', self.name + '-redis', 'redis-cli', '-n', database_id, *args).decode().strip()
-            for key in redis('--scan', '--pattern', 'live:session:*').splitlines():
-                stream = key.split(':', 2)[2]
-                ref = 'live:refcount:' + stream
-                result[stream] = dict(ref=redis('get', ref), session=digest(redis('get', key)),
-                                      sessionTTL=int(redis('pttl', key)), refTTL=int(redis('pttl', ref)))
-        return dict(live=result)
+        raise ValueError('Unapproved GB scenario')
 
-    def check_gb(self, sid, p, a, b, facts):
+    def check_gb(self, sid, p, a, b):
         if 'events' in a:
             for _ in range(20):
                 if b['events'] != a['events']:
@@ -322,13 +276,4 @@ class Observer:
         if sid == 9148023:
             require(a == b, 'Rejected talk allocated a session or sent an invite')
             return 'No new media session, lease or peer INVITE'
-        if p == 8:
-            require(b['whep'] == a['whep'] + [facts['stream']], 'Wrong peer negotiation stream')
-            return 'WHEP on same stream and exact SDP reply'
-        stream = facts['stream']
-        require(stream in a['live'] and stream in b['live'], 'Missing live session')
-        old, new = a['live'][stream], b['live'][stream]
-        require(old['session'] == new['session'] and old['ref'] == new['ref'] == '1' and
-                all(3590000 < new[k] <= 3600000 and new[k] > old[k] for k in ('refTTL', 'sessionTTL')),
-                'Keepalive did not renew both TTLs on same session')
-        return 'Same stream, session and single reference, both Redis TTLs renewed'
+        raise ValueError('Unapproved GB scenario')

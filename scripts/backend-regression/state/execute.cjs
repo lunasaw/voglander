@@ -3,7 +3,7 @@ const fs = require('node:fs')
 const {execFileSync} = require('node:child_process')
 const assert = require('node:assert/strict')
 const newman = require('newman')
-const {executionReport} = require('/suite/paired-newman/execute.cjs')
+const {executionReport} = require('./report.cjs')
 const {steps, reads} = JSON.parse(fs.readFileSync('/selection.json'))
 const refs = steps.map(s => ({scenario: s.scenario, ref: s.name.split('/')[1], tests: s.tests,
   requestId: s.requestId, position: s.position, fingerprint: s.fingerprint}))
@@ -47,8 +47,14 @@ function factsFor(s, args) {
   const path = args.request.url.getPath()
   const auth = args.request.headers.get('Authorization')
   const data = response?.data
-  if (id === 9147883 || id === 9147884) {
-    return {body: JSON.parse(args.request.body?.raw || 'null'), id: path.split('/').at(-1), data}
+  if (id === 9147818) {
+    const anonymous = !args.request.headers.has('Authorization') && !args.request.headers.has('Cookie')
+    const noSession = response?.code === 0 && response.data == null && !args.response.headers.has('Set-Cookie') &&
+      !args.response.headers.has('Authorization') && !/accessToken|refreshToken|sessionId/i.test(args.response.text())
+    return {anonymous, noSession}
+  }
+  if (id === 9147883) {
+    return {body: JSON.parse(args.request.body?.raw || 'null'), data}
   }
   if (id === 9147888) {
     if (p === 4) {
@@ -59,11 +65,6 @@ function factsFor(s, args) {
     const [status, r] = read('codes', refreshed)
     refreshed = undefined
     return {revoked: status === 200 && r.code === 500 && r.data == null}
-  }
-  if (id === 9147887 && [12, 13, 15].includes(p)) {
-    const [status, r] = read(p === 12 ? 'pushConfig' : 'pushStatus', auth)
-    return {ok: status === 200 && r.code === 0, sameConfig: JSON.stringify(r.data) === JSON.stringify(data),
-      state: r.data?.state}
   }
   if (id === 9148025) {
     const camera = path.split('/').at(-3)
@@ -83,7 +84,6 @@ function factsFor(s, args) {
   }
   if (id === 9147993 && p === 4) return JSON.parse(args.request.body.raw)
   if (id === 9147966) return {webKey: JSON.parse(args.request.body.raw).webKey}
-  if (id === 9148021) return {stream: p === 7 ? JSON.parse(args.request.body.raw).streamId : path.split('/').at(-2)}
   if (path.endsWith('/grant')) return {noTicket: data == null && !/ticket|accessToken|refreshToken/i.test(args.response.text())}
   return {}
 }

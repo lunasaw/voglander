@@ -1,7 +1,7 @@
 'use strict'
 const assert = require('node:assert/strict')
 const { test } = require('node:test')
-const { reference, executionReport } = require('./execute.cjs')
+const { reference, executionReport } = require('./report.cjs')
 
 // Metadata only. No business requests, responses, credentials or executable Apifox scripts.
 function fixture() {
@@ -50,6 +50,10 @@ for (const [name, mutate] of [
   ['skipped assertion', r => { r.executions[0].assertions[0].skipped = true }],
   ['failed assertion', r => { r.executions[0].assertions[0].error = true }],
   ['missing assertion', r => { r.executions[1].assertions.pop() }],
+  ['pending request', r => { r.stats.requests.pending++ }],
+  ['failed request', r => { r.stats.requests.failed++ }],
+  ['invalid status', r => { r.executions[0].response.code = 600 }],
+  ['shifted assertion counts', r => { r.executions[0].assertions.push(r.executions[1].assertions.pop()) }],
   ['pending assertion', r => { r.stats.assertions.pending++ }],
   ['wrong assertion total', r => { r.stats.assertions.total++ }],
   ['Newman failure', r => { r.failures.push({}) }]

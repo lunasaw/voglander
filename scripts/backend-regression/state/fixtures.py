@@ -1,12 +1,12 @@
 """Start only private, non-published, disposable instances. All peers share network=none."""
 import os
+import re
 import secrets
 import shutil
 import subprocess
 from contextlib import contextmanager
 
 from selection import HERE, require
-from runner.observe import select_node
 
 SUITE = HERE.parent
 KITS = SUITE / 'runner/kits'
@@ -21,12 +21,12 @@ def bash(path, *args, cwd=None, env=None):
     subprocess.run(['bash', str(path), *args], cwd=cwd, env=env, check=True, timeout=210)
 
 
-def start_simple(key, name, env):
+def start_core(name, env):
     docker('run', '--pull=never', '-d', '--rm', '--network', 'none', '--name', name + '-redis',
            '--tmpfs', '/data:rw,nosuid,noexec,size=32m', 'redis:7.2.11-alpine',
            'redis-server', '--save', '', '--appendonly', 'no')
     shared = ['--pull=never', '-d', '--network', 'container:' + name + '-redis']
-    peer = KITS / ('core/zlm.cjs' if key == 'core' else 'media/server.cjs')
+    peer = KITS / 'core/zlm.cjs'
     docker('run', *shared, '--name', name + '-zlm', '-v', f'{peer}:/peer.cjs:ro', env['VGL_NODE'], 'node', '/peer.cjs')
     docker('run', *shared, '--name', name, '--memory', '1250m', '--cpus', '2',
            '-v', env['VGL_JAR'] + ':/candidate.jar:ro', '-w', '/runtime', '-e', 'TOKEN_SECRET',
@@ -50,8 +50,8 @@ def fixture(key, folder):
             not docker('volume', 'ls', '-q', '--filter', 'name=' + name).strip(), 'Existing namespace')
     volumes = []
     try:
-        if key in ('core', 'media'):
-            start_simple(key, name, env)
+        if key == 'core':
+            start_core(name, env)
         elif key == 'gb':
             bash('start.sh', name, cwd=KITS / 'gb', env=env)
             docker('exec', '-i', name + '-peer', 'sh', '-ec', 'cat >/tmp/watch.py',
@@ -64,7 +64,12 @@ def fixture(key, folder):
             for file in ['runtime.sh', 'peer.cjs']:
                 shutil.copyfile(KITS / 'onvif' / file, work / file)
             shutil.copytree(KITS / 'coverage-1213', folder / 'coverage-1213')
-            select_node(work, env['VGL_NODE'])
+            runtime = work / 'runtime.sh'
+            source = runtime.read_text()
+            marker = 'nodeimg=node:24-bookworm-slim'
+            require(source.count(marker) == 1 and re.fullmatch(r'sha256:[0-9a-f]{64}', env['VGL_NODE']),
+                    'Expected a single local Node image in the ONVIF fixture')
+            runtime.write_text(source.replace(marker, 'nodeimg=' + env['VGL_NODE']))
             volumes = [name + '-recording', name + '-data']
             bash('runtime.sh', name, 'start', cwd=work, env=env)
             env['qaPassword'] = docker('exec', name, 'printenv', 'VOGLANDER_BOOTSTRAP_ADMIN_PASSWORD').decode().strip()
@@ -81,6 +86,7 @@ def fixture(key, folder):
                  'out="$PWD"; start_cloud_fixture; trap - EXIT', 'cloud', name, cwd=work, env=env)
             env['qaPassword'] = docker('exec', name, 'printenv', 'VOGLANDER_BOOTSTRAP_ADMIN_PASSWORD').decode().strip()
         else:
+            require(key in ('settings', 'network', 'corrupt', 'map'), 'Unknown fixture')
             bash('start.sh', name, 'negative' if key == 'network' else 'main', cwd=KITS / 'settings', env=env)
             if key == 'corrupt':
                 docker('exec', name, 'sh', '-ec', 'mkdir -p /runtime/home/.voglander; cd /runtime/home/.voglander; '

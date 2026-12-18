@@ -12,12 +12,6 @@ export VGL_JAR="$PWD/voglander-web/target/voglander.jar"
 export VGL_NEWMAN="${VGL_NEWMAN:-$here/runner/node_modules}"
 export VGL_RUNTIME="${VGL_RUNTIME:-voglander-regression:$TESTED_COMMIT}"
 export VGL_SHA
-if [[ -n ${VGL_NODE:-} ]]; then
-    VGL_NODE=$(docker image inspect --format '{{.Id}}' -- "$VGL_NODE")
-    [[ $VGL_NODE =~ ^sha256:[0-9a-f]{64}$ ]]
-    export VGL_NODE
-    printf '%s\n' "$VGL_NODE" > "$out/node.id"
-fi
 VGL_SHA=$(shasum -a 256 "$VGL_JAR" | cut -d' ' -f1)
 [[ $TESTED_COMMIT =~ ^[0-9a-f]{40}$ && $VGL_SHA =~ ^[0-9a-f]{64}$ ]]
 [[ -z ${PYTHONOPTIMIZE:-} ]]

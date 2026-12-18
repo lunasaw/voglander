@@ -9,7 +9,8 @@ import traceback
 from pathlib import Path
 
 from selection import HERE, plans, prepare, readbacks, require, select
-from verify_apifox import load_contract, sha
+from verify_apifox import load_contract, sha, unselected_supplements
+from build import build, revision, verify_candidate, SIMULATOR_SHA
 from fixtures import SUITE, docker, fixture
 from checks import Observer
 
@@ -22,18 +23,33 @@ def validate(steps, report, evidence):
     expected = [s['name'] for s in steps]
     observed = [s['name'] for s in steps if s['observe']]
     require(observed and observed == list(evidence), 'Missing or reordered observations')
-    require(expected == [e['observedRef'] for e in report['executions']], 'Missing or reordered requests')
-    require(report['passed'] and report['assertions'] == sum(s['tests'] for s in steps), 'Newman failed')
+    count = len(expected)
+    total = sum(s['tests'] for s in steps)
+    require(len(set(expected)) == count == len(report['executions']) == report['expected'] ==
+            report['actual'] == report['requestCount'], 'Missing, duplicate or extra requests')
+    require(report['passed'] is True and report['orderVerified'] is True and report['assertionsVerified'] is True
+            and report['failures'] == 0 and report['expectedAssertions'] == report['assertions'] == total,
+            'Newman failed or inconsistent totals')
     for step, execution in zip(steps, report['executions']):
-        require(execution['ordered'] and not execution['requestError'] and not execution['skipped']
-                and not execution['failed'] and execution['assertions'] == step['tests'], 'Incomplete execution')
-    require(all(s['pass'] for s in evidence.values()), 'State check failed')
+        name = step['name']
+        require(name == execution['expectedRef'] == execution['observedRef'] and
+                name == f"{execution['scenario']}/{execution['ref']}" and
+                all(step[k] == execution[k] for k in ('scenario', 'position', 'requestId', 'fingerprint', 'tests')),
+                'Unexpected request or step identity')
+        require(execution['ordered'] is True and execution['requestError'] is False and execution['skipped'] is False
+                and type(execution['status']) is int and 100 <= execution['status'] < 600
+                and execution['failed'] == [] and execution['assertions'] == step['tests'], 'Incomplete execution')
+        if step['observe']:
+            result = evidence[name]
+            require(result.get('pass') is True and result.get('check'), 'State check failed')
+            if (step['scenario'], step['position']) == (9147888, 4):
+                require((result.get('logout') or {}).get('pass') is True, 'Missing logout check')
 
 
-def run_batch(key, steps, folder):
+def run_batch(key, steps, reads, folder):
     folder.mkdir()
     selected = folder / 'selection.json'
-    save(selected, dict(steps=steps, reads=readbacks()))
+    save(selected, dict(steps=steps, reads=reads))
     digest = sha(selected)
     observations = {}
     report = None
@@ -58,6 +74,7 @@ def run_batch(key, steps, folder):
                     report = message['report']
                     save(folder / 'newman.json', report)
                     continue
+                require(report is None, 'Unexpected event after completion')
                 ref = message['name']
                 if event == 'beforeRequest':
                     require(not current, 'Unpaired observation')
@@ -92,43 +109,60 @@ def main():
     parser.add_argument('--select', required=True, nargs='+', help='Scenario IDs or ' + ', '.join(plans))
     args = parser.parse_args()
     os.umask(0o077)
-    chosen = select(args.select)
-    batches = prepare(chosen)
-    _, digest = load_contract()
     require(not sys.flags.optimize, 'Python assertions required')
+    chosen = select(args.select)
+    source = revision()
+    contract, digest = load_contract()
+    batches = prepare(chosen, contract)
+    reads = readbacks(contract)
+    supplements = unselected_supplements(contract)
     out = args.out.resolve()
     require(not out.is_relative_to(SUITE.parents[1]) and ':' not in str(out), 'Keep results outside checkout')
-    jar = Path(os.environ['VGL_JAR']).resolve(strict=True)
-    require(sha(jar) == os.environ['VGL_SHA'] and ':' not in str(jar), 'Candidate mismatch')
-    os.environ['VGL_JAR'] = str(jar)
     modules = Path(os.environ['VGL_NEWMAN']).resolve(strict=True)
     require(json.loads((modules / 'newman/package.json').read_bytes())['version'] == '6.2.3' and
             ':' not in str(modules), 'Use Newman 6.2.3')
     os.environ['VGL_NEWMAN'] = str(modules)
-    for image in ['VGL_NODE', 'VGL_RUNTIME']:
-        if image == 'VGL_NODE' or {'onvif', 'cloud'} & batches.keys():
-            os.environ[image] = docker('image', 'inspect', '--format', '{{.Id}}', '--', os.environ[image]).decode().strip()
+    images = ['VGL_NODE']
+    if {'onvif', 'cloud'} & batches.keys():
+        images.append('VGL_RUNTIME')
+    for image in images:
+        os.environ[image] = docker('image', 'inspect', '--format', '{{.Id}}', '--', os.environ[image]).decode().strip()
+    if 'onvif' in batches:
+        actual = docker('run', '--pull=never', '--network', 'none', '--rm', '--entrypoint', 'sh',
+                        os.environ['VGL_RUNTIME'], '-ec',
+                        'test "$(id -u)" = 10001 && sha256sum /opt/voglander/onvif-server.jar')
+        require(actual.split()[0].decode() == SIMULATOR_SHA, 'ONVIF runtime mismatch')
     out.mkdir(exist_ok=False)
-    revision = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=SUITE, text=True).strip()
-    dirty = bool(subprocess.check_output(['git', 'status', '--porcelain'], cwd=SUITE))
-    metadata = dict(commit=revision, dirty=dirty, input=digest, jar=sha(jar), selected=sorted(chosen),
-                    node=os.environ['VGL_NODE'], runtime=os.getenv('VGL_RUNTIME'), batches={}, passed=False)
+    print('Building isolated candidate', source['commit'], flush=True)
+    jar, receipt = build(out, source)
+    os.environ.update(VGL_JAR=str(jar), VGL_SHA=receipt['jar'])
+    save(out / 'build.json', receipt)
+    metadata = dict(**receipt, input=digest, version=contract['version'], selected=sorted(chosen),
+                    unselectedSupplements=supplements, node=os.environ['VGL_NODE'],
+                    runtime=os.environ['VGL_RUNTIME'] if 'VGL_RUNTIME' in images else None,
+                    batches={}, passed=False)
     save(out / 'summary.json', metadata)
     for key, steps in batches.items():
-        print(key, 'requests', len(steps), 'state checks', sum(s['observe'] for s in steps), flush=True)
+        verify_candidate(jar, receipt)
+        counts = dict(requests=len(steps), assertions=sum(s['tests'] for s in steps),
+                      observations=sum(s['observe'] for s in steps))
+        print(key, counts, flush=True)
         folder = out / key
         try:
-            run_batch(key, steps, folder)
+            run_batch(key, steps, reads, folder)
             passed = True
         except Exception:
             traceback.print_exc()
             passed = False
-        metadata['batches'][key] = dict(passed=passed, clean=(folder / 'clean').is_file(),
-            hashes={p.name: sha(p) for p in folder.glob('*.json')})
+        metadata['batches'][key] = dict(passed=passed, clean=(folder / 'clean').is_file(), expected=counts,
+                                         hashes={p.name: sha(p) for p in folder.glob('*.json')})
         save(out / 'summary.json', metadata)
-    require(sha(jar) == metadata['jar'] and load_contract()[1] == digest and
-            subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=SUITE, text=True).strip() == revision and
-            (dirty or not subprocess.check_output(['git', 'status', '--porcelain'], cwd=SUITE)), 'Mixed inputs')
+    verify_candidate(jar, receipt)
+    require(load_contract()[1] == digest and json.loads((out / 'build.json').read_bytes()) == receipt,
+            'Mixed build or input')
+    for key, batch in metadata['batches'].items():
+        folder = out / key
+        require(batch['hashes'] == {p.name: sha(p) for p in folder.glob('*.json')}, 'Evidence changed')
     metadata['passed'] = all(b['passed'] and b['clean'] for b in metadata['batches'].values())
     save(out / 'summary.json', metadata)
     return 0 if metadata['passed'] else 1

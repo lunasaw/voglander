@@ -5,18 +5,10 @@
     </filter>
     <encoder><pattern>%msg%n</pattern></encoder>
   </appender>
-  <!-- REGISTER INFO has fewer placeholders than arguments. Only expose the expiry at method entry. -->
-  <appender name="EXPIRY" class="ch.qos.logback.core.ConsoleAppender">
-    <filter class="ch.qos.logback.classic.filter.LevelFilter">
-      <level>WARN</level><onMatch>ACCEPT</onMatch><onMismatch>DENY</onMismatch>
-    </filter>
-    <encoder><pattern>%replace(%msg){'^(?!=== DEBUG: LabSipClient.register).*',''}%n</pattern></encoder>
-  </appender>
   <logger name="io.github.lunasaw.voglander.web.api.device.controller.DeviceCmdController" level="INFO">
     <appender-ref ref="COMMANDS"/>
   </logger>
   <logger name="io.github.lunasaw.voglander.intergration.wrapper.gb28181.lab.LabSipClient" level="INFO">
-    <appender-ref ref="EXPIRY"/>
     <appender-ref ref="COMMANDS"/>
   </logger>
   <logger name="io.github.lunasaw.voglander.intergration.wrapper.gb28181.lab.LabKeepaliveScheduler" level="INFO">

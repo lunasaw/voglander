@@ -1,19 +1,12 @@
-#!/usr/bin/env python3
-"""Compare a private Apifox freeze with the approved collections, then bind every step to an actual Newman result.
-
-No exported JavaScript or URL is executed here. Only previously reviewed runner inputs are executable.
-"""
-import argparse
+"""Validate the private v4 export against reviewed request and script fingerprints before selection."""
 import hashlib
 import json
 import os
 import re
-import subprocess
 from pathlib import Path
 from urllib.parse import unquote
 
 from runner.compare import fingerprint
-from summary import summarize
 
 HERE = Path(__file__).resolve().parent
 ORIGIN = 'http://127.0.0.1:19091'
@@ -22,8 +15,7 @@ REFERRERS = {(9148101, 8), (9148101, 12), (9148103, 12), (9148103, 15),
 REFERRER_SCRIPT = (r'const origin = pm.request.url.toString().match(/^https?:\/\/[^/?#]+/i)[0]; '
                    'pm.variables.set("vglMapReferrer", origin + "/map?view=sample");')
 SNAPSHOT = (9147890, 66)
-# Canonical SHA-256 of all 15 sorted [scenario-document SHA, compiled collection SHA] pairs from #274.
-DOCUMENT_PAIRS_SHA = '82e52085b197040c55e6065d88273a151e636328eb7fb35b9e86a69c531dcea1'
+V4_SHA256 = '6dd606ff555837ffb26a1ff3d434a660cdc782e9073bd8035bc9e6038968d71f'
 # Only allow the audited dynamic-origin assertion that is equivalent on the runner's fixed origin.
 SNAPSHOT_SCRIPT_SHA = '8c1839e3b72ce2f7d5184eccbc061fd974b34098320d880d56de0cbe284ce363'
 SNAPSHOT_SUFFIX = r'e(d).to.match(/^http:\/\/127\.0\.0\.1:19091\/snapshots\/snapshot_\d+\.jpg$/);});'
@@ -47,10 +39,26 @@ def load_contract():
     require(path.is_file() and not path.is_symlink(), 'Use a private regular contract file')
     raw = path.read_bytes()
     digest = hashlib.sha256(raw).hexdigest()
-    require(digest == os.environ['VOG_APIFOX_SHA256'], 'Wrong contract SHA-256')
+    require(digest == os.environ['VOG_APIFOX_SHA256'] == V4_SHA256, 'Wrong contract SHA-256')
     frozen = json.loads(raw)
     require((frozen['projectId'], frozen['branchId']) == (6629203, 6336767), 'Wrong project or branch')
+    require(frozen['version'] == 'vog-paired-287-v4', 'Wrong freeze version')
     return frozen, digest
+
+
+def unselected_supplements(contract):
+    """The v4 httpApiCase extension is distinct from the reviewed customHttp inventory."""
+    result = []
+    for group in contract['supplementalScenarios']:
+        steps = group['steps']
+        require(all(s['type'] == 'http' and s['bindType'] == 'API' and s['disable'] is False for s in steps),
+                'Unexpected supplemental case type')
+        assertions = sum(script.count('pm.test(') for s in steps
+                         for script in scripts(s['httpApiCase']['postProcessors']))
+        result.append(dict(scenario=group['id'], steps=len(steps), assertions=assertions))
+    require([(s['scenario'], s['steps'], s['assertions']) for s in result] ==
+            [(9149238, 3, 11), (9149239, 19, 66)], 'Unexpected supplemental inventory')
+    return result
 
 
 def baseline():
@@ -161,114 +169,3 @@ def compare(contract, groups):
                              endpointId=step['endpointId'], fingerprint=stamp, checks=checks,
                              originNormalized=key in REFERRERS or key == SNAPSHOT))
     return rows
-
-
-def verify_execution(item, actual, position):
-    """Compare Newman evidence, including its zero-based cursor, against a compiled item."""
-    name = item.get('name')
-    require(isinstance(name, str) and name.strip(), 'Missing compiled item name')
-    require(isinstance(actual, dict) and
-            type(actual.get('position')) is int and actual['position'] == position and
-            type(actual.get('iteration')) is int and actual['iteration'] == 0 and
-            actual.get('method') == item['request']['method'] and
-            actual.get('itemNameSha256') == hashlib.sha256(name.encode('utf-8')).hexdigest() and
-            actual.get('skipped') is False and actual.get('requestError') is False and
-            type(actual.get('skippedAssertions')) is int and actual['skippedAssertions'] == 0,
-            f'Missing, skipped or reordered Newman execution at position {position}')
-
-
-def verify_replay(folder, commit, artifact, groups):
-    totals = summarize(folder, commit, artifact)
-    capture = read(folder / 'main/summary.json').get('captureShapes', False)
-    require(type(capture) is bool, 'Invalid observation mode')
-    summary = read(folder / 'summary.json')
-    require(all(summary[k] == v for k, v in totals.items()) and summary['coveredRoutes'] == 476,
-            'Incomplete run summary')
-    measured, documents = {}, []
-    for path in sorted(folder.rglob('*collection.json')):
-        relative = path.relative_to(folder)
-        if {'onvif-repro', 'minimal'} & set(relative.parts):
-            continue  # Deliberate duplicate reductions, never counted as new coverage.
-        result_path = path.parent / 'result.json'
-        report = read(result_path)
-        scenario = (path.parent.parent if path.name == 'result-collection.json' else path.parent) / 'scenarios.json'
-        require(report['scenarioSHA256'] == sha(scenario), f'Mixed source scenarios {relative}')
-        documents.append((report['scenarioSHA256'], report['collectionSHA256']))
-        require(report['collectionSHA256'] == sha(path) and not report['failures'] and
-                report.get('exitCode', 0) == 0, f'Mixed or failed replay {relative}')
-        report_sha = sha(result_path)
-        index, checks = 0, 0
-        for group in read(path)['item']:
-            name = group['name']
-            require(name in groups and [fingerprint(item) for item in group['item']] == groups[name]['steps'],
-                    f'Unexpected collection group {name}')
-            for number, item in enumerate(group['item'], 1):
-                key = groups[name]['id'], number
-                require(index < len(report['executions']), f'Missing execution {key}')
-                record = report['executions'][index]
-                if capture:
-                    verify_execution(item, record.get('observedExecution'), index)
-                    require(record.get('observedShape'), f'Missing type evidence {key}')
-                else:
-                    require('observedExecution' not in record and 'observedShape' not in record,
-                            'Observation mode does not match the main report')
-                index += 1
-                assertions = sum('\n'.join(ev['script']['exec']).count('pm.test(')
-                                 for ev in item['event'] if ev['listen'] == 'test')
-                require(key not in measured and record['step'] == index and
-                        record['assertions'] == assertions >= 2 and not record['failed']
-                        and not record.get('requestError') and record.get('routeOK', True)
-                        and record.get('requestSecretsAbsent', True) and 100 <= record['status'] < 600,
-                        f'Failed, duplicate or absent assertion {key}')
-                checks += assertions
-                measured[key] = dict(actualHttp=record['status'], actualCode=record.get('code'),
-                                     observedShape=record.get('observedShape'),
-                                     observedExecution=record.get('observedExecution'),
-                                     assertions=assertions, report=str(result_path.relative_to(folder)),
-                                     scenarioSha256=report['scenarioSHA256'], collectionSha256=report['collectionSHA256'],
-                                     reportSha256=report_sha, execution=index)
-        require(index == report['requests'] == len(report['executions']) and checks == report['assertions'],
-                f'Incomplete collection {relative}')
-    canonical = json.dumps(sorted(documents), separators=(',', ':')).encode()
-    require(len(documents) == 15 and hashlib.sha256(canonical).hexdigest() == DOCUMENT_PAIRS_SHA,
-            'Source scenarios or compiled collections changed')
-    require(len(measured) == totals['requests'] and
-            sum(r['assertions'] for r in measured.values()) == totals['assertions'], 'Totals disagree')
-    return measured
-
-
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--replay', type=Path, help='Fresh successful isolated replay folder')
-    parser.add_argument('--output', type=Path, required=True, help='New private output file')
-    args = parser.parse_args()
-    contract, digest = load_contract()
-    groups = baseline()
-    rows = compare(contract, groups)
-    commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=HERE, text=True).strip()
-    result = dict(version=contract['version'], contractSha256=digest, commit=commit, rows=rows,
-                  stepsWithoutEndpoint=sum(row['endpointId'] is None for row in rows), mode='inputs-only')
-    if args.replay:
-        artifact = sha(HERE.parents[1] / 'voglander-web/target/voglander.jar')
-        observed = verify_replay(args.replay, commit, artifact, groups)
-        for row in rows:
-            value = observed[row['scenario'], row['step']]
-            require(value['assertions'] == row['checks'], 'Unexpected number of assertions')
-            row.update(value)
-        main_summary = read(args.replay / 'main/summary.json')
-        require(main_summary['runnerSHA256'] == sha(HERE / 'runner/checksums.json'), 'Different approved runner')
-        require(not subprocess.check_output(['git', 'status', '--porcelain'], cwd=HERE), 'Use a clean checkout')
-        shapes = sum(bool(row.get('observedShape')) for row in rows)
-        ordered = sum(bool(row.get('observedExecution')) for row in rows)
-        require(ordered == shapes == (len(rows) if main_summary['captureShapes'] else 0),
-                'Incomplete field or order observations')
-        result.update(mode='replay', jarSha256=artifact, shapes=shapes, orderedExecutions=ordered,
-                      documentPairsSha256=DOCUMENT_PAIRS_SHA)
-    with args.output.open('x', encoding='utf-8') as handle:
-        json.dump(result, handle, ensure_ascii=False, indent=2)
-    print(result['mode'], len(groups), 'scenarios,', len(rows), 'requests,',
-          sum(row['checks'] for row in rows), 'assertions,', digest)
-
-
-if __name__ == '__main__':
-    main()

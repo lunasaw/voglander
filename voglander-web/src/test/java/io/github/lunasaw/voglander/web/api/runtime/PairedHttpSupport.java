@@ -34,15 +34,9 @@ abstract class PairedHttpSupport {
     @Autowired JdbcTemplate jdbc;
     ContractHttp http;
     String admin;
-    String member;
-    final String adminPassword = UUID.randomUUID().toString();
 
     @DynamicPropertySource
     static void isolate(DynamicPropertyRegistry registry) {
-        isolate(registry, directory);
-    }
-
-    static void isolate(DynamicPropertyRegistry registry, Path directory) {
         registry.add("spring.datasource.dynamic.datasource.master.url",
             () -> "jdbc:sqlite:" + directory.resolve("acceptance.db") + "?busy_timeout=10000&transaction_mode=IMMEDIATE");
         registry.add("user.home", directory::toString);
@@ -62,17 +56,17 @@ abstract class PairedHttpSupport {
         String actual = jdbc.queryForObject("SELECT file FROM pragma_database_list WHERE name='main'", String.class);
         assertTrue(Files.isSameFile(directory.resolve("acceptance.db"), Path.of(actual)));
         http = new ContractHttp(port);
-        assertEquals(1, jdbc.update("UPDATE tb_user SET password=? WHERE id=1 AND username='admin'",
+        String adminPassword = UUID.randomUUID().toString();
+        assertEquals(1, jdbc.update("UPDATE tb_user SET password=? WHERE username='admin'",
             PasswordUtils.encode(adminPassword)));
         String password = UUID.randomUUID().toString();
-        assertEquals(1, jdbc.update("INSERT INTO tb_user(id,username,password) VALUES(?,?,?)",
-            2, "contract-member", PasswordUtils.encode(password)));
+        assertEquals(1, jdbc.update("INSERT INTO tb_user(username,password) VALUES(?,?)",
+            "contract-member", PasswordUtils.encode(password)));
         admin = login("admin", adminPassword);
-        member = login("contract-member", password);
-        http.member = member;
+        assertNotEquals(admin, login("contract-member", password));
     }
 
-    String login(String account, String password) throws Exception {
+    private String login(String account, String password) throws Exception {
         var data = http.json("preview:468952853", "POST", "/auth/login", null,
             Map.of("username", account, "password", password)).getJSONObject("data");
         assertInstanceOf(String.class, data.get("accessToken"));
@@ -88,7 +82,7 @@ abstract class PairedHttpSupport {
     void saveEvidence(TestInfo info) throws Exception {
         if (http != null) {
             try {
-                jdbc.update("DELETE FROM tb_user WHERE id=2 AND username='contract-member'");
+                jdbc.update("DELETE FROM tb_user WHERE username='contract-member'");
             } finally {
                 http.record(info.getTestMethod().orElseThrow().getName());
             }

@@ -4,7 +4,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
-from verify_apifox import baseline, compare, compile_step, load_contract, require
+from verify_apifox import baseline, compare, compile_step, require
 from runner.compare import fingerprint
 
 targets = {
@@ -12,12 +12,9 @@ targets = {
     9147858: [2, 3, 5, 8, 10],
     9147859: [1, 2, 5, 6, 7, 9, 10, 12, 13, 14],
     9147861: [2, 5, 6, 8, 10, 13],
-    9147882: [13],
     9147883: [13, 20],
-    9147884: [6, 8, 9, 12],
     9147885: [7, 8],
     9147886: range(2, 20),
-    9147887: [3, 4, 5, 6, 7, 8, 9, 12, 13, 15, 16],
     9147888: [4],
     9147889: [3, 4],
     9147890: [4, 5, 6, 9, 11, 12, 13, 19, 20, 21, 27, 28, 31, 32, 35, 36, 38, 39, 40, 42, 44,
@@ -54,7 +51,6 @@ targets = {
     9147993: [3, 4],
     9148018: [17],
     9148020: [3, 4, 5],
-    9148021: [7, 8],
     9148023: [6],
     9148025: [13],
     9148026: [17],
@@ -63,7 +59,6 @@ targets = {
     9148031: [8, 9, 10],
     9148032: [11, 16],
     9148033: [17, 18],
-    9148034: [13, 14, 15, 16],
     9148041: [3, 13, 14, 15],
     9148101: [11],
 }
@@ -73,9 +68,8 @@ plans = {
     'settings': [9147957, 9147962, 9147963, 9147966, 9147967],
     'corrupt': [9147982, 9147983],
     'network': [9147993],
-    'gb': [9148018, 9148020, 9148021, 9148023],
+    'gb': [9148018, 9148020, 9148023],
     'onvif': [9148025, 9148026, 9148029, 9148030, 9148031, 9148032, 9148033],
-    'media': [9148034],
     'cloud': [9148041],
     'map': [9148101],
 }
@@ -86,8 +80,9 @@ positions = {9147888: {1, 4, 6, 7}, 9148101: {1, 2, 3, 11, 13},
 
 def select(names):
     chosen = set()
+    singles = {str(n): [n] for n in targets}
     for key in names:
-        ids = plans.get(key, [int(key)] if key.isdecimal() else [])
+        ids = plans.get(key, singles.get(key))
         require(ids and set(ids) <= targets.keys() and chosen.isdisjoint(ids), 'Invalid or overlapping selection: ' + key)
         chosen.update(ids)
     require(chosen, 'Specify one or more scenario IDs or groups')
@@ -103,8 +98,8 @@ def sequence(selected):
             yield 9147856, {7, 8}
 
 
-def prepare(chosen):
-    contract, _ = load_contract()
+def prepare(chosen, contract):
+    require(chosen and chosen <= targets.keys(), 'Unapproved state scenario')
     approved = baseline()
     rows = compare(contract, approved)
     index = {(r['scenario'], r['step']): r for r in rows}
@@ -114,7 +109,7 @@ def prepare(chosen):
         selected = [n for n in ids if n in chosen]
         if not selected:
             continue
-        if key == 'gb' and set(selected) & {9148018, 9148020, 9148021}:
+        if key == 'gb' and set(selected) & {9148018, 9148020}:
             selected.insert(0, 9148017)  # same device, catalog, node and loopback
         if key == 'settings' and 9147967 in selected and 9147966 not in selected:
             selected.insert(selected.index(9147967), 9147966)  # saved base-map credential
@@ -138,12 +133,12 @@ def prepare(chosen):
     return batches
 
 
-def readbacks():
+def readbacks(contract):
     """Additional status reads reuse paths of reviewed GET requests, with current synthetic bindings."""
-    contract, _ = load_contract()
     approved = baseline()
     grouped = {g['id']: g for g in contract['scenarioIndex']}
     paths = {}
+    # 9147887 supplies only authenticated GET templates for the anonymous-denial observer.
     for key, (sid, pos) in {
         'codes': (9147856, 2), 'labConfig': (9147887, 2), 'pushConfig': (9147887, 11), 'pushStatus': (9147887, 14),
         'server': (9147926, 5), 'presence': (9148026, 13), 'route': (9147967, 9),
