@@ -54,8 +54,7 @@ public class MenuManager {
      * @return 菜单列表
      */
     public List<MenuDTO> getUserMenus(Long userId) {
-        List<MenuDO> menuDOList = userManager.getUserMenus(userId);
-        return MenuAssembler.toDTOList(menuDOList);
+        return userManager.getUserMenuDTOs(userId);
     }
 
     /**
@@ -204,12 +203,7 @@ public class MenuManager {
 
         String lockKey = MENU_LOCK_PREFIX + (menuDO.getId() != null ? menuDO.getId() : "new");
 
-        try {
-            // 获取分布式锁
-            if (!redisLockUtil.tryLock(lockKey, 5)) {
-                throw new ServiceException("系统繁忙，请稍后重试");
-            }
-
+        try (var write = redisLockUtil.acquireForWrite(lockKey, 5)) {
             boolean isUpdate = menuDO.getId() != null;
             boolean result;
 
@@ -220,8 +214,7 @@ public class MenuManager {
             }
 
             if (result) {
-                // 清理相关缓存
-                clearMenuCache(menuDO.getId());
+                write.invalidateAfterCommit(() -> clearMenuCache(menuDO.getId()));
 
                 log.info("{}成功，菜单ID：{}，菜单名称：{}", operationType, menuDO.getId(), menuDO.getMenuName());
                 return menuDO.getId();
@@ -231,9 +224,6 @@ public class MenuManager {
         } catch (Exception e) {
             log.error("{}失败，菜单ID：{}，错误信息：{}", operationType, menuDO.getId(), e.getMessage());
             throw e;
-        } finally {
-            // 释放分布式锁
-            redisLockUtil.unLock(lockKey);
         }
     }
 
@@ -250,17 +240,11 @@ public class MenuManager {
 
         String lockKey = MENU_LOCK_PREFIX + menuId;
 
-        try {
-            // 获取分布式锁
-            if (!redisLockUtil.tryLock(lockKey, 5)) {
-                throw new ServiceException("系统繁忙，请稍后重试");
-            }
-
+        try (var write = redisLockUtil.acquireForWrite(lockKey, 5)) {
             boolean result = menuService.removeById(menuId);
 
             if (result) {
-                // 清理相关缓存
-                clearMenuCache(menuId);
+                write.invalidateAfterCommit(() -> clearMenuCache(menuId));
 
                 log.info("{}成功，菜单ID：{}", operationType, menuId);
                 return true;
@@ -270,9 +254,6 @@ public class MenuManager {
         } catch (Exception e) {
             log.error("{}失败，菜单ID：{}，错误信息：{}", operationType, menuId, e.getMessage());
             throw e;
-        } finally {
-            // 释放分布式锁
-            redisLockUtil.unLock(lockKey);
         }
     }
 

@@ -103,6 +103,33 @@
         LIMIT #{limit}
     </select>
 
+    <select id="selectCancellingTaskIds" resultType="java.lang.String">
+        SELECT task_id
+        FROM tb_biz_task
+        WHERE state='CANCELLING'
+        ORDER BY update_time, task_id
+        LIMIT 100
+    </select>
+
+    <update id="cancelPendingExecutions">
+        UPDATE tb_biz_task_execution
+        SET state='CANCELLED', finished_at=#{now}, update_time=#{now}, next_attempt_time=NULL, version=version+1
+        WHERE task_id=#{taskId} AND state IN ('PENDING','RETRY_WAIT')
+          AND EXISTS (
+            SELECT 1 FROM tb_biz_task WHERE task_id=#{taskId} AND state='CANCELLING'
+          )
+    </update>
+
+    <update id="finishCancellation">
+        UPDATE tb_biz_task
+        SET state='CANCELLED', next_plan_time=NULL, completed_time=#{now}, update_time=#{now},
+            cancelled_count=planned_count-success_count-failed_count-missed_count, version=version+1
+        WHERE task_id=#{taskId} AND state='CANCELLING'
+          AND NOT EXISTS (
+            SELECT 1 FROM tb_biz_task_execution WHERE task_id=#{taskId} AND state='RUNNING'
+          )
+    </update>
+
     <update id="advanceCursor">
         UPDATE tb_biz_task
         SET next_plan_time=#{nextPlanTime},state=#{state},update_time=#{updateTime},version=version+1

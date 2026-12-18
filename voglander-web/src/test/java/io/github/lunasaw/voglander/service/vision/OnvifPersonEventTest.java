@@ -25,6 +25,8 @@ import io.github.lunasaw.voglander.repository.vision.VisionEventStore;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.core.io.ClassPathResource;
+import io.github.lunasaw.voglander.manager.manager.DevicePositionQueryManager;
+import io.github.lunasaw.voglander.repository.device.DevicePositionQueryStore;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
@@ -76,7 +78,8 @@ class OnvifPersonEventTest {
         });
         worker.start();
         try {
-            var adapter = new LoopbackVisionTaskInput(token, null, null, jdbc, FixtureBindings.parse(""), "UNKNOWN",
+            var adapter = new LoopbackVisionTaskInput(token, null, null,
+                new DevicePositionQueryManager(new DevicePositionQueryStore(jdbc)), FixtureBindings.parse(""), "UNKNOWN",
                 onvif, URI.create("http://127.0.0.1:" + worker.getAddress().getPort() + "/task-fixture/"));
             var handler = new VisionTaskHandler(adapter, completion);
             var execution = new LongTaskContext() {
@@ -113,5 +116,36 @@ class OnvifPersonEventTest {
         } finally {
             worker.stop(0);
         }
+    }
+
+    @Test
+    void loopbackUsesBothCutoffsAndOnlyValidCoordinates() {
+        try (var source = new org.springframework.jdbc.datasource.SingleConnectionDataSource("jdbc:sqlite::memory:", true)) {
+            new ResourceDatabasePopulator(new org.springframework.core.io.ClassPathResource("db/voglander-sqlite.sql")).execute(source);
+            verifyPositions(new JdbcTemplate(source));
+        }
+    }
+
+    public static void verifyPositions(JdbcTemplate jdbc) {
+        var input = new LoopbackVisionTaskInput("x".repeat(32), null, null,
+                new DevicePositionQueryManager(new DevicePositionQueryStore(jdbc)), FixtureBindings.parse(""), "gcj02", null);
+        var work = new VisionTaskInput.Work("unit", "position-fixture", "main");
+        var time = java.time.LocalDateTime.of(2025, 5, 2, 12, 0, 1);
+        var at = time.atZone(java.time.ZoneId.systemDefault()).toInstant();
+        assertNull(input.positionAt(work, at));
+        String sql = "INSERT INTO tb_device_position (device_id,longitude,latitude,position_time,create_time) VALUES (?,?,?,?,?)";
+        for (String x : java.util.List.of("110", "111")) jdbc.update(sql, work.deviceId(), x, "31", time, time);
+        jdbc.update(sql, work.deviceId(), "112", "31", time.plusDays(1), time);
+        jdbc.update(sql, work.deviceId(), "113", "31", time, time.plusDays(1));
+        assertEquals(new VisionObservation.Position(111, 31), input.positionAt(work, at));
+        assertNull(input.positionAt(work, at.minusSeconds(1)));
+        var disabled = new LoopbackVisionTaskInput("x".repeat(32), null, null,
+                new DevicePositionQueryManager(new DevicePositionQueryStore(jdbc)), FixtureBindings.parse(""), "UNKNOWN", null);
+        assertNull(disabled.positionAt(work, at));
+        for (String x : new String[]{null, "bad", "0", "NaN", "Infinity", "181"}) {
+            jdbc.update(sql, work.deviceId(), x, "0", time, time);
+            assertNull(input.positionAt(work, at));
+        }
+        assertEquals(10, jdbc.queryForObject("SELECT COUNT(*) FROM tb_device_position WHERE device_id=?", Integer.class, work.deviceId()));
     }
 }

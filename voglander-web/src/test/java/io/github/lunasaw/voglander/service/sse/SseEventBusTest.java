@@ -14,19 +14,18 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitterTestCapture;
 
 import io.github.lunasaw.voglander.BaseTest;
-import lombok.extern.slf4j.Slf4j;
+import io.github.lunasaw.voglander.test.util.ServiceAvailabilityChecker;
 
 /**
  * RedisBackedSseEventBus 单节点集成测试。
  * <p>
  * 通过 {@link SseEmitterTestCapture} 捕获 emitter 实际下发内容，验证：
  * 订阅同 topic 的 emitter 收到事件；不同 topic 的不收到；topic 域前缀匹配（订阅 "live" 收 "live.ready"）。
- * 依赖真实 Redis；不可用时自动跳过。
+ * 依赖真实 Redis。默认在 Redis 不可用时跳过，integration-tests profile 下失败。
  * </p>
  *
  * @author luna
  */
-@Slf4j
 public class SseEventBusTest extends BaseTest {
 
     @Autowired
@@ -38,13 +37,13 @@ public class SseEventBusTest extends BaseTest {
     @BeforeEach
     public void checkRedis() {
         boolean available;
-        try {
-            connectionFactory.getConnection().ping();
+        try (var connection = connectionFactory.getConnection()) {
+            connection.ping();
             available = true;
         } catch (Exception e) {
             available = false;
         }
-        org.junit.jupiter.api.Assumptions.assumeTrue(available, "Redis 不可用，跳过");
+        ServiceAvailabilityChecker.requireAvailable(available, "Redis 不可用");
     }
 
     @Test

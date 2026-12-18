@@ -68,6 +68,10 @@ public class RegionalMediaAdmissions {
 
     public void release(Claim claim) { if (claim != null) store.release(claim.leaseId()); }
 
+    public void releaseEstablishment(String leaseId, long ownerId, String recoveryState) {
+        store.releaseEstablishment(leaseId, ownerId, recoveryState);
+    }
+
     public void release(String leaseId) {
         // Existing non-SQLite installations may not yet have the optional regional tables.
         if (store.read().isPresent()) store.release(leaseId);

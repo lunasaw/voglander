@@ -112,15 +112,20 @@ public class DeviceDTO implements Serializable {
         deviceDTO.setType(deviceDO.getType());
         deviceDTO.setExtend(deviceDO.getExtend());
 
-        ExtendInfo extendObj = getExtendObj(deviceDO.getExtend());
+        deviceDTO.setExtendInfo(parseExtendInfo(deviceDTO.getExtend()));
+        return deviceDTO;
+    }
+
+    /** 按设备详情的既有规则解析扩展信息，补齐缺失的字符集和流模式。 */
+    public static ExtendInfo parseExtendInfo(String extend) {
+        ExtendInfo extendObj = getExtendObj(extend);
         if (extendObj.getCharset() == null) {
             extendObj.setCharset(CharsetUtil.UTF_8);
         }
         if (extendObj.getStreamMode() == null) {
             extendObj.setStreamMode(StreamModeEnum.UDP.getType());
         }
-        deviceDTO.setExtendInfo(extendObj);
-        return deviceDTO;
+        return extendObj;
     }
 
     private static ExtendInfo getExtendObj(String extentInfo) {

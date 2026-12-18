@@ -1,17 +1,23 @@
 package io.github.lunasaw.voglander.manager.event;
 
+import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.Mock;
-import org.mockito.MockitoAnnotations;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import io.github.lunasaw.voglander.client.domain.event.DeviceEvent;
 import lombok.extern.slf4j.Slf4j;
@@ -32,16 +38,19 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 class ShardDispatcherTest {
 
-    @Mock
-    private InboundEventDispatcher mockEventDispatcher;
+    private final InboundEventDispatcher mockEventDispatcher = mock(InboundEventDispatcher.class);
 
     private ShardDispatcher dispatcher;
 
     @BeforeEach
     void setUp() {
-        MockitoAnnotations.openMocks(this);
         // 创建 4 个分片用于测试
         dispatcher = new ShardDispatcher(4, mockEventDispatcher);
+    }
+
+    @AfterEach
+    void stopWorkers() {
+        dispatcher.shutdown();
     }
 
     @Test
@@ -103,35 +112,109 @@ class ShardDispatcherTest {
             return null;
         }).when(mockEventDispatcher).dispatch(any(DeviceEvent.class));
 
-        // 启动分片
-        dispatcher.start();
-
         DeviceEvent event = createEvent("gb28181", "Lifecycle", "Register", "device-1", 1000L);
         dispatcher.dispatch(event);
 
         // 验证事件被处理
         assertTrue(latch.await(5, TimeUnit.SECONDS), "事件应在 5 秒内被处理");
         verify(mockEventDispatcher, times(1)).dispatch(event);
-
-        dispatcher.shutdown();
     }
 
     @Test
-    void testShutdownGracefully() throws InterruptedException {
-        dispatcher.start();
+    void testShutdownGracefully() throws Exception {
+        var first = createEvent("gb28181", "Lifecycle", "Register", "dev", 1000L);
+        var second = createEvent("gb28181", "Lifecycle", "Offline", "dev", 2000L);
+        var late = createEvent("gb28181", "Lifecycle", "Register", "dev", 3000L);
+        var entered = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var received = new CopyOnWriteArrayList<DeviceEvent>();
+        doAnswer(call -> {
+            DeviceEvent event = call.getArgument(0);
+            received.add(event);
+            if (event == first) {
+                entered.countDown();
+                if (!release.await(8, TimeUnit.SECONDS)) throw new IllegalStateException("释放首事件超时");
+            }
+            return null;
+        }).when(mockEventDispatcher).dispatch(any(DeviceEvent.class));
 
-        // 提交一些事件
-        for (int i = 0; i < 10; i++) {
-            DeviceEvent event = createEvent("gb28181", "Lifecycle", "Register", "device-" + i, 1000L + i);
-            dispatcher.dispatch(event);
+        var workers = (ExecutorService) ReflectionTestUtils.getField(dispatcher, "executor");
+        assertNotNull(workers);
+        var closing = new FutureTask<Void>(dispatcher::shutdown, null);
+        Thread thread = new Thread(closing, "test-shard-shutdown");
+        int shard = dispatcher.getShardIndex(first);
+        try {
+            dispatcher.dispatch(first);
+            assertTrue(entered.await(3, TimeUnit.SECONDS));
+            dispatcher.dispatch(second);
+            assertEquals(1, dispatcher.getShardQueueSize(shard));
+            thread.start();
+            await().atMost(3, TimeUnit.SECONDS).until(workers::isShutdown);
+            assertFalse(closing.isDone(), "停机应等待正在处理的事件");
+            dispatcher.dispatch(late);
+            assertEquals(1, dispatcher.getShardQueueSize(shard), "关闭后不再接收事件");
+        } finally {
+            release.countDown();
+            thread.join(5000);
         }
+        closing.get(1, TimeUnit.SECONDS);
+        assertFalse(thread.isAlive());
+        assertTrue(workers.isTerminated(), "所有分片工作线程应退出");
+        assertEquals(List.of(first, second), received);
+        dispatcher.dispatch(late);
+        assertEquals(0, dispatcher.getShardQueueSize(shard));
+    }
 
-        // 优雅关闭
-        dispatcher.shutdown();
+    @Test
+    void shutdownDrainsAnOfferAdmittedBeforeClose() throws Exception {
+        var entering = new CountDownLatch(1);
+        var consuming = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var queue = new LinkedBlockingQueue<DeviceEvent>(1) {
+            @Override
+            public boolean offer(DeviceEvent event, long timeout, TimeUnit unit) throws InterruptedException {
+                entering.countDown();
+                return release.await(5, TimeUnit.SECONDS) && super.offer(event, timeout, unit);
+            }
 
-        // 验证所有分片都已停止
-        Thread.sleep(1000);
-        assertTrue(true, "应能优雅关闭所有分片");
+            @Override
+            public DeviceEvent poll(long timeout, TimeUnit unit) throws InterruptedException {
+                consuming.countDown();
+                return super.poll(timeout, unit);
+            }
+        };
+        var shard = new EventShard(0, queue, mockEventDispatcher);
+        var event = createEvent("gb28181", "Lifecycle", "Register", "dev", 1000L);
+        var result = new FutureTask<>(() -> shard.offer(event));
+        var producer = new Thread(result, "test-shard-inflight");
+        var consumer = new Thread(shard::start, "test-shard-drain");
+        try {
+            producer.start();
+            assertTrue(entering.await(3, TimeUnit.SECONDS));
+            shard.shutdown();
+            assertFalse(shard.offer(event));
+            consumer.start();
+            assertTrue(consuming.await(3, TimeUnit.SECONDS), "已放行的生产者仍可能提交事件");
+        } finally {
+            release.countDown();
+            producer.join(4000);
+            consumer.join(4000);
+        }
+        assertTrue(result.get(1, TimeUnit.SECONDS));
+        assertFalse(consumer.isAlive());
+        assertEquals(0, shard.getQueueSize());
+        assertEquals(1, shard.getProcessedCount());
+        verify(mockEventDispatcher).dispatch(event);
+    }
+
+    @Test
+    void closedShardRefusesBothCriticalAndKeepaliveEvents() {
+        var shard = new EventShard(0, new LinkedBlockingQueue<>(2), mockEventDispatcher);
+        shard.shutdown();
+        assertFalse(shard.offer(createEvent("gb28181", "Lifecycle", "Register", "dev", 1000L)));
+        assertFalse(shard.offer(createEvent("gb28181", "Notify", "Keepalive", "dev", 2000L)));
+        assertEquals(0, shard.getQueueSize());
+        verifyNoInteractions(mockEventDispatcher);
     }
 
     private DeviceEvent createEvent(String protocol, String group, String name, String deviceId, long ts) {

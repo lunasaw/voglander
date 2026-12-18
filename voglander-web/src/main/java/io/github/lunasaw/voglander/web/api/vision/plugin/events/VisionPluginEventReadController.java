@@ -1,7 +1,6 @@
 package io.github.lunasaw.voglander.web.api.vision.plugin.events;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.alibaba.fastjson2.JSONException;
 import io.github.lunasaw.voglander.common.exception.ServiceException;
 import io.github.lunasaw.voglander.manager.domaon.dto.UserDTO;
 import io.github.lunasaw.voglander.service.vision.plugin.events.VisionPluginEventReader;
@@ -31,7 +30,6 @@ import java.util.regex.Pattern;
 public class VisionPluginEventReadController {
     private static final Pattern CURSOR = Pattern.compile("0|[1-9][0-9]{0,18}");
     private static final MediaType EVENT_STREAM_UTF8 = new MediaType("text", "event-stream", StandardCharsets.UTF_8);
-    private static final ObjectMapper JSON = new ObjectMapper();
     private final VisionPluginEventReader reader;
     private final AuthenticatedUserResolver authentication;
     private final ObjectProvider<VisionPluginTaskEventAccess> access;
@@ -68,9 +66,9 @@ public class VisionPluginEventReadController {
         try {
             for (var item : batch.events()) {
                 body.append("id: ").append(item.cursor()).append("\nevent: vision-detected\ndata: ")
-                    .append(JSON.writeValueAsString(item)).append("\n\n");
+                    .append(VisionEventFrame.encode(item)).append("\n\n");
             }
-        } catch (JsonProcessingException ex) {
+        } catch (JSONException ex) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
         }
         return ResponseEntity.ok().contentType(EVENT_STREAM_UTF8)

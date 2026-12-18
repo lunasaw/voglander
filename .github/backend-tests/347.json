@@ -1,0 +1,19 @@
+{
+  "reason": "核对普通上级平台启用分页、同秒排序、启动与手动刷新注册和心跳的实际目标，排除停用及保留示例，后页失败或不完整时保留原调度，缺表不阻断启动。",
+  "files": [
+    "voglander-integration/src/main/java/io/github/lunasaw/voglander/intergration/wrapper/gb28181/cascade/CascadeClientScheduler.java",
+    "voglander-manager/src/main/java/io/github/lunasaw/voglander/manager/manager/CascadePlatformManager.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/intergration/wrapper/gb28181/cascade/CascadeClientPaginationTest.java"
+  ],
+  "tests": [
+    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeClientPaginationTest#startupAndRepeatedRefreshScheduleAllEnabledPlatforms",
+    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeClientPaginationTest#manualRefreshSkipsDisabledAndReservedPlatforms",
+    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeClientPaginationTest#sameSecondPagesUseIdAsTieBreaker",
+    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeClientPaginationTest#invalidSecondPageLeavesExistingTasksIntact",
+    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeClientSchedulerTest#refreshRegistrations_whenTableMissing_shouldNotPropagate"
+  ],
+  "counts": {
+    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeClientPaginationTest#startupAndRepeatedRefreshScheduleAllEnabledPlatforms": 2,
+    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeClientPaginationTest#invalidSecondPageLeavesExistingTasksIntact": 3
+  }
+}

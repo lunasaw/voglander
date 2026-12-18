@@ -18,6 +18,22 @@ import java.util.Set;
  */
 public interface MediaProtocolHandler {
 
+    /** The hook wakes the waiter. This capability verifies the media belongs to its own establishment. */
+    interface SourceReadiness extends MediaProtocolHandler {
+        boolean isSourceReady(MediaEstablishContext context, MediaEstablishResult result);
+    }
+
+    /** Explicit confirmation for rollback; the existing terminate command remains available to normal callers. */
+    interface EstablishmentRecovery extends MediaProtocolHandler {
+        enum RtpClose { CONFIRMED, REJECTED, UNKNOWN }
+
+        RtpClose closeEstablishmentRtp(MediaTerminateContext ctx, Integer expectedPort);
+
+        boolean canEndEstablishmentDialog(String callId);
+
+        void endEstablishmentDialog(String callId);
+    }
+
     /**
      * 本实现支持的纯协议类型集合（对应 {@code DeviceProtocolEnum.getType()}）。
      * 抽象方法强制显式声明，避免新协议忘声明导致静默无法路由。
@@ -25,6 +41,11 @@ public interface MediaProtocolHandler {
      * @return 支持的纯协议 type 集合
      */
     Set<Integer> supportProtocols();
+
+    /** 默认仅支持直播，录像回放需由对应协议处理器显式声明。 */
+    default boolean supportsPlayback() {
+        return false;
+    }
 
     /**
      * 建流：让流以 {@code ctx.streamId} 进入 {@code ctx.node} 指定的 ZLM 节点。

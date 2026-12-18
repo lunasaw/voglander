@@ -184,6 +184,19 @@ public class BizTaskManager {
             .collect(Collectors.toList());
     }
 
+    /** Returns the next bounded batch for the cancellation reconciler. */
+    public List<String> findCancellingTaskIds() {
+        return bizTaskMapper.selectCancellingTaskIds();
+    }
+
+    /** Drains pending executions and finalizes one task atomically when no execution is running. */
+    @Transactional(rollbackFor = Exception.class)
+    public void reconcileCancellation(String taskId) {
+        LocalDateTime now = LocalDateTime.now();
+        bizTaskMapper.cancelPendingExecutions(taskId, now);
+        bizTaskMapper.finishCancellation(taskId, now);
+    }
+
     /** Re-reads one task with internal cursor/version facts inside the scheduler transaction. */
     public BizTaskDTO getForScheduling(String taskId) {
         Assert.hasText(taskId, "taskId不能为空");

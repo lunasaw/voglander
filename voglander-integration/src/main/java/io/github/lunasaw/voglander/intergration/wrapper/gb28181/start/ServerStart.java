@@ -1,6 +1,13 @@
 package io.github.lunasaw.voglander.intergration.wrapper.gb28181.start;
 
 import javax.sip.SipListener;
+import javax.sip.header.CallIdHeader;
+import javax.sip.header.CSeqHeader;
+import javax.sip.message.Request;
+import io.github.lunasaw.voglander.manager.manager.MediaSessionManager;
+import java.util.concurrent.Executor;
+import org.springframework.beans.factory.annotation.Qualifier;
+import lombok.extern.slf4j.Slf4j;
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.lab.ManagedLabLoopbackDialogs;
 import org.springframework.beans.factory.annotation.Value;
 
@@ -14,6 +21,7 @@ import com.luna.common.os.SystemInfoUtil;
 
 import io.github.lunasaw.gbproxy.client.config.SipClientProperties;
 import io.github.lunasaw.sip.common.layer.SipLayer;
+import io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeClientRegisterListener;
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.server.command.ArchiveInfoListenerConfiguration;
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.server.command.ArchiveInfoTransport;
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.config.properties.VoglanderSipClientProperties;
@@ -36,6 +44,7 @@ import io.github.lunasaw.voglander.intergration.wrapper.gb28181.config.propertie
  * @author luna
  * @date 2023/12/29
  */
+@Slf4j
 @Component
 @ConditionalOnProperty(value = "sip.enable", havingValue = "true")
 public class ServerStart implements CommandLineRunner {
@@ -61,16 +70,27 @@ public class ServerStart implements CommandLineRunner {
     @Autowired
     private ArchiveInfoTransport         archiveInfo;
 
+    @Autowired
+    private CascadeClientRegisterListener registerListener;
+
+    @Autowired
+    private MediaSessionManager mediaSessionManager;
+
+    @Autowired
+    @Qualifier("sipNotifierExecutor")
+    private Executor notifierExecutor;
+
     @Value("${voglander.protocol-lab.managed-local:false}")
     private boolean managedLab;
 
     @Override
     public void run(String... args) {
         // 服务端监听点：绑定地址用 listenIp（默认 0.0.0.0=全网卡），与对外通告 ip 解耦
-        var archiveAware = managedLab
-            ? ArchiveInfoListenerConfiguration.wrap(sipListener,archiveInfo,
-                response->ManagedLabLoopbackDialogs.refresh(response,voglanderClientProperties.getClientId()))
-            : ArchiveInfoListenerConfiguration.wrap(sipListener,archiveInfo);
+        var archiveAware = ArchiveInfoListenerConfiguration.wrap(sipListener, archiveInfo, response -> {
+            registerListener.onResponse(response);
+            observeEstablishmentBye(response);
+            if (managedLab) ManagedLabLoopbackDialogs.refresh(response, voglanderClientProperties.getClientId());
+        });
         String serverListenIp = resolveListenIp(voglanderServerProperties.getListenIp());
         sipLayer.addListeningPoint(serverListenIp, voglanderServerProperties.getPort(), archiveAware,
             sipServerConfig.getEnableLog());
@@ -83,6 +103,28 @@ public class ServerStart implements CommandLineRunner {
         // 兼容：框架 client 属性的 domain 用于其内部通告，留空时回填本机真实 IP（非绑定地址）
         if (StringUtils.isBlank(sipClientProperties.getDomain())) {
             sipClientProperties.setDomain(SystemInfoUtil.getNoLoopbackIP());
+        }
+    }
+
+    private void observeEstablishmentBye(javax.sip.ResponseEvent event) {
+        var response = event.getResponse();
+        var transaction = event.getClientTransaction();
+        if (response == null || transaction == null
+            || !(response.getHeader(CSeqHeader.NAME) instanceof CSeqHeader responseSeq)
+            || !Request.BYE.equals(responseSeq.getMethod())
+            || !(response.getHeader(CallIdHeader.NAME) instanceof CallIdHeader responseCall)) return;
+        int code = response.getStatusCode();
+        if ((code < 200 || code >= 300) && code != 481) return;
+        var request = transaction.getRequest();
+        if (request == null || !(request.getHeader(CallIdHeader.NAME) instanceof CallIdHeader requestCall)
+            || !(request.getHeader(CSeqHeader.NAME) instanceof CSeqHeader requestSeq)
+            || requestSeq.getSeqNumber() != responseSeq.getSeqNumber()
+            || !Request.BYE.equals(requestSeq.getMethod())
+            || !requestCall.getCallId().equals(responseCall.getCallId())) return;
+        try {
+            notifierExecutor.execute(() -> mediaSessionManager.confirmEstablishmentDialogEnded(responseCall.getCallId()));
+        } catch (RuntimeException failure) {
+            log.warn("处理直播建流补偿 SIP 响应失败", failure);
         }
     }
 

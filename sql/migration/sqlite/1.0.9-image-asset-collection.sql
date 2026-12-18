@@ -58,4 +58,5 @@ INSERT OR IGNORE INTO tb_menu(id,parent_id,menu_code,menu_name,menu_type,path,co
 (70203,702,'ImageCollectionControl','image.collection.control',3,NULL,NULL,'',3,1,'Image:Collection:Control','{"title":"image.collection.control","hideInMenu":true}');
 INSERT OR IGNORE INTO tb_role_menu(role_id,menu_id)
 SELECT 1,id FROM tb_menu
-WHERE id IN (700,701,702,70101,70102,70103,70104,70105,70201,70202,70203);
+WHERE id IN (700,701,702,70101,70102,70103,70104,70105,70201,70202,70203)
+  AND NOT EXISTS (SELECT 1 FROM tb_role_menu WHERE role_id = 1 AND menu_id = tb_menu.id);

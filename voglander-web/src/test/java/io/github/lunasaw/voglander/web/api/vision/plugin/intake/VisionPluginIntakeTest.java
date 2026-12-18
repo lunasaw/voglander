@@ -14,6 +14,10 @@ import org.sqlite.SQLiteDataSource;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
+import io.github.lunasaw.voglander.manager.manager.VisionPluginVersionManager;
+import io.github.lunasaw.voglander.repository.vision.VisionPluginVersionStore;
+import io.github.lunasaw.voglander.manager.manager.VisionPluginIntakeManager;
+import io.github.lunasaw.voglander.repository.vision.VisionPluginIntakeStore;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.web.server.ResponseStatusException;
 import static org.junit.jupiter.api.Assertions.*;
@@ -101,7 +105,8 @@ class VisionPluginIntakeTest {
     @org.springframework.context.annotation.Configuration(proxyBeanMethods=false)
     @org.springframework.context.annotation.Import({
         io.github.lunasaw.voglander.web.api.vision.plugin.VisionPluginRegistry.class,
-        io.github.lunasaw.voglander.web.api.vision.plugin.VisionPluginStore.class
+        io.github.lunasaw.voglander.web.api.vision.plugin.VisionPluginStore.class,
+        VisionPluginVersionManager.class, VisionPluginVersionStore.class
     })
     static class RegistryBeans {}
 
@@ -119,7 +124,8 @@ class VisionPluginIntakeTest {
         var source = new SQLiteDataSource();
         source.setUrl("jdbc:sqlite:"+home.resolve("intake.db")+"?busy_timeout=5000");
         new ResourceDatabasePopulator(new ClassPathResource("db/migration/sqlite/1.0.26-vision-plugin-intake.sql")).execute(source);
-        return new VisionPluginIntake(new JdbcTemplate(source),home.resolve("private"),site,VALIDATOR,key,java.time.Clock.systemUTC());
+        return new VisionPluginIntake(new VisionPluginIntakeManager(new VisionPluginIntakeStore(new JdbcTemplate(source))),
+            home.resolve("private"),site,VALIDATOR,key,java.time.Clock.systemUTC());
     }
 
     static byte[] sign(VisionPluginIntake.ValidationReceipt receipt,java.security.PrivateKey key) throws Exception {

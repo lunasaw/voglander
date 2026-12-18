@@ -1,5 +1,7 @@
 # Voglander 当前架构梳理
 
+[模块边界与四种关系](boundaries.md) · [统一开发规范](../development/README.md)
+
 > 生成日期：2026-06-29  
 > 代码基线为成文时的工作区源码与根 [pom.xml](../../pom.xml)。依赖版本请以目标分支为准。
 > 成文时的技术基线为 Spring Boot 3.5.3 / Java 17 / MyBatis-Plus 3.5.5 / sip-gateway 1.8.6 / ZLM starter 1.0.11
@@ -39,6 +41,11 @@ flowchart TB
     test["voglander-test\n测试配置"]
     coverage["voglander-coverage-report\nJaCoCo 聚合报告"]
 
+    common --> repository
+    common --> integration
+    client --> integration
+    common --> service
+    client --> service
     common --> client
     client --> repository
     repository --> manager
@@ -80,8 +87,8 @@ flowchart TB
 
 | 层 | 模块 | 主要职责 | 关键约束 |
 | --- | --- | --- | --- |
-| Web | `voglander-web` | REST 入口、参数校验、Req/VO 转换、SSE 订阅、过滤器/拦截器 | 入参用 `*Req`，返回 `AjaxResult`，不直接暴露 DO |
-| Service | `voglander-service` | 领域编排、直播建流、协议服务路由、SSE 总线、流业务 | 面向领域流程，复杂逻辑委托 Manager 或 Integration |
+| Web | `voglander-web` | REST 入口、参数校验、Req/VO 转换、SSE 订阅、过滤器/拦截器 | 新增普通 JSON 接口使用 Req、VO 与 AjaxResult，存量及流式接口按 API-01 |
+| Service | `voglander-service` | 领域编排、直播建流、协议服务路由、SSE 总线、流业务 | 跨域编排归领域 Service，同库不变量交 Manager，外部适配交 Integration |
 | Manager | `voglander-manager` | 业务模板方法、DTO/DO 转换、多服务协调、事件分片、节点亲和路由 | 对外 DTO，统一缓存清理和模板入口 |
 | Repository | `voglander-repository` | DO、Mapper、MyBatis-Plus、Redis 缓存、分布式锁 | 单对象缓存优先放 Repository，复杂编排不上移到 Mapper |
 | Integration | `voglander-integration` | GB28181、ZLM、EasyExcel 等外部系统包装 | 只做外部系统适配、校验、异常包装，业务状态交给 Manager/Service |
@@ -173,7 +180,7 @@ sequenceDiagram
 
 ### 直播链路设计点
 
-- `MediaPlayServiceImpl` 只做媒体编排，不再直接写死 GB28181 细节。
+- 直播经协议路由。回放仍有具体 GB 实现判断（V30），不能照搬。
 - `MediaProtocolRouter` 按设备协议选择 `MediaProtocolHandler`，目前落地 `Gb28181MediaProtocolHandler`。
 - GB28181 建流模型是“ZLM 先开 RTP 端口，平台再发 INVITE，让设备向 ZLM 推 RTP”。
 - ZLM `onStreamChanged` Hook 负责唤醒首播等待 future，并同步 stream/session 状态。

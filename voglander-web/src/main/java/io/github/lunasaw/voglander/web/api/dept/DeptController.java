@@ -4,7 +4,6 @@ import io.github.lunasaw.voglander.common.domain.AjaxResult;
 import io.github.lunasaw.voglander.manager.domaon.dto.DeptDTO;
 import io.github.lunasaw.voglander.manager.domaon.dto.DeptReq;
 import io.github.lunasaw.voglander.manager.manager.DeptManager;
-import io.github.lunasaw.voglander.manager.service.DeptService;
 import io.github.lunasaw.voglander.web.api.dept.vo.DeptResp;
 import io.github.lunasaw.voglander.web.assembler.DeptWebAssembler;
 import io.swagger.v3.oas.annotations.Operation;
@@ -30,9 +29,6 @@ import java.util.List;
 @RequestMapping("/system/dept")
 @Tag(name = "系统部门管理", description = "系统部门管理相关接口")
 public class DeptController {
-
-    @Autowired
-    private DeptService      deptService;
 
     @Autowired
     private DeptManager      deptManager;

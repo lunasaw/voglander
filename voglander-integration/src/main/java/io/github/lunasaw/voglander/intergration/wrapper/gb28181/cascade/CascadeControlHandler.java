@@ -11,6 +11,7 @@ import io.github.lunasaw.voglander.intergration.wrapper.gb28181.server.command.g
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.server.command.record.VoglanderServerRecordCommand;
 import io.github.lunasaw.voglander.manager.domaon.dto.cascade.CascadeChannelDTO;
 import io.github.lunasaw.voglander.manager.manager.CascadeChannelManager;
+import io.github.lunasaw.voglander.common.enums.DeviceAgreementEnum;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -40,15 +41,14 @@ public class CascadeControlHandler implements ControlListener {
      * 仅记 debug，由各自的 listener 处理自身业务，互不耦合。
      */
     private CascadeChannelDTO resolveChannel(String platformId, String cascadeChannelId, String action) {
-        CascadeChannelDTO channel = cascadeChannelManager.getByPlatformAndCascadeChannelId(platformId, cascadeChannelId);
+        CascadeChannelDTO channel = cascadeChannelManager.findBindingForActiveUpper(platformId, cascadeChannelId);
         if (channel == null) {
             log.debug("{}非本级联通道，跳过 platformId={}, cascadeChannelId={}", action, platformId, cascadeChannelId);
-        }
-        // ONVIF controls require a verified wire peer; the legacy listener lacks transport details.
-        if (channel != null && channel.getLocalDeviceId() != null && channel.getLocalDeviceId().startsWith("onvif-")) {
             return null;
         }
-        return channel;
+        // ONVIF controls require a verified wire peer; the legacy listener lacks transport details.
+        var target = cascadeChannelManager.forwardingTarget(channel);
+        return target == DeviceAgreementEnum.GB28181_IPC || target == DeviceAgreementEnum.GB28181_NVR ? channel : null;
     }
 
     /**

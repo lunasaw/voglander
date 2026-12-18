@@ -1,5 +1,8 @@
 package io.github.lunasaw.voglander.service.live;
 
+import java.util.List;
+
+import io.github.lunasaw.voglander.manager.domaon.dto.MediaSessionDTO;
 import io.github.lunasaw.voglander.service.live.dto.LivePlayDTO;
 import io.github.lunasaw.voglander.service.live.dto.LiveStartDTO;
 
@@ -42,12 +45,32 @@ public interface MediaPlayService {
     boolean stopLive(String streamId);
 
     /**
+     * 仅供空闲回收使用。与建流、复用和释放互斥，确认待回收标记仍在且无引用后才关流。
+     * 锁被占用时保留标记，交给后续扫描。
+     */
+    void closeIfIdle(String streamId);
+
+    /** 对账探活开始时的会话身份。同名流可以在同一节点多次建立。 */
+    record ProbeTarget(String streamId, Long sessionId, String serverId, String callId) {}
+
+    /** 仅供周期对账使用。探活明确离线后，在建流和关流锁内确认仍是原 ACTIVE 会话才收尾。 */
+    void closeAfterOfflineProbe(ProbeTarget target);
+
+    /**
+     * 节点退出时仅清理枚举到的原会话。节点已不可用，沿用本地收尾语义，不发 BYE。
+     */
+    void closeOnNodeExit(MediaSessionDTO snapshot);
+
+    /**
      * 查询直播状态（轮询兜底）。
      *
      * @param streamId 流标识
      * @return 播放信息，不存在抛 {@code LIVE_STREAM_NOT_FOUND}
      */
     LivePlayDTO getLive(String streamId);
+
+    /** 查询活跃直播，未指定设备时返回全部设备的直播。 */
+    List<LivePlayDTO> listActiveLiveSessions(String deviceId);
 
     /**
      * 心跳续约（防误回收）。
@@ -79,4 +102,10 @@ public interface MediaPlayService {
      * @param reason   下线来源（透传到 SSE {@code reason}），null 视为 {@code idle_gc}
      */
     void closeStream(String streamId, String reason);
+
+    /**
+     * 处理媒体节点的流下线回调。与同名流建流互斥，仅收尾归属于来源节点的会话。
+     * 旧回调未携带 serverId 时沿用按 streamId 关流的语义。事件不含 Call-ID，无法区分同节点上的两次建流。
+     */
+    void closeStreamFromNode(String streamId, String serverId, String reason);
 }

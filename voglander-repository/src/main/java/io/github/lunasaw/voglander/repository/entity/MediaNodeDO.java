@@ -8,6 +8,7 @@ import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 
+import io.github.lunasaw.voglander.client.domain.media.MediaNodeCriteria;
 import io.github.lunasaw.voglander.repository.sql.NumericBooleanTypeHandler;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -25,7 +26,7 @@ import lombok.ToString;
 @AllArgsConstructor
 @NoArgsConstructor
 @TableName("tb_media_node")
-public class MediaNodeDO implements Serializable {
+public class MediaNodeDO implements Serializable, MediaNodeCriteria {
 
     @TableField(exist = false)
     private static final long serialVersionUID = 1L;

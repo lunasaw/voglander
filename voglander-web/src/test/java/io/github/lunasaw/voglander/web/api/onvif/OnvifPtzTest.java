@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
 import io.github.lunasaw.voglander.manager.domaon.dto.LoginDTO;
 import io.github.lunasaw.voglander.manager.domaon.dto.UserDTO;
+import io.github.lunasaw.voglander.manager.manager.OnvifDeviceManager;
 import io.github.lunasaw.voglander.manager.service.AuthService;
 import io.github.lunasaw.voglander.web.interceptor.JwtAuthInterceptor;
 import java.net.InetSocketAddress;
@@ -17,13 +18,13 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.server.ResponseStatusException;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.mock;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -137,7 +138,7 @@ class OnvifPtzTest {
     }
 
     private static MockMvc app(String address) {
-        var registry = new OnvifRegistry(new JdbcTemplate()) {
+        var registry = new OnvifRegistry(mock(OnvifDeviceManager.class)) {
             @Override Camera get(String id) {
                 if (!"camera".equals(id)) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
                 return new Camera(id, "Synthetic camera", "lab", address);

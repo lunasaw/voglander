@@ -1,15 +1,25 @@
 package io.github.lunasaw.voglander.manager.manager;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
+
+import io.github.lunasaw.voglander.manager.domaon.media.MediaEstablishmentRecovery;
+import io.github.lunasaw.voglander.manager.domaon.media.MediaEstablishmentRecovery.Attempt;
+import io.github.lunasaw.voglander.manager.domaon.media.MediaEstablishmentRecovery.Step;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.CacheManager;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.util.Assert;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 
 import io.github.lunasaw.voglander.common.constant.media.MediaSessionConstant;
@@ -50,6 +60,13 @@ public class MediaSessionManager {
      * 缓存名称。
      */
     private static final String   CACHE_NAME = "mediaSession";
+
+    // 与首播 INVITING 超时窗口一致，未匹配或失败的命令不会永久保留应答。
+    private static final String   PENDING_OK = "live:invite_ok:";
+    private static final Duration PENDING_OK_TTL = Duration.ofMinutes(2);
+
+    @Autowired
+    private StringRedisTemplate   stringRedisTemplate;
 
     @Autowired
     private MediaSessionService   mediaSessionService;
@@ -251,11 +268,107 @@ public class MediaSessionManager {
         if (realCallId.equals(existing.getCallId())) {
             return existing.getId();
         }
-        MediaSessionDTO update = new MediaSessionDTO();
+        return backfillCallIdByStreamId(streamId, realCallId, existing.getId());
+    }
+
+    /**
+     * 首播还要核对发送 INVITE 前取得的占位行主键，防止慢命令把同名流的新会话当成自己的占位行。
+     */
+    public Long backfillCallIdByStreamId(String streamId, String realCallId, Long placeholderId) {
+        Assert.hasText(streamId, "streamId不能为空");
+        Assert.hasText(realCallId, "realCallId不能为空");
+        Assert.notNull(placeholderId, "占位行ID不能为空");
+
+        MediaSessionDO update = new MediaSessionDO();
         update.setCallId(realCallId);
-        Long id = updateById(existing.getId(), update);
-        log.info("回填真实 callId 成功, streamId={}, realCallId={}, sessionId={}", streamId, realCallId, id);
-        return id;
+        update.setUpdateTime(LocalDateTime.now());
+        boolean written = mediaSessionService.update(update, new LambdaQueryWrapper<MediaSessionDO>()
+            .eq(MediaSessionDO::getId, placeholderId)
+            .eq(MediaSessionDO::getStreamId, streamId)
+            .eq(MediaSessionDO::getCallId, streamId)
+            .eq(MediaSessionDO::getStatus, MediaSessionConstant.Status.INVITING));
+        if (!written) {
+            return null;
+        }
+        clearCache(placeholderId, streamId, realCallId);
+
+        // 先落库再查早到的 OK，与 onInviteOk 中先暂存再重查配对，覆盖两个操作交错的窗口。
+        String key = PENDING_OK + realCallId;
+        if (Boolean.TRUE.equals(stringRedisTemplate.hasKey(key))) {
+            activateInviting(placeholderId, realCallId);
+            stringRedisTemplate.delete(key);
+        }
+        return placeholderId;
+    }
+
+    public boolean removeForNewEstablishment(MediaSessionDTO previous) {
+        boolean removed = mediaSessionService.remove(new LambdaQueryWrapper<MediaSessionDO>()
+            .eq(MediaSessionDO::getId, previous.getId())
+            .and(w -> w.isNull(MediaSessionDO::getExtend)
+                .or().notLikeRight(MediaSessionDO::getExtend, MediaEstablishmentRecovery.PREFIX)));
+        if (removed) clearCache(previous.getId(), previous.getStreamId(), previous.getCallId());
+        return removed;
+    }
+
+    public List<MediaSessionDTO> pendingEstablishmentRecoveries(long afterId) {
+        return mediaSessionAssembler.doListToDtoList(mediaSessionService.list(new LambdaQueryWrapper<MediaSessionDO>()
+            .gt(MediaSessionDO::getId, afterId)
+            .likeRight(MediaSessionDO::getExtend, MediaEstablishmentRecovery.PREFIX)
+            .orderByAsc(MediaSessionDO::getId)
+            .last("LIMIT 100")));
+    }
+
+    public boolean rememberEstablishmentRecovery(MediaSessionDTO owner, Attempt attempt) {
+        var saved = MediaEstablishmentRecovery.read(owner.getExtend());
+        if (saved.attempts().stream().anyMatch(item -> item.token().equals(attempt.token()))) return true;
+        List<Attempt> next = new ArrayList<>(saved.attempts());
+        next.add(attempt);
+        return writeEstablishmentRecovery(owner, new MediaEstablishmentRecovery(saved.previousExtend(), next), false);
+    }
+
+    public boolean updateEstablishmentRecovery(MediaSessionDTO owner, Attempt expected, Attempt replacement, boolean fail) {
+        var saved = MediaEstablishmentRecovery.read(owner.getExtend());
+        if (!saved.attempts().contains(expected)) return false;
+        var next = new ArrayList<>(saved.attempts());
+        int index = next.indexOf(expected);
+        if (replacement == null) next.remove(index);
+        else next.set(index, replacement);
+        return writeEstablishmentRecovery(owner, new MediaEstablishmentRecovery(saved.previousExtend(), next), fail);
+    }
+
+    /** Exact Call-ID only. Notifications may race a worker persisting the RTP outcome. */
+    public boolean confirmEstablishmentDialogEnded(String callId) {
+        if (callId == null || callId.isBlank()) return false;
+        for (int retry = 0; retry < 3; retry++) {
+            var row = getByCallId(callId);
+            if (row == null || !MediaEstablishmentRecovery.pending(row.getExtend())) return false;
+            var owned = MediaEstablishmentRecovery.read(row.getExtend()).attempts().stream()
+                .filter(attempt -> Objects.equals(callId, attempt.callId()) && attempt.first())
+                .findFirst().orElse(null);
+            if (owned == null) return false;
+            if (owned.sip() == Step.CONFIRMED
+                || updateEstablishmentRecovery(row, owned, owned.withSip(Step.CONFIRMED), false)) return true;
+        }
+        // Do not fall back to the legacy device-wide BYE handler for a correlated cleanup.
+        return true;
+    }
+
+    private boolean writeEstablishmentRecovery(MediaSessionDTO owner, MediaEstablishmentRecovery next, boolean fail) {
+        var update = new LambdaUpdateWrapper<MediaSessionDO>()
+            .eq(MediaSessionDO::getId, owner.getId())
+            .eq(MediaSessionDO::getStreamId, owner.getStreamId())
+            .eq(MediaSessionDO::getNodeServerId, owner.getNodeServerId())
+            .eq(MediaSessionDO::getCallId, owner.getCallId())
+            .isNull(owner.getExtend() == null, MediaSessionDO::getExtend)
+            .eq(owner.getExtend() != null, MediaSessionDO::getExtend, owner.getExtend())
+            .set(MediaSessionDO::getExtend, next.encode());
+        if (fail) {
+            update.set(MediaSessionDO::getStatus, MediaSessionConstant.Status.FAILED)
+                .set(MediaSessionDO::getUpdateTime, LocalDateTime.now());
+        }
+        if (!mediaSessionService.update(update)) return false;
+        clearCache(owner.getId(), owner.getStreamId(), owner.getCallId());
+        return true;
     }
 
     /**
@@ -313,7 +426,9 @@ public class MediaSessionManager {
         Assert.notNull(deadline, "deadline不能为空");
         LambdaQueryWrapper<MediaSessionDO> qw = new LambdaQueryWrapper<MediaSessionDO>()
             .eq(MediaSessionDO::getStatus, MediaSessionConstant.Status.INVITING)
-            .lt(MediaSessionDO::getCreateTime, deadline);
+            .lt(MediaSessionDO::getCreateTime, deadline)
+            .and(w -> w.isNull(MediaSessionDO::getExtend)
+                .or().notLikeRight(MediaSessionDO::getExtend, MediaEstablishmentRecovery.PREFIX));
 
         MediaSessionDO update = new MediaSessionDO();
         update.setStatus(MediaSessionConstant.Status.FAILED);
@@ -342,34 +457,48 @@ public class MediaSessionManager {
     // ================================
 
     /**
-     * INVITE 200 OK（callId 关联，推荐）：按 SIP Call-ID 找会话并置 ACTIVE。
-     * <p>
-     * 标准通道寻址下 {@code Session.InviteOk} 事件的 deviceId 字段被 To 头回显污染为 channelId，不可信；
-     * 而 callId 是 SIP 会话唯一标识，且 startLive 发起时已由 {@code backfillCallIdByStreamId} 把真实 callId
-     * 回填到占位行，故按 callId 必能命中。命中则置 ACTIVE；未命中（异常顺序/丢回填）退回三参兜底（新建 ACTIVE 行）。
-     * </p>
+     * 仅按真实 SIP Call-ID 关联。标准通道寻址下事件中的 deviceId 可能是通道号，
+     * 不能用它猜测占位行。早于回填的成功应答暂存到 Redis，未命中时不新建会话。
      *
-     * @param callId SIP Call-ID
-     * @return 会话主键ID；未命中返回 null
+     * @return 会话主键ID，尚未关联时返回 null
      */
     public Long onInviteOk(String callId) {
         Assert.hasText(callId, "callId不能为空");
         MediaSessionDTO existing = getByCallId(callId);
-        if (existing == null) {
-            log.warn("媒体会话 InviteOk：按 callId 未找到会话（占位行回填可能丢失）, callId={}", callId);
+        boolean early = existing == null;
+        if (early) {
+            stringRedisTemplate.opsForValue().setIfAbsent(PENDING_OK + callId, "1", PENDING_OK_TTL);
+            // 回填可能在第一次查空和写入 Redis 之间完成，必须再查一次。
+            existing = getByCallId(callId);
+            if (existing == null) {
+                return null;
+            }
+        }
+        if (!callId.equals(existing.getCallId()) || callId.equals(existing.getStreamId())) {
             return null;
         }
-        if (MediaSessionConstant.Status.ACTIVE == existing.getStatus()) {
-            return existing.getId();
-        }
-        // S6.2：拒绝终态（CLOSED/FAILED）→ACTIVE 复活（晚到/乱序的 InviteOk）
         if (!MediaSessionStatusMachine.isLegal(existing.getStatus(), MediaSessionConstant.Status.ACTIVE)) {
             log.warn("媒体会话 InviteOk 被拒：非法状态转移 {}→ACTIVE, callId={}", existing.getStatus(), callId);
-            return existing.getId();
+        } else if (MediaSessionConstant.Status.ACTIVE != existing.getStatus()) {
+            activateInviting(existing.getId(), callId);
         }
-        MediaSessionDTO update = new MediaSessionDTO();
+        if (early) {
+            stringRedisTemplate.delete(PENDING_OK + callId);
+        }
+        return existing.getId();
+    }
+
+    // 正常应答和早到应答共用条件写，防止读后关流或超时被旧快照覆盖。
+    private void activateInviting(Long id, String callId) {
+        MediaSessionDO update = new MediaSessionDO();
         update.setStatus(MediaSessionConstant.Status.ACTIVE);
-        return updateById(existing.getId(), update);
+        update.setUpdateTime(LocalDateTime.now());
+        if (mediaSessionService.update(update, new LambdaQueryWrapper<MediaSessionDO>()
+            .eq(MediaSessionDO::getId, id)
+            .eq(MediaSessionDO::getCallId, callId)
+            .eq(MediaSessionDO::getStatus, MediaSessionConstant.Status.INVITING))) {
+            clearCache(id, callId, null);
+        }
     }
 
     /**
@@ -442,7 +571,7 @@ public class MediaSessionManager {
     }
 
     /**
-     * INVITE 失败：状态置为 FAILED。
+     * INVITE 失败：仅 INVITING、ACTIVE 可转入 FAILED，迟到或重复通知保留终态。
      *
      * @param callId SIP Call-ID
      * @param statusCode SIP 失败状态码
@@ -454,9 +583,7 @@ public class MediaSessionManager {
 
         MediaSessionDTO existing = getByCallId(callId);
         if (existing != null) {
-            MediaSessionDTO update = new MediaSessionDTO();
-            update.setStatus(MediaSessionConstant.Status.FAILED);
-            return updateById(existing.getId(), update);
+            return markInviteFailed(existing);
         }
 
         MediaSessionDTO dto = new MediaSessionDTO();
@@ -464,6 +591,38 @@ public class MediaSessionManager {
         dto.setStatus(MediaSessionConstant.Status.FAILED);
         // Phase 4 / B3：跨节点并发 upsert 同 callId 时撞 UNIQUE → 捕获 DuplicateKey 转更新兜底（M1）。
         return insertOrUpdateOnDuplicate(dto, MediaSessionConstant.Status.FAILED, null);
+    }
+
+    /** Fail a local start by its original placeholder identity, without upserting a SIP event row. */
+    public void failEstablishment(Long id, String streamId, String callId) {
+        LambdaUpdateWrapper<MediaSessionDO> update = new LambdaUpdateWrapper<>();
+        update.eq(MediaSessionDO::getId, id)
+            .eq(MediaSessionDO::getStreamId, streamId)
+            .eq(MediaSessionDO::getCallId, callId)
+            .in(MediaSessionDO::getStatus, MediaSessionConstant.Status.INVITING, MediaSessionConstant.Status.ACTIVE)
+            .set(MediaSessionDO::getStatus, MediaSessionConstant.Status.FAILED)
+            .set(MediaSessionDO::getUpdateTime, LocalDateTime.now());
+        if (mediaSessionService.update(update)) {
+            clearCache(id, streamId, callId);
+        }
+    }
+
+    private Long markInviteFailed(MediaSessionDTO session) {
+        if (!MediaSessionStatusMachine.isLegal(session.getStatus(), MediaSessionConstant.Status.FAILED)) {
+            return session.getId();
+        }
+
+        // 查询后可能已关流。写入时再次限定同一会话及合法来源状态，避免覆盖终态。
+        LambdaUpdateWrapper<MediaSessionDO> update = new LambdaUpdateWrapper<>();
+        update.eq(MediaSessionDO::getId, session.getId())
+            .eq(MediaSessionDO::getCallId, session.getCallId())
+            .in(MediaSessionDO::getStatus, MediaSessionConstant.Status.INVITING, MediaSessionConstant.Status.ACTIVE)
+            .set(MediaSessionDO::getStatus, MediaSessionConstant.Status.FAILED)
+            .set(MediaSessionDO::getUpdateTime, LocalDateTime.now());
+        if (mediaSessionService.update(update)) {
+            clearCache(session.getId(), session.getCallId(), null);
+        }
+        return session.getId();
     }
 
     /**
@@ -501,6 +660,9 @@ public class MediaSessionManager {
                 log.warn("媒体会话 callId 并发插入命中 UNIQUE，转更新兜底 - callId={}", dto.getCallId());
                 MediaSessionDTO cur = getByCallId(dto.getCallId());
                 if (cur != null) {
+                    if (status == MediaSessionConstant.Status.FAILED) {
+                        return markInviteFailed(cur);
+                    }
                     MediaSessionDTO update = new MediaSessionDTO();
                     update.setStatus(status);
                     if (deviceId != null) {

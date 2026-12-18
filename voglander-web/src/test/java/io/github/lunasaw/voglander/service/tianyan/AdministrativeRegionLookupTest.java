@@ -8,6 +8,8 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.io.TempDir;
+import io.github.lunasaw.voglander.manager.manager.ImageCollectionRegionBindingManager;
+import io.github.lunasaw.voglander.repository.image.ImageCollectionRegionBindingStore;
 import io.github.lunasaw.voglander.web.api.device.map.AmapBusinessSettings;
 
 import org.junit.jupiter.api.Test;
@@ -128,14 +130,14 @@ class AdministrativeRegionLookupTest {
             new org.springframework.jdbc.datasource.init.ResourceDatabasePopulator(
                 new org.springframework.core.io.ClassPathResource("db/migration/sqlite/1.0.20-image-collection-region-settings.sql"))
                 .execute(database);
-            var store = new io.github.lunasaw.voglander.service.image.ImageCollectionRegionBindingStore(
+            var store = new ImageCollectionRegionBindingStore(
                 new org.springframework.jdbc.core.JdbcTemplate(database));
             assertTrue(store.replace(0, "offline-seed-v1", """
                 [{"deviceId":"legacy-device","channelId":"legacy-channel","regionCode":"440305"}]
                 """));
             var catalog = new TianyanRegionCatalog(false, "", "", "", true);
             var collection = new io.github.lunasaw.voglander.service.image.ImageCollectionRegionService(
-                catalog, null, null, store, "", "");
+                catalog, null, null, new ImageCollectionRegionBindingManager(store), "", "");
             assertThrows(ServiceException.class, () -> collection.snapshot("legacy-device", "legacy-channel", "440000", "offline-seed-v1"));
             assertEquals(1, collection.settings().revision());
             assertTrue(collection.settings().bindings().isEmpty());

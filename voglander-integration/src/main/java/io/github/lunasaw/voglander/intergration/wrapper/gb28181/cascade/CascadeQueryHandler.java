@@ -19,8 +19,9 @@ import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import io.github.lunasaw.voglander.common.enums.DeviceAgreementEnum;
 import io.github.lunasaw.voglander.manager.manager.DeviceManager;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.stereotype.Component;
@@ -41,26 +42,41 @@ import java.util.stream.Collectors;
 @ConditionalOnExpression(
     "${sip.client.enabled:false} and not ${voglander.protocol-lab.enabled:false}"
 )
-@RequiredArgsConstructor
 public class CascadeQueryHandler implements QueryListener {
 
     private final CascadeChannelManager  cascadeChannelManager;
     private final CascadePlatformManager cascadePlatformManager;
     private final CascadeRecordRequestManager cascadeRecordRequestManager;
     private final ChannelArchiveCommand channelArchiveCommand;
-    private final DeviceManager deviceManager;
     private final List<CascadeArchiveSource> archiveSources;
+
+    @Autowired
+    public CascadeQueryHandler(CascadeChannelManager channels, CascadePlatformManager platforms,
+                               CascadeRecordRequestManager requests, ChannelArchiveCommand command,
+                               List<CascadeArchiveSource> archiveSources) {
+        this.cascadeChannelManager = channels;
+        this.cascadePlatformManager = platforms;
+        this.cascadeRecordRequestManager = requests;
+        this.channelArchiveCommand = command;
+        this.archiveSources = archiveSources;
+    }
+
+    public CascadeQueryHandler(CascadeChannelManager channels, CascadePlatformManager platforms,
+                               CascadeRecordRequestManager requests, ChannelArchiveCommand command,
+                               DeviceManager devices, List<CascadeArchiveSource> archiveSources) {
+        this(channels, platforms, requests, command, archiveSources);
+    }
 
     /** 目录查询：返回本平台对上级暴露的通道列表 */
     @Override
     public DeviceResponse onCatalogQuery(String platformId, DeviceQuery query) {
         List<CascadeChannelDTO> channels = cascadeChannelManager.listByPlatformId(platformId);
         DeviceResponse resp = new DeviceResponse(CmdTypeEnum.CATALOG.getType(), query.getSn(), query.getDeviceId());
-        resp.setSumNum(channels.size());
         List<DeviceItem> items = channels.stream()
             .filter(c -> c.getEnabled() != null && c.getEnabled() == 1)
             .map(this::toDeviceItem)
             .collect(Collectors.toList());
+        resp.setSumNum(items.size());
         resp.setDeviceItemList(items);
         log.info("响应目录查询: platformId={}, channelCount={}", platformId, items.size());
         return resp;
@@ -101,14 +117,16 @@ public class CascadeQueryHandler implements QueryListener {
      */
     @Override
     public DeviceRecord onRecordInfoQuery(String platformId, DeviceRecordQuery query) {
+        if (!CascadeInviteAuthorization.activeUpper(cascadePlatformManager.getByPlatformId(platformId))) return null;
         String cascadeChannelId = query.getDeviceId();
         CascadeChannelDTO channel = cascadeChannelManager.getByPlatformAndCascadeChannelId(platformId, cascadeChannelId);
         if (channel == null) {
             log.warn("录像查询找不到级联通道: platformId={}, cascadeChannelId={}", platformId, cascadeChannelId);
             return null; // 框架会自动回 404
         }
-        if (!Integer.valueOf(1).equals(channel.getEnabled()) || channel.getLocalDeviceId() == null) return null;
-        if (channel.getLocalDeviceId().startsWith("onvif-")) return onArchiveQuery(channel, query);
+        DeviceAgreementEnum target = cascadeChannelManager.forwardingTarget(channel);
+        if (target == null) return null;
+        if (target == DeviceAgreementEnum.ONVIF_IPC) return onArchiveQuery(channel, query, target.getType());
         String localSn = channelArchiveCommand.reserveQuerySn();
         Long requestId = cascadeRecordRequestManager.create(platformId, query.getSn(), channel,
             query.getStartTime(), query.getEndTime(), localSn);
@@ -125,11 +143,9 @@ public class CascadeQueryHandler implements QueryListener {
         return null;
     }
 
-    private DeviceRecord onArchiveQuery(CascadeChannelDTO channel, DeviceRecordQuery query) {
+    private DeviceRecord onArchiveQuery(CascadeChannelDTO channel, DeviceRecordQuery query, Integer deviceType) {
         try {
-            var device = deviceManager.getDtoByDeviceId(channel.getLocalDeviceId());
-            if (device == null) return null;
-            var adapter = archiveSources.stream().filter(it -> it.supports(device.getType())).findFirst().orElse(null);
+            var adapter = archiveSources.stream().filter(it -> it.supports(deviceType)).findFirst().orElse(null);
             if (adapter == null) return null;
             var windows = adapter.catalog(channel, parseQueryTime(query.getStartTime()), parseQueryTime(query.getEndTime()));
             var records = windows.stream().map(window -> {

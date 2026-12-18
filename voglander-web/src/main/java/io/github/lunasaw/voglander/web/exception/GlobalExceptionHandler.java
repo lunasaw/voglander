@@ -1,5 +1,6 @@
 package io.github.lunasaw.voglander.web.exception;
 
+import io.github.lunasaw.voglander.common.constant.ApiConstant;
 import io.github.lunasaw.voglander.common.domain.AjaxResult;
 import io.github.lunasaw.voglander.common.exception.ServiceException;
 import io.github.lunasaw.voglander.common.exception.ServiceExceptionEnum;
@@ -7,6 +8,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.BindException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MissingRequestHeaderException;
@@ -15,6 +17,9 @@ import org.springframework.web.bind.MissingPathVariableException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.servlet.HandlerMapping;
+import org.springframework.web.servlet.NoHandlerFoundException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import jakarta.servlet.http.HttpServletRequest;
 import java.nio.file.AccessDeniedException;
@@ -28,6 +33,13 @@ import java.util.Objects;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+    /** 未映射的请求可能直接缺少处理器，也可能落入静态资源处理器。 */
+    @ExceptionHandler({NoHandlerFoundException.class, NoResourceFoundException.class})
+    public ResponseEntity<AjaxResult<Void>> handleNotFound() {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND)
+            .body(AjaxResult.error(HttpStatus.NOT_FOUND.value(), "请求的资源不存在"));
+    }
 
     /**
      * 权限校验异常
@@ -133,10 +145,18 @@ public class GlobalExceptionHandler {
     public AjaxResult handleRuntimeException(RuntimeException e, HttpServletRequest request) {
         String requestURI = request.getRequestURI();
 
+        boolean unreadableCondition = e instanceof HttpMessageNotReadableException && "DELETE".equals(request.getMethod())
+            && (ApiConstant.API_INDEX_V1 + "/mediaNode/deleteByCondition")
+                .equals(request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE));
+
         // 客户端主动断开 SSE/长连接（关页面/导航/网络抖动）是常态，降级为 WARN，不写回 body
-        if (isClientAbort(e)) {
+        if (isClientAbort(e, unreadableCondition)) {
             log.warn("客户端连接已断开，忽略写回 - 请求地址: {}, 原因: {}", requestURI, rootMessage(e));
             return null;
+        }
+
+        if (unreadableCondition) {
+            return AjaxResult.error("请提供有效的媒体节点删除条件");
         }
 
         // 特殊处理网络连接异常
@@ -150,7 +170,7 @@ public class GlobalExceptionHandler {
         }
 
         log.error("请求地址'{}',发生未知异常.", requestURI, e);
-        return AjaxResult.error(e.getMessage());
+        return AjaxResult.error(ControllerFailureMessage.forAdvice(e));
     }
 
     /**
@@ -163,13 +183,13 @@ public class GlobalExceptionHandler {
         // 客户端主动断开 SSE/长连接是常态（典型：SseEmitter heartbeat 向已断连接 send 抛 Broken pipe，
         // 经 Tomcat 异步 onError 冒泡到此）。降级为 WARN 并返回 null——响应已是 text/event-stream
         // 且连接已断，不能再写 AjaxResult（否则二次抛 HttpMessageNotWritableException）。
-        if (isClientAbort(e)) {
+        if (isClientAbort(e, false)) {
             log.warn("客户端连接已断开，忽略写回 - 请求地址: {}, 原因: {}", requestURI, rootMessage(e));
             return null;
         }
 
         log.error("请求地址'{}',发生系统异常.", requestURI, e);
-        return AjaxResult.error(e.getMessage());
+        return AjaxResult.error(ControllerFailureMessage.forAdvice(e));
     }
 
     /**
@@ -178,16 +198,19 @@ public class GlobalExceptionHandler {
      * 以及底层 Broken pipe / Connection reset 等 socket 写失败。
      *
      * @param e 异常（含 cause 链）
+     * @param unreadableCondition 删除条件绑定错误可能包含客户端原始输入
      * @return true=客户端断连导致的写失败
      */
-    private static boolean isClientAbort(Throwable e) {
+    private static boolean isClientAbort(Throwable e, boolean unreadableCondition) {
         for (Throwable t = e; t != null; t = t.getCause()) {
             String className = t.getClass().getName();
             if (className.contains("ClientAbortException")
                 || className.contains("AsyncRequestNotUsableException")) {
                 return true;
             }
-            String msg = t.getMessage();
+            // 条件值可能恰好含有断连字样。仅检查读流故障，不能把解析器回显的输入当作网络错误。
+            boolean transport = t instanceof java.io.IOException && !(t instanceof com.fasterxml.jackson.core.JacksonException);
+            String msg = !unreadableCondition || transport ? t.getMessage() : null;
             if (msg != null && (msg.contains("Broken pipe")
                 || msg.contains("Connection reset")
                 || msg.contains("connection was aborted")

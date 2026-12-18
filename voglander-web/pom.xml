@@ -13,6 +13,8 @@
     <name>voglander-web</name>
 
    <properties>
+        <!-- The governance runner provisions isolated Redis and explicitly selects its probes. -->
+        <governance.excludedGroups>governance-redis</governance.excludedGroups>
        <maven.compiler.source>17</maven.compiler.source>
        <maven.compiler.target>17</maven.compiler.target>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -27,6 +29,13 @@
        <onvif-sdk.version>0.1.2</onvif-sdk.version>
     </properties>
     <dependencies>
+        <!-- Inspect compiled call sites and generic signatures in architecture tests only. -->
+        <dependency>
+            <groupId>org.ow2.asm</groupId>
+            <artifactId>asm-tree</artifactId>
+            <version>9.6</version>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>io.github.lunasaw</groupId>
             <artifactId>onvif-client</artifactId>
@@ -172,6 +181,7 @@
                 <version>3.0.0-M7</version>
                 <configuration>
                     <argLine>@{argLine}</argLine>
+                    <excludedGroups>${governance.excludedGroups}</excludedGroups>
                     <includes>
                         <include>**/*Test.java</include>
                         <include>**/*Tests.java</include>
@@ -359,6 +369,19 @@
             <activation>
                 <activeByDefault>false</activeByDefault>
             </activation>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-surefire-plugin</artifactId>
+                        <configuration>
+                            <systemPropertyVariables>
+                                <integration-tests.enabled>${integration-tests.enabled}</integration-tests.enabled>
+                            </systemPropertyVariables>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
         </profile>
     </profiles>
 </project>

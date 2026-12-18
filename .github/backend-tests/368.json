@@ -1,0 +1,18 @@
+{
+  "files": [
+    "voglander-service/src/main/java/io/github/lunasaw/voglander/service/live/impl/MediaPlayServiceImpl.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/service/live/LiveStopIdempotencyIT.java"
+  ],
+  "reason": "验证直播空闲回收和独立回放即时关闭后的重复停止。核对引用、待回收标记、数据库终态、BYE 和关闭通知次数，覆盖残留标记、活跃会话缓存缺失、其他观众与回放窗口、锁冲突和无库行清理。",
+  "fixture": "redis",
+  "tests": [
+    "io.github.lunasaw.voglander.service.live.LiveStopIdempotencyIT#repeatedLiveStopAfterGc",
+    "io.github.lunasaw.voglander.service.live.LiveStopIdempotencyIT#repeatedPlaybackStopIsIsolated",
+    "io.github.lunasaw.voglander.service.live.LiveStopIdempotencyIT#gcDiscardsResidualKeysForClosedSession",
+    "io.github.lunasaw.voglander.service.live.LiveStopIdempotencyIT#missingCacheDoesNotHideActiveSession",
+    "io.github.lunasaw.voglander.service.live.LiveIdleGcIntegrationIT#busyStreamRejectsReleaseAndHeartbeat",
+    "io.github.lunasaw.voglander.service.live.LiveIdleGcIntegrationIT#drainPendingClose_refPositive_cancelsPendingOnly",
+    "io.github.lunasaw.voglander.service.live.impl.MediaPlayServiceCloseStreamTest#closeStream_noSession_stillCleansUp",
+    "io.github.lunasaw.voglander.service.live.impl.MediaPlayServiceCloseStreamTest#closeStream_lockHeld_skipsAllTeardown"
+  ]
+}

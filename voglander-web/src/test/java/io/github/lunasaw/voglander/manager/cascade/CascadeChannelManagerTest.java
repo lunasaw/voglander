@@ -26,10 +26,35 @@ class CascadeChannelManagerTest extends BaseTest {
     private CascadeChannelDTO buildDto(String platformId, String localChannelId) {
         CascadeChannelDTO dto = new CascadeChannelDTO();
         dto.setPlatformId(platformId);
-        dto.setLocalDeviceId(UniqueKeyFactory.deviceId());
+        dto.setLocalDeviceId("");
         dto.setLocalChannelId(localChannelId);
         dto.setCascadeChannelId(localChannelId); // 默认同 localChannelId
         return dto;
+    }
+
+    @Test
+    @DisplayName("编辑普通通道保留平台和本地归属，允许修改上报编码、名称和启用状态")
+    void updatePreservesChannelOwnership() {
+        CascadeChannelDTO original = buildDto(UniqueKeyFactory.deviceId(), UniqueKeyFactory.channelId());
+        Long id = cascadeChannelManager.add(original);
+        CascadeChannelDTO patch = buildDto(UniqueKeyFactory.deviceId(), UniqueKeyFactory.channelId());
+        patch.setId(id);
+        patch.setCascadeChannelId(UniqueKeyFactory.channelId());
+        patch.setCascadeName("Edited");
+        patch.setEnabled(0);
+
+        assertTrue(cascadeChannelManager.update(patch));
+
+        CascadeChannelDTO saved = cascadeChannelManager.getById(id);
+        assertAll(
+            () -> assertEquals(original.getPlatformId(), saved.getPlatformId()),
+            () -> assertEquals(original.getLocalDeviceId(), saved.getLocalDeviceId()),
+            () -> assertEquals(original.getLocalChannelId(), saved.getLocalChannelId()),
+            () -> assertEquals(patch.getCascadeChannelId(), saved.getCascadeChannelId()),
+            () -> assertEquals("Edited", saved.getCascadeName()),
+            () -> assertEquals(0, saved.getEnabled()));
+        assertEquals(id, cascadeChannelManager.getByPlatformAndChannel(original.getPlatformId(), original.getLocalChannelId()).getId());
+        assertTrue(cascadeChannelManager.listByPlatformId(patch.getPlatformId()).isEmpty());
     }
 
     @Nested

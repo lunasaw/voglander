@@ -24,11 +24,7 @@ class OnvifCascadeLiveSource implements CascadeLiveSource {
     }
 
     @Override public Stream acquire(CascadeChannelDTO channel) {
-        String id = channel.getLocalDeviceId();
-        if (id == null || !id.matches("onvif-[0-9a-f-]{36}") || !id.equals(channel.getLocalChannelId())) {
-            throw new IllegalArgumentException("Not an enrolled ONVIF default channel");
-        }
-        var camera = devices.get(id.substring("onvif-".length()));
+        var camera = devices.cascadeCamera(channel.getLocalDeviceId(), channel.getLocalChannelId());
         URI endpoint = networks.device(camera.address());
         var trusted = credentials.trust(camera);
         var rule = credentials.match(trusted, endpoint).orElse(null);

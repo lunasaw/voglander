@@ -1,15 +1,13 @@
 package io.github.lunasaw.voglander.manager.domaon.dto;
 
-import com.alibaba.fastjson2.JSON;
 import io.github.lunasaw.voglander.client.domain.device.qo.DeviceChannelReq;
 import io.github.lunasaw.voglander.common.constant.device.DeviceConstant;
+import io.github.lunasaw.voglander.manager.assembler.DeviceChannelAssembler;
 import io.github.lunasaw.voglander.repository.entity.DeviceChannelDO;
 import lombok.Data;
-import org.apache.commons.lang3.StringUtils;
 
 import java.time.LocalDateTime;
 import java.time.ZoneId;
-import java.util.Optional;
 
 /**
  * @author luna
@@ -66,47 +64,16 @@ public class DeviceChannelDTO {
      */
     private Integer missingCount;
 
-    /** @deprecated 改用 {@link io.github.lunasaw.voglander.manager.assembler.DeviceChannelAssembler#doToDto} */
+    /** @deprecated 改用 {@link DeviceChannelAssembler#fromEntity} */
     @Deprecated
     public static DeviceChannelDTO convertDTO(DeviceChannelDO deviceChannelDO) {
-        if (deviceChannelDO == null) {
-            return null;
-        }
-        DeviceChannelDTO dto = new DeviceChannelDTO();
-        dto.setId(deviceChannelDO.getId());
-        dto.setCreateTime(deviceChannelDO.getCreateTime());
-        dto.setUpdateTime(deviceChannelDO.getUpdateTime());
-        dto.setStatus(deviceChannelDO.getStatus());
-        dto.setChannelId(deviceChannelDO.getChannelId());
-        dto.setDeviceId(deviceChannelDO.getDeviceId());
-        dto.setName(deviceChannelDO.getName());
-        dto.setExtend(deviceChannelDO.getExtend());
-        dto.setExtendInfo(getExtendObj(deviceChannelDO.getExtend()));
-        dto.setLastSeenTime(deviceChannelDO.getLastSeenTime());
-        dto.setStatusSource(deviceChannelDO.getStatusSource());
-        dto.setMissingCount(deviceChannelDO.getMissingCount());
-        return dto;
+        return DeviceChannelAssembler.fromEntity(deviceChannelDO);
     }
 
-    /** @deprecated 改用 {@link io.github.lunasaw.voglander.manager.assembler.DeviceChannelAssembler#dtoToDo} */
+    /** @deprecated 改用 {@link DeviceChannelAssembler#toLegacyEntity} */
     @Deprecated
     public static DeviceChannelDO convertDO(DeviceChannelDTO dto) {
-        if (dto == null) {
-            return null;
-        }
-        DeviceChannelDO deviceChannelDO = new DeviceChannelDO();
-        deviceChannelDO.setId(dto.getId());
-        deviceChannelDO.setCreateTime(dto.getCreateTime());
-        deviceChannelDO.setUpdateTime(dto.getUpdateTime());
-        deviceChannelDO.setStatus(dto.getStatus());
-        deviceChannelDO.setChannelId(dto.getChannelId());
-        deviceChannelDO.setDeviceId(dto.getDeviceId());
-        deviceChannelDO.setName(dto.getName());
-        deviceChannelDO.setExtend(JSON.toJSONString(dto.getExtendInfo()));
-        deviceChannelDO.setLastSeenTime(dto.getLastSeenTime());
-        deviceChannelDO.setStatusSource(dto.getStatusSource());
-        deviceChannelDO.setMissingCount(dto.getMissingCount());
-        return deviceChannelDO;
+        return DeviceChannelAssembler.toLegacyEntity(dto);
     }
 
     public static DeviceChannelDTO req2dto(DeviceChannelReq req) {
@@ -123,14 +90,6 @@ public class DeviceChannelDTO {
         dto.setExtendInfo(extendInfo);
 
         return dto;
-    }
-
-    private static ExtendInfo getExtendObj(String extentInfo) {
-        if (StringUtils.isBlank(extentInfo)) {
-            return new ExtendInfo();
-        }
-        String extend = Optional.of(extentInfo).orElse(StringUtils.EMPTY);
-        return Optional.ofNullable(JSON.parseObject(extend, ExtendInfo.class)).orElse(new ExtendInfo());
     }
 
     @Data

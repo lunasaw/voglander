@@ -1,7 +1,9 @@
 package io.github.lunasaw.voglander.web.api.device;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 import io.github.lunasaw.voglander.common.constant.ApiConstant;
@@ -11,9 +13,11 @@ import io.github.lunasaw.voglander.manager.domaon.dto.DeviceQueryDTO;
 import io.github.lunasaw.voglander.manager.domaon.dto.DeviceSubscriptionDTO;
 import io.github.lunasaw.voglander.manager.manager.DeviceChannelManager;
 import io.github.lunasaw.voglander.manager.manager.DeviceManager;
+import io.github.lunasaw.voglander.manager.manager.DeviceRegistrationManager;
 import io.github.lunasaw.voglander.manager.manager.DeviceSubscriptionManager;
 import io.github.lunasaw.voglander.web.api.device.assembler.DeviceWebAssembler;
 import io.github.lunasaw.voglander.web.api.device.req.DeviceCreateReq;
+import io.github.lunasaw.voglander.web.api.device.req.DeviceEntityReq;
 import io.github.lunasaw.voglander.web.api.device.req.DevicePageReq;
 import io.github.lunasaw.voglander.web.api.device.req.DeviceUpdateReq;
 import io.github.lunasaw.voglander.web.api.device.resp.DeviceListResp;
@@ -21,13 +25,9 @@ import io.github.lunasaw.voglander.web.api.device.vo.DeviceVO;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
-import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 
 import io.github.lunasaw.voglander.common.domain.AjaxResult;
-import io.github.lunasaw.voglander.manager.service.DeviceService;
-import io.github.lunasaw.voglander.repository.entity.DeviceDO;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -48,10 +48,10 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 public class DeviceController {
 
     @Autowired
-    private DeviceService deviceService;
+    private DeviceManager deviceManager;
 
     @Autowired
-    private DeviceManager deviceManager;
+    private DeviceRegistrationManager registrations;
 
     @Autowired
     private DeviceChannelManager deviceChannelManager;
@@ -130,10 +130,14 @@ public class DeviceController {
         return AjaxResult.success(deviceVO);
     }
 
+    /**
+     * 单查和列表按详情规则解析扩展信息，名称分别使用等值和模糊匹配。
+     * 按实体分页和计数则对所有已传字段做等值匹配，保留扩展原文。
+     */
     @GetMapping("/get")
     @Operation(summary = "根据条件查询设备", description = "通过设备实体条件查询设备信息")
-    public AjaxResult getByEntity(DeviceDO device) {
-        DeviceDTO deviceDTO = deviceManager.getDeviceDTOByEntity(device);
+    public AjaxResult getByEntity(DeviceEntityReq device) {
+        DeviceDTO deviceDTO = deviceManager.get(DeviceWebAssembler.toLookupQuery(device));
         if (deviceDTO == null) {
             return AjaxResult.error("设备不存在");
         }
@@ -143,8 +147,8 @@ public class DeviceController {
 
     @GetMapping("/list")
     @Operation(summary = "获取设备列表", description = "根据条件获取设备列表")
-    public AjaxResult list(DeviceDO device) {
-        List<DeviceDTO> deviceDTOList = deviceManager.listDeviceDTO(device);
+    public AjaxResult list(DeviceEntityReq device) {
+        List<DeviceDTO> deviceDTOList = deviceManager.listDeviceDTO(DeviceWebAssembler.toLookupQuery(device));
         List<DeviceVO> deviceVOList = deviceDTOList.stream()
                 .map(DeviceVO::convertVO)
                 .collect(Collectors.toList());
@@ -156,9 +160,8 @@ public class DeviceController {
     public AjaxResult listPageByEntity(
         @Parameter(description = "页码") @PathVariable(value = "page") int page,
         @Parameter(description = "每页大小") @PathVariable(value = "size") int size,
-        DeviceDO device) {
-        QueryWrapper<DeviceDO> query = Wrappers.query(device);
-        Page<DeviceDTO> pageInfo = deviceManager.pageQuery(page, size, query);
+        DeviceEntityReq device) {
+        Page<DeviceDTO> pageInfo = deviceManager.pageQuery(page, size, DeviceWebAssembler.toExactQuery(device));
 
         // 转换为 VO 模型
         List<DeviceVO> deviceVOList = pageInfo.getRecords().stream()
@@ -205,11 +208,12 @@ public class DeviceController {
     public AjaxResult insert(@RequestBody DeviceCreateReq createReq) {
         // Req -> DTO (使用 Web 层转换器)
         DeviceDTO deviceDTO = deviceWebAssembler.toDeviceDTO(createReq);
-        if (managedOnvif(deviceDTO)) return AjaxResult.error(409, "请在 ONVIF 设备页管理该设备");
-
-        // 通过 Manager 层处理业务逻辑
-        Long deviceId = deviceManager.createDevice(deviceDTO);
-
+        Optional<Long> result = registrations.containsRegisteredWrite(Collections.singletonList(deviceDTO))
+            ? Optional.empty() : deviceManager.createUnregistered(deviceDTO);
+        if (result.isEmpty()) {
+            return AjaxResult.error(409, "请在 ONVIF 设备页管理该设备");
+        }
+        Long deviceId = result.get();
         return AjaxResult.success(deviceId);
     }
 
@@ -218,12 +222,12 @@ public class DeviceController {
     public AjaxResult insertBatch(@RequestBody List<DeviceCreateReq> createReqList) {
         // 批量 Req -> DTO (使用 Web 层转换器)
         List<DeviceDTO> deviceDTOList = deviceWebAssembler.toDeviceDTOList(createReqList);
-        if (deviceDTOList.stream().anyMatch(this::managedOnvif)) return AjaxResult.error(409, "请在 ONVIF 设备页管理该设备");
-
-        // 通过 Manager 层处理批量业务逻辑
-        int successCount = deviceManager.batchCreateDevice(deviceDTOList);
-
-        return AjaxResult.success("成功创建 " + successCount + " 个设备，共 " + createReqList.size() + " 个请求");
+        Optional<Integer> result = registrations.containsRegisteredWrite(deviceDTOList)
+            ? Optional.empty() : deviceManager.batchCreateUnregistered(deviceDTOList);
+        if (result.isEmpty()) {
+            return AjaxResult.error(409, "请在 ONVIF 设备页管理该设备");
+        }
+        return AjaxResult.success("成功创建 " + result.get() + " 个设备，共 " + createReqList.size() + " 个请求");
     }
 
     @PutMapping("/update")
@@ -231,10 +235,12 @@ public class DeviceController {
     public AjaxResult update(@RequestBody DeviceUpdateReq updateReq) {
         // Req -> DTO (使用 Web 层转换器)
         DeviceDTO deviceDTO = deviceWebAssembler.toDeviceDTO(updateReq);
-        if (managedOnvif(deviceDTO)) return AjaxResult.error(409, "请在 ONVIF 设备页管理该设备");
-
-        Long updated = deviceManager.updateDevice(deviceDTO);
-
+        Optional<Long> result = registrations.containsRegisteredWrite(Collections.singletonList(deviceDTO))
+            ? Optional.empty() : deviceManager.updateUnregistered(deviceDTO);
+        if (result.isEmpty()) {
+            return AjaxResult.error(409, "请在 ONVIF 设备页管理该设备");
+        }
+        Long updated = result.get();
         return AjaxResult.success(updated);
     }
 
@@ -243,49 +249,45 @@ public class DeviceController {
     public AjaxResult updateBatch(@RequestBody List<DeviceUpdateReq> updateReqList) {
         // 批量 Req -> DTO (使用 Web 层转换器)
         List<DeviceDTO> deviceDTOList = deviceWebAssembler.toUpdateDeviceDTOList(updateReqList);
-        if (deviceDTOList.stream().anyMatch(this::managedOnvif)) return AjaxResult.error(409, "请在 ONVIF 设备页管理该设备");
-
-        // 通过 Manager 层处理批量业务逻辑
-        int successCount = deviceManager.batchUpdateDevice(deviceDTOList);
-
-        return AjaxResult.success("成功更新 " + successCount + " 个设备，共 " + updateReqList.size() + " 个请求");
+        Optional<Integer> result = registrations.containsRegisteredWrite(deviceDTOList)
+            ? Optional.empty() : deviceManager.batchUpdateUnregistered(deviceDTOList);
+        if (result.isEmpty()) {
+            return AjaxResult.error(409, "请在 ONVIF 设备页管理该设备");
+        }
+        return AjaxResult.success("成功更新 " + result.get() + " 个设备，共 " + updateReqList.size() + " 个请求");
     }
 
     @DeleteMapping("/delete/{id}")
     @Operation(summary = "删除设备", description = "根据ID删除设备")
     public AjaxResult deleteOne(@Parameter(description = "设备ID") @PathVariable(value = "id") Long id) {
-        if (managedOnvifId(deviceManager.getDeviceDTOById(id))) return AjaxResult.error(409, "请在 ONVIF 设备页移除该设备");
-        return AjaxResult.success(deviceService.removeById(id));
+        Optional<Boolean> result = registrations.containsRegisteredAsset(Collections.singletonList(id))
+            ? Optional.empty() : deviceManager.deleteUnregistered(id);
+        if (result.isEmpty()) {
+            return AjaxResult.error(409, "请在 ONVIF 设备页移除该设备");
+        }
+        return AjaxResult.success(result.get());
     }
 
     @DeleteMapping("/deleteIds")
     @Operation(summary = "批量删除设备", description = "根据ID列表批量删除设备")
     public AjaxResult deleteBatch(@RequestBody List<Long> ids) {
-        if (ids.stream().map(deviceManager::getDeviceDTOById).anyMatch(DeviceController::managedOnvifId)) {
+        Optional<Boolean> result = registrations.containsRegisteredAsset(ids)
+            ? Optional.empty() : deviceManager.batchDeleteUnregistered(ids);
+        if (result.isEmpty()) {
             return AjaxResult.error(409, "批次含 ONVIF 设备，请在 ONVIF 设备页移除");
         }
-        return AjaxResult.success(deviceService.removeBatchByIds(ids));
+        return AjaxResult.success(result.get());
     }
 
     @GetMapping("/count")
     @Operation(summary = "统计设备总数", description = "获取设备总数量")
     public AjaxResult getAccount() {
-        return AjaxResult.success(deviceService.count());
+        return AjaxResult.success(deviceManager.count());
     }
 
     @GetMapping("/countByEntity")
     @Operation(summary = "按条件统计设备", description = "根据条件统计设备数量")
-    public AjaxResult getAccountByEntity(DeviceDO device) {
-        QueryWrapper<DeviceDO> query = Wrappers.query(device);
-        return AjaxResult.success(deviceService.count(query));
-    }
-    private boolean managedOnvif(DeviceDTO dto) {
-        if (dto == null) return false;
-        if (dto.getDeviceId() != null && dto.getDeviceId().startsWith("onvif-")) return true;
-        return dto.getId() != null && managedOnvifId(deviceManager.getDeviceDTOById(dto.getId()));
-    }
-
-    private static boolean managedOnvifId(DeviceDTO dto) {
-        return dto != null && dto.getDeviceId() != null && dto.getDeviceId().startsWith("onvif-");
+    public AjaxResult getAccountByEntity(DeviceEntityReq device) {
+        return AjaxResult.success(deviceManager.count(DeviceWebAssembler.toExactQuery(device)));
     }
 }

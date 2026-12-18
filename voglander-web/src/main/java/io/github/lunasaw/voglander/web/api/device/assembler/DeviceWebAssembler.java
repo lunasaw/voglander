@@ -1,11 +1,15 @@
 package io.github.lunasaw.voglander.web.api.device.assembler;
 
+import com.alibaba.fastjson2.JSONException;
 import io.github.lunasaw.voglander.common.enums.DeviceAgreementEnum;
 import io.github.lunasaw.voglander.manager.domaon.dto.DeviceDTO;
 import io.github.lunasaw.voglander.manager.domaon.dto.DeviceQueryDTO;
+import io.github.lunasaw.voglander.manager.domaon.qo.DeviceExactQuery;
 import io.github.lunasaw.voglander.web.api.device.req.DeviceCreateReq;
+import io.github.lunasaw.voglander.web.api.device.req.DeviceEntityReq;
 import io.github.lunasaw.voglander.web.api.device.req.DevicePageReq;
 import io.github.lunasaw.voglander.web.api.device.req.DeviceUpdateReq;
+import io.github.lunasaw.voglander.web.exception.RequestJsonException;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
 
@@ -25,6 +29,43 @@ import java.util.stream.Collectors;
  */
 @Component
 public class DeviceWebAssembler {
+
+    /** 单查与列表沿用详情解析规则，保留非法扩展串的拒绝行为。 */
+    public static DeviceDTO toLookupQuery(DeviceEntityReq request) {
+        if (request == null) {
+            return null;
+        }
+        DeviceDTO filter = entityFields(request);
+        try {
+            filter.setExtendInfo(DeviceDTO.parseExtendInfo(filter.getExtend()));
+        } catch (JSONException malformed) {
+            throw new RequestJsonException(malformed);
+        }
+        return filter;
+    }
+
+    /** 分页和计数按原文匹配扩展串，不解析或填充默认值。 */
+    public static DeviceExactQuery toExactQuery(DeviceEntityReq request) {
+        return new DeviceExactQuery(request == null ? new DeviceDTO() : entityFields(request));
+    }
+
+    private static DeviceDTO entityFields(DeviceEntityReq request) {
+        DeviceDTO filter = new DeviceDTO();
+        filter.setId(request.getId());
+        filter.setCreateTime(request.getCreateTime());
+        filter.setUpdateTime(request.getUpdateTime());
+        filter.setDeviceId(request.getDeviceId());
+        filter.setStatus(request.getStatus());
+        filter.setName(request.getName());
+        filter.setIp(request.getIp());
+        filter.setPort(request.getPort());
+        filter.setRegisterTime(request.getRegisterTime());
+        filter.setKeepaliveTime(request.getKeepaliveTime());
+        filter.setServerIp(request.getServerIp());
+        filter.setType(request.getType());
+        filter.setExtend(request.getExtend());
+        return filter;
+    }
 
     /**
      * 将 DeviceCreateReq 转换为 DeviceDTO

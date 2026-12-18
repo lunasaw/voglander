@@ -1,12 +1,14 @@
 package io.github.lunasaw.voglander.web.api.onvif;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
+import io.github.lunasaw.voglander.manager.manager.OnvifNetworkSettingsManager;
+import io.github.lunasaw.voglander.manager.manager.OnvifNetworkSettingsManager.RevisionConflict;
+import io.github.lunasaw.voglander.manager.manager.OnvifNetworkSettingsManager.StorageUnavailable;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.TreeSet;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
@@ -14,15 +16,15 @@ import org.springframework.web.server.ResponseStatusException;
 @Component
 public class OnvifNetworkSettings {
     private static final int MAX_RANGES = 32;
-    private final OnvifNetworkSettingsStore store;
+    private final OnvifNetworkSettingsManager settings;
     private final List<String> deployment;
     private final List<OnvifNetwork.Subnet> ceiling;
     private final boolean deploymentDiscovery;
 
-    public OnvifNetworkSettings(OnvifNetworkSettingsStore store,
+    public OnvifNetworkSettings(OnvifNetworkSettingsManager settings,
         @Value("${voglander.onvif.allowed-subnets:}") String ranges,
         @Value("${voglander.onvif.discovery-enabled:false}") boolean discovery) {
-        this.store = store;
+        this.settings = settings;
         this.deployment = Arrays.stream(ranges.split(",")).map(String::strip).filter(s -> !s.isEmpty()).toList();
         this.ceiling = deployment.stream().map(OnvifNetwork.Subnet::parse).toList();
         this.deploymentDiscovery = discovery && !deployment.isEmpty();
@@ -33,7 +35,7 @@ public class OnvifNetworkSettings {
 
     Policy read() {
         try {
-            var value = store.read();
+            var value = settings.read();
             if (value.isEmpty()) return new Policy(deployment, deploymentDiscovery, 0, true, !ceiling.isEmpty(), null);
             var saved = value.get();
             // A later, stricter deployment ceiling cannot be bypassed by a previously saved row.
@@ -41,7 +43,7 @@ public class OnvifNetworkSettings {
                 .filter(cidr -> withinCeiling(OnvifNetwork.Subnet.parse(cidr))).toList();
             return new Policy(effective, saved.discovery() && !effective.isEmpty(), saved.version(),
                 false, !ceiling.isEmpty(), saved.updatedAt());
-        } catch (DataAccessException | IllegalArgumentException exception) {
+        } catch (StorageUnavailable | IllegalArgumentException exception) {
             throw unavailable();
         }
     }
@@ -56,10 +58,11 @@ public class OnvifNetworkSettings {
         }
         if (discovery && checked.isEmpty()) throw invalid();
         try {
-            var saved = store.save(checked, discovery, expected).orElseThrow(
-                () -> new ResponseStatusException(HttpStatus.CONFLICT, "ONVIF 网络设置已变更，请刷新"));
+            var saved = settings.save(checked, discovery, expected);
             return new Policy(checked, discovery, saved.version(), false, !ceiling.isEmpty(), saved.updatedAt());
-        } catch (DataAccessException exception) {
+        } catch (RevisionConflict exception) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "ONVIF 网络设置已变更，请刷新");
+        } catch (StorageUnavailable exception) {
             throw unavailable();
         }
     }

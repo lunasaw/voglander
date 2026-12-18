@@ -222,14 +222,16 @@ public class Gb28181ProtocolHandler implements ProtocolEventHandler {
                 break;
             case "Session.InviteFailure":
                 if (talk != null && talk.ended(event.correlationId(), event.deviceId())) break;
-                mediaSessionManager.onInviteFailure(event.correlationId(), intFromPayload(event, "statusCode"));
+                if (!mediaSessionManager.confirmEstablishmentDialogEnded(event.correlationId())) {
+                    mediaSessionManager.onInviteFailure(event.correlationId(), intFromPayload(event, "statusCode"));
+                }
                 break;
             case "Session.Ack":
                 mediaSessionManager.onAck(event.correlationId());
                 break;
             case "Session.Bye":
                 if (talk != null && talk.ended(event.correlationId(), event.deviceId())) break;
-                if (event.deviceId() != null) {
+                if (!mediaSessionManager.confirmEstablishmentDialogEnded(event.correlationId()) && event.deviceId() != null) {
                     mediaSessionManager.onBye(event.deviceId());
                 }
                 log.info("会话结束(BYE), deviceId={}", event.deviceId());

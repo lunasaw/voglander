@@ -1,6 +1,9 @@
 package io.github.lunasaw.voglander.service.live.impl;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -29,6 +32,7 @@ import io.github.lunasaw.voglander.manager.manager.MediaSessionManager;
 import io.github.lunasaw.voglander.repository.cache.redis.RedisLockUtil;
 import io.github.lunasaw.voglander.service.live.LiveSessionInfo;
 import io.github.lunasaw.voglander.service.live.LiveStreamRegistry;
+import io.github.lunasaw.voglander.service.live.LiveStreamRegistry.Snapshot;
 import io.github.lunasaw.voglander.service.live.dto.LivePlayDTO;
 import io.github.lunasaw.voglander.service.live.dto.LiveStartDTO;
 import io.github.lunasaw.voglander.service.live.protocol.MediaProtocolRouter;
@@ -63,7 +67,7 @@ class MediaPlayServiceReuseVerifyTest {
     @Mock
     private MediaSessionManager         mediaSessionManager;
     @Mock
-    private LiveStreamRegistry          liveStreamRegistry;
+    private LiveStreamRegistry.Establishment          liveStreamRegistry;
     @Mock
     private MediaProtocolRouter         mediaProtocolRouter;
     @Mock
@@ -118,15 +122,16 @@ class MediaPlayServiceReuseVerifyTest {
         ReflectionTestUtils.setField(service, "reuseVerifyEnabled", false);
         when(redisLockUtil.generateLockValue()).thenReturn("v1");
         when(redisLockUtil.tryLock(any(), any(), any(), any())).thenReturn(true);
-        when(liveStreamRegistry.getSession(STREAM_ID)).thenReturn(activeInfo());
+        when(liveStreamRegistry.getSnapshot(STREAM_ID)).thenReturn(new Snapshot(activeInfo(), "snapshot"));
 
+        when(liveStreamRegistry.acquire(eq(STREAM_ID), any(), isNull(), eq("v1"), isNull(), anyLong())).thenReturn(2L);
         try (MockedStatic<ZlmRestService> zlm = mockStatic(ZlmRestService.class)) {
             LivePlayDTO result = service.startLive(startDto());
             Assertions.assertEquals(STREAM_ID, result.getStreamId());
             // 复用分支：不应向 ZLM 探活
             zlm.verifyNoInteractions();
         }
-        verify(liveStreamRegistry).incRef(STREAM_ID);
+        verify(liveStreamRegistry).acquire(eq(STREAM_ID), any(), isNull(), eq("v1"), isNull(), anyLong());
     }
 
     @Test
@@ -134,7 +139,7 @@ class MediaPlayServiceReuseVerifyTest {
     void reuse_verifyEnabled_deadStream_fallsThroughToRebuild() {
         when(redisLockUtil.generateLockValue()).thenReturn("v1");
         when(redisLockUtil.tryLock(any(), any(), any(), any())).thenReturn(true);
-        when(liveStreamRegistry.getSession(STREAM_ID)).thenReturn(activeInfo());
+        when(liveStreamRegistry.getSnapshot(STREAM_ID)).thenReturn(new Snapshot(activeInfo(), "snapshot"), new Snapshot(null, null));
         when(redisLockUtil.lock(any(), any(), any())).thenReturn(true);
         when(nodeService.getAvailableNode(SERVER_ID)).thenReturn(node());
         var old = new MediaSessionDTO();
@@ -169,7 +174,7 @@ class MediaPlayServiceReuseVerifyTest {
     void recoveryWhenMediaNodeCannotConfirmStatusDoesNotReuseOrClose() {
         when(redisLockUtil.generateLockValue()).thenReturn("v1");
         when(redisLockUtil.tryLock(any(), any(), any(), any())).thenReturn(true);
-        when(liveStreamRegistry.getSession(STREAM_ID)).thenReturn(activeInfo());
+        when(liveStreamRegistry.getSnapshot(STREAM_ID)).thenReturn(new Snapshot(activeInfo(), "snapshot"));
         when(nodeService.getAvailableNode(SERVER_ID)).thenReturn(node());
         try (MockedStatic<ZlmRestService> zlm = mockStatic(ZlmRestService.class)) {
             zlm.when(() -> ZlmRestService.isMediaOnline(any(), any(), any(MediaReq.class)))
@@ -180,6 +185,6 @@ class MediaPlayServiceReuseVerifyTest {
             Assertions.assertEquals(ServiceExceptionEnum.LIVE_NODE_UNAVAILABLE.getCode(), error.getCode());
         }
         verify(liveStreamRegistry, never()).remove(STREAM_ID);
-        verify(liveStreamRegistry, never()).incRef(STREAM_ID);
+        verify(liveStreamRegistry, never()).acquire(any(), any(), any(), any(), any(), anyLong());
     }
 }

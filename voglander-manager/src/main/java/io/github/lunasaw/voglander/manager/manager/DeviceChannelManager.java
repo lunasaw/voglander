@@ -22,11 +22,18 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cache.CacheManager;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.LocalDateTime;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 /**
@@ -78,6 +85,9 @@ public class DeviceChannelManager {
     private DeviceChannelService deviceChannelService;
 
     @Autowired
+    private PlatformTransactionManager transactionManager;
+
+    @Autowired
     private DeviceManager deviceManager;
 
     @Autowired
@@ -91,6 +101,13 @@ public class DeviceChannelManager {
 
     @Autowired
     private CacheManager           cacheManager;
+
+    @Autowired
+    private ScheduledExecutorService scheduledExecutorService;
+
+    private static final int OFFLINE_LOCK_LEASE_SECONDS = 30;
+    private static final int OFFLINE_RETRY_DELAY_MS = 500;
+    private final Set<String> pendingOfflineRetries = ConcurrentHashMap.newKeySet();
 
     @Value("${voglander.device-channel.cascade-offline-batch-size:500}")
     private int    cascadeOfflineBatchSize;
@@ -131,7 +148,7 @@ public class DeviceChannelManager {
         return deleteDeviceChannelInternal(deviceChannelDO.getId(), "删除设备通道");
     }
 
-    public DeviceChannelDO getByDeviceId(String deviceId, String channelId) {
+    DeviceChannelDO getByDeviceId(String deviceId, String channelId) {
         Assert.hasText(deviceId, "设备ID不能为空");
         Assert.hasText(channelId, "通道ID不能为空");
         QueryWrapper<DeviceChannelDO> queryWrapper = new QueryWrapper<DeviceChannelDO>().eq("device_id", deviceId)
@@ -141,7 +158,7 @@ public class DeviceChannelManager {
 
     public DeviceChannelDTO getDtoByDeviceId(String deviceId, String channelId) {
         DeviceChannelDO byDeviceId = getByDeviceId(deviceId, channelId);
-        return DeviceChannelDTO.convertDTO(byDeviceId);
+        return DeviceChannelAssembler.fromEntity(byDeviceId);
     }
 
     /**
@@ -149,27 +166,47 @@ public class DeviceChannelManager {
      */
     public DeviceChannelDTO getDeviceChannelDTOById(Long id) {
         DeviceChannelDO deviceChannelDO = deviceChannelService.getById(id);
-        return DeviceChannelDTO.convertDTO(deviceChannelDO);
+        return DeviceChannelAssembler.fromEntity(deviceChannelDO);
     }
 
     /**
      * 根据条件获取设备通道DTO
      */
-    public DeviceChannelDTO getDeviceChannelDTOByEntity(DeviceChannelDO deviceChannel) {
-        QueryWrapper<DeviceChannelDO> query = new QueryWrapper<>(deviceChannel).last("limit 1");
+    DeviceChannelDTO getDeviceChannelDTOByEntity(DeviceChannelDO deviceChannel) {
+        LambdaQueryWrapper<DeviceChannelDO> query = exactChannelQuery(deviceChannel).last("limit 1");
         DeviceChannelDO deviceChannelDO = deviceChannelService.getOne(query);
-        return DeviceChannelDTO.convertDTO(deviceChannelDO);
+        return DeviceChannelAssembler.fromEntity(deviceChannelDO);
     }
 
     /**
      * 获取设备通道DTO列表
      */
-    public List<DeviceChannelDTO> listDeviceChannelDTO(DeviceChannelDO deviceChannel) {
-        QueryWrapper<DeviceChannelDO> query = new QueryWrapper<>(deviceChannel);
+    List<DeviceChannelDTO> listDeviceChannelDTO(DeviceChannelDO deviceChannel) {
+        LambdaQueryWrapper<DeviceChannelDO> query = exactChannelQuery(deviceChannel);
         List<DeviceChannelDO> deviceChannelList = deviceChannelService.list(query);
         return deviceChannelList.stream()
-                .map(DeviceChannelDTO::convertDTO)
+                .map(DeviceChannelAssembler::fromEntity)
                 .collect(Collectors.toList());
+    }
+
+    // 保留原实体查询的等值语义，只有 null 才跳过条件，空字符串和 0 参与匹配。
+    private LambdaQueryWrapper<DeviceChannelDO> exactChannelQuery(DeviceChannelDO filter) {
+        var query = new LambdaQueryWrapper<DeviceChannelDO>();
+        if (filter == null) {
+            return query;
+        }
+        return query
+            .eq(filter.getId() != null, DeviceChannelDO::getId, filter.getId())
+            .eq(filter.getCreateTime() != null, DeviceChannelDO::getCreateTime, filter.getCreateTime())
+            .eq(filter.getUpdateTime() != null, DeviceChannelDO::getUpdateTime, filter.getUpdateTime())
+            .eq(filter.getStatus() != null, DeviceChannelDO::getStatus, filter.getStatus())
+            .eq(filter.getChannelId() != null, DeviceChannelDO::getChannelId, filter.getChannelId())
+            .eq(filter.getDeviceId() != null, DeviceChannelDO::getDeviceId, filter.getDeviceId())
+            .eq(filter.getName() != null, DeviceChannelDO::getName, filter.getName())
+            .eq(filter.getExtend() != null, DeviceChannelDO::getExtend, filter.getExtend())
+            .eq(filter.getLastSeenTime() != null, DeviceChannelDO::getLastSeenTime, filter.getLastSeenTime())
+            .eq(filter.getStatusSource() != null, DeviceChannelDO::getStatusSource, filter.getStatusSource())
+            .eq(filter.getMissingCount() != null, DeviceChannelDO::getMissingCount, filter.getMissingCount());
     }
 
     /** Ignore the synthetic device-self catalog row. */
@@ -220,14 +257,14 @@ public class DeviceChannelManager {
     /**
      * 分页查询设备通道DTO
      */
-    public Page<DeviceChannelDTO> pageQuery(int page, int size, QueryWrapper<DeviceChannelDO> query) {
+    Page<DeviceChannelDTO> pageQuery(int page, int size, QueryWrapper<DeviceChannelDO> query) {
         Page<DeviceChannelDO> queryPage = new Page<>(page, size);
         Page<DeviceChannelDO> pageInfo = deviceChannelService.page(queryPage, query);
 
         // 转换为DTO分页对象
         Page<DeviceChannelDTO> resultPage = new Page<>(page, size);
         List<DeviceChannelDTO> dtoList = pageInfo.getRecords().stream()
-                .map(DeviceChannelDTO::convertDTO)
+                .map(DeviceChannelAssembler::fromEntity)
                 .collect(Collectors.toList());
 
         resultPage.setRecords(dtoList);
@@ -249,7 +286,7 @@ public class DeviceChannelManager {
         // 转换为DTO分页对象
         Page<DeviceChannelDTO> resultPage = new Page<>(page, size);
         List<DeviceChannelDTO> dtoList = pageInfo.getRecords().stream()
-                .map(DeviceChannelDTO::convertDTO)
+                .map(DeviceChannelAssembler::fromEntity)
                 .collect(Collectors.toList());
 
         resultPage.setRecords(dtoList);
@@ -285,7 +322,7 @@ public class DeviceChannelManager {
             throw new ServiceException("设备通道已存在: " + deviceChannelDTO.getChannelId());
         }
 
-        DeviceChannelDO deviceChannelDO = DeviceChannelDTO.convertDO(deviceChannelDTO);
+        DeviceChannelDO deviceChannelDO = DeviceChannelAssembler.toLegacyEntity(deviceChannelDTO);
         deviceChannelDO.setCreateTime(LocalDateTime.now());
 
         // 调用统一入口方法
@@ -336,7 +373,7 @@ public class DeviceChannelManager {
             throw new ServiceException("设备通道不存在，ID: " + deviceChannelDTO.getId());
         }
 
-        DeviceChannelDO deviceChannelDO = DeviceChannelDTO.convertDO(deviceChannelDTO);
+        DeviceChannelDO deviceChannelDO = DeviceChannelAssembler.toLegacyEntity(deviceChannelDTO);
         deviceChannelDO.setUpdateTime(LocalDateTime.now());
 
         // 调用统一入口方法
@@ -383,12 +420,7 @@ public class DeviceChannelManager {
         String lockKey = DEVICE_CHANNEL_LOCK_PREFIX + deviceChannelDO.getDeviceId() + ":" +
             (deviceChannelDO.getChannelId() != null ? deviceChannelDO.getChannelId() : "new");
 
-        try {
-            // 获取分布式锁
-            if (!redisLockUtil.tryLock(lockKey, 5)) {
-                throw new ServiceException("系统繁忙，请稍后重试");
-            }
-
+        try (var write = redisLockUtil.acquireForWrite(lockKey, 5)) {
             boolean isUpdate = deviceChannelDO.getId() != null;
             boolean result;
 
@@ -399,8 +431,7 @@ public class DeviceChannelManager {
             }
 
             if (result) {
-                // 清理相关缓存
-                clearDeviceChannelCache(deviceChannelDO.getDeviceId(), deviceChannelDO.getChannelId(), deviceChannelDO.getId());
+                write.invalidateAfterCommit(() -> clearDeviceChannelCache(deviceChannelDO.getDeviceId(), deviceChannelDO.getChannelId(), deviceChannelDO.getId()));
 
                 log.info("{}成功，设备ID：{}，通道ID：{}，数据库ID：{}", operationType,
                     deviceChannelDO.getDeviceId(), deviceChannelDO.getChannelId(), deviceChannelDO.getId());
@@ -412,9 +443,6 @@ public class DeviceChannelManager {
             log.error("{}失败，设备ID：{}，通道ID：{}，错误信息：{}", operationType,
                 deviceChannelDO.getDeviceId(), deviceChannelDO.getChannelId(), e.getMessage());
             throw e;
-        } finally {
-            // 释放分布式锁
-            redisLockUtil.unLock(lockKey);
         }
     }
 
@@ -436,17 +464,11 @@ public class DeviceChannelManager {
 
         String lockKey = DEVICE_CHANNEL_LOCK_PREFIX + existingChannel.getDeviceId() + ":" + existingChannel.getChannelId();
 
-        try {
-            // 获取分布式锁
-            if (!redisLockUtil.tryLock(lockKey, 5)) {
-                throw new ServiceException("系统繁忙，请稍后重试");
-            }
-
+        try (var write = redisLockUtil.acquireForWrite(lockKey, 5)) {
             boolean result = deviceChannelService.removeById(deviceChannelId);
 
             if (result) {
-                // 清理相关缓存
-                clearDeviceChannelCache(existingChannel.getDeviceId(), existingChannel.getChannelId(), deviceChannelId);
+                write.invalidateAfterCommit(() -> clearDeviceChannelCache(existingChannel.getDeviceId(), existingChannel.getChannelId(), deviceChannelId));
 
                 log.info("{}成功，设备ID：{}，通道ID：{}，数据库ID：{}", operationType,
                     existingChannel.getDeviceId(), existingChannel.getChannelId(), deviceChannelId);
@@ -458,9 +480,6 @@ public class DeviceChannelManager {
             log.error("{}失败，设备ID：{}，通道ID：{}，错误信息：{}", operationType,
                 existingChannel.getDeviceId(), existingChannel.getChannelId(), e.getMessage());
             throw e;
-        } finally {
-            // 释放分布式锁
-            redisLockUtil.unLock(lockKey);
         }
     }
 
@@ -961,77 +980,70 @@ public class DeviceChannelManager {
     public int batchUpsertWithStatus(String deviceId, List<DeviceChannelDTO> dtoList) {
         if (dtoList == null || dtoList.isEmpty() || deviceId == null) return 0;
         if (!enableStatusFromCatalog) {
-            return batchUpsert(dtoList);
+            return new TransactionTemplate(transactionManager).execute(tx -> batchUpsert(dtoList));
         }
 
         String lockKey = DEVICE_CHANNEL_LOCK_PREFIX + deviceId;
+        /* 外层事务可能连续处理同一设备的多个批次，复用本事务已经持有的锁。 */
+        boolean outer = TransactionSynchronizationManager.isSynchronizationActive();
+        if (outer && TransactionSynchronizationManager.getSynchronizations().stream()
+                .anyMatch(sync -> sync instanceof CatalogLock lock && lock.key().equals(lockKey))) {
+            return doBatchUpsertWithStatus(deviceId, dtoList);
+        }
         String lockValue = redisLockUtil.generateLockValue();
         if (!redisLockUtil.tryLock(lockKey, lockValue, 10)) {
             log.warn("batchUpsertWithStatus 锁竞争，丢弃本次 catalog - deviceId={}, size={}", deviceId, dtoList.size());
             return 0;
         }
+        if (outer) {
+            TransactionSynchronizationManager.registerSynchronization(new CatalogLock(lockKey, lockValue, redisLockUtil));
+        }
         try {
             return doBatchUpsertWithStatus(deviceId, dtoList);
         } finally {
-            redisLockUtil.unLock(lockKey, lockValue);
+            if (!outer) redisLockUtil.unLock(lockKey, lockValue);
         }
     }
 
-    @Transactional(rollbackFor = Exception.class)
-    protected int doBatchUpsertWithStatus(String deviceId, List<DeviceChannelDTO> dtoList) {
-        /* 同批内去重，保留后者 */
-        Map<String, DeviceChannelDTO> dedup = new LinkedHashMap<>();
-        for (DeviceChannelDTO dto : dtoList) {
-            if (dto == null || dto.getChannelId() == null) continue;
-            dedup.put(dto.getChannelId(), dto);
+    /* 代理在方法返回后才提交或回滚，设备锁须覆盖到实际事务结束。 */
+    private record CatalogLock(String key, String value, RedisLockUtil locks) implements TransactionSynchronization {
+        @Override
+        public void afterCompletion(int status) {
+            locks.unLock(key, value);
         }
+    }
+
+    private int doBatchUpsertWithStatus(String deviceId, List<DeviceChannelDTO> dtoList) {
+        var dedup = CatalogChanges.index(dtoList);
         if (dedup.isEmpty()) return 0;
 
-        /* R5：一次 SELECT snapshot */
+        /* R5：设备锁内只读一次快照，用于区分新增、更新和缺失。 */
         LambdaQueryWrapper<DeviceChannelDO> qw = new LambdaQueryWrapper<>();
         qw.eq(DeviceChannelDO::getDeviceId, deviceId)
-          .select(DeviceChannelDO::getId, DeviceChannelDO::getChannelId,
-                  DeviceChannelDO::getLastSeenTime, DeviceChannelDO::getStatus,
-                  DeviceChannelDO::getMissingCount);
+          .select(DeviceChannelDO::getId, DeviceChannelDO::getChannelId);
         Map<String, DeviceChannelDO> snapshot = deviceChannelService.list(qw).stream()
             .collect(Collectors.toMap(DeviceChannelDO::getChannelId, d -> d, (a, b) -> a));
 
-        List<DeviceChannelDO> toInsert = new ArrayList<>();
-        List<DeviceChannelDO> toUpdate = new ArrayList<>();
+        /* 回退通知器没有外层事务。先释放 SQLite 读快照，避免通知已提交后升级写锁失败。
+         * R3：更新、新增、缺失扫描仍在同一事务中，有外层事务则加入。 */
+        return new TransactionTemplate(transactionManager).execute(tx -> writeCatalog(deviceId, dedup, snapshot));
+    }
+
+    private int writeCatalog(String deviceId, Map<String, DeviceChannelDTO> dedup,
+                             Map<String, DeviceChannelDO> snapshot) {
         LocalDateTime now = LocalDateTime.now();
-
-        for (Map.Entry<String, DeviceChannelDTO> e : dedup.entrySet()) {
-            DeviceChannelDTO dto = e.getValue();
-            DeviceChannelDO exist = snapshot.get(e.getKey());
-            DeviceChannelDO target = deviceChannelAssembler.dtoToDo(dto);
-            target.setUpdateTime(now);
-
-            if (exist != null) {
-                /* R2 单调判定 */
-                if (dto.getLastSeenTime() != null && exist.getLastSeenTime() != null
-                        && dto.getLastSeenTime().isBefore(exist.getLastSeenTime())) {
-                    target.setStatus(null);
-                    target.setLastSeenTime(null);
-                    target.setStatusSource(null);
-                }
-                target.setMissingCount(0);
-                target.setId(exist.getId());
-                toUpdate.add(target);
-            } else {
-                target.setCreateTime(now);
-                target.setMissingCount(0);
-                toInsert.add(target);
-            }
-        }
+        var changes = CatalogChanges.plan(dedup, snapshot, deviceChannelAssembler, now);
+        var toUpdate = changes.updates();
+        var toInsert = changes.inserts();
 
         int affected = 0;
         if (!toUpdate.isEmpty()) {
-            deviceChannelService.updateBatchById(toUpdate);
+            deviceChannelService.updateCatalogBatch(toUpdate);
             affected += toUpdate.size();
         }
         if (!toInsert.isEmpty()) {
             try {
-                deviceChannelService.saveBatch(toInsert);
+                deviceChannelService.saveCatalogBatch(toInsert);
                 affected += toInsert.size();
             } catch (DuplicateKeyException dup) {
                 affected += duplicateKeyFallback(toInsert);
@@ -1043,9 +1055,16 @@ public class DeviceChannelManager {
             markMissingChannelsInternal(deviceId, dedup.keySet(), snapshot, now);
         }
 
-        /* C4：事务结束后一次清缓存 */
-        clearCacheByDevice(deviceId);
-        log.info("batchUpsertWithStatus 完成 - deviceId={}, 新增={}, 更新={}", deviceId, toInsert.size(), toUpdate.size());
+        /* C4：仅在数据库提交后清理设备列表，避免其他读者回填旧数据。 */
+        int inserted = toInsert.size();
+        int updated = toUpdate.size();
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                clearCacheByDevice(deviceId);
+                log.info("batchUpsertWithStatus 完成 - deviceId={}, 新增={}, 更新={}", deviceId, inserted, updated);
+            }
+        });
         return affected;
     }
 
@@ -1057,17 +1076,8 @@ public class DeviceChannelManager {
 
         int n = 0;
         for (DeviceChannelDO ins : toInsert) {
-            LambdaUpdateWrapper<DeviceChannelDO> uw = new LambdaUpdateWrapper<DeviceChannelDO>()
-                .eq(DeviceChannelDO::getDeviceId, ins.getDeviceId())
-                .eq(DeviceChannelDO::getChannelId, ins.getChannelId())
-                .set(ins.getStatus() != null, DeviceChannelDO::getStatus, ins.getStatus())
-                .set(ins.getLastSeenTime() != null, DeviceChannelDO::getLastSeenTime, ins.getLastSeenTime())
-                .set(ins.getStatusSource() != null, DeviceChannelDO::getStatusSource, ins.getStatusSource())
-                .set(ins.getName() != null, DeviceChannelDO::getName, ins.getName())
-                .set(ins.getExtend() != null, DeviceChannelDO::getExtend, ins.getExtend())
-                .set(DeviceChannelDO::getMissingCount, 0)
-                .set(DeviceChannelDO::getUpdateTime, LocalDateTime.now());
-            if (deviceChannelService.update(null, uw)) {
+            ins.setUpdateTime(LocalDateTime.now());
+            if (deviceChannelService.updateCatalogByKey(ins)) {
                 n++;
             } else {
                 try { deviceChannelService.save(ins); n++; }
@@ -1086,15 +1096,26 @@ public class DeviceChannelManager {
     /**
      * 设备级离线级联：把该设备下所有 channel 写 OFFLINE（终态，无单调条件 R1）。
      * R6 设备粒度锁；R7 超过 batch-size 时分批 UPDATE。
+     * 返回本次同步更新行数，目录占锁时返回 0 并按设备合并待处理的离线。
      */
     public int cascadeOffline(String deviceId) {
         Assert.hasText(deviceId, "设备ID不能为空");
+        return cascadeOffline(deviceId, false);
+    }
+
+    private int cascadeOffline(String deviceId, boolean deferred) {
         if (!enableOfflineCascade) return 0;
 
         String lockKey = DEVICE_CHANNEL_LOCK_PREFIX + deviceId;
         String lockValue = redisLockUtil.generateLockValue();
-        if (!redisLockUtil.tryLock(lockKey, lockValue, 10)) {
-            log.warn("cascadeOffline 锁竞争，丢弃 - deviceId={}", deviceId);
+        // lock 仅尝试一次，参数是锁租期。等待目录完成期间不占用 SIP 入口线程。
+        if (!Boolean.TRUE.equals(redisLockUtil.lock(lockKey, lockValue, OFFLINE_LOCK_LEASE_SECONDS))) {
+            if (pendingOfflineRetries.add(deviceId)) {
+                scheduledExecutorService.schedule(() -> {
+                    pendingOfflineRetries.remove(deviceId);
+                    cascadeOffline(deviceId, true);
+                }, OFFLINE_RETRY_DELAY_MS, TimeUnit.MILLISECONDS);
+            }
             return 0;
         }
         try {
@@ -1105,8 +1126,8 @@ public class DeviceChannelManager {
             if (total == 0) return 0;
 
             int totalAffected = (total <= cascadeOfflineBatchSize)
-                ? doCascadeOfflineSingleBatch(deviceId)
-                : doCascadeOfflineMultiBatch(deviceId);
+                ? doCascadeOfflineSingleBatch(deviceId, deferred)
+                : doCascadeOfflineMultiBatch(deviceId, deferred);
 
             if (totalAffected > 0) {
                 clearCacheByDevice(deviceId);
@@ -1118,18 +1139,24 @@ public class DeviceChannelManager {
         }
     }
 
-    @Transactional(rollbackFor = Exception.class)
-    protected int doCascadeOfflineSingleBatch(String deviceId) {
-        LambdaUpdateWrapper<DeviceChannelDO> uw = new LambdaUpdateWrapper<>();
-        uw.eq(DeviceChannelDO::getDeviceId, deviceId)
-          .ne(DeviceChannelDO::getStatus, DeviceConstant.Status.OFFLINE)
-          .set(DeviceChannelDO::getStatus, DeviceConstant.Status.OFFLINE)
-          .set(DeviceChannelDO::getStatusSource, "OFFLINE_CASCADE")
-          .set(DeviceChannelDO::getUpdateTime, LocalDateTime.now());
-        return deviceChannelService.getBaseMapper().update(null, uw);
+    private LambdaUpdateWrapper<DeviceChannelDO> offlineUpdate(String deviceId, boolean deferred) {
+        // 上线事件不持有目录锁。补做离线时在每次 UPDATE 内复核设备状态，避免读后再写覆盖恢复上线。
+        return new LambdaUpdateWrapper<DeviceChannelDO>()
+            .eq(DeviceChannelDO::getDeviceId, deviceId)
+            .ne(DeviceChannelDO::getStatus, DeviceConstant.Status.OFFLINE)
+            .exists(deferred, "SELECT 1 FROM tb_device WHERE device_id = {0} AND status = {1}",
+                deviceId, DeviceConstant.Status.OFFLINE)
+            .set(DeviceChannelDO::getStatus, DeviceConstant.Status.OFFLINE)
+            .set(DeviceChannelDO::getStatusSource, "OFFLINE_CASCADE")
+            .set(DeviceChannelDO::getUpdateTime, LocalDateTime.now());
     }
 
-    protected int doCascadeOfflineMultiBatch(String deviceId) {
+    @Transactional(rollbackFor = Exception.class)
+    protected int doCascadeOfflineSingleBatch(String deviceId, boolean deferred) {
+        return deviceChannelService.getBaseMapper().update(null, offlineUpdate(deviceId, deferred));
+    }
+
+    protected int doCascadeOfflineMultiBatch(String deviceId, boolean deferred) {
         int total = 0;
         Long lastId = 0L;
         while (true) {
@@ -1143,11 +1170,8 @@ public class DeviceChannelManager {
                     .last("LIMIT " + cascadeOfflineBatchSize),
                 o -> ((Number) o).longValue());
             if (ids.isEmpty()) break;
-            LambdaUpdateWrapper<DeviceChannelDO> uw = new LambdaUpdateWrapper<DeviceChannelDO>()
-                .in(DeviceChannelDO::getId, ids)
-                .set(DeviceChannelDO::getStatus, DeviceConstant.Status.OFFLINE)
-                .set(DeviceChannelDO::getStatusSource, "OFFLINE_CASCADE")
-                .set(DeviceChannelDO::getUpdateTime, LocalDateTime.now());
+            LambdaUpdateWrapper<DeviceChannelDO> uw = offlineUpdate(deviceId, deferred)
+                .in(DeviceChannelDO::getId, ids);
             total += deviceChannelService.getBaseMapper().update(null, uw);
             lastId = ids.get(ids.size() - 1);
         }
@@ -1219,10 +1243,7 @@ public class DeviceChannelManager {
                                             Map<String, DeviceChannelDO> snapshot, LocalDateTime now) {
         if (!missingScanEnabled || snapshot.isEmpty()) return 0;
 
-        List<Long> missingIds = snapshot.entrySet().stream()
-            .filter(e -> !presentIds.contains(e.getKey()))
-            .map(e -> e.getValue().getId())
-            .collect(Collectors.toList());
+        List<Long> missingIds = CatalogChanges.missingIds(presentIds, snapshot);
         if (missingIds.isEmpty()) return 0;
 
         int totalAffected = 0;

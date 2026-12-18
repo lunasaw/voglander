@@ -263,7 +263,7 @@ Controller
 
 ### 4.3 Service 层：纯单元测试
 
-Service 层实现单表操作，测试策略：
+以下仅演示单表持久化 Service 的单元测试。领域 Service 应模拟 Manager 和外部适配器，真实 SQL 由集成测试验证。
 
 ```java
 @ExtendWith(MockitoExtension.class)
@@ -1454,7 +1454,7 @@ public class XxxE2eTest extends BaseE2eTest {
 | BaseE2eTest | `voglander-web/src/test/.../e2e/BaseE2eTest.java` |
 | TestRedisConfig | `voglander-web/src/test/.../config/TestRedisConfig.java` |
 | CacheTestConfig | `voglander-web/src/test/.../config/CacheTestConfig.java` |
-| UniqueKeyFactory | `voglander-test/src/main/.../support/UniqueKeyFactory.java` |
+| UniqueKeyFactory | [测试唯一键工厂](../../../voglander-web/src/test/java/io/github/lunasaw/voglander/support/UniqueKeyFactory.java) |
 
 ### 12.3 测试规范版本历史
 

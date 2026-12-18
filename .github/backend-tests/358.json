@@ -1,0 +1,24 @@
+{
+  "files": [
+    "voglander-integration/src/main/java/io/github/lunasaw/voglander/intergration/wrapper/gb28181/cascade/CascadeClientRegisterListener.java",
+    "voglander-integration/src/main/java/io/github/lunasaw/voglander/intergration/wrapper/gb28181/cascade/CascadeClientScheduler.java",
+    "voglander-integration/src/main/java/io/github/lunasaw/voglander/intergration/wrapper/gb28181/start/ServerStart.java",
+    "voglander-manager/src/main/java/io/github/lunasaw/voglander/manager/manager/CascadePlatformManager.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/e2e/CascadeRegisterE2eTest.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/intergration/wrapper/gb28181/cascade/CascadeClientRegisterListenerTest.java"
+  ],
+  "reason": "仅 #358 普通级联 REGISTER 结果归属。按当前任务、Call-ID、主键、启用和待响应条件，核对正常成功/失败、迟到响应、停用、同号重建、重试、SQLite 详情及 SSE 次数。",
+  "fixture": "redis",
+  "tests": [
+    "io.github.lunasaw.voglander.e2e.CascadeRegisterE2eTest#registerSuccess_setsOnlineStatus",
+    "io.github.lunasaw.voglander.e2e.CascadeRegisterE2eTest#registerFailure_setsFailedStatus",
+    "io.github.lunasaw.voglander.e2e.CascadeRegisterE2eTest#disabledPlatformRejectsBothLateResults",
+    "io.github.lunasaw.voglander.e2e.CascadeRegisterE2eTest#replacementRejectsResultsBeforeFirstSend",
+    "io.github.lunasaw.voglander.e2e.CascadeRegisterE2eTest#replacementAcceptsOnlyItsOwnResponse",
+    "io.github.lunasaw.voglander.e2e.CascadeRegisterE2eTest#retryRejectsOldAttemptAndTimeout",
+    "io.github.lunasaw.voglander.e2e.CascadeRegisterE2eTest#conditionalWriteRejectsInactiveRows",
+    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeClientRegisterListenerTest#successEvent_shouldResolveByPlatformId",
+    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeClientRegisterListenerTest#failureEvent_shouldFallbackToLocalClientId",
+    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeClientRegisterListenerTest#ignoresUnrelatedAndIntermediateResponses"
+  ]
+}

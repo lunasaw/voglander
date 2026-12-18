@@ -1,0 +1,14 @@
+{
+  "reason": "#373 设备实体分页丢失 deviceId。用两台设备核对命中、零命中及无条件时的记录、统计与页数，对照同条件 count/list，并保留创建时间降序和分页参数边界。",
+  "files": [
+    "voglander-manager/src/main/java/io/github/lunasaw/voglander/manager/manager/DeviceManager.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/manager/manager/DeviceEntityPagingTest.java"
+  ],
+  "fixture": "redis",
+  "tests": [
+    "io.github.lunasaw.voglander.manager.manager.DeviceEntityPagingTest#filtersByDeviceIdBeforePaging",
+    "io.github.lunasaw.voglander.manager.manager.DeviceEntityPagingTest#missingDeviceIdReturnsEmptyPage",
+    "io.github.lunasaw.voglander.manager.manager.DeviceEntityPagingTest#unfilteredPagesKeepNewestFirst",
+    "io.github.lunasaw.voglander.manager.manager.DeviceEntityPagingTest#rejectsInvalidPageBounds"
+  ]
+}

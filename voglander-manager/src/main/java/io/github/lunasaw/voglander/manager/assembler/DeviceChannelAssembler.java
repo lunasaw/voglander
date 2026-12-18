@@ -25,6 +25,15 @@ public class DeviceChannelAssembler {
      * DTO转DO
      */
     public DeviceChannelDO dtoToDo(DeviceChannelDTO dto) {
+        return toEntity(dto, true);
+    }
+
+    /** 历史创建、更新即使缺少 extendInfo 也写入 JSON null 文本。 */
+    public static DeviceChannelDO toLegacyEntity(DeviceChannelDTO dto) {
+        return toEntity(dto, false);
+    }
+
+    private static DeviceChannelDO toEntity(DeviceChannelDTO dto, boolean preserveRawExtend) {
         if (dto == null) {
             return null;
         }
@@ -42,7 +51,7 @@ public class DeviceChannelAssembler {
         deviceChannelDO.setMissingCount(dto.getMissingCount());
 
         // 扩展字段转换
-        if (dto.getExtendInfo() != null) {
+        if (!preserveRawExtend || dto.getExtendInfo() != null) {
             deviceChannelDO.setExtend(JSON.toJSONString(dto.getExtendInfo()));
         } else {
             deviceChannelDO.setExtend(dto.getExtend());
@@ -55,6 +64,10 @@ public class DeviceChannelAssembler {
      * DO转DTO
      */
     public DeviceChannelDTO doToDto(DeviceChannelDO deviceChannelDO) {
+        return fromEntity(deviceChannelDO);
+    }
+
+    public static DeviceChannelDTO fromEntity(DeviceChannelDO deviceChannelDO) {
         if (deviceChannelDO == null) {
             return null;
         }
@@ -105,7 +118,7 @@ public class DeviceChannelAssembler {
     /**
      * 解析扩展字段信息
      */
-    private DeviceChannelDTO.ExtendInfo parseExtendInfo(String extendStr) {
+    private static DeviceChannelDTO.ExtendInfo parseExtendInfo(String extendStr) {
         if (StringUtils.isBlank(extendStr)) {
             return new DeviceChannelDTO.ExtendInfo();
         }

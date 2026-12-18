@@ -7,7 +7,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.luna.common.check.Assert;
 
 import io.github.lunasaw.voglander.common.constant.ApiConstant;
 import io.github.lunasaw.voglander.common.domain.AjaxResult;
@@ -38,6 +37,8 @@ import jakarta.validation.Valid;
 @RequestMapping(ApiConstant.API_INDEX_V1 + "/push-proxy")
 @Tag(name = "推流代理管理", description = "推流代理增删改查等相关接口")
 public class PushProxyController {
+
+    private static final String MISSING_DELETE_CONDITION = "请指定有效的推流代理删除条件";
 
     @Autowired
     private PushProxyManager      pushProxyManager;
@@ -109,7 +110,9 @@ public class PushProxyController {
     @ApiResponse(responseCode = "200", description = "删除成功")
     public AjaxResult<Void> deleteOne(@RequestBody PushProxyUpdateReq deleteReq) {
         PushProxyDTO deleteDTO = pushProxyWebAssembler.updateReqToDto(deleteReq);
-        Assert.notNull(deleteDTO, "删除条件不能为空");
+        if (!PushProxyManager.hasDeleteCondition(deleteDTO)) {
+            return AjaxResult.error(MISSING_DELETE_CONDITION);
+        }
         boolean success = pushProxyBizService.deletePushProxyWithTermination(deleteDTO);
         if (success) {
             return AjaxResult.success("删除成功");
@@ -123,6 +126,9 @@ public class PushProxyController {
     @ApiResponse(responseCode = "200", description = "批量删除成功")
     public AjaxResult<Void> deleteBatch(@RequestBody PushProxyUpdateReq deleteReq) {
         PushProxyDTO deleteDTO = pushProxyWebAssembler.updateReqToDto(deleteReq);
+        if (!PushProxyManager.hasDeleteCondition(deleteDTO)) {
+            return AjaxResult.error(MISSING_DELETE_CONDITION);
+        }
         Boolean success = pushProxyManager.deleteBatch(deleteDTO);
         if (success) {
             return AjaxResult.success("批量删除成功");
@@ -195,6 +201,9 @@ public class PushProxyController {
     @ApiResponse(responseCode = "200", description = "删除成功")
     public AjaxResult<Boolean> deletePushProxy(@RequestBody PushProxyUpdateReq pushProxyUpdateReq) {
         PushProxyDTO pushProxyDTO = pushProxyWebAssembler.updateReqToDto(pushProxyUpdateReq);
+        if (!PushProxyManager.hasDeleteCondition(pushProxyDTO)) {
+            return AjaxResult.error(MISSING_DELETE_CONDITION);
+        }
         Boolean success = pushProxyManager.deletePushProxy(pushProxyDTO, "删除推流代理");
         return AjaxResult.success(success);
     }

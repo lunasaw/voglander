@@ -17,7 +17,9 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * 部门管理器
@@ -184,11 +186,8 @@ public class DeptManager {
 
         String lockKey = DEPT_LOCK_PREFIX + (deptDO.getId() != null ? deptDO.getId() : "new");
 
-        try {
-            // 获取分布式锁
-            if (!redisLockUtil.tryLock(lockKey, 5)) {
-                throw new ServiceException("系统繁忙，请稍后重试");
-            }
+        try (var write = redisLockUtil.acquireForWrite(lockKey, 5)) {
+            validateParent(deptDO.getId(), deptDO.getParentId());
 
             boolean isUpdate = deptDO.getId() != null;
             boolean result;
@@ -200,8 +199,7 @@ public class DeptManager {
             }
 
             if (result) {
-                // 清理相关缓存
-                clearDeptCache(deptDO.getId());
+                write.invalidateAfterCommit(() -> clearDeptCache(deptDO.getId()));
 
                 log.info("{}成功，部门ID：{}，部门名称：{}", operationType, deptDO.getId(), deptDO.getDeptName());
                 return deptDO.getId();
@@ -211,9 +209,25 @@ public class DeptManager {
         } catch (Exception e) {
             log.error("{}失败，部门ID：{}，错误信息：{}", operationType, deptDO.getId(), e.getMessage());
             throw e;
-        } finally {
-            // 释放分布式锁
-            redisLockUtil.unLock(lockKey);
+        }
+    }
+
+    // 沿候选上级回溯到根。历史数据本身也可能有环，不能只检查是否回到当前部门。
+    private void validateParent(Long deptId, Long parentId) {
+        Set<Long> visited = new HashSet<>();
+        Long current = parentId;
+        while (current != null && current != 0L) {
+            if (current.equals(deptId)) {
+                throw new ServiceException("上级部门不能是自身或下级部门");
+            }
+            if (!visited.add(current)) {
+                throw new ServiceException("上级部门存在循环引用");
+            }
+            DeptDO parent = deptService.getById(current);
+            if (parent == null) {
+                throw new ServiceException("上级部门不存在");
+            }
+            current = parent.getParentId();
         }
     }
 
@@ -230,17 +244,11 @@ public class DeptManager {
 
         String lockKey = DEPT_LOCK_PREFIX + deptId;
 
-        try {
-            // 获取分布式锁
-            if (!redisLockUtil.tryLock(lockKey, 5)) {
-                throw new ServiceException("系统繁忙，请稍后重试");
-            }
-
+        try (var write = redisLockUtil.acquireForWrite(lockKey, 5)) {
             boolean result = deptService.removeById(deptId);
 
             if (result) {
-                // 清理相关缓存
-                clearDeptCache(deptId);
+                write.invalidateAfterCommit(() -> clearDeptCache(deptId));
 
                 log.info("{}成功，部门ID：{}", operationType, deptId);
                 return true;
@@ -250,9 +258,6 @@ public class DeptManager {
         } catch (Exception e) {
             log.error("{}失败，部门ID：{}，错误信息：{}", operationType, deptId, e.getMessage());
             throw e;
-        } finally {
-            // 释放分布式锁
-            redisLockUtil.unLock(lockKey);
         }
     }
 

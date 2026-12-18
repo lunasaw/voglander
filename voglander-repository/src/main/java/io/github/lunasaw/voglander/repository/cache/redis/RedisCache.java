@@ -8,6 +8,8 @@ import org.springframework.data.redis.core.BoundSetOperations;
 import org.springframework.data.redis.core.HashOperations;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
+import org.springframework.data.redis.core.script.RedisScript;
+import org.springframework.data.redis.serializer.RedisSerializer;
 import org.springframework.stereotype.Component;
 
 /**
@@ -278,6 +280,18 @@ public class RedisCache {
      */
     public void multiSet(Map<String, String> writeBackMap, int time) {
         writeBackMap.forEach((k, v) -> redisTemplate.opsForValue().set(k, v, time, TimeUnit.SECONDS));
+    }
+
+    byte[] serializeKey(String key) {
+        return redisTemplate.getKeySerializer().serialize(key);
+    }
+
+    byte[] serializeValue(Object value) {
+        return redisTemplate.getValueSerializer().serialize(value);
+    }
+
+    Long executeLuaWithSerializedArguments(RedisScript<Long> script, List<String> keys, byte[]... args) {
+        return (Long) redisTemplate.execute(script, RedisSerializer.byteArray(), null, keys, (Object[]) args);
     }
 
     /**

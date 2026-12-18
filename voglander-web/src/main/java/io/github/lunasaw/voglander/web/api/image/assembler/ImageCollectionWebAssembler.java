@@ -7,7 +7,15 @@ import org.springframework.stereotype.Component;
 import io.github.lunasaw.voglander.manager.domaon.dto.image.ImageCollectionEnrichedDTO;
 import io.github.lunasaw.voglander.manager.domaon.dto.task.BizTaskDTO;
 import io.github.lunasaw.voglander.manager.assembler.BusinessTaskDataSanitizer;
+import io.github.lunasaw.voglander.service.image.ImageCollectionRegionRuleService.Capabilities;
+import io.github.lunasaw.voglander.service.image.ImageCollectionRegionRuleService.RuleDTO;
+import io.github.lunasaw.voglander.service.image.ImageCollectionRegionRuleService.RulePage;
 import io.github.lunasaw.voglander.web.api.image.vo.ImageCollectionCreateVO;
+import io.github.lunasaw.voglander.web.api.image.vo.ImageCollectionRegionRuleCapabilitiesVO;
+import io.github.lunasaw.voglander.web.api.image.vo.ImageCollectionRegionRulePageVO;
+import io.github.lunasaw.voglander.web.api.image.vo.ImageCollectionRegionRuleVO;
+import io.github.lunasaw.voglander.web.api.image.vo.ImageCollectionRegionRuleVO.ExecutionState;
+import io.github.lunasaw.voglander.web.api.image.vo.ImageCollectionRegionRuleVO.RuleState;
 import io.github.lunasaw.voglander.web.api.image.vo.ImageCollectionVO;
 
 @Component
@@ -44,6 +52,29 @@ public class ImageCollectionWebAssembler {
         ImageCollectionCreateVO vo = new ImageCollectionCreateVO();
         if (task != null) { vo.setTaskId(task.getTaskId()); vo.setState(task.getState()); vo.setPlannedCount(task.getPlannedCount()); vo.setNextPlanTime(epoch(task.getNextPlanTime())); }
         return vo;
+    }
+
+    public static ImageCollectionRegionRuleCapabilitiesVO toCapabilitiesVO(Capabilities source) {
+        return source == null ? null : new ImageCollectionRegionRuleCapabilitiesVO(source.schedulerEnabled());
+    }
+
+    public static ImageCollectionRegionRulePageVO toRulePageVO(RulePage page) {
+        if (page == null) return null;
+        var items = page.items() == null ? null : page.items().stream().map(ImageCollectionWebAssembler::toRuleVO).toList();
+        return new ImageCollectionRegionRulePageVO(items, page.nextCursor());
+    }
+
+    public static ImageCollectionRegionRuleVO toRuleVO(RuleDTO rule) {
+        if (rule == null) return null;
+        var path = rule.regionPath() == null ? null : rule.regionPath().stream()
+            .map(label -> label == null ? null : new ImageCollectionVO.RegionLabel(label.code(), label.label()))
+            .toList();
+        return new ImageCollectionRegionRuleVO(rule.ruleId(), rule.ownerId(), rule.taskName(), rule.regionCode(),
+            rule.regionVersion(), path, rule.intervalSeconds(),
+            rule.definitionState() == null ? null : RuleState.valueOf(rule.definitionState().name()),
+            rule.revision(), rule.createdAtMs(), rule.updatedAtMs(),
+            rule.executionState() == null ? null : ExecutionState.valueOf(rule.executionState().name()),
+            rule.lastEvaluatedAtMs());
     }
 
     private static Long epoch(java.time.LocalDateTime value) { return value == null ? null : value.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(); }

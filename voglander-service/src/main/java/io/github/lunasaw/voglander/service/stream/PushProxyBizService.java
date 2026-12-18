@@ -97,11 +97,11 @@ public interface PushProxyBizService {
     /**
      * 同步推流代理在线状态（主要接口）
      * <p>
-     * 查询ZLM服务器上的实际状态并更新到数据库
+     * 查询 ZLM 推流代理实际状态，记录仍匹配时确认或更新数据库
      * </p>
      * 
      * @param syncDTO 同步条件DTO，包含查询条件
-     * @return 同步结果
+     * @return 已核实状态且仍匹配当前记录时返回 true
      */
     boolean syncPushProxyOnlineStatus(PushProxyDTO syncDTO);
 
@@ -112,17 +112,17 @@ public interface PushProxyBizService {
      * </p>
      * 
      * @param id 推流代理ID
-     * @return 同步结果
+     * @return 已核实状态且仍匹配当前记录时返回 true
      */
     boolean syncPushProxyOnlineStatus(Long id);
 
     /**
      * 批量同步所有启用的推流代理在线状态
      * <p>
-     * 定时任务调用，同步所有启用的推流代理状态
+     * 按主键检查已启用且状态为启用的代理
      * </p>
      * 
-     * @return 同步的记录数
+     * @return 经核实且仍匹配当前记录的数量，包括在线值无需更新的记录
      */
     int syncAllEnabledPushProxyStatus();
 

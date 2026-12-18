@@ -3,6 +3,7 @@ package io.github.lunasaw.voglander.web.api.medianode.assembler;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import io.github.lunasaw.voglander.manager.domaon.dto.MediaNodeDTO;
 import io.github.lunasaw.voglander.web.api.medianode.req.MediaNodeCreateReq;
+import io.github.lunasaw.voglander.web.api.medianode.req.MediaNodeFilterReq;
 import io.github.lunasaw.voglander.web.api.medianode.req.MediaNodeUpdateReq;
 import io.github.lunasaw.voglander.web.api.medianode.vo.MediaNodeListResp;
 import io.github.lunasaw.voglander.web.api.medianode.vo.MediaNodeVO;
@@ -20,6 +21,29 @@ import java.util.stream.Collectors;
  */
 @Component
 public class MediaNodeWebAssembler {
+
+    /** 分页包含零值、false 和空字符串，勿套用新增或编辑默认值。 */
+    public static MediaNodeDTO toPageFilter(MediaNodeFilterReq filter) {
+        if (filter == null) {
+            return null;
+        }
+        var dto = new MediaNodeDTO();
+        dto.setId(filter.getId());
+        dto.setCreateTime(filter.getCreateTime());
+        dto.setUpdateTime(filter.getUpdateTime());
+        dto.setServerId(filter.getServerId());
+        dto.setName(filter.getName());
+        dto.setHost(filter.getHost());
+        dto.setSecret(filter.getSecret());
+        dto.setEnabled(filter.getEnabled());
+        dto.setHookEnabled(filter.getHookEnabled());
+        dto.setWeight(filter.getWeight());
+        dto.setKeepalive(filter.getKeepalive());
+        dto.setStatus(filter.getStatus());
+        dto.setDescription(filter.getDescription());
+        dto.setExtend(filter.getExtend());
+        return dto;
+    }
 
     /**
      * MediaNodeCreateReq -> MediaNodeDTO

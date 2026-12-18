@@ -1,7 +1,6 @@
 package io.github.lunasaw.voglander.repository.cache;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -13,7 +12,6 @@ import org.springframework.test.context.ActiveProfiles;
 
 import io.github.lunasaw.voglander.test.util.ServiceAvailabilityChecker;
 import io.github.lunasaw.voglander.web.ApplicationWeb;
-import lombok.extern.slf4j.Slf4j;
 
 /**
  * Redis 真实连接集成测试
@@ -21,7 +19,7 @@ import lombok.extern.slf4j.Slf4j;
  * <h3>运行要求</h3>
  * <ul>
  *   <li>需要 Redis 服务运行在 localhost:6379</li>
- *   <li>Redis 不可用时测试自动跳过（不算失败）</li>
+ *   <li>默认在 Redis 不可用时跳过，integration-tests profile 下失败</li>
  * </ul>
  *
  * <h3>启动 Redis</h3>
@@ -38,14 +36,13 @@ import lombok.extern.slf4j.Slf4j;
  *
  * <h3>测试执行</h3>
  * <pre>
- * # 默认：Redis 不可用���自动跳过
+ * # 默认：Redis 不可用时自动跳过
  * mvn test -Dtest=MediaNodeCacheIntegrationTest
  *
  * # 使用 integration-tests profile（服务不可用时失败）
  * mvn test -Pintegration-tests -Dtest=MediaNodeCacheIntegrationTest
  * </pre>
  */
-@Slf4j
 @DisplayName("Redis 真实连接集成测试")
 @SpringBootTest(classes = ApplicationWeb.class, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = {
@@ -67,15 +64,11 @@ public class MediaNodeCacheIntegrationTest {
 
     /**
      * 检测 Redis 服务可用性
-     * 使用 JUnit 5 Assumptions：服务不可用时测试自动跳过
+     * 按集成测试 profile 决定 Redis 不可用时跳过或失败
      */
     @BeforeEach
     public void checkRedisAvailable() {
-        boolean available = ServiceAvailabilityChecker.isRedisAvailable();
-        if (!available) {
-            log.warn("Redis integration test skipped: {}", ServiceAvailabilityChecker.getRedisSkipMessage());
-        }
-        assumeTrue(available, ServiceAvailabilityChecker.getRedisSkipMessage());
+        ServiceAvailabilityChecker.requireAvailable(ServiceAvailabilityChecker.isRedisAvailable(), "Redis 不可用");
     }
 
     @Test

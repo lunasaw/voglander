@@ -1,0 +1,20 @@
+{
+  "reason": "#370 同一 Call-ID 正常关流后拒绝迟到或重复失败，保留 INVITING、ACTIVE 的合法失败和未命中新建。核对关闭与写入交错、唯一键冲突重查、终态不重写、缓存及直播收尾次数。",
+  "files": [
+    "voglander-manager/src/main/java/io/github/lunasaw/voglander/manager/manager/MediaSessionManager.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/manager/manager/MediaSessionStateMachineTest.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/service/live/StreamOfflineOwnershipTest.java"
+  ],
+  "fixture": "redis",
+  "tests": [
+    "io.github.lunasaw.voglander.service.live.StreamOfflineOwnershipTest#lateInviteFailureKeepsClosedSession",
+    "io.github.lunasaw.voglander.manager.manager.MediaSessionStateMachineTest#inviteFailureTransitionsOnce",
+    "io.github.lunasaw.voglander.manager.manager.MediaSessionStateMachineTest#inviteFailureCreatesMissingSession",
+    "io.github.lunasaw.voglander.manager.manager.MediaSessionStateMachineTest#inviteFailureAfterConcurrentClose",
+    "io.github.lunasaw.voglander.manager.manager.MediaSessionStateMachineTest#inviteFailureOnDuplicateCallId"
+  ],
+  "counts": {
+    "io.github.lunasaw.voglander.manager.manager.MediaSessionStateMachineTest#inviteFailureTransitionsOnce": 2,
+    "io.github.lunasaw.voglander.manager.manager.MediaSessionStateMachineTest#inviteFailureOnDuplicateCallId": 4
+  }
+}

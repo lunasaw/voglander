@@ -7,8 +7,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-import javax.sql.DataSource;
-
 import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -23,7 +21,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.UncategorizedSQLException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
-import org.springframework.test.util.ReflectionTestUtils;
+
+import io.github.lunasaw.voglander.manager.manager.CascadePeerOfferManager;
+import io.github.lunasaw.voglander.repository.cascade.CascadePeerOfferStore;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -54,8 +54,8 @@ class ManagedCascadeOfferWriteTest {
         when(request.getAttribute("jakarta.servlet.request.X509Certificate"))
             .thenReturn(new X509Certificate[] {certificate});
         String pin = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(encoded));
-        controller = new ManagedCascadeAttemptController(mock(DataSource.class), "local", "peer", "UPPER", pin);
-        ReflectionTestUtils.setField(controller, "jdbc", jdbc);
+        var offers = new CascadePeerOfferManager(new CascadePeerOfferStore(jdbc));
+        controller = new ManagedCascadeAttemptController(offers, "local", "peer", "UPPER", pin);
     }
 
     @Test

@@ -10,4 +10,5 @@ SELECT DISTINCT grant_row.role_id, parent.id
 FROM tb_role_menu grant_row
 JOIN tb_menu child ON child.id = grant_row.menu_id AND child.menu_code = 'MediaOnvif'
 JOIN tb_menu parent ON parent.id = child.parent_id AND parent.menu_code = 'Device' AND parent.menu_type = 1
-WHERE COALESCE(parent.permission, '') = '';
+WHERE COALESCE(parent.permission, '') = ''
+  AND NOT EXISTS (SELECT 1 FROM tb_role_menu WHERE role_id = grant_row.role_id AND menu_id = parent.id);

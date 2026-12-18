@@ -5,7 +5,6 @@ import io.github.lunasaw.voglander.manager.domaon.dto.DeviceDTO;
 import io.github.lunasaw.voglander.manager.domaon.dto.cascade.CascadePlatformDTO;
 import io.github.lunasaw.voglander.web.api.cascade.vo.CascadePlatformVO;
 import io.github.lunasaw.voglander.web.api.device.vo.DeviceVO;
-import io.github.lunasaw.voglander.web.config.StartupOfflineDeviceInitializer;
 import java.time.LocalDateTime;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -16,6 +15,7 @@ import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.server.ResponseStatusException;
 
+import static io.github.lunasaw.voglander.web.config.StartupOfflineDeviceInitializerTest.initializer;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -26,7 +26,7 @@ class StartupOfflineDeviceInventoryTest {
     void emptyDatabaseSeedsRealOfflineRecordsOnceAndOnvifDetailsUseRegistry() throws Exception {
         try (var source = database()) {
             var jdbc = new JdbcTemplate(source);
-            var initializer = new StartupOfflineDeviceInitializer(jdbc);
+            var initializer = initializer(jdbc);
             initializer.seed();
             initializer.seed();
             assertEquals(3, rows(jdbc, "SELECT COUNT(*) FROM tb_device WHERE type=1 AND status=0"));
@@ -73,7 +73,7 @@ class StartupOfflineDeviceInventoryTest {
             assertEquals(Boolean.TRUE, platformVo.getStartupExample());
             assertEquals("启动示例 · 上级平台", platformVo.getName());
 
-            var registry = new OnvifRegistry(jdbc);
+            var registry = OnvifRegistryTestFixture.registry(jdbc);
             assertTrue(registry.list().stream().allMatch(OnvifRegistry.Camera::offlineExample));
             var id = registry.list().get(0).id();
             assertEquals(3, registry.list().size());
@@ -98,7 +98,7 @@ class StartupOfflineDeviceInventoryTest {
             registry.delete(id);
             jdbc.update("DELETE FROM tb_device WHERE device_id=?", gbId);
             jdbc.update("DELETE FROM tb_cascade_platform WHERE platform_id=?", StartupExampleIdentity.UPSTREAM_PLATFORM_ID);
-            new StartupOfflineDeviceInitializer(jdbc).seed();
+            initializer(jdbc).seed();
             assertEquals(2, rows(jdbc, "SELECT COUNT(*) FROM tb_device WHERE type=1"));
             assertEquals(2, registry.list().size());
             assertEquals(0, rows(jdbc, "SELECT COUNT(*) FROM tb_cascade_platform"));
@@ -126,18 +126,18 @@ class StartupOfflineDeviceInventoryTest {
                     (platform_id,platform_ip,platform_port,platform_domain,local_client_id,enabled)
                 VALUES ('34020000002000001001','127.0.0.1',5060,'34020000','34020000001320001001',0)
                 """);
-            new StartupOfflineDeviceInitializer(jdbc).seed();
+            initializer(jdbc).seed();
             assertEquals(2, rows(jdbc, "SELECT COUNT(*) FROM tb_device"));
             assertEquals(1, rows(jdbc, "SELECT COUNT(*) FROM tb_device WHERE status=1"));
             assertEquals(1, rows(jdbc, "SELECT COUNT(*) FROM tb_cascade_platform"));
             assertEquals(1, rows(jdbc, "SELECT COUNT(*) FROM tb_cascade_platform WHERE platform_id='34020000002000001001'"));
-            var realOnvif = new OnvifRegistry(jdbc).get("existing");
+            var realOnvif = OnvifRegistryTestFixture.registry(jdbc).get("existing");
             assertNull(realOnvif.startupExample());
             assertNull(realOnvif.status());
             jdbc.update("DELETE FROM tb_device");
             jdbc.update("DELETE FROM tb_onvif_device");
             jdbc.update("DELETE FROM tb_cascade_platform");
-            new StartupOfflineDeviceInitializer(jdbc).seed();
+            initializer(jdbc).seed();
             assertEquals(0, rows(jdbc, "SELECT COUNT(*) FROM tb_device"));
             assertEquals(0, rows(jdbc, "SELECT COUNT(*) FROM tb_onvif_device"));
             assertEquals(0, rows(jdbc, "SELECT COUNT(*) FROM tb_cascade_platform"));

@@ -9,6 +9,8 @@ import org.junit.jupiter.api.io.TempDir;
 import org.sqlite.SQLiteDataSource;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
+import io.github.lunasaw.voglander.manager.manager.VisionPluginIntakeManager;
+import io.github.lunasaw.voglander.repository.vision.VisionPluginIntakeStore;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -22,7 +24,8 @@ class VisionPluginIntakeControllerTest {
         var source=new SQLiteDataSource();
         source.setUrl("jdbc:sqlite:"+home.resolve("api.db"));
         new ResourceDatabasePopulator(new ClassPathResource("db/migration/sqlite/1.0.26-vision-plugin-intake.sql")).execute(source);
-        var intake=new VisionPluginIntake(new JdbcTemplate(source),home.resolve("private"),"site-a","",null,java.time.Clock.systemUTC());
+        var intake=new VisionPluginIntake(new VisionPluginIntakeManager(new VisionPluginIntakeStore(new JdbcTemplate(source))),
+            home.resolve("private"),"site-a","",null,java.time.Clock.systemUTC());
         var auth=(AuthService)Proxy.newProxyInstance(getClass().getClassLoader(),new Class<?>[]{AuthService.class},(proxy,method,args) -> {
             if (!"getUserByToken".equals(method.getName())) throw new UnsupportedOperationException(method.getName());
             var user=new UserDTO();user.setId("admin".equals(args[0])?1L:2L);user.setStatus(1);return user;

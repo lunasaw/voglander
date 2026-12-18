@@ -16,8 +16,6 @@ import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
-import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-
 import io.github.lunasaw.voglander.BaseAsyncTest;
 import io.github.lunasaw.voglander.manager.domaon.dto.MediaNodeDTO;
 import io.github.lunasaw.voglander.manager.manager.MediaNodeManager;
@@ -80,7 +78,7 @@ class MediaNodeFlagIntegrationTest extends BaseAsyncTest {
         assertThat(nodes.getMediaNodeDTOByEntity(filter).getId()).isEqualTo(disabled);
         assertThat(nodes.listMediaNodeDTO(filter)).extracting(MediaNodeDTO::getId).containsExactly(disabled);
         filter.setHookEnabled(true);
-        assertThat(nodes.pageQuery(1, 10, Wrappers.query(filter)).getRecords())
+        assertThat(nodes.pageQuery(1, 10, MediaNodeDTO.convertDTO(filter)).getRecords())
             .extracting(MediaNodeDTO::getId).containsExactly(disabled);
         assertProbe(2, 1);
     }

@@ -54,7 +54,10 @@ jobs:
         run: |
           for script in sql/voglander.sql sql/migration/mysql/1.0.16-tianyan-demo.sql sql/migration/mysql/1.0.17-tianyan-fixed-fixture.sql sql/migration/mysql/1.0.18-tianyan-event-lifecycle.sql sql/migration/mysql/1.0.21-tianyan-region-task-snapshot.sql; do
             printf 'Applying %s\n' "$script"
-            docker exec -i -e MYSQL_PWD=local-ci-fixture "$DB_ID" mysql -u fixture tianyan_smoke < "$script"
+            # The stock schema creates stored functions. Use the disposable root
+            # account for schema installation while keeping the fixture account for
+            # application access and tests.
+            docker exec -i -e MYSQL_PWD=local-root-ci-fixture "$DB_ID" mysql -u root tianyan_smoke < "$script"
           done
       - name: Run synthetic MySQL application acceptance
         env:

@@ -1,0 +1,29 @@
+{
+  "files": [
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/service/live/LiveReconcileIdentityIT.java"
+  ],
+  "reason": "#355 补验已合入的 #399。#369 限制回填仅用于 INVITING 占位行，测试改为定向替换原 ACTIVE 行的 Call-ID。保留原 20 项，核对同节点与跨节点重播、身份和缓存冲突、锁竞争、离线收尾、在线和宽限期，回读 SQLite、Redis、详情、BYE 和关闭通知。",
+  "fixture": "redis",
+  "tests": [
+    "io.github.lunasaw.voglander.service.live.LiveReconcileIdentityIT#gcThread",
+    "io.github.lunasaw.voglander.service.live.LiveReconcileIdentityIT#gcSame",
+    "io.github.lunasaw.voglander.service.live.LiveReconcileIdentityIT#replacedRowKeepsSession",
+    "io.github.lunasaw.voglander.service.live.LiveReconcileIdentityIT#changedCallKeepsSession",
+    "io.github.lunasaw.voglander.service.live.LiveReconcileIdentityIT#changedNodeKeepsSession",
+    "io.github.lunasaw.voglander.service.live.LiveReconcileIdentityIT#inactiveRowSkipsClose",
+    "io.github.lunasaw.voglander.service.live.LiveReconcileIdentityIT#missingRowSkipsClose",
+    "io.github.lunasaw.voglander.service.live.LiveReconcileIdentityIT#conflictingCacheKeepsSession",
+    "io.github.lunasaw.voglander.service.live.LiveReconcileIdentityIT#gcDead",
+    "io.github.lunasaw.voglander.service.live.LiveReconcileIdentityIT#expiredCacheClosesOriginal",
+    "io.github.lunasaw.voglander.service.live.LiveReconcileIdentityIT#gcOnline",
+    "io.github.lunasaw.voglander.service.live.LiveReconcileIdentityIT#gcFresh",
+    "io.github.lunasaw.voglander.service.live.LiveReconcileIdentityIT#busyStreamSkipsClose",
+    "io.github.lunasaw.voglander.service.live.LiveReconcileIdentityIT#busyCloseSkipsClose",
+    "io.github.lunasaw.voglander.service.live.LiveSessionGcReconcileTest#reconcile_streamDead_closesStream",
+    "io.github.lunasaw.voglander.service.live.LiveSessionGcReconcileTest#reconcile_streamAlive_keepsStream",
+    "io.github.lunasaw.voglander.service.live.LiveSessionGcReconcileTest#reconcile_withinGrace_skips",
+    "io.github.lunasaw.voglander.service.live.LiveSessionGcReconcileTest#reconcile_queryThrows_keepsConservatively",
+    "io.github.lunasaw.voglander.service.live.LiveSessionGcReconcileTest#reconcile_invalidResponse_keepsConservatively",
+    "io.github.lunasaw.voglander.service.live.LiveSessionGcReconcileTest#reconcile_nodeGone_skipsSession"
+  ]
+}

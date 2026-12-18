@@ -34,7 +34,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import gov.nist.javax.sip.message.SIPRequest;
-import io.github.lunasaw.voglander.manager.manager.DeviceManager;
+import io.github.lunasaw.voglander.common.enums.DeviceAgreementEnum;
 import java.util.List;
 import javax.sip.message.Response;
 import java.util.concurrent.ConcurrentHashMap;
@@ -65,11 +65,11 @@ public class CascadeMediaInviteListener {
 
     @Autowired private CascadeInviteAuthorization inviteAuthorization;
     @Autowired private CascadeRtpDestinationPolicy rtpDestinations;
-    @Autowired private DeviceManager devices;
     @Autowired private VoglanderSipClientProperties sipClient;
     @Autowired private List<CascadeLiveSource> liveSources = List.of();
     @Autowired(required = false) private List<CascadeArchiveSource> archiveSources = List.of();
     private final ConcurrentHashMap<String, CascadeLiveSource.Stream> incoming = new ConcurrentHashMap<>();
+    private final java.util.Set<String> pendingInvites = ConcurrentHashMap.newKeySet();
     private final ConcurrentHashMap<String, Long> archiveExpiry = new ConcurrentHashMap<>();
 
     /** callId → 媒体会话上下文（ssrc + 真实设备 + 上级 userId），用于 BYE 停推流；INFO 按 userId 反查。 */
@@ -80,6 +80,7 @@ public class CascadeMediaInviteListener {
     public void onInvite(ClientInviteEvent event) {
         String callId = event.getCallId();
         String userId = event.getUserId();
+        boolean claimed = false;
         try {
             GbSessionDescription sdp = (GbSessionDescription) event.getSessionDescription();
             if (sdp == null) {
@@ -93,31 +94,30 @@ public class CascadeMediaInviteListener {
                 || !inviteAuthorization.knownUpper(request)) {
                 return; // Not a configured cascade peer; do not interfere with Lab.
             }
-            var binding = inviteAuthorization.allowedChannel(request);
-            if (binding == null) {
+            var channel = inviteAuthorization.allowedChannel(request);
+            if (channel == null) {
                 ResponseCmd.sendResponse(Response.NOT_FOUND, ctx.getOriginalEvent(), ctx.getServerTransaction());
                 return;
             }
-            String cascadeChannelId = binding.getCascadeChannelId();
-            String platformId = binding.getPlatformId();
-
-            // 0. 判断：是否是级联通道（查询数据库）
-            CascadeChannelDTO channel = cascadeChannelManager.getByPlatformAndCascadeChannelId(platformId, cascadeChannelId);
-            if (channel == null) {
-                log.debug("级联 INVITE过滤: platformId={}, cascadeChannelId={} 不是级联通道", platformId, cascadeChannelId);
-                return; // 不是级联通道，不处理（可能是Lab设备）
-            }
+            if (callId == null || !pendingInvites.add(callId)) return;
+            claimed = true;
+            if (activeSessions.containsKey(callId)) return;
+            String cascadeChannelId = channel.getCascadeChannelId();
+            String platformId = channel.getPlatformId();
 
             boolean playback = isPlayback(sdp);
-            var device = devices.getDtoByDeviceId(channel.getLocalDeviceId());
-            var source = device == null ? null : liveSources.stream()
-                .filter(adapter -> playback ? adapter.supportsNativeArchive(device.getType(), channel.getLocalDeviceId())
-                    || adapter.supports(device.getType(), channel.getLocalDeviceId()) && !adapter.routesNativeArchive()
-                    : adapter.supports(device.getType(), channel.getLocalDeviceId()))
+            var target = cascadeChannelManager.forwardingTarget(channel);
+            if (target == null) {
+                ResponseCmd.sendResponse(Response.NOT_ACCEPTABLE_HERE, ctx.getOriginalEvent(), ctx.getServerTransaction());
+                return;
+            }
+            var source = liveSources.stream()
+                .filter(adapter -> playback ? adapter.supportsNativeArchive(target.getType(), channel.getLocalDeviceId())
+                    || adapter.supports(target.getType(), channel.getLocalDeviceId()) && !adapter.routesNativeArchive()
+                    : adapter.supports(target.getType(), channel.getLocalDeviceId()))
                 .findFirst().orElse(null);
-            // Archive sessions must be owned by the lower platform and bound to a mapped channel.
-            // Never silently fall back to the live RTP source or an untracked device-level INVITE.
-            if (playback || source != null || (channel.getLocalDeviceId() != null && channel.getLocalDeviceId().startsWith("onvif-"))) {
+            // Archive sessions require an adapter with an owned, channel-bound session.
+            if (playback || source != null || target == DeviceAgreementEnum.ONVIF_IPC) {
                 if (source == null || sdp.getPort() == null || sdp.getPort() < 1024 || sdp.getPort() > 65535
                     || !rtpDestinations.permits(platformId, request.getRemoteAddress(), sdp.getAddress())
                     || !isRtpSsrc(sdp.getSsrc())
@@ -128,7 +128,7 @@ public class CascadeMediaInviteListener {
                 if (sdp.getSessionType() == InviteSessionNameEnum.PLAY) {
                     startAdaptedLive(event, callId, cascadeChannelId, platformId, channel, sdp, source.acquire(channel));
                 } else if (sdp.getSessionType() == InviteSessionNameEnum.PLAY_BACK) {
-                    var archive = archiveSources.stream().filter(it -> it.supports(device.getType())).findFirst().orElse(null);
+                    var archive = archiveSources.stream().filter(it -> it.supports(target.getType())).findFirst().orElse(null);
                     if (archive == null && !source.routesNativeArchive()) {
                         ResponseCmd.sendResponse(Response.NOT_ACCEPTABLE_HERE, ctx.getOriginalEvent(), ctx.getServerTransaction());
                         return;
@@ -187,6 +187,8 @@ public class CascadeMediaInviteListener {
         } catch (Exception e) {
             log.warn("处理级联 INVITE 失败: callId={}, type={}", callId, e.getClass().getSimpleName());
             sendInviteError(event);
+        } finally {
+            if (claimed) pendingInvites.remove(callId);
         }
     }
 
@@ -213,7 +215,8 @@ public class CascadeMediaInviteListener {
 
     CascadeLiveSource.Stream archiveForControl(String callId, String platformId, CascadeChannelDTO bind) {
         var session = activeSessions.get(callId);
-        if (session == null || !java.util.Objects.equals(platformId, session.upperPlatformId)
+        if (session == null || cascadeChannelManager.forwardingTarget(bind) == null
+            || !java.util.Objects.equals(platformId, session.upperPlatformId)
             || !java.util.Objects.equals(bind.getCascadeChannelId(), session.upperUserId)
             || !java.util.Objects.equals(bind.getLocalDeviceId(), session.localDeviceId)
             || !java.util.Objects.equals(bind.getLocalChannelId(), session.localChannelId)) return null;

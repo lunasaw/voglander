@@ -2,6 +2,7 @@ package io.github.lunasaw.voglander.service.vision.plugin.events;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.lunasaw.voglander.manager.manager.vision.VisionPluginEventManager;
 
 import javax.sql.DataSource;
 import java.io.IOException;
@@ -28,11 +29,11 @@ public final class VisionClipEvidence {
     private static final Pattern SHA=Pattern.compile("[a-f0-9]{64}");
     private static final ObjectMapper JSON=new ObjectMapper();
 
-    private final DataSource data;
+    private final VisionPluginEventManager events;
     private final Clock clock;
 
     public VisionClipEvidence(DataSource data,Clock clock) {
-        this.data=Objects.requireNonNull(data);
+        this.events = new VisionPluginEventManager(Objects.requireNonNull(data));
         this.clock=Objects.requireNonNull(clock);
     }
 
@@ -73,24 +74,16 @@ public final class VisionClipEvidence {
     }
 
     private Optional<Event> event(String site,String task,long cursor)throws SQLException {
-        try(var c=data.getConnection(); var p=c.prepareStatement("""
-            SELECT execution_id,event_id,canonical_payload FROM tb_vision_plugin_event
-            WHERE site_key=? AND task_id=? AND event_cursor=?
-            """)){
-            p.setQueryTimeout(4);
-            p.setString(1,site);p.setString(2,task);p.setLong(3,cursor);
-            try(var r=p.executeQuery()){
-                if(!r.next())return Optional.empty();
-                var execution=r.getString(1);
-                var id=r.getString(2);
-                var saved=r.getString(3);
-                if(!isId(execution)||!isId(id)||saved==null||saved.length()>65_536)return Optional.empty();
-                try{
-                    var time=JSON.readTree(saved).path("time").textValue();
-                    return time==null?Optional.empty():Optional.of(new Event(site,task,execution,id,cursor,Instant.parse(time).toEpochMilli()));
-                }catch(JsonProcessingException|DateTimeException|ArithmeticException malformed){return Optional.empty();}
-            }
-        }
+        var row = events.evidence(site, task, cursor);
+        if (row == null) return Optional.empty();
+        var execution = row.execution();
+        var id = row.id();
+        var saved = row.payload();
+        if(!isId(execution)||!isId(id)||saved==null||saved.length()>65_536)return Optional.empty();
+        try{
+            var time=JSON.readTree(saved).path("time").textValue();
+            return time==null?Optional.empty():Optional.of(new Event(site,task,execution,id,cursor,Instant.parse(time).toEpochMilli()));
+        }catch(JsonProcessingException|DateTimeException|ArithmeticException malformed){return Optional.empty();}
     }
 
     private boolean valid(Event e,Binding b){

@@ -559,6 +559,56 @@ CREATE TABLE `tb_stream_proxy`
   DEFAULT CHARSET = utf8mb4
   COLLATE = utf8mb4_bin COMMENT = '流代理管理表';
 
+CREATE TABLE IF NOT EXISTS tb_stream_proxy_lifecycle (
+    proxy_id BIGINT UNSIGNED NOT NULL PRIMARY KEY,
+    generation VARCHAR(80) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    operation_id VARCHAR(80) CHARACTER SET ascii COLLATE ascii_bin
+) ENGINE=InnoDB;
+
+DELIMITER $$
+CREATE TRIGGER trg_stream_proxy_lifecycle_insert
+AFTER INSERT ON tb_stream_proxy
+FOR EACH ROW
+BEGIN
+    DECLARE next_generation VARCHAR(80);
+    SET next_generation = LOWER(HEX(RANDOM_BYTES(16)));
+    INSERT INTO tb_stream_proxy_lifecycle (proxy_id, generation)
+    VALUES (NEW.id, next_generation)
+    ON DUPLICATE KEY UPDATE generation = next_generation;
+END$$
+
+CREATE TRIGGER trg_stream_proxy_lifecycle_delete
+AFTER DELETE ON tb_stream_proxy
+FOR EACH ROW
+BEGIN
+    DELETE FROM tb_stream_proxy_lifecycle WHERE proxy_id = OLD.id;
+END$$
+
+CREATE TRIGGER trg_stream_proxy_lifecycle_update
+AFTER UPDATE ON tb_stream_proxy
+FOR EACH ROW
+BEGIN
+    DECLARE next_generation VARCHAR(80);
+    IF (NOT (OLD.online_status <=> 1) AND NEW.online_status = 1)
+        OR OLD.id <> NEW.id
+        OR NOT (CAST(OLD.proxy_key AS BINARY) <=> CAST(NEW.proxy_key AS BINARY))
+        OR NOT (CAST(OLD.server_id AS BINARY) <=> CAST(NEW.server_id AS BINARY))
+        OR NOT (CAST(OLD.app AS BINARY) <=> CAST(NEW.app AS BINARY))
+        OR NOT (CAST(OLD.stream AS BINARY) <=> CAST(NEW.stream AS BINARY))
+        OR NOT (CAST(OLD.url AS BINARY) <=> CAST(NEW.url AS BINARY))
+        OR NOT (OLD.status <=> NEW.status) THEN
+        IF OLD.id <> NEW.id THEN
+            UPDATE tb_stream_proxy_lifecycle SET proxy_id = NEW.id WHERE proxy_id = OLD.id;
+        END IF;
+        SET next_generation = LOWER(HEX(RANDOM_BYTES(16)));
+        INSERT INTO tb_stream_proxy_lifecycle (proxy_id, generation)
+        VALUES (NEW.id, next_generation)
+        ON DUPLICATE KEY UPDATE generation = next_generation;
+    END IF;
+END$$
+DELIMITER ;
+
+
 -- ----------------------------
 -- Table structure for tb_push_proxy
 -- ----------------------------
@@ -579,7 +629,9 @@ CREATE TABLE `tb_push_proxy`
     `enabled`       TINYINT(1)                                              NOT NULL DEFAULT 1 COMMENT '是否启用 1启用 0禁用',
     `description`   VARCHAR(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin           DEFAULT '' COMMENT '描述',
     `extend` TEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_bin COMMENT '扩展字段，包含vhost、retryCount、rtpType、timeoutSec等ZLM特定参数',
+    `insert_token`  CHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT '',
     PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_push_proxy_insert_token` (`insert_token`),
     UNIQUE KEY `uk_app_stream` (`app`, `stream`) USING BTREE,
     KEY `idx_push_proxy_key` (`proxy_key`) USING BTREE,
     KEY `idx_push_proxy_status` (`status`) USING BTREE,
@@ -590,6 +642,25 @@ CREATE TABLE `tb_push_proxy`
   AUTO_INCREMENT = 1
   DEFAULT CHARSET = utf8mb4
   COLLATE = utf8mb4_bin COMMENT ='推流代理管理表';
+
+
+DELIMITER $$
+CREATE TRIGGER trg_push_proxy_insert_token_insert
+BEFORE INSERT ON tb_push_proxy FOR EACH ROW
+BEGIN
+    SET NEW.insert_token = LOWER(HEX(RANDOM_BYTES(16)));
+END$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE TRIGGER trg_push_proxy_insert_token_update
+BEFORE UPDATE ON tb_push_proxy FOR EACH ROW
+BEGIN
+    IF NOT (OLD.insert_token <=> NEW.insert_token) THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'tb_push_proxy.insert_token is immutable';
+    END IF;
+END$$
+DELIMITER ;
 
 -- ----------------------------
 -- Table structure for tb_media_session

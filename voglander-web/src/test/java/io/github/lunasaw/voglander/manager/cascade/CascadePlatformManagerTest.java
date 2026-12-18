@@ -35,6 +35,27 @@ class CascadePlatformManagerTest extends BaseTest {
         return dto;
     }
 
+    @Test
+    @DisplayName("编辑平台保留原平台编号，允许修改端口和本端客户端编号")
+    void updatePreservesPlatformIdentity() {
+        String platformId = UniqueKeyFactory.deviceId();
+        Long id = cascadePlatformManager.add(buildDto(platformId));
+        CascadePlatformDTO patch = new CascadePlatformDTO();
+        patch.setId(id);
+        patch.setPlatformId(UniqueKeyFactory.deviceId());
+        patch.setPlatformPort(5062);
+        patch.setLocalClientId(UniqueKeyFactory.deviceId());
+
+        assertTrue(cascadePlatformManager.update(patch));
+
+        CascadePlatformDTO saved = cascadePlatformManager.getById(id);
+        assertEquals(platformId, saved.getPlatformId());
+        assertEquals(5062, saved.getPlatformPort());
+        assertEquals(patch.getLocalClientId(), saved.getLocalClientId());
+        assertEquals(id, cascadePlatformManager.getByPlatformId(platformId).getId());
+        assertNull(cascadePlatformManager.getByPlatformId(patch.getPlatformId()));
+    }
+
     @Nested
     @DisplayName("add - 新增上级平台")
     class Add {

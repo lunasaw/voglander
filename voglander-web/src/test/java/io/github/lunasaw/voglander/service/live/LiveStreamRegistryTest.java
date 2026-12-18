@@ -16,12 +16,12 @@ import org.springframework.data.redis.connection.RedisConnectionFactory;
 
 import io.github.lunasaw.voglander.BaseAsyncTest;
 import io.github.lunasaw.voglander.common.constant.media.MediaSessionConstant;
-import lombok.extern.slf4j.Slf4j;
+import io.github.lunasaw.voglander.test.util.ServiceAvailabilityChecker;
 
 /**
  * RedisLiveStreamRegistry 集成测试。
  * <p>
- * 依赖真实 Redis；不可用时通过 {@link org.junit.jupiter.api.Assumptions} 自动跳过。
+ * 依赖真实 Redis。默认在 Redis 不可用时跳过，integration-tests profile 下失败。
  * 覆盖：并发 incRef 幂等（8 线程 → 8）、decRef 不低于 0、putSession/getSession 往返、completeFuture 唤醒。
  * </p>
  * <p>
@@ -30,13 +30,12 @@ import lombok.extern.slf4j.Slf4j;
  *
  * @author luna
  */
-@Slf4j
 public class LiveStreamRegistryTest extends BaseAsyncTest {
 
     private static final String STREAM_ID = "gb_live_test_dev_test_ch";
 
     @Autowired
-    private LiveStreamRegistry  liveStreamRegistry;
+    private LiveStreamRegistry.Establishment  liveStreamRegistry;
 
     @Autowired
     private RedisConnectionFactory connectionFactory;
@@ -44,14 +43,13 @@ public class LiveStreamRegistryTest extends BaseAsyncTest {
     @BeforeEach
     public void checkRedisAndClean() {
         boolean available;
-        try {
-            connectionFactory.getConnection().ping();
+        try (var connection = connectionFactory.getConnection()) {
+            connection.ping();
             available = true;
         } catch (Exception e) {
-            log.warn("Redis 不可用，跳过测试: {}", e.getMessage());
             available = false;
         }
-        org.junit.jupiter.api.Assumptions.assumeTrue(available, "Redis 不可用，跳过");
+        ServiceAvailabilityChecker.requireAvailable(available, "Redis 不可用");
         liveStreamRegistry.remove(STREAM_ID);
     }
 
@@ -133,6 +131,26 @@ public class LiveStreamRegistryTest extends BaseAsyncTest {
         // 应在超时前被唤醒
         assertDoesNotThrow(() -> future.get(3, TimeUnit.SECONDS));
         assertTrue(future.isDone());
+    }
+
+    @Test
+    void replacementRejectsStaleCompletion() {
+        var old = new CompletableFuture<Void>();
+        var current = new CompletableFuture<Void>();
+        liveStreamRegistry.registerFuture(STREAM_ID, "A", "rtp", old);
+        liveStreamRegistry.registerFuture(STREAM_ID, "B", "rtp", current);
+
+        assertFalse(liveStreamRegistry.completeFromHook(STREAM_ID, "A", "rtp"));
+        assertFalse(liveStreamRegistry.completeFromHook(STREAM_ID, "B", "proxy"));
+        assertFalse(liveStreamRegistry.completeFromHook(STREAM_ID, "B", null));
+        assertFalse(liveStreamRegistry.completeFromHook(STREAM_ID + "-other", "B", "rtp"));
+        assertFalse(old.isDone());
+        liveStreamRegistry.cancelFuture(STREAM_ID, old);
+        assertTrue(old.isCancelled());
+        assertFalse(current.isDone());
+        assertTrue(liveStreamRegistry.completeFromHook(STREAM_ID, "B", "rtp"));
+        assertTrue(current.isDone());
+        assertFalse(liveStreamRegistry.completeFromHook(STREAM_ID, "B", "rtp"));
     }
 
     @Test

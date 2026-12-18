@@ -9,6 +9,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.util.Assert;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 
 import io.github.lunasaw.voglander.common.constant.cascade.CascadeConstant;
 import io.github.lunasaw.voglander.manager.assembler.CascadeAssembler;
@@ -67,24 +68,27 @@ public class CascadeSubscribeManager {
         return cascadeSubscribeService.updateById(existing);
     }
 
-    /** 主动推送时取目标上级清单：某类信息的全部 ACTIVE 订阅 */
+    /** 主动推送时取该类型仍有效的订阅。 */
     public List<CascadeSubscribeDTO> listActiveByType(CascadeConstant.SubType type) {
         Assert.notNull(type, "subType 不能为空");
-        LambdaQueryWrapper<CascadeSubscribeDO> qw = new LambdaQueryWrapper<>();
-        qw.eq(CascadeSubscribeDO::getSubType, type.name())
-          .eq(CascadeSubscribeDO::getStatus, CascadeConstant.SubStatus.ACTIVE);
-        return cascadeSubscribeService.list(qw).stream().map(CascadeAssembler::toDTO).toList();
+        return listActive(new LambdaQueryWrapper<CascadeSubscribeDO>()
+            .eq(CascadeSubscribeDO::getSubType, type.name()));
     }
 
-    /** 平台维度的全部 ACTIVE 订阅 */
+    /** 平台维度仍有效的订阅。 */
     public List<CascadeSubscribeDTO> listActiveByPlatform(String platformId) {
         if (platformId == null) {
             return List.of();
         }
-        LambdaQueryWrapper<CascadeSubscribeDO> qw = new LambdaQueryWrapper<>();
-        qw.eq(CascadeSubscribeDO::getPlatformId, platformId)
-          .eq(CascadeSubscribeDO::getStatus, CascadeConstant.SubStatus.ACTIVE);
-        return cascadeSubscribeService.list(qw).stream().map(CascadeAssembler::toDTO).toList();
+        return listActive(new LambdaQueryWrapper<CascadeSubscribeDO>()
+            .eq(CascadeSubscribeDO::getPlatformId, platformId));
+    }
+
+    /** 清理前状态可能仍为 ACTIVE，只有到期时间明确且仍在未来的订阅才有效。 */
+    private List<CascadeSubscribeDTO> listActive(LambdaQueryWrapper<CascadeSubscribeDO> query) {
+        query.eq(CascadeSubscribeDO::getStatus, CascadeConstant.SubStatus.ACTIVE)
+            .gt(CascadeSubscribeDO::getExpireTime, LocalDateTime.now());
+        return cascadeSubscribeService.list(query).stream().map(CascadeAssembler::toDTO).toList();
     }
 
     public CascadeSubscribeDTO getByPlatformAndType(String platformId, CascadeConstant.SubType type) {
@@ -94,17 +98,13 @@ public class CascadeSubscribeManager {
     /** 过期清理：将 expire_time 早于 now 的 ACTIVE 记录标为 EXPIRED，返回清理条数 */
     public int cleanExpired(LocalDateTime now) {
         LocalDateTime cutoff = now != null ? now : LocalDateTime.now();
-        LambdaQueryWrapper<CascadeSubscribeDO> qw = new LambdaQueryWrapper<>();
-        qw.eq(CascadeSubscribeDO::getStatus, CascadeConstant.SubStatus.ACTIVE)
-          .isNotNull(CascadeSubscribeDO::getExpireTime)
-          .lt(CascadeSubscribeDO::getExpireTime, cutoff);
-        List<CascadeSubscribeDO> expired = cascadeSubscribeService.list(qw);
-        if (expired.isEmpty()) {
-            return 0;
-        }
-        expired.forEach(d -> d.setStatus(CascadeConstant.SubStatus.EXPIRED));
-        cascadeSubscribeService.updateBatchById(expired);
-        return expired.size();
+        // 写入时再判断是否到期，避免旧快照覆盖并发续订的 SN 和有效期。
+        LambdaUpdateWrapper<CascadeSubscribeDO> update = new LambdaUpdateWrapper<>();
+        update.eq(CascadeSubscribeDO::getStatus, CascadeConstant.SubStatus.ACTIVE)
+            .isNotNull(CascadeSubscribeDO::getExpireTime)
+            .lt(CascadeSubscribeDO::getExpireTime, cutoff)
+            .set(CascadeSubscribeDO::getStatus, CascadeConstant.SubStatus.EXPIRED);
+        return cascadeSubscribeService.getBaseMapper().update(null, update);
     }
 
     private CascadeSubscribeDO getDOByPlatformAndType(String platformId, CascadeConstant.SubType type) {

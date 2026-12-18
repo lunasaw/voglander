@@ -4,6 +4,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
+import io.github.lunasaw.voglander.common.constant.media.MediaSessionConstant;
 import io.github.lunasaw.voglander.common.event.AlarmCreatedEvent;
 import io.github.lunasaw.voglander.common.event.NodeExitedEvent;
 import io.github.lunasaw.voglander.common.event.StreamOfflineEvent;
@@ -21,7 +22,7 @@ import java.util.Map;
  * 直播流 Spring 事件监听器。
  * <p>
  * 消费 integration 层发布的 {@link StreamReadyEvent} / {@link NodeExitedEvent}，
- * 处理首播 future 唤醒、SSE 推送、节点故障流关闭等，
+ * 处理首播 future 唤醒、告警 SSE 推送、节点故障流关闭等，
  * 不直接依赖 integration 层 Bean，打破 service↔integration 循环依赖。
  * </p>
  *
@@ -41,14 +42,14 @@ public class LiveStreamEventListener {
     private MediaPlayService    mediaPlayService;
 
     /**
-     * 流上线：唤醒本节点首播 future + 推 SSE live.ready。
+     * 流上线：唤醒本节点首播 future。
      */
     @EventListener
     public void onStreamReady(StreamReadyEvent event) {
         String streamId = event.getStreamId();
-        log.info("流上线事件, streamId={}", streamId);
-        liveStreamRegistry.completeFuture(streamId);
-        sseEventBus.publish(new SseEvent("live.ready", Map.of("streamId", streamId)));
+        if (liveStreamRegistry.completeFromHook(streamId, event.getServerId(), event.getApp())) {
+            log.info("收到候选首播回调, streamId={}, serverId={}, app={}", streamId, event.getServerId(), event.getApp());
+        }
     }
 
     /**
@@ -61,27 +62,22 @@ public class LiveStreamEventListener {
         List<MediaSessionDTO> activeSessions = mediaSessionManager.getActiveSessionsByNode(serverId);
         for (MediaSessionDTO session : activeSessions) {
             try {
-                mediaSessionManager.forceClose(session.getId());
-                if (session.getStreamId() != null) {
-                    liveStreamRegistry.remove(session.getStreamId());
-                    sseEventBus.publish(new SseEvent("live.closed",
-                        Map.of("streamId", session.getStreamId(), "reason", "node_exited")));
-                }
+                mediaPlayService.closeOnNodeExit(session);
             } catch (Exception e) {
                 log.warn("关闭节点退出会话失败, sessionId={}: {}", session.getId(), e.getMessage());
             }
         }
-        log.info("节点退出处理完成, serverId={}, 关闭会话数={}", serverId, activeSessions.size());
+        log.info("节点退出处理完成, serverId={}, 候选会话数={}", serverId, activeSessions.size());
     }
 
     /**
-     * 流下线 / 无人观看到点：委托 {@link MediaPlayService#closeStream(String, String)} 做标准 BYE 收尾
+     * 流下线 / 无人观看到点：委托 {@link MediaPlayService#closeStreamFromNode} 核对节点后做标准 BYE 收尾
      * （closeRtpServer + sendBye + 标 CLOSED + SSE live.closed + 清缓存 + 删 pending key）。
      * <p>
      * 符合 SIP/GB28181：established 对话由平台作为 UAC 主动发 BYE 终止，而非单方面删缓存
      * （否则设备侧对话泄漏、rtp 设备仍推流）。由 ZLM {@code onStreamChanged(regist=false)}
      * 与 {@code onStreamNoneReader} 驱动，覆盖 rtp 直播流（不依赖 StreamProxy 表）。
-     * 幂等：{@code closeStream} 内按 streamId 查会话，已 CLOSED / 无会话也尽力收尾，不阻断。
+     * 流标识可跨节点复用，必须把来源传到实际关流处，避免旧节点的迟到事件误关新会话。
      * </p>
      */
     @EventListener
@@ -90,9 +86,14 @@ public class LiveStreamEventListener {
         if (streamId == null || streamId.isBlank()) {
             return;
         }
-        log.info("流下线事件, streamId={}, serverId={}, reason={}",
-            streamId, event.getServerId(), event.getReason());
-        mediaPlayService.closeStream(streamId, event.getReason());
+        // ZLM 同节点的不同应用可复用流名。RTP 超时和旧事件没有 app，仍按原节点校验处理。
+        String app = event.getApp();
+        if (app != null && !app.isBlank() && !MediaSessionConstant.ZLM_APP.equals(app)) {
+            return;
+        }
+        log.info("流下线事件, app={}, streamId={}, serverId={}, reason={}",
+            app, streamId, event.getServerId(), event.getReason());
+        mediaPlayService.closeStreamFromNode(streamId, event.getServerId(), event.getReason());
     }
 
     /**

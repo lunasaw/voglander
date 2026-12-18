@@ -196,10 +196,7 @@ class OnvifCascadeArchiveSource implements CascadeArchiveSource {
                            OnvifClient.Credentials auth) {}
 
     private Session session(CascadeChannelDTO channel) throws Exception {
-        String id=channel.getLocalDeviceId();
-        if (id==null || !id.matches("onvif-[a-f0-9-]{36}") || !id.equals(channel.getLocalChannelId()))
-            throw unavailable();
-        var camera=devices.get(id.substring("onvif-".length()));
+        var camera = devices.cascadeCamera(channel.getLocalDeviceId(), channel.getLocalChannelId());
         URI endpoint=network.device(camera.address());
         var trust=credentials.trust(camera);
         if (trust==null || trust.manufacturer().isBlank() || trust.serial().isBlank()) throw unavailable();

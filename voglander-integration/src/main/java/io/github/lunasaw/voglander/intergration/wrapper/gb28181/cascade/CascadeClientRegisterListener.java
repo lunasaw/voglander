@@ -1,84 +1,70 @@
 package io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade;
 
-import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.Executor;
 
-import io.github.lunasaw.gbproxy.client.eventbus.event.ClientRegisterSuccessEvent;
-import io.github.lunasaw.gbproxy.client.eventbus.event.ClientRegisterFailureEvent;
-import io.github.lunasaw.voglander.common.constant.cascade.CascadeConstant;
-import io.github.lunasaw.voglander.common.event.SseRelayEvent;
-import io.github.lunasaw.voglander.manager.manager.CascadePlatformManager;
-import io.github.lunasaw.voglander.manager.domaon.dto.cascade.CascadePlatformDTO;
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
+import javax.sip.ResponseEvent;
+import javax.sip.address.SipURI;
+import javax.sip.header.CSeqHeader;
+import javax.sip.header.CallIdHeader;
+import javax.sip.header.ToHeader;
+import javax.sip.message.Request;
+import javax.sip.message.Response;
+
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
+import io.github.lunasaw.voglander.common.constant.cascade.CascadeConstant.RegisterStatus;
+import io.github.lunasaw.voglander.common.event.SseRelayEvent;
+import lombok.extern.slf4j.Slf4j;
+
 /**
- * 监听 GB28181 客户端注册事件，同步更新 tb_cascade_platform.register_status，
- * 并通过 SSE topic {@code cascade.register} 推送状态变更给前端（前端列表实时刷新）。
+ * SDK 1.8.10 的注册成功和失败事件不携带 Call-ID，无法区分同号的两次注册。
+ * 在原 SIP 监听点读取 REGISTER 响应的 Call-ID 与 To，不消费报文，认证与重定向仍由 SDK 处理。
  */
 @Slf4j
 @Component
-@RequiredArgsConstructor
 public class CascadeClientRegisterListener {
 
-    private final CascadePlatformManager    cascadePlatformManager;
-    private final ApplicationEventPublisher eventPublisher;
+    private final CascadeClientScheduler scheduler;
+    private final ApplicationEventPublisher publisher;
+    private final Executor executor;
 
-    @EventListener
-    public void onRegisterSuccess(ClientRegisterSuccessEvent event) {
-        String eventUserId = event.getUserId();
-        CascadePlatformDTO platform = resolvePlatform(eventUserId);
-        if (platform != null) {
-            cascadePlatformManager.updateRegisterStatus(platform.getId(), CascadeConstant.RegisterStatus.ONLINE);
-            publishRegisterStatus(platform.getPlatformId(), CascadeConstant.RegisterStatus.ONLINE);
-            log.info("级联注册成功: eventUserId={}, platformId={}, localClientId={}",
-                eventUserId, platform.getPlatformId(), platform.getLocalClientId());
-        } else {
-            log.warn("收到级联注册成功事件但未找到平台配置: eventUserId={}", eventUserId);
+    public CascadeClientRegisterListener(CascadeClientScheduler scheduler, ApplicationEventPublisher publisher,
+                                         @Qualifier("sipNotifierExecutor") Executor executor) {
+        this.scheduler = scheduler;
+        this.publisher = publisher;
+        this.executor = executor;
+    }
+
+    public void onResponse(ResponseEvent event) {
+        try {
+            observeRegistration(event.getResponse());
+        } catch (RuntimeException e) {
+            // 观察器异常不能阻断原监听器对响应的分发。
+            log.warn("级联注册响应观察失败: type={}", e.getClass().getSimpleName());
         }
     }
 
-    @EventListener
-    public void onRegisterFailure(ClientRegisterFailureEvent event) {
-        String eventUserId = event.getUserId();
-        CascadePlatformDTO platform = resolvePlatform(eventUserId);
-        if (platform != null) {
-            cascadePlatformManager.updateRegisterStatus(platform.getId(), CascadeConstant.RegisterStatus.FAILED);
-            publishRegisterStatus(platform.getPlatformId(), CascadeConstant.RegisterStatus.FAILED);
-            log.warn("级联注册失败: eventUserId={}, platformId={}, localClientId={}, statusCode={}",
-                eventUserId, platform.getPlatformId(), platform.getLocalClientId(), event.getStatusCode());
-        } else {
-            log.warn("收到级联注册失败事件但未找到平台配置: eventUserId={}, statusCode={}",
-                eventUserId, event.getStatusCode());
-        }
-    }
+    private void observeRegistration(Response response) {
+        if (response == null || !(response.getHeader(CSeqHeader.NAME) instanceof CSeqHeader seq)
+            || !Request.REGISTER.equals(seq.getMethod())) return;
+        int code = response.getStatusCode();
+        if (code < 200 || code > 699 || code == Response.UNAUTHORIZED
+            || code == Response.MOVED_PERMANENTLY || code == Response.MOVED_TEMPORARILY) return;
+        if (!(response.getHeader(CallIdHeader.NAME) instanceof CallIdHeader id)
+            || !(response.getHeader(ToHeader.NAME) instanceof ToHeader to) || to.getAddress() == null
+            || !(to.getAddress().getURI() instanceof SipURI uri)) return;
+        String callId = id.getCallId();
+        String userId = uri.getUser();
+        if (callId == null || callId.isBlank() || userId == null || userId.isBlank()) return;
 
-    /**
-     * 框架注册响应事件的 userId 来自 REGISTER 响应 To 头，通常是上级平台 platformId；
-     * 兼容旧测试/旧事件里传 localClientId 的情况，避免状态卡在 REGISTERING。
-     */
-    private CascadePlatformDTO resolvePlatform(String eventUserId) {
-        if (eventUserId == null) {
-            return null;
-        }
-        CascadePlatformDTO platform = cascadePlatformManager.getByPlatformId(eventUserId);
-        return platform != null ? platform : cascadePlatformManager.getByLocalClientId(eventUserId);
-    }
-
-    /**
-     * 推送注册状态变更到 SSE topic {@code cascade.register}。
-     *
-     * @param platformId     上级平台国标 ID
-     * @param registerStatus 注册状态（0离线 1在线 2注册中 3失败）
-     */
-    private void publishRegisterStatus(String platformId, int registerStatus) {
-        Map<String, Object> data = new HashMap<>();
-        data.put("platformId", platformId);
-        data.put("registerStatus", registerStatus);
-        data.put("ts", System.currentTimeMillis());
-        eventPublisher.publishEvent(new SseRelayEvent("cascade.register", data));
+        int status = code == Response.OK ? RegisterStatus.ONLINE : RegisterStatus.FAILED;
+        executor.execute(() -> scheduler.completeRegistration(userId, callId, status, platformId -> {
+            publisher.publishEvent(new SseRelayEvent("cascade.register", Map.of(
+                "platformId", platformId, "registerStatus", status, "ts", System.currentTimeMillis())));
+            log.info("级联注册结果: platformId={}, statusCode={}", platformId, code);
+        }));
     }
 }

@@ -28,6 +28,7 @@ import io.github.lunasaw.voglander.manager.manager.DeviceChannelManager;
 import io.github.lunasaw.voglander.manager.manager.DeviceManager;
 import io.github.lunasaw.voglander.manager.manager.ImageCollectionConfigManager;
 import io.github.lunasaw.voglander.manager.manager.BizTaskManager;
+import io.github.lunasaw.voglander.manager.manager.ImageCollectionRegionBindingManager;
 import io.github.lunasaw.voglander.service.task.BizTaskCreateService;
 import io.github.lunasaw.voglander.client.domain.task.TaskCreateCommand;
 import io.github.lunasaw.voglander.client.domain.task.TaskCapabilities;
@@ -72,8 +73,8 @@ class ImageCollectionApplicationServiceTest {
 
     @Test
     void regionalCreateFreezesActualBindingNotClientSelection() {
-        var bindings = org.mockito.Mockito.mock(ImageCollectionRegionBindingStore.class);
-        when(bindings.current()).thenReturn(new ImageCollectionRegionBindingStore.Row(0, null, null));
+        var bindings = org.mockito.Mockito.mock(ImageCollectionRegionBindingManager.class);
+        when(bindings.current()).thenReturn(new ImageCollectionRegionBindingManager.Revision(0, null, null));
         service.setRegions(new ImageCollectionRegionService(
             new io.github.lunasaw.voglander.service.tianyan.TianyanRegionCatalog(false, "", "", ""),
             deviceManager, channelManager, bindings, "fixture-v1", "d1/c1=440100"));

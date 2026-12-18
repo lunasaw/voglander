@@ -2,6 +2,7 @@ package io.github.lunasaw.voglander.manager.event;
 
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
 import io.github.lunasaw.voglander.client.domain.event.DeviceEvent;
@@ -30,7 +31,9 @@ public class EventShard {
 
     private final InboundEventDispatcher dispatcher;
 
-    private volatile boolean running = true;
+    private volatile boolean accepting = true;
+    private volatile boolean forced;
+    private final AtomicInteger pendingOffers = new AtomicInteger();
 
     private final AtomicLong processedCount = new AtomicLong(0);
 
@@ -47,7 +50,8 @@ public class EventShard {
      */
     public void start() {
         log.info("EventShard-{} 启动消费", shardId);
-        while (running) {
+        // 先看入口，再看仍可能入队的生产者，最后看队列，避免空队列与最后一次投递竞争。
+        while (!forced && (accepting || pendingOffers.get() != 0 || !queue.isEmpty())) {
             try {
                 DeviceEvent event = queue.poll(1, TimeUnit.SECONDS);
                 if (event != null) {
@@ -76,10 +80,17 @@ public class EventShard {
      * @return true=入队成功，false=已丢弃
      */
     public boolean offer(DeviceEvent event) {
-        if (event == null) {
-            return false;
+        if (event == null || !accepting) return false;
+        pendingOffers.incrementAndGet();
+        try {
+            // 关闭前已获准的投递沿用原有等待上限，消费线程会等它完成。
+            return accepting && enqueue(event);
+        } finally {
+            pendingOffers.decrementAndGet();
         }
+    }
 
+    private boolean enqueue(DeviceEvent event) {
         // 判断是否为冗余 Keepalive
         boolean isKeepalive = "Keepalive".equals(event.name())
             || ("Notify".equals(event.group()) && "Keepalive".equals(event.name()));
@@ -112,11 +123,16 @@ public class EventShard {
     }
 
     /**
-     * 停止消费。
+     * 停止接收新事件，按原顺序消费已接收的事件。
      */
     public void shutdown() {
+        accepting = false;
         log.info("EventShard-{} 准备停止，队列剩余 {} 事件", shardId, queue.size());
-        running = false;
+    }
+
+    void forceStop() {
+        accepting = false;
+        forced = true;
     }
 
     /**

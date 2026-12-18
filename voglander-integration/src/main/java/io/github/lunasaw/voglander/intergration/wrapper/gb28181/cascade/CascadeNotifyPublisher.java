@@ -52,11 +52,11 @@ public class CascadeNotifyPublisher {
      */
     public void pushCatalogChange(String localDeviceId, String localChannelId, String event) {
         for (CascadeSubscribeDTO sub : cascadeSubscribeManager.listActiveByType(SubType.CATALOG)) {
-            CascadeChannelDTO ch = cascadeChannelManager.getByPlatformAndChannel(sub.getPlatformId(), localChannelId);
+            CascadeChannelDTO ch = enabledChannel(sub.getPlatformId(), localChannelId);
             if (ch == null) {
                 continue; // 该上级未暴露此通道
             }
-            Endpoint ep = endpoint(sub.getPlatformId());
+            Endpoint ep = endpoint(sub.getPlatformId(), true);
             if (ep == null) {
                 continue;
             }
@@ -73,17 +73,17 @@ public class CascadeNotifyPublisher {
     public void pushAlarm(String localDeviceId, String localChannelId, String alarmType,
         String alarmPriority, String alarmTime) {
         for (CascadeSubscribeDTO sub : cascadeSubscribeManager.listActiveByType(SubType.ALARM)) {
-            CascadeChannelDTO ch = cascadeChannelManager.getByPlatformAndChannel(sub.getPlatformId(), localChannelId);
+            CascadeChannelDTO ch = enabledChannel(sub.getPlatformId(), localChannelId);
             // 通道级告警须找到映射；设备级告警(channelId 为空)用平台 localClientId 兜底
             String cascadeDeviceId = ch != null ? ch.getCascadeChannelId() : null;
             if (cascadeDeviceId == null && localChannelId != null) {
                 continue; // 指明了通道但该上级未暴露 → 跳过
             }
-            Endpoint ep = endpoint(sub.getPlatformId());
+            Endpoint ep = endpoint(sub.getPlatformId(), true);
             if (ep == null) {
                 continue;
             }
-            String targetDeviceId = cascadeDeviceId != null ? cascadeDeviceId : ep.to.getUserId();
+            String targetDeviceId = cascadeDeviceId != null ? cascadeDeviceId : ep.from.getUserId();
             DeviceAlarmNotify notify = new DeviceAlarmNotify();
             notify.setCmdType(CmdTypeEnum.ALARM.getType());
             notify.setSn(sub.getSn());
@@ -103,7 +103,7 @@ public class CascadeNotifyPublisher {
             if (cascadeDeviceId == null && e.getChannelId() != null) {
                 continue;
             }
-            Endpoint ep = endpoint(sub.getPlatformId());
+            Endpoint ep = endpoint(sub.getPlatformId(), false);
             if (ep == null) {
                 continue;
             }
@@ -120,11 +120,19 @@ public class CascadeNotifyPublisher {
         }
     }
 
-    /** 构造某上级的 From/To 端点；平台不存在则 null。 */
-    private Endpoint endpoint(String platformId) {
+    private CascadeChannelDTO enabledChannel(String platformId, String localChannelId) {
+        CascadeChannelDTO channel = cascadeChannelManager.getByPlatformAndChannel(platformId, localChannelId);
+        return channel != null && Integer.valueOf(1).equals(channel.getEnabled()) ? channel : null;
+    }
+
+    /** 目录与告警订阅可跨越停用期，发送时须复核平台当前状态。 */
+    private Endpoint endpoint(String platformId, boolean requireEnabled) {
         CascadePlatformDTO platform = cascadePlatformManager.getByPlatformId(platformId);
         if (platform == null) {
             log.warn("级联推送找不到上级平台配置: platformId={}", platformId);
+            return null;
+        }
+        if (requireEnabled && !Integer.valueOf(1).equals(platform.getEnabled())) {
             return null;
         }
         FromDevice from = cascadeDeviceSupplier.buildFromDevice(platform);

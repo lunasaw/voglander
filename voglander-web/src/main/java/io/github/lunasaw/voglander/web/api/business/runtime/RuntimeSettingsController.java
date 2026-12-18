@@ -2,6 +2,7 @@ package io.github.lunasaw.voglander.web.api.business.runtime;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.databind.JsonNode;
+import io.github.lunasaw.voglander.manager.manager.RuntimeSettingsManager;
 import io.github.lunasaw.voglander.common.domain.AjaxResult;
 import io.github.lunasaw.voglander.web.config.ProtocolLabRuntimeSettings;
 import java.time.Instant;
@@ -36,8 +37,8 @@ public class RuntimeSettingsController {
         @PathVariable("key") String key, @RequestBody JsonNode request) {
         // Authenticate before disclosing definitions or validation details.
         protocol.requireAdmin(token);
-        boolean pluginKey = RuntimeSettingsStore.Definition.PYTHON_PLUGIN_MANAGEMENT_ENABLED.id().equals(key);
-        if (!pluginKey && !RuntimeSettingsStore.Definition.PROTOCOL_LAB_ENABLED.id().equals(key)) {
+        boolean pluginKey = RuntimeSettingsManager.Definition.PYTHON_PLUGIN_MANAGEMENT_ENABLED.id().equals(key);
+        if (!pluginKey && !RuntimeSettingsManager.Definition.PROTOCOL_LAB_ENABLED.id().equals(key)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "未知运行设置");
         }
         if (!request.isObject() || request.size() != 2 || !request.path("value").isBoolean()

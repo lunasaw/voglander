@@ -1,0 +1,14 @@
+{
+  "files": [
+    "voglander-manager/src/main/java/io/github/lunasaw/voglander/manager/manager/DeviceChannelManager.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/manager/manager/OfflineCascadeContentionTest.java"
+  ],
+  "reason": "#378 关闭分片后经原四线程通知器重放长目录与设备离线竞争，核对正常顺序、其他设备、更新的上线、级联开关、分批及 SQL 和分页状态。",
+  "fixture": "redis",
+  "tests": [
+    "io.github.lunasaw.voglander.manager.manager.OfflineCascadeContentionTest#sequentialOfflineCascadesOnlyOwnChannels",
+    "io.github.lunasaw.voglander.manager.manager.OfflineCascadeContentionTest#longCatalogDoesNotLoseOffline",
+    "io.github.lunasaw.voglander.manager.manager.OfflineCascadeContentionTest#newerOnlineSupersedesWaitingOffline",
+    "io.github.lunasaw.voglander.manager.manager.OfflineCascadeContentionTest#disabledCascadeLeavesChannelsOnline"
+  ]
+}
