@@ -12,7 +12,7 @@ import javax.sql.DataSource;
 
 /**
  * Durable, append-only cascade identity binding. Not a media-stop, authorization,
- * or lease-recovery service. No production caller is registered in this change.
+ * or lease-recovery service.
  */
 public final class CascadeAttemptStore {
     private static final String COLUMNS = "attempt_id, leg, site_id, peer_id, owner_epoch, node_id, node_epoch, "
