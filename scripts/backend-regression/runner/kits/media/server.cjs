@@ -1,6 +1,8 @@
 const http = require('node:http')
 const assert = require('node:assert/strict')
 const routes=['pauseStream','seekStream','setStreamSpeed','getMediaList','getApiList','addStreamProxy','delStreamProxy','addStreamPusherProxy','delStreamPusherProxy','getServerConfig','isMediaOnline']
+routes.push('listStreamProxy')
+const proxies = new Map()
 const allowed=new Set(routes)
 const values={
  getServerConfig:[{'general.mediaServerId':'qa-media','http.port':'19192','rtsp.port':'554','rtmp.port':'1935'}],
@@ -26,6 +28,13 @@ http.createServer(async(req,res)=>{
   log('whep',{ok:true});return ok('application/sdp',201,'v=0\r\ns=qa-answer\r\n')
  }
  if(!allowed.has(op)){log('unmatched',{path:u.pathname.slice(0,120)});return fail()}
+ if (op==='addStreamProxy') {
+  const key = [data.vhost,data.app,data.stream].join('/')
+  assert.equal(key,values.addStreamProxy.key)
+  proxies.set(key,values.addStreamProxy)
+ }
+ if (op==='delStreamProxy') values.delStreamProxy.flag=proxies.delete(data.key)
+ if (op==='listStreamProxy') values.listStreamProxy=[...proxies.values()]
  log(op,Object.fromEntries(['pause','position','speed','app','stream','vhost','key','schema'].filter(k=>data[k]!==undefined).map(k=>[k,data[k]])))
  return ok('application/json',200,JSON.stringify({code:0,msg:'fixture',data:values[op]??'ok',online:true,result:true,exist:true}))
 }).listen(19192,'127.0.0.1')

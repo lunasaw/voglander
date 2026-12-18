@@ -21,6 +21,9 @@ final class SqliteSchemaContract {
     static final String RUNTIME_KEY = "1.0.35-cascade-media-lifecycle";
     private static final String STREAM_PROXY_KEY = "1.0.36-stream-proxy-lifecycle";
     private static final String PUSH_PROXY_KEY = "1.0.37-push-proxy-insert-token";
+    private static final String PAIR_KEY = "1.0.38-managed-cascade-pair";
+    private static final String PAIR_TABLE = "tb_cascade_media_pair";
+    private static final String RECEIVER_TABLE = "tb_cascade_receiver";
     private static final String PUSH_PROXY = "tb_push_proxy";
     private static final String PUSH_PROXY_INDEX = "uk_push_proxy_insert_token";
     private static final String ROLLBACK = "schema_migration_rollback";
@@ -41,11 +44,13 @@ final class SqliteSchemaContract {
     private final Table streamProxyLifecycle;
     private final Map<String, String> streamProxyTriggers;
 
+    private final Map<String, Table> managedTables;
     private final Table pushProxyWithToken;
     private final Map<String, String> pushProxyTriggers;
 
     private SqliteSchemaContract(Map<String, Table> required, Table streamProxyLifecycle, Map<String, String> streamProxyTriggers,
-                                 Table pushProxyWithToken, Map<String, String> pushProxyTriggers) {
+                                 Table pushProxyWithToken, Map<String, String> pushProxyTriggers, Map<String, Table> managedTables) {
+        this.managedTables = managedTables;
         this.required = required;
         this.streamProxyLifecycle = streamProxyLifecycle;
         this.streamProxyTriggers = streamProxyTriggers;
@@ -61,7 +66,8 @@ final class SqliteSchemaContract {
     // empty in-memory connection never receives application rows or the application's JDBC URL.
     static SqliteSchemaContract fromScripts(ResourceDatabasePopulator initial, ResourceDatabasePopulator runtime,
                                             ResourceDatabasePopulator streamProxyScripts,
-                                            ResourceDatabasePopulator pushProxyScripts) throws SQLException {
+                                            ResourceDatabasePopulator pushProxyScripts,
+                                            ResourceDatabasePopulator pairScripts) throws SQLException {
         try (Connection reference = DriverManager.getConnection("jdbc:sqlite::memory:")) {
             initial.populate(reference);
             runtime.populate(reference);
@@ -72,8 +78,10 @@ final class SqliteSchemaContract {
             }
             streamProxyScripts.populate(reference);
             pushProxyScripts.populate(reference);
+            pairScripts.populate(reference);
             return new SqliteSchemaContract(tables, Table.read(reference, STREAM_PROXY_LIFECYCLE), streamProxyTriggers(reference),
-                Table.read(reference, PUSH_PROXY), pushProxyTriggers(reference));
+                Table.read(reference, PUSH_PROXY), pushProxyTriggers(reference),
+                Map.of(PAIR_TABLE, Table.read(reference, PAIR_TABLE), RECEIVER_TABLE, Table.read(reference, RECEIVER_TABLE)));
         }
     }
 
@@ -106,7 +114,8 @@ final class SqliteSchemaContract {
         // 1.0.8 carries tb_export_task. A completed group may never disappear under its migration key.
         Set<String> history = migrationKeys(connection, actual);
         verifyStreamProxyMigrationState(connection, actual, history);
-        verifyPushProxyMigrationState(connection, actual, history);
+        var pushState = verifyPushProxyMigrationState(connection, actual, history);
+        verifyPairMigration(connection, actual, history, pushState != PushProxyMigrationState.PENDING);
         boolean taskApplied = history.contains(SqliteBusinessTaskSchemaMigrator.MIGRATION_KEY);
         boolean imageApplied = history.contains(SqliteImageSchemaMigrator.MIGRATION_KEY);
         if (imageApplied && !taskApplied) {
@@ -232,6 +241,36 @@ final class SqliteSchemaContract {
         }
     }
 
+    private boolean verifyPairMigration(Connection connection, Set<String> actual, Set<String> history,
+                                        boolean hasPrevious) throws SQLException {
+        if (!history.contains(PAIR_KEY)) {
+            for (String name : managedTables.keySet()) {
+                if (actual.contains(name)) throw incompatible(name + " 缺少迁移记录 " + PAIR_KEY);
+            }
+            return false;
+        }
+        if (!hasPrevious) throw incompatible(HISTORY + " 缺少 " + PUSH_PROXY_KEY);
+        verifyManagedTables(connection, actual);
+        return true;
+    }
+
+    private void verifyManagedTables(Connection connection, Set<String> actual) throws SQLException {
+        for (var entry : managedTables.entrySet()) {
+            String name = entry.getKey();
+            if (!actual.contains(name)) throw incompatible("缺表 " + name);
+            entry.getValue().verify(name, Table.read(connection, name));
+        }
+    }
+
+    void migrateManagedPair(Connection connection, ResourceDatabasePopulator script) throws SQLException {
+        var actual = tables(connection);
+        var history = migrationKeys(connection, actual);
+        if (verifyPairMigration(connection, actual, history, history.contains(PUSH_PROXY_KEY))) return;
+        script.populate(connection);
+        verifyManagedTables(connection, tables(connection));
+        if (recordMigration(connection, PAIR_KEY) != 1) throw incompatible(HISTORY + " 未能登记 " + PAIR_KEY);
+    }
+
     private enum PushProxyMigrationState {
         PENDING, APPLIED, ROLLED_BACK
     }
@@ -345,6 +384,8 @@ final class SqliteSchemaContract {
         owners.put(STREAM_PROXY_LIFECYCLE, STREAM_PROXY_LIFECYCLE);
         owners.put(PUSH_PROXY_INDEX, PUSH_PROXY);
         owners.put(ROLLBACK, ROLLBACK);
+        owners.put(PAIR_TABLE, PAIR_TABLE);
+        owners.put(RECEIVER_TABLE, RECEIVER_TABLE);
         try (var statement = connection.createStatement();
             var rows = statement.executeQuery("SELECT type, name, tbl_name FROM main.sqlite_master WHERE type <> 'trigger'")) {
             while (rows.next()) {
@@ -387,7 +428,7 @@ final class SqliteSchemaContract {
                 String key = rows.getString(1);
                 if ((!SqliteBusinessTaskSchemaMigrator.MIGRATION_KEY.equals(key)
                     && !SqliteImageSchemaMigrator.MIGRATION_KEY.equals(key) && !RUNTIME_KEY.equals(key)
-                    && !STREAM_PROXY_KEY.equals(key) && !PUSH_PROXY_KEY.equals(key))
+                    && !STREAM_PROXY_KEY.equals(key) && !PUSH_PROXY_KEY.equals(key) && !PAIR_KEY.equals(key))
                     || rows.getString(2) == null || !keys.add(key)) {
                     throw incompatible(HISTORY + " 存在未知或无效迁移记录");
                 }

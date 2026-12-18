@@ -1,6 +1,7 @@
 package io.github.lunasaw.voglander.web.api.onvif;
 
 import com.alibaba.fastjson2.JSON;
+import io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.managed.ManagedSource;
 import io.github.lunasaw.onvif.client.OnvifClient;
 import io.github.lunasaw.onvif.client.RecordingClient;
 import io.github.lunasaw.voglander.common.enums.DeviceAgreementEnum;
@@ -73,6 +74,32 @@ class OnvifCascadeArchiveSource implements CascadeArchiveSource {
         }
     }
 
+    ManagedSource.Input replayInput(CascadeChannelDTO channel, Instant from, Instant to) {
+        OnvifDeviceRecording.validateWindow(from, to);
+        if (Duration.between(from, to).compareTo(Duration.ofHours(1)) > 0) throw unavailable();
+        try {
+            var enrolled = session(channel);
+            var auth = enrolled.auth();
+            return new ManagedSource.Input(replayAddress(enrolled, from, to), auth == null ? "" : auth.username(),
+                auth == null ? "" : auth.password(), from, to);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw unavailable();
+        } catch (Exception ex) {
+            throw unavailable();
+        }
+    }
+
+    private URI replayAddress(Session enrolled, Instant from, Instant to) throws Exception {
+        var covers=coverage(enrolled,from,to).stream()
+            .filter(c -> !c.earliest().isAfter(from) && !c.latest().isBefore(to))
+            .map(RecordingClient.Coverage::token).distinct().toList();
+        if (covers.size()!=1) throw unavailable();
+        URI replay=enrolled.replay();
+        return network.rtsp(enrolled.endpoint(), new RecordingClient(client,replay,replay)
+            .replayUri(covers.get(0),enrolled.auth()).toASCIIString());
+    }
+
     @Override public CascadeLiveSource.Stream acquire(CascadeChannelDTO channel, Instant from, Instant to) {
         OnvifDeviceRecording.validateWindow(from, to);
         if (Duration.between(from,to).compareTo(Duration.ofHours(1))>0 || !slots.tryAcquire())
@@ -93,13 +120,7 @@ class OnvifCascadeArchiveSource implements CascadeArchiveSource {
             } else {
                 node = media.node(enrolled.camera().node());
             }
-            var covers=coverage(enrolled,from,to).stream()
-                .filter(c -> !c.earliest().isAfter(from) && !c.latest().isBefore(to))
-                .map(RecordingClient.Coverage::token).distinct().toList();
-            if (covers.size()!=1) throw unavailable();
-            URI replay=enrolled.replay();
-            URI address=network.rtsp(enrolled.endpoint(), new RecordingClient(client,replay,replay)
-                .replayUri(covers.get(0),enrolled.auth()).toASCIIString());
+            URI address = replayAddress(enrolled, from, to);
             var settings=Map.of("uri",address.toASCIIString(),"from",from.toString(),"to",to.toString(),
                 "username",enrolled.auth()==null ? "" : enrolled.auth().username(),
                 "password",enrolled.auth()==null ? "" : enrolled.auth().password());

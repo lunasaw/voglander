@@ -14,7 +14,7 @@ import io.github.lunasaw.voglander.repository.cascade.CascadeAttemptStore.Leg;
 
 /**
  * Durable bookkeeping before a managed side effect, not a media generation fence.
- * No production caller, external request, terminal proof or release logic.
+ * This primitive neither calls a media node nor authorizes lease release.
  */
 public final class CascadeMediaLifecycleStore {
     private static final String IDENTITY = """
@@ -73,12 +73,17 @@ public final class CascadeMediaLifecycleStore {
 
     /** Consume the only start slot and commit before any external media operation. Never retry a spent slot. */
     public boolean recordMutationPossible(Binding binding, long revision) throws SQLException {
-        return transition(binding, Phase.RESERVED, Phase.MUTATION_POSSIBLE, revision);
+        return transition(binding, Phase.RESERVED, Phase.MUTATION_POSSIBLE, revision, false);
+    }
+
+    /** The live path additionally requires the exact paired reservation, including its creation time. */
+    boolean recordPairedMutationPossible(Binding binding, long revision) throws SQLException {
+        return transition(binding, Phase.RESERVED, Phase.MUTATION_POSSIBLE, revision, true);
     }
 
     /** Reports uncertainty, including after a stop attempt. This is never terminal or eligible for release. */
     public boolean requireEvidence(Binding binding, long revision) throws SQLException {
-        return transition(binding, Phase.MUTATION_POSSIBLE, Phase.EVIDENCE_PENDING, revision);
+        return transition(binding, Phase.MUTATION_POSSIBLE, Phase.EVIDENCE_PENDING, revision, false);
     }
 
     public Optional<State> find(Binding binding) throws SQLException {
@@ -96,20 +101,28 @@ public final class CascadeMediaLifecycleStore {
         }
     }
 
-    private boolean transition(Binding binding, Phase from, Phase to, long revision) throws SQLException {
+    private boolean transition(Binding binding, Phase from, Phase to, long revision, boolean paired) throws SQLException {
         if (revision < 0 || revision == Long.MAX_VALUE) {
             return false;
         }
         try (Connection conn = dataSource.getConnection()) {
             conn.setAutoCommit(false);
             boolean confirmPin = binding.leg() == Leg.LOWER && from == Phase.RESERVED;
+            String pin = paired ? """
+                 AND EXISTS (SELECT 1 FROM tb_regional_media_lease l JOIN tb_cascade_media_pair p
+                     ON l.lease_id=p.lease_id AND l.device_id=p.device_id AND l.created_at=p.lease_created_at
+                     WHERE l.lease_id=? AND l.node_id=? AND l.operation='GB_SEND+ONVIF_PULL' AND l.releasable_before=-1
+                       AND p.attempt_id=? AND p.leg='LOWER' AND p.released=0)
+                """ : """
+                 AND EXISTS (SELECT 1 FROM tb_regional_media_lease
+                     WHERE lease_id=? AND node_id=? AND operation='GB_SEND+ONVIF_PULL' AND releasable_before=0)
+                """;
             try (PreparedStatement stmt = conn.prepareStatement("""
                 UPDATE tb_cascade_media_lifecycle SET phase=?, revision=revision+1
                 WHERE attempt_id=? AND leg=? AND owner_epoch=? AND phase=? AND revision=?
                     AND EXISTS (SELECT 1 FROM tb_cascade_attempt_fence WHERE
                 """ + bindingPredicate(binding) + ")"
-                + (confirmPin ? " AND EXISTS (SELECT 1 FROM tb_regional_media_lease"
-                    + " WHERE lease_id=? AND node_id=? AND operation='GB_SEND+ONVIF_PULL' AND releasable_before=0)" : ""))) {
+                + (confirmPin ? pin : ""))) {
                 stmt.setString(1, to.name());
                 stmt.setString(2, binding.attemptId().toString());
                 stmt.setString(3, binding.leg().name());
@@ -120,6 +133,7 @@ public final class CascadeMediaLifecycleStore {
                 if (confirmPin) {
                     stmt.setString(18, binding.leaseId());
                     stmt.setString(19, binding.nodeId());
+                    if (paired) stmt.setString(20, binding.attemptId().toString());
                 }
                 boolean applied = stmt.executeUpdate() == 1;
                 conn.commit();

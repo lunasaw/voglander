@@ -109,6 +109,8 @@ public class MediaPlayServiceImpl implements MediaPlayService {
     @Autowired(required = false)
     private RegionalMediaAdmissions regional;
     @Autowired(required = false)
+    private io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.managed.ManagedSettings managedSettings;
+    @Autowired(required = false)
     private CloudRecordingService cloudRecordingService;
 
     @Autowired
@@ -197,7 +199,9 @@ public class MediaPlayServiceImpl implements MediaPlayService {
         boolean playback = startTime != null;
         boolean recovery = !playback && dto.isRecover();
         String type = playback ? MediaSessionConstant.Type.PLAYBACK : MediaSessionConstant.Type.PLAY;
-        String streamId = cascade ? "gb_cascade_" + java.util.UUID.randomUUID().toString().replace("-", "")
+        boolean managed = managedSettings != null && managedSettings.sends(dto.getDeviceId(), dto.getChannelId());
+        String streamId = managed ? "gb_managed_" + java.util.UUID.randomUUID().toString().replace("-", "")
+            : cascade ? "gb_cascade_" + java.util.UUID.randomUUID().toString().replace("-", "")
             : playback ? "gb_back_" + java.util.UUID.randomUUID().toString().replace("-", "")
             : buildLiveStreamId(dto.getDeviceId(), dto.getChannelId());
         String lockKey = LOCK_PREFIX + streamId;

@@ -76,6 +76,15 @@ public class LabMediaPushService {
     private final VoglanderSipClientProperties clientProps;
     private final ApplicationEventPublisher    eventPublisher;
 
+    /** 手动推流缺少点播目标，仅此状态可向操作员提示下一步。 */
+    public static final class MissingInviteTargetException extends IllegalStateException {
+        public static final String HINT = "无 INVITE 目标，请先在平台端发起实时点播";
+
+        private MissingInviteTargetException() {
+            super(HINT);
+        }
+    }
+
     /** 最近一次 INVITE 目标（供手动推流）。 */
     private final AtomicReference<LabInviteTarget> lastTarget = new AtomicReference<>();
 
@@ -213,7 +222,7 @@ public class LabMediaPushService {
     public synchronized PushStatus startPush(LabInviteTarget target, String ffmpegOverride, String fileOverride, Boolean zlmModeOverride) {
         LabInviteTarget t = target != null ? target : lastTarget.get();
         if (t == null) {
-            throw new IllegalStateException("无 INVITE 目标，请先在平台端发起实时点播");
+            throw new MissingInviteTargetException();
         }
         if (StringUtils.isBlank(t.getMediaIp()) || t.getMediaPort() <= 0) {
             throw new IllegalStateException("INVITE SDP 未解析出收流地址/端口");

@@ -60,6 +60,15 @@ public class LiveSessionGcService {
     @Autowired(required = false)
     private io.github.lunasaw.voglander.service.live.impl.MediaPlayServiceImpl establishmentRecovery;
 
+    @Autowired(required = false)
+    private io.github.lunasaw.voglander.service.cascade.ManagedRecovery managedRecovery;
+
+    /** Check managed receipts independently of ordinary session expiry and its 60s GC interval. */
+    @Scheduled(fixedDelay = 1500)
+    public void reconcileManagedMedia() {
+        if (managedRecovery != null) managedRecovery.reconcile();
+    }
+
     @Scheduled(fixedDelay = 60_000)
     public void gc() {
         reconcileEstablishmentRecoveries();
