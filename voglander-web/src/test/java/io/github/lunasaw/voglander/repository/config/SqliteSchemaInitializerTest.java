@@ -47,6 +47,8 @@ import org.springframework.test.util.ReflectionTestUtils;
 class SqliteSchemaInitializerTest {
 
     private static final String BUSINESS_SETTINGS_TABLE = "tb_business_setting_kv";
+    private static final String PAIR_KEY = "1.0.38-managed-cascade-pair";
+    private static final String PAIR_TABLE = "tb_cascade_media_pair";
     private static final String PUSH_KEY = "1.0.37-push-proxy-insert-token";
     private static final String LEGACY_PUSH_COLUMNS =
         "id,create_time,update_time,app,stream,dst_url,schema,status,online_status,proxy_key,server_id,enabled,description,extend";
@@ -420,8 +422,42 @@ class SqliteSchemaInitializerTest {
         assertEquals(replacement, pushToken(db, 7));
     }
 
+    @Test
+    void managedPairUpgradeIsAtomicAndRefusesMissingTableOnRestart() throws Exception {
+        var db = new JdbcTemplate(dataSource);
+        newInitializer(dataSource).initSchemaIfEmpty();
+        assertTrue(tableExists(dataSource, PAIR_TABLE));
+        removePairMigration(db);
+        db.update("INSERT INTO tb_cascade_peer_offer VALUES (?,?,?,?,?)", "legacy","lower","upper","UPPER","owner");
+        var offer = db.queryForMap("SELECT * FROM tb_cascade_peer_offer");
+        var history = db.queryForList("SELECT * FROM schema_migration_history ORDER BY migration_key");
+        db.execute("""
+            CREATE TRIGGER fail_pair_history BEFORE INSERT ON schema_migration_history
+            WHEN NEW.migration_key='1.0.38-managed-cascade-pair'
+            BEGIN SELECT RAISE(ABORT, 'injected history write failure'); END;
+            """);
+        assertThrows(IllegalStateException.class, () -> newInitializer(dataSource).initSchemaIfEmpty());
+        assertTrue(!tableExists(dataSource, PAIR_TABLE));
+        assertEquals(history, db.queryForList("SELECT * FROM schema_migration_history ORDER BY migration_key"));
+        db.execute("DROP TRIGGER fail_pair_history");
+        newInitializer(dataSource).initSchemaIfEmpty();
+        newInitializer(dataSource).initSchemaIfEmpty();
+        assertEquals(0, db.queryForObject("SELECT COUNT(*) FROM tb_cascade_media_pair", Integer.class));
+        assertEquals(1, db.queryForObject("SELECT COUNT(*) FROM schema_migration_history WHERE migration_key=?", Integer.class, PAIR_KEY));
+        db.execute("DROP TABLE tb_cascade_media_pair");
+        assertThrows(IllegalStateException.class, () -> newInitializer(dataSource).initSchemaIfEmpty());
+        assertTrue(!tableExists(dataSource, PAIR_TABLE));
+        assertEquals(offer, db.queryForMap("SELECT * FROM tb_cascade_peer_offer"));
+    }
+
+    private static void removePairMigration(JdbcTemplate db) {
+        db.execute("DROP TABLE IF EXISTS tb_cascade_media_pair");
+        db.update("DELETE FROM schema_migration_history WHERE migration_key=?", PAIR_KEY);
+    }
+
     private void preparePreviousPushSchema(JdbcTemplate db) {
         newInitializer(dataSource).initSchemaIfEmpty();
+        removePairMigration(db);
         db.execute("DROP TRIGGER IF EXISTS trg_push_proxy_insert_token_guard_insert");
         db.execute("DROP TRIGGER IF EXISTS trg_push_proxy_insert_token_guard_update");
         db.execute("DROP TRIGGER IF EXISTS trg_push_proxy_insert_token_assign");
