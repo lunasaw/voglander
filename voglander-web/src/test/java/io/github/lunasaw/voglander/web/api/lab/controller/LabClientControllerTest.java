@@ -7,6 +7,9 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -16,6 +19,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.config.properties.VoglanderSipClientProperties;
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.config.properties.VoglanderSipServerProperties;
@@ -26,6 +30,7 @@ import io.github.lunasaw.voglander.intergration.wrapper.gb28181.lab.LabSessionHo
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.lab.LabSipClient;
 import io.github.lunasaw.voglander.web.api.lab.domain.LabCatalogPushReq;
 import io.github.lunasaw.voglander.web.api.lab.domain.LabRegisterReq;
+import io.github.lunasaw.voglander.web.exception.GlobalExceptionHandler;
 
 /**
  * LabClientController 单元测试（纯 Mockito，业务层禁 @SpringBootTest）：
@@ -144,6 +149,22 @@ class LabClientControllerTest {
     void pushStart_nullReq() {
         controller.pushStart(null);
         verify(labMediaPushService).startPush(eq(null), eq(null), eq(null), eq(null));
+    }
+
+    @Test
+    void pushStart_unknownStateKeepsGenericMessage() throws Exception {
+        when(labMediaPushService.startPush(null, null, null, null))
+            .thenThrow(new IllegalStateException("无 INVITE 目标，内部诊断信息"));
+        checkPushError("系统异常，请稍后重试");
+    }
+
+    private void checkPushError(String message) throws Exception {
+        MockMvcBuilders.standaloneSetup(controller).setControllerAdvice(new GlobalExceptionHandler()).build()
+            .perform(post("/api/v1/lab/client/push/start"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.code").value(500))
+            .andExpect(jsonPath("$.msg").value(message))
+            .andExpect(jsonPath("$.data").doesNotHaveJsonPath());
     }
 
     @Test
