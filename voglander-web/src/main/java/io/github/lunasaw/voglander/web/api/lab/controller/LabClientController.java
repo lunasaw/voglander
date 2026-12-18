@@ -154,11 +154,15 @@ public class LabClientController {
         if (managedLocal && req != null && (req.getFfmpegPath() != null || req.getMediaFile() != null || req.getZlmMode() != null)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "本站协议验证台只允许使用内置素材和推流配置");
         }
-        return AjaxResult.success(safePush(labMediaPushService.startPush(
-            null,
-            req != null ? req.getFfmpegPath() : null,
-            req != null ? req.getMediaFile() : null,
-            req != null ? req.getZlmMode() : null)));
+        try {
+            return AjaxResult.success(safePush(labMediaPushService.startPush(
+                null,
+                req != null ? req.getFfmpegPath() : null,
+                req != null ? req.getMediaFile() : null,
+                req != null ? req.getZlmMode() : null)));
+        } catch (LabMediaPushService.MissingInviteTargetException missing) {
+            return AjaxResult.error(LabMediaPushService.MissingInviteTargetException.HINT);
+        }
     }
 
     @GetMapping("/push/config")

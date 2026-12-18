@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -18,6 +19,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
@@ -25,6 +27,7 @@ import io.github.lunasaw.voglander.intergration.wrapper.gb28181.config.propertie
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.config.properties.VoglanderSipServerProperties;
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.lab.LabChannelHolder;
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.lab.LabKeepaliveScheduler;
+import io.github.lunasaw.voglander.intergration.wrapper.gb28181.lab.LabMediaPushService;
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.lab.LabMediaPushService.PushStatus;
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.lab.LabSessionHolder;
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.lab.LabSipClient;
@@ -43,7 +46,7 @@ class LabClientControllerTest {
     @Mock LabKeepaliveScheduler        labKeepaliveScheduler;
     @Mock LabSessionHolder             labSessionHolder;
     @Mock LabChannelHolder             labChannelHolder;
-    @Mock io.github.lunasaw.voglander.intergration.wrapper.gb28181.lab.LabMediaPushService labMediaPushService;
+    @Mock LabMediaPushService          labMediaPushService;
     @Mock io.github.lunasaw.voglander.intergration.wrapper.gb28181.lab.LabPushProperties   pushProps;
     @Mock VoglanderSipClientProperties clientProps;
     @Mock VoglanderSipServerProperties serverProps;
@@ -149,6 +152,13 @@ class LabClientControllerTest {
     void pushStart_nullReq() {
         controller.pushStart(null);
         verify(labMediaPushService).startPush(eq(null), eq(null), eq(null), eq(null));
+    }
+
+    @Test
+    void pushStart_missingInviteReturnsFixedHint() throws Exception {
+        var service = new LabMediaPushService(pushProps, clientProps, mock(ApplicationEventPublisher.class));
+        ReflectionTestUtils.setField(controller, "labMediaPushService", service);
+        checkPushError("无 INVITE 目标，请先在平台端发起实时点播");
     }
 
     @Test
