@@ -25,7 +25,7 @@
 - `tests` 为完整包名加 `测试类#方法名` 的非空数组，每个方法单列。只接受 `voglander-web/src/test/java/io/github/lunasaw/voglander/` 中的 `*Test`、`*Tests` 或 `*IT`。变更的测试类要有对应选择。禁止通配符、参数和命令。支持现有生产模块的 Java 源码、Repository 的 `mapper/*Mapper.xml` 及 Web Java 测试。生产源码、Mapper 和常规测试类合计至多 12 个文件、1000 行增删可使用选测，超限按原检查处理。
 - 参数化或重复方法在 `counts` 对象中以完整的 `测试类#方法名` 为键，正整数预期调用次数为值。只允许引用本清单的 `tests`。普通方法默认各执行一次。例如三个方法中有一个含两个参数样本，就为该方法登记 2，每个环境必须实跑三个方法、四次用例，序号完整且不重复。
 - 可选 `fixture` 为单个环境名或不重复的环境名数组，每个环境执行该清单的全部方法。`default` 使用默认测试配置。`redis` 使用隔离 Redis 7.2.11，关闭模拟，选库 15。`postgres` 使用临时 PostgreSQL 16 初建库，`postgres-regional` 另应用区域迁移。只在一次性 CI 主机使用回环端口，临时数据库凭据每次生成，仅用环境变量传递。其他依赖和数据库方言另在私有隔离环境留证。
-- 验收脚本使用 `assets` 数组，每项为 `TestClass.test_method`。必须同时提交并在 `files` 中列出固定的 `scripts/backend-regression/test_issue_<Issue号>.py`。只写无需私有凭据或导出文件的关联 unittest。可登记同目录树下的 Python、Shell、JavaScript、JSON、XML、CSV 和 Java 验收文件。只有独立资产及依赖私有输入的 Web 测试辅助类和 `*IT` 可省略 `tests` 和 `fixture`。生产代码及常规测试类仍须选 JUnit 方法。离线检查不能作为业务通过证据。
+- 验收脚本使用 `assets` 数组，每项为 `TestClass.test_method`。必须同时提交并在 `files` 中列出固定的 `scripts/backend-regression/test_issue_<Issue号>.py`。只写无需私有凭据或导出文件的关联 unittest。可登记同目录树下的 Python、Shell、JavaScript、JSON、XML、CSV 和 Java 验收文件，另允许本目录的 `Dockerfile`。只有独立资产及依赖私有输入的 Web 测试辅助类和 `*IT` 可省略 `tests` 和 `fixture`。生产代码及常规测试类仍须选 JUnit 方法。离线检查不能作为业务通过证据。
 
 在干净检出目录用 Python 3.10+ 预览提交后的选择。以下命令只核对范围，不执行测试。
 
@@ -64,3 +64,50 @@ bash scripts/backend-regression/replay.sh "$out/evidence"
 ```
 
 工作流将 Maven 失败、缺失报告、路由漂移、遗漏步骤、脚本变化和清理失败视为失败。失败时先按 summary.json 中的组名查对应日志，保留原始证据后换新目录复跑。修改场景前需复核需求和预期，逐条更新受影响的契约、脚本指纹和 runner/checksums.json。升级基线时检查新增和删除的路由，不能只改计数。
+
+## #287 定向后端验收
+
+[原需求](https://github.com/lunasaw/voglander/issues/287) 中，本次保留 52 个状态场景和 4 个 Java 方法。GitHub 按 [287.json](../../.github/backend-tests/287.json) 检查选例和报告判定，另用一个不依赖私有输入的 JUnit 方法验证写入器拒绝缺少运行标识和覆盖旧结果。真实接口验收需私有输入，在独立环境执行。两类结果分开记录。
+
+### 准备与执行
+
+使用干净的候选提交，在仓库根目录执行。准备 Python 3.10+、Node 24、Docker，提前备好 `maven:3.9.11-eclipse-temurin-17`、`redis:7.2.11-alpine`、`node:24-bookworm-slim`、`python:3.12-alpine` 和 [ONVIF 脚本](runner/kits/onvif/runtime.sh)指定摘要的 ZLM 镜像。使用上文的模拟器构建回归镜像，容器用户 10001 必须能读取它。两套入口从当前提交归档，在无外网的临时容器里离线构建，使用合成账号、私有数据库和回环依赖，不连接现役服务。
+
+- `VOG_APIFOX_CONTRACT` 指向单独保存的脱敏导出 `vog-paired-287-v4`。`VOG_APIFOX_SHA256` 使用交接时独立核定的原始字节摘要。核对项目 6629203、分支 6336767、版本与审核摘要。仅在 Apifox 维护接口样例。
+- `VOG_MAVEN_REPOSITORY` 指向完整离线依赖目录，含 `io.github.lunasaw:onvif-server:0.1.2`。容器只读挂载。`VGL_RUNTIME` 指向已构建的回归镜像，`VGL_NEWMAN` 指向按 `runner/package-lock.json` 安装的 `node_modules` 目录，使用 Newman 6.2.3。
+- 每次运行用新的仓库外私有目录。下例执行本次全部保留项。若仅复核部分场景，用组名或 ID 精确指定，禁止空选、重复和重叠。只选 Java 方法时用逗号分隔 `VOG_PAIRED_METHODS`，再次核验报告须沿用相同选例。
+
+```sh
+set -eu
+private=$(mktemp -d)
+export VGL_NODE=node:24-bookworm-slim
+python3 -B scripts/backend-regression/test_apifox_alignment.py
+python3 -B scripts/backend-regression/state/test_selection.py
+python3 -B scripts/backend-regression/state/replay.py --out "$private/state" \
+  --select core settings corrupt network gb onvif cloud map
+unset VOG_PAIRED_METHODS
+bash scripts/backend-regression/paired.sh "$private/java"
+python3 -B scripts/backend-regression/verify_paired.py "$private/java"
+```
+
+### 场景与证据
+
+| 组 | 场景 | Newman 请求 | 断言 | 状态检查 |
+| --- | ---: | ---: | ---: | ---: |
+| core | 32 | 422 | 1359 | 177 |
+| settings | 5 | 73 | 249 | 23 |
+| corrupt | 2 | 12 | 40 | 2 |
+| network | 1 | 8 | 28 | 2 |
+| gb | 3 | 59 | 169 | 5 |
+| onvif | 7 | 162 | 491 | 13 |
+| cloud | 1 | 24 | 67 | 4 |
+| map | 1 | 5 | 15 | 1 |
+| 合计 | 52 | 765 | 2418 | 227 |
+
+[选例表](state/selection.py) 保留源步骤编号。765 次已含 9147856 的 3 个会话步骤和 9148017 的 12 个设备准备步骤，不含额外状态回读。单选 9147967 时自动补 9147966 准备底图。9147859 的拒绝请求保持匿名，独立会话只借用 9147887 的三个 GET 模板核对前后状态。9147888、9148031 和 9148101 仅执行表中指定步骤。天眼工作台和视觉任务继续暂缓。9147882、9147884、9147887、9148021、9148034 未纳入执行。v4 附加场景 9149238、9149239 的 22 步和 77 条断言在 `unselectedSupplements` 单列，不计通过。
+
+检查 `state/summary.json` 的提交、树、构件、私有输入、选例和每组结果。每组 `newman.json` 记录原步骤引用、请求及脚本指纹、顺序、状态码和断言数，`state.json` 记录关联行摘要、隔离依赖的调用情况或回读结论。刷新后注销的验证合在同一项。缺步、错序、跳过、状态异常或清理失败均不能放行。
+
+[ApifoxContractTest](../../voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/runtime/ApifoxContractTest.java) 的静态成员类 `Business` 由 `paired.sh` 按完整类名和方法显式选中。常规 Maven 只选外层的写入器检查。私有验收使用临时 SQLite 和随机回环端口。四个方法分别检查角色生命周期与授权回读、协议验证台保存失败后保留原值、损坏的 ONVIF 配置未被静默替换、并发和未激活播放读取被拒绝。`roleLifecycle`、`failedProtocolLabSaveLeavesOriginalValue`、`damagedOnvifSettingIsNotSilentlyReplaced`、`labPlaybackRejectsConcurrentAndInactiveReaders` 依次发出 44、5、5、8 次请求。按 `java/summary.json` 核对实际选例、隔离网络、容器回收、Maven 退出码、Surefire XML 与逐方法轨迹的运行标识和摘要。只验部分方法看 `selectionPassed`，四项齐全才可认定 `passed`。
+
+私有导出、编译后的选例、日志和原始报告均留在仓库外。保留失败证据，使用同一提交和输入在新目录复验。通过范围限于所选步骤和方法。

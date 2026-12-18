@@ -220,6 +220,27 @@ class Selection(Isolated):
         with self.assertRaises(ValueError):
             scope.plan('push', self.base, self.fix())
 
+    def test_only_regression_runtime_dockerfile_is_an_acceptance_asset(self):
+        test = 'scripts/backend-regression/test_issue_42.py'
+        image = 'scripts/backend-regression/Dockerfile'
+        write(test, 'offline test\n')
+        write(image, 'FROM scratch\n')
+        with self.assertRaises(ValueError):
+            scope.plan('push', self.base, self.commit())  # must stay issue-scoped
+        selection = dict(files=[test, image], reason='runtime image', assets=['Case.test_readable'])
+        write(MANIFEST, json.dumps(selection))
+        head = self.commit()
+        for event in ('pull_request', 'push'):
+            self.assertEqual(scope.plan(event, self.base, head), ('assets', {'assets:42': ['Case.test_readable']}))
+        for other in ('Dockerfile', 'scripts/backend-regression/other/Dockerfile'):
+            write(other, 'FROM scratch\n')
+            selection['files'].append(other)
+            write(MANIFEST, json.dumps(selection))
+            with self.subTest(other=other), self.assertRaises(ValueError):
+                scope.plan('push', self.base, self.commit())
+            Path(other).unlink()
+            selection['files'].pop()
+
     def test_asset_target_cannot_supply_file_or_command(self):
         asset = 'scripts/backend-regression/test_issue_42.py'
         write(asset, 'offline test\n')

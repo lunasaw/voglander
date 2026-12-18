@@ -1,0 +1,236 @@
+"""Offline #287 selection and evidence checks. No API samples or private inputs."""
+from copy import deepcopy
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+from xml.etree import ElementTree as ET
+from unittest.mock import patch
+
+STATE = Path(__file__).resolve().parent / 'state'
+sys.path.insert(0, str(STATE))
+from selection import plans, positions, select, targets, prepare
+from checks import Observer
+from build import revision, verify_candidate
+from verify_apifox import sha
+import verify_paired as paired
+from replay import validate
+
+
+def metadata():
+    steps = [dict(name='7/' + n, scenario=7, position=i, requestId=20 + i, fingerprint=n * 64,
+                  tests=2, observe=True) for i, n in enumerate('ab', 1)]
+    entries = [dict(expectedRef=s['name'], observedRef=s['name'], ref=s['name'].split('/')[1],
+                    scenario=s['scenario'], position=s['position'], requestId=s['requestId'],
+                    fingerprint=s['fingerprint'], tests=2, status=204, ordered=True,
+                    requestError=False, skipped=False, failed=[], assertions=2) for s in steps]
+    report = dict(passed=True, expected=2, actual=2, requestCount=2, orderVerified=True, failures=0,
+                  expectedAssertions=4, assertions=4, assertionsVerified=True, executions=entries)
+    return steps, report, {s['name']: {'pass': True, 'check': 'observed'} for s in steps}
+
+
+class StateEvidenceTests(unittest.TestCase):
+    def test_reviewed_inventory(self):
+        approved = {
+            9147818, 9147858, 9147859, 9147861, 9147883, 9147885, 9147886, 9147888, 9147889, 9147890,
+            9147897, 9147899, 9147900, 9147902, 9147903, 9147907, 9147908, 9147909, 9147917, 9147918,
+            9147920, 9147921, 9147922, 9147923, 9147924, 9147925, 9147926, 9147927, 9147928, 9147929,
+            9147930, 9147931, 9147957, 9147962, 9147963, 9147966, 9147967, 9147982, 9147983, 9147993,
+            9148018, 9148020, 9148023, 9148025, 9148026, 9148029, 9148030, 9148031, 9148032, 9148033,
+            9148041, 9148101,
+        }
+        self.assertEqual(approved, set(targets))
+        self.assertEqual(approved, select(list(plans)))
+        self.assertEqual(227, sum(map(len, targets.values())))
+        for n, chosen in targets.items():
+            self.assertTrue(chosen and len(chosen) == len(set(chosen)))
+            if n in positions:
+                self.assertTrue(set(chosen) <= positions[n])
+        self.assertEqual({1, 4, 6, 7}, positions[9147888])
+        self.assertEqual({1, 2, 3, 11, 13}, positions[9148101])
+        self.assertEqual(set(range(1, 20)) - {12, 13}, positions[9148031])
+
+    def test_suspended_and_ambiguous_selection(self):
+        for names in ([], [''], ['09147818'], ['9147821'], ['9148644'], ['core', '9147888'], ['gb', 'gb'],
+                      ['gb', 'other'], ['media'], ['9147882'], ['9147884'], ['9147887'], ['9148021'],
+                      ['9148034'], ['9149238'], ['9149239'], ['9147856'], ['9148017']):
+            with self.subTest(names=names), self.assertRaises(ValueError):
+                select(names)
+        self.assertEqual({9147888, 9147903}, select(['9147888', '9147903']))
+        with self.assertRaises(ValueError):
+            prepare({9147882}, {})
+
+    def test_reject_missing_or_failed_observation(self):
+        steps, report, valid = metadata()
+        validate(steps, report, valid)
+        a, b = valid.values()
+        for evidence in ({}, {'7/a': a}, {'7/b': b, '7/a': a}, {'7/a': a, '7/b': {'pass': False}}):
+            with self.subTest(evidence=evidence), self.assertRaises(ValueError):
+                validate(steps, report, evidence)
+        steps[0]['scenario'] = report['executions'][0]['scenario'] = 9147888
+        steps[0]['position'] = report['executions'][0]['position'] = 4
+        name = steps[0]['name'] = '9147888/a'
+        entry = report['executions'][0]
+        entry['observedRef'] = entry['expectedRef'] = name
+        for logout in (None, {'pass': False}):
+            with self.subTest(logout=logout), self.assertRaises(ValueError):
+                validate(steps, report, {name: dict(a, logout=logout), '7/b': b})
+
+    def test_per_step_counts_and_skips(self):
+        steps, report, evidence = metadata()
+        for field, value in [('skipped', True), ('requestError', True), ('failed', [1]), ('ordered', False),
+                             ('requestId', 8), ('expectedRef', '7/b'), ('observedRef', '7/b'), ('ref', 'b'),
+                             ('scenario', 9), ('position', 2), ('fingerprint', 'b' * 64), ('tests', 1),
+                             ('status', None), ('status', 600), ('status', 0), ('assertions', 1)]:
+            altered = deepcopy(report)
+            altered['executions'][0][field] = value
+            if field == 'assertions':
+                altered['executions'][1][field] = 3
+            with self.subTest(field=field, value=value), self.assertRaises(ValueError):
+                validate(steps, altered, evidence)
+
+    def test_reject_incomplete_or_reordered_execution(self):
+        steps, report, evidence = metadata()
+        a, b = report['executions']
+        for entries in ([b, a], [a, a], [a], [a, b, a]):
+            with self.assertRaises(ValueError):
+                validate(steps, dict(report, executions=entries), evidence)
+        for field in ('passed', 'orderVerified', 'assertionsVerified', 'expected', 'actual', 'requestCount',
+                      'failures', 'expectedAssertions', 'assertions'):
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                validate(steps, {**report, field: False if report[field] is True else 11}, evidence)
+
+    def test_anonymous_logout_requires_observed_facts(self):
+        observer = Observer('core', 'unused')
+        facts = dict(anonymous=True, noSession=True)
+        self.assertTrue(observer.check(9147818, 3, {}, {}, facts))
+        for bad in ({}, dict(facts, anonymous=False), dict(facts, noSession=False)):
+            with self.subTest(facts=bad), self.assertRaises(ValueError):
+                observer.check(9147818, 3, {}, {}, bad)
+
+    def test_newman_evidence(self):
+        result = subprocess.run(['node', '--test', '--test-reporter=tap', str(STATE / 'order.test.cjs')],
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=60, text=True)
+        self.assertEqual(0, result.returncode, result.stdout)
+        counts = dict(re.findall(r'^# (\w+) (\d+)$', result.stdout, re.M))
+        self.assertGreaterEqual(int(counts['tests']), 20)
+        self.assertEqual(counts['tests'], counts['pass'])
+        for key in ('fail', 'cancelled', 'skipped', 'todo'):
+            self.assertEqual('0', counts[key])
+
+    def test_candidate_must_match_clean_source_and_digest(self):
+        with patch('build.git', return_value=' M changed'):
+            with self.assertRaises(ValueError):
+                revision()
+        with tempfile.TemporaryDirectory() as tmp:
+            artifact = Path(tmp) / 'candidate.jar'
+            artifact.write_bytes(b'first')
+            source = dict(commit='1' * 40, tree='2' * 40)
+            receipt = dict(**source, jar=sha(artifact))
+            with patch('build.revision', return_value=source):
+                verify_candidate(artifact, receipt)
+                for key in ('commit', 'tree', 'jar'):
+                    with self.subTest(key=key), self.assertRaises(ValueError):
+                        verify_candidate(artifact, {**receipt, key: 'other'})
+                artifact.write_bytes(b'second')
+                with self.assertRaises(ValueError):
+                    verify_candidate(artifact, receipt)
+
+
+class PairedEvidenceTest(unittest.TestCase):
+    def test_method_selection(self):
+        # The backend-regression profile scans *Test and *Tests, including static member classes.
+        self.assertFalse(paired.SUITE.endswith(('Test', 'Tests')))
+        self.assertTrue(paired.SUITE.endswith('ApifoxContractTest$Business'))
+        methods = ['roleLifecycle', 'failedProtocolLabSaveLeavesOriginalValue',
+                   'damagedOnvifSettingIsNotSilentlyReplaced', 'labPlaybackRejectsConcurrentAndInactiveReaders']
+        self.assertEqual(methods, paired.active_methods(None))
+        self.assertEqual(methods[1:3], paired.active_methods(','.join(methods[1:3])))
+        for raw in ('', '*', 'roleLifecycle,', 'roleLifecycle,roleLifecycle', 'disabledAccount', 'eventRead'):
+            with self.subTest(raw=raw), self.assertRaises(ValueError):
+                paired.active_methods(raw)
+
+    def test_run_identity(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            run = Path(tmp)
+            expected = dict(commit='1' * 40, tree='2' * 40, contractSha256='3' * 64, selection=['roleLifecycle'])
+            identity = run / 'identity.json'
+            identity.write_text(json.dumps(dict(expected, nonce='4' * 32)))
+            with self.assertRaises(ValueError):
+                paired.check_identity(run, expected)
+            for exit_code in ('1', '0\n1', ''):
+                (run / 'maven.exit').write_text(exit_code)
+                with self.subTest(exit_code=exit_code), self.assertRaises(ValueError):
+                    paired.check_identity(run, expected)
+            (run / 'maven.exit').write_text('0\n')
+            self.assertEqual(paired.sha(identity), paired.check_identity(run, expected))
+            for key in expected:
+                with self.subTest(key=key), self.assertRaises(ValueError):
+                    paired.check_identity(run, dict(expected, **{key: 'changed'}))
+
+    def test_container_receipts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            run = Path(tmp)
+            image, run_id, container = 'sha256:' + 'a' * 64, 'b' * 64, 'c' * 64
+            isolation, cleanup = run / 'isolation', run / 'cleanup'
+            snapshot = f'{container} {image} none {run_id}\n'
+            receipt = f'{container} removed\n'
+            isolation.write_text(snapshot)
+            with self.assertRaises(ValueError):
+                paired.check_container(run, run_id, image)
+            cleanup.write_text(receipt)
+            paired.check_container(run, run_id, image)
+            for value in (snapshot.replace('none', 'bridge'), snapshot.replace(image, 'sha256:' + 'd' * 64),
+                          snapshot.replace(run_id, 'old'), snapshot.replace(container, 'short')):
+                isolation.write_text(value)
+                with self.subTest(snapshot=value), self.assertRaises(ValueError):
+                    paired.check_container(run, run_id, image)
+            isolation.write_text(snapshot)
+            for value in ('', receipt.replace(container, 'e' * 64), receipt.replace('removed', 'failed')):
+                cleanup.write_text(value)
+                with self.subTest(receipt=value), self.assertRaises(ValueError):
+                    paired.check_container(run, run_id, image)
+
+    def test_surefire_selection(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            report = directory / ('TEST-' + paired.SUITE + '.xml')
+            root = ET.Element('testsuite', name=paired.SUITE, tests='1', errors='0', skipped='0', failures='0')
+            ET.SubElement(ET.SubElement(root, 'properties'), 'property', name='voglander.paired.run', value='new')
+            case = ET.SubElement(root, 'testcase', classname=paired.SUITE, name='roleLifecycle')
+            ET.ElementTree(root).write(report)
+            paired.suite_results(directory, ['roleLifecycle'], 'new')
+            for methods, run_id in [(['roleLifecycle'], 'old'), (paired.active_methods(None), 'new')]:
+                with self.subTest(methods=methods, run_id=run_id), self.assertRaises(ValueError):
+                    paired.suite_results(directory, methods, run_id)
+            for tag in ('skipped', 'failure', 'error'):
+                node = ET.SubElement(case, tag)
+                ET.ElementTree(root).write(report)
+                with self.subTest(tag=tag), self.assertRaises(ValueError):
+                    paired.suite_results(directory, ['roleLifecycle'], 'new')
+                case.remove(node)
+            ET.SubElement(root, 'testcase', classname=paired.SUITE, name='roleLifecycle')
+            ET.ElementTree(root).write(report)
+            with self.assertRaises(ValueError):
+                paired.suite_results(directory, ['roleLifecycle'], 'new')
+
+    def test_trace_bindings(self):
+        self.assertEqual([44, 5, 5, 8], [len(plan) for plan in paired.PLANS.values()])
+        ids = {s.example for plan in paired.PLANS.values() for s in plan if s.example is not None}
+        self.assertEqual(14, len(ids))
+        for name, plan in paired.PLANS.items():
+            rows = [dict(key=s.key, check=s.check, requestCaseId=s.example) for s in plan]
+            paired.check_steps(name, rows)
+            broken = [rows[:-1], rows[::-1], rows + rows[:1], [dict(rows[0], check='')] + rows[1:]]
+            if any(s.example for s in plan):
+                broken.append([dict(row, requestCaseId=None) for row in rows])
+            for i, changed in enumerate(broken):
+                with self.subTest(method=name, change=i), self.assertRaises(ValueError):
+                    paired.check_steps(name, changed)
+
+
+if __name__ == '__main__':
+    unittest.main()

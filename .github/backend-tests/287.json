@@ -1,0 +1,43 @@
+{
+  "files": [
+    "scripts/backend-regression/Dockerfile",
+    "scripts/backend-regression/paired.sh",
+    "scripts/backend-regression/state/build.py",
+    "scripts/backend-regression/state/checks.py",
+    "scripts/backend-regression/state/commands.xml",
+    "scripts/backend-regression/state/execute.cjs",
+    "scripts/backend-regression/state/fixtures.py",
+    "scripts/backend-regression/state/order.test.cjs",
+    "scripts/backend-regression/state/replay.py",
+    "scripts/backend-regression/state/report.cjs",
+    "scripts/backend-regression/state/selection.py",
+    "scripts/backend-regression/state/test_selection.py",
+    "scripts/backend-regression/test_apifox_alignment.py",
+    "scripts/backend-regression/test_issue_287.py",
+    "scripts/backend-regression/verify_apifox.py",
+    "scripts/backend-regression/verify_paired.py",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/runtime/ApifoxContractTest.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/runtime/ContractHttp.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/runtime/ContractRequests.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/runtime/PairedHttpSupport.java"
+  ],
+  "tests": [
+    "io.github.lunasaw.voglander.web.api.runtime.ApifoxContractTest#rejectsMissingRunIdAndStaleEvidence"
+  ],
+  "reason": "核验 #287 的 52 个状态场景和 4 个 Java 方法的选例、构件来源、逐步断言及报告一致性。私有输入的真实接口验收单独执行。",
+  "assets": [
+    "StateEvidenceTests.test_reviewed_inventory",
+    "StateEvidenceTests.test_suspended_and_ambiguous_selection",
+    "StateEvidenceTests.test_reject_missing_or_failed_observation",
+    "StateEvidenceTests.test_per_step_counts_and_skips",
+    "StateEvidenceTests.test_reject_incomplete_or_reordered_execution",
+    "StateEvidenceTests.test_anonymous_logout_requires_observed_facts",
+    "StateEvidenceTests.test_newman_evidence",
+    "StateEvidenceTests.test_candidate_must_match_clean_source_and_digest",
+    "PairedEvidenceTest.test_method_selection",
+    "PairedEvidenceTest.test_run_identity",
+    "PairedEvidenceTest.test_container_receipts",
+    "PairedEvidenceTest.test_surefire_selection",
+    "PairedEvidenceTest.test_trace_bindings"
+  ]
+}
