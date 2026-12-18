@@ -32,7 +32,7 @@ public final class ManagedSettings {
         node = env.getRequiredProperty(PREFIX + "node-id");
         channels = Set.of(env.getRequiredProperty(PREFIX + "channels").split(",", -1));
         if (!Boolean.TRUE.equals(env.getProperty(PEER + "enabled", Boolean.class))
-            || !Set.of(UPPER, LOWER).contains(role) || !node.matches("[a-zA-Z0-9_.:-]{1,128}")
+            || !Set.of(UPPER, LOWER).contains(role) || !node.matches("[A-Za-z0-9][A-Za-z0-9_.-]{0,127}")
             || !platform.matches("[0-9]{20}") || !device.matches("[0-9]{20}")
             || channels.stream().anyMatch(id -> !id.matches("[0-9]{20}"))) {
             throw new IllegalArgumentException("Managed media requires explicit peer and channel mappings");

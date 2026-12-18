@@ -32,8 +32,15 @@ public final class ManagedProtocol {
         private static final int LIMIT = 8192;
         private final Map<UUID, Long> used = new HashMap<>();
 
+        private long lastTime;
+
+        public synchronized boolean accept(UUID nonce, long issued) {
+            return accept(nonce, issued, System.currentTimeMillis());
+        }
+
         public synchronized boolean accept(UUID nonce, long issued, long now) {
-            if (nonce == null || issued < now - SKEW || issued > now + SKEW) return false;
+            if (now < lastTime || nonce == null || issued < now - SKEW || issued > now + SKEW) return false;
+            lastTime = now;
             used.values().removeIf(expiry -> expiry < now);
             return used.size() < LIMIT && used.putIfAbsent(nonce, issued + SKEW) == null;
         }

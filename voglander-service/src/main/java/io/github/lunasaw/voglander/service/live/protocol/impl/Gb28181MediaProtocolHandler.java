@@ -242,8 +242,11 @@ public class Gb28181MediaProtocolHandler implements MediaProtocolHandler.SourceR
     @Override
     public void terminate(MediaTerminateContext ctx) {
         // 1. 关闭收流端口（按会话所在节点；无节点则跳过）
-        boolean managedReceiver = managed != null && managed.closeReceiver(ctx.getStreamId()).isPresent();
-        if (!managedReceiver && ctx.getNode() != null) {
+        var managedStop = managed == null ? java.util.Optional.<Boolean>empty() : managed.closeReceiver(ctx.getStreamId());
+        if (managedStop.isPresent() && !managedStop.get()) {
+            log.warn("Managed RTP close unconfirmed, retaining stop intent for recovery");
+        }
+        if (managedStop.isEmpty() && ctx.getNode() != null) {
             try {
                 ZlmRestService.closeRtpServer(ctx.getNode().getHost(), ctx.getNode().getSecret(), ctx.getStreamId());
             } catch (Exception e) {

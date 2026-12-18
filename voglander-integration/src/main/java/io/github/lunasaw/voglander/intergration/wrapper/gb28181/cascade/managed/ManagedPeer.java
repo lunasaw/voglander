@@ -30,7 +30,8 @@ public final class ManagedPeer {
         var leg = answer.identity();
         if (!"READY".equals(answer.status()) || !id.equals(leg.attempt()) || !LOWER.equals(leg.role())
             || !settings.peer.equals(leg.site()) || !settings.site.equals(leg.peer()) || !"managed".equals(leg.app())
-            || !leg.generation().matches("[0-9a-f]{64}") || !leg.stream().matches("[0-9a-f]{32}")
+            || !leg.generation().matches("[0-9a-f]{64}") || !id.toString().replace("-", "").equals(leg.stream())
+            || !leg.owner().equals(answer.responderEpoch())
             || !("managed:" + id).equals(leg.lease())) throw new IllegalStateException("Unverified lower site");
         return leg;
     }

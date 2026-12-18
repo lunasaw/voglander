@@ -20,7 +20,7 @@ class ManagedRecoveryTest {
         "rtp", "gb_managed_" + "a".repeat(32), null);
     private final Pair pair = new Pair(upper, lower, null);
     private final Entry entry = new Entry(pair, "camera", "EVIDENCE_PENDING", 2);
-    private final ManagedRecovery recovery = new ManagedRecovery(store, node, peer);
+    private final ManagedRecovery recovery = new ManagedRecovery(store, node, peer, Runnable::run);
     private final UUID epoch = UUID.randomUUID();
 
     private ManagedPeer.Answer report(String status) {
@@ -46,5 +46,43 @@ class ManagedRecoveryTest {
         verify(store, never()).stop(any());
         verify(store, never()).release(any());
         verifyNoInteractions(node);
+    }
+
+    @Test void retriesUnconfirmedStopButNeverTreatsItAsAbsence() {
+        when(store.pending(LOWER)).thenReturn(List.of(entry));
+        when(peer.proof(pair)).thenReturn(report(TERMINAL));
+        when(node.proof(lower)).thenReturn(UNKNOWN);
+        recovery.sweep(() -> 1L);
+        verify(node).stop(lower);
+        verify(store, never()).release(any());
+    }
+
+    @Test void slowPeerDoesNotBlockAnotherAttemptOrQueueDuplicateWork() {
+        var tasks = new java.util.ArrayList<Runnable>();
+        var worker = new ManagedRecovery(store, node, peer, tasks::add);
+        var other = new Leg(UUID.randomUUID(), LOWER, "b", "a", lower.owner(), "lower", lower.generation(),
+            "managed", "c".repeat(32), "other");
+        var slow = new Entry(new Pair(upper, other, null), "device", "EVIDENCE_PENDING", 2);
+        when(store.pending(LOWER)).thenReturn(List.of(slow, entry));
+        when(peer.proof(pair)).thenReturn(report(TERMINAL));
+        when(node.proof(lower)).thenReturn(TERMINAL);
+        worker.sweep(() -> 1L);
+        tasks.get(1).run();
+        worker.sweep(() -> 2000000000L);
+        org.junit.jupiter.api.Assertions.assertEquals(3, tasks.size());
+        tasks.get(2).run();
+        verify(store).release(entry);
+    }
+
+    @Test void unpairedReceiverRetriesOnlyItsCommittedStopUntilConfirmed() {
+        when(store.stoppingReceivers()).thenReturn(List.of(upper));
+        when(node.stop(upper)).thenThrow(new IllegalStateException()).thenReturn(UNKNOWN, TERMINAL);
+        recovery.sweep(() -> 1L);
+        recovery.sweep(() -> 2L);
+        verify(store, never()).receiverStopped(any());
+        recovery.sweep(() -> 3L);
+        verify(store).receiverStopped(upper);
+        verifyNoInteractions(peer);
+        verify(store, never()).release(any());
     }
 }

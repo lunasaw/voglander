@@ -50,7 +50,7 @@ public final class ManagedTransport {
         peer = origin(env.getRequiredProperty(PREFIX + "peer-url"));
         peerPin = HexFormat.of().parseHex(settings.peerPin);
         nodePin = HexFormat.of().parseHex(env.getRequiredProperty(PREFIX + "node-cert-sha256"));
-        if (nodePin.length != 32 || MessageDigest.isEqual(peerPin, nodePin) || node.equals(peer)) {
+        if (nodePin.length != 32 || peerPin.length != 32 || MessageDigest.isEqual(peerPin, nodePin) || node.equals(peer)) {
             throw new IllegalArgumentException("Distinct TLS identities required");
         }
         hmac = env.getProperty("voglander.command.affinity-route.enabled", Boolean.class, false)

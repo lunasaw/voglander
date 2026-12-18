@@ -12,13 +12,17 @@ final class TerminalSamples {
     private record Sample(Object binding, long time) {}
     private final Map<UUID, Sample> first = new HashMap<>();
 
-    synchronized boolean observe(UUID id, Object binding, long now) {
+    synchronized boolean observe(UUID id, Object binding, long started, long now) {
+        if (now - started < 0 || now - started > EXPIRY) {
+            first.remove(id);
+            return false;
+        }
         Sample prior = first.get(id);
         if (prior == null || !prior.binding.equals(binding) || now - prior.time > EXPIRY || now - prior.time < 0) {
             first.put(id, new Sample(binding, now));
             return false;
         }
-        if (now - prior.time < MIN_GAP) return false;
+        if (started - prior.time < MIN_GAP) return false;
         first.remove(id);
         return true;
     }

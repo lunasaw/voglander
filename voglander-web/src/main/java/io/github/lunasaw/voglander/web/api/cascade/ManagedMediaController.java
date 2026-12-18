@@ -24,7 +24,7 @@ import org.springframework.web.bind.annotation.RestController;
 /** This listener requires the servlet container's authenticated client certificate, never a forwarded header. */
 @RestController
 @ConditionalOnProperty(name = ManagedProtocol.ENABLED, havingValue = "true")
-public final class ManagedMediaController {
+public class ManagedMediaController {
     private static final int MAX_BYTES = 16384;
     private final ObjectMapper json = new ObjectMapper()
         .enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
@@ -41,8 +41,8 @@ public final class ManagedMediaController {
     }
 
     @PostMapping(ManagedProtocol.ROOT + "{attempt}/{operation:identity|prepare|proof}")
-    public ResponseEntity<ManagedPeer.Answer> command(HttpServletRequest request, @PathVariable String attempt,
-                                                       @PathVariable String operation) {
+    public ResponseEntity<ManagedPeer.Answer> command(HttpServletRequest request, @PathVariable("attempt") String attempt,
+                                                       @PathVariable("operation") String operation) {
         if (!authenticated(request)) return reject(403);
         try {
             UUID id = UUID.fromString(attempt);

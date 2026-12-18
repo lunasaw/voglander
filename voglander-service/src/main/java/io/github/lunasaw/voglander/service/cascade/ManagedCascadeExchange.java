@@ -27,7 +27,7 @@ public final class ManagedCascadeExchange {
 
     public Answer exchange(UUID id, String action, Query q) {
         if (q.version() != 1 || !settings.peer.equals(q.sender()) || !settings.site.equals(q.audience())
-            || !challenges.accept(q.nonce(), q.issuedMs(), System.currentTimeMillis())) {
+            || !challenges.accept(q.nonce(), q.issuedMs())) {
             throw new IllegalArgumentException("Invalid managed challenge");
         }
         if ("identity".equals(action) && LOWER.equals(settings.role) && q.pair() == null) {

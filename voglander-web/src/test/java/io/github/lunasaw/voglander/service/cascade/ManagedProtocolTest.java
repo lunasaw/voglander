@@ -17,6 +17,14 @@ class ManagedProtocolTest {
         assertFalse(guard.accept(UUID.randomUUID(), now + 60000, now));
     }
 
+    @Test void clockRollbackCannotReviveAnEvictedChallenge() {
+        var guard = new ManagedProtocol.Challenges();
+        var id = UUID.randomUUID();
+        assertTrue(guard.accept(id, 100000, 100000));
+        assertTrue(guard.accept(UUID.randomUUID(), 120000, 120000));
+        assertFalse(guard.accept(id, 100000, 100000));
+    }
+
     @Test void endpointsMustBeExplicitHttpsOrigins() {
         assertEquals("https://127.0.0.1:8443", ManagedProtocol.origin("https://127.0.0.1:8443").toString());
         for (String url : new String[]{"http://localhost", "https://a:b@localhost", "https://localhost/path",

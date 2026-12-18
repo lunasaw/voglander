@@ -88,11 +88,12 @@ public final class ManagedMediaService implements ManagedInviteGate {
         String host = media.getHost();
         String address = URI.create(host.contains("://") ? host : "http://" + host).getHost();
         if (address == null) throw new IllegalStateException("Missing media address");
-        // No camera or media mutation until reservation, consumption and pin have committed together.
+        // Read-only ONVIF discovery can reject an offline camera or an uncovered recording window.
+        // Resolve it before pinning. The transaction checks the ticket again after these network reads.
+        var source = sources.resolve(channel, from, to);
         store.admit(pair, channel.getLocalDeviceId());
         if (!store.start(leg)) throw new IllegalStateException("Managed sender slot is unavailable");
         try {
-            var source = sources.resolve(channel, from, to);
             return new Relay(address, node.start(leg, actual, source));
         } catch (RuntimeException failure) {
             stopSafely(leg);
@@ -106,7 +107,9 @@ public final class ManagedMediaService implements ManagedInviteGate {
 
     private boolean stopSafely(Leg leg) {
         try {
-            return store.stop(leg) && TERMINAL.equals(node.stop(leg));
+            if (!store.stop(leg) || !TERMINAL.equals(node.stop(leg))) return false;
+            if (UPPER.equals(leg.role())) store.receiverStopped(leg);
+            return true;
         } catch (RuntimeException failure) {
             log.warn("Managed media termination unconfirmed ({})", failure.getClass().getSimpleName());
             return false;
