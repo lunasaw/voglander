@@ -1,6 +1,6 @@
 ---
 name: voglander-development
-description: Voglander 仓库日常需求入口。新增设备管理等业务功能、调整数据或协议、修复缓存和媒体状态、重构、补测试、审查 PR 或更新工程文档、排查 SIP/日志、维护菜单、端到端验收和交付时，定位实现并按影响选规范、门禁和验收证据。
+description: Voglander 仓库日常需求入口。新增设备管理等业务功能、调整数据或协议、修复缓存和媒体状态、重构、补测试、审查 PR 或更新工程文档、排查 SIP/日志、维护菜单、后端独立验收、复用公共 ZLM 与模拟设备、端到端验收和交付时，定位实现并按影响选规范、门禁和验收证据。
 ---
 
 # 从一句需求到验收
@@ -37,5 +37,5 @@ description: Voglander 仓库日常需求入口。新增设备管理等业务功
 
 - 菜单、页面权限 → [菜单维护](references/menu.md)，核角色可见性、拒绝、三库升级，限隔离库。
 - 注册握手、信令丢失 → [信令排障](references/sip.md)，核实际加载版本和脱敏 callId 时间线。跨端异常或启动日志 → [日志诊断](references/logs.md)，按实例、时间窗和请求关联归因。
-- 需要真实链路验收 → [端到端验收](references/e2e.md)，隔离实例分别记录接口、信令、媒体和解码，不扩大小修范围。
+- 后端验收 → [按场景复用公共环境](references/e2e.md#公共环境)。涉及设备或媒体时默认复用 Mac 的 `vog-shared`，区分环境自检与候选实测。普通 API 直接验隔离候选，按 Issue 选测。仅明确要求前端或联调才跑页面。
 - 派发、GitHub/HiFox、独立 QA、合入 dev、Mac 部署 → [交付闭环](references/delivery.md)，核 Voglander 配置、执行者和同 SHA 回执。外发、合入、部署、发布分别核授权。5090 仅按 AGENTS.md 明确请求处理。

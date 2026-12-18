@@ -1,8 +1,12 @@
 # ONVIF 异机复跑与验收
 
-用同一对前后端 Git SHA、Java 17、项目锁定的 Node/pnpm、支持 H.264 的 Chromium，以及固定摘要 ZLMediaKit 和已发布的 Onvif-Proxy Client/Server。仅隔离回环环境、合成素材和专用临时凭据，不复用已有数据库或在线摄像头。
+记录后端候选 SHA、Java 17、ZLMediaKit 镜像摘要和 Onvif-Proxy Client/Server 版本。用隔离库、合成素材和专用凭据，不接入现场设备。
 
-## 运行
+后端默认按[公共环境](e2e.md#按场景选用)复用模拟设备和常驻主辅码流。通过候选正式 ONVIF API 验设备、SOAP、预览与回收。只验后端时按影响选择下文的协议和媒体步骤，跳过页面及截图。
+
+## 前端或联调专项复跑
+
+另锁定匹配的前端 Git SHA、项目指定的 Node/pnpm 和支持 H.264 的 Chromium。
 
 1. 首选从目标后端提交运行 `.github/workflows/onvif-release-e2e.yml`，按该提交的 `VOG_FRONTEND_SHA` 构建配对前端。前端变更需同时更新该固定 SHA。运行产物名 `onvif-paired-release-evidence`；记录 run、两端 SHA、媒体固定制品、SDK 坐标及浏览器版本。不要用 PR 合并预览的 SHA 冒充被点验的分支。
 2. 异机以该工作流的装配顺序为准：前端用 `pnpm install --frozen-lockfile` 和 `pnpm --filter @vben/web-antd build`；Linux Docker Compose 使用 `scripts/lab-e2e/compose.yml:scripts/onvif-lab/release-compose.yml` 与工作流的一次性凭据／归档覆盖文件。配置相同 TZ 和共同录像目录、独立临时 DB、回环通信及凭据规则测试摄像头。确认 Noto Sans CJK（`fc-match -f '%{family}\n' 'sans-serif:lang=zh-cn'`），然后用工作流给出的 `CHROME`、`VOG_PLAYWRIGHT`、`VOG_FRONTEND_DIST`、`VOG_EVIDENCE` 调用 `node scripts/onvif-lab/release-smoke.mjs`。不得指向生产栈。
