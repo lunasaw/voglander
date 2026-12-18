@@ -24,8 +24,11 @@ import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.MybatisSqlSessionFactoryBuilder;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.luna.common.dto.ResultDTOUtils;
+import io.github.lunasaw.voglander.common.event.StreamOfflineEvent;
+import io.github.lunasaw.voglander.common.event.StreamReadyEvent;
 import io.github.lunasaw.voglander.common.exception.ServiceException;
 import io.github.lunasaw.voglander.common.exception.ServiceExceptionEnum;
+import io.github.lunasaw.voglander.intergration.wrapper.zlm.impl.VoglanderZlmHookServiceImpl;
 import io.github.lunasaw.voglander.intergration.wrapper.zlm.service.StreamProxyZlmWrapperService;
 import io.github.lunasaw.voglander.intergration.wrapper.zlm.service.dto.MediaOnlineRequest;
 import io.github.lunasaw.voglander.manager.assembler.StreamProxyAssembler;
@@ -44,6 +47,7 @@ import io.github.lunasaw.voglander.web.exception.GlobalExceptionHandler;
 import io.github.lunasaw.voglander.intergration.wrapper.zlm.service.dto.StreamProxyDeleteRequest;
 import io.github.lunasaw.zlm.entity.MediaOnlineStatus;
 import io.github.lunasaw.zlm.entity.StreamKey;
+import io.github.lunasaw.zlm.hook.param.OnStreamChangedHookParam;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.ibatis.mapping.Environment;
 import org.junit.jupiter.api.BeforeEach;
@@ -55,6 +59,7 @@ import org.mybatis.spring.transaction.SpringManagedTransactionFactory;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DelegatingDataSource;
@@ -497,6 +502,134 @@ class StreamProxySqlTest {
         verifyNoInteractions(delayed);
         verify(remote).deleteStreamProxy(any());
         verify(remote, times(2)).confirmsProxyAbsent(any());
+    }
+
+    private OnStreamChangedHookParam callback(String node, boolean online) {
+        var param = new OnStreamChangedHookParam();
+        param.setApp("live");
+        param.setStream("cam1");
+        param.setMediaServerId(node);
+        param.setRegist(online);
+        return param;
+    }
+
+    private void dispatch(OnStreamChangedHookParam param) {
+        var hook = new VoglanderZlmHookServiceImpl();
+        setField(hook, "streamProxyManager", transactional(manager));
+        List<Object> events = new ArrayList<>();
+        setField(hook, "eventPublisher", (ApplicationEventPublisher) events::add);
+        hook.onStreamChanged(param, null);
+        assertEquals(1, events.size());
+        if (param.isRegist()) {
+            var event = assertInstanceOf(StreamReadyEvent.class, events.get(0));
+            assertEquals(param.getMediaServerId(), event.getServerId());
+            assertEquals("live", event.getApp());
+            assertEquals("cam1", event.getStreamId());
+        } else {
+            var event = assertInstanceOf(StreamOfflineEvent.class, events.get(0));
+            assertEquals(param.getMediaServerId(), event.getServerId());
+            assertEquals("live", event.getApp());
+            assertEquals("cam1", event.getStreamId());
+            assertEquals(StreamOfflineEvent.REASON_STREAM_OFFLINE, event.getReason());
+        }
+    }
+
+    private String initialExtend() {
+        var dto = new StreamProxyDTO();
+        dto.setExtendObj(extension());
+        return assembler.persistedExtend(dto);
+    }
+
+    @Test
+    void foreignOnlinePreservesOfflineOwnerAndGeneration() {
+        seed(1, 1, "nodeB", initialExtend());
+        var before = manager.targetById(1L);
+        var delayed = warm(1L, "key:key1");
+        for (String source : List.of("nodeA", "unknown", "nodeb", "nodeB ")) {
+            dispatch(callback(source, true));
+            assertEquals(before, manager.targetById(1L));
+        }
+        assertWarm(1L, "key:key1");
+        verifyNoInteractions(delayed);
+    }
+
+    @Test
+    void foreignOfflinePreservesOnlineOwnerAndMetadata() {
+        seed(1, 1, "nodeB", initialExtend());
+        db.update("UPDATE tb_stream_proxy SET online_status=1 WHERE id=1");
+        var delayed = warm(1L, "key:key1");
+        var before = manager.targetById(1L);
+        dispatch(callback("nodeA", false));
+        assertEquals(before, manager.targetById(1L));
+        assertWarm(1L, "key:key1");
+        verifyNoInteractions(delayed);
+    }
+
+    @Test
+    void ownershipChangeAfterLookupRejectsStaleHook() {
+        seed(1, 1, "nodeA", initialExtend());
+        var delayed = warm(1L, "key:key1");
+        var param = spy(callback("nodeA", true));
+        var replacement = new ArrayList<StreamProxyManager.Target>();
+        // 生成回调扩展时，另一个连接已将相同 app、stream、ID 的代理切到 B。
+        doAnswer(invocation -> {
+            db.update("UPDATE tb_stream_proxy SET server_id='nodeB' WHERE id=1");
+            replacement.add(manager.targetById(1L));
+            return "local";
+        }).when(param).getVhost();
+        dispatch(param);
+        assertEquals(1, replacement.size());
+        assertEquals("nodeB", replacement.get(0).row().getServerId());
+        assertEquals(replacement.get(0), manager.targetById(1L));
+        assertWarm(1L, "key:key1");
+        verifyNoInteractions(delayed);
+    }
+
+    @Test
+    void matchingNodeUpdatesStatusMetadataGenerationAndBothCacheKeys() {
+        seed(1, 1, "nodeB", initialExtend());
+        seed(2, 1, "nodeA", initialExtend());
+        var other = manager.targetById(2L);
+        var initial = manager.targetById(1L);
+        var delayed = warm(1L, "key:key1");
+        dispatch(callback("nodeB", true));
+        var online = manager.targetById(1L);
+        assertEquals(1, online.row().getOnlineStatus());
+        assertEquals("nodeB", online.row().getServerId());
+        assertNotEquals(initial.generation(), online.generation());
+        assertTrue(online.row().getExtend().contains("onStreamChanged"));
+        assertEquals("rtsp", online.row().getExtendObj().getSchema());
+        assertEvicted(delayed, 1L, "key:key1");
+
+        dispatch(callback("nodeB", true));
+        var repeated = manager.targetById(1L);
+        assertNotEquals(online.generation(), repeated.generation());
+        delayed = warm(1L, "key:key1");
+        dispatch(callback("nodeB", false));
+        var offline = manager.targetById(1L);
+        assertEquals(0, offline.row().getOnlineStatus());
+        assertEquals(repeated.generation(), offline.generation());
+        assertEvicted(delayed, 1L, "key:key1");
+        assertEquals(other, manager.targetById(2L));
+    }
+
+    @Test
+    void missingNodeOnEitherSideRetainsLegacyUpdates() {
+        seed(1, 1, "nodeB", initialExtend());
+        for (String blank : new String[]{null, "", " \t "}) {
+            db.update("UPDATE tb_stream_proxy SET server_id='nodeB' WHERE id=1");
+            assertHookRoundTrip(blank);
+            db.update("UPDATE tb_stream_proxy SET server_id=? WHERE id=1", blank);
+            assertHookRoundTrip("nodeA");
+            assertEquals(blank, manager.getById(1L).getServerId());
+        }
+    }
+
+    private void assertHookRoundTrip(String node) {
+        dispatch(callback(node, true));
+        assertEquals(1, manager.getById(1L).getOnlineStatus());
+        dispatch(callback(node, false));
+        assertEquals(0, manager.getById(1L).getOnlineStatus());
     }
 
     private void seed(int id, int enabled, String server, String extend) {
