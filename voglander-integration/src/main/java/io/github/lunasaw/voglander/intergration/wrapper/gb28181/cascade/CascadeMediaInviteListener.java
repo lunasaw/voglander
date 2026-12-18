@@ -34,6 +34,8 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import gov.nist.javax.sip.message.SIPRequest;
+import io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.managed.ManagedInviteGate;
+import io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.managed.ManagedSignaling;
 import io.github.lunasaw.voglander.common.enums.DeviceAgreementEnum;
 import java.util.List;
 import javax.sip.message.Response;
@@ -63,6 +65,7 @@ public class CascadeMediaInviteListener {
     @Autowired(required = false)
     private ZlmIntegrationConfig              zlmConfig;
 
+    @Autowired(required = false) private ManagedInviteGate managed;
     @Autowired private CascadeInviteAuthorization inviteAuthorization;
     @Autowired private CascadeRtpDestinationPolicy rtpDestinations;
     @Autowired private VoglanderSipClientProperties sipClient;
@@ -109,6 +112,35 @@ public class CascadeMediaInviteListener {
             var target = cascadeChannelManager.forwardingTarget(channel);
             if (target == null) {
                 ResponseCmd.sendResponse(Response.NOT_ACCEPTABLE_HERE, ctx.getOriginalEvent(), ctx.getServerTransaction());
+                return;
+            }
+            if (managed != null && managed.receives(platformId, cascadeChannelId)) {
+                // Only an explicit pair is managed. No ticket failure can fall through to a legacy media adapter.
+                try {
+                    if (target != DeviceAgreementEnum.ONVIF_IPC || sdp.getPort() == null || !isRtpSsrc(sdp.getSsrc())
+                        || !rtpDestinations.permits(platformId, request.getRemoteAddress(), sdp.getAddress())
+                        || (sdp.getTransport() != null && sdp.getTransport().name().contains("TCP"))
+                        || (sdp.getSessionType() != InviteSessionNameEnum.PLAY
+                            && sdp.getSessionType() != InviteSessionNameEnum.PLAY_BACK)) {
+                        throw new IllegalArgumentException("Invalid managed target");
+                    }
+                    CascadeArchiveSource.Window window = null;
+                    if (playback) {
+                        var times = parsePlaybackWindow(sdp);
+                        window = parseArchiveWindow(times[0], times[1], java.time.Instant.now());
+                    }
+                    String ssrc = String.format(java.util.Locale.ROOT, "%010d", Long.parseLong(sdp.getSsrc()));
+                    var received = ManagedSignaling.received(request, callId, platformId, cascadeChannelId,
+                        sdp.getAddress(), sdp.getPort(), ssrc);
+                    var relay = managed.receive(received, channel, window == null ? null : window.from(),
+                        window == null ? null : window.to());
+                    // ClientByeEvent only carries Call-ID. Never let that event tear down a managed resource.
+                    sendInviteOk(event, cascadeChannelId, relay.address(), Integer.toString(relay.port()), ssrc, sdp);
+                    log.info("Managed cascade INVITE accepted");
+                } catch (RuntimeException rejected) {
+                    log.info("Managed cascade INVITE rejected: 403 ({})", rejected.getClass().getSimpleName());
+                    ResponseCmd.sendResponse(Response.FORBIDDEN, ctx.getOriginalEvent(), ctx.getServerTransaction());
+                }
                 return;
             }
             var source = liveSources.stream()

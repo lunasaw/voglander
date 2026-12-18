@@ -23,7 +23,11 @@ class OnvifCascadeLiveSource implements CascadeLiveSource {
         return Integer.valueOf(DeviceAgreementEnum.ONVIF_IPC.getType()).equals(deviceType);
     }
 
-    @Override public Stream acquire(CascadeChannelDTO channel) {
+    record CameraInput(OnvifRegistry.Camera camera, URI stream, OnvifSoap.Credentials auth) {
+        @Override public String toString() { return "ONVIF camera input"; }
+    }
+
+    CameraInput resolve(CascadeChannelDTO channel) {
         var camera = devices.cascadeCamera(channel.getLocalDeviceId(), channel.getLocalChannelId());
         URI endpoint = networks.device(camera.address());
         var trusted = credentials.trust(camera);
@@ -35,8 +39,14 @@ class OnvifCascadeLiveSource implements CascadeLiveSource {
             throw new IllegalStateException("ONVIF identity changed");
         }
         var profile = info.profiles().stream().findFirst().orElseThrow();
+        return new CameraInput(camera, soap.stream(endpoint, profile.token(), auth), auth);
+    }
+
+    @Override public Stream acquire(CascadeChannelDTO channel) {
+        var input = resolve(channel);
+        var camera = input.camera();
         String owner = "cascade:" + UUID.randomUUID();
-        var preview = media.startCascade(camera, soap.stream(endpoint, profile.token(), auth), auth, owner);
+        var preview = media.startCascade(camera, input.stream(), input.auth(), owner);
         Runnable release = () -> media.stop(camera.id(), preview.stream(), owner);
         var node = media.pinnedPreviewNode(preview.stream());
         try {

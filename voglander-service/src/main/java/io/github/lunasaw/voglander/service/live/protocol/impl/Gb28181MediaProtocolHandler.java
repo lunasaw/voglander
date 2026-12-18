@@ -54,6 +54,8 @@ public class Gb28181MediaProtocolHandler implements MediaProtocolHandler.SourceR
 
     @Autowired
     private ZlmRtpListeners rtpListeners;
+    @Autowired(required = false)
+    private io.github.lunasaw.voglander.service.cascade.ManagedMediaService managed;
     @Autowired
     private VoglanderServerMediaCommand voglanderServerMediaCommand;
     @Autowired
@@ -81,6 +83,10 @@ public class Gb28181MediaProtocolHandler implements MediaProtocolHandler.SourceR
 
         // 1. 解析下发给设备的媒体 IP（NAT 环境可由 tb_media_node.extend.mediaIp 覆盖）
         String sdpIp = resolveMediaIp(node, ctx.isPreferNodeAddress());
+
+        if (managed != null && managed.sends(ctx.getDeviceId(), ctx.getChannelId())) {
+            return managed.establish(ctx, sdpIp, () -> isReceiverEmpty(ctx));
+        }
 
         // 2. 开 RTP 接收端口
         OpenRtpServerReq rtpReq = new OpenRtpServerReq();
@@ -175,6 +181,10 @@ public class Gb28181MediaProtocolHandler implements MediaProtocolHandler.SourceR
 
     @Override
     public RtpClose closeEstablishmentRtp(MediaTerminateContext ctx, Integer expectedPort) {
+        if (managed != null) {
+            var closed = managed.closeReceiver(ctx.getStreamId());
+            if (closed.isPresent()) return closed.get() ? RtpClose.CONFIRMED : RtpClose.UNKNOWN;
+        }
         if (expectedPort == null || expectedPort <= 0) return RtpClose.UNKNOWN;
         if (ctx.getNode() == null) return RtpClose.REJECTED;
         String host = ctx.getNode().getHost();
@@ -232,7 +242,8 @@ public class Gb28181MediaProtocolHandler implements MediaProtocolHandler.SourceR
     @Override
     public void terminate(MediaTerminateContext ctx) {
         // 1. 关闭收流端口（按会话所在节点；无节点则跳过）
-        if (ctx.getNode() != null) {
+        boolean managedReceiver = managed != null && managed.closeReceiver(ctx.getStreamId()).isPresent();
+        if (!managedReceiver && ctx.getNode() != null) {
             try {
                 ZlmRestService.closeRtpServer(ctx.getNode().getHost(), ctx.getNode().getSecret(), ctx.getStreamId());
             } catch (Exception e) {
