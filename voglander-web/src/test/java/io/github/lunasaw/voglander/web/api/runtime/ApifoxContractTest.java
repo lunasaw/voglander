@@ -37,8 +37,10 @@ import io.github.lunasaw.voglander.web.ApplicationWeb;
 
 /** Public CI checks the evidence writer. The private HTTP suite has its own explicit Surefire selector. */
 class ApifoxContractTest {
+    @TempDir Path directory;
+
     @Test
-    void rejectsMissingRunIdAndStaleEvidence(@TempDir Path directory) throws Exception {
+    void rejectsMissingRunIdAndStaleEvidence() throws Exception {
         var target = directory.resolve("case.json");
         String digest = "1".repeat(64);
         String run = "2".repeat(64);
