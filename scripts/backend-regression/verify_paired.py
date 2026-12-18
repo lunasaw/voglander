@@ -14,7 +14,7 @@ from xml.etree import ElementTree
 from verify_apifox import HERE, load_contract, read, require, sha
 
 ROOT = HERE.parents[1]
-SUITE = 'io.github.lunasaw.voglander.web.api.runtime.ApifoxContractTest$BusinessTest'
+SUITE = 'io.github.lunasaw.voglander.web.api.runtime.ApifoxContractTest$Business'
 
 
 class Step(NamedTuple):

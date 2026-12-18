@@ -64,7 +64,7 @@ class ApifoxContractTest {
             "voglander.protocol-lab.enabled=true", "voglander.protocol-lab.managed-local=true",
             "voglander.tianyan.enabled=false"
         })
-    static class BusinessTest extends PairedHttpSupport {
+    static class Business extends PairedHttpSupport {
         private static final String ROLE = "pair:role:";
         private static final String LAB = "pair:gb:";
         private static final String LIST = "/system/role/list?name=" + URLEncoder.encode("巡检", StandardCharsets.UTF_8)

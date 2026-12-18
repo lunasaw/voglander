@@ -108,6 +108,6 @@ python3 -B scripts/backend-regression/verify_paired.py "$private/java"
 
 检查 `state/summary.json` 的提交、树、构件、私有输入、选例和每组结果。每组 `newman.json` 记录原步骤引用、请求及脚本指纹、顺序、状态码和断言数，`state.json` 记录关联行摘要、隔离依赖的调用情况或回读结论。刷新后注销的验证合在同一项。缺步、错序、跳过、状态异常或清理失败均不能放行。
 
-[ApifoxContractTest](../../voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/runtime/ApifoxContractTest.java) 的静态成员类 `BusinessTest` 由 `paired.sh` 按完整类名和方法显式选中。常规 Maven 只选外层的写入器检查。私有验收使用临时 SQLite 和随机回环端口。四个方法分别检查角色生命周期与授权回读、协议验证台保存失败后保留原值、损坏的 ONVIF 配置未被静默替换、并发和未激活播放读取被拒绝。`roleLifecycle`、`failedProtocolLabSaveLeavesOriginalValue`、`damagedOnvifSettingIsNotSilentlyReplaced`、`labPlaybackRejectsConcurrentAndInactiveReaders` 依次发出 44、5、5、8 次请求。按 `java/summary.json` 核对实际选例、隔离网络、容器回收、Maven 退出码、Surefire XML 与逐方法轨迹的运行标识和摘要。只验部分方法看 `selectionPassed`，四项齐全才可认定 `passed`。
+[ApifoxContractTest](../../voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/runtime/ApifoxContractTest.java) 的静态成员类 `Business` 由 `paired.sh` 按完整类名和方法显式选中。常规 Maven 只选外层的写入器检查。私有验收使用临时 SQLite 和随机回环端口。四个方法分别检查角色生命周期与授权回读、协议验证台保存失败后保留原值、损坏的 ONVIF 配置未被静默替换、并发和未激活播放读取被拒绝。`roleLifecycle`、`failedProtocolLabSaveLeavesOriginalValue`、`damagedOnvifSettingIsNotSilentlyReplaced`、`labPlaybackRejectsConcurrentAndInactiveReaders` 依次发出 44、5、5、8 次请求。按 `java/summary.json` 核对实际选例、隔离网络、容器回收、Maven 退出码、Surefire XML 与逐方法轨迹的运行标识和摘要。只验部分方法看 `selectionPassed`，四项齐全才可认定 `passed`。
 
 私有导出、编译后的选例、日志和原始报告均留在仓库外。保留失败证据，使用同一提交和输入在新目录复验。通过范围限于所选步骤和方法。

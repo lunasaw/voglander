@@ -142,6 +142,9 @@ class StateEvidenceTests(unittest.TestCase):
 
 class PairedEvidenceTest(unittest.TestCase):
     def test_method_selection(self):
+        # The backend-regression profile scans *Test and *Tests, including static member classes.
+        self.assertFalse(paired.SUITE.endswith(('Test', 'Tests')))
+        self.assertTrue(paired.SUITE.endswith('ApifoxContractTest$Business'))
         methods = ['roleLifecycle', 'failedProtocolLabSaveLeavesOriginalValue',
                    'damagedOnvifSettingIsNotSilentlyReplaced', 'labPlaybackRejectsConcurrentAndInactiveReaders']
         self.assertEqual(methods, paired.active_methods(None))
