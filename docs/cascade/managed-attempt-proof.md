@@ -1,159 +1,35 @@
-# Managed Voglander cascade attempt proof (draft, not enabled)
+# 受管级联直播、录像和组合租约回收
 
-The 1.0.28 migration and CascadeAttemptStore provide immutable attempt/resource
-binding plus revision CAS. They neither stop media nor delete regional leases.
-This protocol is an integration contract, **not an available API**. Do not
-enable combined-lease recovery until both production paths are wired and the
-failure-mode tests below pass. Existing attempts are intentionally not backfilled.
+受管模式默认关闭。一个进程配置一组固定的 Voglander 上下级，按上级平台、下级注册设备和明确列出的映射通道启用。适用于上级 GB28181 UDP 点播、下级已授权的 ONVIF 摄像机直播及 Profile G 录像。下级占用区域调度的 `GB_SEND+ONVIF_PULL` 组合租约。普通级联、单独开启的登记接口和未绑定的历史租约沿用原行为。
 
-## Pair agreement and identity
+## 启用条件
 
-Enable only for explicitly configured Voglander peers that mutually advertise v1.
-Use mutually authenticated TLS and map the certificate to a pinned site/peer
-identity independently of SIP and SDP. Do not accept an authority or node URL
-from a request, SDP, or a proof. Legacy endpoints and existing signaling and
-media behavior are unchanged. No remote keys, media URLs, or user secrets are
-included in the exchange. Limit checks to the authenticated pair and budget call
-rate and timeout. All API examples below describe the managed control plane only.
+1. 按[三库升级说明](../../sql/migration/1.0.38-MANAGED-CASCADE-PAIR.md)核对版本、备份、升级和恢复点。下级确认已配置区域媒体调度、节点容量和摄像机授权。先在未启用受管媒体时确认普通信令、回调、注册、通道和 RTP 目的地址策略。
+2. 两站各运行一个[Linux 监管器及其直属 ZLM](../../deploy/managed-media/README.md)，限制管理面、推送入口和写入权限。节点只接受本站客户端证书，站点和节点证书分别签发。仅允许配置的 IPv4 接收地址及授权摄像机 RTSP 地址。监管器不接管外部已启动的 ZLM。下级回放还需启用 `voglander.onvif.cascade-archive.enabled`、配置对应工作进程、FFmpeg 和 GStreamer。支持单段 H.264、最长一小时的 UTC 秒级时间窗。
+3. 配置应用原生 HTTPS、服务端密钥库和客户端 CA。共用监听时用 `server.ssl.client-auth=want` 保留普通接口的原认证要求。管理调用必须通过容器 TLS 客户端证书验证和叶证书指纹核验，不接受代理注入的证书头。保留原亲和路由的内部签名、白名单和访问控制。按既有部署为 HTTP Hook 提供隔离转发，勿将管理路由暴露到公网。
+4. 两端核对站点、通道、时钟、证书和节点后再启用。所有口令、证书、密钥和真实地址都通过受保护的外部配置提供。禁止将密钥库和本地配置入库。
 
-Upper reserves a random attempt UUID, binds its authenticated peer, unique
-owner epoch, node ID and immutable node generation and attempt-scoped RTP stream
-before opening a receiver. An authenticated prepare for that attempt ties its
-preallocated Call-ID to the existing SIP peer/channel and exact SDP binding.
-The lower peer binds this Call-ID to the matching validated SIP request, never
-to Call-ID alone. Lower reserves its exact local lease, proxy and relay tuple in
-the same DB transaction as its attempt row before any ZLM side effect. Redelivery
-is allowed only for identical bindings; conflicts fail without rewriting rows.
-On restart, missing attempt data never gets guessed from aliases/SSRC.
+| 配置前缀 | 必填配置 |
+| --- | --- |
+| `voglander.cascade.managed-peer.` | `enabled=true`、`local-site`、`peer-site`、`local-role`（UPPER 或 LOWER）、`peer-cert-sha256`（对站叶证书 DER 的小写十六进制 SHA-256）。只开此项仅支持原有登记和回读。 |
+| `voglander.cascade.managed-media.` | `enabled=true`、`platform-id`（上级 SIP 标识）、`device-id`（下级注册标识）、`channels`（逗号分隔的映射通道，无空格）。三类标识均为 20 位数字。 |
+| 同上 | `node-id` 与本站 ZLM 及监管器配置一致。用 `peer-url` 和 `node-url` 指定不同的 HTTPS 源地址，仅含协议、主机和可选端口，无末尾斜杠。`node-cert-sha256` 固定本站监管器叶证书。 |
+| 同上 | 客户端 PKCS12 文件绝对路径 `key-store`、`trust-store`，以及 `key-password`、`trust-password`。客户端证书必须匹配对端备案的站点指纹。 |
 
-Production integration requires a durable terminal record that cannot be
-reopened. An owner epoch in the DB is not a media command fence by itself: an
-already queued stale request must not be able to reopen either attempt-scoped
-resource after the terminal proof. Fence every resource mutation and drain
-in-flight mutations, or use an enforcing proxy at the resource boundary before
-issuing a terminal proof. Use unique resource IDs per attempt; mutable producer
-or ZLM generation, missing peer config or rollback must invalidate observations.
-A timeout, weak owner liveness inference or DB revision change alone cannot
-produce terminal or confirmed absence.
+## 信令和媒体分配顺序
 
-## Proof request/response
+1. 上级生成一次性申请 UUID 和专用流标识。通过原有 `POST /internal/cascade/v1/attempts/{attempt}` 登记站点、角色和本次进程所有者。相同登记可幂等提交，原 GET 仍只返回登记状态。登记本身没有开流或释放权限。
+2. 同一路径下新增三个内部 POST 操作。上级用 `identity` 取得已登记下级的身份和节点代次。上级先持久化接收端绑定，用版本条件更新取得唯一启动许可，提交后才能打开监听。在 SIP 发送前固定 Call-ID、From tag、平台、映射通道、接收地址、端口、SSRC 和原始 SDP 字节摘要，持久化双方绑定，调用下级 `prepare` 准备最长 30 秒的一次性票据。使用同一份 SDP 和预分配标识经 SIP SDK 发送。
+3. 下级保留原 SIP 来源、平台、映射、转发目标、SSRC、目的地址及录像窗口校验。对配置内的通道，再比对实际请求、Subject、请求 URI、票据和本站进程及节点代次，并以 `proof` 核实上级原接收端。无票、错绑或不可验证时返回 SIP 403，不走普通媒体分配路径。已消费的票据不能再次开流。
+4. 只读解析已授权的 ONVIF 来源和录像覆盖范围。在同一事务中预留区域容量、再次验票并消费、写入下级绑定及生命周期、锁定对应租约。提交后独立取得唯一启动许可，再由监管器拉流和转发。摄像机地址和凭据只发至本站固定监管器。仅凭 Call-ID 的 BYE 不授权关闭受管流。
+5. 每次站间查询携带协议版本、发起站、目标站、时间戳、一次性随机挑战和预期绑定。只接受完整匹配的响应，禁止缓存。请求最多 16 KiB，站间时钟容差 15 秒，单进程最多保留 8192 个有效挑战。时钟回拨、超时、重放、身份冲突和未知结果均不能作为终态。
 
-Reserve an authenticated HTTPS POST (/internal/cascade/v1/attempts/{uuid}/proof).
-Request body fields: expected side, requested binding revision/resource generation,
-and a single-use, unpredictable request nonce. Response: v1, attempt UUID, side,
-responder and audience site identities, echoed nonce, exact immutable binding,
-terminal revision (or null), and status PRESENT, UNKNOWN or TERMINAL_ABSENT.
-Derive responder/audience from mutual auth and compare against the stored pair.
-Responses are private and non-cacheable; peers cannot query other pairs. Reject
-unexpected fields, identifiers, side/generation or replayed nonce. A transport
-failure, invalid response, 401/403, missing attempt even if HTTP 404, unsupported
-version, unregistered or unreachable media node all mean UNKNOWN. An app-only
-error or a media endpoint unable to attest its generation is also UNKNOWN.
-PRESENT means at least one bound resource remains. Only TERMINAL_ABSENT means
-the exact attempt is irrevocably terminal and a fresh authoritative check found
-all bound resources absent. Upper verifies RTP receiver and its media; lower
-verifies proxy, media and managed relay/egress, not just a generic device status.
+## 停止、恢复和回退
 
-## Recovery and acceptance gate
+- 两侧按 `RESERVED → MUTATION_POSSIBLE → EVIDENCE_PENDING` 记录状态。第一次状态更新提交之后，无论进程中断或响应丢失，都不再授予相同申请第二次启动机会。监管器串行校验启动代次、所有者和资源，封存已停止申请，拒绝迟到启动。启动回执不确定时保留原租约。
+- 上级持久化停止意图后关闭原接收端。监管器暂时不可用时后台重试，覆盖尚未配对的监听。上级停止确认只终止重试，保留后续证明所需记录。下级按原绑定查询上级停止意图后停止自己的发送端。普通会话超时、单侧消失、心跳或媒体服务器名称均不能触发组合租约删除。
+- 两轮分别以新挑战查询双方。上级核对监听、流和端口，下级核对拉流代理、发送端、录像生产者、媒体和端口。只有相同申请、双方原始节点代次及绑定、相同证明进程和终态版本连续两次返回 `TERMINAL_ABSENT` 才允许提交。两轮之间用单调时钟至少间隔 1 秒，首轮最多保留 30 秒。应用重启或不确定结果使首轮失效。
+- 最后在一个事务内复核原申请版本、节点、设备、租约标识、创建时间、操作组合和锁定状态，精确释放并保留回执。普通清理不能删除受管锁定行。核对 `tb_cascade_receiver.stop_confirmed`、`tb_cascade_media_pair.released`、生命周期和区域租约，确认相邻请求仍在。
+- 停止新请求并排空后再换证、换代或关闭开关。节点重启后原代次无法重新证明，保留对应租约并人工核查原始两端资源和命令。禁止按超时清表或把旧租约迁到新代次。回退数据库按升级说明恢复受保护副本。
 
-Read a coherent upper/lower proof pair, then repeat with new nonces and fresh
-local checks after a minimum observation gap using the recovering process's
-monotonic clock. Restart discards first samples. Invalidate on PRESENT, UNKNOWN,
-identity/version/generation mismatch or an excessively old sample; no degraded
-fallback deletion. Immediately before commit, CAS the same local attempt,
-terminal revision, fence and exact lease selection (operation and lease identity)
-and release only that lease atomically. A stable immutable remote terminal proof
-and media-side no-reopen guarantee are required for that CAS to be meaningful.
-Keep terminal receipts until both sides confirm disposition; unbound legacy
-leases remain for operator review. No delete path is included in the foundation.
-
-Run two actual isolated Voglander sites and ZLM with synthetic ONVIF; decode the
-first stream before killing the owner. Assert separately that upper-only present,
-lower-only present, unreachable peer/media nodes, changed identity/generation,
-replayed/stale proof and older/unsupported peers retain capacity reservations.
-Exact dual absence twice plus CAS frees only the matching reservation; repeated
-recovery is harmless. A concurrently active second attempt sharing a channel
-alias keeps its media and lease and an old owner cannot reopen an attempt. Also
-exercise SQLite upgrades and fresh installs, MySQL/PostgreSQL migrations, stable
-ordinary GB live/playback and ONVIF preview, and downstream media cleanup.
-
-## Implemented preflight boundary: registration only
-
-The optional management endpoint `POST /internal/cascade/v1/attempts/{uuid}`
-accepts exactly `site`, `role` and `peerOwnerEpoch` (all strings). The path is
-a canonical unique UUID; a repeated submission of the exact same paired
-identity/role/owner is idempotent across restarts. It rejects an incompatible
-second owner with 409 and does not change the original offer. GET on the same
-path returns only `registration: REGISTERED|UNKNOWN`, with `Cache-Control:
-no-store`. Neither says anything about stream, lease, or attempt termination;
-the proof endpoint documented above is not implemented. A remote offer cannot
-create, edit, or authorize a local attempt/lease/resource; reconcile it against
-the real authenticated SIP dialog in a later increment.
-
-Registering this endpoint requires the opt-in `voglander.cascade.managed-peer.enabled=true`
-and explicit `.local-site`, `.peer-site`, `.local-role` (UPPER or LOWER), and
-`.peer-cert-sha256` (lowercase DER SHA-256 hex) under the same prefix. One fixed
-pair per process. Configure native Spring Boot TLS key/trust stores and client
-authentication; the servlet connector, not a request header, must furnish the
-client certificate. Termination at a proxy without certificate pass-through
-fails closed. Do not install a filter that converts forwarded certificates to
-servlet certificate attributes. If the existing internal affinity HMAC filter
-is enabled it remains an additional gate but never substitutes for this TLS
-check. Restrict access to a management listener/network and enforce request
-size/rate/admission capacity outside this draft before opting in outside a lab.
-
-## Initial SIP ticket and media activation boundary (follow-up draft)
-
-1.0.30 adds a one-use lower-party admission primitive, not an enabled API.
-An authenticated prepared UPPER offer must already be stored. Prepare adds
-an attempt-specific 30-second maximum ticket for a length-prefixed SHA-256
-digest covering exact SIP Call-ID and From tag, platform ID, mapped channel,
-RTP destination and SSRC and a hash of the exact SDP octets. The caller must
-use the actual received SIP transaction (including existing platform/source
-and mapping validation). Never construct its received tuple from the HTTPS
-registration or trust the RTP endpoint by this digest alone. Only consume one
-matching, unspent, unexpired ticket and only when committing the lower-node
-binding transaction. Any SQL/authorization failure must abort that transaction;
-it must not admit media or replace an existing ticket. Ticket consumption is
-not authority for a subsequent BYE/INFO, a media shutdown, or lease recovery.
-
-For the producer, Sip-Proxy's published sip-common 1.8.10 can transmit a
-preallocated Call-ID with `SipSender.request(..., INVITE).subject(...).callId(...)`;
-isolated UDP observed that exact Call-ID, From port, target channel,
-Subject/SSRC and SDP receiver. The existing gateway InviteCommandStrategy does
-not expose an equivalent managed endpoint and returns Call-ID after sending;
-do not reinterpret its existing backfill as preauthorization. The new upper
-sender must preserve ordinary gateway routing, response processing and context
-ownership, not bypass them in production. The existing lower preview reserves
-a regional claim before opening the proxy but does not yet perform the new
-ticket, lease and resource binding in the same transaction. Neither adapter is
-connected in this draft; do not enable recovery. A valid ticket cannot prove
-that older in-flight ZLM methods are fenced or that either media leg is absent.
-
-## Durable preflight and crash uncertainty (follow-up draft)
-
-1.0.35 stages a durable local state without making media requests:
-- RESERVED: the immutable binding has been staged. For LOWER, the same
-  original reserve/bind JDBC transaction must pin the exact pending combined
-  lease so the legacy pending-expiry delete cannot take it.
-- MUTATION_POSSIBLE: one owner/revision CAS committed the sole initial media
-  slot before a request could begin. A kill before send, interrupted write,
-  timeout or response loss all leave this state uncertain after restart.
-  A committed slot is never reissued by this primitive, even to the same owner.
-- EVIDENCE_PENDING: after failure/stop intent, resources still need independent
-  proof. This is not terminal and cannot release a lease.
-
-Only the first two transitions are provided. There is no VERIFIED_TERMINAL
-writer or cleanup API, no interpretation of ticket validity as evidence, and
-no use of elapsed time, restart, serverId or configured endpoint address as
-a media-node generation. A future verified terminal implementation requires
-a media-side generation fence that actually prevents pending old commands from
-recreating state, and authoritative dual observations with CAS. If that proof
-is missing, the reservation remains pinned and is an operator-visible exception
-in the future; no automatic capacity-change action is hooked up here.
-
-Production remains unwired. In particular the service must use the actual
-Spring transaction-bound connection for existing regional capacity reservation,
-ticket, resource binding and staging. It must commit before placing the
-mutation record or starting external media. A matching test row and a fixture
-node generation do not prove existing production reserve or ZLM are wired.
+按[双站自动化验收](../../scripts/cascade-e2e/managed/README.md)验证真实 SIP、双向 TLS、上下游解码、并发、重放、停机恢复、换代保留及普通通道兼容性。仅用隔离的合成设备和本轮独占资源。

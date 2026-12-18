@@ -15,6 +15,8 @@
 
 [恢复与录像定位](../benchmarks/cascade-resilience-20261206/README.md)及[录像控制与预览租约](../benchmarks/cascade-replay-20261206/README.md)分别记录当时实测的行为和限制。
 
-## 受管准入方案
+## 受管级联
 
-查阅[节点启动代际的可信性缺口](trusted-generation-gap.md)、[受管会话证明草案](managed-attempt-proof.md)和[早期实现分析](trusted-generation-gap-analysis.md)时，请核对各自的代码基线。部署是否启用相关能力需以实际配置和对应实现为准。
+[受管级联配置和回收规则](managed-attempt-proof.md)说明显式配对、节点监管、一次性票据与双端终态。[双站验收](../../scripts/cascade-e2e/managed/README.md)提供隔离验证入口。
+
+[早期可信代次缺口](trusted-generation-gap.md)及[实现分析](trusted-generation-gap-analysis.md)记录引入监管器前的设计约束。
