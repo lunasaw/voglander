@@ -11,6 +11,16 @@ async function main(){
  token=(await call('/auth/login','POST',{username:'admin',password:process.env.QA_PASSWORD})).accessToken
  assert(token)
  try{
+  // V21 protects registered assets. Check the very same GB request after removing
+  // its temporary registration so a name-based rejection cannot satisfy the suite.
+  const asset=JSON.parse(require('node:fs').readFileSync('/runtime/asset-case','utf8'))
+  assert.match(asset.deviceId,/^onvif-qa-[0-9]{13}$/)
+  const assets='/api/v1/device/'
+  const created=await call(assets+'insert','POST',asset)
+  assert(Number(created)>0)
+  assert.equal((await call(assets+'get/'+created)).deviceId,asset.deviceId)
+  assert.equal(await call(assets+'delete/'+created,'DELETE'),true)
+  assert.equal((await call(assets+'list?deviceId='+asset.deviceId)).length,0)
   const cfg=await call('/api/v1/lab/client/config')
   const id=cfg.clientId
   assert.equal(id,'34020000001320000011')
@@ -38,8 +48,21 @@ async function main(){
   assert.equal(hook.url,'rtsp://127.0.0.1/live/qa')
   assert.equal(hook.proxyKey,'qa')
   assert(Number(hook.id)>0)
+  // The SDK hook stores the remote key. The collection has already removed its
+  // temporary node, so restore access to the same isolated peer before deletion.
+  const serverId='qa-cleanup-'+Date.now()
+  const node=await call('/api/v1/mediaNode/insert','POST',{name:'QA cleanup',serverId,
+   host:'http://127.0.0.1:19192',secret:require('node:crypto').randomBytes(20).toString('hex'),
+   enabled:true,hookEnabled:false,weight:100})
+  assert(Number(node)>0)
+  assert.equal(await call(p+'update','PUT',{id:hook.id,serverId}),hook.id)
+  const rebound=await call(p+'get/'+hook.id)
+  assert.equal(rebound.serverId,serverId)
+  assert.equal(rebound.proxyKey,hook.proxyKey)
   await call(p+'deleteOne','DELETE',{id:hook.id})
   await call(p+'get/'+hook.id,'GET',undefined,500)
+  await call('/api/v1/mediaNode/deleteByServerId/'+serverId,'DELETE')
+  await call('/api/v1/mediaNode/getByServerId/'+serverId,'GET',undefined,500)
   const add=async tag=>call(p+'add','POST',{app,stream:'qa-'+tag,status:0,serverId:'qa-missing',url:'rtsp://127.0.0.1:19998/qa/'+tag,streamProxyExtendReq:{schema:'rtsp',vhost:'__defaultVhost__',enableRtsp:tag==='a'}})
   const a=await add('a'), b=await add('b')
   assert(a>0 && b>0 && a!==b)

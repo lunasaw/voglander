@@ -9,9 +9,9 @@ out=${2:-result-$(date +%Y%m%d-%H%M%S)-$$.json}
 [[ "$(docker inspect -f '{{.HostConfig.NetworkMode}}' "$name")" == "container:$(docker inspect -f '{{.Id}}' "$name-redis")" ]]
 tmp=$(mktemp "$out.XXXXXX")
 trap 'rm -f "$tmp"' EXIT
-docker run --pull never --rm --network "container:$name" -e QA_PASSWORD -v "$PWD:/work:ro" -v "$VGL_NEWMAN:/work/node_modules:ro" -w /work --tmpfs /report:rw,noexec,nosuid,size=256m node:24-bookworm-slim sh -c '
+docker run --pull never --rm --volumes-from "$name" --network "container:$name" -e QA_PASSWORD -v "$PWD:/work:ro" -v "$VGL_NEWMAN:/work/node_modules:ro" -w /work --tmpfs /report:rw,noexec,nosuid,size=256m node:24-bookworm-slim sh -c '
   rc=0
-  node_modules/.bin/newman run collection.json --env-var qaPassword="$QA_PASSWORD" --reporters json --reporter-json-export /report/data.json --timeout-request 25000 --timeout-script 10000 --ignore-redirects >/dev/null 2>&1 || rc=$?
+  node preconditions.cjs || rc=$?
   node summarize.cjs /report/data.json "$rc"
 ' >"$tmp"
 mv "$tmp" "$out"

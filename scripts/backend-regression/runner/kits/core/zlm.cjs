@@ -13,10 +13,19 @@ const fixtures={
 for(const name of ['StreamProxy','StreamPusherProxy','FFmpegSource']){
  fixtures['add'+name]={key:'qa'};fixtures['del'+name]={flag:true}; fixtures['list'+name]=[{key:'qa'}]
 }
-http.createServer((req,res)=>{
+const proxies = new Map()
+http.createServer(async(req,res)=>{
  const path=req.url.split('?')[0],op=path.slice('/index/api/'.length)
  console.log(req.method,path)
- req.resume()
+ let raw=''
+ for await (const chunk of req) raw+=chunk
+ if (op==='addStreamProxy') proxies.set(fixtures.addStreamProxy.key,fixtures.addStreamProxy)
+ if (op==='delStreamProxy') {
+  const args=new URL(req.url,'http://127.0.0.1').searchParams
+  const key=args.get('key') ?? (raw.startsWith('{') ? JSON.parse(raw).key : new URLSearchParams(raw).get('key'))
+  fixtures.delStreamProxy.flag=proxies.delete(key)
+ }
+ if (op==='listStreamProxy') fixtures.listStreamProxy=[...proxies.values()]
  if(!path.startsWith('/index/api/') || !allowed.has(op)){res.writeHead(404);res.end('{"code":-1}');return}
  if(op==='getSnap'){res.writeHead(200,{'Content-Type':'image/jpeg'});res.end(Buffer.from('ffd8ffe000104a46494600010100000100010000ffd9','hex'));return}
  if(['whip','whep','webrtc'].includes(op)){res.writeHead(200,{'Content-Type':'application/sdp'});res.end('v=0\r\ns=qa\r\n');return}
