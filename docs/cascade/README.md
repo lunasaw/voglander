@@ -15,7 +15,7 @@
 
 [恢复与录像定位](../benchmarks/cascade-resilience-20261206/README.md)及[录像控制与预览租约](../benchmarks/cascade-replay-20261206/README.md)分别记录当时实测的行为和限制。
 
-## 受管级联
+## 受管准入方案
 
 [受管级联配置和回收规则](managed-attempt-proof.md)说明显式配对、节点监管、一次性票据与双端终态。[双站验收](../../scripts/cascade-e2e/managed/README.md)提供隔离验证入口。
 
