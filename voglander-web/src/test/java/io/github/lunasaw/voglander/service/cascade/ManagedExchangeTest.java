@@ -4,10 +4,12 @@ import static io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.m
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Optional;
 import java.util.UUID;
 
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.managed.ManagedNode;
+import io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.managed.ManagedWire;
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.managed.ManagedPeer.Query;
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.managed.ManagedSettings;
 import io.github.lunasaw.voglander.manager.manager.ManagedCascadeManager;
@@ -58,5 +60,20 @@ class ManagedExchangeTest {
         assertEquals(query.nonce(), answer.nonce());
         assertEquals(pair, answer.pair());
         assertEquals(2, answer.revision());
+    }
+
+    @Test void canonicalWireRoundTripsAndRejectsDuplicateUnknownOrMistypedFields() {
+        var query = fresh();
+        byte[] encoded = ManagedWire.encode(query);
+        assertEquals(query, ManagedWire.decode(encoded, Query.class));
+        String wire = new String(encoded, StandardCharsets.UTF_8);
+        int start = wire.indexOf('"');
+        int end = wire.indexOf(',', start);
+        String field = wire.substring(start, end + 1);
+        for (String changed : new String[]{wire + wire, wire.replace(field, field + field),
+                wire.replace("version", "unknown"), wire.replace(":" + query.issuedMs(), ":null")}) {
+            assertThrows(IllegalArgumentException.class,
+                () -> ManagedWire.decode(changed.getBytes(StandardCharsets.UTF_8), Query.class));
+        }
     }
 }

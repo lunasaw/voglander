@@ -19,9 +19,6 @@ import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.TrustManagerFactory;
 
-import com.fasterxml.jackson.core.JsonParser;
-import com.fasterxml.jackson.databind.DeserializationFeature;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
@@ -31,11 +28,6 @@ import org.springframework.stereotype.Component;
 @ConditionalOnProperty(name = ENABLED, havingValue = "true")
 public final class ManagedTransport {
     private static final int MAX_BYTES = 16384;
-    private final ObjectMapper json = new ObjectMapper()
-        .enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
-        .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
-        .enable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
-        .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
     private final URI node;
     private final URI peer;
     private final byte[] peerPin;
@@ -84,7 +76,7 @@ public final class ManagedTransport {
         try {
             var connection = (HttpsURLConnection) target.toURL().openConnection(Proxy.NO_PROXY);
             try {
-                byte[] body = json.writeValueAsBytes(request);
+                byte[] body = ManagedWire.encode(request);
                 if (body.length > MAX_BYTES) throw new IOException();
                 connection.setSSLSocketFactory(tls.getSocketFactory());
                 connection.setInstanceFollowRedirects(false);
@@ -108,7 +100,7 @@ public final class ManagedTransport {
                 try (var in = connection.getInputStream()) {
                     byte[] reply = in.readNBytes(MAX_BYTES + 1);
                     if (reply.length > MAX_BYTES) throw new IOException();
-                    return json.readValue(reply, response);
+                    return ManagedWire.decode(reply, response);
                 }
             } finally {
                 connection.disconnect();
