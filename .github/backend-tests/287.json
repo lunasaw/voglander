@@ -16,10 +16,13 @@
     "scripts/backend-regression/test_issue_287.py",
     "scripts/backend-regression/verify_apifox.py",
     "scripts/backend-regression/verify_paired.py",
-    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/runtime/ApifoxBusinessIT.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/runtime/ApifoxContractTest.java",
     "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/runtime/ContractHttp.java",
     "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/runtime/ContractRequests.java",
     "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/runtime/PairedHttpSupport.java"
+  ],
+  "tests": [
+    "io.github.lunasaw.voglander.web.api.runtime.ApifoxContractTest#rejectsMissingRunIdAndStaleEvidence"
   ],
   "reason": "核验 #287 的 52 个状态场景和 4 个 Java 方法的选例、构件来源、逐步断言及报告一致性。私有输入的真实接口验收单独执行。",
   "assets": [
@@ -33,6 +36,7 @@
     "StateEvidenceTests.test_candidate_must_match_clean_source_and_digest",
     "PairedEvidenceTest.test_method_selection",
     "PairedEvidenceTest.test_run_identity",
+    "PairedEvidenceTest.test_container_receipts",
     "PairedEvidenceTest.test_surefire_selection",
     "PairedEvidenceTest.test_trace_bindings"
   ]

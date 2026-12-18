@@ -14,7 +14,7 @@ from xml.etree import ElementTree
 from verify_apifox import HERE, load_contract, read, require, sha
 
 ROOT = HERE.parents[1]
-SUITE = 'io.github.lunasaw.voglander.web.api.runtime.ApifoxBusinessIT'
+SUITE = 'io.github.lunasaw.voglander.web.api.runtime.ApifoxContractTest$BusinessTest'
 
 
 class Step(NamedTuple):
@@ -86,6 +86,15 @@ def check_identity(run, expected):
     return sha(path)
 
 
+def check_container(run, run_id, image):
+    isolation, cleanup = regular(run / 'isolation'), regular(run / 'cleanup')
+    fields = isolation.read_text().split()
+    require(len(fields) == 4 and re.fullmatch('[0-9a-f]{64}', fields[0])
+            and fields[1:] == [image, 'none', run_id], 'Wrong container, image, network or run identity')
+    require(cleanup.read_text() == fields[0] + ' removed\n', 'Maven container removal not confirmed')
+    return dict(isolationSha256=sha(isolation), cleanupSha256=sha(cleanup))
+
+
 def suite_results(directory, methods, run_id):
     report = regular(directory / ('TEST-' + SUITE + '.xml'))
     require(not directory.is_symlink() and list(directory.glob('*.xml')) == [report], 'Unexpected Surefire XML')
@@ -145,9 +154,10 @@ def expectations(contract, methods):
     return expected
 
 
-def collect(run, identity, contract, expected):
+def collect(run, identity, version, expected):
     methods = identity['selection']
     run_id = check_identity(run, identity)
+    receipts = check_container(run, run_id, identity['mavenImage'])
     xml_sha = suite_results(run / 'xml', methods, run_id)
     traces = run / 'traces'
     require(not traces.is_symlink() and {p.stem for p in traces.glob('*.json')} == set(methods),
@@ -168,7 +178,7 @@ def collect(run, identity, contract, expected):
         ids = sorted({s.example for s in PLANS[name] if s.example is not None})
         cases[name] = dict(traceSha256=sha(trace), requests=len(requests), requestCases=ids)
     examples = {key for case in cases.values() for key in case['requestCases']}
-    return dict(**identity, runId=run_id, version=contract['version'], surefireSha256=xml_sha,
+    return dict(**identity, **receipts, runId=run_id, version=version, surefireSha256=xml_sha,
                 mavenExitSha256=sha(run / 'maven.exit'), mavenLogSha256=sha(regular(run / 'maven.log')),
                 cases=cases, totals=dict(tests=len(cases), passed=len(cases), failures=0, errors=0, skipped=0),
                 requests=sum(c['requests'] for c in cases.values()), requestCases=len(examples),
@@ -184,7 +194,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('run', type=Path)
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument('--prepare', action='store_true', help='Create the pre-run identity in a new directory')
+    mode.add_argument('--prepare', metavar='IMAGE_ID', help='Freeze the candidate and local Maven image ID')
     mode.add_argument('--finish', action='store_true', help='Check this run and create its summary once')
     args = parser.parse_args()
     run = args.run
@@ -194,13 +204,16 @@ def main():
     contract, digest = load_contract()
     identity = candidate(digest, methods)
     expected = expectations(contract, methods)
+    path = run / 'identity.json'
+    image = args.prepare if args.prepare is not None else read(regular(path)).get('mavenImage', '')
+    require(re.fullmatch('sha256:[0-9a-f]{64}', image), 'Expected the full Maven image ID')
+    identity['mavenImage'] = image
     if args.prepare:
         require(not any(run.iterdir()), 'Run directory is not empty')
-        path = run / 'identity.json'
         save(path, dict(**identity, nonce=secrets.token_hex(16)))
-        print(identity['commit'], sha(path), 'ApifoxBusinessIT#' + '+'.join(methods))
+        print(identity['commit'], sha(path), SUITE + '#' + '+'.join(methods))
         return
-    summary = collect(run, identity, contract, expected)
+    summary = collect(run, identity, contract['version'], expected)
     path = run / 'summary.json'
     if args.finish:
         save(path, summary)

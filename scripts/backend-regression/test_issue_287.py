@@ -168,6 +168,29 @@ class PairedEvidenceTest(unittest.TestCase):
                 with self.subTest(key=key), self.assertRaises(ValueError):
                     paired.check_identity(run, dict(expected, **{key: 'changed'}))
 
+    def test_container_receipts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            run = Path(tmp)
+            image, run_id, container = 'sha256:' + 'a' * 64, 'b' * 64, 'c' * 64
+            isolation, cleanup = run / 'isolation', run / 'cleanup'
+            snapshot = f'{container} {image} none {run_id}\n'
+            receipt = f'{container} removed\n'
+            isolation.write_text(snapshot)
+            with self.assertRaises(ValueError):
+                paired.check_container(run, run_id, image)
+            cleanup.write_text(receipt)
+            paired.check_container(run, run_id, image)
+            for value in (snapshot.replace('none', 'bridge'), snapshot.replace(image, 'sha256:' + 'd' * 64),
+                          snapshot.replace(run_id, 'old'), snapshot.replace(container, 'short')):
+                isolation.write_text(value)
+                with self.subTest(snapshot=value), self.assertRaises(ValueError):
+                    paired.check_container(run, run_id, image)
+            isolation.write_text(snapshot)
+            for value in ('', receipt.replace(container, 'e' * 64), receipt.replace('removed', 'failed')):
+                cleanup.write_text(value)
+                with self.subTest(receipt=value), self.assertRaises(ValueError):
+                    paired.check_container(run, run_id, image)
+
     def test_surefire_selection(self):
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp)

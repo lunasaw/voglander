@@ -159,10 +159,16 @@ final class ContractHttp {
     void record(String name) throws IOException {
         var output = Path.of("target", "apifox-evidence");
         Files.createDirectories(output);
-        var run = System.getProperty("voglander.paired.run");
-        assertNotNull(run);
-        assertTrue(run.matches("[0-9a-f]{64}"));
+        writeEvidence(output.resolve(name + ".json"), name, System.getProperty("voglander.paired.run"),
+            digest, observations);
+    }
+
+    static void writeEvidence(Path path, String name, String run, String digest, JSONArray observations)
+            throws IOException {
+        if (run == null || !run.matches("[0-9a-f]{64}")) {
+            throw new IllegalArgumentException("Missing or invalid private run identity");
+        }
         var document = JSONObject.of("runId", run, "contractSha256", digest, "case", name, "requests", observations);
-        Files.write(output.resolve(name + ".json"), JSON.toJSONBytes(document), StandardOpenOption.CREATE_NEW);
+        Files.write(path, JSON.toJSONBytes(document), StandardOpenOption.CREATE_NEW);
     }
 }

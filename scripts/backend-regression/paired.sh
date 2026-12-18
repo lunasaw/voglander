@@ -17,17 +17,36 @@ test -d "$repo/io/github/lunasaw"
 mkdir -m 700 "$out"
 out=$(cd "$out" && pwd -P)
 case "$out/" in "$root/"*) echo 'Keep private results outside the repository' >&2; exit 2;; esac
-selection=$(python3 -B "$suite/verify_paired.py" --prepare "$out")
+image=$(docker image inspect --format '{{.Id}}' maven:3.9.11-eclipse-temurin-17)
+selection=$(python3 -B "$suite/verify_paired.py" --prepare "$image" "$out")
 read -r revision run_id classes <<< "$selection"
 jar=/root/.m2/repository/io/github/lunasaw/onvif-server/0.1.2/onvif-server-0.1.2.jar
+# Always attempt cleanup. On failure, preserve any earlier nonzero status (especially Maven's).
+remove_candidate() {
+  local status=$1 removed remaining
+  trap - EXIT
+  if ! removed=$(docker rm -fv "$container") || [[ $removed != "$container" ]] ||
+     ! remaining=$(docker container ls --all --quiet --no-trunc --filter "id=$container") ||
+     [[ -n $remaining ]] || ! printf '%s removed\n' "$container" > "$out/cleanup"; then
+    echo "Could not confirm removal of Maven container $container" >&2
+    if (( status == 0 )); then status=1; fi
+  fi
+  return "$status"
+}
+
 container=$(docker run --pull=never --detach --network none --hostname vog-paired \
   --add-host vog-paired:127.0.0.1 --cpus 4 --memory 3650m \
   --mount "type=bind,src=$repo,dst=/root/.m2/repository,readonly" \
   --workdir /source --env 'MAVEN_OPTS=-Xmx780m -XX:TieredStopAtLevel=1 -XX:ActiveProcessorCount=4' \
   --env ONVIF_EVENT_TEST_SERVER_JAR="$jar" --env VOG_APIFOX_CONTRACT=/tmp/input.json \
-  --env VOG_APIFOX_SHA256 maven:3.9.11-eclipse-temurin-17 sleep 2700)
-trap 'docker rm -fv "$container" >/dev/null || true' EXIT
-docker inspect --format '{{.Image}} {{.HostConfig.NetworkMode}}' "$container" > "$out/isolation"
+  --env VOG_APIFOX_SHA256 --label "voglander.paired.run=$run_id" "$image" sleep 2700)
+trap 'remove_candidate "$?"' EXIT
+docker inspect --format '{{.Id}} {{.Image}} {{.HostConfig.NetworkMode}} {{index .Config.Labels "voglander.paired.run"}}' \
+  "$container" > "$out/isolation"
+if [[ $(cat "$out/isolation") != "$container $image none $run_id" ]]; then
+  echo 'Unexpected container, Maven image, network or run identity' >&2
+  exit 2
+fi
 git archive "$revision" | docker exec -i "$container" tar xf -
 docker cp "$VOG_APIFOX_CONTRACT" "$container:/tmp/input.json"
 docker exec "$container" sha256sum "$jar" | grep -q '^df7ca14226c71e1f47d6b5e86a950cdf86228f053800d426cf125e1a3b47bad1 '
@@ -47,4 +66,5 @@ if (( code != 0 )); then
 fi
 docker cp "$container:$target/apifox-evidence" "$out/traces"
 docker cp "$container:$target/surefire-reports" "$out/xml"
+remove_candidate 0
 python3 -B "$suite/verify_paired.py" --finish "$out"
