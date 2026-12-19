@@ -288,6 +288,7 @@ public class BizTaskExecutionManager {
         condition.setOwnerId(scope.getOwnerId());
         condition.setOrganizationId(scope.getOrganizationId());
         condition.setAllowedTaskTypes(scope.getAllowedTaskTypes());
+        condition.setExcludedTaskTypes(scope.getExcludedTaskTypes());
         condition.setExcludedPrivateTaskType(scope.isExcludePrivateVisionPlugin() ? TaskConstant.PRIVATE_VISION_PLUGIN_TYPE : null);
         condition.setSortAscending("ASC".equalsIgnoreCase(source.getSortDirection()));
         return condition;

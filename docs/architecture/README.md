@@ -9,6 +9,7 @@
 | 主题 | 设计和使用边界 | 相关记录 |
 | --- | --- | --- |
 | 业务设置 | [持久化开关与启动诊断](business-runtime-and-startup-analysis.md)，区分已配置、可用和不可用 | [启动与集群](../acceptance/mac-startup-cluster-20261208.md) |
+| IPTV | [元数据目录、查询和同步](iptv-api-integration.md) | [三库升级、授权和回退](../../sql/migration/1.0.39-IPTV-CATALOG.md) |
 | ONVIF | [网络设置与发现范围](onvif-network-business-settings.md) | [设备管理与实验室](../acceptance/onvif/README.md) |
 | 区域媒体 | [节点选择、回退与会话租约](regional-media-workbench.md) | [区域调度](../benchmarks/regional-media-20261206/README.md) · [节点恢复](../benchmarks/regional-media-20261206/node-health.md) |
 | 国标级联 | [上下级关系与会话处理](../cascade/README.md) | [录像控制与预览租约](../benchmarks/cascade-replay-20261206/README.md) |
