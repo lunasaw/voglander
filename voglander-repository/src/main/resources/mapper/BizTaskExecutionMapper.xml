@@ -92,11 +92,16 @@
         LIMIT #{limit}
     </select>
 
-    <select id="selectExpiredLeases" resultMap="BaseResultMap">
-        SELECT <include refid="Base_Column_List"/>
-        FROM tb_biz_task_execution
-        WHERE state='RUNNING' AND lease_until IS NOT NULL AND lease_until &lt; #{now}
-        ORDER BY lease_until ASC,execution_id ASC
+    <resultMap id="ExpiredLeaseResultMap" extends="BaseResultMap"
+               type="io.github.lunasaw.voglander.repository.entity.BizTaskExecutionDO">
+        <result column="recovery_task_type" property="recoveryTaskType"/>
+    </resultMap>
+
+    <select id="selectExpiredLeases" resultMap="ExpiredLeaseResultMap">
+        SELECT <include refid="Aliased_Column_List"/>,t.task_type AS recovery_task_type
+        FROM tb_biz_task_execution e LEFT JOIN tb_biz_task t ON t.task_id=e.task_id
+        WHERE e.state='RUNNING' AND e.lease_until IS NOT NULL AND e.lease_until &lt; #{now}
+        ORDER BY e.lease_until ASC,e.execution_id ASC
         LIMIT #{limit}
     </select>
 
@@ -140,8 +145,20 @@
     </sql>
 
     <sql id="Execution_Scope_Conditions">
+        AND (t.task_type IS NULL OR t.task_type &lt;&gt; 'DATA_EXPORT'
+             OR t.subject_type IS NULL OR t.subject_type &lt;&gt; 'DEVICE_CSV'
+             <if test="condition.deviceExportOwnerId != null">
+                 OR (t.owner_type='USER' AND t.owner_id=#{condition.deviceExportOwnerId}
+                     AND t.subject_id='devices' AND t.organization_id IS NULL)
+             </if>)
+
         <if test="condition.excludedPrivateTaskType != null">
             AND (t.task_type IS NULL OR UPPER(TRIM(t.task_type)) &lt;&gt; #{condition.excludedPrivateTaskType})
+        </if>
+        <if test="condition.excludedTaskTypes != null">
+            <foreach collection="condition.excludedTaskTypes" item="excluded">
+                AND (t.task_type IS NULL OR UPPER(TRIM(t.task_type)) &lt;&gt; #{excluded})
+            </foreach>
         </if>
         <if test="condition.allowedTaskTypes != null">
             AND t.task_type IN
@@ -256,6 +273,25 @@
         WHERE execution_id=#{executionId} AND version=#{version} AND state='RUNNING'
           AND claim_token=#{claimToken} AND lease_until IS NOT NULL AND lease_until&lt;#{expiredBefore}
           AND #{targetState} IN ('RETRY_WAIT','FAILED')
+    </update>
+
+    <update id="cancelClaimedImage">
+        UPDATE tb_biz_task_execution
+        SET state='CANCELLED',finished_at=#{now},update_time=#{now},version=version+1,
+            claim_token=NULL,worker_node=NULL,lease_until=NULL,next_attempt_time=NULL,
+            failure_code=NULL,failure_message=NULL,retryable=FALSE
+        WHERE task_id=#{execution.taskId} AND execution_id=#{execution.executionId}
+          AND state='RUNNING' AND version=#{execution.version}
+          AND schedule_version=#{execution.scheduleVersion}
+          AND attempt_count=#{execution.attemptCount} AND claim_token=#{execution.claimToken}
+          AND worker_node=#{execution.workerNode} AND lease_until &gt; #{now}
+          AND result_ref_id IS NULL AND result_ref_type IS NULL AND result_summary IS NULL
+          AND EXISTS (
+            SELECT 1 FROM tb_biz_task
+            WHERE task_id=#{execution.taskId} AND version=#{taskVersion} AND state='CANCELLING'
+              AND schedule_version=#{execution.scheduleVersion}
+              AND task_type='IMAGE_COLLECTION' AND task_mode IN ('ONCE','FIXED_RATE')
+          )
     </update>
 
     <update id="markTerminal">

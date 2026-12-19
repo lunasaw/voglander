@@ -95,7 +95,9 @@ public class BizTaskCreateService {
     /** Re-read the authorized task in the same scope. Internal payloads never leave this service. */
     public BizTaskDTO manualRetry(BizTaskDTO authorized, BizTaskExecutionDTO execution,
         String idempotencyKey, BizTaskAccessScopeDTO scope) {
-        if (TaskConstant.isPrivateVisionPluginType(authorized.getTaskType())) {
+        if (TaskConstant.isDomainOnly(authorized.getTaskType())
+            || TaskConstant.isDeviceExport(authorized.getTaskType(), authorized.getSubjectType())
+            || TaskConstant.isPrivateVisionPluginType(authorized.getTaskType())) {
             throw new ServiceException(ServiceExceptionEnum.TASK_PERMISSION_DENIED);
         }
         BizTaskDTO original = bizTaskManager.getForManualRetry(authorized.getTaskId(), scope);
@@ -119,7 +121,9 @@ public class BizTaskCreateService {
     BizTaskDTO manualRetry(BizTaskDTO originalTask, BizTaskExecutionDTO failedExecution,
         String idempotencyKey) {
         Assert.notNull(originalTask, "原任务不能为空");
-        if (TaskConstant.isPrivateVisionPluginType(originalTask.getTaskType())) {
+        if (TaskConstant.isDomainOnly(originalTask.getTaskType())
+            || TaskConstant.isDeviceExport(originalTask.getTaskType(), originalTask.getSubjectType())
+            || TaskConstant.isPrivateVisionPluginType(originalTask.getTaskType())) {
             throw new ServiceException(ServiceExceptionEnum.TASK_PERMISSION_DENIED);
         }
         Assert.notNull(failedExecution, "失败执行不能为空");
@@ -215,7 +219,9 @@ public class BizTaskCreateService {
 
     private PreparedCreate prepare(TaskCreateCommand command, String originTaskId, String originExecutionId,
         boolean manualRetry, ReplayPreflight preflight) {
-        LongTaskHandler handler = handlerRegistry.require(command.taskType(), command.payloadVersion());
+        LongTaskHandler handler = TaskConstant.isDeviceExport(command.taskType(), command.subjectType())
+            ? handlerRegistry.requireSubject(command.taskType(), command.subjectType(), command.payloadVersion())
+            : handlerRegistry.require(command.taskType(), command.payloadVersion());
         if (manualRetry) {
             TaskCapabilities capabilities = handler.capabilities();
             if (capabilities == null || !capabilities.supportsManualRetry()) {

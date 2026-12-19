@@ -46,6 +46,9 @@ public class BizTaskExecutionManager {
     private BizTaskService bizTaskService;
 
     @Autowired
+    private BizTaskCompletionManager completionManager;
+
+    @Autowired
     private BizTaskExecutionMapper bizTaskExecutionMapper;
 
     @Autowired
@@ -262,6 +265,7 @@ public class BizTaskExecutionManager {
             Assert.notNull(command.getNextAttemptTime(), "retry recovery必须包含nextAttemptTime");
         } else {
             Assert.notNull(command.getFinishedAt(), "failed recovery必须包含finishedAt");
+            return completionManager.recoverExpiredFailure(command, updateTime);
         }
         boolean updated = bizTaskExecutionMapper.recoverExpiredLease(command.getExecutionId(), command.getVersion(),
             command.getClaimToken(), updateTime, command.getState(), command.getNextAttemptTime(),
@@ -288,6 +292,8 @@ public class BizTaskExecutionManager {
         condition.setOwnerId(scope.getOwnerId());
         condition.setOrganizationId(scope.getOrganizationId());
         condition.setAllowedTaskTypes(scope.getAllowedTaskTypes());
+        condition.setDeviceExportOwnerId(scope.getDeviceExportOwnerId());
+        condition.setExcludedTaskTypes(scope.getExcludedTaskTypes());
         condition.setExcludedPrivateTaskType(scope.isExcludePrivateVisionPlugin() ? TaskConstant.PRIVATE_VISION_PLUGIN_TYPE : null);
         condition.setSortAscending("ASC".equalsIgnoreCase(source.getSortDirection()));
         return condition;
@@ -358,7 +364,8 @@ public class BizTaskExecutionManager {
     }
 
     private void publishProgressEvent(BizTaskDO task, BizTaskProgressDTO progress) {
-        if (businessTaskSseEventPublisher == null) {
+        if (businessTaskSseEventPublisher == null
+            || TaskConstant.isDeviceExport(task.getTaskType(), task.getSubjectType())) {
             return;
         }
         BusinessTaskSseEvent event = new BusinessTaskSseEvent();
@@ -383,7 +390,8 @@ public class BizTaskExecutionManager {
         }
         BizTaskDO task = findTask(execution.getTaskId());
         // With no parent row this cannot safely be classified for the legacy public task bus.
-        if (task == null || TaskConstant.isPrivateVisionPluginType(task.getTaskType())) {
+        if (task == null || TaskConstant.isPrivateVisionPluginType(task.getTaskType())
+            || TaskConstant.isDeviceExport(task.getTaskType(), task.getSubjectType())) {
             return;
         }
         BusinessTaskSseEvent event = new BusinessTaskSseEvent();

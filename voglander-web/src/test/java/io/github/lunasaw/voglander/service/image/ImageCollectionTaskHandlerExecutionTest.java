@@ -3,6 +3,7 @@ package io.github.lunasaw.voglander.service.image;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -11,6 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.time.Instant;
 import java.lang.reflect.Field;
 import java.util.concurrent.ConcurrentHashMap;
@@ -83,7 +85,7 @@ class ImageCollectionTaskHandlerExecutionTest {
 
         io.github.lunasaw.voglander.service.live.MediaPlayService media = mock(io.github.lunasaw.voglander.service.live.MediaPlayService.class);
         CaptureStreamLease lease = new CaptureStreamLease(media, "stream-1", "node-1", "rtsp://camera/live");
-        when(leaseService.acquire("device-1", "channel-1")).thenReturn(lease);
+        when(leaseService.acquireForTask(eq("device-1"), eq("channel-1"), any(LongTaskContext.class))).thenReturn(lease);
         when(snapshotAdapter.capture(any(MediaSnapshotCommand.class))).thenReturn(
             new SnapshotContent(new ByteArrayInputStream(new byte[] {1, 2, 3}), 3, Instant.now(), () -> { }));
         when(storage.stage(any(ImageStageCommand.class), any())).thenReturn(new StagedImage("stage-1", 3, "abc123"));
@@ -128,7 +130,7 @@ class ImageCollectionTaskHandlerExecutionTest {
         when(deviceManager.getDtoByDeviceId("device-1")).thenReturn(device);
         when(channelManager.getDtoByDeviceId("device-1", "channel-1")).thenReturn(channel);
         io.github.lunasaw.voglander.service.live.MediaPlayService media = mock(io.github.lunasaw.voglander.service.live.MediaPlayService.class);
-        when(leaseService.acquire("device-1", "channel-1"))
+        when(leaseService.acquireForTask(eq("device-1"), eq("channel-1"), any(LongTaskContext.class)))
             .thenReturn(new CaptureStreamLease(media, "stream-cancel", "node-1", "rtsp://camera/live"));
         AtomicInteger cleanup = new AtomicInteger();
         when(snapshotAdapter.capture(any(MediaSnapshotCommand.class))).thenReturn(
@@ -187,7 +189,7 @@ class ImageCollectionTaskHandlerExecutionTest {
         when(deviceManager.getDtoByDeviceId("regional-device")).thenReturn(device);
         when(channelManager.getDtoByDeviceId("regional-device", "regional-channel")).thenReturn(channel);
         var media = mock(io.github.lunasaw.voglander.service.live.MediaPlayService.class);
-        when(leaseService.acquire("regional-device", "regional-channel"))
+        when(leaseService.acquireForTask(eq("regional-device"), eq("regional-channel"), any(LongTaskContext.class)))
             .thenReturn(new CaptureStreamLease(media, "regional-stream", "node-1", "rtsp://localhost/fake"));
         org.mockito.Mockito.doNothing().doThrow(ImageCollectionRegionExecutionPolicy.revoked()).when(policy)
             .requireChild("btask-region", "rule-1", "regional-device", "regional-channel");
@@ -235,7 +237,7 @@ class ImageCollectionTaskHandlerExecutionTest {
     @Test
     void execute_shouldClassifyStreamTimeoutAsRetryableAndReleaseNoResources() {
         ImageCollectionTaskHandler handler = wiredOnlineHandler("btask-timeout");
-        when(leaseService.acquire("device-1", "channel-1"))
+        when(leaseService.acquireForTask(eq("device-1"), eq("channel-1"), any(LongTaskContext.class)))
             .thenThrow(new ServiceException(ServiceExceptionEnum.IMAGE_STREAM_ESTABLISH_TIMEOUT));
         JSONObject payload = payload("device-1", "channel-1");
         ServiceException failure = assertThrows(ServiceException.class,
@@ -249,7 +251,7 @@ class ImageCollectionTaskHandlerExecutionTest {
     void execute_shouldClassifySnapshotFailureAsRetryableAndCloseLease() throws Exception {
         ImageCollectionTaskHandler handler = wiredOnlineHandler("btask-snapshot-failure");
         io.github.lunasaw.voglander.service.live.MediaPlayService media = mock(io.github.lunasaw.voglander.service.live.MediaPlayService.class);
-        when(leaseService.acquire("device-1", "channel-1"))
+        when(leaseService.acquireForTask(eq("device-1"), eq("channel-1"), any(LongTaskContext.class)))
             .thenReturn(new CaptureStreamLease(media, "stream-failure", "node-1", "rtsp://camera/live"));
         when(snapshotAdapter.capture(any(MediaSnapshotCommand.class)))
             .thenThrow(new ServiceException(ServiceExceptionEnum.IMAGE_SNAPSHOT_FAILED));
@@ -261,10 +263,36 @@ class ImageCollectionTaskHandlerExecutionTest {
     }
 
     @Test
+    void execute_shouldRetrySnapshotIOExceptionAndReleaseOnlyItsLeaseBeforeStaging() throws Exception {
+        ImageCollectionTaskHandler handler = wiredOnlineHandler("btask-placeholder");
+        var media = mock(io.github.lunasaw.voglander.service.live.MediaPlayService.class);
+        when(leaseService.acquireForTask(eq("device-1"), eq("channel-1"), any(LongTaskContext.class)))
+            .thenReturn(new CaptureStreamLease(media, "stream-shared", "node-1", "http://camera/live.flv"));
+        when(snapshotAdapter.capture(any(MediaSnapshotCommand.class)))
+            .thenThrow(new IOException("ZLM returned its default snapshot placeholder"));
+
+        IOException failure = assertThrows(IOException.class,
+            () -> handler.execute(context("btask-placeholder", "bexec-placeholder"), payload("device-1", "channel-1")));
+        var decision = handler.classify(failure, null);
+        assertTrue(decision.isRetryable());
+        assertEquals("IMAGE_HANDLER_FAILED", decision.failureCode());
+        assertEquals("image collection failed", decision.failureMessage());
+        var request = org.mockito.ArgumentCaptor.forClass(MediaSnapshotCommand.class);
+        verify(snapshotAdapter).capture(request.capture());
+        assertTrue(request.getValue().rejectPlaceholder());
+        assertEquals("node-1", request.getValue().nodeServerId());
+        assertEquals("http://camera/live.flv", request.getValue().snapshotUrl());
+        assertEquals(new ImageProperties().getSnapshot().getTimeoutSeconds(), request.getValue().timeoutSeconds());
+        verify(media).stopLive("stream-shared");
+        org.mockito.Mockito.verifyNoMoreInteractions(media);
+        org.mockito.Mockito.verifyNoInteractions(storage, validation, participant);
+    }
+
+    @Test
     void execute_shouldTreatCorruptImageAsPermanentAndDiscardStage() throws Exception {
         ImageCollectionTaskHandler handler = wiredOnlineHandler("btask-corrupt");
         io.github.lunasaw.voglander.service.live.MediaPlayService media = mock(io.github.lunasaw.voglander.service.live.MediaPlayService.class);
-        when(leaseService.acquire("device-1", "channel-1"))
+        when(leaseService.acquireForTask(eq("device-1"), eq("channel-1"), any(LongTaskContext.class)))
             .thenReturn(new CaptureStreamLease(media, "stream-corrupt", "node-1", "rtsp://camera/live"));
         when(snapshotAdapter.capture(any(MediaSnapshotCommand.class)))
             .thenReturn(new SnapshotContent(new ByteArrayInputStream(new byte[] {1}), 1, Instant.now(), () -> { }));
@@ -283,7 +311,7 @@ class ImageCollectionTaskHandlerExecutionTest {
     void execute_shouldClassifyPromoteStorageFailureAsRetryableAndCleanupStage() throws Exception {
         ImageCollectionTaskHandler handler = wiredOnlineHandler("btask-storage");
         io.github.lunasaw.voglander.service.live.MediaPlayService media = mock(io.github.lunasaw.voglander.service.live.MediaPlayService.class);
-        when(leaseService.acquire("device-1", "channel-1"))
+        when(leaseService.acquireForTask(eq("device-1"), eq("channel-1"), any(LongTaskContext.class)))
             .thenReturn(new CaptureStreamLease(media, "stream-storage", "node-1", "rtsp://camera/live"));
         when(snapshotAdapter.capture(any(MediaSnapshotCommand.class)))
             .thenReturn(new SnapshotContent(new ByteArrayInputStream(new byte[] {1}), 1, Instant.now(), () -> { }));

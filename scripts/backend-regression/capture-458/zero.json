@@ -1,0 +1,1 @@
+{"code":0,"msg":"操作成功","data":{"streamId":"gb_live_34020000001320000458_34020000001310000458","callId":"call-458","status":1,"playUrls":{"hls":null,"httpFlv":null,"httpFmp4":null,"httpTs":null,"rtmp":null,"rtsp":"rtsp://media.example.invalid/live/458","wsFlv":null,"wsFmp4":null,"wsTs":null},"refCount":0}}

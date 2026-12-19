@@ -1,0 +1,36 @@
+{
+  "files": [
+    "deploy/acceptance-onebox/zlm-entrypoint.sh",
+    "deploy/acceptance-onebox/zlm.ini",
+    "deploy/single-site/zlm-entrypoint.sh",
+    "deploy/single-site/zlm.ini",
+    "scripts/backend-regression/test_issue_443.py",
+    "voglander-client/src/main/java/io/github/lunasaw/voglander/client/domain/image/MediaSnapshotCommand.java",
+    "voglander-integration/src/main/java/io/github/lunasaw/voglander/intergration/wrapper/image/zlm/ZlmMediaSnapshotAdapter.java",
+    "voglander-service/src/main/java/io/github/lunasaw/voglander/service/image/ImageCollectionTaskHandler.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/intergration/wrapper/image/zlm/ZlmMediaSnapshotAdapterTest.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/service/image/ImageCollectionTaskHandlerExecutionTest.java"
+  ],
+  "reason": "#443 两套 ZLM 模板的 HTTP-FLV、HLS 截图误用 RTSP 参数，无流时默认占位图被采集为资产。验证按输入协议保留 RTSP TCP、安全传参、HLS 默认关闭、启动校验、仅采集显式拒绝确证占位图、原三参调用保持兼容、同尺寸同长度 PNG 与临时文件、截图失败重试前不暂存、原有直播复用和引用回收。",
+  "fixture": "redis",
+  "tests": [
+    "io.github.lunasaw.voglander.intergration.wrapper.image.zlm.ZlmMediaSnapshotAdapterTest#capture_shouldUseResolvedNodeAndStrictSnapshotOptions_thenDeleteOwnedFileOnClose",
+    "io.github.lunasaw.voglander.intergration.wrapper.image.zlm.ZlmMediaSnapshotAdapterTest#capture_shouldRejectEscapedOrEmptyReturnedPath_andCleanTemporaryFile",
+    "io.github.lunasaw.voglander.intergration.wrapper.image.zlm.ZlmMediaSnapshotAdapterTest#capture_shouldFailBeforeCallingZlmWhenNodeIsUnavailable",
+    "io.github.lunasaw.voglander.intergration.wrapper.image.zlm.ZlmMediaSnapshotAdapterTest#capture_shouldRejectExactDefaultSnapshotDigestAndDeleteTemporaryFile",
+    "io.github.lunasaw.voglander.intergration.wrapper.image.zlm.ZlmMediaSnapshotAdapterTest#capture_shouldPreserveDefaultSnapshotForExistingCallers",
+    "io.github.lunasaw.voglander.intergration.wrapper.image.zlm.ZlmMediaSnapshotAdapterTest#capture_shouldPreserveDifferentPngOfSameLengthAndDimensions",
+    "io.github.lunasaw.voglander.service.image.ImageCollectionTaskHandlerExecutionTest#execute_shouldValidateCameraCaptureAndReturnSanitizedCompletionFacts",
+    "io.github.lunasaw.voglander.service.image.ImageCollectionTaskHandlerExecutionTest#execute_shouldClassifySnapshotFailureAsRetryableAndCloseLease",
+    "io.github.lunasaw.voglander.service.image.ImageCollectionTaskHandlerExecutionTest#execute_shouldRetrySnapshotIOExceptionAndReleaseOnlyItsLeaseBeforeStaging",
+    "io.github.lunasaw.voglander.service.image.CaptureStreamLeaseServiceTest#acquireAndClose_shouldReleaseExactlyOneReferenceAndCloseIsIdempotent",
+    "io.github.lunasaw.voglander.service.image.CaptureStreamLeaseServiceTest#acquire_shouldFallbackToSessionUrlsAndReleaseWhenNodeOrUrlIsMissing",
+    "io.github.lunasaw.voglander.service.live.MediaPlayServiceIntegrationTest#testStartLive_Reuse_IncrementsRefCount",
+    "io.github.lunasaw.voglander.service.live.MediaPlayServiceIntegrationTest#testStopLive_DecrementsRefCount"
+  ],
+  "assets": [
+    "SnapshotCommandTest.test_input_scheme_selects_transport_and_preserves_arguments",
+    "SnapshotCommandTest.test_invalid_snapshot_arguments_fail_before_execution",
+    "SnapshotCommandTest.test_startup_keeps_environment_validation"
+  ]
+}

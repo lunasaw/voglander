@@ -33,9 +33,22 @@ bash scripts/cascade-e2e/two-voglander.sh
 
 默认关闭。下级与媒体节点在同一台机器、ZLM API 地址为 127.0.0.1，开启下级的 `voglander.onvif.cascade-archive.enabled=true`，指定随本仓库部署的 `scripts/cascade-e2e/profile-g/archive-worker.py` 的受信绝对路径，并设置 `voglander.onvif.cascade-archive.local-rtmp-port`。需要具备 ONVIF rtspsrc、H.264 depay/parser 和 FLV mux 的 GStreamer，以及 FFmpeg；只在合成隔离环境中验证。现限制为 H.264、单段完整覆盖、每次不超过 1 小时、本机桥接、GB UDP，最多 4 个归档会话。没有直播回退；没有覆盖的搜索返回空，尝试点播被拒绝。向上级不暴露源 RTSP 地址/凭据。凭据通过本机工作进程标准输入传输，不出现在命令参数或日志。部署应对工作进程施加与已授权摄像机一致的网络出口策略。
 
-[ONVIF Streaming §6.5](https://www.onvif.org/specs/2206/ONVIF-Streaming-Spec-v2206.pdf#page=29) 的 UTC Range 与 ONVIF Replay Require 头由单独工作进程处理。GB SDP 接收 Unix/NTP 两个有界时钟编码，不接受混用；无时区的国标查询按平台系统时区处理，两个级联平台需按部署约定设置时区。同对话内的暂停、拖动、倍速以及下载、多厂商、真机与集群均未验，不把点播闭环当作这些能力通过。
+[ONVIF Streaming §6.5](https://www.onvif.org/specs/2206/ONVIF-Streaming-Spec-v2206.pdf#page=29) 的 UTC Range 与 ONVIF Replay Require 头由单独工作进程处理。GB SDP 接收 Unix/NTP 两个有界时钟编码，不接受混用；无时区的国标查询按平台系统时区处理，两个级联平台需按部署约定设置时区。同对话控制需单独开启。下载、多厂商、真机及跨网集群未验。
 
 合成验收：设置 `TZ=UTC` 后，用两套真实 Voglander、独立 ONVIF SOAP 设备模拟器与配置为严格绝对 UTC 时间窗的 RTSP 夹具。执行 `two-voglander.sh` 时设置 `CASCADE_PROFILEG_VERIFY=true`、`CASCADE_PROFILEG_WORKER` 和 `CASCADE_PROFILEG_CAMERA` 为本目录 `profile-g/archive-worker.py` 和 `profile-g/fixture-rtsp.py` 的绝对路径。除原有工具和 JDK 外需安装上述运行时。断言上级按映射通道得到两条独立查询、从真实上级媒体解出红/蓝帧，再用片内偏移发起新的回放对话并针对确切子区间解出绿帧，空时段拒绝点播，不退回直播，停止后上下游资源消失且相机收到三个 TEARDOWN。
+
+### 可选的同会话回放控制
+
+下级保持默认配置时，普通 ONVIF 录像的 SIP INFO 仍应答 501。仅在已开启录像、受信工作进程与相机均支持时，为普通回放另加 `voglander.onvif.cascade-archive.control-enabled=true`。非法布尔配置会在装配录像组件时阻止启动。回滚时关闭该项并排空已建立的回放。原生国标透传及受管媒体链路沿用原路径。
+
+- 在受信目录成套部署 [archive-worker.py](profile-g/archive-worker.py)、[profile_g_control.py](profile-g/profile_g_control.py) 和 [profile_g_rtsp.py](profile-g/profile_g_rtsp.py)。需要 Linux、Python 3、GStreamer 的 RTSP、appsrc、H.264 depay/parser 和 FLV 插件。隔离环境使用 GStreamer 1.24。未协商控制版本的旧工作进程继续读取单次请求。
+- 工作进程只连接已核准的 RTSP 地址，要求 SDP 同源、H.264、TCP 交织通道 0/1。相机需在 OPTIONS 中声明 PLAY、PAUSE，接受 `Require: onvif-replay`，并在 PLAY 应答确认相同 Session。工作进程保持同一连接。点播启动后，一次只处理一条命令。
+- 遵循 [ONVIF Streaming §6.5、§6.10](https://www.onvif.org/specs/stream/ONVIF-Streaming-Spec.pdf#page=30)。续播沿用暂停点。片内定位按原录制起点换算为 UTC 秒级 Range，起点必须早于终点，终点不能超出请求区间。倍速允许 0.25–8。定位和变速要求设备回读相同的 Range 或 Scale。暂停及倍速参与剩余媒体时间计算，单次会话墙钟时间上限为一小时，另有原工作进程退出宽限。设备、上级和媒体节点自己的空闲超时仍然生效。
+- 仅同一 SIP 对话及授权通道、同一 RTSP Session 和匹配 CSeq 的设备成功应答可返回 200。无控制能力为 501，设备拒绝、超时或回读不符为 502，繁忙为 503，参数或媒体类型错误为 400 或 415，授权失效为 403，会话已失效为 481。上级 HTTP 入口和错误结构不变。
+
+在工作进程的 Linux 环境中运行 `python3 -B scripts/cascade-e2e/profile-g/test_profile_g_rtsp.py -v`，验证发送前、等待中或鉴权时停止不会补发命令。仅匹配的首次 401 经协商后可重试一次。结束时只发一次 TEARDOWN。
+
+在原合成验收命令上添加 `CASCADE_VALIDATE_ONVIF_INFO_REJECTION=true`，验证关闭时与仅开启 `CASCADE_PROFILEG_CONTROL_ENABLED=true` 但设备未声明 PAUSE 时均拒绝控制且继续出流。另一次同时设 `CASCADE_PROFILEG_CONTROL_ENABLED=true` 和 `CASCADE_PROFILEG_CONTROL_VERIFY=true`，让 [双会话验收](profile_g_controls.py) 对同一相机发起两次回放。独立解码两路上级输出，核对原通话标识、暂停和续播时的实际帧、定位前后颜色、倍速帧数、另一会话的连续性、拒绝和迟到应答，最后检查两个 TEARDOWN 及媒体清理。仅使用隔离的合成设备。
 
 ## 级联信令恢复与 SIP/RTP 分离
 

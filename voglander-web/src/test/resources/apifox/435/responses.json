@@ -1,0 +1,68 @@
+[
+  {
+    "endpointId": 550016270,
+    "mockId": 17919733,
+    "httpCode": 200,
+    "raw": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"taskId\":\"btask_0123456789abcdef0123456789abcdef\"}}"
+  },
+  {
+    "endpointId": 550016270,
+    "mockId": 17919734,
+    "httpCode": 400,
+    "raw": "{\"code\":600001,\"msg\":\"参数错误\"}"
+  },
+  {
+    "endpointId": 550016270,
+    "mockId": 17919735,
+    "httpCode": 401,
+    "raw": "{\"code\":401,\"msg\":\"未登录或 token 已过期\"}"
+  },
+  {
+    "endpointId": 550016270,
+    "mockId": 17919736,
+    "httpCode": 403,
+    "raw": "{\"code\":720006,\"msg\":\"没有业务任务操作权限\"}"
+  },
+  {
+    "endpointId": 550016270,
+    "mockId": 17919737,
+    "httpCode": 503,
+    "raw": "{\"code\":720012,\"msg\":\"业务任务处理失败\"}"
+  },
+  {
+    "endpointId": 550016270,
+    "mockId": 17919787,
+    "httpCode": 409,
+    "raw": "{\"code\":600007,\"msg\":\"幂等键已用于不同业务内容\"}"
+  },
+  {
+    "endpointId": 550016273,
+    "mockId": 17919738,
+    "httpCode": 404,
+    "raw": "{\"code\":720000,\"msg\":\"业务任务不存在\"}"
+  },
+  {
+    "endpointId": 550016273,
+    "mockId": 17919739,
+    "httpCode": 409,
+    "raw": "{\"code\":720003,\"msg\":\"业务任务状态不允许该操作\"}"
+  },
+  {
+    "endpointId": 550016273,
+    "mockId": 17919740,
+    "httpCode": 401,
+    "raw": "{\"code\":401,\"msg\":\"未登录或 token 已过期\"}"
+  },
+  {
+    "endpointId": 550016273,
+    "mockId": 17919741,
+    "httpCode": 403,
+    "raw": "{\"code\":720006,\"msg\":\"没有业务任务操作权限\"}"
+  },
+  {
+    "endpointId": 550016273,
+    "mockId": 17919788,
+    "httpCode": 503,
+    "raw": "{\"code\":720012,\"msg\":\"业务任务处理失败\"}"
+  }
+]

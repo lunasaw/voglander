@@ -1,0 +1,35 @@
+{
+  "reason": "Refs #461. Recover only expired terminal claims, verify parent and execution contracts, rollback, idempotence, notifications, retry and private export boundaries.",
+  "files": [
+    "voglander-service/src/main/java/io/github/lunasaw/voglander/service/task/BizTaskLeaseRecovery.java",
+    "voglander-manager/src/main/java/io/github/lunasaw/voglander/manager/manager/BizTaskCompletionManager.java",
+    "voglander-manager/src/main/java/io/github/lunasaw/voglander/manager/manager/BizTaskExecutionManager.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/service/task/LeaseRecoveryContractTest.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/service/task/LeaseRecoveryExamples.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/service/task/LeaseRecoveryStoreMock.java"
+  ],
+  "tests": [
+    "io.github.lunasaw.voglander.service.task.LeaseRecoveryContractTest#onceFailsOnceAcrossRescanAndRestartAndNotifiesAfterCommit",
+    "io.github.lunasaw.voglander.service.task.LeaseRecoveryContractTest#deadlineStopsOtherwiseEligibleRetry",
+    "io.github.lunasaw.voglander.service.task.LeaseRecoveryContractTest#previousSuccessAndFinalLeaseFailureYieldPartialCompletion",
+    "io.github.lunasaw.voglander.service.task.LeaseRecoveryContractTest#openScheduleRecordsFailureAndPreservesNextPoint",
+    "io.github.lunasaw.voglander.service.task.LeaseRecoveryContractTest#cancellingTaskKeepsFailedAttemptAndEndsCancelled",
+    "io.github.lunasaw.voglander.service.task.LeaseRecoveryContractTest#retryWaitDoesNotCountFailureOrWriteTerminalEvent",
+    "io.github.lunasaw.voglander.service.task.LeaseRecoveryContractTest#validLeaseAndStaleVersionClaimOrStateNeverOverwriteCurrentOwner",
+    "io.github.lunasaw.voglander.service.task.LeaseRecoveryContractTest#twoInstancesWithSameSnapshotHaveOneWinner",
+    "io.github.lunasaw.voglander.service.task.LeaseRecoveryContractTest#parentConflictAndJournalConflictRollBackBeforeSuccessfulRescan",
+    "io.github.lunasaw.voglander.service.task.LeaseRecoveryContractTest#wrongParentOrScheduleCannotAttributeFailureToAnotherTask",
+    "io.github.lunasaw.voglander.service.task.LeaseRecoveryContractTest#mismatchedAttemptRollsBackWithoutBlockingRestOfBatch",
+    "io.github.lunasaw.voglander.service.task.LeaseRecoveryContractTest#busyEventWriteRetriesOnlyTheRolledBackClaim",
+    "io.github.lunasaw.voglander.service.task.LeaseRecoveryContractTest#pausedParentPreservesNewerProgressAndNeverCompletesPrematurely",
+    "io.github.lunasaw.voglander.service.task.LeaseRecoveryContractTest#noSuccessAndMissedPointFollowNaturalFailureRule",
+    "io.github.lunasaw.voglander.service.task.LeaseRecoveryContractTest#domainTaskAggregatesWithoutPublicSse",
+    "io.github.lunasaw.voglander.service.task.LeaseRecoveryContractTest#privateVisionAndOrphansStayOffThePublicBus",
+    "io.github.lunasaw.voglander.service.task.LeaseRecoveryContractTest#failedRecoveryLeavesAuthorizationAndMissingResponsesUnchanged",
+    "io.github.lunasaw.voglander.service.task.DeviceExportContractTest#leasesRetryThenTerminalizeOnlyThePrivateSubjectWithNoOrphanDownload",
+    "io.github.lunasaw.voglander.service.task.BusinessTaskLeaseMetricsTest#readRecoveredExecutionAndMissingIdentityThroughMvc",
+    "io.github.lunasaw.voglander.service.task.BizTaskLeaseRecoveryTest#recoverExpiredLeases_shouldScheduleEligibleExecutionRetry",
+    "io.github.lunasaw.voglander.service.task.BizTaskLeaseRecoveryTest#recoverExpiredLeases_shouldFailExhaustedOrExpiredExecution",
+    "io.github.lunasaw.voglander.service.task.BizTaskLeaseRecoveryTest#recoverExpiredLeases_shouldIgnoreActiveAndTerminalExecutions"
+  ]
+}

@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="io.github.lunasaw.voglander.repository.mapper.DeviceExportMapper">
+    <select id="upperBound" resultType="java.lang.Long">
+        SELECT MAX(id) FROM tb_device
+    </select>
+    <select id="readBatch" resultType="io.github.lunasaw.voglander.repository.entity.DeviceDO">
+        SELECT id, device_id AS deviceId, name, type, status FROM tb_device
+        WHERE id &lt;= #{upper}
+        <if test="after != null">AND id &gt; #{after}</if>
+        ORDER BY id LIMIT #{limit}
+    </select>
+
+    <sql id="generation">
+        result_id=#{id} AND task_id=#{task} AND execution_id=#{execution}
+        AND attempt=#{attempt} AND owner_id=#{owner}
+    </sql>
+    <!-- The core completes the same claim and task with CAS in this transaction. -->
+    <update id="promote">
+        UPDATE tb_device_export SET state='READY'
+        WHERE <include refid="generation"/> AND state='STAGED' AND expires_ms &gt; #{nowMs}
+        AND EXISTS (
+            SELECT 1 FROM tb_biz_task_execution e JOIN tb_biz_task t ON t.task_id=e.task_id
+            WHERE e.execution_id=#{execution} AND e.task_id=#{task} AND e.attempt_count=#{attempt}
+              AND e.state='RUNNING' AND e.lease_until &gt; #{now} AND t.state='RUNNING'
+              AND t.task_type='DATA_EXPORT' AND t.subject_type='DEVICE_CSV' AND t.subject_id='devices'
+              AND t.task_mode='ONCE' AND t.owner_type='USER' AND t.owner_id=#{owner}
+              AND t.organization_id IS NULL AND t.payload_version=1)
+    </update>
+    <select id="countReady" resultType="int">
+        SELECT COUNT(*) FROM tb_device_export WHERE <include refid="generation"/> AND state='READY'
+    </select>
+    <delete id="discard">
+        DELETE FROM tb_device_export WHERE <include refid="generation"/> AND state='STAGED'
+    </delete>
+
+    <!-- A reference alone cannot authorize a download. Bind the file to the current successful attempt. -->
+    <select id="download" resultType="io.github.lunasaw.voglander.repository.entity.DeviceExportDO">
+        SELECT d.content, d.byte_count AS byteCount, d.sha256, d.expires_ms AS expiresMs
+        FROM tb_device_export d JOIN tb_biz_task t ON t.task_id=d.task_id
+        JOIN tb_biz_task_execution e ON e.task_id=d.task_id AND e.execution_id=d.execution_id
+        WHERE d.result_id=#{id} AND d.task_id=#{task} AND d.execution_id=#{execution}
+          AND d.owner_id=#{owner} AND d.state='READY' AND d.expires_ms &gt; #{nowMs}
+          AND t.owner_type='USER' AND t.owner_id=d.owner_id AND t.organization_id IS NULL
+          AND t.task_type='DATA_EXPORT' AND t.subject_type='DEVICE_CSV' AND t.subject_id='devices'
+          AND t.task_mode='ONCE' AND t.payload_version=1 AND t.state='COMPLETED' AND t.success_count=1
+          AND t.last_execution_id=e.execution_id AND e.state='SUCCEEDED' AND e.attempt_count=d.attempt
+          AND t.result_ref_type='DEVICE_CSV' AND t.result_ref_id=d.result_id
+          AND e.result_ref_type='DEVICE_CSV' AND e.result_ref_id=d.result_id
+    </select>
+
+    <!-- Re-evaluate the exact same expiry/ownership predicate under DELETE after the bounded scan. -->
+    <sql id="expiredPredicate">
+        expires_ms &lt;= #{nowMs}
+        AND (state='READY' OR (state='STAGED'
+            AND NOT EXISTS (SELECT 1 FROM tb_biz_task_execution e
+                WHERE e.execution_id=tb_device_export.execution_id AND e.task_id=tb_device_export.task_id
+                  AND e.attempt_count=tb_device_export.attempt
+                  AND (e.state='RUNNING' OR (e.state='SUCCEEDED' AND e.result_ref_id=tb_device_export.result_id)))
+            AND NOT EXISTS (SELECT 1 FROM tb_biz_task t WHERE t.task_id=tb_device_export.task_id
+                AND t.result_ref_id=tb_device_export.result_id)))
+    </sql>
+    <select id="expired" resultType="java.lang.String">
+        SELECT result_id FROM tb_device_export WHERE <include refid="expiredPredicate"/>
+        ORDER BY expires_ms, result_id LIMIT #{limit}
+    </select>
+    <delete id="deleteExpired">
+        DELETE FROM tb_device_export WHERE <include refid="expiredPredicate"/> AND result_id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </delete>
+</mapper>
