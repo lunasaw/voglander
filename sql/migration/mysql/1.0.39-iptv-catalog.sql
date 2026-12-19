@@ -10,10 +10,11 @@ SET @iptv_existing = (SELECT COUNT(*) FROM information_schema.tables
         'tb_iptv_channel_category',
         'tb_iptv_channel_language',
         'tb_iptv_sync_log'));
-DO IF(@iptv_existing IN (0,7) AND
+SET @iptv_ready = @iptv_existing IN (0,7) AND
     (SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE()
-        AND table_name IN ('tb_biz_task','tb_biz_task_execution') AND engine='InnoDB')=2,
-    0, JSON_EXTRACT('missing task schema or incomplete IPTV migration', '$'));
+        AND table_name IN ('tb_biz_task','tb_biz_task_execution') AND engine='InnoDB')=2;
+SELECT 'missing task schema or incomplete IPTV migration' AS migration_error WHERE NOT @iptv_ready;
+DO IF(@iptv_ready, 0, JSON_EXTRACT('invalid IPTV schema', '$'));
 
 CREATE TABLE IF NOT EXISTS tb_iptv_channel (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
@@ -120,6 +121,9 @@ SET @iptv_shape = (SELECT count(*) FROM (
     AND (SELECT count(*) FROM information_schema.columns WHERE table_schema=DATABASE()
          AND table_name IN ('tb_iptv_channel','tb_iptv_category','tb_iptv_language','tb_iptv_country','tb_iptv_channel_category','tb_iptv_channel_language','tb_iptv_sync_log') AND column_name='id'
          AND column_key='PRI' AND extra='auto_increment')=5
+    AND (SELECT count(*) FROM information_schema.columns WHERE table_schema=DATABASE()
+         AND table_name='tb_iptv_sync_log' AND column_name IN ('added_count','updated_count','skipped_count','revision')
+         AND column_default='0')=4
     AND (SELECT count(*) FROM information_schema.table_constraints WHERE table_schema=DATABASE()
          AND table_name IN ('tb_iptv_channel','tb_iptv_category','tb_iptv_language','tb_iptv_country','tb_iptv_channel_category','tb_iptv_channel_language','tb_iptv_sync_log') AND constraint_type='CHECK' AND enforced='YES')=7
     AND (SELECT count(*) FROM (
@@ -127,7 +131,9 @@ SET @iptv_shape = (SELECT count(*) FROM (
         FROM information_schema.statistics WHERE table_schema=DATABASE() AND table_name LIKE 'tb\_iptv\_%'
           AND is_visible='YES' AND index_type='BTREE' AND sub_part IS NULL
         GROUP BY table_name, index_name, non_unique
-    ) i WHERE (table_name='tb_iptv_channel' AND index_name='uk_iptv_channel' AND cols='channel_id' AND non_unique=0) OR
+    ) i WHERE (table_name IN ('tb_iptv_channel','tb_iptv_category','tb_iptv_language','tb_iptv_country','tb_iptv_sync_log')
+                AND index_name='PRIMARY' AND cols='id' AND non_unique=0) OR
+            (table_name='tb_iptv_channel' AND index_name='uk_iptv_channel' AND cols='channel_id' AND non_unique=0) OR
             (table_name='tb_iptv_channel' AND index_name='idx_iptv_country_channel' AND cols='country_code,channel_id' AND non_unique=1) OR
             (table_name='tb_iptv_channel' AND index_name='idx_iptv_channel_page' AND cols='create_time,id' AND non_unique=1) OR
             (table_name='tb_iptv_category' AND index_name='uk_iptv_category' AND cols='category_id' AND non_unique=0) OR
@@ -141,5 +147,6 @@ SET @iptv_shape = (SELECT count(*) FROM (
             (table_name='tb_iptv_sync_log' AND index_name='uk_iptv_task' AND cols='task_id' AND non_unique=0) OR
             (table_name='tb_iptv_sync_log' AND index_name='uk_iptv_execution' AND cols='execution_id' AND non_unique=0) OR
             (table_name='tb_iptv_sync_log' AND index_name='uk_iptv_schedule' AND cols='scheduled_for' AND non_unique=0) OR
-            (table_name='tb_iptv_sync_log' AND index_name='idx_iptv_sync_page' AND cols='start_time,id' AND non_unique=1))=15;
-DO IF(@iptv_shape, 0, JSON_EXTRACT('unexpected IPTV column or index shape', '$'));
+            (table_name='tb_iptv_sync_log' AND index_name='idx_iptv_sync_page' AND cols='start_time,id' AND non_unique=1))=20;
+SELECT 'unexpected IPTV column, default or index shape' AS migration_error WHERE NOT @iptv_shape;
+DO IF(@iptv_shape, 0, JSON_EXTRACT('invalid IPTV schema', '$'));

@@ -129,35 +129,41 @@ BEGIN
             (table_name='tb_iptv_sync_log' AND cols='id:bigint!,task_id:varchar(80)!,execution_id:varchar(80)!,sync_type:varchar(16)!,trigger_type:varchar(16)!,status:varchar(16)!,start_time:timestamp(3)!,end_time:timestamp(3)?,scheduled_for:timestamp(3)?,active_slot:integer?,added_count:integer!,updated_count:integer!,skipped_count:integer!,error_message:varchar(256)?,sync_details:text?,revision:integer!')) <> 7 OR
     (SELECT count(*) FROM information_schema.columns WHERE table_schema=current_schema()
          AND table_name IN ('tb_iptv_channel','tb_iptv_category','tb_iptv_language','tb_iptv_country','tb_iptv_channel_category','tb_iptv_channel_language','tb_iptv_sync_log') AND column_name='id' AND column_default LIKE 'nextval(%') <> 5 OR
+    (SELECT count(*) FROM information_schema.columns WHERE table_schema=current_schema()
+         AND table_name='tb_iptv_sync_log' AND column_name IN ('added_count','updated_count','skipped_count','revision')
+         AND column_default='0') <> 4 OR
     (SELECT count(*) FROM pg_constraint c JOIN pg_class r ON r.oid=c.conrelid
          JOIN pg_namespace n ON n.oid=r.relnamespace
          WHERE n.nspname=current_schema() AND r.relname IN ('tb_iptv_channel','tb_iptv_category','tb_iptv_language','tb_iptv_country','tb_iptv_channel_category','tb_iptv_channel_language','tb_iptv_sync_log')
          AND c.contype='c' AND c.convalidated) <> 7 OR
     (SELECT count(*) FROM (
-        SELECT t.relname AS tbl, ix.relname AS idx, i.indisunique AS uniq, string_agg(a.attname, ',' ORDER BY k.ord) AS cols
+        SELECT t.relname AS tbl, ix.relname AS idx, i.indisunique AS uniq, i.indisprimary AS pk,
+               string_agg(a.attname, ',' ORDER BY k.ord) AS cols
         FROM pg_index i JOIN pg_class t ON t.oid=i.indrelid JOIN pg_class ix ON ix.oid=i.indexrelid
         JOIN pg_namespace n ON n.oid=t.relnamespace
         CROSS JOIN LATERAL unnest(i.indkey) WITH ORDINALITY k(attnum,ord)
         JOIN pg_attribute a ON a.attrelid=t.oid AND a.attnum=k.attnum
         WHERE n.nspname=current_schema() AND t.relname LIKE 'tb\_iptv\_%' AND i.indisvalid AND i.indisready
           AND i.indpred IS NULL AND i.indexprs IS NULL
-        GROUP BY t.relname,ix.relname,i.indisunique
-    ) q WHERE (tbl='tb_iptv_channel' AND idx='uk_iptv_channel' AND cols='channel_id' AND uniq=true) OR
+        GROUP BY t.relname,ix.relname,i.indisunique,i.indisprimary
+    ) q WHERE (tbl IN ('tb_iptv_channel','tb_iptv_category','tb_iptv_language','tb_iptv_country','tb_iptv_sync_log')
+                AND pk AND cols='id') OR
+            (tbl='tb_iptv_channel' AND idx='uk_iptv_channel' AND cols='channel_id' AND uniq=true) OR
             (tbl='tb_iptv_channel' AND idx='idx_iptv_country_channel' AND cols='country_code,channel_id' AND uniq=false) OR
             (tbl='tb_iptv_channel' AND idx='idx_iptv_channel_page' AND cols='create_time,id' AND uniq=false) OR
             (tbl='tb_iptv_category' AND idx='uk_iptv_category' AND cols='category_id' AND uniq=true) OR
             (tbl='tb_iptv_language' AND idx='uk_iptv_language' AND cols='language_code' AND uniq=true) OR
             (tbl='tb_iptv_country' AND idx='uk_iptv_country' AND cols='country_code' AND uniq=true) OR
             (tbl='tb_iptv_channel_category' AND idx='idx_iptv_category_channel' AND cols='category_id,channel_id' AND uniq=false) OR
-            (tbl='tb_iptv_channel_category' AND idx='tb_iptv_channel_category_pkey' AND cols='channel_id,category_id' AND uniq=true) OR
+            (tbl='tb_iptv_channel_category' AND pk AND cols='channel_id,category_id' AND uniq=true) OR
             (tbl='tb_iptv_channel_language' AND idx='idx_iptv_language_channel' AND cols='language_code,channel_id' AND uniq=false) OR
-            (tbl='tb_iptv_channel_language' AND idx='tb_iptv_channel_language_pkey' AND cols='channel_id,language_code' AND uniq=true) OR
+            (tbl='tb_iptv_channel_language' AND pk AND cols='channel_id,language_code' AND uniq=true) OR
             (tbl='tb_iptv_sync_log' AND idx='uk_iptv_active' AND cols='active_slot' AND uniq=true) OR
             (tbl='tb_iptv_sync_log' AND idx='uk_iptv_task' AND cols='task_id' AND uniq=true) OR
             (tbl='tb_iptv_sync_log' AND idx='uk_iptv_execution' AND cols='execution_id' AND uniq=true) OR
             (tbl='tb_iptv_sync_log' AND idx='uk_iptv_schedule' AND cols='scheduled_for' AND uniq=true) OR
-            (tbl='tb_iptv_sync_log' AND idx='idx_iptv_sync_page' AND cols='start_time,id' AND uniq=false)) <> 15 THEN
-        RAISE EXCEPTION 'unexpected IPTV column or index shape';
+            (tbl='tb_iptv_sync_log' AND idx='idx_iptv_sync_page' AND cols='start_time,id' AND uniq=false)) <> 20 THEN
+        RAISE EXCEPTION 'unexpected IPTV column, default or index shape';
     END IF;
 END
 $iptv$;
