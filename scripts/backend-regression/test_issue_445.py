@@ -502,6 +502,37 @@ class MenuUpgradeTest(unittest.TestCase):
                 self.assertFalse(db.in_transaction)
                 self.assertEqual(before, list(db.iterdump()))
 
+    def test_invalid_business_schema_cannot_skip_the_final_rollback(self):
+        for damage in ("DROP TABLE tb_role_menu", "ALTER TABLE tb_role_menu RENAME COLUMN role_id TO missing_role",
+                       "ALTER TABLE tb_role_menu RENAME COLUMN menu_id TO missing_menu",
+                       "ALTER TABLE tb_menu RENAME COLUMN path TO missing_path", "DROP TABLE tb_menu",
+                       "DROP TABLE tb_role_menu; DROP TABLE tb_menu"):
+            for step in (TASK, MENU):
+                for mode in ("fresh", "repeat", "deny_temp"):
+                    with self.subTest(damage=damage, step=step, mode=mode):
+                        db = self.database()
+                        db.isolation_level = None
+                        if mode == "repeat":
+                            upgrade(db, step)
+                        remove_group(db, TASK_IDS)
+                        db.executescript("""
+                            CREATE TABLE tb_export_task(id INTEGER PRIMARY KEY, detail TEXT);
+                            CREATE INDEX kept_index ON tb_export_task(detail);
+                            INSERT INTO tb_export_task VALUES(7,'protected');
+                        """)
+                        db.executescript(damage)
+                        before = list(db.iterdump())
+                        if mode == "deny_temp":
+                            db.set_authorizer(lambda action, *_: sqlite3.SQLITE_DENY
+                                              if action == sqlite3.SQLITE_CREATE_TEMP_TABLE else sqlite3.SQLITE_OK)
+                        errors = apply_statements(db, script(step))
+                        db.set_authorizer(None)
+                        self.assertTrue(errors)
+                        self.assertFalse(db.in_transaction)
+                        self.assertEqual(before, list(db.iterdump()))
+                        if mode != "deny_temp":
+                            self.assertTrue(any("vog_menu_guard.conflict_key" in error for error in errors))
+
     def test_nonempty_export_is_never_dropped_by_direct_upgrade(self):
         db = self.database()
         remove_group(db, TASK_IDS)

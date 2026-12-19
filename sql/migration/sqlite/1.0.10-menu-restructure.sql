@@ -126,16 +126,20 @@ SELECT 1, id FROM temp.vog_menu_plan WHERE id NOT IN (500, 600) AND source_id IS
 -- 临时表不可用时通过非空约束及同一主键两行强制回滚，不能依赖缺失的临时表报错。
 INSERT OR ROLLBACK INTO main.tb_role_menu (id, role_id, menu_id)
 SELECT 0, NULL, NULL FROM (VALUES (0), (0))
-WHERE 3 <> (SELECT count(*) FROM temp.sqlite_master WHERE type = 'table'
-    AND name IN ('vog_menu_plan', 'vog_menu_guard', 'vog_expected_roles'));
--- 默认导入可能在中途报错后继续。最终状态不完整则整笔回滚，成功仅释放脚本保存点。
-INSERT OR ROLLBACK INTO temp.vog_menu_guard
-SELECT 0 WHERE NOT EXISTS (SELECT 1 FROM temp.vog_menu_plan)
+WHERE NOT EXISTS (SELECT 1 FROM temp.sqlite_master WHERE type = 'table' AND name = 'vog_menu_guard');
+INSERT OR ROLLBACK INTO main.tb_menu (id, menu_code)
+SELECT 0, NULL FROM (VALUES (0), (0))
+WHERE NOT EXISTS (SELECT 1 FROM temp.sqlite_master WHERE type = 'table' AND name = 'vog_menu_guard');
+-- 全部核验通过才写入 3。即使业务表缺失或字段解析失败，最终回滚也只依赖临时标记。
+INSERT INTO temp.vog_menu_guard
+SELECT 3 WHERE EXISTS (SELECT 1 FROM temp.vog_menu_plan)
     -- 原授权不得缺失，也不能额外增加同组授权。
-    OR EXISTS (SELECT role_id, menu_id FROM temp.vog_expected_roles EXCEPT SELECT role_id, menu_id FROM tb_role_menu)
-    OR (SELECT count(*) FROM tb_role_menu WHERE menu_id IN (SELECT id FROM temp.vog_menu_plan))
-        <> (SELECT count(*) FROM temp.vog_expected_roles)
-    OR EXISTS (SELECT id, menu_code, parent_id, path FROM temp.vog_menu_plan WHERE id NOT IN (500, 600)
+    AND NOT EXISTS (SELECT role_id, menu_id FROM temp.vog_expected_roles EXCEPT SELECT role_id, menu_id FROM tb_role_menu)
+    AND (SELECT count(*) FROM tb_role_menu WHERE menu_id IN (SELECT id FROM temp.vog_menu_plan))
+        = (SELECT count(*) FROM temp.vog_expected_roles)
+    AND NOT EXISTS (SELECT id, menu_code, parent_id, path FROM temp.vog_menu_plan WHERE id NOT IN (500, 600)
                EXCEPT SELECT id, menu_code, parent_id, path FROM tb_menu)
-    OR EXISTS (SELECT 1 FROM tb_menu WHERE id = 600);
+    AND NOT EXISTS (SELECT 1 FROM tb_menu WHERE id = 600);
+INSERT OR ROLLBACK INTO temp.vog_menu_guard
+SELECT 0 WHERE NOT EXISTS (SELECT 1 FROM temp.vog_menu_guard WHERE conflict_key = 3);
 RELEASE menu_110;

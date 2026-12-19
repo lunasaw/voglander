@@ -52,6 +52,7 @@
     "MenuUpgradeTest.test_later_additive_schema_does_not_change_migrated_role_contract",
     "MenuUpgradeTest.test_unavailable_temp_schema_cannot_reach_persistent_namesakes",
     "MenuUpgradeTest.test_unplanned_grant_rolls_back_the_entire_menu_upgrade",
-    "MenuUpgradeTest.test_temp_failure_still_rolls_back_if_legacy_grant_columns_are_nullable"
+    "MenuUpgradeTest.test_temp_failure_still_rolls_back_if_legacy_grant_columns_are_nullable",
+    "MenuUpgradeTest.test_invalid_business_schema_cannot_skip_the_final_rollback"
   ]
 }

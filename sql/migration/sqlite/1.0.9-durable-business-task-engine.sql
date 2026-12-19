@@ -233,25 +233,30 @@ SELECT 1, id FROM temp.vog_menu_plan WHERE id IN (800, 801, 80101, 80102) AND so
 -- 临时表不可用时通过非空约束及同一主键两行强制回滚，不能依赖缺失的临时表报错。
 INSERT OR ROLLBACK INTO main.tb_role_menu (id, role_id, menu_id)
 SELECT 0, NULL, NULL FROM (VALUES (0), (0))
-WHERE 3 <> (SELECT count(*) FROM temp.sqlite_master WHERE type = 'table'
-    AND name IN ('vog_menu_plan', 'vog_menu_guard', 'vog_expected_roles'));
--- 默认导入可能在中途报错后继续。最终状态不完整则整笔回滚，成功仅释放脚本保存点。
-INSERT OR ROLLBACK INTO temp.vog_menu_guard
-SELECT 0 WHERE NOT EXISTS (SELECT 1 FROM temp.vog_menu_plan)
-    OR (SELECT count(*) FROM sqlite_master WHERE type = 'index'
+WHERE NOT EXISTS (SELECT 1 FROM temp.sqlite_master WHERE type = 'table' AND name = 'vog_menu_guard');
+-- 旧授权表也缺失时仍能通过本次创建的任务表强制回滚。
+INSERT OR ROLLBACK INTO main.tb_biz_task (id, task_id)
+SELECT 0, NULL FROM (VALUES (0), (0))
+WHERE NOT EXISTS (SELECT 1 FROM temp.sqlite_master WHERE type = 'table' AND name = 'vog_menu_guard');
+-- 全部核验通过才写入 3。即使业务表缺失或字段解析失败，最终回滚也只依赖临时标记。
+INSERT INTO temp.vog_menu_guard
+SELECT 3 WHERE EXISTS (SELECT 1 FROM temp.vog_menu_plan)
+    AND (SELECT count(*) FROM sqlite_master WHERE type = 'index'
         AND tbl_name IN ('tb_biz_task', 'tb_biz_task_execution', 'tb_biz_task_event') AND name IN (
         'uk_biz_task_task_id', 'uk_biz_task_idempotency', 'idx_biz_task_due', 'idx_biz_task_type_state',
         'idx_biz_task_owner', 'idx_biz_task_biz_key', 'idx_biz_task_subject', 'uk_biz_task_execution_id',
         'uk_biz_task_execution_plan', 'idx_biz_task_execution_task', 'idx_biz_task_execution_pending',
         'idx_biz_task_execution_lease', 'idx_biz_task_execution_retry_origin', 'uk_biz_task_event_id',
-        'uk_biz_task_event_dedupe', 'idx_biz_task_event_task', 'idx_biz_task_event_execution', 'idx_biz_task_event_type')) <> 18
-    OR EXISTS (SELECT 1 FROM sqlite_master WHERE name = 'tb_export_task')
+        'uk_biz_task_event_dedupe', 'idx_biz_task_event_task', 'idx_biz_task_event_execution', 'idx_biz_task_event_type')) = 18
+    AND NOT EXISTS (SELECT 1 FROM sqlite_master WHERE name = 'tb_export_task')
     -- 原授权不得缺失，也不能额外增加同组授权。
-    OR EXISTS (SELECT role_id, menu_id FROM temp.vog_expected_roles EXCEPT SELECT role_id, menu_id FROM tb_role_menu)
-    OR (SELECT count(*) FROM tb_role_menu WHERE menu_id IN (SELECT id FROM temp.vog_menu_plan))
-        <> (SELECT count(*) FROM temp.vog_expected_roles)
-    OR EXISTS (SELECT id, menu_code, parent_id, path FROM temp.vog_menu_plan WHERE id IN (800, 801, 80101, 80102)
+    AND NOT EXISTS (SELECT role_id, menu_id FROM temp.vog_expected_roles EXCEPT SELECT role_id, menu_id FROM tb_role_menu)
+    AND (SELECT count(*) FROM tb_role_menu WHERE menu_id IN (SELECT id FROM temp.vog_menu_plan))
+        = (SELECT count(*) FROM temp.vog_expected_roles)
+    AND NOT EXISTS (SELECT id, menu_code, parent_id, path FROM temp.vog_menu_plan WHERE id IN (800, 801, 80101, 80102)
                EXCEPT SELECT id, menu_code, parent_id, path FROM tb_menu);
+INSERT OR ROLLBACK INTO temp.vog_menu_guard
+SELECT 0 WHERE NOT EXISTS (SELECT 1 FROM temp.vog_menu_guard WHERE conflict_key = 3);
 RELEASE task_109;
 
 -- 外层事务失败时也会回滚临时表。若调用方仍继续读，仅重建本连接的阻断标记，禁止接着应用 1.0.10。
