@@ -34,6 +34,7 @@ import io.github.lunasaw.voglander.client.service.image.MediaSnapshotAdapter;
 import io.github.lunasaw.voglander.client.service.task.LongTaskContext;
 import io.github.lunasaw.voglander.client.service.task.LongTaskHandler;
 import io.github.lunasaw.voglander.common.constant.task.TaskConstant;
+import io.github.lunasaw.voglander.service.task.ClaimedCancellationToken;
 import io.github.lunasaw.voglander.common.constant.image.ImageConstant;
 import io.github.lunasaw.voglander.common.enums.image.ImageAssetSourceTypeEnum;
 import io.github.lunasaw.voglander.common.exception.ServiceException;
@@ -194,13 +195,13 @@ public class ImageCollectionTaskHandler implements LongTaskHandler {
         String stage = "lease";
         try {
             authorizeRegionChild(taskId, config);
-            lease = leaseService.acquire(config.getDeviceId(), config.getChannelId());
+            lease = leaseService.acquireForTask(config.getDeviceId(), config.getChannelId(), context);
             context.cancellationToken().throwIfCancellationRequested();
             stage = "snapshot";
             long snapshotStarted = System.nanoTime();
             authorizeRegionChild(taskId, config);
-            try (SnapshotContent snapshot = snapshotAdapter.capture(new MediaSnapshotCommand(lease.getNodeServerId(), lease.getSnapshotUrl(),
-                properties.getSnapshot().getTimeoutSeconds()))) {
+            try (SnapshotContent snapshot = snapshotAdapter.capture(MediaSnapshotCommand.forImageCollection(
+                lease.getNodeServerId(), lease.getSnapshotUrl(), properties.getSnapshot().getTimeoutSeconds()))) {
                 stage = "stage_image";
                 staged = storage.stage(new ImageStageCommand(assetId, properties.getStorage().getWorkerNode(),
                     properties.getStorage().getMaxUploadBytes()), snapshot.inputStream());
@@ -267,6 +268,9 @@ public class ImageCollectionTaskHandler implements LongTaskHandler {
             if (metrics != null) metrics.handler("SUCCESS", null);
             return result;
         } catch (Exception failure) {
+            if (ClaimedCancellationToken.isImageCancellation(context, failure)) {
+                throw failure;
+            }
             String code = failure instanceof ServiceException
                 ? String.valueOf(((ServiceException) failure).getCode()) : "IMAGE_HANDLER_FAILED";
             Throwable cause = failure.getCause();

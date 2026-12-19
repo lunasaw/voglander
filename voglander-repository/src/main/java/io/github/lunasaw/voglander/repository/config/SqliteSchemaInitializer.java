@@ -50,8 +50,13 @@ public class SqliteSchemaInitializer {
         pushProxyInsertToken.setSeparator("@@");
         var managedPair = new ResourceDatabasePopulator(
             new ClassPathResource("db/migration/sqlite/1.0.38-managed-cascade-pair.sql"));
+        var iptvCatalog = new ResourceDatabasePopulator(
+            new ClassPathResource("db/migration/sqlite/1.0.39-iptv-catalog.sql"));
+        var deviceExport = new ResourceDatabasePopulator(
+            new ClassPathResource("db/migration/sqlite/1.0.40-device-export.sql"));
         try {
-            var contract = SqliteSchemaContract.fromScripts(initial, runtime, streamProxyLifecycle, pushProxyInsertToken, managedPair);
+            var contract = SqliteSchemaContract.fromScripts(initial, runtime, streamProxyLifecycle, pushProxyInsertToken,
+                managedPair, iptvCatalog, deviceExport);
             inTransaction(connection -> {
                 // Keep the read snapshot until commit. A competing writer must never cause a stale empty
                 // decision to be reused on another connection or after a lock upgrade failure.
@@ -70,7 +75,7 @@ public class SqliteSchemaInitializer {
                 contract.verifyAndRecordRuntime(connection);
                 contract.migrateStreamProxyLifecycle(connection, streamProxyLifecycle);
                 contract.migratePushProxyInsertToken(connection, pushProxyInsertToken);
-                contract.migrateManagedPair(connection, managedPair);
+                contract.migrateAdditiveTables(connection);
             });
         } catch (SQLException e) {
             throw new IllegalStateException("SQLite 初始化失败，保留原库并核验备份与结构", e);

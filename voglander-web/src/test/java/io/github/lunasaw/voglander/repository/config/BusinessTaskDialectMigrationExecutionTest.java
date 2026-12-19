@@ -58,7 +58,17 @@ class BusinessTaskDialectMigrationExecutionTest {
         try (Connection connection = DriverManager.getConnection(url)) {
             createPermissionTables(connection);
             execute(connection, migration);
+            String grantedTasks = "SELECT count(*) FROM tb_role_menu r JOIN tb_menu m ON r.menu_id=m.id"
+                + " WHERE r.role_id=1 AND ((m.id=800 AND m.parent_id=0 AND m.menu_code='TaskManagement' AND m.permission='')"
+                + " OR (m.id=801 AND m.parent_id=800 AND m.menu_code='TaskCenter' AND m.permission='Task:Query')"
+                + " OR (m.id=80101 AND m.parent_id=801 AND m.menu_code='TaskQuery' AND m.permission='Task:Query')"
+                + " OR (m.id=80102 AND m.parent_id=801 AND m.menu_code='TaskControl' AND m.permission='Task:Control'))";
+            assertEquals(4, scalar(connection, grantedTasks), dialect);
+            try (Statement statement = connection.createStatement()) {
+                assertEquals(1, statement.executeUpdate("DELETE FROM tb_role_menu WHERE role_id=1 AND menu_id=80102"));
+            }
             execute(connection, migration);
+            assertEquals(3, scalar(connection, grantedTasks), dialect + " 重跑不得恢复撤销的控制权限");
 
             for (String table : TABLES) {
                 assertEquals(1, scalar(connection,

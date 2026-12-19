@@ -2,7 +2,11 @@ package io.github.lunasaw.voglander.manager.manager;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Objects;
+import java.util.Set;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -11,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.Assert;
 import org.springframework.util.StringUtils;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 
 import io.github.lunasaw.voglander.common.constant.image.ImageConstant;
@@ -127,6 +132,53 @@ public class ImageAssetManager {
 
     public ImageAssetSourceDTO getSourceByTaskId(String taskId) {
         return ImageAssetAssembler.toDTO(sourceMapper.selectByTaskId(taskId));
+    }
+
+    /** All states and owners, including assets without a source. Do not reuse the public page filters. */
+    public void visitStorageInventory(Consumer<ImageAssetDTO> visitor) {
+        List<ImageAssetDO> top = assetMapper.selectPage(new Page<ImageAssetDO>(1, 1, false),
+            new LambdaQueryWrapper<ImageAssetDO>().select(ImageAssetDO::getId)
+                .orderByDesc(ImageAssetDO::getId)).getRecords();
+        if (top.isEmpty()) return;
+        long upper = Objects.requireNonNull(top.get(0).getId());
+        Long cursor = null;
+        while (cursor == null || cursor < upper) {
+            var query = new LambdaQueryWrapper<ImageAssetDO>()
+                .select(ImageAssetDO::getId, ImageAssetDO::getAssetId, ImageAssetDO::getStatus,
+                    ImageAssetDO::getStorageKey, ImageAssetDO::getStorageProvider,
+                    ImageAssetDO::getStorageBucket, ImageAssetDO::getStorageNodeId)
+                .gt(cursor != null, ImageAssetDO::getId, cursor).le(ImageAssetDO::getId, upper)
+                .orderByAsc(ImageAssetDO::getId);
+            var page = assetMapper.selectPage(new Page<ImageAssetDO>(1, 1000, false), query);
+            Assert.state(!page.getRecords().isEmpty(), "Incomplete image inventory");
+            for (ImageAssetDO row : page.getRecords()) {
+                Long id = row.getId();
+                Assert.state(id != null && id <= upper && (cursor == null || id > cursor),
+                    "Invalid image inventory cursor");
+                visitor.accept(ImageAssetAssembler.toDTO(row));
+                cursor = id;
+            }
+        }
+    }
+
+    /** Pick up registrations committed while scanning, with bounded parameter counts on all dialects. */
+    public Set<String> registeredStorageKeys(Set<String> keys) {
+        var result = new HashSet<String>();
+        var all = List.copyOf(keys);
+        for (int i = 0; i < all.size(); i += 500) {
+            var query = new LambdaQueryWrapper<ImageAssetDO>().select(ImageAssetDO::getStorageKey)
+                .in(ImageAssetDO::getStorageKey, all.subList(i, Math.min(all.size(), i + 500)));
+            for (ImageAssetDO row : assetMapper.selectList(query)) result.add(row.getStorageKey());
+        }
+        return result;
+    }
+
+    /** A reference by either identity vetoes cleanup, irrespective of status or provider metadata. */
+    public boolean hasStorageReference(String key, String assetId) {
+        Assert.hasText(key, "storageKey不能为空");
+        Assert.hasText(assetId, "assetId不能为空");
+        return assetMapper.exists(new LambdaQueryWrapper<ImageAssetDO>()
+            .eq(ImageAssetDO::getStorageKey, key).or().eq(ImageAssetDO::getAssetId, assetId));
     }
 
     public Page<ImageAssetDTO> getPage(ImageAssetQueryDTO query, long page, long size) {

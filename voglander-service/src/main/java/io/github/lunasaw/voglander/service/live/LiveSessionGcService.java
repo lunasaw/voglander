@@ -137,6 +137,7 @@ public class LiveSessionGcService {
                 if (streamId == null || serverId == null) {
                     continue;
                 }
+                if (establishmentRecovery != null) establishmentRecovery.reconcileCaptures(streamId);
                 // 宽限：刚建立的会话（createTime 太近）跳过，避免与首播窗口竞态
                 if (isWithinGracePeriod(s)) {
                     continue;

@@ -335,15 +335,15 @@ public class BusinessTaskController {
     }
 
     private boolean isTaskTypeAllowed(BizTaskAccessScopeDTO scope, String taskType) {
-        return !(scope.isExcludePrivateVisionPlugin() && TaskConstant.isPrivateVisionPluginType(taskType))
+        return !TaskConstant.isDomainOnly(taskType)
+            && !(scope.isExcludePrivateVisionPlugin() && TaskConstant.isPrivateVisionPluginType(taskType))
             && (scope.getAllowedTaskTypes() == null || scope.getAllowedTaskTypes().contains(taskType));
     }
 
     private void requireCapability(BizTaskDTO task, String capability) {
-        LongTaskHandler handler = task.getPayloadVersion() == null
-            ? handlerRegistry.require(task.getTaskType())
-            : handlerRegistry.require(task.getTaskType(), task.getPayloadVersion());
-        List<String> declared = capabilities(handler.capabilities());
+        List<String> declared = task.getPayloadVersion() == null
+            ? capabilities(handlerRegistry.require(task.getTaskType()).capabilities())
+            : capabilities(task);
         if (!declared.contains(capability)) {
             auditRejected(task.getTaskId(), null, capability,
                 "MANUAL_RETRY".equals(capability) ? "TASK_RETRY_NOT_ALLOWED" : "TASK_STATE_CONFLICT");
@@ -377,6 +377,10 @@ public class BusinessTaskController {
         }
         if (task.getPayloadVersion() == null) {
             return capabilities(task.getTaskType());
+        }
+        if (TaskConstant.isDeviceExport(task.getTaskType(), task.getSubjectType())) {
+            return capabilities(handlerRegistry.requireSubject(task.getTaskType(), task.getSubjectType(),
+                task.getPayloadVersion()).capabilities());
         }
         return capabilities(handlerRegistry.require(task.getTaskType(), task.getPayloadVersion()).capabilities());
     }

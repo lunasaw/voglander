@@ -1,0 +1,52 @@
+{
+  "reason": "#458 图像采集执行进程中断后，原直播 GET 仍多占一份引用。Apifox be458 原文经 MockMvc 验证详情和停止的授权、引用与会话回读，模拟首播、复用、故障、任务恢复、取消、重复与迟到归还、同名换代及未知归属保护。外部依赖均模拟。",
+  "files": [
+    "scripts/backend-regression/capture-458/active.json",
+    "scripts/backend-regression/capture-458/baseline.json",
+    "scripts/backend-regression/capture-458/forbidden.json",
+    "scripts/backend-regression/capture-458/recovered.json",
+    "scripts/backend-regression/capture-458/stop-ok.json",
+    "scripts/backend-regression/capture-458/stop-request.json",
+    "scripts/backend-regression/capture-458/unauth.json",
+    "scripts/backend-regression/capture-458/zero.json",
+    "scripts/backend-regression/test_issue_458.py",
+    "voglander-service/src/main/java/io/github/lunasaw/voglander/service/image/CaptureStreamLease.java",
+    "voglander-service/src/main/java/io/github/lunasaw/voglander/service/image/CaptureStreamLeaseService.java",
+    "voglander-service/src/main/java/io/github/lunasaw/voglander/service/image/ImageCollectionTaskHandler.java",
+    "voglander-service/src/main/java/io/github/lunasaw/voglander/service/live/CaptureReferences.java",
+    "voglander-service/src/main/java/io/github/lunasaw/voglander/service/live/LiveSessionGcService.java",
+    "voglander-service/src/main/java/io/github/lunasaw/voglander/service/live/RedisLiveStreamRegistry.java",
+    "voglander-service/src/main/java/io/github/lunasaw/voglander/service/live/impl/MediaPlayServiceImpl.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/service/image/ImageCollectionTaskHandlerExecutionTest.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/service/live/CaptureRecoveryContractTest.java"
+  ],
+  "tests": [
+    "io.github.lunasaw.voglander.service.live.CaptureRecoveryContractTest#reclaimsOnlyAfterConfirmedLossAndLateCloseIsIdempotent",
+    "io.github.lunasaw.voglander.service.live.CaptureRecoveryContractTest#retryReclaimsOnlyPreviousAttemptBeforeReusingTheViewer",
+    "io.github.lunasaw.voglander.service.live.CaptureRecoveryContractTest#replacementAndUnknownOwnershipNeverAuthorizeReclamation",
+    "io.github.lunasaw.voglander.service.live.CaptureRecoveryContractTest#lookupFailureOrMissingTaskPreservesBothUntilRecheck",
+    "io.github.lunasaw.voglander.service.live.CaptureRecoveryContractTest#normalCloseAndAnonymousStopCannotChargeANewViewer",
+    "io.github.lunasaw.voglander.service.live.CaptureRecoveryContractTest#noTaskOrHistoricalSnapshotIsSweptWithoutEvidence",
+    "io.github.lunasaw.voglander.service.live.CaptureRecoveryContractTest#invalidUrlsReleaseOnlyTheirOwnCapture",
+    "io.github.lunasaw.voglander.service.live.CaptureRecoveryContractTest#deniedReadersCannotMutateAReference",
+    "io.github.lunasaw.voglander.service.live.CaptureRecoveryContractTest#firstCaptureAbandonedBeforeAnyViewerReturnsToZeroAndAwaitsIdleGc",
+    "io.github.lunasaw.voglander.service.live.CaptureRecoveryContractTest#twoDifferentCapturesDoNotDisplaceAnActiveBorrower",
+    "io.github.lunasaw.voglander.service.live.CaptureRecoveryContractTest#busyStreamAndInterruptedReleaseDoNotCompensateTwice",
+    "io.github.lunasaw.voglander.service.live.CaptureRecoveryContractTest#registryProcessesEntireCompactPageAndRejectsMismatchedKeys",
+    "io.github.lunasaw.voglander.service.image.ImageCollectionTaskHandlerExecutionTest#execute_shouldValidateCameraCaptureAndReturnSanitizedCompletionFacts",
+    "io.github.lunasaw.voglander.service.image.ImageCollectionTaskHandlerExecutionTest#execute_shouldPollCancellationAfterStaging_andReleaseSnapshotLeaseAndStage",
+    "io.github.lunasaw.voglander.service.image.ImageCollectionTaskHandlerExecutionTest#regionRevokedWhilstOpeningLeaseNeverCallsSnapshotAndReleasesLease",
+    "io.github.lunasaw.voglander.service.image.ImageCollectionTaskHandlerExecutionTest#execute_shouldClassifyStreamTimeoutAsRetryableAndReleaseNoResources",
+    "io.github.lunasaw.voglander.service.image.ImageCollectionTaskHandlerExecutionTest#execute_shouldClassifySnapshotFailureAsRetryableAndCloseLease",
+    "io.github.lunasaw.voglander.service.image.ImageCollectionTaskHandlerExecutionTest#execute_shouldRetrySnapshotIOExceptionAndReleaseOnlyItsLeaseBeforeStaging",
+    "io.github.lunasaw.voglander.service.image.ImageCollectionTaskHandlerExecutionTest#execute_shouldTreatCorruptImageAsPermanentAndDiscardStage",
+    "io.github.lunasaw.voglander.service.image.ImageCollectionTaskHandlerExecutionTest#execute_shouldClassifyPromoteStorageFailureAsRetryableAndCleanupStage",
+    "io.github.lunasaw.voglander.service.image.CaptureStreamLeaseServiceTest#acquireAndClose_shouldReleaseExactlyOneReferenceAndCloseIsIdempotent",
+    "io.github.lunasaw.voglander.service.image.CaptureStreamLeaseServiceTest#acquire_shouldFallbackToSessionUrlsAndReleaseWhenNodeOrUrlIsMissing",
+    "io.github.lunasaw.voglander.service.image.CaptureStreamLeaseServiceTest#acquire_shouldRejectInvalidOrUnstartedStreamsWithoutStop",
+    "io.github.lunasaw.voglander.service.image.CaptureStreamLeaseServiceTest#acquire_shouldReleaseAfterUrlResolutionFailure"
+  ],
+  "assets": [
+    "CaptureContractTest.test_original_apifox_bytes"
+  ]
+}

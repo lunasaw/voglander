@@ -10,6 +10,23 @@ public final class TaskConstant {
         return taskType != null && PRIVATE_VISION_PLUGIN_TYPE.equalsIgnoreCase(taskType.strip());
     }
 
+    /** Domain handlers remain available to the worker, independently of public task permissions. */
+    public static final String IPTV_SYNC = "IPTV_SYNC";
+    public static final java.util.Set<String> DOMAIN_ONLY_TYPES = java.util.Set.of(IPTV_SYNC);
+
+    public static boolean isDomainOnly(String type) {
+        return type != null && DOMAIN_ONLY_TYPES.contains(type.strip().toUpperCase(java.util.Locale.ROOT));
+    }
+
+    public static final String DATA_EXPORT = "DATA_EXPORT";
+    public static final String DEVICE_CSV = "DEVICE_CSV";
+    public static final String DEVICE_CSV_SUBJECT = "devices";
+
+    /** Only this precise subject is private. Historical DATA_EXPORT tasks keep their old behavior. */
+    public static boolean isDeviceExport(String type, String subjectType) {
+        return DATA_EXPORT.equals(type) && DEVICE_CSV.equals(subjectType);
+    }
+
     public static final String TASK_ID_PREFIX = "btask_";
     public static final String EXECUTION_ID_PREFIX = "bexec_";
     public static final String EVENT_ID_PREFIX = "bevt_";

@@ -39,6 +39,9 @@ public interface BizTaskMapper extends BaseMapper<BizTaskDO> {
     int mirrorExecutionProgress(@Param("taskId") String taskId, @Param("progressCurrent") long progressCurrent,
         @Param("progressTotal") long progressTotal, @Param("progressMessage") String progressMessage,
         @Param("progressRevision") long progressRevision, @Param("updateTime") LocalDateTime updateTime);
+    int applyImageCancellation(@Param("taskId") String taskId, @Param("version") int version,
+        @Param("executionId") String executionId, @Param("now") LocalDateTime now,
+        @Param("state") String state);
     int applyExecutionSuccess(@Param("taskId") String taskId, @Param("version") int version,
         @Param("lastExecutionId") String lastExecutionId,
         @Param("lastExecuteTime") LocalDateTime lastExecuteTime,

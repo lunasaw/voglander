@@ -400,6 +400,12 @@ public class UserManager {
             .collect(Collectors.toList());
     }
 
+    /** Background jobs do not have the original session to check account status. */
+    public boolean hasEnabledUserGrant(Long userId, String permission) {
+        return userId != null && userMapper.exists(new LambdaQueryWrapper<UserDO>()
+            .eq(UserDO::getId, userId).eq(UserDO::getStatus, 1)) && hasActiveRolePermission(userId, permission);
+    }
+
     /**
      * 角色写入必须由同一条有效角色授权。对大小写不敏感的数据库也要求权限码精确匹配。
      */

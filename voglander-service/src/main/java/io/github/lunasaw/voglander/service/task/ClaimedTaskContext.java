@@ -33,6 +33,13 @@ final class ClaimedTaskContext implements LongTaskContext {
     ClaimedTaskContext(String taskId, String executionId, String claimToken, int attempt, long current,
         long total, long revision, Clock clock, Consumer<BizTaskProgressDTO> progressReporter,
         BooleanSupplier heartbeatReporter, BooleanSupplier cancellationRequested) {
+        this(taskId, executionId, claimToken, attempt, current, total, revision, clock, progressReporter,
+            heartbeatReporter, new ClaimedCancellationToken(cancellationRequested, false));
+    }
+
+    ClaimedTaskContext(String taskId, String executionId, String claimToken, int attempt, long current,
+        long total, long revision, Clock clock, Consumer<BizTaskProgressDTO> progressReporter,
+        BooleanSupplier heartbeatReporter, TaskCancellationToken cancellationToken) {
         if (!StringUtils.hasText(taskId) || !StringUtils.hasText(executionId)
             || !StringUtils.hasText(claimToken)) {
             throw new IllegalArgumentException("Claimed task context identities must not be blank");
@@ -54,22 +61,7 @@ final class ClaimedTaskContext implements LongTaskContext {
         this.clock = Objects.requireNonNull(clock, "clock");
         this.progressReporter = Objects.requireNonNull(progressReporter, "progressReporter");
         this.heartbeatReporter = Objects.requireNonNull(heartbeatReporter, "heartbeatReporter");
-        BooleanSupplier cancellationSupplier = Objects.requireNonNull(cancellationRequested,
-            "cancellationRequested");
-        this.cancellationToken = new TaskCancellationToken() {
-            @Override
-            public boolean isCancellationRequested() {
-                return cancellationSupplier.getAsBoolean();
-            }
-
-            @Override
-            public void throwIfCancellationRequested() {
-                if (isCancellationRequested()) {
-                    throw new ServiceException(ServiceExceptionEnum.TASK_STATE_CONFLICT)
-                        .setDetailMessage("Task cancellation has been requested");
-                }
-            }
-        };
+        this.cancellationToken = Objects.requireNonNull(cancellationToken, "cancellationToken");
     }
 
     @Override

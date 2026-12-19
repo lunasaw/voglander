@@ -38,11 +38,12 @@ import io.github.lunasaw.voglander.manager.manager.MediaSessionManager;
 import io.github.lunasaw.voglander.repository.cache.redis.RedisLockUtil;
 import io.github.lunasaw.voglander.repository.cache.redis.RedisLockUtil.Fence;
 import io.github.lunasaw.voglander.service.live.CloudRecordingService;
+import io.github.lunasaw.voglander.service.live.CaptureReferences;
+import io.github.lunasaw.voglander.service.live.CaptureReferences.Receipt;
 import io.github.lunasaw.voglander.service.live.LiveSessionInfo;
 import io.github.lunasaw.voglander.service.live.LiveStreamRegistry;
 import io.github.lunasaw.voglander.service.live.LiveStreamRegistry.ReadyFuture;
 import io.github.lunasaw.voglander.service.live.LiveStreamRegistry.Snapshot;
-import io.github.lunasaw.voglander.service.live.MediaPlayService;
 import io.github.lunasaw.voglander.service.live.dto.LivePlayDTO;
 import io.github.lunasaw.voglander.service.live.dto.LiveStartDTO;
 import io.github.lunasaw.voglander.service.live.protocol.MediaEstablishContext;
@@ -76,7 +77,7 @@ import java.time.Duration;
  */
 @Slf4j
 @Service
-public class MediaPlayServiceImpl implements MediaPlayService {
+public class MediaPlayServiceImpl implements CaptureReferences.Source {
 
     /** ZLM 收流 app（直播流统一落在 rtp 应用下） */
     private static final String  ZLM_APP             = MediaSessionConstant.ZLM_APP;
@@ -112,6 +113,9 @@ public class MediaPlayServiceImpl implements MediaPlayService {
     private io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.managed.ManagedSettings managedSettings;
     @Autowired(required = false)
     private CloudRecordingService cloudRecordingService;
+
+    @Autowired
+    private CaptureReferences captureReferences;
 
     @Autowired
     private NodeService                 nodeService;
@@ -181,8 +185,31 @@ public class MediaPlayServiceImpl implements MediaPlayService {
             playback.getStreamId(), () -> closeStream(playback.getStreamId()), start == null ? null : playback.getCallId());
     }
 
+    private static final class Capture {
+        final CaptureReferences.Owner owner;
+        Receipt receipt;
+        LiveSessionInfo session;
+
+        Capture(CaptureReferences.Owner owner) {
+            this.owner = owner;
+        }
+    }
+
+    @Override
+    public CaptureReferences.Borrowed borrow(LiveStartDTO dto, CaptureReferences.Owner owner) {
+        Capture capture = new Capture(owner);
+        LivePlayDTO play = establish(dto, null, null, null, false, capture);
+        return new CaptureReferences.Borrowed(play, capture.session,
+            () -> releaseCapture(play.getStreamId(), capture));
+    }
+
     private LivePlayDTO establish(LiveStartDTO dto, String startTime, String endTime,
         java.util.concurrent.atomic.AtomicReference<ZlmNode> relayNode, boolean requireGoverned) {
+        return establish(dto, startTime, endTime, relayNode, requireGoverned, null);
+    }
+
+    private LivePlayDTO establish(LiveStartDTO dto, String startTime, String endTime,
+        java.util.concurrent.atomic.AtomicReference<ZlmNode> relayNode, boolean requireGoverned, Capture capture) {
         boolean cascade = relayNode != null;
         Assert.notNull(dto, "直播请求不能为空");
         Assert.hasText(dto.getDeviceId(), "deviceId不能为空");
@@ -236,7 +263,10 @@ public class MediaPlayServiceImpl implements MediaPlayService {
                     }
                     previous = establishment().getSnapshot(streamId);
                 } else {
-                    return reuse(streamId, owner, previous, lockValue, fence);
+                    if (capture != null && capture.owner.attempt() > 1) {
+                        reconcileCaptures(streamId, fence);
+                    }
+                    return reuse(streamId, owner, previous, lockValue, fence, capture);
                 }
             }
 
@@ -331,11 +361,12 @@ public class MediaPlayServiceImpl implements MediaPlayService {
                 info.setCreateMs(System.currentTimeMillis());
                 info.setEstablishmentId(lockValue);
                 info.setPlayUrlsJson(playUrl == null ? null : JSON.toJSONString(playUrl));
-                if (!isEstablishing(mediaSessionManager.getByStreamId(streamId), placeholderId, node)) {
+                MediaSessionDTO current = mediaSessionManager.getByStreamId(streamId);
+                if (!isEstablishing(current, placeholderId, node)) {
                     throw new ServiceException(ServiceExceptionEnum.STREAM_NOT_READY);
                 }
                 acquiring = true;
-                long ref = confirmReference(streamId, previous, info, lockValue, fence);
+                long ref = confirmReference(streamId, previous, info, lockValue, fence, current, capture);
                 LivePlayDTO response = buildDTO(streamId, info, ref);
                 if (cascade) relayNode.set(node);
                 else reconcileRecording(node.getServerId(), streamId);
@@ -423,10 +454,10 @@ public class MediaPlayServiceImpl implements MediaPlayService {
         return remaining;
     }
 
-    private LivePlayDTO reuse(String streamId, MediaSessionDTO owner, Snapshot previous, String attempt, Fence fence) {
+    private LivePlayDTO reuse(String streamId, MediaSessionDTO owner, Snapshot previous, String attempt, Fence fence, Capture capture) {
         LiveSessionInfo existing = previous.info();
         try {
-            long ref = confirmReference(streamId, previous, null, attempt, fence);
+            long ref = confirmReference(streamId, previous, null, attempt, fence, owner, capture);
             reconcileRecording(existing.getNodeServerId(), streamId);
             LivePlayDTO result = buildDTO(streamId, existing, ref);
             forgetReferenceReceipt(streamId, attempt);
@@ -448,10 +479,82 @@ public class MediaPlayServiceImpl implements MediaPlayService {
         throw new ServiceException(ServiceExceptionEnum.STREAM_NOT_READY);
     }
 
-    private long confirmReference(String streamId, Snapshot previous, LiveSessionInfo first, String attempt, Fence fence) {
-        long ref = establishment().acquire(streamId, previous, first, attempt, fence, KEEPALIVE_SEC);
+    private long confirmReference(String streamId, Snapshot previous, LiveSessionInfo first, String attempt, Fence fence,
+                                  MediaSessionDTO row, Capture capture) {
+        if (capture != null) {
+            LiveSessionInfo info = capture.session = first == null ? previous.info() : first;
+            if (row != null && row.getId() != null && !hasRecovery(row)) {
+                var receipt = new Receipt(capture.owner, streamId, row.getId(), info.getCallId(),
+                    info.getNodeServerId(), info.getEstablishmentId(), attempt);
+                if (receipt.matches(row, info)) capture.receipt = receipt;
+            }
+        }
+        long ref = capture != null && capture.receipt != null
+            ? captureRegistry().acquireCapture(capture.receipt, previous, first, fence, KEEPALIVE_SEC)
+            : establishment().acquire(streamId, previous, first, attempt, fence, KEEPALIVE_SEC);
         if (ref < 1) throw new ServiceException(ServiceExceptionEnum.STREAM_NOT_READY);
         return ref;
+    }
+
+    private CaptureReferences.Registry captureRegistry() {
+        if (liveStreamRegistry instanceof CaptureReferences.Registry registry) return registry;
+        throw new ServiceException(ServiceExceptionEnum.STREAM_NOT_READY);
+    }
+
+    private void releaseCapture(String streamId, Capture capture) {
+        withStreamLock(streamId, token -> {
+            if (capture.receipt == null) {
+                // Legacy sessions lack a generation. Preserve normal paired close only for the identical snapshot.
+                if (capture.session.equals(liveStreamRegistry.getSession(streamId))) releaseLocked(streamId);
+            } else {
+                consumeCapture(capture.receipt, redisLockUtil.fence(LOCK_PREFIX + streamId, token), false);
+            }
+        });
+    }
+
+    /** Candidate listing is advisory. Under the original lock, re-read both sides before each consumption. */
+    public void reconcileCaptures(String streamId) {
+        try {
+            var candidates = captureRegistry().captures(streamId);
+            if (candidates.isEmpty()) return;
+            String key = LOCK_PREFIX + streamId;
+            String token = redisLockUtil.generateLockValue();
+            if (!Boolean.TRUE.equals(redisLockUtil.lock(key, token, LOCK_HOLD_SEC))) return;
+            try {
+                reconcileCaptures(candidates, redisLockUtil.fence(key, token));
+            } finally {
+                redisLockUtil.unLock(key, token);
+            }
+        } catch (RuntimeException error) {
+            log.warn("跳过本轮采集引用回收, streamId={}", streamId);
+        }
+    }
+
+    private void reconcileCaptures(String streamId, Fence fence) {
+        try {
+            reconcileCaptures(captureRegistry().captures(streamId), fence);
+        } catch (RuntimeException error) {
+            log.warn("采集引用等待下轮对账, streamId={}", streamId);
+        }
+    }
+
+    private void reconcileCaptures(List<Receipt> candidates, Fence fence) {
+        for (Receipt receipt : candidates) {
+            try {
+                consumeCapture(receipt, fence, true);
+            } catch (RuntimeException failure) {
+                log.warn("无法核对采集引用, streamId={}", receipt.streamId());
+            }
+        }
+    }
+
+    private void consumeCapture(Receipt receipt, Fence fence, boolean recovering) {
+        var row = mediaSessionManager.getByStreamId(receipt.streamId());
+        var snapshot = establishment().getSnapshot(receipt.streamId());
+        if (!receipt.matches(row, snapshot.info()) || hasRecovery(row)) return;
+        if (recovering && !captureReferences.retired(receipt.owner(), row)) return;
+        long left = captureRegistry().releaseCapture(receipt, snapshot, fence, KEEPALIVE_SEC, PENDING_CLOSE_SEC);
+        if (left == 0) reconcileRecording(receipt.node(), receipt.streamId());
     }
 
     private Boolean rollbackReference(String streamId, String attempt, Fence fence, RuntimeException error) {
@@ -639,13 +742,17 @@ public class MediaPlayServiceImpl implements MediaPlayService {
     }
 
     private void withStreamLock(String streamId, Runnable action) {
+        withStreamLock(streamId, ignored -> action.run());
+    }
+
+    private void withStreamLock(String streamId, java.util.function.Consumer<String> action) {
         String lockKey = LOCK_PREFIX + streamId;
         String owner = redisLockUtil.generateLockValue();
         if (!Boolean.TRUE.equals(redisLockUtil.tryLock(lockKey, owner, LOCK_HOLD_SEC, LOCK_WAIT_SEC))) {
             throw new ServiceException(ServiceExceptionEnum.STREAM_NOT_READY);
         }
         try {
-            action.run();
+            action.accept(owner);
         } finally {
             redisLockUtil.unLock(lockKey, owner);
         }

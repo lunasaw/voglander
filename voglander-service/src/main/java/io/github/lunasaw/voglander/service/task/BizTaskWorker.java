@@ -1,6 +1,7 @@
 package io.github.lunasaw.voglander.service.task;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.Objects;
 import java.util.UUID;
@@ -14,7 +15,9 @@ import io.github.lunasaw.voglander.client.domain.task.TaskAttemptContext;
 import io.github.lunasaw.voglander.client.domain.task.TaskExecutionResult;
 import io.github.lunasaw.voglander.client.service.task.LongTaskContext;
 import io.github.lunasaw.voglander.client.service.task.LongTaskHandler;
+import io.github.lunasaw.voglander.common.constant.image.ImageConstant;
 import io.github.lunasaw.voglander.common.constant.task.TaskConstant;
+import io.github.lunasaw.voglander.common.enums.task.TaskModeEnum;
 import io.github.lunasaw.voglander.common.enums.task.TaskEventTypeEnum;
 import io.github.lunasaw.voglander.common.enums.task.TaskExecutionStateEnum;
 import io.github.lunasaw.voglander.common.enums.task.TaskStateEnum;
@@ -40,6 +43,7 @@ final class BizTaskWorker implements BusinessTaskExecutionWorker {
     private final RedisLockUtil redisLockUtil;
     private final TransactionOperations transactionOperations;
     private final Clock clock;
+    private final BusinessTaskMetrics metrics;
     private final String workerNode;
     private final int leaseSeconds;
     private final int lockTimeoutSeconds;
@@ -73,6 +77,18 @@ final class BizTaskWorker implements BusinessTaskExecutionWorker {
         RedisLockUtil redisLockUtil, TransactionOperations transactionOperations, Clock clock, String workerNode,
         int leaseSeconds, int lockTimeoutSeconds, long progressMinIntervalMillis, int retryInitialDelaySeconds,
         int retryMaxDelaySeconds, Supplier<String> claimTokenSupplier) {
+        this(executionManager, bizTaskManager, handlerRegistry, completionManager, redisLockUtil,
+            transactionOperations, clock, workerNode, leaseSeconds, lockTimeoutSeconds, progressMinIntervalMillis,
+            retryInitialDelaySeconds, retryMaxDelaySeconds, claimTokenSupplier, null);
+    }
+
+    BizTaskWorker(BizTaskExecutionManager executionManager, BizTaskManager bizTaskManager,
+        LongTaskHandlerRegistry handlerRegistry, BizTaskCompletionManager completionManager,
+        RedisLockUtil redisLockUtil, TransactionOperations transactionOperations, Clock clock, String workerNode,
+        int leaseSeconds, int lockTimeoutSeconds, long progressMinIntervalMillis, int retryInitialDelaySeconds,
+        int retryMaxDelaySeconds, Supplier<String> claimTokenSupplier,
+        BusinessTaskMetrics metrics) {
+        this.metrics = metrics;
         this.executionManager = Objects.requireNonNull(executionManager, "executionManager");
         this.bizTaskManager = Objects.requireNonNull(bizTaskManager, "bizTaskManager");
         this.handlerRegistry = Objects.requireNonNull(handlerRegistry, "handlerRegistry");
@@ -165,21 +181,33 @@ final class BizTaskWorker implements BusinessTaskExecutionWorker {
             throw new ServiceException(ServiceExceptionEnum.TASK_PAYLOAD_INVALID)
                 .setDetailMessage("Persisted task payload version is invalid");
         }
-        LongTaskHandler handler = handlerRegistry.require(task.getTaskType(), payloadVersion);
+        LongTaskHandler handler = TaskConstant.isDeviceExport(task.getTaskType(), task.getSubjectType())
+            ? handlerRegistry.requireSubject(task.getTaskType(), task.getSubjectType(), payloadVersion)
+            : handlerRegistry.require(task.getTaskType(), payloadVersion);
         if (!task.getTaskType().equals(handler.taskType())) {
             throw handlerFailure("Resolved Handler type does not match persisted task type");
         }
-        ClaimedTaskContext context = context(execution, handler);
+        ClaimedTaskContext context = context(execution, task, handler);
         TaskExecutionResult result;
+        long started = System.nanoTime();
         try {
             result = handler.execute(context, TaskPayloadValidator.copyOf(task.getPayload()));
         } catch (Exception exception) {
+            Duration duration = Duration.ofNanos(System.nanoTime() - started);
+            if (ClaimedCancellationToken.isImageCancellation(context, exception)) {
+                // Recheck ownership and lease in each fresh transaction. Never replay a capture or classify a lost claim.
+                TaskWriteContention.retry(() -> completionManager.completeImageCancellation(execution, workerNode,
+                    LocalDateTime.now(clock)));
+                observeAttempt(task.getTaskType(), duration, false);
+                return;
+            }
             TaskAttemptContext attemptContext = attemptContext(execution);
             RetryDecision decision = TaskRetryDecisionNormalizer.normalize(handler, exception, attemptContext);
             LocalDateTime retryAt = retryPlanner.nextAttemptTime(decision, attemptContext, LocalDateTime.now(clock));
             if (retryAt != null) {
                 boolean retryScheduled = TaskWriteContention.retry(() -> executionManager.markRetryWait(
                     retryWaitCommand(execution, decision, retryAt)));
+                if (retryScheduled) observeAttempt(task.getTaskType(), duration, true);
                 log.warn(
                     "Business-task Handler exception retry scheduled: taskType={}, executionId={}, failureCode={}, accepted={}",
                     task.getTaskType(), execution.getExecutionId(), decision.failureCode(), retryScheduled);
@@ -194,8 +222,10 @@ final class BizTaskWorker implements BusinessTaskExecutionWorker {
             BizTaskEventDTO failed = failureEvent(execution, decision, finishedAt);
             TaskWriteContention.retry(() -> completionManager.completeFailure(failureCommand(execution, finishedAt),
                 decision.failureCode(), decision.failureMessage(), failed));
+            observeAttempt(task.getTaskType(), duration, false);
             return;
         }
+        Duration duration = Duration.ofNanos(System.nanoTime() - started);
         if (result == null) {
             throw handlerFailure("Handler returned no execution result");
         }
@@ -216,11 +246,31 @@ final class BizTaskWorker implements BusinessTaskExecutionWorker {
                 log.error("Business-task provider compensation failed: taskType={}, executionId={}, compensationType={}",
                     task.getTaskType(), execution.getExecutionId(), compensationFailure.getClass().getSimpleName());
             }
+            if (TaskConstant.isDeviceExport(task.getTaskType(), task.getSubjectType())) {
+                var decision = RetryDecision.permanent("EXPORT_COMMIT_FAILED", "设备清单保存失败");
+                var failed = failureEvent(execution, decision, finishedAt);
+                TaskWriteContention.retry(() -> completionManager.completeFailure(failureCommand(execution, finishedAt),
+                    decision.failureCode(), decision.failureMessage(), failed));
+                return;
+            }
             throw completionFailure;
+        }
+        observeAttempt(task.getTaskType(), duration, false);
+    }
+
+    // Outside the completion retry/compensation block. A lost claim is not a committed attempt.
+    private void observeAttempt(String type, Duration duration, boolean retry) {
+        if (metrics != null) {
+            metrics.afterCommit(() -> {
+                metrics.recordExecutionDuration(type, duration);
+                if (retry) metrics.recordRetry(type, TaskExecutionStateEnum.RETRY_WAIT.name());
+            });
         }
     }
 
-    private ClaimedTaskContext context(BizTaskExecutionDTO execution, LongTaskHandler handler) {
+    private ClaimedTaskContext context(BizTaskExecutionDTO execution, BizTaskDTO task, LongTaskHandler handler) {
+        boolean cancellableImage = ImageConstant.TASK_TYPE_IMAGE_COLLECTION.equals(task.getTaskType())
+            && (TaskModeEnum.ONCE.name().equals(task.getTaskMode()) || TaskModeEnum.FIXED_RATE.name().equals(task.getTaskMode()));
         TaskAttemptContext attemptContext = attemptContext(execution);
         LocalDateTime lastPersistedAt = execution.getUpdateTime() == null
             ? LocalDateTime.now(clock) : execution.getUpdateTime();
@@ -232,7 +282,7 @@ final class BizTaskWorker implements BusinessTaskExecutionWorker {
             attemptContext.attempt(), progressValue(execution.getProgressCurrent()), progressValue(execution.getProgressTotal()),
             progressValue(execution.getProgressRevision()), clock, reporter,
             () -> heartbeat(execution.getExecutionId(), execution.getClaimToken()),
-            () -> isCancellationRequested(execution.getTaskId(), handler));
+            new ClaimedCancellationToken(() -> isCancellationRequested(execution.getTaskId(), handler), cancellableImage));
     }
 
     private TaskAttemptContext attemptContext(BizTaskExecutionDTO execution) {

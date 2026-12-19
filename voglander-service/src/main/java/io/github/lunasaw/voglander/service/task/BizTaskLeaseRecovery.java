@@ -7,6 +7,8 @@ import java.util.Objects;
 
 import org.springframework.util.StringUtils;
 
+import lombok.extern.slf4j.Slf4j;
+
 import io.github.lunasaw.voglander.client.domain.task.RetryDecision;
 import io.github.lunasaw.voglander.client.domain.task.TaskAttemptContext;
 import io.github.lunasaw.voglander.common.enums.task.TaskExecutionStateEnum;
@@ -15,17 +17,26 @@ import io.github.lunasaw.voglander.manager.domaon.dto.task.BizTaskExecutionDTO;
 import io.github.lunasaw.voglander.manager.manager.BizTaskExecutionManager;
 
 /** Recovers stale claimed executions through the Manager's claim and version conditional update. */
+@Slf4j
 final class BizTaskLeaseRecovery {
 
     private static final String LEASE_EXPIRED_MESSAGE = "Execution lease expired";
 
     private final BizTaskExecutionManager executionManager;
     private final Clock clock;
+    private final BusinessTaskMetrics metrics;
     private final int batchSize;
     private final TaskRetryPlanner retryPlanner;
 
     BizTaskLeaseRecovery(BizTaskExecutionManager executionManager, Clock clock, int batchSize,
         int retryInitialDelaySeconds, int retryMaxDelaySeconds) {
+        this(executionManager, clock, batchSize, retryInitialDelaySeconds, retryMaxDelaySeconds, null);
+    }
+
+    BizTaskLeaseRecovery(BizTaskExecutionManager executionManager, Clock clock, int batchSize,
+        int retryInitialDelaySeconds, int retryMaxDelaySeconds,
+        BusinessTaskMetrics metrics) {
+        this.metrics = metrics;
         this.executionManager = Objects.requireNonNull(executionManager, "executionManager");
         this.clock = Objects.requireNonNull(clock, "clock");
         if (batchSize <= 0 || batchSize > 1000) {
@@ -45,7 +56,25 @@ final class BizTaskLeaseRecovery {
             if (!isRecoverable(execution, now)) {
                 continue;
             }
-            executionManager.recoverExpiredLease(recoveryCommand(execution, now));
+            var command = recoveryCommand(execution, now);
+            boolean recovered;
+            if (TaskExecutionStateEnum.FAILED.name().equals(command.getState())) {
+                try {
+                    recovered = TaskWriteContention.retry(() -> executionManager.recoverExpiredLease(command));
+                } catch (RuntimeException conflict) {
+                    // A bad row must not block other leases, cancellation or dispatch on every tick.
+                    log.warn("Terminal lease recovery deferred ({})", conflict.getClass().getSimpleName());
+                    if (Thread.currentThread().isInterrupted()) return;
+                    continue;
+                }
+            } else {
+                recovered = executionManager.recoverExpiredLease(command);
+            }
+            if (recovered && metrics != null) {
+                String type = execution.getRecoveryTaskType();
+                String result = command.getState();
+                metrics.afterCommit(() -> metrics.recordLeaseRecovery(type, result));
+            }
         }
     }
 
@@ -56,8 +85,11 @@ final class BizTaskLeaseRecovery {
             RetryDecision.retryable(TaskFailureCodeEnum.LEASE_EXPIRED.name(), LEASE_EXPIRED_MESSAGE),
             attemptContext, now);
         BizTaskExecutionDTO command = new BizTaskExecutionDTO();
+        command.setTaskId(execution.getTaskId());
         command.setExecutionId(execution.getExecutionId());
         command.setVersion(execution.getVersion());
+        command.setScheduleVersion(execution.getScheduleVersion());
+        command.setAttemptCount(execution.getAttemptCount());
         command.setClaimToken(execution.getClaimToken());
         command.setFailureCode(TaskFailureCodeEnum.LEASE_EXPIRED.name());
         command.setFailureMessage(LEASE_EXPIRED_MESSAGE);

@@ -7,6 +7,8 @@ This worker is separate from the production package; no HTTP/SIP listener is ope
 import ctypes as C
 import ipaddress
 import json
+import os
+from pathlib import Path
 import re
 import signal
 import sys
@@ -14,8 +16,7 @@ import time
 from datetime import datetime, timezone
 from urllib.parse import urlsplit
 
-def request():
-    raw = sys.stdin.buffer.read(8193)
+def request(raw):
     if len(raw) > 8192:
         raise ValueError()
     cfg = json.loads(raw)
@@ -42,8 +43,37 @@ def request():
     window="clock="+"-".join(t.strftime("%Y%m%dT%H%M%SZ") for t in utc)
     return cfg, window.encode(), seconds
 
+def controlled(replay, args):
+    # Only this inherited descriptor may carry bounded protocol acknowledgements.
+    # Keep native diagnostics, URIs and credential-bearing exceptions out of both pipes.
+    output = os.dup(2)
+    with open(os.devnull, "wb", buffering=0) as null:
+        os.dup2(null.fileno(), 2)
+    try:
+        replay(*args, output).run()
+        return 0
+    except Exception:
+        return 12
+    finally:
+        os.close(output)
+
+
 def main():
-    config, window, seconds = request()
+    replay = None
+    if (sys.argv[1:] == ["--control-stdio-v1"] and
+            all(Path(__file__).with_name(name).is_file() for name in ("profile_g_control.py", "profile_g_rtsp.py"))):
+        try:
+            from profile_g_control import Replay as replay
+        except (ImportError, AttributeError, OSError):
+            pass  # The legacy one-shot pipeline also works without the optional controller.
+    if replay:
+        os.write(2, b"PROFILE-G/1\n")
+        raw = sys.stdin.buffer.readline(8193)
+        if raw.endswith(b"\n"):
+            return controlled(replay, request(raw[:-1]))
+    else:
+        raw = sys.stdin.buffer.read(8193)
+    config, window, seconds = request(raw)
     gst=C.CDLL("libgstreamer-1.0.so.0")
     rtsp=C.CDLL("libgstrtsp-1.0.so.0")
     obj=C.CDLL("libgobject-2.0.so.0")
@@ -71,7 +101,6 @@ def main():
     # GStreamer writes diagnostics via GLib on stderr. Suppress raw URLs and
     # credentials; expose only a single fixed failure category from this worker.
     try:
-        import os
         actual_stderr=os.dup(2)
         with open(os.devnull,"wb",buffering=0) as null:
             os.dup2(null.fileno(),2)
