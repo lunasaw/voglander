@@ -859,7 +859,8 @@ class StreamProxySqlTest {
         var delayed = warm(1L, "key:key1");
         var replacement = new ArrayList<StreamProxyManager.Target>();
         duringProbe(online, () -> {
-            assertEquals(1, db.update("DELETE FROM tb_stream_proxy WHERE id=1"));
+            db.update("DELETE FROM tb_stream_proxy WHERE id=1");
+            assertTrue(ids().isEmpty());
             seed(1, 1, "node", extend);
             replacement.add(manager.targetById(1L));
         });
