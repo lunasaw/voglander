@@ -172,8 +172,13 @@ public class CascadeMediaInviteListener {
                             ? source.acquireNativeArchive(channel, range.from(), range.to())
                             : archive.acquire(channel, range.from(), range.to());
                         startAdaptedLive(event, callId, cascadeChannelId, platformId, channel, sdp, archived);
-                        if (activeSessions.containsKey(callId)) archiveExpiry.put(callId,
-                            System.nanoTime() + java.time.Duration.between(range.from(), range.to()).plusSeconds(15).toNanos());
+                        if (activeSessions.containsKey(callId)) {
+                            // Controlled workers account for pauses, seeks and rate changes. They stop on
+                            // completion and enforce a one-hour wall-clock ceiling independent of INFO.
+                            var lifetime = archived.release() instanceof ArchiveControl ? java.time.Duration.ofHours(1)
+                                : java.time.Duration.between(range.from(), range.to());
+                            archiveExpiry.put(callId, System.nanoTime() + lifetime.plusSeconds(15).toNanos());
+                        }
                     } catch (RuntimeException failure) {
                         log.warn("级联回放不可用: {}", failure.getClass().getSimpleName());
                         ResponseCmd.sendResponse(Response.NOT_ACCEPTABLE_HERE, ctx.getOriginalEvent(), ctx.getServerTransaction());
@@ -253,12 +258,18 @@ public class CascadeMediaInviteListener {
             || !java.util.Objects.equals(bind.getLocalDeviceId(), session.localDeviceId)
             || !java.util.Objects.equals(bind.getLocalChannelId(), session.localChannelId)) return null;
         var stream = incoming.get(callId);
-        if (stream == null || (stream.archiveCallId() == null && !archiveExpiry.containsKey(callId))) return null;
+        if (stream == null) return null;
+        if (stream.archiveCallId() == null) {
+            var deadline = archiveExpiry.get(callId);
+            if (deadline == null || stream.release() instanceof ArchiveControl handle
+                && (!handle.active() || System.nanoTime() - deadline >= 0)) return null;
+        }
         return stream;
     }
 
     private void releaseAdapted(CascadeLiveSource.Stream stream, String ssrc) {
         try {
+            if (stream.release() instanceof ArchiveControl handle) handle.cancel();
             CascadeRtpRelay.stop(stream, ssrc);
         } catch (RuntimeException ignored) {
             log.debug("Cascade RTP already stopped or unavailable");
@@ -301,10 +312,11 @@ public class CascadeMediaInviteListener {
     public void expireAdaptedArchiveCalls() {
         long now = System.nanoTime();
         archiveExpiry.forEach((call, deadline) -> {
-            if (now - deadline <= 0 || !archiveExpiry.remove(call, deadline)) return;
+            var stream = incoming.get(call);
+            boolean ended = stream != null && stream.release() instanceof ArchiveControl handle && !handle.active();
+            if ((!ended && now - deadline <= 0) || !archiveExpiry.remove(call, deadline)) return;
             var session = activeSessions.remove(call);
-            var stream = incoming.remove(call);
-            if (session != null && stream != null) releaseAdapted(stream, session.ssrc);
+            if (session != null && stream != null && incoming.remove(call, stream)) releaseAdapted(stream, session.ssrc);
         });
     }
 
