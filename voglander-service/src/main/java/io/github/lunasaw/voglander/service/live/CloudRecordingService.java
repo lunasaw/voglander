@@ -44,10 +44,10 @@ public final class CloudRecordingService {
     private static final String ONVIF_APP = "onvif-cloud";
     private static final String ONVIF_LAB_APP = "onvif-cloud-lab";
     private static final String VHOST = "__defaultVhost__";
-    private static final Pattern FILE = Pattern.compile("[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{2}-[0-9]{2}-[0-9]{2}-[0-9]{1,10}\\.mp4");
-    private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("uuuu-MM-dd-HH-mm-ss");
-    private static final int CLIP_LIMIT = 201;
-    private static final int TIMELINE_SCAN_LIMIT = 2048;
+    static final Pattern FILE = Pattern.compile("[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{2}-[0-9]{2}-[0-9]{2}-[0-9]{1,10}\\.mp4");
+    static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("uuuu-MM-dd-HH-mm-ss");
+    static final int CLIP_LIMIT = 201;
+    static final int TIMELINE_SCAN_LIMIT = 2048;
     private static final HttpClient HTTP = HttpClient.newBuilder()
         .version(HttpClient.Version.HTTP_1_1).connectTimeout(Duration.ofSeconds(2)).build();
     private static final Base64.Encoder B64 = Base64.getUrlEncoder().withoutPadding();
@@ -280,7 +280,7 @@ public final class CloudRecordingService {
         return new Timeline(ordered, List.copyOf(gaps), true);
     }
 
-    private static void validateWindow(Instant from, Instant to) {
+    static void validateWindow(Instant from, Instant to) {
         if (from == null || to == null || !from.isBefore(to) || Duration.between(from, to).compareTo(Duration.ofDays(7)) > 0) {
             throw new IllegalArgumentException("请选择不超过 7 天的有效时间段");
         }
@@ -360,10 +360,14 @@ public final class CloudRecordingService {
     }
 
     private byte[] sign(String key, long expiry) {
+        return sign(signingKey, "cloud-recording", key, expiry);
+    }
+
+    static byte[] sign(byte[] secret, String scope, String key, long expiry) {
         try {
             Mac mac = Mac.getInstance("HmacSHA256");
-            mac.init(new SecretKeySpec(signingKey, "HmacSHA256"));
-            return mac.doFinal(("cloud-recording:" + key + ":" + expiry).getBytes(StandardCharsets.UTF_8));
+            mac.init(new SecretKeySpec(secret, "HmacSHA256"));
+            return mac.doFinal((scope + ":" + key + ":" + expiry).getBytes(StandardCharsets.UTF_8));
         } catch (java.security.GeneralSecurityException e) {
             throw new IllegalStateException(e);
         }
@@ -395,7 +399,7 @@ public final class CloudRecordingService {
         return B64.encodeToString((stream + "/" + day + "/" + file).getBytes(StandardCharsets.UTF_8));
     }
 
-    private static String stream(String device, String channel) {
+    static String stream(String device, String channel) {
         if (device == null || channel == null || !device.matches("[0-9]{20}") || !channel.matches("[0-9]{20}")) {
             throw new IllegalArgumentException("无效国标设备或通道");
         }

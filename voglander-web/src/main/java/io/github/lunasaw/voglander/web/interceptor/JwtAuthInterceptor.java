@@ -4,6 +4,8 @@ import com.alibaba.fastjson2.JSON;
 import io.github.lunasaw.voglander.common.domain.AjaxResult;
 import io.github.lunasaw.voglander.manager.service.AuthService;
 import io.github.lunasaw.voglander.web.api.device.DeviceExportController;
+import io.github.lunasaw.voglander.web.api.live.controller.RecordingArchiveController;
+import io.github.lunasaw.voglander.web.api.live.controller.RecordingArchiveContentController;
 import io.github.lunasaw.voglander.web.api.role.RoleController;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -48,12 +50,17 @@ public class JwtAuthInterceptor implements HandlerInterceptor {
             return true;
         }
 
+        // Match the selected handler, never an entire anonymous archive path prefix.
+        if (handler instanceof HandlerMethod method && RecordingArchiveContentController.class.isAssignableFrom(method.getBeanType())
+            && "file".equals(method.getMethod().getName())) return true;
+        boolean archives = handler instanceof HandlerMethod method
+            && RecordingArchiveController.class.isAssignableFrom(method.getBeanType());
         boolean onvif = path.equals("/api/v1/onvif") || path.startsWith("/api/v1/onvif/");
         boolean orchestration = path.startsWith("/api/v1/media-orchestration/");
         String header = req.getHeader("Authorization");
         boolean export = handler instanceof HandlerMethod method
             && DeviceExportController.class.isAssignableFrom(method.getBeanType());
-        String token = role || onvif || orchestration || export
+        String token = role || onvif || orchestration || export || archives
             ? (header != null && header.startsWith("Bearer ") ? header.substring(7) : null)
             : extractToken(req);
         var user = token == null ? null : authService.getUserByToken(token);
@@ -71,8 +78,9 @@ public class JwtAuthInterceptor implements HandlerInterceptor {
         boolean onvifDenied = onvif && (user.getId() == null || user.getPermissions() == null
             || !user.getPermissions().contains("Media:Onvif:List")
             || (!"GET".equals(req.getMethod()) && !user.getPermissions().contains("Media:Onvif:Operate")));
-        boolean orchestrationDenied = orchestration && (!Long.valueOf(1).equals(user.getId()) || !Integer.valueOf(1).equals(user.getStatus()));
-        if (orchestrationDenied || onvifDenied || permissionDenied
+        boolean administratorDenied = (orchestration || archives)
+            && (!Long.valueOf(1).equals(user.getId()) || !Integer.valueOf(1).equals(user.getStatus()));
+        if (administratorDenied || onvifDenied || permissionDenied
             || (proxyPlayback && (user.getPermissions() == null || !user.getPermissions().contains("Media:StreamProxy:Play")))) {
             resp.setStatus(HttpServletResponse.SC_FORBIDDEN);
             resp.setContentType("application/json;charset=UTF-8");

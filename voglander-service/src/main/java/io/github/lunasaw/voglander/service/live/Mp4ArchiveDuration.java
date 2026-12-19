@@ -17,23 +17,27 @@ final class Mp4ArchiveDuration {
 
     static Duration read(Path path) throws IOException {
         try (var channel = FileChannel.open(path, StandardOpenOption.READ)) {
-            Box movie = find(channel, 0, channel.size(), MOOV);
-            Box header = find(channel, movie.body(), movie.end(), MVHD);
-            int version = Byte.toUnsignedInt(read(channel, header.body(), 1).get());
-            int fieldOffset = version == 0 ? 12 : 20;
-            int fieldSize = version == 0 ? 8 : 12;
-            if (version > 1 || header.end() - header.body() < fieldOffset + fieldSize) {
-                throw new IOException("Invalid MP4 movie header");
-            }
-            var fields = read(channel, header.body() + fieldOffset, fieldSize);
-            long scale = Integer.toUnsignedLong(fields.getInt());
-            long ticks = version == 0 ? Integer.toUnsignedLong(fields.getInt()) : fields.getLong();
-            if (scale == 0 || ticks <= 0 || (version == 0 && ticks == 0xffffffffL) || ticks / scale > 172800
-                || channel.size() < movie.end()) {
-                throw new IOException("Invalid MP4 duration");
-            }
-            return Duration.ofSeconds(ticks / scale, (ticks % scale) * 1_000_000_000L / scale);
+            return read(channel);
         }
+    }
+
+    static Duration read(FileChannel channel) throws IOException {
+        Box movie = find(channel, 0, channel.size(), MOOV);
+        Box header = find(channel, movie.body(), movie.end(), MVHD);
+        int version = Byte.toUnsignedInt(read(channel, header.body(), 1).get());
+        int fieldOffset = version == 0 ? 12 : 20;
+        int fieldSize = version == 0 ? 8 : 12;
+        if (version > 1 || header.end() - header.body() < fieldOffset + fieldSize) {
+            throw new IOException("Invalid MP4 movie header");
+        }
+        var fields = read(channel, header.body() + fieldOffset, fieldSize);
+        long scale = Integer.toUnsignedLong(fields.getInt());
+        long ticks = version == 0 ? Integer.toUnsignedLong(fields.getInt()) : fields.getLong();
+        if (scale == 0 || ticks <= 0 || (version == 0 && ticks == 0xffffffffL) || ticks / scale > 172800
+            || channel.size() < movie.end()) {
+            throw new IOException("Invalid MP4 duration");
+        }
+        return Duration.ofSeconds(ticks / scale, (ticks % scale) * 1_000_000_000L / scale);
     }
 
     private static Box find(FileChannel channel, long start, long limit, int expected) throws IOException {
