@@ -31,7 +31,7 @@ protocol 取 GB28181 或 ONVIF。国标设备和通道均为 20 位编号，ONVI
 
 ## 三库变更和回退
 
-增量 [SQLite](../../sql/migration/sqlite/1.0.45-recording-plans.sql)、[MySQL](../../sql/migration/mysql/1.0.45-recording-plans.sql) 和 [PostgreSQL](../../sql/migration/postgresql/1.0.45-recording-plans.sql) 添加 `tb_recording_plan`、`tb_recording_run` 以及来源唯一约束、到期索引和流唯一约束。SQLite 使用现有启动检查和增量历史登记。其他库在启用前由运维备份并执行相应增量。
+增量 [SQLite](../../sql/migration/sqlite/1.0.45-recording-plans.sql)、[MySQL](../../sql/migration/mysql/1.0.45-recording-plans.sql) 和 [PostgreSQL](../../sql/migration/postgresql/1.0.45-recording-plans.sql) 添加 `tb_recording_plan`、`tb_recording_run` 以及来源唯一约束、到期索引和流唯一约束。三库按 [1.0.44 录像归档](../../sql/migration/1.0.44-RECORDING-ARCHIVES.md) 再 1.0.45 录像计划的顺序升级。SQLite 沿用现有启动检查和增量历史登记，前一迁移键为 `1.0.44-recording-archives`。MySQL 和 PostgreSQL 在启用前由运维备份并依次执行对应增量。归档和计划的功能开关相互独立。
 
 先保持任务运行器开启，逐条停用计划并核对 STOPPED、运行代次已关闭、计划代理和引用均已释放。FAILED 或节点不可达时先恢复依赖并复核持有关系。确认没有待处理计划任务后再关闭计划开关，最后才可关闭任务运行器。功能回退保留表、迁移历史和归档，便于核查所有权。旧程序若不能识别新增 SQLite 迁移，需先离线备份本版数据库和运行记录，使用升级前快照及经复核的后续业务数据恢复方案。禁止对运行库直接删表或清除历史。
 

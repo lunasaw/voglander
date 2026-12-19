@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="io.github.lunasaw.voglander.repository.mapper.RecordingArchiveMapper">
+    <sql id="insertArchive">
+        INSERT INTO tb_recording_archive
+        (segment_key, node_id, node_pk, device_id, channel_id, app, stream, day_name, file_name,
+         started_at, closed_at, byte_count, fingerprint, state)
+        VALUES (#{s.segmentKey}, #{s.nodeId}, #{s.nodePk}, #{s.deviceId}, #{s.channelId}, #{s.app}, #{s.stream},
+            #{s.dayName}, #{s.fileName}, #{s.startedAt}, #{s.closedAt}, #{s.byteCount}, #{s.fingerprint}, 'ACTIVE')
+    </sql>
+    <insert id="record" databaseId="mysql">
+        <include refid="insertArchive"/>
+        ON DUPLICATE KEY UPDATE state = CASE WHEN state='MISSING' THEN 'ACTIVE' ELSE state END
+    </insert>
+    <insert id="record">
+        <include refid="insertArchive"/>
+        ON CONFLICT(segment_key) DO UPDATE SET state = 'ACTIVE' WHERE tb_recording_archive.state='MISSING'
+    </insert>
+    <insert id="markScan" databaseId="mysql">
+        INSERT INTO tb_recording_archive_scan (scan_key,completed) VALUES (#{scan},#{completed})
+        ON DUPLICATE KEY UPDATE completed=#{completed}
+    </insert>
+    <insert id="markScan">
+        INSERT INTO tb_recording_archive_scan (scan_key,completed) VALUES (#{scan},#{completed})
+        ON CONFLICT(scan_key) DO UPDATE SET completed=#{completed}
+    </insert>
+    <select id="completed" resultType="java.lang.Integer">
+        SELECT completed FROM tb_recording_archive_scan WHERE scan_key=#{scan}
+    </select>
+    <update id="markMissing">
+        UPDATE tb_recording_archive SET state='MISSING'
+        WHERE node_id=#{node} AND device_id=#{device} AND channel_id=#{channel}
+          AND started_at &lt; #{to} AND closed_at &gt; #{from} AND state='ACTIVE'
+    </update>
+    <select id="find" resultType="io.github.lunasaw.voglander.repository.entity.RecordingArchiveDO">
+        SELECT * FROM tb_recording_archive WHERE segment_key=#{key}
+    </select>
+    <select id="search" resultType="io.github.lunasaw.voglander.repository.entity.RecordingArchiveDO">
+        SELECT * FROM tb_recording_archive WHERE node_id IN
+        <foreach collection="nodes" item="node" open="(" separator="," close=")">#{node}</foreach>
+        AND device_id=#{device} AND channel_id=#{channel} AND state='ACTIVE'
+        AND started_at &lt; #{to} AND closed_at &gt; #{from}
+        <if test="start != null">
+            AND (started_at &gt; #{start} OR (started_at=#{start} AND (node_id &gt; #{cursorNode} OR (node_id=#{cursorNode} AND segment_key &gt; #{key}))))
+        </if>
+        ORDER BY started_at,node_id,segment_key LIMIT #{limit}
+    </select>
+    <select id="page" resultType="io.github.lunasaw.voglander.repository.entity.RecordingArchiveDO">
+        SELECT * FROM tb_recording_archive WHERE node_id=#{node} AND segment_key &gt; #{after}
+        ORDER BY segment_key LIMIT #{limit}
+    </select>
+    <update id="protect">
+        UPDATE tb_recording_archive SET protected_until=CASE WHEN protected_until &lt; #{until}
+            THEN #{until} ELSE protected_until END WHERE segment_key=#{key} AND state='ACTIVE'
+    </update>
+    <select id="readers" resultType="java.lang.Integer">
+        SELECT readers FROM tb_recording_archive WHERE segment_key=#{key}
+    </select>
+    <update id="beginRead">
+        UPDATE tb_recording_archive SET readers=readers+1
+        WHERE segment_key=#{key} AND state='ACTIVE' AND protected_until &gt; #{now}
+    </update>
+    <update id="endRead">
+        UPDATE tb_recording_archive SET readers=readers-1 WHERE segment_key=#{key} AND readers &gt; 0
+    </update>
+    <update id="claimDeletion">
+        UPDATE tb_recording_archive SET state='DELETING'
+        WHERE segment_key=#{key} AND app='record-plan' AND state='ACTIVE'
+          AND readers=0 AND protected_until &lt;= #{now}
+    </update>
+    <update id="finishDeletion">
+        UPDATE tb_recording_archive SET state=#{next} WHERE segment_key=#{key} AND state='DELETING'
+    </update>
+</mapper>
