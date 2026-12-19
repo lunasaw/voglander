@@ -21,6 +21,8 @@ import io.github.lunasaw.voglander.repository.cache.redis.RedisLockUtil;
 @ConditionalOnProperty(prefix = "voglander.task", name = "runtime-enabled", havingValue = "true")
 class BusinessTaskRuntimeConfiguration {
     @Bean
+    // Only explicit false disables a requested runtime. Missing dependencies must still fail startup.
+    @ConditionalOnProperty(prefix = "voglander.task", name = "enabled", matchIfMissing = true)
     BusinessTaskRuntime businessTaskRuntime(BizTaskManager tasks, BizTaskExecutionManager executions,
         BizTaskCompletionManager completion, LongTaskHandlerRegistry handlers, RedisLockUtil lock,
         PlatformTransactionManager transaction, @Qualifier(TaskConstant.EXECUTOR_BEAN_NAME) Executor executor,
