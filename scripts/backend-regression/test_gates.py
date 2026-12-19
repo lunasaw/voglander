@@ -3,6 +3,7 @@ import csv
 import hashlib
 import json
 import os
+import time
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -78,7 +79,8 @@ class DeviceExportEvidence(unittest.TestCase):
         self.jar.write_bytes(b'test artifact')
         self.sha = hashlib.sha256(self.jar.read_bytes()).hexdigest()
         self.commit = 'a' * 40
-        self.start = self.jar.stat().st_mtime_ns - 10_000_000_000
+        self.stamp = time.time_ns() - 1_000_000_000
+        self.start = self.stamp - 10_000_000_000
 
     def save(self, name, value):
         path = self.out / name
@@ -89,16 +91,47 @@ class DeviceExportEvidence(unittest.TestCase):
         self.save('main/work/core/coverage.json', self.rows)
         if suite is not None:
             self.xml.write_bytes(ET.tostring(suite))
-            stamp = self.jar.stat().st_mtime_ns + offset
+            stamp = self.stamp + offset
             os.utime(self.xml, ns=(stamp, stamp))
         with patch.object(summary, 'WEB', self.web), patch.dict(os.environ, GOV_STARTED_NS=str(self.start)), \
                 patch('summary.subprocess.check_output', return_value=self.commit):
-            return summary.verify_routes(self.out, self.runtime, self.probes, commit or self.commit, digest or self.sha)
+            _, snapshot = summary.snapshot_exports(self.commit, self.sha, self.stamp)
+            return summary.verify_routes(self.out, self.runtime, self.probes, commit or self.commit,
+                                         digest or self.sha, snapshot)
 
     def test_disjoint_route_sets(self):
         total, evidence = self.verify(self.suite)
         self.assertEqual((total, len(evidence['routes']), evidence['tests']), (478, 2, 32))
         self.assertEqual(evidence['sha256'], hashlib.sha256(self.xml.read_bytes()).hexdigest())
+
+    def test_reproducible_jar_time_is_independent_of_report_time(self):
+        fixed = 318211200_000_000_000  # 1980-02-01 00:00:00 UTC
+        os.utime(self.jar, ns=(fixed, fixed))
+        total, evidence = self.verify(self.suite)
+        self.assertEqual((total, evidence['tests']), (478, 32))
+        self.assertEqual(set(evidence), {'routes', 'sha256', 'tests'})
+
+    def test_frozen_report_and_build_must_survive_replay(self):
+        self.verify(self.suite)
+        with patch.object(summary, 'WEB', self.web), patch.dict(os.environ, GOV_STARTED_NS=str(self.start)), \
+                patch('summary.subprocess.check_output', return_value=self.commit):
+            _, snapshot = summary.snapshot_exports(self.commit, self.sha, self.stamp)
+            verify = summary.verify_exports
+            self.assertEqual(verify(self.commit, self.sha, snapshot)['tests'], 32)
+            for invalid in ('', snapshot + '0', snapshot.replace(str(self.stamp), str(self.stamp + 1))):
+                self.assertRaises(ValueError, verify, self.commit, self.sha, invalid)
+            with patch.dict(os.environ, GOV_STARTED_NS=str(self.start + 1)):
+                self.assertRaises(ValueError, verify, self.commit, self.sha, snapshot)
+            self.jar.write_bytes(b'other artifact')
+            self.assertRaises(ValueError, verify, self.commit, self.sha, snapshot)
+            self.assertRaises(ValueError, verify, self.commit, hashlib.sha256(self.jar.read_bytes()).hexdigest(), snapshot)
+            self.jar.write_bytes(b'test artifact')
+            for stamp in (self.stamp - 1_000_000_000, self.stamp + 500_000_000):
+                os.utime(self.xml, ns=(stamp, stamp))
+                self.assertRaises(ValueError, verify, self.commit, self.sha, snapshot)
+            self.xml.write_bytes(self.xml.read_bytes() + b'\n')
+            os.utime(self.xml, ns=(self.stamp, self.stamp))
+            self.assertRaises(ValueError, verify, self.commit, self.sha, snapshot)
 
     def test_mixed_missing_or_duplicate_routes(self):
         for key, value in [('path', '/replacement'), ('path', self.rows[1]['path']), ('best', 'none'), ('checks', [])]:
@@ -142,14 +175,14 @@ class DeviceExportEvidence(unittest.TestCase):
             os.utime(file, ns=(self.start, self.start))
         with patch.object(summary, 'WEB', self.web), patch.dict(os.environ, clear=True), \
                 patch('summary.subprocess.check_output', side_effect=[self.commit, str(reflog)] * 3 + [self.commit]):
-            self.assertEqual(summary.verify_exports(self.commit, self.sha)['tests'], 32)
+            self.assertEqual(summary.snapshot_exports(self.commit, self.sha, self.stamp)[0]['tests'], 32)
             for file in (compiled, reflog):
-                later = self.jar.stat().st_mtime_ns + 2_000_000_000
+                later = self.stamp + 2_000_000_000
                 os.utime(file, ns=(later, later))
-                self.assertRaises(ValueError, summary.verify_exports, self.commit, self.sha)
+                self.assertRaises(ValueError, summary.snapshot_exports, self.commit, self.sha, self.stamp)
                 os.utime(file, ns=(self.start, self.start))
             os.environ['GITHUB_ACTIONS'] = 'true'
-            self.assertRaises(ValueError, summary.verify_exports, self.commit, self.sha)
+            self.assertRaises(ValueError, summary.snapshot_exports, self.commit, self.sha, self.stamp)
 
     def test_xml_requires_each_instance_once_and_successful(self):
         for tag in ('error', 'failure', 'skipped', 'flakyFailure', 'rerunError'):

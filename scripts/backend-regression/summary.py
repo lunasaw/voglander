@@ -33,7 +33,7 @@ EXPORT_CASES = {
 } | {f'legacyRoutesStayRetired(String, String)[{i}]' for i in range(1, 19)}
 
 
-def verify_exports(revision, digest):
+def snapshot_exports(revision, digest, cutoff_ns):
     head = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
     jar = WEB / 'target/voglander.jar'
     xml = WEB / f'target/surefire-reports/TEST-{EXPORT_CLASS}.xml'
@@ -47,15 +47,29 @@ def verify_exports(revision, digest):
         reflog = subprocess.check_output(['git', 'rev-parse', '--git-path', 'logs/HEAD'], cwd=ROOT, text=True)
         compiled = WEB / 'target/test-classes' / (EXPORT_CLASS.replace('.', '/') + '.class')
         started = max((ROOT / reflog.strip()).stat().st_mtime_ns, compiled.stat().st_mtime_ns)
-    if not 0 < started <= xml.stat().st_mtime_ns <= jar.stat().st_mtime_ns <= time.time_ns():
-        raise ValueError('Device export evidence outside the candidate build')
+    # Reproducible JARs may have a fixed timestamp. Bound the report by the start of replay.
+    report = xml.stat()
+    if not 0 < started <= report.st_mtime_ns <= cutoff_ns <= time.time_ns():
+        raise ValueError('Device export evidence outside the candidate build and replay window')
     artifact = hashlib.sha256()
     with jar.open('rb') as stream:
         for block in iter(lambda: stream.read(1024 * 1024), b''):
             artifact.update(block)
     if artifact.hexdigest() != digest:
         raise ValueError('Device export artifact differs from replay')
-    return export_cases(xml.read_bytes())
+    evidence = export_cases(xml.read_bytes())
+    identity = [revision, digest, started, cutoff_ns, report.st_mtime_ns, report.st_ctime_ns,
+                report.st_ino, evidence['sha256']]
+    fingerprint = hashlib.sha256(json.dumps(identity).encode('ascii')).hexdigest()
+    return evidence, f'{cutoff_ns}:{fingerprint}'
+
+
+def verify_exports(revision, digest, snapshot):
+    cutoff_ns = int(snapshot.partition(':')[0])
+    evidence, current = snapshot_exports(revision, digest, cutoff_ns)
+    if current != snapshot:
+        raise ValueError('Device export evidence changed during replay')
+    return evidence
 
 
 def export_cases(data):
@@ -91,7 +105,7 @@ def summarize(out, revision, digest):
     return dict(commit=revision, jarSHA256=digest, **totals, failures=0)
 
 
-def verify_routes(out, runtime, probes, revision, digest):
+def verify_routes(out, runtime, probes, revision, digest, snapshot):
     work = out / 'main/work'
     core = json.loads((work / 'core/coverage.json').read_bytes())
     measured = core_routes(core, HERE / 'runner/kits/coverage-1213/routes.csv')
@@ -104,16 +118,20 @@ def verify_routes(out, runtime, probes, revision, digest):
     if (len(measured) != 442 or len(probes) != 34 or probes != expected['routes']
             or len(runtime) != 478 or measured | probes.keys() | EXPORT_ROUTES != runtime):
         raise ValueError('Scenario coverage differs from registered routes')
-    evidence = verify_exports(revision, digest)
+    evidence = verify_exports(revision, digest, snapshot)
     return len(runtime), evidence
 
 
 if __name__ == '__main__':
+    revision, digest = os.environ['TESTED_COMMIT'], os.environ['VGL_SHA']
+    if sys.argv[1:] == ['--capture-exports']:
+        print(snapshot_exports(revision, digest, time.time_ns())[1])
+        sys.exit(0)
     path = Path(sys.argv[1])
-    result = summarize(path, os.environ['TESTED_COMMIT'], os.environ['VGL_SHA'])
+    result = summarize(path, revision, digest)
     registered = json.loads((HERE / 'runtime.json').read_bytes())['routes']
     probes = json.loads((WEB / 'target/runtime-routes-v1.json').read_bytes())['routes']
     result['coveredRoutes'], result['deviceExportContract'] = verify_routes(
-        path, set(registered), probes, result['commit'], result['jarSHA256'])
+        path, set(registered), probes, result['commit'], result['jarSHA256'], os.environ['VGL_EXPORT_SNAPSHOT'])
     (path / 'summary.json').write_text(json.dumps(result, indent=2) + '\n')
     print(result)

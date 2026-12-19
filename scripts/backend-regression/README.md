@@ -64,7 +64,7 @@ docker build -t "voglander-regression:$(git rev-parse HEAD)" -f scripts/backend-
 bash scripts/backend-regression/replay.sh "$out/evidence"
 ```
 
-汇总核对当前 HEAD、回放提交、JAR 摘要和 Surefire XML 的模块目录。CI 以工作流的 `GOV_STARTED_NS` 为下界，缺失即停止。本地未设置该变量时，以当前 HEAD 操作日志和本次 clean verify 编译出的测试类两者较晚的修改时间为下界。缺少操作日志的干净检出可在构建前执行 `export GOV_STARTED_NS=$(python3 -c 'import time; print(time.time_ns())')`。XML 的修改时间须在下界与本轮 JAR 打包时间之间，允许文件系统时间相同。缺件或越界时保留证据，禁止沿用旧报告。
+汇总核对当前 HEAD、回放提交、JAR 摘要和 Surefire XML 的模块目录。CI 以工作流的 `GOV_STARTED_NS` 为下界，缺失即停止。本地未设置该变量时，以当前 HEAD 操作日志和本次 clean verify 编译出的测试类两者较晚的修改时间为下界。缺少操作日志的干净检出可在构建前执行 `export GOV_STARTED_NS=$(python3 -c 'import time; print(time.time_ns())')`。XML 的修改时间须在下界与回放启动时刻之间，允许文件系统时间相同。可复现构建的 JAR 可能带有固定时间戳，其身份按本次构建的 SHA-256 确认。回放脚本在启动前核对候选、JAR 和完整报告，并将提交、JAR 摘要、时间边界、XML 文件信息和内容摘要的校验结果保存在只读变量中。汇总时重新读取并比对，缺件、越界或证据变化即停止。
 
 工作流将 Maven 失败、缺失报告、路由漂移、遗漏步骤、脚本变化和清理失败视为失败。失败时先按 summary.json 中的组名查对应日志，保留原始证据后换新目录复跑。修改场景前需复核需求和预期，逐条更新受影响的契约、脚本指纹和 runner/checksums.json。升级基线时检查新增和删除的路由，不能只改计数。
 
