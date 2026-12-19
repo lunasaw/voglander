@@ -92,11 +92,16 @@
         LIMIT #{limit}
     </select>
 
-    <select id="selectExpiredLeases" resultMap="BaseResultMap">
-        SELECT <include refid="Base_Column_List"/>
-        FROM tb_biz_task_execution
-        WHERE state='RUNNING' AND lease_until IS NOT NULL AND lease_until &lt; #{now}
-        ORDER BY lease_until ASC,execution_id ASC
+    <resultMap id="ExpiredLeaseResultMap" extends="BaseResultMap"
+               type="io.github.lunasaw.voglander.repository.entity.BizTaskExecutionDO">
+        <result column="recovery_task_type" property="recoveryTaskType"/>
+    </resultMap>
+
+    <select id="selectExpiredLeases" resultMap="ExpiredLeaseResultMap">
+        SELECT <include refid="Aliased_Column_List"/>,t.task_type AS recovery_task_type
+        FROM tb_biz_task_execution e LEFT JOIN tb_biz_task t ON t.task_id=e.task_id
+        WHERE e.state='RUNNING' AND e.lease_until IS NOT NULL AND e.lease_until &lt; #{now}
+        ORDER BY e.lease_until ASC,e.execution_id ASC
         LIMIT #{limit}
     </select>
 
