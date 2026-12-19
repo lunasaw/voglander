@@ -494,6 +494,28 @@ class SqliteSchemaInitializerTest {
     }
 
     @Test
+    void rejectsWeakenedIptvCheckWithoutRepair() {
+        var db = new JdbcTemplate(dataSource);
+        var initializer = newInitializer(dataSource);
+        initializer.initSchemaIfEmpty();
+        String definition = "SELECT sql FROM sqlite_master WHERE type='table' AND name='tb_iptv_channel'";
+        String ddl = db.queryForObject(definition, String.class);
+        var indexes = db.queryForList("""
+            SELECT sql FROM sqlite_master WHERE type='index' AND tbl_name='tb_iptv_channel' AND sql IS NOT NULL
+            """, String.class);
+        String changed = ddl.replace("length(channel_id)>0", "length(channel_id)>=0");
+        assertTrue(!changed.equals(ddl));
+        db.execute("DROP TABLE tb_iptv_channel");
+        db.execute(changed);
+        indexes.forEach(db::execute);
+
+        var failure = assertThrows(IllegalStateException.class, initializer::initSchemaIfEmpty);
+        assertTrue(failure.getMessage().contains("约束 tb_iptv_channel"), failure::getMessage);
+        assertEquals(changed, db.queryForObject(definition, String.class));
+        assertEquals(1, db.queryForObject("SELECT COUNT(*) FROM schema_migration_history WHERE migration_key=?", Integer.class, IPTV_KEY));
+    }
+
+    @Test
     void rejectsIncompleteIptvCatalogAndMissingVersionWithoutRepair() throws Exception {
         var db = new JdbcTemplate(dataSource);
         var initializer = newInitializer(dataSource);

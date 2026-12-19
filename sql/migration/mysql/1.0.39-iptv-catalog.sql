@@ -124,8 +124,26 @@ SET @iptv_shape = (SELECT count(*) FROM (
     AND (SELECT count(*) FROM information_schema.columns WHERE table_schema=DATABASE()
          AND table_name='tb_iptv_sync_log' AND column_name IN ('added_count','updated_count','skipped_count','revision')
          AND column_default='0')=4
-    AND (SELECT count(*) FROM information_schema.table_constraints WHERE table_schema=DATABASE()
-         AND table_name IN ('tb_iptv_channel','tb_iptv_category','tb_iptv_language','tb_iptv_country','tb_iptv_channel_category','tb_iptv_channel_language','tb_iptv_sync_log') AND constraint_type='CHECK' AND enforced='YES')=7
+    -- Compare each enforced CHECK by table and canonical expression, independent of generated names.
+    -- CHECK_CLAUSE may escape quotes. Normalize those only and keep comparisons case sensitive.
+    AND (SELECT count(*)=7 AND count(DISTINCT CASE
+         WHEN tbl='tb_iptv_category' AND expr='((length(`category_id`) > 0) and (length(`name`) > 0))' THEN 1
+         WHEN tbl='tb_iptv_channel' AND expr='((length(`channel_id`) > 0) and (length(`name`) > 0) and (length(`country_code`) > 0))' THEN 2
+         WHEN tbl='tb_iptv_country' AND expr='((length(`country_code`) > 0) and (length(`name`) > 0))' THEN 3
+         WHEN tbl='tb_iptv_language' AND expr='((length(`language_code`) > 0) and (length(`name`) > 0))' THEN 4
+         WHEN tbl='tb_iptv_sync_log' AND expr='(`sync_type` in (_utf8mb4''FULL'',_utf8mb4''INCREMENTAL''))' THEN 5
+         WHEN tbl='tb_iptv_sync_log' AND expr='(`trigger_type` in (_utf8mb4''MANUAL'',_utf8mb4''SCHEDULED''))' THEN 6
+         WHEN tbl='tb_iptv_sync_log' AND expr='(((`status` = _utf8mb4''RUNNING'') and (`active_slot` is not null) and (`active_slot` = 1) and (`end_time` is null)) or ((`status` in (_utf8mb4''SUCCESS'',_utf8mb4''FAILED'')) and (`active_slot` is null) and (`end_time` is not null)))' THEN 7
+         END)=7
+     FROM (
+         SELECT t.table_name AS tbl,
+                CAST(REPLACE(c.check_clause, CONCAT(CHAR(92),CHAR(39)), CHAR(39)) AS BINARY) AS expr
+         FROM information_schema.table_constraints t
+         JOIN information_schema.check_constraints c
+           ON c.constraint_schema=t.constraint_schema AND c.constraint_name=t.constraint_name
+         WHERE t.table_schema=DATABASE() AND t.table_name IN ('tb_iptv_channel','tb_iptv_category','tb_iptv_language','tb_iptv_country','tb_iptv_channel_category','tb_iptv_channel_language','tb_iptv_sync_log')
+           AND t.constraint_type='CHECK' AND t.enforced='YES'
+     ) checks)
     AND (SELECT count(*) FROM (
         SELECT table_name, index_name, non_unique, GROUP_CONCAT(column_name ORDER BY seq_in_index) AS cols
         FROM information_schema.statistics WHERE table_schema=DATABASE() AND table_name LIKE 'tb\_iptv\_%'
@@ -148,5 +166,5 @@ SET @iptv_shape = (SELECT count(*) FROM (
             (table_name='tb_iptv_sync_log' AND index_name='uk_iptv_execution' AND cols='execution_id' AND non_unique=0) OR
             (table_name='tb_iptv_sync_log' AND index_name='uk_iptv_schedule' AND cols='scheduled_for' AND non_unique=0) OR
             (table_name='tb_iptv_sync_log' AND index_name='idx_iptv_sync_page' AND cols='start_time,id' AND non_unique=1))=20;
-SELECT 'unexpected IPTV column, default or index shape' AS migration_error WHERE NOT @iptv_shape;
+SELECT 'unexpected IPTV column, default, check constraint or index shape' AS migration_error WHERE NOT @iptv_shape;
 DO IF(@iptv_shape, 0, JSON_EXTRACT('invalid IPTV schema', '$'));

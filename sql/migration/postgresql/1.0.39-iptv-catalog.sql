@@ -132,10 +132,23 @@ BEGIN
     (SELECT count(*) FROM information_schema.columns WHERE table_schema=current_schema()
          AND table_name='tb_iptv_sync_log' AND column_name IN ('added_count','updated_count','skipped_count','revision')
          AND column_default='0') <> 4 OR
-    (SELECT count(*) FROM pg_constraint c JOIN pg_class r ON r.oid=c.conrelid
+    -- Compare each validated CHECK by table and canonical expression, independent of generated names.
+    (SELECT count(*) <> 7 OR count(DISTINCT CASE
+         WHEN tbl='tb_iptv_category' AND expr=$expr$((length((category_id)::text) > 0) AND (length((name)::text) > 0))$expr$ THEN 1
+         WHEN tbl='tb_iptv_channel' AND expr=$expr$((length((channel_id)::text) > 0) AND (length((name)::text) > 0) AND (length((country_code)::text) > 0))$expr$ THEN 2
+         WHEN tbl='tb_iptv_country' AND expr=$expr$((length((country_code)::text) > 0) AND (length((name)::text) > 0))$expr$ THEN 3
+         WHEN tbl='tb_iptv_language' AND expr=$expr$((length((language_code)::text) > 0) AND (length((name)::text) > 0))$expr$ THEN 4
+         WHEN tbl='tb_iptv_sync_log' AND expr=$expr$((((status)::text = 'RUNNING'::text) AND (active_slot IS NOT NULL) AND (active_slot = 1) AND (end_time IS NULL)) OR (((status)::text = ANY ((ARRAY['SUCCESS'::character varying, 'FAILED'::character varying])::text[])) AND (active_slot IS NULL) AND (end_time IS NOT NULL)))$expr$ THEN 5
+         WHEN tbl='tb_iptv_sync_log' AND expr=$expr$((sync_type)::text = ANY ((ARRAY['FULL'::character varying, 'INCREMENTAL'::character varying])::text[]))$expr$ THEN 6
+         WHEN tbl='tb_iptv_sync_log' AND expr=$expr$((trigger_type)::text = ANY ((ARRAY['MANUAL'::character varying, 'SCHEDULED'::character varying])::text[]))$expr$ THEN 7
+         END) <> 7
+     FROM (
+         SELECT r.relname AS tbl, pg_get_expr(c.conbin,c.conrelid) AS expr
+         FROM pg_constraint c JOIN pg_class r ON r.oid=c.conrelid
          JOIN pg_namespace n ON n.oid=r.relnamespace
          WHERE n.nspname=current_schema() AND r.relname IN ('tb_iptv_channel','tb_iptv_category','tb_iptv_language','tb_iptv_country','tb_iptv_channel_category','tb_iptv_channel_language','tb_iptv_sync_log')
-         AND c.contype='c' AND c.convalidated) <> 7 OR
+           AND c.contype='c' AND c.convalidated
+     ) checks) OR
     (SELECT count(*) FROM (
         SELECT t.relname AS tbl, ix.relname AS idx, i.indisunique AS uniq, i.indisprimary AS pk,
                string_agg(a.attname, ',' ORDER BY k.ord) AS cols
@@ -163,7 +176,7 @@ BEGIN
             (tbl='tb_iptv_sync_log' AND idx='uk_iptv_execution' AND cols='execution_id' AND uniq=true) OR
             (tbl='tb_iptv_sync_log' AND idx='uk_iptv_schedule' AND cols='scheduled_for' AND uniq=true) OR
             (tbl='tb_iptv_sync_log' AND idx='idx_iptv_sync_page' AND cols='start_time,id' AND uniq=false)) <> 20 THEN
-        RAISE EXCEPTION 'unexpected IPTV column, default or index shape';
+        RAISE EXCEPTION 'unexpected IPTV column, default, check constraint or index shape';
     END IF;
 END
 $iptv$;
