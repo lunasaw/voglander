@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.List;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -23,7 +24,23 @@ class IptvTaskExposureTest {
     private final BusinessTaskAuthorizationService authorization = new BusinessTaskAuthorizationService();
 
     @Test
-    void genericPermissionsCannotReadControlOrRetryIptv() {
+    void preservesTheTaskQueryFilterButExcludesPrivateRowsFromEveryScope() {
+        var reader = new UserDTO();
+        reader.setId(434L);
+        reader.setPermissions(List.of(TaskConstant.PERMISSION_QUERY));
+        var other = new UserDTO();
+        other.setId(435L);
+        other.setPermissions(List.of("iptv:view", "iptv:sync"));
+        for (String type : List.of("IPTV_SYNC", "iptv_sync", " Iptv_SyNc ", " IPTV_SYNC ")) {
+            var scope = authorization.queryScope(reader, type);
+            assertThat(scope.getAllowedTaskTypes()).containsExactly(type);
+            assertThat(scope.getExcludedTaskTypes()).contains(TaskConstant.IPTV_SYNC);
+            assertThatThrownBy(() -> authorization.queryScope(other, type)).isInstanceOf(ServiceException.class);
+        }
+    }
+
+    @Test
+    void genericPermissionsCannotControlOrRetryIptv() {
         var admin = new UserDTO();
         admin.setId(1L);
         admin.setPermissions(List.of(TaskConstant.PERMISSION_QUERY, TaskConstant.PERMISSION_CONTROL,
@@ -31,7 +48,6 @@ class IptvTaskExposureTest {
         var tasks = mock(BizTaskManager.class);
         var service = new BizTaskCreateService(mock(LongTaskHandlerRegistry.class), tasks);
         for (String type : List.of("IPTV_SYNC", " iptv_sync ")) {
-            assertThatThrownBy(() -> authorization.queryScope(admin, type)).isInstanceOf(ServiceException.class);
             assertThatThrownBy(() -> authorization.requireControl(admin, type)).isInstanceOf(ServiceException.class);
             var task = new BizTaskDTO();
             task.setTaskType(type);

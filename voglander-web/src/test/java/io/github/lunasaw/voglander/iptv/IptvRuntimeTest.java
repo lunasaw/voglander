@@ -19,6 +19,7 @@ import io.github.lunasaw.voglander.service.iptv.IptvSyncService;
 import io.github.lunasaw.voglander.service.iptv.IptvSyncService.Status;
 import io.github.lunasaw.voglander.web.ApplicationWeb;
 import io.github.lunasaw.voglander.web.api.task.req.BusinessTaskControlReq;
+import io.github.lunasaw.voglander.web.api.task.req.BusinessTaskPageReq;
 import io.github.lunasaw.voglander.web.api.task.req.BusinessTaskRetryReq;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
@@ -251,6 +252,17 @@ class IptvRuntimeTest {
         retry.setIdempotencyKey(UUID.randomUUID().toString());
         assertHidden(path + ":retry", retry, taskId);
         assertThat(call("/api/v1/business-tasks/getPage", true).toJSONString()).doesNotContain(taskId);
+        for (String filter : List.of("IPTV_SYNC", "iptv_sync", " Iptv_SyNc ", " IPTV_SYNC ")) {
+            var request = new BusinessTaskPageReq();
+            request.setTaskType(filter);
+            String raw = send("/api/v1/business-tasks/getPage", true, request, 200);
+            assertThat(raw).doesNotContain(taskId, executionId);
+            var response = JSON.parseObject(raw);
+            assertThat(response.getInteger("code")).isZero();
+            assertThat(response.getJSONObject("data").getLong("total")).isZero();
+            assertThat(response.getJSONObject("data").getJSONArray("items")).isEmpty();
+        }
+        assertThat(count("SELECT COUNT(*) FROM tb_biz_task WHERE task_type='IPTV_SYNC'")).isEqualTo(1);
         revision = 1;
         var delta = terminal(trigger("incremental"), "SUCCESS");
         assertThat(delta.getIntValue("updatedCount")).isEqualTo(201);

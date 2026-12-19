@@ -18,8 +18,7 @@ import io.github.lunasaw.voglander.manager.domaon.dto.task.BizTaskAccessScopeDTO
 public class BusinessTaskAuthorizationService {
 
     public BizTaskAccessScopeDTO queryScope(UserDTO actor, String requestedTaskType) {
-        if (TaskConstant.isDomainOnly(requestedTaskType)
-            || TaskConstant.isPrivateVisionPluginType(requestedTaskType)) throw denied();
+        if (TaskConstant.isPrivateVisionPluginType(requestedTaskType)) throw denied();
         if (hasPermission(actor, TaskConstant.PERMISSION_QUERY)) {
             return globalScope(StringUtils.hasText(requestedTaskType)
                 ? Collections.singleton(requestedTaskType) : null);

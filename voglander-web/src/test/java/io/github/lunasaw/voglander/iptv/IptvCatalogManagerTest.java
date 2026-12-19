@@ -195,6 +195,13 @@ class IptvCatalogManagerTest extends BaseTest {
         admin.setId(1L);
         admin.setPermissions(List.of(TaskConstant.PERMISSION_QUERY, TaskConstant.PERMISSION_CONTROL, "iptv:sync"));
         var query = new BizTaskQueryDTO();
+        for (String filter : List.of("IPTV_SYNC", "iptv_sync", " Iptv_SyNc ", " IPTV_SYNC ")) {
+            query.setTaskType(filter);
+            var scope = authorization.queryScope(admin, filter);
+            var page = tasks.getPage(query, scope, 1, 10);
+            assertThat(page.getTotal()).isZero();
+            assertThat(page.getRecords()).isEmpty();
+        }
         query.setTaskType(TaskConstant.IPTV_SYNC);
         var executionQuery = new BizTaskExecutionQueryDTO();
         executionQuery.setTaskId(claim.taskId());
