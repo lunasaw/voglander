@@ -265,10 +265,7 @@ public class BizTaskExecutionManager {
             Assert.notNull(command.getNextAttemptTime(), "retry recovery必须包含nextAttemptTime");
         } else {
             Assert.notNull(command.getFinishedAt(), "failed recovery必须包含finishedAt");
-            BizTaskDO task = command.getTaskId() == null ? null : findTask(command.getTaskId());
-            if (task != null && TaskConstant.isDeviceExport(task.getTaskType(), task.getSubjectType())) {
-                return completionManager.recoverExpiredDeviceExport(command);
-            }
+            return completionManager.recoverExpiredFailure(command, updateTime);
         }
         boolean updated = bizTaskExecutionMapper.recoverExpiredLease(command.getExecutionId(), command.getVersion(),
             command.getClaimToken(), updateTime, command.getState(), command.getNextAttemptTime(),

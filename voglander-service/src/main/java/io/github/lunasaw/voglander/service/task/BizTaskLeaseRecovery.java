@@ -7,6 +7,8 @@ import java.util.Objects;
 
 import org.springframework.util.StringUtils;
 
+import lombok.extern.slf4j.Slf4j;
+
 import io.github.lunasaw.voglander.client.domain.task.RetryDecision;
 import io.github.lunasaw.voglander.client.domain.task.TaskAttemptContext;
 import io.github.lunasaw.voglander.common.enums.task.TaskExecutionStateEnum;
@@ -15,6 +17,7 @@ import io.github.lunasaw.voglander.manager.domaon.dto.task.BizTaskExecutionDTO;
 import io.github.lunasaw.voglander.manager.manager.BizTaskExecutionManager;
 
 /** Recovers stale claimed executions through the Manager's claim and version conditional update. */
+@Slf4j
 final class BizTaskLeaseRecovery {
 
     private static final String LEASE_EXPIRED_MESSAGE = "Execution lease expired";
@@ -54,7 +57,20 @@ final class BizTaskLeaseRecovery {
                 continue;
             }
             var command = recoveryCommand(execution, now);
-            if (executionManager.recoverExpiredLease(command) && metrics != null) {
+            boolean recovered;
+            if (TaskExecutionStateEnum.FAILED.name().equals(command.getState())) {
+                try {
+                    recovered = TaskWriteContention.retry(() -> executionManager.recoverExpiredLease(command));
+                } catch (RuntimeException conflict) {
+                    // A bad row must not block other leases, cancellation or dispatch on every tick.
+                    log.warn("Terminal lease recovery deferred ({})", conflict.getClass().getSimpleName());
+                    if (Thread.currentThread().isInterrupted()) return;
+                    continue;
+                }
+            } else {
+                recovered = executionManager.recoverExpiredLease(command);
+            }
+            if (recovered && metrics != null) {
                 String type = execution.getRecoveryTaskType();
                 String result = command.getState();
                 metrics.afterCommit(() -> metrics.recordLeaseRecovery(type, result));
@@ -72,6 +88,8 @@ final class BizTaskLeaseRecovery {
         command.setTaskId(execution.getTaskId());
         command.setExecutionId(execution.getExecutionId());
         command.setVersion(execution.getVersion());
+        command.setScheduleVersion(execution.getScheduleVersion());
+        command.setAttemptCount(execution.getAttemptCount());
         command.setClaimToken(execution.getClaimToken());
         command.setFailureCode(TaskFailureCodeEnum.LEASE_EXPIRED.name());
         command.setFailureMessage(LEASE_EXPIRED_MESSAGE);
