@@ -23,6 +23,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.context.event.RecordApplicationEvents;
+import org.springframework.transaction.annotation.Transactional;
 
 import gov.nist.javax.sip.address.AddressFactoryImpl;
 import gov.nist.javax.sip.header.HeaderFactoryImpl;
@@ -31,7 +32,6 @@ import io.github.lunasaw.gbproxy.client.eventbus.event.ClientRegisterFailureEven
 import io.github.lunasaw.gbproxy.client.eventbus.event.ClientRegisterSuccessEvent;
 import io.github.lunasaw.gbproxy.client.transmit.cmd.ClientCommandSender;
 import io.github.lunasaw.gbproxy.client.transmit.response.register.ClientRegisterResponseProcessor;
-import io.github.lunasaw.voglander.BaseTest;
 import io.github.lunasaw.voglander.common.event.SseRelayEvent;
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeClientRegisterListener;
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeClientScheduler;
@@ -40,9 +40,14 @@ import io.github.lunasaw.voglander.manager.manager.CascadePlatformManager;
 import io.github.lunasaw.voglander.repository.mapper.CascadePlatformMapper;
 import io.github.lunasaw.voglander.web.api.cascade.CascadePlatformController;
 
-/** TC-CAS-REG-02/03 + #358. Run timers on the test thread, with synthetic SIP replies and real SQLite. */
+/**
+ * TC-CAS-REG-02/03 + #358。定时器和模拟 REGISTER 应答在测试线程执行，SQLite 写入随用例回滚。
+ * 即使禁用 SIP 监听，另建 Spring 上下文仍会覆盖 SDK 的全局 MESSAGE 处理器，
+ * 使后续真实 PTZ 和告警消息离开原有的模拟设备和分片分发器。与其他 SIP 用例共用上下文。
+ */
 @RecordApplicationEvents
-class CascadeRegisterE2eTest extends BaseTest {
+@Transactional
+class CascadeRegisterE2eTest extends BaseE2eTest {
 
     private static final String PLATFORM_ID = "34020000002000000099";
     private static final String LOCAL_ID = "34020000001320000099";
