@@ -24,7 +24,8 @@ final class SqliteSchemaContract {
     private static final String PAIR_KEY = "1.0.38-managed-cascade-pair";
     private static final String IPTV_KEY = "1.0.39-iptv-catalog";
     private static final String DEVICE_EXPORT_KEY = "1.0.40-device-export";
-    private static final Set<String> ADDITIVE_KEYS = Set.of(PAIR_KEY, IPTV_KEY, DEVICE_EXPORT_KEY);
+    private static final String PLAN_KEY = "1.0.45-recording-plans";
+    private static final Set<String> ADDITIVE_KEYS = Set.of(PAIR_KEY, IPTV_KEY, DEVICE_EXPORT_KEY, PLAN_KEY);
     private static final String PUSH_PROXY = "tb_push_proxy";
     private static final String PUSH_PROXY_INDEX = "uk_push_proxy_insert_token";
     private static final String ROLLBACK = "schema_migration_rollback";
@@ -88,8 +89,11 @@ final class SqliteSchemaContract {
                 "tb_iptv_channel_category", "tb_iptv_channel_language", "tb_iptv_sync_log");
             var deviceExport = AdditiveMigration.read(reference, DEVICE_EXPORT_KEY, IPTV_KEY, deviceExportScripts,
                 "tb_device_export");
+            var plans = AdditiveMigration.read(reference, PLAN_KEY, DEVICE_EXPORT_KEY,
+                new ResourceDatabasePopulator(new org.springframework.core.io.ClassPathResource(
+                    "db/migration/sqlite/1.0.45-recording-plans.sql")), "tb_recording_plan", "tb_recording_run");
             return new SqliteSchemaContract(tables, Table.read(reference, STREAM_PROXY_LIFECYCLE), streamProxyTriggers(reference),
-                Table.read(reference, PUSH_PROXY), pushProxyTriggers(reference), List.of(pair, iptv, deviceExport));
+                Table.read(reference, PUSH_PROXY), pushProxyTriggers(reference), List.of(pair, iptv, deviceExport, plans));
         }
     }
 

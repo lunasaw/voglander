@@ -1218,6 +1218,20 @@
       "module" : "voglander-web",
       "signature" : "public io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.web.api.zlm.vo.PushProxyVO> io.github.lunasaw.voglander.web.api.zlm.PushProxyController.getById(java.lang.Long)"
     },
+    "GET /api/v1/recording-plans" : {
+      "controller" : "io.github.lunasaw.voglander.web.api.recording.RecordingPlanController",
+      "inferredAjaxData" : false,
+      "method" : "list",
+      "module" : "voglander-web",
+      "signature" : "public org.springframework.http.ResponseEntity<io.github.lunasaw.voglander.common.domain.AjaxResult<java.util.List<io.github.lunasaw.voglander.web.api.recording.RecordingPlanController$Detail>>> io.github.lunasaw.voglander.web.api.recording.RecordingPlanController.list(jakarta.servlet.http.HttpServletRequest,long,int)"
+    },
+    "GET /api/v1/recording-plans/{id}" : {
+      "controller" : "io.github.lunasaw.voglander.web.api.recording.RecordingPlanController",
+      "inferredAjaxData" : false,
+      "method" : "detail",
+      "module" : "voglander-web",
+      "signature" : "public org.springframework.http.ResponseEntity<io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.web.api.recording.RecordingPlanController$Detail>> io.github.lunasaw.voglander.web.api.recording.RecordingPlanController.detail(jakarta.servlet.http.HttpServletRequest,long)"
+    },
     "GET /api/v1/stream/events" : {
       "controller" : "io.github.lunasaw.voglander.web.api.sse.controller.SseController",
       "inferredAjaxData" : false,
@@ -2779,6 +2793,20 @@
       "module" : "voglander-web",
       "signature" : "public io.github.lunasaw.voglander.common.domain.AjaxResult<java.lang.Boolean> io.github.lunasaw.voglander.web.api.zlm.PushProxyController.stopPushProxy(java.lang.Long)"
     },
+    "POST /api/v1/recording-plans" : {
+      "controller" : "io.github.lunasaw.voglander.web.api.recording.RecordingPlanController",
+      "inferredAjaxData" : false,
+      "method" : "create",
+      "module" : "voglander-web",
+      "signature" : "public org.springframework.http.ResponseEntity<io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.web.api.recording.RecordingPlanController$Detail>> io.github.lunasaw.voglander.web.api.recording.RecordingPlanController.create(jakarta.servlet.http.HttpServletRequest,com.fasterxml.jackson.databind.JsonNode)"
+    },
+    "POST /api/v1/recording-plans/{id}/disable" : {
+      "controller" : "io.github.lunasaw.voglander.web.api.recording.RecordingPlanController",
+      "inferredAjaxData" : false,
+      "method" : "disable",
+      "module" : "voglander-web",
+      "signature" : "public org.springframework.http.ResponseEntity<io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.web.api.recording.RecordingPlanController$Detail>> io.github.lunasaw.voglander.web.api.recording.RecordingPlanController.disable(jakarta.servlet.http.HttpServletRequest,long,com.fasterxml.jackson.databind.JsonNode)"
+    },
     "POST /api/v1/synthetic-vision/face/prepare" : {
       "controller" : "io.github.lunasaw.voglander.web.api.vision.VisionController",
       "inferredAjaxData" : false,
@@ -3171,6 +3199,13 @@
       "module" : "voglander-web",
       "signature" : "public io.github.lunasaw.voglander.common.domain.AjaxResult<java.lang.Boolean> io.github.lunasaw.voglander.web.api.zlm.PushProxyController.updatePushProxyStatus(java.lang.Long,java.lang.Integer)"
     },
+    "PUT /api/v1/recording-plans/{id}" : {
+      "controller" : "io.github.lunasaw.voglander.web.api.recording.RecordingPlanController",
+      "inferredAjaxData" : false,
+      "method" : "edit",
+      "module" : "voglander-web",
+      "signature" : "public org.springframework.http.ResponseEntity<io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.web.api.recording.RecordingPlanController$Detail>> io.github.lunasaw.voglander.web.api.recording.RecordingPlanController.edit(jakarta.servlet.http.HttpServletRequest,long,com.fasterxml.jackson.databind.JsonNode)"
+    },
     "PUT /business-settings/amap" : {
       "controller" : "io.github.lunasaw.voglander.web.api.device.map.AmapBusinessSettingsController",
       "inferredAjaxData" : false,
@@ -3507,6 +3542,11 @@
       "plan" : [ "possible status 400", "possible status 404", "possible status 422", "possible status 503" ],
       "replace" : [ "possible status 400", "possible status 409", "possible status 503" ],
       "replaceRegionTags" : [ "possible status 400", "possible status 409", "possible status 503" ]
+    },
+    "io.github.lunasaw.voglander.web.api.recording.RecordingPlanController" : {
+      "authorized" : [ "AuthService.getUserByToken", "Authorization", "ResponseEntity.ok", "possible status 400", "possible status 401", "possible status 403", "possible status 404", "possible status 409", "possible status 503" ],
+      "invalid" : [ "possible status 400" ],
+      "rejected" : [ "ResponseEntity.status" ]
     },
     "io.github.lunasaw.voglander.web.api.sse.controller.SseController" : {
       "subscribe" : [ "AuthenticatedUserResolver.resolveToken", "FORBIDDEN", "Media:Onvif:List" ]
@@ -8515,6 +8555,105 @@
           "data" : {
             "ref" : "4c963b9a70af0c922e231fc86e5e29d7ca50e7fa3badd6015a4c04e56aaeab61"
           },
+          "msg" : "string"
+        }
+      }
+    },
+    "GET /api/v1/recording-plans" : {
+      "consumes" : "[]",
+      "controllerAnnotations" : {
+        "org.springframework.boot.autoconfigure.condition.ConditionalOnProperties" : {
+          "value" : [ {
+            "havingValue" : "true",
+            "name" : [ "voglander.recording-plans.enabled", "voglander.task.runtime-enabled" ]
+          }, {
+            "havingValue" : "true",
+            "matchIfMissing" : true,
+            "name" : [ "voglander.task.enabled" ]
+          } ]
+        }
+      },
+      "errors" : {
+        "[org.springframework.http.converter.HttpMessageNotReadableException, org.springframework.web.method.annotation.MethodArgumentTypeMismatchException][]" : {
+          "annotations" : { },
+          "produces" : [ ],
+          "response" : {
+            "envelope" : {
+              "code" : "int",
+              "data" : "java.lang.Void",
+              "msg" : "string"
+            }
+          }
+        }
+      },
+      "headers" : "[]",
+      "methodAnnotations" : { },
+      "parameters" : {
+        "RequestParam afterId" : {
+          "annotations" : { },
+          "default" : "0",
+          "required" : false,
+          "type" : "long"
+        },
+        "RequestParam limit" : {
+          "annotations" : { },
+          "default" : "50",
+          "required" : false,
+          "type" : "int"
+        }
+      },
+      "params" : "[]",
+      "produces" : "[]",
+      "response" : {
+        "envelope" : {
+          "code" : "int",
+          "data" : "java.lang.Void",
+          "msg" : "string"
+        }
+      }
+    },
+    "GET /api/v1/recording-plans/{id}" : {
+      "consumes" : "[]",
+      "controllerAnnotations" : {
+        "org.springframework.boot.autoconfigure.condition.ConditionalOnProperties" : {
+          "value" : [ {
+            "havingValue" : "true",
+            "name" : [ "voglander.recording-plans.enabled", "voglander.task.runtime-enabled" ]
+          }, {
+            "havingValue" : "true",
+            "matchIfMissing" : true,
+            "name" : [ "voglander.task.enabled" ]
+          } ]
+        }
+      },
+      "errors" : {
+        "[org.springframework.http.converter.HttpMessageNotReadableException, org.springframework.web.method.annotation.MethodArgumentTypeMismatchException][]" : {
+          "annotations" : { },
+          "produces" : [ ],
+          "response" : {
+            "envelope" : {
+              "code" : "int",
+              "data" : "java.lang.Void",
+              "msg" : "string"
+            }
+          }
+        }
+      },
+      "headers" : "[]",
+      "methodAnnotations" : { },
+      "parameters" : {
+        "PathVariable id" : {
+          "annotations" : { },
+          "required" : true,
+          "type" : "long"
+        }
+      },
+      "params" : "[]",
+      "produces" : "[]",
+      "response" : {
+        "envelope" : {
+          "code" : "int",
+          "data" : "java.lang.Void",
           "msg" : "string"
         }
       }
@@ -16810,6 +16949,107 @@
         }
       }
     },
+    "POST /api/v1/recording-plans" : {
+      "consumes" : "[]",
+      "controllerAnnotations" : {
+        "org.springframework.boot.autoconfigure.condition.ConditionalOnProperties" : {
+          "value" : [ {
+            "havingValue" : "true",
+            "name" : [ "voglander.recording-plans.enabled", "voglander.task.runtime-enabled" ]
+          }, {
+            "havingValue" : "true",
+            "matchIfMissing" : true,
+            "name" : [ "voglander.task.enabled" ]
+          } ]
+        }
+      },
+      "errors" : {
+        "[org.springframework.http.converter.HttpMessageNotReadableException, org.springframework.web.method.annotation.MethodArgumentTypeMismatchException][]" : {
+          "annotations" : { },
+          "produces" : [ ],
+          "response" : {
+            "envelope" : {
+              "code" : "int",
+              "data" : "java.lang.Void",
+              "msg" : "string"
+            }
+          }
+        }
+      },
+      "headers" : "[]",
+      "methodAnnotations" : { },
+      "parameters" : {
+        "RequestBody" : {
+          "annotations" : { },
+          "required" : true,
+          "type" : {
+            "ref" : "70fdbb8e79cfb47e4b93343ae98b65ea74c2ae3663b17a0623926c6a0239f641"
+          }
+        }
+      },
+      "params" : "[]",
+      "produces" : "[]",
+      "response" : {
+        "envelope" : {
+          "code" : "int",
+          "data" : "java.lang.Void",
+          "msg" : "string"
+        }
+      }
+    },
+    "POST /api/v1/recording-plans/{id}/disable" : {
+      "consumes" : "[]",
+      "controllerAnnotations" : {
+        "org.springframework.boot.autoconfigure.condition.ConditionalOnProperties" : {
+          "value" : [ {
+            "havingValue" : "true",
+            "name" : [ "voglander.recording-plans.enabled", "voglander.task.runtime-enabled" ]
+          }, {
+            "havingValue" : "true",
+            "matchIfMissing" : true,
+            "name" : [ "voglander.task.enabled" ]
+          } ]
+        }
+      },
+      "errors" : {
+        "[org.springframework.http.converter.HttpMessageNotReadableException, org.springframework.web.method.annotation.MethodArgumentTypeMismatchException][]" : {
+          "annotations" : { },
+          "produces" : [ ],
+          "response" : {
+            "envelope" : {
+              "code" : "int",
+              "data" : "java.lang.Void",
+              "msg" : "string"
+            }
+          }
+        }
+      },
+      "headers" : "[]",
+      "methodAnnotations" : { },
+      "parameters" : {
+        "PathVariable id" : {
+          "annotations" : { },
+          "required" : true,
+          "type" : "long"
+        },
+        "RequestBody" : {
+          "annotations" : { },
+          "required" : true,
+          "type" : {
+            "ref" : "70fdbb8e79cfb47e4b93343ae98b65ea74c2ae3663b17a0623926c6a0239f641"
+          }
+        }
+      },
+      "params" : "[]",
+      "produces" : "[]",
+      "response" : {
+        "envelope" : {
+          "code" : "int",
+          "data" : "java.lang.Void",
+          "msg" : "string"
+        }
+      }
+    },
     "POST /api/v1/synthetic-vision/face/prepare" : {
       "consumes" : "[]",
       "controllerAnnotations" : {
@@ -18878,6 +19118,59 @@
         "envelope" : {
           "code" : "int",
           "data" : "java.lang.Boolean",
+          "msg" : "string"
+        }
+      }
+    },
+    "PUT /api/v1/recording-plans/{id}" : {
+      "consumes" : "[]",
+      "controllerAnnotations" : {
+        "org.springframework.boot.autoconfigure.condition.ConditionalOnProperties" : {
+          "value" : [ {
+            "havingValue" : "true",
+            "name" : [ "voglander.recording-plans.enabled", "voglander.task.runtime-enabled" ]
+          }, {
+            "havingValue" : "true",
+            "matchIfMissing" : true,
+            "name" : [ "voglander.task.enabled" ]
+          } ]
+        }
+      },
+      "errors" : {
+        "[org.springframework.http.converter.HttpMessageNotReadableException, org.springframework.web.method.annotation.MethodArgumentTypeMismatchException][]" : {
+          "annotations" : { },
+          "produces" : [ ],
+          "response" : {
+            "envelope" : {
+              "code" : "int",
+              "data" : "java.lang.Void",
+              "msg" : "string"
+            }
+          }
+        }
+      },
+      "headers" : "[]",
+      "methodAnnotations" : { },
+      "parameters" : {
+        "PathVariable id" : {
+          "annotations" : { },
+          "required" : true,
+          "type" : "long"
+        },
+        "RequestBody" : {
+          "annotations" : { },
+          "required" : true,
+          "type" : {
+            "ref" : "70fdbb8e79cfb47e4b93343ae98b65ea74c2ae3663b17a0623926c6a0239f641"
+          }
+        }
+      },
+      "params" : "[]",
+      "produces" : "[]",
+      "response" : {
+        "envelope" : {
+          "code" : "int",
+          "data" : "java.lang.Void",
           "msg" : "string"
         }
       }
