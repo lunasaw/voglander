@@ -20,6 +20,7 @@ CLASS = 'io.github.lunasaw.voglander.ExampleTest'
 METHOD = CLASS + '#accepts'
 OTHER = CLASS + '#rejects'
 MANIFEST = '.github/backend-tests/42.json'
+SUITE = 'scripts/backend-regression/test_issue_42.py'
 
 
 def write(name, content):
@@ -264,6 +265,151 @@ class Selection(Isolated):
                 scope.plan('push', self.base, self.commit())
             Path(other).unlink()
             selection['files'].pop()
+
+    def edit_assets(self, *paths):
+        for path in paths:
+            write(path, 'before\n')
+        write(SUITE, 'old check\n')
+        self.base = self.commit()
+        for path in paths:
+            write(path, 'after\n')
+        write(SUITE, 'new check\n')
+        self.request = dict(files=[*paths, SUITE], reason='check assets', assets=['Case.test_config'])
+        write(MANIFEST, json.dumps(self.request))
+
+    def test_zlm_and_menu_edits_select_assets_and_count_with_java(self):
+        self.edit_assets(
+            'deploy/single-site/zlm.ini', 'deploy/single-site/zlm-entrypoint.sh',
+            'deploy/acceptance-onebox/zlm.ini', 'deploy/acceptance-onebox/zlm-entrypoint.sh',
+            'sql/migration/mysql/1.0.9-durable-business-task-engine.sql',
+            'sql/migration/mysql/1.0.10-menu-restructure.sql',
+            'sql/migration/postgresql/1.0.9-durable-business-task-engine.sql',
+            'sql/migration/postgresql/1.0.10-menu-restructure.sql',
+            'sql/migration/sqlite/1.0.9-durable-business-task-engine.sql',
+            'sql/migration/sqlite/1.0.10-menu-restructure.sql')
+        head = self.commit()
+        assets = {'assets:42': ['Case.test_config']}
+        for event in ('pull_request', 'push'):
+            self.assertEqual(scope.plan(event, self.base, head), ('assets', assets))
+        self.request['files'].extend([SOURCE, TEST])
+        with self.assertRaisesRegex(ValueError, 'production changes require JUnit'):
+            scope.plan('push', self.base, self.fix())
+        self.request['tests'] = [METHOD]
+        head = self.fix()
+        for event in ('pull_request', 'push'):
+            self.assertEqual(scope.plan(event, self.base, head),
+                             ('focused', assets | {'default': {METHOD: None}}))
+        extra = SOURCE.replace('Example', 'Other')
+        write(extra, 'extra\n')
+        self.request['files'].append(extra)
+        with self.assertRaisesRegex(ValueError, 'broad change'):
+            scope.plan('push', self.base, self.fix())
+
+    def test_zlm_and_menu_edits_exclude_adjacent_paths(self):
+        others = ('deploy/single-site/zlm.conf', 'deploy/other/zlm.ini', 'zlm-entrypoint.sh',
+                  'sql/migration/mysql/1.0.9-durable-business-task-engine-validation.sql',
+                  'sql/migration/sqlite/1.0.11-menu-restructure.sql',
+                  'sql/migration/other/1.0.10-menu-restructure.sql')
+        for path in others:
+            write(path, 'before\n')
+        self.edit_assets('deploy/acceptance-onebox/zlm.ini')
+        for path in others:
+            write(path, 'after\n')
+            write(MANIFEST, json.dumps(self.request | dict(files=[*self.request['files'], path])))
+            with self.subTest(path=path), self.assertRaisesRegex(ValueError, 'unmapped'):
+                scope.plan('pull_request', self.base, self.commit())
+            write(path, 'before\n')
+
+    def test_zlm_and_menu_edits_must_be_in_place(self):
+        git('config', 'core.filemode', 'true')
+        original = self.base
+        path = Path('deploy/single-site/zlm-entrypoint.sh')
+        self.edit_assets(str(path))
+        with self.assertRaisesRegex(ValueError, 'in-place'):
+            scope.plan('push', original, self.commit())  # newly added path
+        path.chmod(0o755)
+        for content in (b'after\n', b'before\n'):
+            path.write_bytes(content)
+            with self.subTest(content=content), self.assertRaisesRegex(ValueError, 'in-place'):
+                scope.plan('push', self.base, self.commit())
+        path.chmod(0o644)
+        path.write_bytes(b'\x00binary')
+        with self.assertRaisesRegex(ValueError, 'unmapped'):
+            scope.plan('push', self.base, self.commit())
+        path.unlink()
+        with self.assertRaisesRegex(ValueError, 'in-place'):
+            scope.plan('push', self.base, self.commit())
+        path.symlink_to(Path(SOURCE).absolute())
+        with self.assertRaisesRegex(ValueError, 'in-place'):
+            scope.plan('push', self.base, self.commit())
+
+    def test_zlm_and_menu_edits_check_both_complete_git_blobs(self):
+        path = 'sql/migration/mysql/1.0.9-durable-business-task-engine.sql'
+        # Keep the regression past Git's binary detection window even if the migration shrinks.
+        original = (ROOT / path).read_bytes().ljust(9591, b' ')
+        write('deploy/single-site/zlm.ini', 'unchanged\x00')
+        write(path, '')
+        selection = dict(files=[path, SUITE], reason='long text', assets=['Case.test_config'])
+        expected = ('assets', {'assets:42': ['Case.test_config']})
+        for label, modified, valid in (
+                ('Chinese', original + '-- 菜单\n'.encode(), True),
+                ('NUL inside', original[:9000] + b'\x00' + original[9000:], False),
+                ('NUL at end', original + b'\x00', False),
+                ('invalid UTF-8', original + b'\xff\xfe', False),
+                ('truncated UTF-8', original + b'\xe4\xb8', False)):
+            for reverse in (False, True):
+                before, after = (modified, original) if reverse else (original, modified)
+                Path(path).write_bytes(before)
+                Path(MANIFEST).unlink(missing_ok=True)
+                write(SUITE, 'old check\n')
+                base = self.commit()
+                Path(path).write_bytes(after)
+                write(MANIFEST, json.dumps(selection))
+                write(SUITE, 'new check\n')
+                head = self.commit()
+                for event in ('pull_request', 'push'):
+                    with self.subTest(label=label, reverse=reverse, event=event):
+                        if valid:
+                            self.assertEqual(scope.plan(event, base, head), expected)
+                        else:
+                            with self.assertRaises(ValueError):
+                                scope.plan(event, base, head)
+
+    def test_zlm_and_menu_edits_require_changed_suite_and_exact_manifest(self):
+        git('config', 'core.filemode', 'true')
+        path = 'sql/migration/mysql/1.0.10-menu-restructure.sql'
+        self.edit_assets(path)
+        Path(MANIFEST).unlink()
+        with self.assertRaisesRegex(ValueError, 'missing changed'):
+            scope.plan('push', self.base, self.commit())
+        write(SUITE, 'old check\n')
+        write(MANIFEST, json.dumps(self.request))
+        with self.assertRaisesRegex(ValueError, 'outside'):
+            scope.plan('push', self.base, self.commit())
+        Path(SUITE).chmod(0o755)
+        with self.assertRaisesRegex(ValueError, 'script content'):
+            scope.plan('push', self.base, self.commit())
+        Path(SUITE).chmod(0o644)
+        write(SUITE, 'new check\n')
+        other = MANIFEST.replace('42', '43')
+        Path(MANIFEST).rename(other)
+        with self.assertRaisesRegex(ValueError, 'test_issue'):
+            scope.plan('push', self.base, self.commit())
+        Path(other).unlink()
+        for change in (dict(files=[SUITE]), dict(files=[path]), dict(assets=[]),
+                       dict(assets=['Case.test_config;true'])):
+            write(MANIFEST, json.dumps(self.request | change))
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                scope.plan('push', self.base, self.commit())
+
+    def test_zlm_and_menu_edits_count_toward_line_limit(self):
+        path = 'sql/migration/sqlite/1.0.9-durable-business-task-engine.sql'
+        self.edit_assets(path)
+        write(path, 'after\n' * 999)  # plus one removed line
+        self.assertEqual(scope.plan('push', self.base, self.commit()), ('assets', {'assets:42': ['Case.test_config']}))
+        write(path, 'after\n' * 1000)
+        with self.assertRaisesRegex(ValueError, 'broad change'):
+            scope.plan('push', self.base, self.commit())
 
     def test_asset_target_cannot_supply_file_or_command(self):
         asset = 'scripts/backend-regression/test_issue_42.py'
