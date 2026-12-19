@@ -1,5 +1,6 @@
 {
   "advice" : {
+    "io.github.lunasaw.voglander.web.config.ZlmFlowReportAdvice" : { },
     "io.github.lunasaw.voglander.web.config.ZlmServerConfigAdvice" : { },
     "io.github.lunasaw.voglander.web.exception.GlobalExceptionHandler" : {
       "[io.github.lunasaw.voglander.common.exception.ServiceException][]" : {
@@ -3655,7 +3656,7 @@
       "handleAccessDeniedException" : [ "FORBIDDEN" ],
       "handleMissingRequestHeaderException" : [ "Authorization", "LOGIN_REQUIRED", "PARAM_ERROR" ],
       "handleNotFound" : [ "NOT_FOUND", "ResponseEntity.status" ],
-      "handleRuntimeException" : [ "/api/v1/mediaNode/deleteByCondition", "/zlm/api/" ],
+      "handleRuntimeException" : [ "/api/v1/mediaNode/deleteByCondition", "/index/hook/on_flow_report", "/zlm/api/" ],
       "handleServiceException" : [ "LOGIN_REQUIRED", "ResponseEntity.ok", "ResponseEntity.status", "TOKEN_EXPIRED", "TOKEN_INVALID", "UNAUTHORIZED" ]
     },
     "io.github.lunasaw.voglander.web.interceptor.JwtAuthInterceptor" : {
