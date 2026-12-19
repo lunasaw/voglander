@@ -130,8 +130,8 @@ public class StreamProxyBizServiceImpl implements StreamProxyBizService, StreamP
         return change(target, op -> recreate(op, updateDTO));
     }
 
-    private boolean recreate(Operation op, StreamProxyDTO updateDTO) {
-        var existingProxy = op.target().row();
+    private boolean recreate(PendingOperation op, StreamProxyDTO updateDTO) {
+        var existingProxy = op.intent.target().row();
         // 检查是否需要重新创建（URL、app、stream有变化）
         boolean needRecreation = needStreamRecreation(existingProxy, updateDTO);
 
@@ -143,7 +143,7 @@ public class StreamProxyBizServiceImpl implements StreamProxyBizService, StreamP
 
             // 停止旧的代理
             if (existingProxy.getProxyKey() != null) {
-                stopStreamProxyByKey(existingProxy.getServerId(), existingProxy.getProxyKey());
+                stopStreamProxyByKey(op, existingProxy.getServerId(), existingProxy.getProxyKey());
             }
 
             // 清除旧的代理key
@@ -157,12 +157,12 @@ public class StreamProxyBizServiceImpl implements StreamProxyBizService, StreamP
             }
 
             // 更新数据库记录
-            Boolean updated = streamProxyManager.updateOwned(op, updateDTO);
+            Boolean updated = streamProxyManager.updateOwned(op.intent, updateDTO);
 
             if (updated) {
                 try {
                     // 启动新的代理
-                    boolean started = startOwned(op);
+                    boolean started = startOwned(op.intent);
                     log.info("流代理重新创建完成 - ID: {}, 启动状态: {}", updateDTO.getId(), started);
                 } catch (Exception e) {
                     log.error("更新流代理后重新创建失败 - ID: {}, 异常: {}", updateDTO.getId(), e.getMessage(), e);
@@ -173,7 +173,7 @@ public class StreamProxyBizServiceImpl implements StreamProxyBizService, StreamP
         } else {
             // 普通更新，不需要重新创建代理
             log.info("流信息未变化，执行普通更新 - ID: {}", updateDTO.getId());
-            return streamProxyManager.updateOwned(op, updateDTO);
+            return streamProxyManager.updateOwned(op.intent, updateDTO);
         }
     }
 
@@ -242,6 +242,7 @@ public class StreamProxyBizServiceImpl implements StreamProxyBizService, StreamP
         if (intent == null) {
             return false;
         }
+        var pending = new PendingOperation(intent);
         boolean retry = target.operation() != null;
         boolean removed = false;
         try {
@@ -258,6 +259,7 @@ public class StreamProxyBizServiceImpl implements StreamProxyBizService, StreamP
                 if (!confirmedStopped(request, row.getId())) {
                     return false;
                 }
+                pending.stopped = true;
                 retry = false;
                 try {
                     // 第一次空列表可能在传输期间过时。核对本地代次后再向原节点重新取一次。
@@ -275,7 +277,7 @@ public class StreamProxyBizServiceImpl implements StreamProxyBizService, StreamP
             return removed;
         } finally {
             if (!removed) {
-                streamProxyManager.finish(intent, retry);
+                pending.finish(retry);
             }
         }
     }
@@ -341,20 +343,20 @@ public class StreamProxyBizServiceImpl implements StreamProxyBizService, StreamP
         return change(target, op -> changeStatus(op, statusDTO));
     }
 
-    private boolean changeStatus(Operation op, StreamProxyDTO statusDTO) {
-        var existingProxy = op.target().row();
+    private boolean changeStatus(PendingOperation op, StreamProxyDTO statusDTO) {
+        var existingProxy = op.intent.target().row();
         Long id = existingProxy.getId();
         if (statusDTO.getStatus() == 1) {
             // 启用：检查流是否在线，不在线则触发拉流代理
             log.info("启用流代理 - ID: {}, 应用: {}, 流: {}", id, existingProxy.getApp(), existingProxy.getStream());
 
             // 更新数据库状态
-            boolean updated = streamProxyManager.updateOwned(op, statusDTO);
+            boolean updated = streamProxyManager.updateOwned(op.intent, statusDTO);
 
             if (updated) {
                 try {
                     // 启动流代理
-                    startOwned(op);
+                    startOwned(op.intent);
                 } catch (Exception e) {
                     log.error("启用流代理后启动失败 - ID: {}, 异常: {}", id, e.getMessage(), e);
                 }
@@ -367,11 +369,11 @@ public class StreamProxyBizServiceImpl implements StreamProxyBizService, StreamP
 
             // 停止流代理
             if (existingProxy.getProxyKey() != null && existingProxy.getServerId() != null) {
-                stopStreamProxyByKey(existingProxy.getServerId(), existingProxy.getProxyKey());
+                stopStreamProxyByKey(op, existingProxy.getServerId(), existingProxy.getProxyKey());
             }
 
             // 更新数据库状态
-            return streamProxyManager.updateOwned(op, statusDTO);
+            return streamProxyManager.updateOwned(op.intent, statusDTO);
         }
     }
 
@@ -393,25 +395,18 @@ public class StreamProxyBizServiceImpl implements StreamProxyBizService, StreamP
         Assert.notNull(syncDTO, "同步DTO不能为空");
         Assert.notNull(syncDTO.getId(), "流代理ID不能为空");
 
-        Long id = syncDTO.getId();
-        StreamProxyDTO proxy = streamProxyManager.getById(id);
-        if (proxy == null || proxy.getServerId() == null) {
-            log.warn("同步流代理在线状态：记录不存在或节点ID为空 - ID: {}", id);
+        return syncOnlineStatus(syncDTO.getId(), false);
+    }
+
+    private boolean syncOnlineStatus(Long id, boolean enabledOnly) {
+        var probe = streamProxyManager.prepareProbe(id);
+        if (probe == null || probe.row().getServerId() == null
+            || (enabledOnly && !Integer.valueOf(1).equals(probe.enabled()))) {
+            log.debug("跳过流代理在线状态同步 - ID: {}", id);
             return false;
         }
-
-        boolean isOnline = checkStreamOnline(proxy);
-        Integer onlineStatus = isOnline ? 1 : 0;
-
-        // 只有状态发生变化才更新
-        if (!onlineStatus.equals(proxy.getOnlineStatus())) {
-            boolean updated = streamProxyManager.updateStreamProxyOnlineStatus(id, onlineStatus, "同步流代理在线状态");
-            log.debug("同步流代理在线状态完成 - ID: {}, 应用: {}, 流: {}, 在线状态: {}, 更新结果: {}",
-                id, proxy.getApp(), proxy.getStream(), isOnline, updated);
-            return updated;
-        }
-
-        return true;
+        boolean online = checkStreamOnline(probe.row());
+        return streamProxyManager.completeProbe(probe, online);
     }
 
     @Override
@@ -461,7 +456,7 @@ public class StreamProxyBizServiceImpl implements StreamProxyBizService, StreamP
             // 同步当前页的记录
             for (StreamProxyDTO proxy : records) {
                 try {
-                    syncStreamProxyOnlineStatus(proxy.getId());
+                    syncOnlineStatus(proxy.getId(), true);
                     syncCount++;
                 } catch (Exception e) {
                     log.error("同步流代理在线状态异常 - ID: {}, 应用: {}, 流: {}, 异常: {}",
@@ -486,18 +481,37 @@ public class StreamProxyBizServiceImpl implements StreamProxyBizService, StreamP
         Assert.notNull(startDTO.getId(), "流代理ID不能为空");
 
         Target target = streamProxyManager.targetById(startDTO.getId());
-        return target != null && change(target, this::startOwned);
+        return target != null && change(target, op -> startOwned(op.intent));
     }
 
-    private boolean change(Target target, java.util.function.Predicate<Operation> action) {
+    /** 只有确实收到停流成功应答才换代。缺节点等兼容性成功不代表远端执行过。 */
+    private final class PendingOperation {
+        private final Operation intent;
+        private boolean stopped;
+
+        private PendingOperation(Operation intent) {
+            this.intent = intent;
+        }
+
+        private void finish(boolean retryDelete) {
+            if (stopped) {
+                streamProxyManager.finishStopped(intent);
+            } else {
+                streamProxyManager.finish(intent, retryDelete);
+            }
+        }
+    }
+
+    private boolean change(Target target, java.util.function.Predicate<PendingOperation> action) {
         Operation intent = streamProxyManager.begin(target, false);
         if (intent == null) {
             return false;
         }
+        var pending = new PendingOperation(intent);
         try {
-            return action.test(intent);
+            return action.test(pending);
         } finally {
-            streamProxyManager.finish(intent, false);
+            pending.finish(false);
         }
     }
 
@@ -578,9 +592,9 @@ public class StreamProxyBizServiceImpl implements StreamProxyBizService, StreamP
             return true;
         }
         return change(target, op -> {
-            var proxy = op.target().row();
+            var proxy = op.intent.target().row();
             return proxy.getProxyKey() == null || proxy.getServerId() == null
-                || stopStreamProxyByKey(proxy.getServerId(), proxy.getProxyKey());
+                || stopStreamProxyByKey(op, proxy.getServerId(), proxy.getProxyKey());
         });
     }
 
@@ -682,7 +696,7 @@ public class StreamProxyBizServiceImpl implements StreamProxyBizService, StreamP
     /**
      * 根据代理key停止流代理
      */
-    private boolean stopStreamProxyByKey(String serverId, String proxyKey) {
+    private boolean stopStreamProxyByKey(PendingOperation op, String serverId, String proxyKey) {
         Assert.hasText(serverId, "节点ID不能为空");
         Assert.hasText(proxyKey, "代理key不能为空");
 
@@ -700,6 +714,7 @@ public class StreamProxyBizServiceImpl implements StreamProxyBizService, StreamP
         ResultDTO<StreamKey.StringDelFlag> result = zlmWrapperService.deleteStreamProxy(request);
 
         if (result.isSuccess()) {
+            op.stopped = true;
             log.info("停止流代理成功 - 节点: {}, 代理key: {}", serverId, proxyKey);
             return true;
         } else {
