@@ -8,8 +8,10 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.LinkedHashSet;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 import java.util.concurrent.TimeUnit;
 import okhttp3.OkHttpClient;
 
@@ -30,6 +32,24 @@ public final class MinioImageStorageService implements ImageStorageService {
             .httpClient(new OkHttpClient.Builder().connectTimeout(3, TimeUnit.SECONDS)
                 .readTimeout(8, TimeUnit.SECONDS).writeTimeout(8, TimeUnit.SECONDS)
                 .callTimeout(12, TimeUnit.SECONDS).build()).build();
+    }
+
+    MinioImageStorageService(LocalImageStorageService staged, MinioClient client, String bucket) {
+        this.staged = staged;
+        this.client = client;
+        this.bucket = bucket;
+    }
+
+    // Instance identity binds a receipt to this exact client and bucket without exposing either.
+    private final class Version implements StoredImage.Generation {
+        private final MinioImageStorageService origin = MinioImageStorageService.this;
+        private final String name;
+        private final String id;
+
+        Version(String name, String id) {
+            this.name = name;
+            this.id = id;
+        }
     }
 
     @Override public boolean isHealthy() {
@@ -60,11 +80,14 @@ public final class MinioImageStorageService implements ImageStorageService {
         String name = key(cmd.finalKey());
         if (exists(name)) throw new java.nio.file.FileAlreadyExistsException(name);
         try (InputStream bytes = openStaged(cmd.stagingKey())) {
-            long size = java.nio.file.Files.size(staged.root().resolve(cmd.stagingKey()));
-            client.putObject(PutObjectArgs.builder().bucket(bucket).object(name)
+            long size = staged.stagedSize(cmd.stagingKey());
+            var write = client.putObject(PutObjectArgs.builder().bucket(bucket).object(name)
                 .stream(bytes, size, -1).contentType("application/octet-stream").build());
             discardStaged(cmd.stagingKey());
-            return new StoredImage(name, size);
+            String id = write.versionId();
+            Version version = id == null || id.isBlank() || "null".equalsIgnoreCase(id.trim())
+                ? null : new Version(name, id);
+            return new StoredImage(name, size, version);
         } catch (Exception exception) {
             throw wrap(exception);
         }
@@ -90,6 +113,17 @@ public final class MinioImageStorageService implements ImageStorageService {
         }
     }
 
+    @Override public boolean missingForReconciliation(String name) throws IOException {
+        try {
+            client.statObject(StatObjectArgs.builder().bucket(bucket).object(key(name)).build());
+            return false;
+        } catch (Exception exception) {
+            if (exception instanceof ErrorResponseException error
+                && Set.of("NoSuchKey", "NoSuchObject").contains(error.errorResponse().code())) return true;
+            throw wrap(exception);
+        }
+    }
+
     @Override public boolean delete(String name) throws IOException {
         try {
             client.removeObject(RemoveObjectArgs.builder().bucket(bucket).object(key(name)).build());
@@ -110,6 +144,48 @@ public final class MinioImageStorageService implements ImageStorageService {
         } catch (Exception exception) {
             throw wrap(exception);
         }
+    }
+
+    @Override public Instant currentGenerationTime(StoredImage image) throws IOException {
+        if (!(image.generation() instanceof Version version) || version.origin != this
+            || !version.name.equals(image.storageKey())) return null;
+        try {
+            Instant modified = null;
+            for (var result : versions(version.name)) {
+                var item = result.get();
+                if (!version.name.equals(item.objectName())) continue;
+                // A delete marker or any history could expose a different object after removal.
+                if (modified != null || !item.isLatest() || item.isDir() || item.isDeleteMarker()
+                    || !version.id.equals(item.versionId()) || item.size() != image.fileSize()
+                    || item.lastModified() == null) return null;
+                modified = item.lastModified().toInstant();
+            }
+            return modified;
+        } catch (Exception exception) {
+            throw wrap(exception);
+        }
+    }
+
+    @Override public boolean deleteGeneration(StoredImage image, Instant modified,
+        BooleanSupplier stillUnreferenced) throws IOException {
+        if (modified == null || !modified.equals(currentGenerationTime(image))) return false;
+        if (!stillUnreferenced.getAsBoolean()) return false;
+        var version = (Version) image.generation();
+        try {
+            client.removeObject(RemoveObjectArgs.builder().bucket(bucket).object(version.name)
+                .versionId(version.id).build());
+            for (var result : versions(version.name)) {
+                if (version.name.equals(result.get().objectName())) return false;
+            }
+            return true;
+        } catch (Exception exception) {
+            throw wrap(exception);
+        }
+    }
+
+    private Iterable<Result<io.minio.messages.Item>> versions(String name) {
+        return client.listObjects(ListObjectsArgs.builder().bucket(bucket).prefix(name)
+            .recursive(true).includeVersions(true).build());
     }
 
     private static String key(String value) throws IOException {

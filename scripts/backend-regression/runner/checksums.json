@@ -38,6 +38,7 @@
   "kits/core/observe.cjs": "179795146e5db45bcc560fd0f86c192d1790c79a257b55b0d32ed80271a1d43d",
   "kits/core/observe.sh": "66cf1c825489a48c1b7a0715f83e33b1f351aa39b31b4ec02458c1de4be900df",
   "kits/core/preconditions.cjs": "869d88b582140670b796c1601f58ed526f1633dbe048bcaf9d7d7eac7fbb6e7f",
+  "kits/core/route_evidence.py": "026aeb67d9405ec67f726a816d24dc6dcf39ce1bf2362b73c01633d5f7f7b224",
   "kits/core/routes.py": "ca0d3329922bd8369bf3bf7603933ecbca5909269ba0bdd4b81077b4b3ba183a",
   "kits/core/run.sh": "16efa388559d41d17ab21dbf2a146d9b147e1a6fd99cb5a8c06f303dc203d437",
   "kits/core/scenarios.json": "8f947558a84a3e906e3644a55de56535ed7d4f1c7ddbf59065ee7d4241e3b774",
@@ -46,7 +47,7 @@
   "kits/core/start.sh": "ce904596f4a98707db57b887adebb0946adc5debf4bb3d69bcec66fb2c19c6ab",
   "kits/core/summarize.cjs": "7e675f8e0fa5d05c3e094a85adf1329f780e59a3503f725badb0dc2f1d86e388",
   "kits/core/trace.xml": "88034f9dc05af312399bdd53f74d413d5ed4e0320f236e55738b7268dc353069",
-  "kits/core/verify.sh": "ec2b38803ce0df38f13765519cb25652170bcbab7ceafd738bc2bb4ddcca776e",
+  "kits/core/verify.sh": "7dd06c86bf134bb45c72304b8edb96bf08bd9986bc00e462d4255acb36dd84c8",
   "kits/core/zlm.cjs": "55b679e722093475eec5c962335d7af53a15db6087b0c70566b6caa745994c74",
   "kits/coverage-1213/compile.cjs": "db83a41f0a8d3accfe594343136d285fcda581ca94d1560c28c3256347a0fabb",
   "kits/coverage-1213/gaps.csv": "927b6dd88f1711ec459d4326d4f85f1cc8e3aa6345d42b6c9b2dde9465b9aa02",
@@ -93,5 +94,5 @@
   "kits/settings/summarize.cjs": "7e675f8e0fa5d05c3e094a85adf1329f780e59a3503f725badb0dc2f1d86e388",
   "package-lock.json": "f0dc5cae4fd4c7167ce47804d570ec6738376af3d106824a6bb5cd572eceba65",
   "package.json": "05be0df1bd6fd88ba0b68e98cb3afaa7c85843ea76ec7a0d672c05a894aa826a",
-  "run.py": "f56d06924e2097d400e37f4715ba9394e1382349a0099e197bf192f4017ea780"
+  "run.py": "7aa73da813fcd3de79ed568d5511d5a5304727019afb894397157fc67341e734"
 }

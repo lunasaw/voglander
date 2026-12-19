@@ -22,8 +22,9 @@ final class SqliteSchemaContract {
     private static final String STREAM_PROXY_KEY = "1.0.36-stream-proxy-lifecycle";
     private static final String PUSH_PROXY_KEY = "1.0.37-push-proxy-insert-token";
     private static final String PAIR_KEY = "1.0.38-managed-cascade-pair";
-    private static final String PAIR_TABLE = "tb_cascade_media_pair";
-    private static final String RECEIVER_TABLE = "tb_cascade_receiver";
+    private static final String IPTV_KEY = "1.0.39-iptv-catalog";
+    private static final String DEVICE_EXPORT_KEY = "1.0.40-device-export";
+    private static final Set<String> ADDITIVE_KEYS = Set.of(PAIR_KEY, IPTV_KEY, DEVICE_EXPORT_KEY);
     private static final String PUSH_PROXY = "tb_push_proxy";
     private static final String PUSH_PROXY_INDEX = "uk_push_proxy_insert_token";
     private static final String ROLLBACK = "schema_migration_rollback";
@@ -44,13 +45,13 @@ final class SqliteSchemaContract {
     private final Table streamProxyLifecycle;
     private final Map<String, String> streamProxyTriggers;
 
-    private final Map<String, Table> managedTables;
+    private final List<AdditiveMigration> additions;
     private final Table pushProxyWithToken;
     private final Map<String, String> pushProxyTriggers;
 
     private SqliteSchemaContract(Map<String, Table> required, Table streamProxyLifecycle, Map<String, String> streamProxyTriggers,
-                                 Table pushProxyWithToken, Map<String, String> pushProxyTriggers, Map<String, Table> managedTables) {
-        this.managedTables = managedTables;
+                                 Table pushProxyWithToken, Map<String, String> pushProxyTriggers, List<AdditiveMigration> additions) {
+        this.additions = additions;
         this.required = required;
         this.streamProxyLifecycle = streamProxyLifecycle;
         this.streamProxyTriggers = streamProxyTriggers;
@@ -67,7 +68,9 @@ final class SqliteSchemaContract {
     static SqliteSchemaContract fromScripts(ResourceDatabasePopulator initial, ResourceDatabasePopulator runtime,
                                             ResourceDatabasePopulator streamProxyScripts,
                                             ResourceDatabasePopulator pushProxyScripts,
-                                            ResourceDatabasePopulator pairScripts) throws SQLException {
+                                            ResourceDatabasePopulator pairScripts,
+                                            ResourceDatabasePopulator iptvScripts,
+                                            ResourceDatabasePopulator deviceExportScripts) throws SQLException {
         try (Connection reference = DriverManager.getConnection("jdbc:sqlite::memory:")) {
             initial.populate(reference);
             runtime.populate(reference);
@@ -78,10 +81,15 @@ final class SqliteSchemaContract {
             }
             streamProxyScripts.populate(reference);
             pushProxyScripts.populate(reference);
-            pairScripts.populate(reference);
+            var pair = AdditiveMigration.read(reference, PAIR_KEY, PUSH_PROXY_KEY, pairScripts,
+                "tb_cascade_media_pair", "tb_cascade_receiver");
+            var iptv = AdditiveMigration.read(reference, IPTV_KEY, PAIR_KEY, iptvScripts,
+                "tb_iptv_channel", "tb_iptv_category", "tb_iptv_language", "tb_iptv_country",
+                "tb_iptv_channel_category", "tb_iptv_channel_language", "tb_iptv_sync_log");
+            var deviceExport = AdditiveMigration.read(reference, DEVICE_EXPORT_KEY, IPTV_KEY, deviceExportScripts,
+                "tb_device_export");
             return new SqliteSchemaContract(tables, Table.read(reference, STREAM_PROXY_LIFECYCLE), streamProxyTriggers(reference),
-                Table.read(reference, PUSH_PROXY), pushProxyTriggers(reference),
-                Map.of(PAIR_TABLE, Table.read(reference, PAIR_TABLE), RECEIVER_TABLE, Table.read(reference, RECEIVER_TABLE)));
+                Table.read(reference, PUSH_PROXY), pushProxyTriggers(reference), List.of(pair, iptv, deviceExport));
         }
     }
 
@@ -115,7 +123,10 @@ final class SqliteSchemaContract {
         Set<String> history = migrationKeys(connection, actual);
         verifyStreamProxyMigrationState(connection, actual, history);
         var pushState = verifyPushProxyMigrationState(connection, actual, history);
-        verifyPairMigration(connection, actual, history, pushState != PushProxyMigrationState.PENDING);
+        boolean hasPrevious = pushState != PushProxyMigrationState.PENDING;
+        for (var migration : additions) {
+            hasPrevious = migration.verify(connection, actual, history, hasPrevious);
+        }
         boolean taskApplied = history.contains(SqliteBusinessTaskSchemaMigrator.MIGRATION_KEY);
         boolean imageApplied = history.contains(SqliteImageSchemaMigrator.MIGRATION_KEY);
         if (imageApplied && !taskApplied) {
@@ -241,34 +252,48 @@ final class SqliteSchemaContract {
         }
     }
 
-    private boolean verifyPairMigration(Connection connection, Set<String> actual, Set<String> history,
-                                        boolean hasPrevious) throws SQLException {
-        if (!history.contains(PAIR_KEY)) {
-            for (String name : managedTables.keySet()) {
-                if (actual.contains(name)) throw incompatible(name + " 缺少迁移记录 " + PAIR_KEY);
+    /** Additive groups have an ordered prerequisite, exact packaged structures and one atomic history entry. */
+    private record AdditiveMigration(String key, String previous, ResourceDatabasePopulator script, Map<String, Table> shapes) {
+
+        static AdditiveMigration read(Connection reference, String key, String previous, ResourceDatabasePopulator script,
+                                      String... names) throws SQLException {
+            script.populate(reference);
+            var shapes = new LinkedHashMap<String, Table>();
+            for (String name : names) shapes.put(name, Table.read(reference, name));
+            return new AdditiveMigration(key, previous, script, shapes);
+        }
+
+        boolean verify(Connection connection, Set<String> actual, Set<String> history, boolean hasPrevious) throws SQLException {
+            if (!history.contains(key)) {
+                for (String name : shapes.keySet()) {
+                    if (actual.contains(name)) throw incompatible(name + " 缺少迁移记录 " + key);
+                }
+                return false;
             }
-            return false;
+            if (!hasPrevious) throw incompatible(HISTORY + " 缺少 " + previous);
+            verifyTables(connection, actual);
+            return true;
         }
-        if (!hasPrevious) throw incompatible(HISTORY + " 缺少 " + PUSH_PROXY_KEY);
-        verifyManagedTables(connection, actual);
-        return true;
+
+        void verifyTables(Connection connection, Set<String> actual) throws SQLException {
+            for (var entry : shapes.entrySet()) {
+                String name = entry.getKey();
+                if (!actual.contains(name)) throw incompatible("缺表 " + name);
+                entry.getValue().verify(name, Table.read(connection, name));
+            }
+        }
     }
 
-    private void verifyManagedTables(Connection connection, Set<String> actual) throws SQLException {
-        for (var entry : managedTables.entrySet()) {
-            String name = entry.getKey();
-            if (!actual.contains(name)) throw incompatible("缺表 " + name);
-            entry.getValue().verify(name, Table.read(connection, name));
+    void migrateAdditiveTables(Connection connection) throws SQLException {
+        for (var migration : additions) {
+            var actual = tables(connection);
+            var history = migrationKeys(connection, actual);
+            if (migration.verify(connection, actual, history, history.contains(migration.previous()))) continue;
+            if (!history.contains(migration.previous())) throw incompatible(HISTORY + " 缺少 " + migration.previous());
+            migration.script().populate(connection);
+            migration.verifyTables(connection, tables(connection));
+            if (recordMigration(connection, migration.key()) != 1) throw incompatible(HISTORY + " 未能登记 " + migration.key());
         }
-    }
-
-    void migrateManagedPair(Connection connection, ResourceDatabasePopulator script) throws SQLException {
-        var actual = tables(connection);
-        var history = migrationKeys(connection, actual);
-        if (verifyPairMigration(connection, actual, history, history.contains(PUSH_PROXY_KEY))) return;
-        script.populate(connection);
-        verifyManagedTables(connection, tables(connection));
-        if (recordMigration(connection, PAIR_KEY) != 1) throw incompatible(HISTORY + " 未能登记 " + PAIR_KEY);
     }
 
     private enum PushProxyMigrationState {
@@ -384,8 +409,12 @@ final class SqliteSchemaContract {
         owners.put(STREAM_PROXY_LIFECYCLE, STREAM_PROXY_LIFECYCLE);
         owners.put(PUSH_PROXY_INDEX, PUSH_PROXY);
         owners.put(ROLLBACK, ROLLBACK);
-        owners.put(PAIR_TABLE, PAIR_TABLE);
-        owners.put(RECEIVER_TABLE, RECEIVER_TABLE);
+        for (var migration : additions) {
+            migration.shapes().forEach((name, table) -> {
+                owners.put(name, name);
+                table.indexes().keySet().forEach(index -> owners.put(index, name));
+            });
+        }
         try (var statement = connection.createStatement();
             var rows = statement.executeQuery("SELECT type, name, tbl_name FROM main.sqlite_master WHERE type <> 'trigger'")) {
             while (rows.next()) {
@@ -428,7 +457,7 @@ final class SqliteSchemaContract {
                 String key = rows.getString(1);
                 if ((!SqliteBusinessTaskSchemaMigrator.MIGRATION_KEY.equals(key)
                     && !SqliteImageSchemaMigrator.MIGRATION_KEY.equals(key) && !RUNTIME_KEY.equals(key)
-                    && !STREAM_PROXY_KEY.equals(key) && !PUSH_PROXY_KEY.equals(key) && !PAIR_KEY.equals(key))
+                    && !STREAM_PROXY_KEY.equals(key) && !PUSH_PROXY_KEY.equals(key) && (key == null || !ADDITIVE_KEYS.contains(key)))
                     || rows.getString(2) == null || !keys.add(key)) {
                     throw incompatible(HISTORY + " 存在未知或无效迁移记录");
                 }

@@ -10,6 +10,7 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.Assert;
 import org.springframework.util.StringUtils;
 
@@ -151,7 +152,16 @@ public class ImageIngestService {
             try {
                 ImageAssetCreateResultDTO result = assetManager.createWithSource(asset, source);
                 if (!result.isCreated()) {
-                    compensateFinal(promotedKey, "INGEST_RACE_DELETE_FALSE", "INGEST_RACE_DELETE_FAILED");
+                    boolean removed = compensateFinal(promotedKey, "INGEST_RACE_DELETE_FALSE", "INGEST_RACE_DELETE_FAILED");
+                    // Only this losing write is known never to be registered. A thrown write has unknown outcome.
+                    var winner = result.getAcceptedAsset();
+                    if (!removed && orphanRecorder != null && stored.generation() != null && finalKey.equals(promotedKey)
+                        && StringUtils.hasText(command.idempotencyKey()) && StringUtils.hasText(winner.getAssetId())
+                        && StringUtils.hasText(winner.getStorageKey()) && !assetId.equals(winner.getAssetId())
+                        && !finalKey.equals(winner.getStorageKey())
+                        && !TransactionSynchronizationManager.isActualTransactionActive()) {
+                        orphanRecorder.abandonedUpload(stored, assetId);
+                    }
                     promotedKey = null;
                     return replayOrConflict(requested, result.getAcceptedAsset(), result.getAcceptedSource());
                 }
@@ -209,12 +219,11 @@ public class ImageIngestService {
         return acceptedAsset;
     }
 
-    private void compensateFinal(String storageKey, String falseCode, String exceptionCode) {
+    private boolean compensateFinal(String storageKey, String falseCode, String exceptionCode) {
         try {
-            if (!storage.delete(storageKey)) {
-                if (orphanRecorder != null) orphanRecorder.record(falseCode, storageKey);
-                recordCompensationFailure();
-            }
+            if (storage.delete(storageKey)) return true;
+            if (orphanRecorder != null) orphanRecorder.record(falseCode, storageKey);
+            recordCompensationFailure();
         } catch (Exception cleanupException) {
             log.error("Image ingest final cleanup failed; cleanupCode={}",
                 ImageLogSanitizer.code(cleanupException.getClass().getSimpleName()));
@@ -223,6 +232,7 @@ public class ImageIngestService {
             }
             recordCompensationFailure();
         }
+        return false;
     }
 
     private void recordCompensationFailure() {

@@ -15,6 +15,9 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.concurrent.CompletionStage;
 import javax.sip.DialogState;
 import javax.sip.RequestEvent;
 import javax.sip.ServerTransaction;
@@ -99,7 +102,10 @@ public class CascadeArchiveInfoProcessor {
             String callId = request.getCallId().getCallId();
             var source = sessions.getObject().archiveForControl(callId, SipUtils.getUserIdFromFromHeader(request), bind);
             if (source == null) { respond(event, transaction, 481); return; }
-            if (source.archiveCallId() == null) { respond(event, transaction, 501); return; }
+            if (source.archiveCallId() == null) {
+                controlArchive(event, transaction, request, callId, source);
+                return;
+            }
             String body;
             try { body = normalizeBody(request); }
             catch (UnsupportedOperationException e) { respond(event, transaction, 415); return; }
@@ -108,18 +114,104 @@ public class CascadeArchiveInfoProcessor {
                 respond(event, transaction, error == null ? status : 502));
         }
 
+        private void controlArchive(RequestEvent event, ServerTransaction transaction, SIPRequest request,
+            String callId, CascadeLiveSource.Stream source) {
+            if (!(source.release() instanceof ArchiveControl handle)) {
+                respond(event, transaction, 501);
+                return;
+            }
+            if (!handle.active()) { respond(event, transaction, 481); return; }
+            ArchiveControl.Action command;
+            try { command = archiveCommand(request, handle.durationSeconds()); }
+            catch (UnsupportedOperationException e) { respond(event, transaction, 415); return; }
+            catch (IllegalArgumentException e) { respond(event, transaction, 400); return; }
+
+            CompletionStage<ArchiveControl.Result> reply;
+            try { reply = handle.execute(request.getCSeq().getSeqNumber(), command); }
+            catch (RuntimeException e) { respond(event, transaction, 502); return; }
+            String upper = SipUtils.getUserIdFromFromHeader(request);
+            reply.whenComplete((result, error) -> {
+                // A late reply cannot confirm a BYE'd or replaced stream on the same Call-ID.
+                int status = 502;
+                try {
+                    if (error == null && result != null) {
+                        status = switch (result) {
+                            case APPLIED -> confirmedStatus(request, callId, upper, source);
+                            case EXPIRED -> 481;
+                            case UNSUPPORTED -> 501;
+                            case BUSY -> 503;
+                            case REJECTED -> 502;
+                        };
+                    }
+                } finally {
+                    respond(event, transaction, status);
+                }
+            });
+        }
+
+        private int confirmedStatus(SIPRequest request, String callId, String upper, CascadeLiveSource.Stream source) {
+            var current = acl.getObject().allowedDialogChannel(request);
+            if (current == null) return 403;
+            return sessions.getObject().archiveForControl(callId, upper, current) == source ? 200 : 481;
+        }
+
         private static void respond(RequestEvent event, ServerTransaction transaction, int status) {
             try { ResponseCmd.sendResponse(status, event, transaction); } catch (Exception ignored) { /* dialog already closed */ }
         }
     }
 
-    static String normalizeBody(SIPRequest request) {
+    private static String payload(SIPRequest request) {
         if (!(request.getHeader(ContentTypeHeader.NAME) instanceof ContentTypeHeader type)
             || !"application".equalsIgnoreCase(type.getContentType()) || !"MANSRTSP".equalsIgnoreCase(type.getContentSubType()))
             throw new UnsupportedOperationException();
         byte[] raw = request.getRawContent();
         if (raw == null || raw.length == 0 || raw.length > 2048) throw new IllegalArgumentException();
-        var control = ManSrtspParser.parse(new String(raw, StandardCharsets.US_ASCII));
+        return new String(raw, StandardCharsets.US_ASCII);
+    }
+
+    // GB/T 28181 MANSRTSP uses the playback-relative NPT clock. Retain the original
+    // archive end when omitted. Never forward caller text or ignore a second action.
+    private static ArchiveControl.Action archiveCommand(SIPRequest request, long duration) {
+        String body = payload(request);
+        if (!body.matches("[\\t\\r\\n -~]+") || body.replace("\r\n", "").contains("\r")) throw new IllegalArgumentException();
+        String[] lines = body.split("\\r?\\n");
+        if (lines.length == 0) throw new IllegalArgumentException();
+        var parameters = new HashMap<String, String>();
+        for (int i = 1; i < lines.length; i++) {
+            int split = lines[i].indexOf(':');
+            if (split <= 0) throw new IllegalArgumentException();
+            String key = lines[i].substring(0, split).trim().toLowerCase(Locale.ROOT);
+            String value = lines[i].substring(split + 1).trim();
+            if (value.isEmpty() || parameters.putIfAbsent(key, value) != null) throw new IllegalArgumentException();
+        }
+        String sequence = parameters.remove("cseq");
+        if (sequence != null && !sequence.matches("[0-9]{1,10}")) throw new IllegalArgumentException();
+        if (lines[0].matches("(?i)PAUSE +RTSP/1\\.0")) {
+            String time = parameters.remove("pausetime");
+            if (!parameters.isEmpty() || time != null && !"now".equalsIgnoreCase(time)) throw new IllegalArgumentException();
+            return new ArchiveControl.Pause();
+        }
+        if (!lines[0].matches("(?i)PLAY +RTSP/1\\.0")) throw new IllegalArgumentException();
+        String speed = parameters.remove("scale");
+        String range = parameters.remove("range");
+        if (!parameters.isEmpty() || speed != null && range != null) throw new IllegalArgumentException();
+        if (speed != null) {
+            if (!speed.matches("[0-9]+(?:\\.[0-9]+)?")) throw new IllegalArgumentException();
+            double scale = Double.parseDouble(speed);
+            if (!Double.isFinite(scale) || scale < 0.25 || scale > 8) throw new IllegalArgumentException();
+            return new ArchiveControl.Speed(scale);
+        }
+        if (range == null || range.equalsIgnoreCase("npt=now-")) return new ArchiveControl.Resume();
+        if (!range.matches("(?i)npt=[0-9]{1,5}-[0-9]{0,5}")) throw new IllegalArgumentException();
+        int dash = range.indexOf('-');
+        long from = Long.parseLong(range.substring(4, dash));
+        long to = dash + 1 == range.length() ? duration : Long.parseLong(range.substring(dash + 1));
+        if (from >= to || to > duration) throw new IllegalArgumentException();
+        return new ArchiveControl.Seek(from, to);
+    }
+
+    static String normalizeBody(SIPRequest request) {
+        var control = ManSrtspParser.parse(payload(request));
         if (control == null || control.getMethod() == null) throw new IllegalArgumentException();
         if ("PAUSE".equalsIgnoreCase(control.getMethod())) return PlayActionEnums.PLAY_RESUME.getControlBody();
         if (!"PLAY".equalsIgnoreCase(control.getMethod())) throw new IllegalArgumentException();

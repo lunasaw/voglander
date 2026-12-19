@@ -26,7 +26,7 @@
 |V51 [AlarmController](../../voglander-web/src/main/java/io/github/lunasaw/voglander/web/api/alarm/controller/AlarmController.java#L43)|保持确认请求的 id 与布尔结果。比较缺键、null、错误类型、额外字段、重复确认及最终状态，避免从 Map 换 Req 后无意收紧校验。|
 |V29、V46|按 MODEL-01 比对拒绝条件、摘要和原始帧。只比业务对象相等会漏报。|
 
-验收以原版与候选的真实差分为准，文档或 Mock 一致不能单独放行。若修复必须改变行为，MUST 单列触发输入、旧结果、预期新结果、受影响调用者、风险与回退路径，暂停该项等待明确决策。安全风险同时升级处理，不在报告中复制敏感原文。
+日常用同版 Apifox 脱敏输入和可控 Mock 数据，按[工作流 §5](workflow.md#后端独立验收)在进程内比较原版与候选接口的实际输出、权限与状态。文档或样例一致不能单独放行。保留差异及原失败证据。若修复必须改变行为，MUST 单列触发输入、旧结果、预期新结果、受影响调用者、风险与回退路径，暂停该项等待明确决策。安全风险同时升级处理，不在报告中复制敏感原文。
 
 ## WEB-01 新增 HTTP 入口
 
@@ -59,10 +59,11 @@ V60 [LabMediaPushService](../../voglander-integration/src/main/java/io/github/lu
 
 新增 Java 测试 MUST 位于 [Web 测试根](../../voglander-web/src/test/java/io/github/lunasaw/voglander/)，使用 JUnit 5 和 `*Test` 后缀。V48 [LocalImageStorageServiceTest](../../voglander-web/src/test/java/io/github/lunasaw/voglander/intergration/wrapper/image/storage/LocalImageStorageServiceTest.java) 已迁入 Web 测试根。迁移前后核对同名方法的发现数量和执行环境。按[工作流](workflow.md)和[测试指南](testing/README.md)选场景。
 
-- Controller、领域 Service 单元测试用 Mockito 隔离直接依赖。Manager、Repository 用 BaseTest 与 SpringBootTest 验真实持久化，不能 Mock 被验证的 SQL、事务或缓存效果。架构测试可复用 [TaskContractDependencyArchitectureTest](../../voglander-web/src/test/java/io/github/lunasaw/voglander/architecture/TaskContractDependencyArchitectureTest.java) 的模块依赖检查，另验运行时行为。
-- 接口 JSON Mock 依 [Apifox 规则](../../AGENTS.md#接口-json-mock)保留可追溯脱敏导出和同版字节摘要。契约测试请求真实候选入口。迁移按 DB-01 在副本验证旧记录逐行保留、失败恢复和幂等，V03 仅断言表存在不足。
+- 日常用 MockMvc 等进程内入口发起请求。保留候选的参数绑定、校验、适用的认证授权链、被测业务逻辑、异常映射和序列化。Mock 数据、存储、缓存、时钟、设备、媒体和外部服务。断言响应与写后回读，拒绝后确认状态未变。禁止把样例作为被测实现的返回值。
+- 接口 JSON Mock 依 [Apifox 规则](../../AGENTS.md#接口-json-mock)核对项目、分支、场景及导出版本，按原始字节比对独立脱敏副本的 SHA-256。缺场景先补契约。摘要不符时保留双方输入和失败证据，不手改本地 JSON 或期望，不改跑真实环境。
+- 保留已有单元、集成和[架构测试](../../voglander-web/src/test/java/io/github/lunasaw/voglander/architecture/TaskContractDependencyArchitectureTest.java)及 GitHub 必需检查。仅用户明确要求真实验收时，按指定范围验证相应依赖，全量另需明确要求。契约通过不能代替实际 SQL、事务或缓存的执行证据。迁移与发布仍遵守 DB-01 的旧记录保留、失败恢复和幂等要求，V03 仅断言表存在不足。
 - 并发使用受控屏障、超时和争用负例，断言真实终态。异步及 HTTP 使用唯一键和显式清理，关闭执行器、连接、订阅并清除数据与缓存，禁止依赖测试事务回滚。V33 [ShardDispatcherTest](../../voglander-web/src/test/java/io/github/lunasaw/voglander/manager/event/ShardDispatcherTest.java#L134) 的恒真断言应改为可观察的关闭结果，并证明不关闭时失败。
-- 每轮按[选测清单](../../scripts/backend-regression/README.md)逐项对照候选、方法或场景、实跑、通过、失败和跳过。V11 显式开启却缺依赖须阻塞，V43 聚合统计不能证明选中方法执行。空选、漏跑、跳过、恒真、捕获失败后假通过均不得放行。补齐依赖或修复断言后重跑关联项，保留 GitHub 必需检查。
+- 每轮按[选测清单](../../scripts/backend-regression/README.md)逐项对照候选、方法或场景、实跑、通过、失败、错误、跳过和未覆盖项。V11 显式开启却缺依赖须阻塞，V43 聚合统计不能证明选中方法执行。空选、漏跑、跳过、恒真、捕获失败后假通过均不得放行。在已定范围内补齐缺口后重跑关联项，契约、必需 CI 与真实验收分开记录。
 
 ## CODE-01 代码质量与退役
 

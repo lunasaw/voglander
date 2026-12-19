@@ -16,9 +16,18 @@ import io.github.lunasaw.voglander.common.exception.ServiceExceptionEnum;
 public class LongTaskHandlerRegistry {
 
     private final Map<String, LongTaskHandler> handlers;
+    private final Map<Subject, LongTaskHandler> scoped;
+
+    /** Subject-specific handlers must not grant capabilities to unrelated tasks of the same type. */
+    public interface SubjectHandler extends LongTaskHandler {
+        String subjectType();
+    }
+
+    private record Subject(String taskType, String subjectType) {}
 
     public LongTaskHandlerRegistry(List<LongTaskHandler> handlerList) {
         Map<String, LongTaskHandler> registered = new LinkedHashMap<>();
+        Map<Subject, LongTaskHandler> subjects = new LinkedHashMap<>();
         for (LongTaskHandler handler : handlerList) {
             if (handler == null || isBlank(handler.taskType())) {
                 throw new IllegalStateException("LongTaskHandler taskType must not be blank");
@@ -30,11 +39,19 @@ public class LongTaskHandlerRegistry {
                 throw new IllegalStateException("LongTaskHandler capabilities must not be null: " + handler.taskType());
             }
             String type = handler.taskType().trim();
+            if (handler instanceof SubjectHandler specialized) {
+                if (isBlank(specialized.subjectType())
+                    || subjects.put(new Subject(type, specialized.subjectType()), handler) != null) {
+                    throw new IllegalStateException("Invalid or duplicate LongTaskHandler subject: " + type);
+                }
+                continue;
+            }
             if (registered.put(type, handler) != null) {
                 throw new IllegalStateException("Duplicate LongTaskHandler taskType: " + type);
             }
         }
         handlers = Collections.unmodifiableMap(registered);
+        scoped = Map.copyOf(subjects);
     }
 
     public LongTaskHandler require(String taskType) {
@@ -51,6 +68,13 @@ public class LongTaskHandlerRegistry {
             throw new ServiceException(ServiceExceptionEnum.TASK_PAYLOAD_INVALID)
                 .setDetailMessage("Unsupported payload version for task type " + taskType);
         }
+        return handler;
+    }
+
+    public LongTaskHandler requireSubject(String taskType, String subjectType, int payloadVersion) {
+        var handler = scoped.get(new Subject(taskType, subjectType));
+        if (handler == null) throw new ServiceException(ServiceExceptionEnum.TASK_TYPE_UNREGISTERED);
+        if (handler.payloadVersion() != payloadVersion) throw new ServiceException(ServiceExceptionEnum.TASK_PAYLOAD_INVALID);
         return handler;
     }
 

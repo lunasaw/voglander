@@ -15,6 +15,9 @@ export VGL_SHA
 VGL_SHA=$(shasum -a 256 "$VGL_JAR" | cut -d' ' -f1)
 [[ $TESTED_COMMIT =~ ^[0-9a-f]{40}$ && $VGL_SHA =~ ^[0-9a-f]{64}$ ]]
 [[ -z ${PYTHONOPTIMIZE:-} ]]
+export_snapshot=$(python3 -B "$here/summary.py" --capture-exports)
+readonly export_snapshot
+[[ $export_snapshot =~ ^[0-9]+:[0-9a-f]{64}$ ]]
 docker image inspect "$VGL_RUNTIME" --format '{{.Id}}' > "$out/runtime.id"
 python3 -B "$here/inventory.py" "$out/routes.json"
 python3 -B "$here/runner/run.py" --commit "$TESTED_COMMIT" --jar "$VGL_JAR" \
@@ -28,4 +31,4 @@ for name in map edge; do
     if [[ $name == edge ]]; then grep -qx PASS "$out/$name/status.txt"; fi
 done
 echo "$VGL_SHA  $VGL_JAR" | shasum -a 256 -c -
-python3 -B "$here/summary.py" "$out"
+VGL_EXPORT_SNAPSHOT="$export_snapshot" python3 -B "$here/summary.py" "$out"

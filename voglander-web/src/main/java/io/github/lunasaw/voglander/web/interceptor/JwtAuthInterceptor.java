@@ -3,6 +3,7 @@ package io.github.lunasaw.voglander.web.interceptor;
 import com.alibaba.fastjson2.JSON;
 import io.github.lunasaw.voglander.common.domain.AjaxResult;
 import io.github.lunasaw.voglander.manager.service.AuthService;
+import io.github.lunasaw.voglander.web.api.device.DeviceExportController;
 import io.github.lunasaw.voglander.web.api.role.RoleController;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -50,7 +51,9 @@ public class JwtAuthInterceptor implements HandlerInterceptor {
         boolean onvif = path.equals("/api/v1/onvif") || path.startsWith("/api/v1/onvif/");
         boolean orchestration = path.startsWith("/api/v1/media-orchestration/");
         String header = req.getHeader("Authorization");
-        String token = role || onvif || orchestration
+        boolean export = handler instanceof HandlerMethod method
+            && DeviceExportController.class.isAssignableFrom(method.getBeanType());
+        String token = role || onvif || orchestration || export
             ? (header != null && header.startsWith("Bearer ") ? header.substring(7) : null)
             : extractToken(req);
         var user = token == null ? null : authService.getUserByToken(token);
