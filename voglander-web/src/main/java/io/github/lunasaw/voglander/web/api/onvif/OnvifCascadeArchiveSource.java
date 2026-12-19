@@ -20,7 +20,13 @@ import io.github.lunasaw.voglander.manager.cluster.RegionalMediaPlanner.Operatio
 import io.github.lunasaw.voglander.manager.domaon.dto.MediaNodeDTO;
 import java.util.Map;
 import java.util.UUID;
+import jakarta.annotation.PreDestroy;
+import lombok.extern.slf4j.Slf4j;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.ThreadPoolExecutor;
+import org.springframework.scheduling.concurrent.CustomizableThreadFactory;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.springframework.beans.factory.annotation.Value;
@@ -28,13 +34,20 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 /** Opt-in Profile G archive bridge; never exposes the device URL or credentials upstream. */
+@Slf4j
 @Component
 @ConditionalOnProperty(name="voglander.onvif.cascade-archive.enabled",havingValue="true")
 class OnvifCascadeArchiveSource implements CascadeArchiveSource {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private RegionalMediaAdmissions regional;
     private static final String APP="onvif-cascade-archive";
-    private final Semaphore slots = new Semaphore(4);
+    private static final int MAX_SESSIONS = 4;
+    private final Semaphore slots = new Semaphore(MAX_SESSIONS);
+    @Value("${voglander.onvif.cascade-archive.control-enabled:false}")
+    private boolean controlEnabled;
+    private final Set<ProfileGArchiveControl> controls = ConcurrentHashMap.newKeySet();
+    private final ThreadPoolExecutor controlIo = new ThreadPoolExecutor(MAX_SESSIONS, MAX_SESSIONS, 30,
+        TimeUnit.SECONDS, new ArrayBlockingQueue<>(MAX_SESSIONS), new CustomizableThreadFactory("profile-g-control-"));
     private final OnvifRegistry devices;
     private final OnvifNetwork network;
     private final OnvifMedia media;
@@ -54,6 +67,25 @@ class OnvifCascadeArchiveSource implements CascadeArchiveSource {
             || localRtmpPort<1024 || localRtmpPort>65535)
             throw new IllegalArgumentException("Profile G archive worker or local node config is invalid");
         this.localRtmpPort=localRtmpPort;
+        controlIo.allowCoreThreadTimeOut(true);
+    }
+
+    @PreDestroy
+    void stopControls() {
+        try {
+            controls.forEach(handle -> {
+                try { handle.run(); }
+                catch (RuntimeException ex) { log.warn("Profile G release failed during shutdown ({})", ex.getClass().getSimpleName()); }
+            });
+        } finally {
+            controlIo.shutdownNow();
+            try {
+                if (!controlIo.awaitTermination(3, TimeUnit.SECONDS))
+                    throw new IllegalStateException("Profile G control workers did not stop");
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+            }
+        }
     }
 
     @Override public boolean supports(Integer deviceType) {
@@ -125,14 +157,15 @@ class OnvifCascadeArchiveSource implements CascadeArchiveSource {
                 "username",enrolled.auth()==null ? "" : enrolled.auth().username(),
                 "password",enrolled.auth()==null ? "" : enrolled.auth().password());
             String publish=publishTarget(node, claim != null, id);
+            var bridge = new ProcessBuilder("python3", worker.toString());
+            if (controlEnabled) bridge.command().add("--control-stdio-v1");
+            else bridge.redirectError(ProcessBuilder.Redirect.DISCARD);
             children=ProcessBuilder.startPipeline(List.of(
-                new ProcessBuilder("python3",worker.toString()).redirectError(ProcessBuilder.Redirect.DISCARD),
+                bridge,
                 new ProcessBuilder("ffmpeg","-nostdin","-v","error","-f","flv","-probesize","2048",
                     "-analyzeduration","300000","-i","pipe:0","-c","copy","-f","flv",publish)
                     .redirectError(ProcessBuilder.Redirect.DISCARD).redirectOutput(ProcessBuilder.Redirect.DISCARD)));
-            try (var input=children.get(0).getOutputStream()) {
-                input.write(JSON.toJSONBytes(settings));
-            }
+            boolean negotiated = ProfileGArchiveControl.initialize(children.get(0), JSON.toJSONBytes(settings), controlEnabled);
             var deadline=System.nanoTime()+Duration.ofSeconds(8).toNanos();
             while (System.nanoTime()<deadline && children.stream().allMatch(Process::isAlive)) {
                 if (media.sourceOnline(node,APP,id)) {
@@ -153,6 +186,16 @@ class OnvifCascadeArchiveSource implements CascadeArchiveSource {
                             }
                         }
                     };
+                    if (negotiated && ProfileGArchiveControl.supported(processes.get(0))) {
+                        var handle = new ProfileGArchiveControl(processes, Duration.between(from, to).toSeconds(),
+                            release, controlIo);
+                        controls.add(handle);
+                        for (Process child : processes) child.onExit().thenRun(() -> {
+                            try { handle.run(); }
+                            finally { controls.remove(handle); }
+                        });
+                        return new CascadeLiveSource.Stream(node.getHost(), node.getSecret(), OnvifMedia.VHOST, APP, id, handle);
+                    }
                     processes.get(1).onExit().thenRun(release);
                     return new CascadeLiveSource.Stream(node.getHost(), node.getSecret(),
                         OnvifMedia.VHOST, APP, id, release);

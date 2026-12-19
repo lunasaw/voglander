@@ -2,6 +2,17 @@ package io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.mockito.Mockito.*;
+import io.github.lunasaw.gbproxy.client.eventbus.event.ClientByeEvent;
+import io.github.lunasaw.voglander.common.enums.DeviceAgreementEnum;
+import io.github.lunasaw.voglander.intergration.wrapper.gb28181.server.command.media.VoglanderServerMediaCommand;
+import io.github.lunasaw.voglander.manager.domaon.dto.cascade.CascadeChannelDTO;
+import io.github.lunasaw.voglander.manager.manager.CascadeChannelManager;
+import java.util.Map;
+import java.util.concurrent.TimeUnit;
+import org.springframework.test.util.ReflectionTestUtils;
 import java.time.Instant;
 import org.junit.jupiter.api.Test;
 
@@ -24,5 +35,60 @@ class CascadeArchiveTimeTest {
         assertThrows(IllegalArgumentException.class,() -> CascadeMediaInviteListener.parseArchiveWindow(""+epoch,""+(epoch+3601),now));
         long future = now.plusSeconds(60).getEpochSecond();
         assertThrows(IllegalArgumentException.class,() -> CascadeMediaInviteListener.parseArchiveWindow(""+future,""+(future+1),now));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void closedWorkerExpiresOnlyItsMatchingCallAndLateByeCannotReleaseTwice() {
+        var channels = mock(CascadeChannelManager.class);
+        var listener = new CascadeMediaInviteListener(channels, mock(VoglanderServerMediaCommand.class));
+        var bind = new CascadeChannelDTO();
+        bind.setLocalDeviceId("device");
+        bind.setLocalChannelId("local");
+        bind.setCascadeChannelId("channel");
+        when(channels.forwardingTarget(bind)).thenReturn(DeviceAgreementEnum.ONVIF_IPC);
+        var sessions = (Map<String, CascadeMediaInviteListener.MediaSession>)
+            ReflectionTestUtils.getField(listener, "activeSessions");
+        var incoming = (Map<String, CascadeLiveSource.Stream>) ReflectionTestUtils.getField(listener, "incoming");
+        var expiry = (Map<String, Long>) ReflectionTestUtils.getField(listener, "archiveExpiry");
+        var first = mock(ArchiveControl.class);
+        var second = mock(ArchiveControl.class);
+        when(first.active()).thenReturn(true);
+        when(second.active()).thenReturn(true);
+        var owned = Map.of("one", first, "two", second);
+        owned.forEach((id, control) -> {
+            sessions.put(id, new CascadeMediaInviteListener.MediaSession(id, "device", "channel", false, "peer", "local"));
+            incoming.put(id, new CascadeLiveSource.Stream("127.0.0.1", "", "vhost", "archive", id, control));
+            expiry.put(id, System.nanoTime() + TimeUnit.HOURS.toNanos(1));
+        });
+        try (var relay = mockStatic(CascadeRtpRelay.class)) {
+            var selected = incoming.get("one");
+            assertSame(selected, listener.archiveForControl("one", "peer", bind));
+            assertNull(listener.archiveForControl("one", "wrong-peer", bind));
+            bind.setLocalChannelId("replaced");
+            assertNull(listener.archiveForControl("one", "peer", bind));
+            bind.setLocalChannelId("local");
+            when(channels.forwardingTarget(bind)).thenReturn(null);
+            assertNull(listener.archiveForControl("one", "peer", bind));
+            when(channels.forwardingTarget(bind)).thenReturn(DeviceAgreementEnum.ONVIF_IPC);
+            when(first.active()).thenReturn(false);
+            assertNull(listener.archiveForControl("one", "peer", bind));
+            listener.expireAdaptedArchiveCalls();
+            listener.onBye(new ClientByeEvent(this, "one", 200));
+            verify(first).cancel();
+            relay.verify(() -> CascadeRtpRelay.stop(selected, "one"));
+            verify(first).run();
+            assertNull(sessions.get("one"));
+            assertNull(incoming.get("one"));
+            assertNull(expiry.get("one"));
+            assertSame(incoming.get("two"), listener.archiveForControl("two", "peer", bind));
+            verify(second, never()).run();
+            expiry.put("two", System.nanoTime() - 1);
+            assertNull(listener.archiveForControl("two", "peer", bind));
+            listener.expireAdaptedArchiveCalls();
+            verify(second).run();
+            assertEquals(0, sessions.size());
+            assertEquals(0, incoming.size());
+        }
     }
 }

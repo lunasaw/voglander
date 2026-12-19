@@ -69,6 +69,9 @@ if [[ ${CASCADE_PROFILEG_VERIFY:-false} == true ]]; then
   : "${CASCADE_PROFILEG_CAMERA:?strict profile-g RTSP stub path}"
   archive_options=(--voglander.onvif.cascade-archive.enabled=true --voglander.onvif.cascade-archive.worker="$CASCADE_PROFILEG_WORKER"
     --voglander.onvif.cascade-archive.local-rtmp-port=11935)
+  if [[ ${CASCADE_PROFILEG_CONTROL_ENABLED:-false} == true ]]; then
+    archive_options+=(--voglander.onvif.cascade-archive.control-enabled=true)
+  fi
   camera_options=(--replay-rtsp rtsp://127.0.0.1:38554/archive/ --archive-start 2026-06-01T08:00:00Z --archive-end 2026-06-01T08:10:00Z)
   for spec in a:red b:blue seek:lime; do
     IFS=: read -r name color <<<"$spec"
@@ -76,7 +79,7 @@ if [[ ${CASCADE_PROFILEG_VERIFY:-false} == true ]]; then
       -c:v libx264 -tune zerolatency -profile:v baseline -g 1 -f h264 "$run/lower/$name.h264"
   done
   PROFILE_G_CLIP_A="$run/lower/a.h264" PROFILE_G_CLIP_B="$run/lower/b.h264" PROFILE_G_CLIP_SEEK="$run/lower/seek.h264" PROFILE_G_FRAMES=60 \
-    python3 "$CASCADE_PROFILEG_CAMERA" >"$run/lower/profileg-wire.jsonl" 2>"$run/lower/profileg-stub.err" & pids+=("$!")
+    PROFILE_G_CONTROLS="${CASCADE_PROFILEG_CONTROL_VERIFY:-false}" python3 "$CASCADE_PROFILEG_CAMERA" >"$run/lower/profileg-wire.jsonl" 2>"$run/lower/profileg-stub.err" & pids+=("$!")
 fi
 recovery_options=()
 if [[ ${CASCADE_RECOVERY_VERIFY:-false} == true ]]; then
