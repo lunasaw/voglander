@@ -6,7 +6,7 @@
     "voglander-web/src/test/java/io/github/lunasaw/voglander/manager/manager/StreamProxySqlTest.java",
     "voglander-web/src/test/java/io/github/lunasaw/voglander/service/stream/StreamProxyScheduledSyncTest.java"
   ],
-  "reason": "#432 在线探测返回时复核代理代次、在途操作、节点、启用状态、扩展和上下线。验证同值删建、并发与拒绝、SQLite 旧快照、提交和回滚后的 Redis 双键、原定时开关、分页计数及缺节点行为。",
+  "reason": "#432 在线探测返回时复核代次、操作、节点、启用状态、扩展和上下线。验证同值删建、停流无回调、改绑与并发、重建或禁用写入失败、已确认停流但保留原行、删除重试及归属、SQLite 旧快照、Redis 双键、定时开关、分页计数和缺节点行为。",
   "fixture": "redis",
   "tests": [
     "io.github.lunasaw.voglander.manager.manager.StreamProxySqlTest#probeRejectsIdenticalReplacementOnWrite",
@@ -20,9 +20,23 @@
     "io.github.lunasaw.voglander.manager.manager.StreamProxySqlTest#probeRollsBackAndEvictsRedisOnlyAfterCommit",
     "io.github.lunasaw.voglander.manager.manager.StreamProxySqlTest#syncTraversesPagesInOrder",
     "io.github.lunasaw.voglander.manager.manager.StreamProxySqlTest#scheduledSyncSelectsEnabledAndWritesChangedStatusOnly",
+    "io.github.lunasaw.voglander.manager.manager.StreamProxySqlTest#probeRejectsCompletedStopOnWrite",
+    "io.github.lunasaw.voglander.manager.manager.StreamProxySqlTest#probeRejectsCompletedStopOnNoChange",
+    "io.github.lunasaw.voglander.manager.manager.StreamProxySqlTest#stopDoesNotAdvanceReplacementOrAnotherOwner",
+    "io.github.lunasaw.voglander.manager.manager.StreamProxySqlTest#failedAndSkippedStopPreserveGeneration",
+    "io.github.lunasaw.voglander.manager.manager.StreamProxySqlTest#probeRejectsConfirmedStopWhenDeleteRetainsRow",
+    "io.github.lunasaw.voglander.manager.manager.StreamProxySqlTest#confirmedStopRotatesWhenFinalDeletePredicateFails",
+    "io.github.lunasaw.voglander.manager.manager.StreamProxySqlTest#probeRejectsStopBeforeFailedStatusWrite",
+    "io.github.lunasaw.voglander.manager.manager.StreamProxySqlTest#unknownStopPreventsStartButAllowsExplicitRetry",
+    "io.github.lunasaw.voglander.manager.manager.StreamProxySqlTest#lateOwnerCannotCompleteOrReleaseAnotherOperation",
+    "io.github.lunasaw.voglander.manager.manager.StreamProxySqlTest#confirmedOfflineStillDeletesOnlyOriginalOnlineTarget",
+    "io.github.lunasaw.voglander.manager.manager.StreamProxySqlTest#restartOwnsIntentUntilSameKeyWriteCompletes",
+    "io.github.lunasaw.voglander.manager.manager.StreamProxySqlTest#startAndSecondDeleteCannotOvertakePendingDelete",
+    "io.github.lunasaw.voglander.manager.manager.StreamProxySqlTest#successfulStopWithPresentOrUnknownRemoteProxyRetainsRow",
     "io.github.lunasaw.voglander.service.stream.StreamProxyScheduledSyncTest#testScheduledTaskSkippedWhenDisabled",
     "io.github.lunasaw.voglander.service.stream.StreamProxyScheduledSyncTest#testScheduledTaskRunsWhenEnabled",
     "io.github.lunasaw.voglander.service.stream.StreamProxyScheduledSyncTest#testManualSyncAlwaysRunsRegardlessOfSwitch",
-    "io.github.lunasaw.voglander.service.stream.StreamProxyScheduledSyncTest#falseCountsButExceptionDoesNotAndNextPageWaits"
+    "io.github.lunasaw.voglander.service.stream.StreamProxyScheduledSyncTest#falseCountsButExceptionDoesNotAndNextPageWaits",
+    "io.github.lunasaw.voglander.service.stream.StreamProxyLifecycleTest#deleteUsesPersistedIdentityAndTerminatesOnce"
   ]
 }

@@ -68,6 +68,15 @@ public interface StreamProxyMapper extends BaseMapper<StreamProxyDO> {
         """)
     int finishOperation(@Param("id") Long id, @Param("operation") String operation, @Param("next") String next);
 
+    /** 同一条语句释放操作并阻断旧探测。若回调已换代，只释放自己的操作号。 */
+    @Update("""
+        UPDATE tb_stream_proxy_lifecycle
+        SET operation_id=NULL, generation=CASE WHEN generation=#{expected} THEN #{next} ELSE generation END
+        WHERE proxy_id=#{id} AND operation_id=#{operation}
+        """)
+    int finishStopped(@Param("id") Long id, @Param("operation") String operation,
+        @Param("expected") String expected, @Param("next") String next);
+
     /**
      * 与触发器保持主表、旁表的加锁顺序。SQLite 在随后的代次 CAS 时获取写锁。
      * MySQL 1442 禁止主表 DML 同时读取触发器写入的旁表，不能将校验内联进主表 DML。

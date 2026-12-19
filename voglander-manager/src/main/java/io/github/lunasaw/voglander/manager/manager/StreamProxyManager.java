@@ -677,6 +677,12 @@ public class StreamProxyManager {
         lifecycle().finishOperation(intent.target().row().getId(), intent.id(), next);
     }
 
+    /** 远端已停流，即使未收到下线回调或后续业务写入回滚，也不能接受停流前的探测。 */
+    public void finishStopped(Operation intent) {
+        var target = intent.target();
+        lifecycle().finishStopped(target.row().getId(), intent.id(), target.generation(), UUID.randomUUID().toString());
+    }
+
     public boolean updateOwned(Operation intent, StreamProxyDTO change) {
         var key = new StreamProxyDTO();
         key.setId(intent.target().row().getId());
@@ -727,7 +733,11 @@ public class StreamProxyManager {
         }
         var confirmed = new Operation(target, committing);
         if (!streamProxyService.remove(deletionQuery(confirmed, filter, true))) {
-            finish(confirmed, false);
+            if (StringUtils.hasText(row.getProxyKey())) {
+                finishStopped(confirmed);
+            } else {
+                finish(confirmed, false);
+            }
             return false;
         }
         clearCache(row.getId(), row.getProxyKey(), null);

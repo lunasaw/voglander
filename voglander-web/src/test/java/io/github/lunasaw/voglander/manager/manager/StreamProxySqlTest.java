@@ -1174,6 +1174,143 @@ class StreamProxySqlTest {
     }
 
     @Test
+    void stopDoesNotAdvanceReplacementOrAnotherOwner() {
+        seed(1, 1, "node", initialExtend());
+        var changed = new ArrayList<StreamProxyManager.Target>();
+        doAnswer(call -> {
+            assertTrue(manager.updateStreamProxyOnlineStatus(1L, 1, "并发上线"));
+            changed.add(manager.targetById(1L));
+            return ResultDTOUtils.success(deletionFlag("true"));
+        }).when(remote).deleteStreamProxy(any());
+        assertTrue(lifecycle.stopStreamProxy(1L));
+        var registered = manager.targetById(1L);
+        assertNotNull(changed.get(0).operation());
+        assertNull(registered.operation());
+        assertEquals(changed.get(0).generation(), registered.generation());
+        assertEquals(changed.get(0).row(), registered.row());
+
+        for (boolean replaced : List.of(false, true)) {
+            var successor = new ArrayList<StreamProxyManager.Operation>();
+            doAnswer(call -> {
+                var active = manager.targetById(1L);
+                if (replaced) {
+                    db.update("DELETE FROM tb_stream_proxy WHERE id=1");
+                    seed(1, 1, "node", initialExtend());
+                } else {
+                    manager.finish(new StreamProxyManager.Operation(active, active.operation()), false);
+                }
+                var next = manager.begin(manager.targetById(1L), false);
+                assertNotNull(next);
+                successor.add(next);
+                return ResultDTOUtils.success(deletionFlag("true"));
+            }).when(remote).deleteStreamProxy(any());
+            assertTrue(lifecycle.stopStreamProxy(1L));
+            var next = successor.get(0);
+            var current = manager.targetById(1L);
+            assertEquals(next.target().generation(), current.generation());
+            assertEquals(next.target().row(), current.row());
+            assertEquals(next.id(), current.operation());
+            manager.finish(next, false);
+        }
+        verify(remote, times(3)).deleteStreamProxy(any());
+    }
+
+    @Test
+    void failedAndSkippedStopPreserveGeneration() {
+        seed(1, 1, "node", initialExtend());
+        seed(2, 1, "missing", initialExtend());
+        seed(3, 1, "disabled", initialExtend());
+        seed(4, 1, null, initialExtend());
+        seed(5, 1, "node", initialExtend());
+        db.update("UPDATE tb_stream_proxy SET proxy_key=NULL WHERE id=5");
+        var disabled = new MediaNodeDTO();
+        disabled.setEnabled(false);
+        when(nodes.getDTOByServerId("disabled")).thenReturn(disabled);
+        var before = probeRows();
+        var delayed = warm(1L, "key:key1");
+        for (long id = 2; id <= 6; id++) {
+            assertTrue(lifecycle.stopStreamProxy(id));
+        }
+        verifyNoInteractions(remote);
+        assertEquals(before, probeRows());
+        when(remote.deleteStreamProxy(any()))
+            .thenReturn(ResultDTOUtils.failure(500, "failed", deletionFlag("false")))
+            .thenThrow(new IllegalStateException("timeout"));
+        assertFalse(lifecycle.stopStreamProxy(1L));
+        assertEquals(before, probeRows());
+        assertThrows(IllegalStateException.class, () -> lifecycle.stopStreamProxy(1L));
+        assertEquals(before, probeRows());
+        assertWarm(1L, "key:key1");
+        verifyNoInteractions(delayed);
+        verify(remote, times(2)).deleteStreamProxy(any());
+    }
+
+    @Test
+    void probeRejectsConfirmedStopWhenDeleteRetainsRow() {
+        seed(1, 1, "node", initialExtend());
+        var before = manager.targetById(1L);
+        when(remote.deleteStreamProxy(any())).thenReturn(ResultDTOUtils.success(deletionFlag("true")));
+        when(remote.confirmsProxyAbsent(any())).thenReturn(false);
+        var filter = new StreamProxyDTO();
+        filter.setId(1L);
+        rejectChangeDuringProbe(() -> assertFalse(lifecycle.removeBatch(filter)));
+        var after = manager.targetById(1L);
+        assertNull(after.operation());
+        assertNotEquals(before.generation(), after.generation());
+        assertEquals(before.row(), after.row());
+        verify(remote).deleteStreamProxy(any());
+    }
+
+    @Test
+    void confirmedStopRotatesWhenFinalDeletePredicateFails() {
+        seed(1, 1, "node", initialExtend());
+        var before = manager.targetById(1L);
+        when(remote.deleteStreamProxy(any())).thenReturn(ResultDTOUtils.success(deletionFlag("false")));
+        when(remote.confirmsProxyAbsent(any())).thenReturn(true).thenAnswer(call -> {
+            db.update("UPDATE tb_stream_proxy SET description='keep' WHERE id=1");
+            return true;
+        });
+        var filter = new StreamProxyDTO();
+        filter.setId(1L);
+        filter.setDescription("");
+        assertFalse(lifecycle.removeBatch(filter));
+        var after = manager.targetById(1L);
+        assertNull(after.operation());
+        assertNotEquals(before.generation(), after.generation());
+        assertEquals("keep", after.row().getDescription());
+        verify(remote, times(2)).confirmsProxyAbsent(any());
+    }
+
+    @Test
+    void probeRejectsStopBeforeFailedStatusWrite() {
+        seed(1, 1, "node", initialExtend());
+        seed(2, 1, "node", initialExtend());
+        when(remote.deleteStreamProxy(any())).thenReturn(ResultDTOUtils.success(deletionFlag("true")));
+        // 远端已确认停流，本地因 app/stream 唯一约束回滚。不能再接收停流前的探测。
+        for (boolean recreate : List.of(false, true)) {
+            var before = manager.targetById(1L);
+            var change = new StreamProxyDTO();
+            change.setId(1L);
+            change.setStatus(0);
+            change.setApp("live");
+            change.setStream("cam2");
+            change.setUrl("source");
+            rejectChangeDuringProbe(() -> assertThrows(ServiceException.class, () -> {
+                if (recreate) {
+                    lifecycle.updateStreamProxyWithRecreation(change);
+                } else {
+                    lifecycle.updateStreamProxyStatus(change);
+                }
+            }));
+            var after = manager.targetById(1L);
+            assertNull(after.operation());
+            assertNotEquals(before.generation(), after.generation());
+            assertEquals(before.row(), after.row());
+        }
+        verify(remote, times(2)).deleteStreamProxy(any());
+    }
+
+    @Test
     void syncTraversesPagesInOrder() {
         for (int id = 102; id > 0; id--) {
             seed(id, 1, "node" + id, null);
