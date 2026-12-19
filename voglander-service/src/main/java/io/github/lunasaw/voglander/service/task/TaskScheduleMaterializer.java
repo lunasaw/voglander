@@ -1,7 +1,9 @@
 package io.github.lunasaw.voglander.service.task;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Supplier;
@@ -22,6 +24,7 @@ final class TaskScheduleMaterializer implements DueTaskMaterializer {
     private final BizTaskExecutionManager executionManager;
     private final BizTaskManager taskManager;
     private final Clock clock;
+    private final BusinessTaskMetrics metrics;
     private final int defaultMaxAttempts;
     private final int catchupBatchSize;
     private final Supplier<String> executionIdSupplier;
@@ -43,6 +46,15 @@ final class TaskScheduleMaterializer implements DueTaskMaterializer {
     TaskScheduleMaterializer(TaskSchedulePlanner planner, BizTaskExecutionManager executionManager,
         BizTaskManager taskManager, Clock clock, int defaultMaxAttempts, int catchupBatchSize,
         Supplier<String> executionIdSupplier, TaskTerminalStateEvaluator terminalStateEvaluator) {
+        this(planner, executionManager, taskManager, clock, defaultMaxAttempts, catchupBatchSize,
+            executionIdSupplier, terminalStateEvaluator, null);
+    }
+
+    TaskScheduleMaterializer(TaskSchedulePlanner planner, BizTaskExecutionManager executionManager,
+        BizTaskManager taskManager, Clock clock, int defaultMaxAttempts, int catchupBatchSize,
+        Supplier<String> executionIdSupplier, TaskTerminalStateEvaluator terminalStateEvaluator,
+        BusinessTaskMetrics metrics) {
+        this.metrics = metrics;
         this.planner = Objects.requireNonNull(planner, "planner");
         this.executionManager = Objects.requireNonNull(executionManager, "executionManager");
         this.taskManager = Objects.requireNonNull(taskManager, "taskManager");
@@ -66,6 +78,7 @@ final class TaskScheduleMaterializer implements DueTaskMaterializer {
             throw invalid("Task version is invalid at the schedule cursor boundary");
         }
         LocalDateTime batchTime = LocalDateTime.now(clock);
+        var lags = new ArrayList<Duration>();
         int materialized = 0;
         while (materialized < catchupBatchSize && task.getNextPlanTime() != null
             && !task.getNextPlanTime().isAfter(batchTime)) {
@@ -87,7 +100,12 @@ final class TaskScheduleMaterializer implements DueTaskMaterializer {
             }
             advanceLocalCursor(task, point);
             markNaturalTerminal(task, batchTime);
+            if (inserted && metrics != null) lags.add(Duration.between(point.plannedAt(), batchTime));
             materialized++;
+        }
+        if (!lags.isEmpty()) {
+            String type = task.getTaskType();
+            metrics.afterCommit(() -> lags.forEach(lag -> metrics.recordSchedulerLag(type, lag)));
         }
     }
 
