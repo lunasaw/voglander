@@ -1,0 +1,30 @@
+{
+  "requests": {
+    "index": "{\"nodeId\":\"node-a\",\"deviceId\":\"34020000001320000011\",\"channelId\":\"34020000001320000001\",\"from\":1767258000000,\"to\":1767258012000}",
+    "indexB": "{\"nodeId\":\"node-b\",\"deviceId\":\"34020000001320000011\",\"channelId\":\"34020000001320000001\",\"from\":1767258000000,\"to\":1767258012000}",
+    "grant": "{\"nodeId\":\"node-a\",\"deviceId\":\"34020000001320000011\",\"channelId\":\"34020000001320000001\",\"key\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
+    "invalid": "{\"nodeId\":\"node-a\",\"deviceId\":\"34020000001320000011\",\"channelId\":\"34020000001320000001\",\"from\":1767258000000,\"to\":1767258000000}",
+    "indexOnvif": "{\"nodeId\":\"node-a\",\"deviceId\":\"00000000-1111-2222-3333-444444444444\",\"channelId\":\"main\",\"from\":1767258000000,\"to\":1767258012000}",
+    "grantOnvif": "{\"nodeId\":\"node-a\",\"deviceId\":\"00000000-1111-2222-3333-444444444444\",\"channelId\":\"main\",\"key\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\"}"
+  },
+  "responses": {
+    "400": "{\"code\":400,\"msg\":\"录像请求参数无效\"}",
+    "401": "{\"code\":401,\"msg\":\"未登录或 token 已过期\"}",
+    "403": "{\"code\":403,\"msg\":\"无权限执行此操作\"}",
+    "404": "{\"code\":404,\"msg\":\"录像节点或片段不可用\"}",
+    "503": "{\"code\":503,\"msg\":\"录像归档暂不可用\"}",
+    "index": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"indexed\":1,\"complete\":true}}",
+    "list": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"segments\":[{\"key\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"nodeId\":\"node-a\",\"deviceId\":\"34020000001320000011\",\"channelId\":\"34020000001320000001\",\"startedAt\":1767258000000,\"closedAt\":1767258006000,\"bytes\":1024}],\"complete\":true}}",
+    "multi": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"segments\":[{\"key\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"nodeId\":\"node-a\",\"deviceId\":\"34020000001320000011\",\"channelId\":\"34020000001320000001\",\"startedAt\":1767258000000,\"closedAt\":1767258006000,\"bytes\":1024},{\"key\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"nodeId\":\"node-b\",\"deviceId\":\"34020000001320000011\",\"channelId\":\"34020000001320000001\",\"startedAt\":1767258000000,\"closedAt\":1767258006000,\"bytes\":1024}],\"complete\":true}}",
+    "empty": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"segments\":[],\"complete\":true}}",
+    "timeline": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"segments\":[{\"key\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"nodeId\":\"node-a\",\"deviceId\":\"34020000001320000011\",\"channelId\":\"34020000001320000001\",\"startedAt\":1767258000000,\"closedAt\":1767258006000,\"bytes\":1024}],\"complete\":true,\"gaps\":[{\"from\":1767258006000,\"to\":1767258012000}]}}",
+    "overlap": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"segments\":[{\"key\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"nodeId\":\"node-a\",\"deviceId\":\"34020000001320000011\",\"channelId\":\"34020000001320000001\",\"startedAt\":1767258000000,\"closedAt\":1767258006000,\"bytes\":1024},{\"key\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"nodeId\":\"node-b\",\"deviceId\":\"34020000001320000011\",\"channelId\":\"34020000001320000001\",\"startedAt\":1767258000000,\"closedAt\":1767258006000,\"bytes\":1024}],\"complete\":true,\"gaps\":[{\"from\":1767258006000,\"to\":1767258012000}]}}",
+    "emptyTimeline": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"segments\":[],\"complete\":true,\"gaps\":[{\"from\":1767258000000,\"to\":1767258012000}]}}",
+    "grant": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"ticket\":\"synthetic-ticket\",\"expiresAt\":1767258312000}}",
+    "emptyIndex": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"indexed\":0,\"complete\":true}}",
+    "listOnvif": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"segments\":[{\"key\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"nodeId\":\"node-a\",\"deviceId\":\"00000000-1111-2222-3333-444444444444\",\"channelId\":\"main\",\"startedAt\":1767258000000,\"closedAt\":1767258006000,\"bytes\":1024}],\"complete\":true}}",
+    "pageB": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"segments\":[{\"key\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"nodeId\":\"node-b\",\"deviceId\":\"34020000001320000011\",\"channelId\":\"34020000001320000001\",\"startedAt\":1767258000000,\"closedAt\":1767258006000,\"bytes\":1024}],\"complete\":true}}",
+    "partialIndex": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"indexed\":0,\"complete\":false}}",
+    "partialTimeline": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"segments\":[],\"complete\":false,\"gaps\":[]}}"
+  }
+}
