@@ -112,20 +112,15 @@ class ZlmMediaSnapshotAdapterTest {
 
     @Test
     void capture_shouldRejectExactDefaultSnapshotDigestAndDeleteTemporaryFile() throws Exception {
-        NodeService nodes = mock(NodeService.class);
-        when(nodes.getAvailableNode("node-1")).thenReturn(node("node-1", "http://zlm", "secret"));
-        var adapter = new ZlmMediaSnapshotAdapter(nodes);
+        var adapter = adapterWithNode();
         AtomicReference<Path> owned = new AtomicReference<>();
         byte[] png = sameSizePng();
-        // The actual logo stays in the ZLM image. Supply only its verified SHA-256 here.
-        MessageDigest digest = mock(MessageDigest.class);
-        when(digest.digest(any(byte[].class))).thenReturn(HexFormat.of().parseHex(
-            "6f65f2ae557b45827bb84f18b5bd2ccf3c12100061aaaa0cfcb3f04cb574bf2c"));
+        MessageDigest digest = defaultSnapshotDigest();
         try (var zlm = mockStatic(ZlmRestService.class);
              var digests = mockStatic(MessageDigest.class, org.mockito.Mockito.CALLS_REAL_METHODS)) {
             returnSnapshot(zlm, owned, png);
             digests.when(() -> MessageDigest.getInstance("SHA-256")).thenReturn(digest);
-            var command = new MediaSnapshotCommand("node-1", "http://camera/live.flv?key=private", 15);
+            var command = MediaSnapshotCommand.forImageCollection("node-1", "http://camera/live.flv?key=private", 15);
             IOException error = assertThrows(IOException.class, () -> {
                 try (var ignored = adapter.capture(command)) { }
             });
@@ -136,15 +131,32 @@ class ZlmMediaSnapshotAdapterTest {
     }
 
     @Test
+    void capture_shouldPreserveDefaultSnapshotForExistingCallers() throws Exception {
+        var adapter = adapterWithNode();
+        AtomicReference<Path> owned = new AtomicReference<>();
+        byte[] png = sameSizePng();
+        MessageDigest digest = defaultSnapshotDigest();
+        try (var zlm = mockStatic(ZlmRestService.class);
+             var digests = mockStatic(MessageDigest.class, org.mockito.Mockito.CALLS_REAL_METHODS)) {
+            returnSnapshot(zlm, owned, png);
+            digests.when(() -> MessageDigest.getInstance("SHA-256")).thenReturn(digest);
+            var command = new MediaSnapshotCommand("node-1", "http://camera/live.flv?key=private", 15);
+            try (var snapshot = adapter.capture(command)) {
+                assertArrayEquals(png, snapshot.inputStream().readAllBytes());
+            }
+            assertFalse(Files.exists(owned.get()));
+            org.mockito.Mockito.verifyNoInteractions(digest);
+        }
+    }
+
+    @Test
     void capture_shouldPreserveDifferentPngOfSameLengthAndDimensions() throws Exception {
-        NodeService nodes = mock(NodeService.class);
-        when(nodes.getAvailableNode("node-1")).thenReturn(node("node-1", "http://zlm", "secret"));
-        var adapter = new ZlmMediaSnapshotAdapter(nodes);
+        var adapter = adapterWithNode();
         AtomicReference<Path> owned = new AtomicReference<>();
         byte[] png = sameSizePng();
         try (var zlm = mockStatic(ZlmRestService.class)) {
             returnSnapshot(zlm, owned, png);
-            var command = new MediaSnapshotCommand("node-1", "http://camera/hls.m3u8", 15);
+            var command = MediaSnapshotCommand.forImageCollection("node-1", "http://camera/hls.m3u8", 15);
             try (var snapshot = adapter.capture(command)) {
                 assertEquals(47_255, snapshot.contentLength());
                 byte[] actual = snapshot.inputStream().readAllBytes();
@@ -155,6 +167,20 @@ class ZlmMediaSnapshotAdapterTest {
             }
             assertFalse(Files.exists(owned.get()));
         }
+    }
+
+    private static ZlmMediaSnapshotAdapter adapterWithNode() {
+        NodeService nodes = mock(NodeService.class);
+        when(nodes.getAvailableNode("node-1")).thenReturn(node("node-1", "http://zlm", "secret"));
+        return new ZlmMediaSnapshotAdapter(nodes);
+    }
+
+    private static MessageDigest defaultSnapshotDigest() {
+        // The actual logo stays in the ZLM image. Supply only its verified SHA-256 here.
+        MessageDigest digest = mock(MessageDigest.class);
+        when(digest.digest(any(byte[].class))).thenReturn(HexFormat.of().parseHex(
+            "6f65f2ae557b45827bb84f18b5bd2ccf3c12100061aaaa0cfcb3f04cb574bf2c"));
+        return digest;
     }
 
     private static void returnSnapshot(MockedStatic<ZlmRestService> zlm, AtomicReference<Path> owned, byte[] bytes) {

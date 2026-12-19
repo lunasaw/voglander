@@ -64,7 +64,7 @@ public class ZlmMediaSnapshotAdapter implements MediaSnapshotAdapter {
             if (size <= 0) {
                 throw new IOException("ZLM snapshot response is empty or escaped temporary path");
             }
-            if (size == DEFAULT_SNAPSHOT_SIZE && isDefaultSnapshot(canonical)) {
+            if (command.rejectPlaceholder() && size == DEFAULT_SNAPSHOT_SIZE && isDefaultSnapshot(canonical)) {
                 throw new IOException("ZLM returned its default snapshot placeholder");
             }
             InputStream input = Files.newInputStream(canonical);

@@ -276,6 +276,12 @@ class ImageCollectionTaskHandlerExecutionTest {
         assertTrue(decision.isRetryable());
         assertEquals("IMAGE_HANDLER_FAILED", decision.failureCode());
         assertEquals("image collection failed", decision.failureMessage());
+        var request = org.mockito.ArgumentCaptor.forClass(MediaSnapshotCommand.class);
+        verify(snapshotAdapter).capture(request.capture());
+        assertTrue(request.getValue().rejectPlaceholder());
+        assertEquals("node-1", request.getValue().nodeServerId());
+        assertEquals("http://camera/live.flv", request.getValue().snapshotUrl());
+        assertEquals(new ImageProperties().getSnapshot().getTimeoutSeconds(), request.getValue().timeoutSeconds());
         verify(media).stopLive("stream-shared");
         org.mockito.Mockito.verifyNoMoreInteractions(media);
         org.mockito.Mockito.verifyNoInteractions(storage, validation, participant);
