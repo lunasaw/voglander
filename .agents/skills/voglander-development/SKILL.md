@@ -1,6 +1,6 @@
 ---
 name: voglander-development
-description: Voglander 后端开发与交验入口。用于功能、修复、重构、审查、工程文档、菜单、SIP 与日志排障，按影响选择 Mock 数据的接口契约测试、工程门禁与独立 QA。
+description: Voglander 后端开发与交验入口。用于功能、修复、重构、审查、工程文档、菜单、SIP 与日志排障、CI 结果核对和分支合并。按影响选择 Mock 数据的接口契约测试、工程门禁与独立 QA。
 ---
 
 # 从一句需求到验收
@@ -33,6 +33,7 @@ description: Voglander 后端开发与交验入口。用于功能、修复、重
 |缓存、事务、锁|数据 LOCK-01/TX-01/MGR-01|模拟缓存过期、超时、租期易主与并发换代，核错误、幂等和状态|
 |代码重构、PR 规范审查|边界 ARC-01、接口 CODE-01，按差异叠加上列|原调用者与异常行为，核对应工程检查和契约差分|
 |历史违规治理|按[债务流程](../voglander-debt/SKILL.md)取原判及退出条件|原行为、指纹计数和已授权的清退证据|
+|核对 CI、合入 dev 或完整合入主干|按[交付核对](references/operations.md#后端合并与自动检查)区分触发事件与必需检查|锁定来源和目标提交，回读合并结果，分开报告已合入、仍在跑和实际阻塞项|
 |仅文档|CODE-01，核示例及相对引用|git diff --check，python3 -B scripts/governance/gate.py docs，另查扫描外链接|
 
 ## 现有专项的交接
