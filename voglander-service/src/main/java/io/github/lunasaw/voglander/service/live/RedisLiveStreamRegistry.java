@@ -47,8 +47,16 @@ public class RedisLiveStreamRegistry implements CaptureReferences.Registry {
         """
         local owned = redis.call('HLEN', KEYS[2])
         local v = redis.call('DECR', KEYS[1])
-        -- An anonymous stop may have consumed a capture. Never charge a subsequent viewer for it.
-        if v < owned and owned > 0 then redis.call('DEL', KEYS[2], KEYS[3]) end
+        -- Only the last, unmatched stop needs to check for a durable recording holder.
+        if v < owned and owned > 0 then
+            for _, value in ipairs(redis.call('HVALS', KEYS[2])) do
+                local ok, item = pcall(cjson.decode, value)
+                if ok and type(item) == 'table' and type(item.owner) == 'table'
+                    and item.owner.taskId == 'recording-plan' then return redis.call('INCR', KEYS[1]) end
+            end
+            -- An anonymous stop may have consumed a capture. Never charge a subsequent viewer for it.
+            redis.call('DEL', KEYS[2], KEYS[3])
+        end
         if v < 0 then redis.call('SET', KEYS[1], '0') return 0 end
         return v
         """, Long.class);
@@ -212,6 +220,18 @@ public class RedisLiveStreamRegistry implements CaptureReferences.Registry {
             previous.encoded() == null ? "" : previous.encoded(), first == null ? "" : JSON.toJSONString(first),
             Long.toString(ttlSeconds), capture, attempt);
         return result == null ? -1 : result;
+    }
+
+    @Override
+    public Receipt findReceipt(String streamId, String acquisition) {
+        // The maintenance cursor only visits one page. Absence there cannot prove a release.
+        Object value = stringRedisTemplate.opsForHash().get(captureKey(streamId), acquisition);
+        if (value == null) return null;
+        Receipt receipt = JSON.parseObject((String) value, Receipt.class);
+        if (receipt == null || !acquisition.equals(receipt.acquisition()) || !streamId.equals(receipt.streamId())) {
+            throw new IllegalStateException("录像持有凭据不匹配");
+        }
+        return receipt;
     }
 
     @Override

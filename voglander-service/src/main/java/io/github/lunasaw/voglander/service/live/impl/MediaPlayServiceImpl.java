@@ -38,6 +38,7 @@ import io.github.lunasaw.voglander.manager.manager.MediaSessionManager;
 import io.github.lunasaw.voglander.repository.cache.redis.RedisLockUtil;
 import io.github.lunasaw.voglander.repository.cache.redis.RedisLockUtil.Fence;
 import io.github.lunasaw.voglander.service.live.CloudRecordingService;
+import io.github.lunasaw.voglander.service.live.RecordingReference;
 import io.github.lunasaw.voglander.service.live.CaptureReferences;
 import io.github.lunasaw.voglander.service.live.CaptureReferences.Receipt;
 import io.github.lunasaw.voglander.service.live.LiveSessionInfo;
@@ -77,7 +78,7 @@ import java.time.Duration;
  */
 @Slf4j
 @Service
-public class MediaPlayServiceImpl implements CaptureReferences.Source {
+public class MediaPlayServiceImpl implements CaptureReferences.Source, RecordingReference {
 
     /** ZLM 收流 app（直播流统一落在 rtp 应用下） */
     private static final String  ZLM_APP             = MediaSessionConstant.ZLM_APP;
@@ -187,12 +188,47 @@ public class MediaPlayServiceImpl implements CaptureReferences.Source {
 
     private static final class Capture {
         final CaptureReferences.Owner owner;
+        java.util.function.Consumer<Receipt> beforeAcquire;
         Receipt receipt;
         LiveSessionInfo session;
 
         Capture(CaptureReferences.Owner owner) {
             this.owner = owner;
         }
+    }
+
+    @Override
+    public LivePlayDTO acquire(LiveStartDTO dto, CaptureReferences.Owner owner, java.util.function.Consumer<Receipt> beforeAcquire) {
+        var capture = new Capture(owner);
+        capture.beforeAcquire = Objects.requireNonNull(beforeAcquire);
+        return establish(dto, null, null, null, false, capture);
+    }
+
+    @Override
+    public boolean renew(String streamId, String acquisition, CaptureReferences.Owner owner) {
+        var renewed = new java.util.concurrent.atomic.AtomicBoolean();
+        withStreamLock(streamId, token -> {
+            var receipt = captureRegistry().findReceipt(streamId, acquisition);
+            if (receipt == null || !owner.equals(receipt.owner())) return;
+            var row = mediaSessionManager.getByStreamId(streamId);
+            if (!receipt.matches(row, liveStreamRegistry.getSession(streamId)) || hasRecovery(row)) return;
+            renewLocked(streamId);
+            renewed.set(true);
+        });
+        return renewed.get();
+    }
+
+    @Override
+    public void release(String streamId, String acquisition, CaptureReferences.Owner owner) {
+        withStreamLock(streamId, token -> {
+            var receipt = captureRegistry().findReceipt(streamId, acquisition);
+            if (receipt == null) return;
+            if (!owner.equals(receipt.owner())) throw new ServiceException(ServiceExceptionEnum.STREAM_NOT_READY);
+            consumeCapture(receipt, redisLockUtil.fence(LOCK_PREFIX + streamId, token), false);
+            if (captureRegistry().findReceipt(streamId, acquisition) != null) {
+                throw new ServiceException(ServiceExceptionEnum.STREAM_NOT_READY);
+            }
+        });
     }
 
     @Override
@@ -369,7 +405,7 @@ public class MediaPlayServiceImpl implements CaptureReferences.Source {
                 long ref = confirmReference(streamId, previous, info, lockValue, fence, current, capture);
                 LivePlayDTO response = buildDTO(streamId, info, ref);
                 if (cascade) relayNode.set(node);
-                else reconcileRecording(node.getServerId(), streamId);
+                else if (capture == null || capture.beforeAcquire == null) reconcileRecording(node.getServerId(), streamId);
                 established = true;
                 if (future.isFromHook()) publishReady(streamId);
                 forgetReferenceReceipt(streamId, lockValue);
@@ -458,7 +494,7 @@ public class MediaPlayServiceImpl implements CaptureReferences.Source {
         LiveSessionInfo existing = previous.info();
         try {
             long ref = confirmReference(streamId, previous, null, attempt, fence, owner, capture);
-            reconcileRecording(existing.getNodeServerId(), streamId);
+            if (capture == null || capture.beforeAcquire == null) reconcileRecording(existing.getNodeServerId(), streamId);
             LivePlayDTO result = buildDTO(streamId, existing, ref);
             forgetReferenceReceipt(streamId, attempt);
             return result;
@@ -487,6 +523,10 @@ public class MediaPlayServiceImpl implements CaptureReferences.Source {
                 var receipt = new Receipt(capture.owner, streamId, row.getId(), info.getCallId(),
                     info.getNodeServerId(), info.getEstablishmentId(), attempt);
                 if (receipt.matches(row, info)) capture.receipt = receipt;
+            }
+            if (capture.beforeAcquire != null) {
+                if (capture.receipt == null) throw new ServiceException(ServiceExceptionEnum.STREAM_NOT_READY);
+                capture.beforeAcquire.accept(capture.receipt);
             }
         }
         long ref = capture != null && capture.receipt != null

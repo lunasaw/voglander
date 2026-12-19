@@ -12,7 +12,8 @@ public final class TaskConstant {
 
     /** Domain handlers remain available to the worker, independently of public task permissions. */
     public static final String IPTV_SYNC = "IPTV_SYNC";
-    public static final java.util.Set<String> DOMAIN_ONLY_TYPES = java.util.Set.of(IPTV_SYNC);
+    public static final String RECORDING_PLAN = "RECORDING_PLAN";
+    public static final java.util.Set<String> DOMAIN_ONLY_TYPES = java.util.Set.of(IPTV_SYNC, RECORDING_PLAN);
 
     public static boolean isDomainOnly(String type) {
         return type != null && DOMAIN_ONLY_TYPES.contains(type.strip().toUpperCase(java.util.Locale.ROOT));

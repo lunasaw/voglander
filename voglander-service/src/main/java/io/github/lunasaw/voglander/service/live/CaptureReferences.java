@@ -57,10 +57,15 @@ public class CaptureReferences {
         long acquireCapture(Receipt receipt, Snapshot previous, LiveSessionInfo first, Fence fence, long ttl);
         long releaseCapture(Receipt receipt, Snapshot current, Fence fence, long ttl, int pendingSeconds);
         List<Receipt> captures(String streamId);
+        default Receipt findReceipt(String streamId, String acquisition) {
+            throw new UnsupportedOperationException("不支持按持有凭据核实引用");
+        }
     }
 
     /** A timeout or a cancellation request alone proves nothing. Only committed transitions revoke a claim. */
     public boolean retired(Owner owner, MediaSessionDTO row) {
+        // Plan references span many task attempts. Only the durable recording generation may retire them.
+        if ("recording-plan".equals(owner.taskId())) return false;
         var execution = executions.getForClaim(owner.executionId);
         if (execution == null || !owner.executionId.equals(execution.getExecutionId())
             || !owner.taskId.equals(execution.getTaskId()) || execution.getAttemptCount() == null
