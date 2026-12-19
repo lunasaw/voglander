@@ -143,6 +143,11 @@
         <if test="condition.excludedPrivateTaskType != null">
             AND (t.task_type IS NULL OR UPPER(TRIM(t.task_type)) &lt;&gt; #{condition.excludedPrivateTaskType})
         </if>
+        <if test="condition.excludedTaskTypes != null">
+            <foreach collection="condition.excludedTaskTypes" item="excluded">
+                AND (t.task_type IS NULL OR UPPER(TRIM(t.task_type)) &lt;&gt; #{excluded})
+            </foreach>
+        </if>
         <if test="condition.allowedTaskTypes != null">
             AND t.task_type IN
             <foreach collection="condition.allowedTaskTypes" item="taskType" open="(" separator="," close=")">

@@ -335,7 +335,8 @@ public class BusinessTaskController {
     }
 
     private boolean isTaskTypeAllowed(BizTaskAccessScopeDTO scope, String taskType) {
-        return !(scope.isExcludePrivateVisionPlugin() && TaskConstant.isPrivateVisionPluginType(taskType))
+        return !TaskConstant.isDomainOnly(taskType)
+            && !(scope.isExcludePrivateVisionPlugin() && TaskConstant.isPrivateVisionPluginType(taskType))
             && (scope.getAllowedTaskTypes() == null || scope.getAllowedTaskTypes().contains(taskType));
     }
 

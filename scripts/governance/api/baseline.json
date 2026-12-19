@@ -1525,6 +1525,76 @@
       "module" : "voglander-web",
       "signature" : "public org.springframework.http.ResponseEntity<byte[]> io.github.lunasaw.voglander.web.api.vision.VisionEvidence.get(java.lang.String,jakarta.servlet.http.HttpServletRequest) throws java.io.IOException"
     },
+    "GET /iptv/category/list" : {
+      "controller" : "io.github.lunasaw.voglander.web.api.iptv.IptvController",
+      "inferredAjaxData" : false,
+      "method" : "categories",
+      "module" : "voglander-web",
+      "signature" : "public io.github.lunasaw.voglander.common.domain.AjaxResult<java.util.List<io.github.lunasaw.voglander.web.api.iptv.vo.IptvVO$Category>> io.github.lunasaw.voglander.web.api.iptv.IptvController.categories()"
+    },
+    "GET /iptv/channel/get" : {
+      "controller" : "io.github.lunasaw.voglander.web.api.iptv.IptvController",
+      "inferredAjaxData" : false,
+      "method" : "channel",
+      "module" : "voglander-web",
+      "signature" : "public io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.web.api.iptv.vo.IptvVO$Channel> io.github.lunasaw.voglander.web.api.iptv.IptvController.channel(java.lang.Long)"
+    },
+    "GET /iptv/channel/page" : {
+      "controller" : "io.github.lunasaw.voglander.web.api.iptv.IptvController",
+      "inferredAjaxData" : false,
+      "method" : "page",
+      "module" : "voglander-web",
+      "signature" : "public io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.web.api.iptv.vo.IptvVO$Page<io.github.lunasaw.voglander.web.api.iptv.vo.IptvVO$Channel>> io.github.lunasaw.voglander.web.api.iptv.IptvController.page(io.github.lunasaw.voglander.web.api.iptv.req.IptvChannelReq)"
+    },
+    "GET /iptv/channel/statistics" : {
+      "controller" : "io.github.lunasaw.voglander.web.api.iptv.IptvController",
+      "inferredAjaxData" : false,
+      "method" : "statistics",
+      "module" : "voglander-web",
+      "signature" : "public io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.web.api.iptv.vo.IptvVO$Statistics> io.github.lunasaw.voglander.web.api.iptv.IptvController.statistics()"
+    },
+    "GET /iptv/country/list" : {
+      "controller" : "io.github.lunasaw.voglander.web.api.iptv.IptvController",
+      "inferredAjaxData" : false,
+      "method" : "countries",
+      "module" : "voglander-web",
+      "signature" : "public io.github.lunasaw.voglander.common.domain.AjaxResult<java.util.List<io.github.lunasaw.voglander.web.api.iptv.vo.IptvVO$Country>> io.github.lunasaw.voglander.web.api.iptv.IptvController.countries()"
+    },
+    "GET /iptv/language/list" : {
+      "controller" : "io.github.lunasaw.voglander.web.api.iptv.IptvController",
+      "inferredAjaxData" : false,
+      "method" : "languages",
+      "module" : "voglander-web",
+      "signature" : "public io.github.lunasaw.voglander.common.domain.AjaxResult<java.util.List<io.github.lunasaw.voglander.web.api.iptv.vo.IptvVO$Language>> io.github.lunasaw.voglander.web.api.iptv.IptvController.languages()"
+    },
+    "GET /iptv/statistics" : {
+      "controller" : "io.github.lunasaw.voglander.web.api.iptv.IptvController",
+      "inferredAjaxData" : false,
+      "method" : "statistics",
+      "module" : "voglander-web",
+      "signature" : "public io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.web.api.iptv.vo.IptvVO$Statistics> io.github.lunasaw.voglander.web.api.iptv.IptvController.statistics()"
+    },
+    "GET /iptv/statistics/category" : {
+      "controller" : "io.github.lunasaw.voglander.web.api.iptv.IptvController",
+      "inferredAjaxData" : false,
+      "method" : "byCategory",
+      "module" : "voglander-web",
+      "signature" : "public io.github.lunasaw.voglander.common.domain.AjaxResult<java.util.List<io.github.lunasaw.voglander.web.api.iptv.vo.IptvVO$CategoryCount>> io.github.lunasaw.voglander.web.api.iptv.IptvController.byCategory()"
+    },
+    "GET /iptv/statistics/country" : {
+      "controller" : "io.github.lunasaw.voglander.web.api.iptv.IptvController",
+      "inferredAjaxData" : false,
+      "method" : "byCountry",
+      "module" : "voglander-web",
+      "signature" : "public io.github.lunasaw.voglander.common.domain.AjaxResult<java.util.List<io.github.lunasaw.voglander.web.api.iptv.vo.IptvVO$CountryCount>> io.github.lunasaw.voglander.web.api.iptv.IptvController.byCountry()"
+    },
+    "GET /iptv/sync/log/page" : {
+      "controller" : "io.github.lunasaw.voglander.web.api.iptv.IptvSyncController",
+      "inferredAjaxData" : false,
+      "method" : "page",
+      "module" : "voglander-web",
+      "signature" : "public io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.web.api.iptv.vo.IptvVO$Page<io.github.lunasaw.voglander.web.api.iptv.vo.IptvVO$SyncLog>> io.github.lunasaw.voglander.web.api.iptv.IptvSyncController.page(int,int,java.lang.String)"
+    },
     "GET /system/dept/list" : {
       "controller" : "io.github.lunasaw.voglander.web.api.dept.DeptController",
       "inferredAjaxData" : false,
@@ -2840,6 +2910,13 @@
       "method" : "handleCommand",
       "module" : "voglander-web",
       "signature" : "public void io.github.lunasaw.voglander.web.api.internal.InternalCommandController.handleCommand(java.util.Map<java.lang.String, java.lang.Object>)"
+    },
+    "POST /iptv/sync/trigger" : {
+      "controller" : "io.github.lunasaw.voglander.web.api.iptv.IptvSyncController",
+      "inferredAjaxData" : false,
+      "method" : "trigger",
+      "module" : "voglander-web",
+      "signature" : "public io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.web.api.iptv.vo.IptvVO$Receipt> io.github.lunasaw.voglander.web.api.iptv.IptvSyncController.trigger(java.lang.String,jakarta.servlet.http.HttpServletRequest)"
     },
     "POST /system/dept" : {
       "controller" : "io.github.lunasaw.voglander.web.api.dept.DeptController",
@@ -10015,6 +10092,288 @@
       "produces" : "[]",
       "response" : "binary"
     },
+    "GET /iptv/category/list" : {
+      "consumes" : "[]",
+      "controllerAnnotations" : {
+        "org.springframework.boot.autoconfigure.condition.ConditionalOnProperty" : {
+          "havingValue" : "true",
+          "name" : [ "iptv.api.enable" ]
+        }
+      },
+      "errors" : { },
+      "headers" : "[]",
+      "methodAnnotations" : { },
+      "parameters" : { },
+      "params" : "[]",
+      "produces" : "[]",
+      "response" : {
+        "envelope" : {
+          "code" : "int",
+          "data" : {
+            "items" : {
+              "ref" : "e7e1a99e783964e36ff45b77e24060fe52109ab002c6cc6b3de7d261fe718666"
+            }
+          },
+          "msg" : "string"
+        }
+      }
+    },
+    "GET /iptv/channel/get" : {
+      "consumes" : "[]",
+      "controllerAnnotations" : {
+        "org.springframework.boot.autoconfigure.condition.ConditionalOnProperty" : {
+          "havingValue" : "true",
+          "name" : [ "iptv.api.enable" ]
+        }
+      },
+      "errors" : { },
+      "headers" : "[]",
+      "methodAnnotations" : { },
+      "parameters" : {
+        "RequestParam id" : {
+          "annotations" : { },
+          "required" : true,
+          "type" : "java.lang.Long"
+        }
+      },
+      "params" : "[]",
+      "produces" : "[]",
+      "response" : {
+        "envelope" : {
+          "code" : "int",
+          "data" : {
+            "ref" : "dbee28c198d3aebffab848db5183cb865eb82620bfb12244a9d67827fc721a95"
+          },
+          "msg" : "string"
+        }
+      }
+    },
+    "GET /iptv/channel/page" : {
+      "consumes" : "[]",
+      "controllerAnnotations" : {
+        "org.springframework.boot.autoconfigure.condition.ConditionalOnProperty" : {
+          "havingValue" : "true",
+          "name" : [ "iptv.api.enable" ]
+        }
+      },
+      "errors" : { },
+      "headers" : "[]",
+      "methodAnnotations" : { },
+      "parameters" : {
+        "ModelAttribute" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "ref" : "b645e7e6ab1ad564d32ffb435589b2bb203cc4c9032af6103dc51c7d597c9a55"
+          }
+        }
+      },
+      "params" : "[]",
+      "produces" : "[]",
+      "response" : {
+        "envelope" : {
+          "code" : "int",
+          "data" : {
+            "ref" : "b90a650fd4f83ac6f4e4718b596b22aef347564675895512071f4118d224f09d"
+          },
+          "msg" : "string"
+        }
+      }
+    },
+    "GET /iptv/channel/statistics" : {
+      "consumes" : "[]",
+      "controllerAnnotations" : {
+        "org.springframework.boot.autoconfigure.condition.ConditionalOnProperty" : {
+          "havingValue" : "true",
+          "name" : [ "iptv.api.enable" ]
+        }
+      },
+      "errors" : { },
+      "headers" : "[]",
+      "methodAnnotations" : { },
+      "parameters" : { },
+      "params" : "[]",
+      "produces" : "[]",
+      "response" : {
+        "envelope" : {
+          "code" : "int",
+          "data" : {
+            "ref" : "c76baa3e863700cb875358e62466bc9ed6fa1b4b4854c2e4614931795f725dc9"
+          },
+          "msg" : "string"
+        }
+      }
+    },
+    "GET /iptv/country/list" : {
+      "consumes" : "[]",
+      "controllerAnnotations" : {
+        "org.springframework.boot.autoconfigure.condition.ConditionalOnProperty" : {
+          "havingValue" : "true",
+          "name" : [ "iptv.api.enable" ]
+        }
+      },
+      "errors" : { },
+      "headers" : "[]",
+      "methodAnnotations" : { },
+      "parameters" : { },
+      "params" : "[]",
+      "produces" : "[]",
+      "response" : {
+        "envelope" : {
+          "code" : "int",
+          "data" : {
+            "items" : {
+              "ref" : "5be56b70b6197706f953bdda95f7afe0fd61ca9039169c8c2d5b59f494343828"
+            }
+          },
+          "msg" : "string"
+        }
+      }
+    },
+    "GET /iptv/language/list" : {
+      "consumes" : "[]",
+      "controllerAnnotations" : {
+        "org.springframework.boot.autoconfigure.condition.ConditionalOnProperty" : {
+          "havingValue" : "true",
+          "name" : [ "iptv.api.enable" ]
+        }
+      },
+      "errors" : { },
+      "headers" : "[]",
+      "methodAnnotations" : { },
+      "parameters" : { },
+      "params" : "[]",
+      "produces" : "[]",
+      "response" : {
+        "envelope" : {
+          "code" : "int",
+          "data" : {
+            "items" : {
+              "ref" : "5a82c8901e4ce3d10c2d9b5ce97c14cf080c414c61535c9a494fcf95432de92c"
+            }
+          },
+          "msg" : "string"
+        }
+      }
+    },
+    "GET /iptv/statistics" : {
+      "consumes" : "[]",
+      "controllerAnnotations" : {
+        "org.springframework.boot.autoconfigure.condition.ConditionalOnProperty" : {
+          "havingValue" : "true",
+          "name" : [ "iptv.api.enable" ]
+        }
+      },
+      "errors" : { },
+      "headers" : "[]",
+      "methodAnnotations" : { },
+      "parameters" : { },
+      "params" : "[]",
+      "produces" : "[]",
+      "response" : {
+        "envelope" : {
+          "code" : "int",
+          "data" : {
+            "ref" : "c76baa3e863700cb875358e62466bc9ed6fa1b4b4854c2e4614931795f725dc9"
+          },
+          "msg" : "string"
+        }
+      }
+    },
+    "GET /iptv/statistics/category" : {
+      "consumes" : "[]",
+      "controllerAnnotations" : {
+        "org.springframework.boot.autoconfigure.condition.ConditionalOnProperty" : {
+          "havingValue" : "true",
+          "name" : [ "iptv.api.enable" ]
+        }
+      },
+      "errors" : { },
+      "headers" : "[]",
+      "methodAnnotations" : { },
+      "parameters" : { },
+      "params" : "[]",
+      "produces" : "[]",
+      "response" : {
+        "envelope" : {
+          "code" : "int",
+          "data" : {
+            "items" : {
+              "ref" : "cc9e903d9d96d32890dd6486e32fe3aa454e5bb82bd8e69eec61417b13e60806"
+            }
+          },
+          "msg" : "string"
+        }
+      }
+    },
+    "GET /iptv/statistics/country" : {
+      "consumes" : "[]",
+      "controllerAnnotations" : {
+        "org.springframework.boot.autoconfigure.condition.ConditionalOnProperty" : {
+          "havingValue" : "true",
+          "name" : [ "iptv.api.enable" ]
+        }
+      },
+      "errors" : { },
+      "headers" : "[]",
+      "methodAnnotations" : { },
+      "parameters" : { },
+      "params" : "[]",
+      "produces" : "[]",
+      "response" : {
+        "envelope" : {
+          "code" : "int",
+          "data" : {
+            "items" : {
+              "ref" : "c3655d9c4b3343064397c2ebb52b2a21f7a25aa2d8a6a61f9604bf7dac3ee1af"
+            }
+          },
+          "msg" : "string"
+        }
+      }
+    },
+    "GET /iptv/sync/log/page" : {
+      "consumes" : "[]",
+      "controllerAnnotations" : {
+        "org.springframework.boot.autoconfigure.condition.ConditionalOnProperty" : {
+          "havingValue" : "true",
+          "name" : [ "iptv.api.enable" ]
+        }
+      },
+      "errors" : { },
+      "headers" : "[]",
+      "methodAnnotations" : { },
+      "parameters" : {
+        "RequestParam page" : {
+          "annotations" : { },
+          "default" : "1",
+          "required" : false,
+          "type" : "int"
+        },
+        "RequestParam size" : {
+          "annotations" : { },
+          "default" : "20",
+          "required" : false,
+          "type" : "int"
+        },
+        "RequestParam status" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        }
+      },
+      "params" : "[]",
+      "produces" : "[]",
+      "response" : {
+        "envelope" : {
+          "code" : "int",
+          "data" : {
+            "ref" : "ce77bb9c5e11718a02c6e7a330ead6a51417642213f0b8392d1b4c32c6881c8d"
+          },
+          "msg" : "string"
+        }
+      }
+    },
     "GET /system/dept/list" : {
       "consumes" : "[]",
       "controllerAnnotations" : { },
@@ -17164,6 +17523,36 @@
       "produces" : "[]",
       "response" : "void"
     },
+    "POST /iptv/sync/trigger" : {
+      "consumes" : "[]",
+      "controllerAnnotations" : {
+        "org.springframework.boot.autoconfigure.condition.ConditionalOnProperty" : {
+          "havingValue" : "true",
+          "name" : [ "iptv.api.enable" ]
+        }
+      },
+      "errors" : { },
+      "headers" : "[]",
+      "methodAnnotations" : { },
+      "parameters" : {
+        "RequestParam mode" : {
+          "annotations" : { },
+          "required" : true,
+          "type" : "java.lang.String"
+        }
+      },
+      "params" : "[]",
+      "produces" : "[]",
+      "response" : {
+        "envelope" : {
+          "code" : "int",
+          "data" : {
+            "ref" : "dcaa23bb195d7237896c4375cca09be905584efd9119288cabd34d657e7083d8"
+          },
+          "msg" : "string"
+        }
+      }
+    },
     "POST /system/dept" : {
       "consumes" : "[]",
       "controllerAnnotations" : { },
@@ -20789,6 +21178,70 @@
         }
       }
     },
+    "2ed48ffe462e9182daa777fec2178a8e38785d7db8bf1a709a6e89fbeef97de6" : {
+      "annotations" : { },
+      "fields" : {
+        "addedCount" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "int"
+        },
+        "endTime" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.Long"
+        },
+        "errorMessage" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "id" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.Long"
+        },
+        "skippedCount" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "int"
+        },
+        "startTime" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.Long"
+        },
+        "status" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "syncDetails" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "items" : {
+              "ref" : "a87104249adffeb2c10cae951e36ea45d68525c9bdbcc0be91a1d88baddc57b3"
+            }
+          }
+        },
+        "syncType" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "triggerType" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "updatedCount" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "int"
+        }
+      }
+    },
     "2eeef95aa9a3535dc629e454be35109587a2b34cfdd16d0e842ada467663750e" : {
       "annotations" : { },
       "fields" : {
@@ -22015,6 +22468,26 @@
         }
       }
     },
+    "5a82c8901e4ce3d10c2d9b5ce97c14cf080c414c61535c9a494fcf95432de92c" : {
+      "annotations" : { },
+      "fields" : {
+        "id" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.Long"
+        },
+        "languageCode" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "name" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        }
+      }
+    },
     "5ad9937671139f5bdbafcfeba1feb3b75471b48b5e2e9cfcf779d6eca4f6556a" : {
       "annotations" : { },
       "fields" : {
@@ -22142,6 +22615,26 @@
           "type" : "java.lang.Integer"
         },
         "title" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        }
+      }
+    },
+    "5be56b70b6197706f953bdda95f7afe0fd61ca9039169c8c2d5b59f494343828" : {
+      "annotations" : { },
+      "fields" : {
+        "countryCode" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "id" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.Long"
+        },
+        "name" : {
           "annotations" : { },
           "required" : false,
           "type" : "java.lang.String"
@@ -25048,6 +25541,71 @@
         }
       }
     },
+    "a87104249adffeb2c10cae951e36ea45d68525c9bdbcc0be91a1d88baddc57b3" : {
+      "annotations" : { },
+      "fields" : {
+        "addedCount" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "int"
+        },
+        "count" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "int"
+        },
+        "duplicateCount" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "int"
+        },
+        "elapsedMs" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
+        },
+        "endpoint" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "errorMessage" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "missingCount" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "int"
+        },
+        "orphanCount" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "int"
+        },
+        "retries" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "int"
+        },
+        "skippedCount" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "int"
+        },
+        "status" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "updatedCount" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "int"
+        }
+      }
+    },
     "a888e933a12448d65908ded0d3bea5fe5caef444c96875c1ef202cd44834668d" : {
       "annotations" : { },
       "fields" : {
@@ -25520,6 +26078,35 @@
         }
       }
     },
+    "b645e7e6ab1ad564d32ffb435589b2bb203cc4c9032af6103dc51c7d597c9a55" : {
+      "annotations" : { },
+      "fields" : {
+        "category" : {
+          "annotations" : { },
+          "type" : "java.lang.String"
+        },
+        "country" : {
+          "annotations" : { },
+          "type" : "java.lang.String"
+        },
+        "language" : {
+          "annotations" : { },
+          "type" : "java.lang.String"
+        },
+        "name" : {
+          "annotations" : { },
+          "type" : "java.lang.String"
+        },
+        "page" : {
+          "annotations" : { },
+          "type" : "java.lang.Integer"
+        },
+        "size" : {
+          "annotations" : { },
+          "type" : "java.lang.Integer"
+        }
+      }
+    },
     "b87d8ce01693e8e4902a88105abbd4587bcaeeae5cedf4b9b56ac0e6587f1cf5" : {
       "annotations" : { },
       "fields" : {
@@ -25656,6 +26243,25 @@
           "annotations" : { },
           "required" : false,
           "type" : "java.lang.String"
+        }
+      }
+    },
+    "b90a650fd4f83ac6f4e4718b596b22aef347564675895512071f4118d224f09d" : {
+      "annotations" : { },
+      "fields" : {
+        "items" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "items" : {
+              "ref" : "dbee28c198d3aebffab848db5183cb865eb82620bfb12244a9d67827fc721a95"
+            }
+          }
+        },
+        "total" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
         }
       }
     },
@@ -26129,6 +26735,26 @@
         }
       }
     },
+    "c3655d9c4b3343064397c2ebb52b2a21f7a25aa2d8a6a61f9604bf7dac3ee1af" : {
+      "annotations" : { },
+      "fields" : {
+        "channelCount" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
+        },
+        "countryCode" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "name" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        }
+      }
+    },
     "c64226064cdcf55e2d178d0930c5a56536b07bec221ad8d7d19febba05700969" : {
       "annotations" : { },
       "fields" : {
@@ -26156,6 +26782,31 @@
           "annotations" : { },
           "required" : false,
           "type" : "java.lang.String"
+        }
+      }
+    },
+    "c76baa3e863700cb875358e62466bc9ed6fa1b4b4854c2e4614931795f725dc9" : {
+      "annotations" : { },
+      "fields" : {
+        "categoryCount" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
+        },
+        "channelCount" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
+        },
+        "countryCount" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
+        },
+        "languageCount" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
         }
       }
     },
@@ -26251,6 +26902,26 @@
         }
       }
     },
+    "cc9e903d9d96d32890dd6486e32fe3aa454e5bb82bd8e69eec61417b13e60806" : {
+      "annotations" : { },
+      "fields" : {
+        "categoryId" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "channelCount" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
+        },
+        "name" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        }
+      }
+    },
     "ccd654c588ea13682d86b27709b60e4be31384a679e9c652a57c42b3d5596fff" : {
       "annotations" : { },
       "fields" : {
@@ -26333,6 +27004,25 @@
           },
           "required" : false,
           "type" : "java.lang.String"
+        }
+      }
+    },
+    "ce77bb9c5e11718a02c6e7a330ead6a51417642213f0b8392d1b4c32c6881c8d" : {
+      "annotations" : { },
+      "fields" : {
+        "items" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "items" : {
+              "ref" : "2ed48ffe462e9182daa777fec2178a8e38785d7db8bf1a709a6e89fbeef97de6"
+            }
+          }
+        },
+        "total" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
         }
       }
     },
@@ -26812,6 +27502,70 @@
         }
       }
     },
+    "dbee28c198d3aebffab848db5183cb865eb82620bfb12244a9d67827fc721a95" : {
+      "annotations" : { },
+      "fields" : {
+        "categoryIds" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "items" : "java.lang.String"
+          }
+        },
+        "channelId" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "countryCode" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "createTime" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.Long"
+        },
+        "id" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.Long"
+        },
+        "languageCodes" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "items" : "java.lang.String"
+          }
+        },
+        "logo" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "name" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "updateTime" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.Long"
+        }
+      }
+    },
+    "dcaa23bb195d7237896c4375cca09be905584efd9119288cabd34d657e7083d8" : {
+      "annotations" : { },
+      "fields" : {
+        "syncLogId" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
+        }
+      }
+    },
     "ddcc29015388add9cc079e83aee66123406cfc014c16913c1be30afc9c7f2d7b" : {
       "annotations" : { },
       "fields" : {
@@ -27201,6 +27955,26 @@
           "type" : {
             "ref" : "d72d177d200207084cbca45495913c84bae446c1f52cd076641910257a52ff1e"
           }
+        }
+      }
+    },
+    "e7e1a99e783964e36ff45b77e24060fe52109ab002c6cc6b3de7d261fe718666" : {
+      "annotations" : { },
+      "fields" : {
+        "categoryId" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "id" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.Long"
+        },
+        "name" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
         }
       }
     },

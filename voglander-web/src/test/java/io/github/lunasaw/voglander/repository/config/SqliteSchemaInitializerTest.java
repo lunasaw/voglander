@@ -47,6 +47,10 @@ import org.springframework.test.util.ReflectionTestUtils;
 class SqliteSchemaInitializerTest {
 
     private static final String BUSINESS_SETTINGS_TABLE = "tb_business_setting_kv";
+    private static final String IPTV_KEY = "1.0.39-iptv-catalog";
+    private static final List<String> IPTV_TABLES = List.of(
+        "tb_iptv_channel_category", "tb_iptv_channel_language", "tb_iptv_channel",
+        "tb_iptv_category", "tb_iptv_language", "tb_iptv_country", "tb_iptv_sync_log");
     private static final String PAIR_KEY = "1.0.38-managed-cascade-pair";
     private static final String PAIR_TABLE = "tb_cascade_media_pair";
     private static final String RECEIVER_TABLE = "tb_cascade_receiver";
@@ -463,7 +467,56 @@ class SqliteSchemaInitializerTest {
         assertTrue(!tableExists(dataSource, RECEIVER_TABLE));
     }
 
+    @Test
+    void iptvCatalogUpgradeIsAtomicAndPreservesExistingRows() throws Exception {
+        var db = new JdbcTemplate(dataSource);
+        var initializer = newInitializer(dataSource);
+        initializer.initSchemaIfEmpty();
+        for (String table : IPTV_TABLES) assertTrue(tableExists(dataSource, table), table);
+        removeIptvMigration(db);
+        db.update("INSERT INTO tb_cascade_peer_offer VALUES (?,?,?,?,?)", "legacy", "lower", "upper", "UPPER", "owner");
+        var existing = db.queryForMap("SELECT * FROM tb_cascade_peer_offer");
+        db.execute("""
+            CREATE TRIGGER fail_iptv_history BEFORE INSERT ON schema_migration_history
+            WHEN NEW.migration_key='1.0.39-iptv-catalog'
+            BEGIN SELECT RAISE(ABORT, 'injected history write failure'); END;
+            """);
+        assertThrows(IllegalStateException.class, initializer::initSchemaIfEmpty);
+        for (String table : IPTV_TABLES) assertTrue(!tableExists(dataSource, table), table);
+        db.execute("DROP TRIGGER fail_iptv_history");
+        initializer.initSchemaIfEmpty();
+        db.update("INSERT INTO tb_iptv_category (category_id, name) VALUES (?, ?)", "news", "News");
+        var rows = db.queryForList("SELECT * FROM tb_iptv_category");
+        initializer.initSchemaIfEmpty();
+        assertEquals(existing, db.queryForMap("SELECT * FROM tb_cascade_peer_offer"));
+        assertEquals(rows, db.queryForList("SELECT * FROM tb_iptv_category"));
+        assertEquals(1, db.queryForObject("SELECT COUNT(*) FROM schema_migration_history WHERE migration_key=?", Integer.class, IPTV_KEY));
+    }
+
+    @Test
+    void rejectsIncompleteIptvCatalogAndMissingVersionWithoutRepair() throws Exception {
+        var db = new JdbcTemplate(dataSource);
+        var initializer = newInitializer(dataSource);
+        initializer.initSchemaIfEmpty();
+        assertTrue(tableExists(dataSource, "tb_iptv_channel"));
+        db.update("DELETE FROM schema_migration_history WHERE migration_key=?", IPTV_KEY);
+        assertThrows(IllegalStateException.class, initializer::initSchemaIfEmpty);
+        db.update("INSERT INTO schema_migration_history(migration_key, applied_at) VALUES (?, CURRENT_TIMESTAMP)", IPTV_KEY);
+        db.execute("DROP INDEX idx_iptv_category_channel");
+        assertThrows(IllegalStateException.class, initializer::initSchemaIfEmpty);
+        assertEquals(0, db.queryForObject("SELECT COUNT(*) FROM sqlite_master WHERE name='idx_iptv_category_channel'", Integer.class));
+        db.execute("DROP TABLE tb_iptv_sync_log");
+        assertThrows(IllegalStateException.class, initializer::initSchemaIfEmpty);
+        assertTrue(!tableExists(dataSource, "tb_iptv_sync_log"));
+    }
+
+    private static void removeIptvMigration(JdbcTemplate db) {
+        for (String table : IPTV_TABLES) db.execute("DROP TABLE IF EXISTS " + table);
+        db.update("DELETE FROM schema_migration_history WHERE migration_key=?", IPTV_KEY);
+    }
+
     private static void removePairMigration(JdbcTemplate db) {
+        removeIptvMigration(db);
         db.execute("DROP TABLE IF EXISTS tb_cascade_receiver");
         db.execute("DROP TABLE IF EXISTS tb_cascade_media_pair");
         db.update("DELETE FROM schema_migration_history WHERE migration_key=?", PAIR_KEY);
