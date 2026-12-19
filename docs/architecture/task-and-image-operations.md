@@ -31,6 +31,14 @@
 | 有文件但无资产记录 | 对照[完成事务](../../voglander-service/src/main/java/io/github/lunasaw/voglander/service/image/ImageCollectionCompletionParticipant.java)与补偿记录，检查 `image_storage_orphan_total`。核清资产归属前保留永久对象的默认只报告模式。 |
 | 有资产记录但文件缺失 | 检查共享卷或对象存储的可见性，并对照[存储核对服务](../../voglander-service/src/main/java/io/github/lunasaw/voglander/service/image/ImageStorageReconciliationService.java)中的缺失对象、未登记对象和临时文件统计。 |
 
+## 普通图片的永久存储对账
+
+默认保留 `voglander.image.storage.reconciliation-report-only=true`。对账按主键分批核对所有登记，任何状态的记录都保护同键对象。临时文件仍按原有暂存期限单独清扫。`image_storage_reconciliation_total` 是累计计数。比较相邻完整轮次的增量，`UNREGISTERED` 计当轮未登记的对象，`MISSING` 只计当前存储范围内确认缺失的 `AVAILABLE` 对象。永久对象清理发生在报告之后，成功时下一轮才会反映减少。
+
+显式设为 `false` 时，只有本实例收到 MinIO 原生版本号、上传幂等竞争已明确落败且补偿失败的对象才可能清理。上轮和本轮完整报告要指向同一版本，最后写入时间须严格超过 24 小时。清理前复查该键只有目标版本且无删除标记，按存储键和资产编号重新检查登记，随后只删除指定版本。
+
+LOCAL、不支持版本删除的存储、历史多版本、来源或事务结果不明、仍在写入和重启后失去写入凭据的对象都只报告。每个实例最多保留 1024 个失败写入凭据，超限淘汰后保留对应对象。扫描失败会中断连续报告资格。需要停止永久对象清理时先恢复默认值，再回退程序。已删除的原件只能从可信备份恢复。
+
 ## 回滚
 
 先停止新任务和图像采集，核对执行中的租约、任务和临时对象，再切回兼容版本。保留图像表、迁移记录和已存储的文件。若旧应用依赖已经移除的 `tb_export_task`，需要恢复升级前的对应备份，重建空表无法恢复原数据。
