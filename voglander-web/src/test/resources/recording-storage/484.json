@@ -1,0 +1,27 @@
+{
+  "requests": {
+    "save": "{\"revision\":0,\"retentionDays\":30,\"enabled\":true}",
+    "disable": "{\"revision\":1,\"retentionDays\":30,\"enabled\":false}",
+    "invalid": "{\"revision\":0,\"retentionDays\":0,\"enabled\":true}",
+    "stale": "{\"revision\":0,\"retentionDays\":30,\"enabled\":true}"
+  },
+  "responses": {
+    "400": "{\"code\":400,\"msg\":\"录像存储参数无效\"}",
+    "401": "{\"code\":401,\"msg\":\"未登录或 token 已过期\"}",
+    "403": "{\"code\":403,\"msg\":\"无权限执行此操作\"}",
+    "404": "{\"code\":404,\"msg\":\"录像存储节点不存在\"}",
+    "409": "{\"code\":409,\"msg\":\"录像存储策略冲突\"}",
+    "503": "{\"code\":503,\"msg\":\"录像存储暂不可用\"}",
+    "capacity": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"nodeId\":\"node-a\",\"totalBytes\":10485760,\"usableBytes\":6291456,\"indexedBytes\":4096,\"complete\":true}}",
+    "partial": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"nodeId\":\"node-a\",\"totalBytes\":10485760,\"usableBytes\":6291456,\"indexedBytes\":4096,\"complete\":false}}",
+    "initial": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"nodeId\":\"node-a\",\"revision\":0,\"retentionDays\":0,\"enabled\":false,\"automatic\":false}}",
+    "save": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"nodeId\":\"node-a\",\"revision\":1,\"retentionDays\":30,\"enabled\":true,\"automatic\":false}}",
+    "automatic": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"nodeId\":\"node-a\",\"revision\":1,\"retentionDays\":30,\"enabled\":true,\"automatic\":true}}",
+    "disabled": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"nodeId\":\"node-a\",\"revision\":2,\"retentionDays\":30,\"enabled\":false,\"automatic\":false}}",
+    "preview": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"nodeId\":\"node-a\",\"revision\":1,\"eligibleCount\":1,\"eligibleBytes\":1024,\"excludedCount\":3,\"complete\":true}}",
+    "none": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"nodeId\":\"node-a\",\"revision\":1,\"eligibleCount\":0,\"eligibleBytes\":0,\"excludedCount\":4,\"complete\":true}}",
+    "idle": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"nodeId\":\"node-a\",\"revision\":0,\"state\":\"IDLE\",\"deletedCount\":0,\"deletedBytes\":0,\"failedCount\":0}}",
+    "success": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"nodeId\":\"node-a\",\"revision\":1,\"state\":\"SUCCEEDED\",\"deletedCount\":1,\"deletedBytes\":1024,\"failedCount\":0}}",
+    "failure": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"nodeId\":\"node-a\",\"revision\":1,\"state\":\"FAILED\",\"deletedCount\":0,\"deletedBytes\":0,\"failedCount\":1}}"
+  }
+}

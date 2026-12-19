@@ -1268,6 +1268,34 @@
       "module" : "voglander-web",
       "signature" : "public org.springframework.http.ResponseEntity<io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.web.api.recording.RecordingPlanController$Detail>> io.github.lunasaw.voglander.web.api.recording.RecordingPlanController.detail(jakarta.servlet.http.HttpServletRequest,long)"
     },
+    "GET /api/v1/recording-storage/{nodeId}/capacity" : {
+      "controller" : "io.github.lunasaw.voglander.web.api.live.controller.RecordingStorageController",
+      "inferredAjaxData" : false,
+      "method" : "capacity",
+      "module" : "voglander-web",
+      "signature" : "public org.springframework.http.ResponseEntity<io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.service.live.RecordingStorage$Capacity>> io.github.lunasaw.voglander.web.api.live.controller.RecordingStorageController.capacity(jakarta.servlet.http.HttpServletRequest,java.lang.String)"
+    },
+    "GET /api/v1/recording-storage/{nodeId}/cleanup" : {
+      "controller" : "io.github.lunasaw.voglander.web.api.live.controller.RecordingStorageController",
+      "inferredAjaxData" : false,
+      "method" : "cleanup",
+      "module" : "voglander-web",
+      "signature" : "public org.springframework.http.ResponseEntity<io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.service.live.RecordingStorage$Cleanup>> io.github.lunasaw.voglander.web.api.live.controller.RecordingStorageController.cleanup(jakarta.servlet.http.HttpServletRequest,java.lang.String)"
+    },
+    "GET /api/v1/recording-storage/{nodeId}/policy" : {
+      "controller" : "io.github.lunasaw.voglander.web.api.live.controller.RecordingStorageController",
+      "inferredAjaxData" : false,
+      "method" : "policy",
+      "module" : "voglander-web",
+      "signature" : "public org.springframework.http.ResponseEntity<io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.service.live.RecordingStorage$Retention>> io.github.lunasaw.voglander.web.api.live.controller.RecordingStorageController.policy(jakarta.servlet.http.HttpServletRequest,java.lang.String)"
+    },
+    "GET /api/v1/recording-storage/{nodeId}/preview" : {
+      "controller" : "io.github.lunasaw.voglander.web.api.live.controller.RecordingStorageController",
+      "inferredAjaxData" : false,
+      "method" : "preview",
+      "module" : "voglander-web",
+      "signature" : "public org.springframework.http.ResponseEntity<io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.service.live.RecordingStorage$Preview>> io.github.lunasaw.voglander.web.api.live.controller.RecordingStorageController.preview(jakarta.servlet.http.HttpServletRequest,java.lang.String)"
+    },
     "GET /api/v1/stream/events" : {
       "controller" : "io.github.lunasaw.voglander.web.api.sse.controller.SseController",
       "inferredAjaxData" : false,
@@ -3256,6 +3284,13 @@
       "module" : "voglander-web",
       "signature" : "public org.springframework.http.ResponseEntity<io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.web.api.recording.RecordingPlanController$Detail>> io.github.lunasaw.voglander.web.api.recording.RecordingPlanController.edit(jakarta.servlet.http.HttpServletRequest,long,com.fasterxml.jackson.databind.JsonNode)"
     },
+    "PUT /api/v1/recording-storage/{nodeId}/policy" : {
+      "controller" : "io.github.lunasaw.voglander.web.api.live.controller.RecordingStorageController",
+      "inferredAjaxData" : false,
+      "method" : "save",
+      "module" : "voglander-web",
+      "signature" : "public org.springframework.http.ResponseEntity<io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.service.live.RecordingStorage$Retention>> io.github.lunasaw.voglander.web.api.live.controller.RecordingStorageController.save(jakarta.servlet.http.HttpServletRequest,java.lang.String,com.fasterxml.jackson.databind.JsonNode)"
+    },
     "PUT /business-settings/amap" : {
       "controller" : "io.github.lunasaw.voglander.web.api.device.map.AmapBusinessSettingsController",
       "inferredAjaxData" : false,
@@ -3518,6 +3553,11 @@
     "io.github.lunasaw.voglander.web.api.live.controller.RecordingArchiveController" : {
       "grant" : [ "ResponseEntity.ok" ],
       "reject" : [ "ResponseEntity.status", "possible status 400", "possible status 403", "possible status 404", "possible status 503" ]
+    },
+    "io.github.lunasaw.voglander.web.api.live.controller.RecordingStorageController" : {
+      "authorized" : [ "AuthService.getUserByToken", "Authorization", "ResponseEntity.ok", "possible status 400", "possible status 401", "possible status 403", "possible status 404", "possible status 409", "possible status 503" ],
+      "invalid" : [ "possible status 400" ],
+      "rejected" : [ "ResponseEntity.status" ]
     },
     "io.github.lunasaw.voglander.web.api.medianode.MediaNodeCapabilitiesController" : {
       "getCapabilities" : [ "possible status 404", "possible status 502" ],
@@ -8954,6 +8994,166 @@
           "annotations" : { },
           "required" : true,
           "type" : "long"
+        }
+      },
+      "params" : "[]",
+      "produces" : "[]",
+      "response" : {
+        "envelope" : {
+          "code" : "int",
+          "data" : "java.lang.Void",
+          "msg" : "string"
+        }
+      }
+    },
+    "GET /api/v1/recording-storage/{nodeId}/capacity" : {
+      "consumes" : "[]",
+      "controllerAnnotations" : {
+        "org.springframework.boot.autoconfigure.condition.ConditionalOnProperty" : {
+          "havingValue" : "true",
+          "name" : [ "voglander.recording-archives.enabled", "voglander.recording-storage.enabled" ]
+        }
+      },
+      "errors" : {
+        "[org.springframework.http.converter.HttpMessageNotReadableException][]" : {
+          "annotations" : { },
+          "produces" : [ ],
+          "response" : {
+            "envelope" : {
+              "code" : "int",
+              "data" : "java.lang.Void",
+              "msg" : "string"
+            }
+          }
+        }
+      },
+      "headers" : "[]",
+      "methodAnnotations" : { },
+      "parameters" : {
+        "PathVariable nodeId" : {
+          "annotations" : { },
+          "required" : true,
+          "type" : "java.lang.String"
+        }
+      },
+      "params" : "[]",
+      "produces" : "[]",
+      "response" : {
+        "envelope" : {
+          "code" : "int",
+          "data" : "java.lang.Void",
+          "msg" : "string"
+        }
+      }
+    },
+    "GET /api/v1/recording-storage/{nodeId}/cleanup" : {
+      "consumes" : "[]",
+      "controllerAnnotations" : {
+        "org.springframework.boot.autoconfigure.condition.ConditionalOnProperty" : {
+          "havingValue" : "true",
+          "name" : [ "voglander.recording-archives.enabled", "voglander.recording-storage.enabled" ]
+        }
+      },
+      "errors" : {
+        "[org.springframework.http.converter.HttpMessageNotReadableException][]" : {
+          "annotations" : { },
+          "produces" : [ ],
+          "response" : {
+            "envelope" : {
+              "code" : "int",
+              "data" : "java.lang.Void",
+              "msg" : "string"
+            }
+          }
+        }
+      },
+      "headers" : "[]",
+      "methodAnnotations" : { },
+      "parameters" : {
+        "PathVariable nodeId" : {
+          "annotations" : { },
+          "required" : true,
+          "type" : "java.lang.String"
+        }
+      },
+      "params" : "[]",
+      "produces" : "[]",
+      "response" : {
+        "envelope" : {
+          "code" : "int",
+          "data" : "java.lang.Void",
+          "msg" : "string"
+        }
+      }
+    },
+    "GET /api/v1/recording-storage/{nodeId}/policy" : {
+      "consumes" : "[]",
+      "controllerAnnotations" : {
+        "org.springframework.boot.autoconfigure.condition.ConditionalOnProperty" : {
+          "havingValue" : "true",
+          "name" : [ "voglander.recording-archives.enabled", "voglander.recording-storage.enabled" ]
+        }
+      },
+      "errors" : {
+        "[org.springframework.http.converter.HttpMessageNotReadableException][]" : {
+          "annotations" : { },
+          "produces" : [ ],
+          "response" : {
+            "envelope" : {
+              "code" : "int",
+              "data" : "java.lang.Void",
+              "msg" : "string"
+            }
+          }
+        }
+      },
+      "headers" : "[]",
+      "methodAnnotations" : { },
+      "parameters" : {
+        "PathVariable nodeId" : {
+          "annotations" : { },
+          "required" : true,
+          "type" : "java.lang.String"
+        }
+      },
+      "params" : "[]",
+      "produces" : "[]",
+      "response" : {
+        "envelope" : {
+          "code" : "int",
+          "data" : "java.lang.Void",
+          "msg" : "string"
+        }
+      }
+    },
+    "GET /api/v1/recording-storage/{nodeId}/preview" : {
+      "consumes" : "[]",
+      "controllerAnnotations" : {
+        "org.springframework.boot.autoconfigure.condition.ConditionalOnProperty" : {
+          "havingValue" : "true",
+          "name" : [ "voglander.recording-archives.enabled", "voglander.recording-storage.enabled" ]
+        }
+      },
+      "errors" : {
+        "[org.springframework.http.converter.HttpMessageNotReadableException][]" : {
+          "annotations" : { },
+          "produces" : [ ],
+          "response" : {
+            "envelope" : {
+              "code" : "int",
+              "data" : "java.lang.Void",
+              "msg" : "string"
+            }
+          }
+        }
+      },
+      "headers" : "[]",
+      "methodAnnotations" : { },
+      "parameters" : {
+        "PathVariable nodeId" : {
+          "annotations" : { },
+          "required" : true,
+          "type" : "java.lang.String"
         }
       },
       "params" : "[]",
@@ -19554,6 +19754,53 @@
           "annotations" : { },
           "required" : true,
           "type" : "long"
+        },
+        "RequestBody" : {
+          "annotations" : { },
+          "required" : true,
+          "type" : {
+            "ref" : "70fdbb8e79cfb47e4b93343ae98b65ea74c2ae3663b17a0623926c6a0239f641"
+          }
+        }
+      },
+      "params" : "[]",
+      "produces" : "[]",
+      "response" : {
+        "envelope" : {
+          "code" : "int",
+          "data" : "java.lang.Void",
+          "msg" : "string"
+        }
+      }
+    },
+    "PUT /api/v1/recording-storage/{nodeId}/policy" : {
+      "consumes" : "[]",
+      "controllerAnnotations" : {
+        "org.springframework.boot.autoconfigure.condition.ConditionalOnProperty" : {
+          "havingValue" : "true",
+          "name" : [ "voglander.recording-archives.enabled", "voglander.recording-storage.enabled" ]
+        }
+      },
+      "errors" : {
+        "[org.springframework.http.converter.HttpMessageNotReadableException][]" : {
+          "annotations" : { },
+          "produces" : [ ],
+          "response" : {
+            "envelope" : {
+              "code" : "int",
+              "data" : "java.lang.Void",
+              "msg" : "string"
+            }
+          }
+        }
+      },
+      "headers" : "[]",
+      "methodAnnotations" : { },
+      "parameters" : {
+        "PathVariable nodeId" : {
+          "annotations" : { },
+          "required" : true,
+          "type" : "java.lang.String"
         },
         "RequestBody" : {
           "annotations" : { },
