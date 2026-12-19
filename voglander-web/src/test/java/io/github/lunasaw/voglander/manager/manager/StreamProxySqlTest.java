@@ -842,6 +842,47 @@ class StreamProxySqlTest {
         assertEquals(List.of(1), ids());
     }
 
+    private void duringProbe(boolean online, Runnable action) {
+        var result = new MediaOnlineStatus();
+        result.setOnline(online);
+        doAnswer(call -> {
+            assertFalse(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());
+            action.run();
+            return ResultDTOUtils.success(result);
+        }).when(remote).isMediaOnline(any());
+    }
+
+    private void identicalReplacement(boolean online) {
+        String extend = initialExtend();
+        seed(1, 1, "node", extend);
+        var before = manager.targetById(1L);
+        var delayed = warm(1L, "key:key1");
+        var replacement = new ArrayList<StreamProxyManager.Target>();
+        duringProbe(online, () -> {
+            assertEquals(1, db.update("DELETE FROM tb_stream_proxy WHERE id=1"));
+            seed(1, 1, "node", extend);
+            replacement.add(manager.targetById(1L));
+        });
+
+        boolean accepted = lifecycle.syncStreamProxyOnlineStatus(1L);
+        assertEquals(1, replacement.size());
+        var current = replacement.get(0);
+        assertEquals(before.row(), current.row());
+        assertNotEquals(before.generation(), current.generation());
+        assertAll(() -> assertFalse(accepted), () -> assertEquals(current, manager.targetById(1L)),
+            () -> assertWarm(1L, "key:key1"), () -> verifyNoInteractions(delayed));
+    }
+
+    @Test
+    void probeRejectsIdenticalReplacementOnWrite() {
+        identicalReplacement(true);
+    }
+
+    @Test
+    void probeRejectsIdenticalReplacementOnNoChange() {
+        identicalReplacement(false);
+    }
+
     @Test
     void syncTraversesPagesInOrder() {
         for (int id = 102; id > 0; id--) {
