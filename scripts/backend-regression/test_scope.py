@@ -320,6 +320,34 @@ class Results(Isolated):
             with self.subTest(indices=indices), self.assertRaises(ValueError):
                 focused.verify(expected)
 
+    def test_temp_dir_parameters_count_as_one_ordinary_invocation(self):
+        names = ['validateFile_outsideRoot', 'validateFile_ok', 'startPush_thenStop',
+                 'startPushViaZlm_closesStaleReservedStream', 'stopByCallId_match']
+        self.report(['accepts'] + [f'{name}(Path)' for name in names])
+        methods = [METHOD] + [f'{CLASS}#{name}' for name in names]
+        focused.verify(methods)
+        focused.verify(dict.fromkeys(methods, 1))
+
+    def test_indexed_path_still_requires_declared_invocations(self):
+        self.report(['accepts(Path)[1]', 'accepts(Path)[2]'])
+        focused.verify({METHOD: 2})
+        with self.assertRaises(ValueError):
+            focused.verify([METHOD])
+
+    def test_temp_dir_signature_does_not_hide_malformed_or_incomplete_reports(self):
+        for names in [
+            ['accepts(Path)', 'accepts'], ['accepts(Path)', 'accepts(Path)'], ['rejects(Path)'],
+            ['accepts(String)'], ['accepts()'], ['accepts(Path)(Path)'], ['accepts(Path) extra'],
+            ['accepts(Path)[1](Path)[1]'],
+        ]:
+            self.report(names)
+            with self.subTest(names=names), self.assertRaises(ValueError):
+                focused.verify({METHOD: 1})
+        for names in [['accepts(Path)'], ['accepts(Path)', 'accepts(Path)[1]']]:
+            self.report(names)
+            with self.subTest(names=names), self.assertRaises(ValueError):
+                focused.verify({METHOD: 2})
+
     def check_maven_failure(self, log, expected, code=1, metrics=''):
         def fail(argv, **kwargs):
             self.assertEqual(kwargs['stderr'], subprocess.STDOUT)

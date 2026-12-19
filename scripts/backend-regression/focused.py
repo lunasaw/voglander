@@ -13,6 +13,9 @@ import unittest
 import xml.etree.ElementTree as ET
 
 REPORTS = Path('voglander-web/target/surefire-reports')
+# Surefire reports an ordinary @TempDir Path test as name(Path), without an
+# invocation index. Other parameter signatures still require a numbered case.
+CASE_NAME = re.compile(r'(\w+)(?:\(Path\)|(?:\([^()]*\))?\[(\d+)\])?')
 
 
 @contextlib.contextmanager
@@ -102,7 +105,7 @@ def verify(methods):
         for case in cases:
             if any(case.find(tag) is not None for tag in ('skipped', 'failure', 'error')):
                 raise ValueError('skipped or failing test case')
-            method = re.fullmatch(r'(\w+)(?:(?:\(.*\))?\[(\d+)\])?', case.attrib['name'])
+            method = CASE_NAME.fullmatch(case.attrib['name'])
             if not method:
                 raise ValueError('unrecognized Surefire case name')
             target = case.attrib['classname'] + '#' + method[1]
