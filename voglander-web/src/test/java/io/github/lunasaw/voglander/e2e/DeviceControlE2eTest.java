@@ -4,103 +4,110 @@ import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
-import java.util.concurrent.TimeUnit;
-
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 
+import io.github.lunasaw.gb28181.common.entity.control.instruction.PTZInstructionFormat;
+import io.github.lunasaw.gb28181.common.entity.control.instruction.enums.PTZControlEnum;
 import io.github.lunasaw.gbproxy.client.transmit.cmd.ClientCommandSender;
 import io.github.lunasaw.sip.common.entity.FromDevice;
 import io.github.lunasaw.sip.common.entity.ToDevice;
 import io.github.lunasaw.voglander.client.domain.device.qo.DevicePtzReq;
 import io.github.lunasaw.voglander.config.MockDeviceAdapter;
-import io.github.lunasaw.voglander.repository.entity.DeviceDO;
-import io.github.lunasaw.voglander.repository.mapper.DeviceMapper;
+import io.github.lunasaw.voglander.intergration.wrapper.gb28181.supplier.VoglanderServerDeviceSupplier;
+import io.github.lunasaw.voglander.manager.manager.DeviceManager;
+import io.github.lunasaw.voglander.repository.entity.DeviceChannelDO;
+import io.github.lunasaw.voglander.repository.mapper.DeviceChannelMapper;
 import io.github.lunasaw.voglander.service.command.impl.GbDeviceCommandService;
-import lombok.extern.slf4j.Slf4j;
 
 /**
  * TC-PTZ-01/02：设备 PTZ 控制端到端测试（真实 SIP 协议栈）。
  * 链路：GbDeviceCommandService.ptzControl → ServerCommandSender → SIP/UDP → MockDeviceAdapter.onPtzControl
  */
-@Slf4j
 class DeviceControlE2eTest extends BaseE2eTest {
 
-    private static final String CLIENT_ID  = "34020000001320000001";
-    private static final String SERVER_ID  = "34020000002000000001";
-    private static final String PASSWORD   = "123456";
-    private static final String CHANNEL_ID = "34020000131600000003";
+    // Digest 重发使用配置中的 clientId，必须与回环设备一致。
+    private static final String CLIENT_ID = "34020000001320000001";
+    private static final String SERVER_ID = "34020000002000000001";
+    private static final String PASSWORD  = "123456";
 
     @Autowired private GbDeviceCommandService commandService;
-    @Autowired private DeviceMapper           deviceMapper;
-    @Autowired private MockDeviceAdapter      mockDevice;
+    @Autowired private DeviceManager deviceManager;
+    @Autowired private DeviceChannelMapper channelMapper;
+    @Autowired private VoglanderServerDeviceSupplier serverSupplier;
+    @Autowired private MockDeviceAdapter mockDevice;
 
     @BeforeEach
-    void register() throws InterruptedException {
-        ClientCommandSender.sendRegisterCommand(from(), to(), 3600);
-        await().atMost(5, SECONDS).until(() -> {
-            DeviceDO d = deviceMapper.selectOne(
-                Wrappers.<DeviceDO>lambdaQuery().eq(DeviceDO::getDeviceId, CLIENT_ID));
-            return d != null && d.getStatus() == 1;
+    void register() {
+        assertThat(deviceManager.getByDeviceId(CLIENT_ID)).as("注册前不应有旧设备").isNull();
+        assertThat(ClientCommandSender.sendRegisterCommand(from(), to(), 3600)).as("REGISTER Call-ID").isNotBlank();
+        await().atMost(5, SECONDS).untilAsserted(() -> {
+            var device = deviceManager.getByDeviceId(CLIENT_ID);
+            assertThat(device).isNotNull();
+            assertThat(device.getStatus()).isEqualTo(1);
+            assertThat(device.getPort()).isEqualTo(5061);
+            assertThat(device.getExtendInfo().getTransport()).isEqualTo("UDP");
         });
-        // 等异步 DeviceInfo/Catalog 回写完成
-        Thread.sleep(1000);
-        // 强制修正 port=5061、transport=UDP，并循环确认没被异步线程覆盖
-        await().atMost(3, SECONDS).pollInterval(200, java.util.concurrent.TimeUnit.MILLISECONDS).until(() -> {
-            DeviceDO d = deviceMapper.selectOne(
-                Wrappers.<DeviceDO>lambdaQuery().eq(DeviceDO::getDeviceId, CLIENT_ID));
-            if (d == null) return false;
-            d.setPort(5061);
-            String ext = d.getExtend();
-            if (ext != null) ext = ext.replace("\"transport\":\"TCP\"", "\"transport\":\"UDP\"");
-            d.setExtend(ext);
-            deviceMapper.updateById(d);
-            // 再读一次确认写入持久
-            DeviceDO check = deviceMapper.selectOne(
-                Wrappers.<DeviceDO>lambdaQuery().eq(DeviceDO::getDeviceId, CLIENT_ID));
-            return check != null && check.getPort() == 5061;
+
+        // 等回查落库后再核对发送端实际使用的目标，不能靠改写设备记录让路由看起来正确。
+        await().atMost(3, SECONDS).untilAsserted(() -> {
+            var device = deviceManager.getByDeviceId(CLIENT_ID);
+            assertThat(device.getExtendInfo().getDeviceInfo()).contains(MockDeviceAdapter.MOCK_DEVICE_NAME);
+            assertThat(channelMapper.selectCount(mockChannel())).isOne();
+            assertThat(deviceManager.getDtoByDeviceId(CLIENT_ID).getId()).isEqualTo(device.getId());
+            ToDevice target = serverSupplier.getToDevice(CLIENT_ID);
+            assertThat(target.getUserId()).isEqualTo(CLIENT_ID);
+            assertThat(target.getIp()).isEqualTo("127.0.0.1");
+            assertThat(target.getPort()).isEqualTo(5061);
+            assertThat(target.getTransport()).isEqualTo("UDP");
         });
-        mockDevice.drainPtzQueue();
     }
 
     @AfterEach
     void cleanup() {
-        deviceMapper.delete(Wrappers.<DeviceDO>lambdaQuery().eq(DeviceDO::getDeviceId, CLIENT_ID));
-    }
-
-    @Test
-    @DisplayName("TC-PTZ-01 服务端发 PTZ UP → MockDevice 收到 PTZ 命令")
-    void ptzControl_up_receivedByDevice() throws InterruptedException {
-        mockDevice.drainPtzQueue(); // 丢弃历史 UDP 重传残留
-
-        DevicePtzReq req = new DevicePtzReq();
-        req.setDeviceId(CLIENT_ID);
-        req.setControl("TILT_UP");
-        req.setSpeed(100);
-        commandService.ptzControl(req);
-
-        assertThat(mockDevice.pollPtz(5, TimeUnit.SECONDS)).as("MockDevice 未收到 PTZ 命令").isNotNull();
-        log.info("✅ TC-PTZ-01 通过");
-    }
-
-    @Test
-    @DisplayName("TC-PTZ-02 服务端发 PTZ STOP → MockDevice 收到 PTZ 命令")
-    void ptzControl_stop_receivedByDevice() throws InterruptedException {
+        channelMapper.delete(mockChannel());
+        deviceManager.deleteDevice(CLIENT_ID);
         mockDevice.drainPtzQueue();
+    }
 
+    private LambdaQueryWrapper<DeviceChannelDO> mockChannel() {
+        return Wrappers.<DeviceChannelDO>lambdaQuery()
+            .eq(DeviceChannelDO::getDeviceId, CLIENT_ID)
+            .eq(DeviceChannelDO::getChannelId, MockDeviceAdapter.MOCK_CHANNEL_ID);
+    }
+
+    @Test
+    @DisplayName("TC-PTZ-01 服务端发 PTZ UP → MockDevice 收到 PTZ 上移命令")
+    void ptzControl_up_receivedByDevice() throws InterruptedException {
+        assertControl(PTZControlEnum.TILT_UP, 100);
+    }
+
+    @Test
+    @DisplayName("TC-PTZ-02 服务端发 PTZ STOP → MockDevice 收到 PTZ 停止命令")
+    void ptzControl_stop_receivedByDevice() throws InterruptedException {
+        assertControl(PTZControlEnum.STOP, 128);
+    }
+
+    private void assertControl(PTZControlEnum control, int speed) throws InterruptedException {
+        mockDevice.drainPtzQueue();
         DevicePtzReq req = new DevicePtzReq();
         req.setDeviceId(CLIENT_ID);
-        req.setControl("STOP");
-        req.setSpeed(128);
-        commandService.ptzControl(req);
+        req.setControl(control.name());
+        req.setSpeed(speed);
+        assertThat(commandService.ptzControl(req).isSuccess()).as("发送 PTZ %s", control).isTrue();
 
-        assertThat(mockDevice.pollPtz(5, TimeUnit.SECONDS)).as("MockDevice 未收到 PTZ STOP 命令").isNotNull();
-        log.info("✅ TC-PTZ-02 通过");
+        var received = mockDevice.pollPtz(5, SECONDS);
+        assertThat(received).as("模拟设备应收到 PTZ %s", control).isNotNull();
+        assertThat(received.getDeviceId()).isEqualTo(CLIENT_ID);
+        var instruction = PTZInstructionFormat.fromHexString(received.getPtzCmd());
+        assertThat(instruction.isValid()).as("PTZ 指令头和校验码").isTrue();
+        assertThat(instruction.getInstructionCode()).isEqualTo(control.getInstructionCode());
     }
 
     private FromDevice from() { return FromDevice.getInstance(CLIENT_ID, "127.0.0.1", 5061); }
