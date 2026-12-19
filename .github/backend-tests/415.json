@@ -1,0 +1,25 @@
+{
+  "files": [
+    "voglander-integration/src/main/java/io/github/lunasaw/voglander/intergration/wrapper/zlm/impl/VoglanderZlmHookServiceImpl.java",
+    "voglander-manager/src/main/java/io/github/lunasaw/voglander/manager/manager/StreamProxyManager.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/manager/manager/StreamProxySqlTest.java"
+  ],
+  "reason": "#415 双节点同 app、stream 的流回调只更新所属代理，保留节点缺失时的历史行为。验证归属变动、上下线及重复上线、扩展字段、代次、双键缓存与直播来源事件。",
+  "fixture": "redis",
+  "tests": [
+    "io.github.lunasaw.voglander.manager.manager.StreamProxySqlTest#foreignOnlinePreservesOfflineOwnerAndGeneration",
+    "io.github.lunasaw.voglander.manager.manager.StreamProxySqlTest#foreignOfflinePreservesOnlineOwnerAndMetadata",
+    "io.github.lunasaw.voglander.manager.manager.StreamProxySqlTest#ownershipChangeAfterLookupRejectsStaleHook",
+    "io.github.lunasaw.voglander.manager.manager.StreamProxySqlTest#matchingNodeUpdatesStatusMetadataGenerationAndBothCacheKeys",
+    "io.github.lunasaw.voglander.manager.manager.StreamProxySqlTest#missingNodeOnEitherSideRetainsLegacyUpdates",
+    "io.github.lunasaw.voglander.manager.manager.StreamProxySqlTest#sameValueRegistrationInvalidatesPendingDelete",
+    "io.github.lunasaw.voglander.manager.manager.StreamProxySqlTest#rollbackKeepsCacheAndDropsQueuedWork",
+    "io.github.lunasaw.voglander.manager.manager.StreamProxySqlTest#commitEvictsOldAndNewKeysOnlyAfterWrite",
+    "io.github.lunasaw.voglander.intergration.wrapper.zlm.impl.VoglanderZlmHookServiceImplTest#testOnStreamChanged_Regist_PublishesStreamReadyEvent",
+    "io.github.lunasaw.voglander.intergration.wrapper.zlm.impl.VoglanderZlmHookServiceImplTest#testOnStreamChanged_Unregist_PublishesStreamOfflineEvent",
+    "io.github.lunasaw.voglander.service.live.StreamOfflineOwnershipTest#otherAppOfflineUpdatesProxyOnly",
+    "io.github.lunasaw.voglander.service.live.StreamOfflineOwnershipTest#onlyMatchingAppAndNodeTerminateLive",
+    "io.github.lunasaw.voglander.service.live.StreamReadyOwnershipTest#mismatchesPreserveWaiterForCurrentSource",
+    "io.github.lunasaw.voglander.service.live.StreamReadyOwnershipTest#currentSourceCompletesDuringEstablish"
+  ]
+}

@@ -157,23 +157,14 @@ public class VoglanderZlmHookServiceImpl extends AbstractZlmHookService {
             // 查找现有记录
             StreamProxyDTO existingProxy = streamProxyManager.get(queryDTO);
             if (existingProxy != null) {
-                // 构建流状态变化的扩展信息
-                String extendInfo = buildStreamChangedExtendInfo(existingProxy, param);
-
-                // 构建更新DTO - 更新在线状态和扩展字段
-                StreamProxyDTO updateDTO = new StreamProxyDTO();
-                updateDTO.setId(existingProxy.getId());
-                updateDTO.setOnlineStatus(param.isRegist() ? 1 : 0);
-                updateDTO.setExtend(extendInfo);
-
-                Boolean updated = streamProxyManager.updateStreamProxy(updateDTO,
-                    param.isRegist() ? "流上线状态更新" : "流下线状态更新");
-
+                // 代理归属与直播会话分别判定。未更新代理时仍须按原来源发布直播事件。
+                boolean updated = streamProxyManager.updateFromStreamHook(existingProxy, param.getMediaServerId(),
+                    param.isRegist(), buildStreamChangedExtendInfo(existingProxy, param));
                 if (updated) {
                     log.info("流{}状态更新成功 - 代理ID: {}, app: {}, stream: {}",
                         param.isRegist() ? "上线" : "下线", existingProxy.getId(), param.getApp(), param.getStream());
                 } else {
-                    log.warn("流{}状态更新失败 - app: {}, stream: {}",
+                    log.debug("跳过归属不匹配的流{}回调 - app: {}, stream: {}",
                         param.isRegist() ? "上线" : "下线", param.getApp(), param.getStream());
                 }
             } else {

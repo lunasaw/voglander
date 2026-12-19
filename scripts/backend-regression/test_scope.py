@@ -122,6 +122,30 @@ class Selection(Isolated):
                 else:
                     Path(path).unlink()
 
+    def test_acceptance_references_are_limited_to_existing_reviewed_files(self):
+        directory = '.agents/skills/voglander-development/references/'
+        guides = [directory + name + '.md' for name in
+                  ('e2e', 'gates', 'onvif', 'operations', 'runbook', 'sip')]
+        other = directory + 'logs.md'
+        write(other, 'original\n')
+        before_guides = self.commit()
+        for path in guides:
+            write(path, 'original\n')
+        base = self.commit()
+        for path in guides:
+            write(path, 'updated\n')
+        head = self.commit()
+        for event in ('pull_request', 'push'):
+            self.assertEqual(scope.plan(event, base, head), ('policy', {}))
+        with self.assertRaisesRegex(ValueError, 'existing regular Markdown'):
+            scope.plan('push', before_guides, head)  # Newly added guides are not edits.
+        for path in (other, SOURCE):
+            with self.subTest(path=path):
+                write(path, 'unrelated\n')
+                with self.assertRaisesRegex(ValueError, 'unmapped'):
+                    scope.plan('pull_request', base, self.commit())
+                git('restore', '--source', base, '--', path)
+
     def test_skill_deletion_and_symlink_are_not_policy_docs(self):
         skill = Path('.agents/skills/voglander-debt/SKILL.md')
         write(skill, 'original\n')
@@ -219,6 +243,27 @@ class Selection(Isolated):
         del self.request['fixture']
         with self.assertRaises(ValueError):
             scope.plan('push', self.base, self.fix())
+
+    def test_only_regression_runtime_dockerfile_is_an_acceptance_asset(self):
+        test = 'scripts/backend-regression/test_issue_42.py'
+        image = 'scripts/backend-regression/Dockerfile'
+        write(test, 'offline test\n')
+        write(image, 'FROM scratch\n')
+        with self.assertRaises(ValueError):
+            scope.plan('push', self.base, self.commit())  # must stay issue-scoped
+        selection = dict(files=[test, image], reason='runtime image', assets=['Case.test_readable'])
+        write(MANIFEST, json.dumps(selection))
+        head = self.commit()
+        for event in ('pull_request', 'push'):
+            self.assertEqual(scope.plan(event, self.base, head), ('assets', {'assets:42': ['Case.test_readable']}))
+        for other in ('Dockerfile', 'scripts/backend-regression/other/Dockerfile'):
+            write(other, 'FROM scratch\n')
+            selection['files'].append(other)
+            write(MANIFEST, json.dumps(selection))
+            with self.subTest(other=other), self.assertRaises(ValueError):
+                scope.plan('push', self.base, self.commit())
+            Path(other).unlink()
+            selection['files'].pop()
 
     def test_asset_target_cannot_supply_file_or_command(self):
         asset = 'scripts/backend-regression/test_issue_42.py'

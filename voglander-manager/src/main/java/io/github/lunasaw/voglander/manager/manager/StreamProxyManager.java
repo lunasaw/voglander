@@ -307,24 +307,7 @@ public class StreamProxyManager {
                 throw new ServiceException(ServiceExceptionEnum.STREAM_PROXY_NOT_FOUND, "未找到要更新的记录");
             }
 
-            // 记录旧的proxyKey用于缓存清理
-            String oldProxyKey = existingRecord.getProxyKey();
-
-            // 2. 准备更新的DO对象
-            StreamProxyDO updateDO = streamProxyAssembler.dtoToDo(updateDTO);
-            // 确保使用正确的ID
-            updateDO.setId(existingRecord.getId());
-            updateDO.setUpdateTime(LocalDateTime.now());
-
-            // 3. 执行更新操作
-            boolean success = streamProxyService.writeLifecycle(updateDO, operation);
-            if (!success) {
-                throw new ServiceException(ServiceExceptionEnum.STREAM_PROXY_OPERATION_FAILED, "数据库更新失败");
-            }
-
-            // 4. 清理相关缓存
-            clearCache(existingRecord.getId(), oldProxyKey, updateDO.getProxyKey());
-
+            writeChange(existingRecord, updateDTO, operation);
             log.info("条件更新流代理成功 - ID: {}", existingRecord.getId());
             return existingRecord.getId();
 
@@ -334,6 +317,43 @@ public class StreamProxyManager {
             log.error("条件更新流代理失败 - 错误: {}", e.getMessage(), e);
             throw new ServiceException(ServiceExceptionEnum.STREAM_PROXY_OPERATION_FAILED, e.getMessage());
         }
+    }
+
+    private void writeChange(StreamProxyDO current, StreamProxyDTO change, String operation) {
+        StreamProxyDO update = streamProxyAssembler.dtoToDo(change);
+        update.setId(current.getId());
+        update.setUpdateTime(LocalDateTime.now());
+        if (!streamProxyService.writeLifecycle(update, operation)) {
+            throw new ServiceException(ServiceExceptionEnum.STREAM_PROXY_OPERATION_FAILED, "数据库更新失败");
+        }
+        clearCache(current.getId(), current.getProxyKey(), update.getProxyKey());
+    }
+
+    /** ZLM 流回调只更新所属节点。旧代理或旧回调未提供节点时仍按原应用和流名匹配。 */
+    @Transactional(rollbackFor = Exception.class)
+    public boolean updateFromStreamHook(StreamProxyDTO observed, String source, boolean online, String extend) {
+        if (differentNode(observed.getServerId(), source)) {
+            return false;
+        }
+        // 构造回调扩展信息期间代理可能已改绑。沿用生命周期写锁，按原始节点标识精确比较。
+        Long id = observed.getId();
+        if (lifecycle().lockTarget(id) == null) {
+            return false;
+        }
+        StreamProxyDO current = streamProxyService.getById(id);
+        if (current == null || !observed.getApp().equals(current.getApp())
+            || !observed.getStream().equals(current.getStream()) || differentNode(current.getServerId(), source)) {
+            return false;
+        }
+        var change = new StreamProxyDTO();
+        change.setOnlineStatus(online ? 1 : 0);
+        change.setExtend(extend);
+        writeChange(current, change, null);
+        return true;
+    }
+
+    private static boolean differentNode(String owner, String source) {
+        return StringUtils.hasText(owner) && StringUtils.hasText(source) && !owner.equals(source);
     }
 
     /**

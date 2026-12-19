@@ -19,7 +19,13 @@ POLICY = {
 }
 SKILL_DOCS = {
     '.agents/skills/voglander-development/SKILL.md',
+    '.agents/skills/voglander-development/references/e2e.md',
+    '.agents/skills/voglander-development/references/gates.md',
     '.agents/skills/voglander-development/references/impact.md',
+    '.agents/skills/voglander-development/references/onvif.md',
+    '.agents/skills/voglander-development/references/operations.md',
+    '.agents/skills/voglander-development/references/runbook.md',
+    '.agents/skills/voglander-development/references/sip.md',
     '.agents/skills/voglander-api-contract/SKILL.md',
     '.agents/skills/voglander-governance/SKILL.md',
     '.agents/skills/voglander-debt/SKILL.md',
@@ -31,7 +37,7 @@ TEST_ROOT = 'voglander-web/src/test/java/'
 JAVA = re.compile(r'(?:voglander-(?:web|common|manager|service|repository|integration|client)/src/main/java/'
                   r'|voglander-web/src/test/java/)(?:\w+/)*\w+\.java'
                   r'|voglander-repository/src/main/resources/mapper/(?:\w+/)*\w+Mapper\.xml')
-ASSET = re.compile(r'scripts/backend-regression/[\w./-]+\.(?:py|sh|cjs|mjs|js|xml|csv|json|java)')
+ASSET = re.compile(r'scripts/backend-regression/(?:Dockerfile|[\w./-]+\.(?:py|sh|cjs|mjs|js|xml|csv|json|java))')
 JUNIT = re.compile(r'io\.github\.lunasaw\.voglander\.(?:[A-Za-z_]\w*\.)*[A-Za-z_]\w*(?:Tests?|IT)#[A-Za-z_]\w*', re.ASCII)
 OFFLINE = re.compile(r'[A-Za-z_]\w*\.test_\w+', re.ASCII)
 FIXTURES = {'default', 'redis', 'postgres', 'postgres-regional'}

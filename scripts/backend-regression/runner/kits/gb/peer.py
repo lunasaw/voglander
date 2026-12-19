@@ -1,13 +1,73 @@
 import http.server as web
-import json, re, socket, threading, time, urllib.request, urllib.parse, struct, traceback
+import json, re, socket, threading, urllib.request, urllib.parse, struct
 
-def changed(stream, state=True):
-    media = dict(app="rtp", stream=stream, schema="rtsp", vhost="__defaultVhost__", mediaServerId="qa-media", regist=state, originType=1)
+# The kit uses a single, sequential RTP target. Open and published are distinct
+# states. Only a packet from the Lab INVITE subscriber can publish this socket.
+lock = threading.Lock()
+receiver = None
+
+class Receiver:
+    def __init__(self, stream):
+        self.stream = stream
+        self.origin = None
+        self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.sock.bind(('127.0.0.1', 21001))
+        self.sock.settimeout(15)
+        self.ip, self.port = self.sock.getsockname()
+
+    def receive(self):
+        try:
+            packet, peer = self.sock.recvfrom(2048)
+        except OSError:
+            return
+        if len(packet) <= 12 or packet[0] != 0x80 or packet[1] & 127 != 96:
+            return
+        with lock:
+            if receiver is not self:
+                return
+            self.origin = dict(local_ip=self.ip, local_port=self.port, peer_ip=peer[0], peer_port=peer[1])
+            print('media rtp', self.stream, self.port, peer[1])
+        changed(self.media())
+
+    def media(self):
+        return dict(app="rtp", stream=self.stream, schema="rtsp", vhost="__defaultVhost__",
+                    originType=3, originSock=self.origin)
+
+
+def rtp_api(op, stream):
+    global receiver
+    with lock:
+        if op == 'openRtpServer':
+            if receiver is not None:
+                return dict(code=-1, msg='RTP port busy')
+            receiver = Receiver(stream)
+            threading.Thread(target=receiver.receive, daemon=True).start()
+            return dict(code=0, port=receiver.port)
+        if op == 'listRtpServer':
+            rows = [dict(stream_id=receiver.stream, port=receiver.port)] if receiver else []
+            return dict(code=0, data=rows)
+        match = receiver is not None and receiver.stream == stream
+        if op == 'closeRtpServer':
+            if match:
+                receiver.sock.close()
+                receiver = None
+            return dict(code=0, hit=int(match))
+        online = match and receiver.origin is not None
+        if op == 'getRtpInfo':
+            return dict(code=0, exist=online, **(receiver.origin if online else {}))
+        if op == 'getMediaList':
+            return dict(code=0, data=[receiver.media()] if online else [])
+        if op == 'isMediaOnline':
+            return dict(code=0, online=online)
+
+
+def changed(media):
+    media.update(mediaServerId="qa-media", regist=True)
     body = json.dumps(media).encode()
     req = urllib.request.Request("http://127.0.0.1:19091/index/hook/on_stream_changed", headers={"Content-type":"application/json"}, data=body)
     with urllib.request.urlopen(req, timeout=5) as r:
         assert r.status == 200 and json.load(r)['code'] == 0
-    print('media', 'online' if state else 'offline', stream)
+    print('media online', media['stream'])
 
 class Handler(web.BaseHTTPRequestHandler):
     def log_message(self, *a): pass
@@ -46,15 +106,17 @@ class Handler(web.BaseHTTPRequestHandler):
         data=[]
         if op=='openRtpServer':
             if not re.fullmatch('gb_(?:live_[0-9]{20}_[0-9]{20}|back_[a-f0-9]{32})',stream):return self.reply(422)
-            threading.Timer(.48,changed,args=(stream,)).start()
+        result = rtp_api(op, stream)
+        if result is not None:
+            return self.reply(200, result)
         if op=='whep':
             if not stream.startswith('gb_live_') or not b.startswith(b'v=0'):return self.reply(400)
+            if not rtp_api('isMediaOnline', stream)['online']:return self.reply(404)
             return self.reply(201,b'v=0\r\ns=synthetic-answer\r\n','application/sdp')
         if op=='getServerConfig': data=[{'general.mediaServerId':'qa-media','http.port':'19192','rtsp.port':'554','rtmp.port':'1935'}]
         if op=='getApiList':data=['/index/api/openRtpServer','/index/api/closeRtpServer']
         if op=='getStreamUrl':data='rtsp://127.0.0.1/rtp/'+stream
-        if op=='getMediaList':data=[dict(app="rtp",stream=stream,schema="rtsp",vhost="__defaultVhost__")]
-        self.reply(200,dict(code=0,msg='ok',port=21001,online=True,result=True,hit=1,closed=1,exist=True,data=data))
+        self.reply(200,dict(code=0,msg='ok',data=data))
     do_GET=do_POST
 
 def sip():

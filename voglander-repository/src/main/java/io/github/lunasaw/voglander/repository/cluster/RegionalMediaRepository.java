@@ -17,6 +17,10 @@ import org.springframework.stereotype.Repository;
 @Repository
 @DependsOn("sqliteRegionalMediaSchemaMigrator")
 public class RegionalMediaRepository {
+    // A managed combined reservation is pinned at -1 until a paired terminal CAS.
+    // Keep the ordinary path independent of the optional cascade schema on older databases.
+    private static final String UNMANAGED = " AND (releasable_before<>-1 OR operation<>'GB_SEND+ONVIF_PULL')";
+
     private static final String SELECT_LEASE = "SELECT lease_id,device_id,node_id,region,operation,reason,created_at "
         + "FROM tb_regional_media_lease ";
     private static final RowMapper<LeaseRow> LEASE = (rs, i) -> new LeaseRow(rs.getString(1), rs.getString(2),
@@ -97,7 +101,7 @@ public class RegionalMediaRepository {
     }
 
     public boolean activate(String leaseId) {
-        return jdbc.update("UPDATE tb_regional_media_lease SET releasable_before=0 WHERE lease_id=?", leaseId) == 1;
+        return jdbc.update("UPDATE tb_regional_media_lease SET releasable_before=0 WHERE lease_id=?" + UNMANAGED, leaseId) == 1;
     }
 
     public void clearStalePending(long now) {
@@ -108,12 +112,12 @@ public class RegionalMediaRepository {
 
     /** Guard the shared stream lease against a worker delayed past a successor's admission. */
     public void releaseEstablishment(String leaseId, long ownerId, String recoveryState) {
-        jdbc.update("DELETE FROM tb_regional_media_lease WHERE lease_id=? AND EXISTS "
+        jdbc.update("DELETE FROM tb_regional_media_lease WHERE lease_id=?" + UNMANAGED + " AND EXISTS "
             + "(SELECT 1 FROM tb_media_session WHERE id=? AND stream_id=? AND extend=?)",
             leaseId, ownerId, leaseId, recoveryState);
     }
 
     public void release(String leaseId) {
-        jdbc.update("DELETE FROM tb_regional_media_lease WHERE lease_id=?", leaseId);
+        jdbc.update("DELETE FROM tb_regional_media_lease WHERE lease_id=?" + UNMANAGED, leaseId);
     }
 }

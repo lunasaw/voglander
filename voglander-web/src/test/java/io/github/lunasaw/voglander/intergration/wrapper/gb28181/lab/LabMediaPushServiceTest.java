@@ -331,6 +331,7 @@ class LabMediaPushServiceTest {
     void startPush_noTarget() {
         assertThatThrownBy(() -> service.startPush(null, null, null, null))
             .isInstanceOf(IllegalStateException.class)
+            .isExactlyInstanceOf(LabMediaPushService.MissingInviteTargetException.class)
             .hasMessageContaining("INVITE");
     }
 

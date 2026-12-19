@@ -1,8 +1,18 @@
 # GB28181 / SIP 通信问题排查
 
+本机复验先按[公共环境](e2e.md#公共环境)核对被测版本、通道占用和模拟器注册的 SIP 上级。排查 `28181` 时用公共后端和公共设备的日志。`18090` 控制台的演示设备使用独立上级。
+
 voglander 的 SIP 链路跨 **运行实例 + ~/.m2 框架 jar + 多 profile 配置 + DB/缓存**，问题往往不在第一眼看到的报错处。本指南 给出**先定位真正阻塞点、再动手**的排查顺序，避免在表象上空转。
 
 核心心法：**报错信息 ≠ 根因。先读日志建时间线，再用反编译核实框架真实行为，最后才改代码。**
+
+## 重开后只出一帧或提前断流
+
+按[快速重开](e2e.md#国标停流和快速重开)将同一流名的两次点播按 Call-ID 摘要分开。按时间对齐两次 INVITE/ACK、RTP 端口、旧流下线回调、`idle_gc` 收尾和每次 BYE 的目标。若旧回调线程在新流建立后向新 Call-ID 发出 BYE，从 `LiveStreamEventListener#onStreamOffline` 追到 `MediaPlayServiceImpl#closeStreamFromNode`，检查等建流锁期间会话是否已被替换。
+
+[PR #420](https://github.com/lunasaw/voglander/pull/420) 在等锁前记录会话身份，持有建流锁和关流锁后再次核对会话行 ID、节点和 Call-ID。两次都有缓存时还要比对建流标识。若缓存刚写入或过期，同一行、同节点且真实 Call-ID 一致时仍可正常收尾。
+
+下线事件本身没有 Call-ID，首次读取前已完成的同节点换流无法仅凭该事件追溯。并发复现见 [`LiveReconcileIdentityIT#offlineAfterSameNodeReplay`](../../../../voglander-web/src/test/java/io/github/lunasaw/voglander/service/live/LiveReconcileIdentityIT.java)。
 
 ---
 

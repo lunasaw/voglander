@@ -20,7 +20,7 @@ import io.github.lunasaw.voglander.repository.cascade.CascadeAttemptStore.Leg;
  * This is not authority for existing dialogs, RTP mutation or lease recovery.
  */
 public final class CascadeInviteTicketStore {
-    private static final long MAX_LIFETIME_MS = 30_000L;
+    static final long MAX_LIFETIME_MS = 30_000L;
 
     public record PeerOffer(UUID attemptId, String localSite, String peerSite, UUID peerOwnerEpoch) {
         public PeerOffer {

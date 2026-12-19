@@ -1,0 +1,18 @@
+<configuration>
+  <appender name="COMMANDS" class="ch.qos.logback.core.ConsoleAppender">
+    <filter class="ch.qos.logback.classic.filter.LevelFilter">
+      <level>INFO</level><onMatch>ACCEPT</onMatch><onMismatch>DENY</onMismatch>
+    </filter>
+    <encoder><pattern>%msg%n</pattern></encoder>
+  </appender>
+  <logger name="io.github.lunasaw.voglander.web.api.device.controller.DeviceCmdController" level="INFO">
+    <appender-ref ref="COMMANDS"/>
+  </logger>
+  <logger name="io.github.lunasaw.voglander.intergration.wrapper.gb28181.lab.LabSipClient" level="INFO">
+    <appender-ref ref="COMMANDS"/>
+  </logger>
+  <logger name="io.github.lunasaw.voglander.intergration.wrapper.gb28181.lab.LabKeepaliveScheduler" level="INFO">
+    <appender-ref ref="COMMANDS"/>
+  </logger>
+  <root level="OFF"/>
+</configuration>

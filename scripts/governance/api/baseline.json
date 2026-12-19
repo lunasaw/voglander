@@ -312,7 +312,7 @@
       "inferredAjaxData" : false,
       "method" : "deleteByCondition",
       "module" : "voglander-web",
-      "signature" : "public io.github.lunasaw.voglander.common.domain.AjaxResult io.github.lunasaw.voglander.web.api.medianode.MediaNodeController.deleteByCondition(io.github.lunasaw.voglander.repository.entity.MediaNodeDO)"
+      "signature" : "public io.github.lunasaw.voglander.common.domain.AjaxResult io.github.lunasaw.voglander.web.api.medianode.MediaNodeController.deleteByCondition(io.github.lunasaw.voglander.web.api.medianode.req.MediaNodeFilterReq)"
     },
     "DELETE /api/v1/mediaNode/deleteByServerId/{serverId}" : {
       "controller" : "io.github.lunasaw.voglander.web.api.medianode.MediaNodeController",
@@ -697,14 +697,14 @@
       "inferredAjaxData" : false,
       "method" : "getAccountByEntity",
       "module" : "voglander-web",
-      "signature" : "public io.github.lunasaw.voglander.common.domain.AjaxResult io.github.lunasaw.voglander.web.api.device.DeviceController.getAccountByEntity(io.github.lunasaw.voglander.repository.entity.DeviceDO)"
+      "signature" : "public io.github.lunasaw.voglander.common.domain.AjaxResult io.github.lunasaw.voglander.web.api.device.DeviceController.getAccountByEntity(io.github.lunasaw.voglander.web.api.device.req.DeviceEntityReq)"
     },
     "GET /api/v1/device/get" : {
       "controller" : "io.github.lunasaw.voglander.web.api.device.DeviceController",
       "inferredAjaxData" : true,
       "method" : "getByEntity",
       "module" : "voglander-web",
-      "signature" : "public io.github.lunasaw.voglander.common.domain.AjaxResult io.github.lunasaw.voglander.web.api.device.DeviceController.getByEntity(io.github.lunasaw.voglander.repository.entity.DeviceDO)"
+      "signature" : "public io.github.lunasaw.voglander.common.domain.AjaxResult io.github.lunasaw.voglander.web.api.device.DeviceController.getByEntity(io.github.lunasaw.voglander.web.api.device.req.DeviceEntityReq)"
     },
     "GET /api/v1/device/get/{id}" : {
       "controller" : "io.github.lunasaw.voglander.web.api.device.DeviceController",
@@ -718,7 +718,7 @@
       "inferredAjaxData" : true,
       "method" : "list",
       "module" : "voglander-web",
-      "signature" : "public io.github.lunasaw.voglander.common.domain.AjaxResult io.github.lunasaw.voglander.web.api.device.DeviceController.list(io.github.lunasaw.voglander.repository.entity.DeviceDO)"
+      "signature" : "public io.github.lunasaw.voglander.common.domain.AjaxResult io.github.lunasaw.voglander.web.api.device.DeviceController.list(io.github.lunasaw.voglander.web.api.device.req.DeviceEntityReq)"
     },
     "GET /api/v1/device/pageList/{page}/{size}" : {
       "controller" : "io.github.lunasaw.voglander.web.api.device.DeviceController",
@@ -732,7 +732,7 @@
       "inferredAjaxData" : true,
       "method" : "listPageByEntity",
       "module" : "voglander-web",
-      "signature" : "public io.github.lunasaw.voglander.common.domain.AjaxResult io.github.lunasaw.voglander.web.api.device.DeviceController.listPageByEntity(int,int,io.github.lunasaw.voglander.repository.entity.DeviceDO)"
+      "signature" : "public io.github.lunasaw.voglander.common.domain.AjaxResult io.github.lunasaw.voglander.web.api.device.DeviceController.listPageByEntity(int,int,io.github.lunasaw.voglander.web.api.device.req.DeviceEntityReq)"
     },
     "GET /api/v1/deviceChannel/get/{id}" : {
       "controller" : "io.github.lunasaw.voglander.web.api.channel.DeviceChannelController",
@@ -795,21 +795,21 @@
       "inferredAjaxData" : false,
       "method" : "list",
       "module" : "voglander-web",
-      "signature" : "public org.springframework.http.ResponseEntity<io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.service.image.ImageCollectionRegionRuleService$RulePage>> io.github.lunasaw.voglander.web.api.image.ImageCollectionRegionRuleController.list(java.lang.String,java.lang.String,int)"
+      "signature" : "public org.springframework.http.ResponseEntity<io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.web.api.image.vo.ImageCollectionRegionRulePageVO>> io.github.lunasaw.voglander.web.api.image.ImageCollectionRegionRuleController.list(java.lang.String,java.lang.String,int)"
     },
     "GET /api/v1/image-collection-region-rules/capabilities" : {
       "controller" : "io.github.lunasaw.voglander.web.api.image.ImageCollectionRegionRuleController",
       "inferredAjaxData" : false,
       "method" : "capabilities",
       "module" : "voglander-web",
-      "signature" : "public org.springframework.http.ResponseEntity<io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.service.image.ImageCollectionRegionRuleService$Capabilities>> io.github.lunasaw.voglander.web.api.image.ImageCollectionRegionRuleController.capabilities(java.lang.String)"
+      "signature" : "public org.springframework.http.ResponseEntity<io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.web.api.image.vo.ImageCollectionRegionRuleCapabilitiesVO>> io.github.lunasaw.voglander.web.api.image.ImageCollectionRegionRuleController.capabilities(java.lang.String)"
     },
     "GET /api/v1/image-collection-region-rules/{id}" : {
       "controller" : "io.github.lunasaw.voglander.web.api.image.ImageCollectionRegionRuleController",
       "inferredAjaxData" : false,
       "method" : "detail",
       "module" : "voglander-web",
-      "signature" : "public org.springframework.http.ResponseEntity<io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.service.image.ImageCollectionRegionRuleService$RuleDTO>> io.github.lunasaw.voglander.web.api.image.ImageCollectionRegionRuleController.detail(java.lang.String,java.lang.String)"
+      "signature" : "public org.springframework.http.ResponseEntity<io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.web.api.image.vo.ImageCollectionRegionRuleVO>> io.github.lunasaw.voglander.web.api.image.ImageCollectionRegionRuleController.detail(java.lang.String,java.lang.String)"
     },
     "GET /api/v1/image-collection-tasks/constraints" : {
       "controller" : "io.github.lunasaw.voglander.web.api.image.ImageCollectionController",
@@ -1033,7 +1033,7 @@
       "inferredAjaxData" : false,
       "method" : "getByEntity",
       "module" : "voglander-web",
-      "signature" : "public io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.web.api.medianode.vo.MediaNodeVO> io.github.lunasaw.voglander.web.api.medianode.MediaNodeController.getByEntity(io.github.lunasaw.voglander.repository.entity.MediaNodeDO)"
+      "signature" : "public io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.web.api.medianode.vo.MediaNodeVO> io.github.lunasaw.voglander.web.api.medianode.MediaNodeController.getByEntity(io.github.lunasaw.voglander.web.api.medianode.req.MediaNodeFilterReq)"
     },
     "GET /api/v1/mediaNode/get/{id}" : {
       "controller" : "io.github.lunasaw.voglander.web.api.medianode.MediaNodeController",
@@ -1054,7 +1054,7 @@
       "inferredAjaxData" : false,
       "method" : "list",
       "module" : "voglander-web",
-      "signature" : "public io.github.lunasaw.voglander.common.domain.AjaxResult<java.util.List<io.github.lunasaw.voglander.web.api.medianode.vo.MediaNodeVO>> io.github.lunasaw.voglander.web.api.medianode.MediaNodeController.list(io.github.lunasaw.voglander.repository.entity.MediaNodeDO)"
+      "signature" : "public io.github.lunasaw.voglander.common.domain.AjaxResult<java.util.List<io.github.lunasaw.voglander.web.api.medianode.vo.MediaNodeVO>> io.github.lunasaw.voglander.web.api.medianode.MediaNodeController.list(io.github.lunasaw.voglander.web.api.medianode.req.MediaNodeFilterReq)"
     },
     "GET /api/v1/mediaNode/listEnabled" : {
       "controller" : "io.github.lunasaw.voglander.web.api.medianode.MediaNodeController",
@@ -1082,7 +1082,7 @@
       "inferredAjaxData" : false,
       "method" : "listPageByEntity",
       "module" : "voglander-web",
-      "signature" : "public io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.web.api.medianode.vo.MediaNodeListResp> io.github.lunasaw.voglander.web.api.medianode.MediaNodeController.listPageByEntity(int,int,io.github.lunasaw.voglander.repository.entity.MediaNodeDO)"
+      "signature" : "public io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.web.api.medianode.vo.MediaNodeListResp> io.github.lunasaw.voglander.web.api.medianode.MediaNodeController.listPageByEntity(int,int,io.github.lunasaw.voglander.web.api.medianode.req.MediaNodeFilterReq)"
     },
     "GET /api/v1/onvif/credential-discovery/rules" : {
       "controller" : "io.github.lunasaw.voglander.web.api.onvif.OnvifCredentialDiscovery",
@@ -2076,14 +2076,14 @@
       "inferredAjaxData" : false,
       "method" : "create",
       "module" : "voglander-web",
-      "signature" : "public org.springframework.http.ResponseEntity<io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.service.image.ImageCollectionRegionRuleService$RuleDTO>> io.github.lunasaw.voglander.web.api.image.ImageCollectionRegionRuleController.create(java.lang.String,java.lang.String,io.github.lunasaw.voglander.service.image.ImageCollectionRegionRuleService$CreateCommand)"
+      "signature" : "public org.springframework.http.ResponseEntity<io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.web.api.image.vo.ImageCollectionRegionRuleVO>> io.github.lunasaw.voglander.web.api.image.ImageCollectionRegionRuleController.create(java.lang.String,java.lang.String,io.github.lunasaw.voglander.service.image.ImageCollectionRegionRuleService$CreateCommand)"
     },
     "POST /api/v1/image-collection-region-rules/{id}/disable" : {
       "controller" : "io.github.lunasaw.voglander.web.api.image.ImageCollectionRegionRuleController",
       "inferredAjaxData" : false,
       "method" : "disable",
       "module" : "voglander-web",
-      "signature" : "public org.springframework.http.ResponseEntity<io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.service.image.ImageCollectionRegionRuleService$RuleDTO>> io.github.lunasaw.voglander.web.api.image.ImageCollectionRegionRuleController.disable(java.lang.String,java.lang.String)"
+      "signature" : "public org.springframework.http.ResponseEntity<io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.web.api.image.vo.ImageCollectionRegionRuleVO>> io.github.lunasaw.voglander.web.api.image.ImageCollectionRegionRuleController.disable(java.lang.String,java.lang.String)"
     },
     "POST /api/v1/image-collection-tasks" : {
       "controller" : "io.github.lunasaw.voglander.web.api.image.ImageCollectionController",
@@ -2827,6 +2827,13 @@
       "module" : "voglander-web",
       "signature" : "public org.springframework.http.ResponseEntity<io.github.lunasaw.voglander.web.api.cascade.ManagedCascadeAttemptController$Registration> io.github.lunasaw.voglander.web.api.cascade.ManagedCascadeAttemptController.register(jakarta.servlet.http.HttpServletRequest,java.lang.String,java.util.Map<java.lang.String, java.lang.Object>)"
     },
+    "POST /internal/cascade/v1/attempts/{attempt}/{operation:identity|prepare|proof}" : {
+      "controller" : "io.github.lunasaw.voglander.web.api.cascade.ManagedMediaController",
+      "inferredAjaxData" : false,
+      "method" : "command",
+      "module" : "voglander-web",
+      "signature" : "public org.springframework.http.ResponseEntity<io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.managed.ManagedPeer$Answer> io.github.lunasaw.voglander.web.api.cascade.ManagedMediaController.command(jakarta.servlet.http.HttpServletRequest,java.lang.String,java.lang.String)"
+    },
     "POST /internal/sip/command" : {
       "controller" : "io.github.lunasaw.voglander.web.api.internal.InternalCommandController",
       "inferredAjaxData" : false,
@@ -3183,13 +3190,9 @@
       "register" : [ "SSE_CONNECTION_LIMIT", "SSE_TOPIC_INVALID", "SseEmitter.<init>", "SseEmitter.onCompletion", "SseEmitter.onError", "SseEmitter.onTimeout" ]
     },
     "io.github.lunasaw.voglander.service.vision.plugin.events.VisionPluginEventCore" : {
-      "appendLocked" : [ "possible status 409" ],
       "canonical" : [ "possible status 400" ],
-      "lambda$stop$1" : [ "possible status 409" ],
-      "openLocked" : [ "possible status 400", "possible status 409" ],
       "parse" : [ "possible status 256", "possible status 400", "possible status 403", "possible status 422" ],
-      "readOutbox" : [ "possible status 250" ],
-      "sameScope" : [ "possible status 403" ]
+      "readOutbox" : [ "possible status 250" ]
     },
     "io.github.lunasaw.voglander.web.api.auth.AuthController" : {
       "getAccessCodes" : [ "AuthService.getUserByToken" ],
@@ -3225,6 +3228,10 @@
       "rejected" : [ "ResponseEntity.status" ],
       "unavailable" : [ "ResponseEntity.status", "SERVICE_UNAVAILABLE" ],
       "unreadable" : [ "BAD_REQUEST", "ResponseEntity.status" ]
+    },
+    "io.github.lunasaw.voglander.web.api.cascade.ManagedMediaController" : {
+      "command" : [ "ResponseEntity.ok", "possible status 400", "possible status 403", "possible status 409", "possible status 413" ],
+      "reject" : [ "ResponseEntity.status" ]
     },
     "io.github.lunasaw.voglander.web.api.device.DeviceController" : {
       "deleteBatch" : [ "possible status 409" ],
@@ -3553,7 +3560,7 @@
       "handleAccessDeniedException" : [ "FORBIDDEN" ],
       "handleMissingRequestHeaderException" : [ "Authorization", "LOGIN_REQUIRED", "PARAM_ERROR" ],
       "handleNotFound" : [ "NOT_FOUND", "ResponseEntity.status" ],
-      "handleRuntimeException" : [ "/zlm/api/" ],
+      "handleRuntimeException" : [ "/api/v1/mediaNode/deleteByCondition", "/zlm/api/" ],
       "handleServiceException" : [ "LOGIN_REQUIRED", "ResponseEntity.ok", "ResponseEntity.status", "TOKEN_EXPIRED", "TOKEN_INVALID", "UNAUTHORIZED" ]
     },
     "io.github.lunasaw.voglander.web.interceptor.JwtAuthInterceptor" : {
@@ -17103,6 +17110,35 @@
         "ref" : "0af76cb0223b0acd775bf15d6b95889331d0bd10817fe74049b158233000d8d2"
       }
     },
+    "POST /internal/cascade/v1/attempts/{attempt}/{operation:identity|prepare|proof}" : {
+      "consumes" : "[]",
+      "controllerAnnotations" : {
+        "org.springframework.boot.autoconfigure.condition.ConditionalOnProperty" : {
+          "havingValue" : "true",
+          "name" : [ "voglander.cascade.managed-media.enabled" ]
+        }
+      },
+      "errors" : { },
+      "headers" : "[]",
+      "methodAnnotations" : { },
+      "parameters" : {
+        "PathVariable attempt" : {
+          "annotations" : { },
+          "required" : true,
+          "type" : "java.lang.String"
+        },
+        "PathVariable operation" : {
+          "annotations" : { },
+          "required" : true,
+          "type" : "java.lang.String"
+        }
+      },
+      "params" : "[]",
+      "produces" : "[]",
+      "response" : {
+        "ref" : "b87d8ce01693e8e4902a88105abbd4587bcaeeae5cedf4b9b56ac0e6587f1cf5"
+      }
+    },
     "POST /internal/sip/command" : {
       "consumes" : "[]",
       "controllerAnnotations" : {
@@ -20476,6 +20512,51 @@
               "values" : "dynamic"
             }
           }
+        }
+      }
+    },
+    "2884ec83f321faa28154b29a6b606e86923938275d35de1ce08726d2f61e7fd5" : {
+      "annotations" : { },
+      "fields" : {
+        "address" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "callId" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "channel" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "fromTag" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "platformId" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "port" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "int"
+        },
+        "sdpHash" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "ssrc" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
         }
       }
     },
@@ -25439,6 +25520,60 @@
         }
       }
     },
+    "b87d8ce01693e8e4902a88105abbd4587bcaeeae5cedf4b9b56ac0e6587f1cf5" : {
+      "annotations" : { },
+      "fields" : {
+        "audience" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "identity" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "ref" : "d72d177d200207084cbca45495913c84bae446c1f52cd076641910257a52ff1e"
+          }
+        },
+        "nonce" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.util.UUID"
+        },
+        "pair" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "ref" : "e7b429f56e472221493b8e319f233cb82767265a952940e90f2fccac5df1d5aa"
+          }
+        },
+        "responderEpoch" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.util.UUID"
+        },
+        "revision" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
+        },
+        "sender" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "status" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "version" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "int"
+        }
+      }
+    },
     "b8dc6cadd940682edbaf3a9c89c97b9f0a46647b4a7dde691fc4712d0e31fa87" : {
       "annotations" : { },
       "fields" : {
@@ -26590,6 +26725,61 @@
         }
       }
     },
+    "d72d177d200207084cbca45495913c84bae446c1f52cd076641910257a52ff1e" : {
+      "annotations" : { },
+      "fields" : {
+        "app" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "attempt" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.util.UUID"
+        },
+        "generation" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "lease" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "node" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "owner" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.util.UUID"
+        },
+        "peer" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "role" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "site" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "stream" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        }
+      }
+    },
     "db95cf0aa1050caf35e8d952068d9de5e849dbf9fb864572d05b5b1c649a6f51" : {
       "annotations" : { },
       "fields" : {
@@ -26985,6 +27175,32 @@
           "annotations" : { },
           "required" : false,
           "type" : "java.lang.String"
+        }
+      }
+    },
+    "e7b429f56e472221493b8e319f233cb82767265a952940e90f2fccac5df1d5aa" : {
+      "annotations" : { },
+      "fields" : {
+        "invite" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "ref" : "2884ec83f321faa28154b29a6b606e86923938275d35de1ce08726d2f61e7fd5"
+          }
+        },
+        "lower" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "ref" : "d72d177d200207084cbca45495913c84bae446c1f52cd076641910257a52ff1e"
+          }
+        },
+        "upper" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "ref" : "d72d177d200207084cbca45495913c84bae446c1f52cd076641910257a52ff1e"
+          }
         }
       }
     },

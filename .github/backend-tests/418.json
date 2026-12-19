@@ -1,0 +1,33 @@
+{
+  "files": [
+    "voglander-service/src/main/java/io/github/lunasaw/voglander/service/live/MediaPlayService.java",
+    "voglander-service/src/main/java/io/github/lunasaw/voglander/service/live/impl/MediaPlayServiceImpl.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/service/live/LiveReconcileIdentityIT.java"
+  ],
+  "reason": "#418 同节点同应用同名直播重开，旧回调等锁后不得终止新会话。核对行 ID、Call-ID、Redis 建流身份与引用、RTP、BYE 和关闭通知。对照真实下线、锁竞争、旧来源、单边快照、等待期间缓存过期与发布、#343 跨节点、#356 跨应用、#355 探活与 #344 原会话复用。",
+  "fixture": "redis",
+  "tests": [
+    "io.github.lunasaw.voglander.service.live.LiveReconcileIdentityIT#offlineAfterSameNodeReplay",
+    "io.github.lunasaw.voglander.service.live.LiveReconcileIdentityIT#offlineAfterRowChanged",
+    "io.github.lunasaw.voglander.service.live.LiveReconcileIdentityIT#offlineAfterCallChanged",
+    "io.github.lunasaw.voglander.service.live.LiveReconcileIdentityIT#offlineAfterCachedEstablishmentChanged",
+    "io.github.lunasaw.voglander.service.live.LiveReconcileIdentityIT#offlineWhileCacheExpiresClosesSameCall",
+    "io.github.lunasaw.voglander.service.live.LiveReconcileIdentityIT#offlineWhileCachePublishesClosesSameCall",
+    "io.github.lunasaw.voglander.service.live.LiveReconcileIdentityIT#offlineWithConflictingCall",
+    "io.github.lunasaw.voglander.service.live.LiveReconcileIdentityIT#offlineInvitingRowClosesSession",
+    "io.github.lunasaw.voglander.service.live.LiveReconcileIdentityIT#gcSame",
+    "io.github.lunasaw.voglander.service.live.LiveReconcileIdentityIT#changedCallKeepsSession",
+    "io.github.lunasaw.voglander.service.live.LiveReconcileIdentityIT#replacedRowKeepsSession",
+    "io.github.lunasaw.voglander.service.live.StreamOfflineOwnershipTest#onlyMatchingAppAndNodeTerminateLive",
+    "io.github.lunasaw.voglander.service.live.StreamOfflineOwnershipTest#switchBeforeLockRechecksTarget",
+    "io.github.lunasaw.voglander.service.live.StreamOfflineOwnershipTest#currentOfflineClosesOnlyReplacement",
+    "io.github.lunasaw.voglander.service.live.StreamOfflineOwnershipTest#currentNoneReaderClosesReplacement",
+    "io.github.lunasaw.voglander.service.live.StreamOfflineOwnershipTest#redisOnlySessionChecksOwner",
+    "io.github.lunasaw.voglander.service.live.StreamOfflineOwnershipTest#databaseOnlySessionChecksOwner",
+    "io.github.lunasaw.voglander.service.live.StreamOfflineOwnershipTest#missingSourceRetainsLegacyClose",
+    "io.github.lunasaw.voglander.service.live.StreamOfflineOwnershipTest#blankSourceRetainsLegacyClose",
+    "io.github.lunasaw.voglander.service.live.StreamOfflineOwnershipTest#busyEstablishLockPreventsTeardown",
+    "io.github.lunasaw.voglander.service.live.LiveIdleGcIntegrationIT#reuseAfterScanKeepsSession",
+    "io.github.lunasaw.voglander.service.live.NodeExitOwnershipTest#exitThreadKeepsReplacement"
+  ]
+}
