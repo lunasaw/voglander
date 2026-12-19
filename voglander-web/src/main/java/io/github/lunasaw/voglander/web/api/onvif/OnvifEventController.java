@@ -31,13 +31,13 @@ public class OnvifEventController {
     @PostMapping("/subscribe")
     public AjaxResult<OnvifEventService.State> subscribe(@PathVariable String id, @RequestAttribute("onvifActor") String owner,
         @RequestBody OnvifSoap.Credentials credentials) {
-        return AjaxResult.success(events.subscribe(registry.get(id), owner, credentials));
+        return AjaxResult.success(events.subscribeRegistered(registry.get(id), owner, credentials));
     }
 
     @PostMapping("/pull")
     public AjaxResult<OnvifEventService.State> pull(@PathVariable String id, @RequestAttribute("onvifActor") String owner,
         @RequestBody OnvifSoap.Credentials credentials) {
-        return AjaxResult.success(events.pull(registry.get(id), owner, credentials));
+        return AjaxResult.success(events.pullRegistered(registry.get(id), owner, credentials));
     }
 
     @PostMapping("/renew")

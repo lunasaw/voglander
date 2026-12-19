@@ -1,0 +1,37 @@
+{
+  "reason": "Refs #478. Exercise registered ONVIF pulls, authorization, ownership, deduplication, rollback, alarm reads and post-commit SSE in process.",
+  "files": [
+    "voglander-manager/src/main/java/io/github/lunasaw/voglander/manager/manager/AlarmManager.java",
+    "voglander-manager/src/main/java/io/github/lunasaw/voglander/manager/manager/OnvifAlarmManager.java",
+    "voglander-manager/src/main/java/io/github/lunasaw/voglander/manager/manager/OnvifDeviceManager.java",
+    "voglander-repository/src/main/java/io/github/lunasaw/voglander/repository/onvif/OnvifDeviceStore.java",
+    "voglander-web/src/main/java/io/github/lunasaw/voglander/web/api/onvif/OnvifAlarmNotifications.java",
+    "voglander-web/src/main/java/io/github/lunasaw/voglander/web/api/onvif/OnvifEventController.java",
+    "voglander-web/src/main/java/io/github/lunasaw/voglander/web/api/onvif/OnvifEventService.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/onvif/OnvifAlarmContractTest.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/onvif/OnvifAlarmInputs.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/onvif/OnvifAlarmStore.java"
+  ],
+  "tests": [
+    "io.github.lunasaw.voglander.web.api.onvif.OnvifAlarmContractTest#authorizedPullCommitsAndReadsThroughExistingAlarmRoutes",
+    "io.github.lunasaw.voglander.web.api.onvif.OnvifAlarmContractTest#missingPropertyKeepsSessionOnly",
+    "io.github.lunasaw.voglander.web.api.onvif.OnvifAlarmContractTest#explicitFalseKeepsSessionOnly",
+    "io.github.lunasaw.voglander.web.api.onvif.OnvifAlarmContractTest#equivalentInstantsAndDataOrderDoNotDuplicateAlarms",
+    "io.github.lunasaw.voglander.web.api.onvif.OnvifAlarmContractTest#oneBatchAcceptsDistinctAlarmsAndPublishesOnlyAfterCommit",
+    "io.github.lunasaw.voglander.web.api.onvif.OnvifAlarmContractTest#simultaneousOperatorsUseOnePersistedIdentity",
+    "io.github.lunasaw.voglander.web.api.onvif.OnvifAlarmContractTest#inFlightPullRejectsSecondOperationOnSameSession",
+    "io.github.lunasaw.voglander.web.api.onvif.OnvifAlarmContractTest#commitFailureRetriesOnEmptyPollWithoutReplayingNotices",
+    "io.github.lunasaw.voglander.web.api.onvif.OnvifAlarmContractTest#deniedCallsCannotReachDeviceOrOtherOperatorsSession",
+    "io.github.lunasaw.voglander.web.api.onvif.OnvifAlarmContractTest#unknownAndInactiveEventsRemainOnlyInSession",
+    "io.github.lunasaw.voglander.web.api.onvif.OnvifAlarmContractTest#missingAssetIsNotACamera",
+    "io.github.lunasaw.voglander.web.api.onvif.OnvifAlarmContractTest#differentProtocolIsNotAnOnvifAsset",
+    "io.github.lunasaw.voglander.web.api.onvif.OnvifAlarmContractTest#mismatchedAssetNodeCannotPublish",
+    "io.github.lunasaw.voglander.web.api.onvif.OnvifAlarmContractTest#foreignChannelCannotPublish",
+    "io.github.lunasaw.voglander.web.api.onvif.OnvifAlarmContractTest#deletionDuringPullCannotPublish",
+    "io.github.lunasaw.voglander.web.api.onvif.OnvifAlarmContractTest#changedEndpointDuringPullCannotPublish",
+    "io.github.lunasaw.voglander.web.api.onvif.OnvifAlarmContractTest#oldSubscriptionCannotFollowANodeMove",
+    "io.github.lunasaw.voglander.web.api.onvif.OnvifAlarmContractTest#labCallsAreExcludedEvenWithAnIdenticalRegistration",
+    "io.github.lunasaw.voglander.web.api.onvif.OnvifAlarmContractTest#loopbackRegistrationIsExcludedFromUnifiedAlarms",
+    "io.github.lunasaw.voglander.web.api.onvif.OnvifAlarmContractTest#sseFailureDoesNotRepeatCommittedInsert"
+  ]
+}

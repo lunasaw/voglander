@@ -36,6 +36,13 @@ public class AlarmManager {
     @Autowired
     private AlarmAssembler alarmAssembler;
 
+    /** 由已持有相机登记锁的事务调用，已确认的告警也参与去重。 */
+    boolean hasOnvifEvent(String deviceId, String marker) {
+        return alarmService.count(new LambdaQueryWrapper<AlarmDO>()
+            .eq(AlarmDO::getDeviceId, deviceId)
+            .eq(AlarmDO::getExtend, marker)) > 0;
+    }
+
     /**
      * 模板方法：新增告警。
      *
