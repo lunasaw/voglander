@@ -21,11 +21,19 @@ final class BizTaskLeaseRecovery {
 
     private final BizTaskExecutionManager executionManager;
     private final Clock clock;
+    private final BusinessTaskMetrics metrics;
     private final int batchSize;
     private final TaskRetryPlanner retryPlanner;
 
     BizTaskLeaseRecovery(BizTaskExecutionManager executionManager, Clock clock, int batchSize,
         int retryInitialDelaySeconds, int retryMaxDelaySeconds) {
+        this(executionManager, clock, batchSize, retryInitialDelaySeconds, retryMaxDelaySeconds, null);
+    }
+
+    BizTaskLeaseRecovery(BizTaskExecutionManager executionManager, Clock clock, int batchSize,
+        int retryInitialDelaySeconds, int retryMaxDelaySeconds,
+        BusinessTaskMetrics metrics) {
+        this.metrics = metrics;
         this.executionManager = Objects.requireNonNull(executionManager, "executionManager");
         this.clock = Objects.requireNonNull(clock, "clock");
         if (batchSize <= 0 || batchSize > 1000) {
@@ -45,7 +53,12 @@ final class BizTaskLeaseRecovery {
             if (!isRecoverable(execution, now)) {
                 continue;
             }
-            executionManager.recoverExpiredLease(recoveryCommand(execution, now));
+            var command = recoveryCommand(execution, now);
+            if (executionManager.recoverExpiredLease(command) && metrics != null) {
+                String type = execution.getRecoveryTaskType();
+                String result = command.getState();
+                metrics.afterCommit(() -> metrics.recordLeaseRecovery(type, result));
+            }
         }
     }
 

@@ -1,6 +1,7 @@
 package io.github.lunasaw.voglander.service.task;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.Objects;
 import java.util.UUID;
@@ -40,6 +41,7 @@ final class BizTaskWorker implements BusinessTaskExecutionWorker {
     private final RedisLockUtil redisLockUtil;
     private final TransactionOperations transactionOperations;
     private final Clock clock;
+    private final BusinessTaskMetrics metrics;
     private final String workerNode;
     private final int leaseSeconds;
     private final int lockTimeoutSeconds;
@@ -73,6 +75,18 @@ final class BizTaskWorker implements BusinessTaskExecutionWorker {
         RedisLockUtil redisLockUtil, TransactionOperations transactionOperations, Clock clock, String workerNode,
         int leaseSeconds, int lockTimeoutSeconds, long progressMinIntervalMillis, int retryInitialDelaySeconds,
         int retryMaxDelaySeconds, Supplier<String> claimTokenSupplier) {
+        this(executionManager, bizTaskManager, handlerRegistry, completionManager, redisLockUtil,
+            transactionOperations, clock, workerNode, leaseSeconds, lockTimeoutSeconds, progressMinIntervalMillis,
+            retryInitialDelaySeconds, retryMaxDelaySeconds, claimTokenSupplier, null);
+    }
+
+    BizTaskWorker(BizTaskExecutionManager executionManager, BizTaskManager bizTaskManager,
+        LongTaskHandlerRegistry handlerRegistry, BizTaskCompletionManager completionManager,
+        RedisLockUtil redisLockUtil, TransactionOperations transactionOperations, Clock clock, String workerNode,
+        int leaseSeconds, int lockTimeoutSeconds, long progressMinIntervalMillis, int retryInitialDelaySeconds,
+        int retryMaxDelaySeconds, Supplier<String> claimTokenSupplier,
+        BusinessTaskMetrics metrics) {
+        this.metrics = metrics;
         this.executionManager = Objects.requireNonNull(executionManager, "executionManager");
         this.bizTaskManager = Objects.requireNonNull(bizTaskManager, "bizTaskManager");
         this.handlerRegistry = Objects.requireNonNull(handlerRegistry, "handlerRegistry");
@@ -173,15 +187,18 @@ final class BizTaskWorker implements BusinessTaskExecutionWorker {
         }
         ClaimedTaskContext context = context(execution, handler);
         TaskExecutionResult result;
+        long started = System.nanoTime();
         try {
             result = handler.execute(context, TaskPayloadValidator.copyOf(task.getPayload()));
         } catch (Exception exception) {
+            Duration duration = Duration.ofNanos(System.nanoTime() - started);
             TaskAttemptContext attemptContext = attemptContext(execution);
             RetryDecision decision = TaskRetryDecisionNormalizer.normalize(handler, exception, attemptContext);
             LocalDateTime retryAt = retryPlanner.nextAttemptTime(decision, attemptContext, LocalDateTime.now(clock));
             if (retryAt != null) {
                 boolean retryScheduled = TaskWriteContention.retry(() -> executionManager.markRetryWait(
                     retryWaitCommand(execution, decision, retryAt)));
+                if (retryScheduled) observeAttempt(task.getTaskType(), duration, true);
                 log.warn(
                     "Business-task Handler exception retry scheduled: taskType={}, executionId={}, failureCode={}, accepted={}",
                     task.getTaskType(), execution.getExecutionId(), decision.failureCode(), retryScheduled);
@@ -196,8 +213,10 @@ final class BizTaskWorker implements BusinessTaskExecutionWorker {
             BizTaskEventDTO failed = failureEvent(execution, decision, finishedAt);
             TaskWriteContention.retry(() -> completionManager.completeFailure(failureCommand(execution, finishedAt),
                 decision.failureCode(), decision.failureMessage(), failed));
+            observeAttempt(task.getTaskType(), duration, false);
             return;
         }
+        Duration duration = Duration.ofNanos(System.nanoTime() - started);
         if (result == null) {
             throw handlerFailure("Handler returned no execution result");
         }
@@ -226,6 +245,17 @@ final class BizTaskWorker implements BusinessTaskExecutionWorker {
                 return;
             }
             throw completionFailure;
+        }
+        observeAttempt(task.getTaskType(), duration, false);
+    }
+
+    // Outside the completion retry/compensation block. A lost claim is not a committed attempt.
+    private void observeAttempt(String type, Duration duration, boolean retry) {
+        if (metrics != null) {
+            metrics.afterCommit(() -> {
+                metrics.recordExecutionDuration(type, duration);
+                if (retry) metrics.recordRetry(type, TaskExecutionStateEnum.RETRY_WAIT.name());
+            });
         }
     }
 
