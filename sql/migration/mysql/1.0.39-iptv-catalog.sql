@@ -125,19 +125,23 @@ SET @iptv_shape = (SELECT count(*) FROM (
          AND table_name='tb_iptv_sync_log' AND column_name IN ('added_count','updated_count','skipped_count','revision')
          AND column_default='0')=4
     -- Compare each enforced CHECK by table and canonical expression, independent of generated names.
-    -- CHECK_CLAUSE may escape quotes. Normalize those only and keep comparisons case sensitive.
+    -- MySQL records the creating session's charset on ASCII enum literals and may escape quotes.
+    -- Normalize introducers at literal boundaries only. Preserve text, case and every operator.
     AND (SELECT count(*)=7 AND count(DISTINCT CASE
          WHEN tbl='tb_iptv_category' AND expr='((length(`category_id`) > 0) and (length(`name`) > 0))' THEN 1
          WHEN tbl='tb_iptv_channel' AND expr='((length(`channel_id`) > 0) and (length(`name`) > 0) and (length(`country_code`) > 0))' THEN 2
          WHEN tbl='tb_iptv_country' AND expr='((length(`country_code`) > 0) and (length(`name`) > 0))' THEN 3
          WHEN tbl='tb_iptv_language' AND expr='((length(`language_code`) > 0) and (length(`name`) > 0))' THEN 4
-         WHEN tbl='tb_iptv_sync_log' AND expr='(`sync_type` in (_utf8mb4''FULL'',_utf8mb4''INCREMENTAL''))' THEN 5
-         WHEN tbl='tb_iptv_sync_log' AND expr='(`trigger_type` in (_utf8mb4''MANUAL'',_utf8mb4''SCHEDULED''))' THEN 6
-         WHEN tbl='tb_iptv_sync_log' AND expr='(((`status` = _utf8mb4''RUNNING'') and (`active_slot` is not null) and (`active_slot` = 1) and (`end_time` is null)) or ((`status` in (_utf8mb4''SUCCESS'',_utf8mb4''FAILED'')) and (`active_slot` is null) and (`end_time` is not null)))' THEN 7
+         WHEN tbl='tb_iptv_sync_log' AND expr='(`sync_type` in (''FULL'',''INCREMENTAL''))' THEN 5
+         WHEN tbl='tb_iptv_sync_log' AND expr='(`trigger_type` in (''MANUAL'',''SCHEDULED''))' THEN 6
+         WHEN tbl='tb_iptv_sync_log' AND expr='(((`status` = ''RUNNING'') and (`active_slot` is not null) and (`active_slot` = 1) and (`end_time` is null)) or ((`status` in (''SUCCESS'',''FAILED'')) and (`active_slot` is null) and (`end_time` is not null)))' THEN 7
          END)=7
      FROM (
          SELECT t.table_name AS tbl,
-                CAST(REPLACE(c.check_clause, CONCAT(CHAR(92),CHAR(39)), CHAR(39)) AS BINARY) AS expr
+                CAST(REGEXP_REPLACE(
+                    REPLACE(c.check_clause, CONCAT(CHAR(92),CHAR(39)), CHAR(39)),
+                    '(?<=[(, ])_(utf8mb[34]|latin1|ascii)(?='')', ''
+                ) AS BINARY) AS expr
          FROM information_schema.table_constraints t
          JOIN information_schema.check_constraints c
            ON c.constraint_schema=t.constraint_schema AND c.constraint_name=t.constraint_name
