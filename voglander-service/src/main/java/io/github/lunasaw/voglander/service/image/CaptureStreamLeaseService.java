@@ -9,6 +9,8 @@ import com.alibaba.fastjson2.JSON;
 
 import io.github.lunasaw.voglander.common.exception.ServiceException;
 import io.github.lunasaw.voglander.common.exception.ServiceExceptionEnum;
+import io.github.lunasaw.voglander.client.service.task.LongTaskContext;
+import io.github.lunasaw.voglander.service.live.CaptureReferences;
 import io.github.lunasaw.voglander.service.live.LiveSessionInfo;
 import io.github.lunasaw.voglander.service.live.LiveStreamRegistry;
 import io.github.lunasaw.voglander.service.live.MediaPlayService;
@@ -32,6 +34,15 @@ public class CaptureStreamLeaseService {
     }
 
     public CaptureStreamLease acquire(String deviceId, String channelId, String protocol) {
+        return acquire(deviceId, channelId, protocol, null);
+    }
+
+    public CaptureStreamLease acquireForTask(String deviceId, String channelId, LongTaskContext context) {
+        return acquire(deviceId, channelId, "RTSP",
+            new CaptureReferences.Owner(context.taskId(), context.executionId(), context.attempt()));
+    }
+
+    private CaptureStreamLease acquire(String deviceId, String channelId, String protocol, CaptureReferences.Owner owner) {
         if (!StringUtils.hasText(deviceId) || !StringUtils.hasText(channelId)) {
             throw new ServiceException(ServiceExceptionEnum.IMAGE_CAMERA_NOT_FOUND);
         }
@@ -39,13 +50,15 @@ public class CaptureStreamLeaseService {
         request.setDeviceId(deviceId);
         request.setChannelId(channelId);
         request.setProtocol(protocol);
-        LivePlayDTO play = mediaPlayService.startLive(request);
+        CaptureReferences.Borrowed borrow = owner != null && mediaPlayService instanceof CaptureReferences.Source source
+            ? source.borrow(request, owner) : null;
+        LivePlayDTO play = borrow == null ? mediaPlayService.startLive(request) : borrow.play();
         if (play == null || !StringUtils.hasText(play.getStreamId())) {
             throw new ServiceException(ServiceExceptionEnum.IMAGE_STREAM_ESTABLISH_TIMEOUT);
         }
-        boolean acquired = true;
+        Runnable release = borrow == null ? () -> mediaPlayService.stopLive(play.getStreamId()) : borrow.release();
         try {
-            LiveSessionInfo session = liveStreamRegistry.getSession(play.getStreamId());
+            LiveSessionInfo session = borrow == null ? liveStreamRegistry.getSession(play.getStreamId()) : borrow.session();
             String node = session == null ? null : session.getNodeServerId();
             if (!StringUtils.hasText(node)) {
                 throw new ServiceException(ServiceExceptionEnum.IMAGE_SNAPSHOT_FAILED)
@@ -59,11 +72,9 @@ public class CaptureStreamLeaseService {
                 throw new ServiceException(ServiceExceptionEnum.IMAGE_SNAPSHOT_FAILED)
                     .setDetailMessage("live session has no snapshot URL");
             }
-            return new CaptureStreamLease(mediaPlayService, play.getStreamId(), node, url);
+            return new CaptureStreamLease(release, play.getStreamId(), node, url);
         } catch (RuntimeException exception) {
-            if (acquired) {
-                mediaPlayService.stopLive(play.getStreamId());
-            }
+            release.run();
             throw exception;
         }
     }

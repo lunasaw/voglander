@@ -194,7 +194,7 @@ public class ImageCollectionTaskHandler implements LongTaskHandler {
         String stage = "lease";
         try {
             authorizeRegionChild(taskId, config);
-            lease = leaseService.acquire(config.getDeviceId(), config.getChannelId());
+            lease = leaseService.acquireForTask(config.getDeviceId(), config.getChannelId(), context);
             context.cancellationToken().throwIfCancellationRequested();
             stage = "snapshot";
             long snapshotStarted = System.nanoTime();
