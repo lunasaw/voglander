@@ -38,6 +38,7 @@ import io.github.lunasaw.voglander.manager.domaon.dto.StreamProxyDTO;
 import io.github.lunasaw.voglander.service.stream.StreamProxyRemoval;
 import io.github.lunasaw.voglander.manager.service.impl.StreamProxyServiceImpl;
 import io.github.lunasaw.voglander.repository.config.MybatisPlusConfig;
+import io.github.lunasaw.voglander.repository.config.RedisConfig;
 import io.github.lunasaw.voglander.repository.mapper.StreamProxyMapper;
 import io.github.lunasaw.voglander.service.stream.impl.StreamProxyBizServiceImpl;
 import io.github.lunasaw.voglander.web.api.zlm.StreamProxyController;
@@ -52,6 +53,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.ibatis.mapping.Environment;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
 import org.mybatis.spring.SqlSessionTemplate;
@@ -60,6 +62,9 @@ import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.redis.connection.RedisStandaloneConfiguration;
+import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DelegatingDataSource;
@@ -884,6 +889,222 @@ class StreamProxySqlTest {
         identicalReplacement(false);
     }
 
+    private List<Map<String, Object>> probeRows() {
+        return db.queryForList("""
+            SELECT p.*, l.generation, l.operation_id FROM tb_stream_proxy p
+            LEFT JOIN tb_stream_proxy_lifecycle l ON l.proxy_id=p.id ORDER BY p.id
+            """);
+    }
+
+    private void rejectChangeDuringProbe(Runnable change) {
+        var rows = new ArrayList<Map<String, Object>>();
+        var delayed = warm(1L, "key:key1");
+        duringProbe(true, () -> {
+            change.run();
+            rows.addAll(probeRows());
+        });
+        assertFalse(lifecycle.syncStreamProxyOnlineStatus(1L));
+        assertEquals(rows, probeRows());
+        assertWarm(1L, "key:key1");
+        verifyNoInteractions(delayed);
+    }
+
+    @Test
+    void probeRejectsRebindingAndChangedInputs() {
+        for (String column : List.of("server_id", "enabled", "app", "stream", "url", "proxy_key", "status",
+            "schema", "vhost")) {
+            seed(1, 1, "node", initialExtend());
+            var before = probeRows();
+            rejectChangeDuringProbe(() -> {
+                if (column.equals("schema") || column.equals("vhost")) {
+                    var dto = new StreamProxyDTO();
+                    var ext = extension();
+                    if (column.equals("schema")) {
+                        ext.setSchema("rtmp");
+                    } else {
+                        ext.setVhost("other");
+                    }
+                    dto.setExtendObj(ext);
+                    db.update("UPDATE tb_stream_proxy SET extend=? WHERE id=1", assembler.persistedExtend(dto));
+                } else {
+                    Object value = switch (column) {
+                        case "enabled" -> 0;
+                        case "status" -> 1;
+                        default -> "other";
+                    };
+                    db.update("UPDATE tb_stream_proxy SET " + column + "=? WHERE id=1", value);
+                }
+                assertNotEquals(before, probeRows(), column);
+            });
+            db.update("DELETE FROM tb_stream_proxy WHERE id=1");
+        }
+        seed(1, 1, "node", initialExtend());
+        rejectChangeDuringProbe(() -> db.update("DELETE FROM tb_stream_proxy WHERE id=1"));
+        assertTrue(ids().isEmpty());
+        verify(remote, times(10)).isMediaOnline(any());
+    }
+
+    @Test
+    void probeRejectsPendingOperationsAndMissingGeneration() {
+        seed(1, 1, "node", initialExtend());
+        for (boolean deleting : List.of(true, false)) {
+            var target = manager.targetById(1L);
+            var pending = new ArrayList<StreamProxyManager.Operation>();
+            rejectChangeDuringProbe(() -> pending.add(manager.begin(target, deleting)));
+            var operation = pending.get(0);
+            assertNotNull(operation);
+            assertEquals(operation.id(), manager.targetById(1L).operation());
+            assertFalse(lifecycle.syncStreamProxyOnlineStatus(1L));
+            manager.finish(operation, deleting);
+            if (deleting) {
+                assertFalse(lifecycle.syncStreamProxyOnlineStatus(1L));
+                var retry = manager.begin(manager.targetById(1L), true);
+                assertNotNull(retry);
+                manager.finish(retry, false);
+            }
+        }
+        rejectChangeDuringProbe(() -> db.update("DELETE FROM tb_stream_proxy_lifecycle WHERE proxy_id=1"));
+        assertFalse(lifecycle.syncStreamProxyOnlineStatus(1L));
+        verify(remote, times(3)).isMediaOnline(any());
+    }
+
+    @Test
+    void probeRejectsConcurrentRegistration() {
+        seed(1, 1, "node", initialExtend());
+        db.update("UPDATE tb_stream_proxy SET online_status=1 WHERE id=1");
+        var before = manager.targetById(1L);
+        var after = new ArrayList<StreamProxyManager.Target>();
+        duringProbe(false, () -> {
+            assertTrue(manager.updateStreamProxyOnlineStatus(1L, 1, "重复上线"));
+            after.add(manager.targetById(1L));
+            warm(1L, "key:key1");
+        });
+        assertFalse(lifecycle.syncStreamProxyOnlineStatus(1L));
+        assertNotEquals(before.generation(), after.get(0).generation());
+        assertEquals(after.get(0), manager.targetById(1L));
+        assertEquals(1, manager.getById(1L).getOnlineStatus());
+        assertWarm(1L, "key:key1");
+    }
+
+    @Test
+    void probeRejectsConcurrentOffline() {
+        seed(1, 1, "node", initialExtend());
+        db.update("UPDATE tb_stream_proxy SET online_status=1 WHERE id=1");
+        var before = manager.targetById(1L);
+        rejectChangeDuringProbe(() -> db.update("UPDATE tb_stream_proxy SET online_status=0 WHERE id=1"));
+        assertEquals(before.generation(), manager.targetById(1L).generation());
+        assertEquals(0, manager.getById(1L).getOnlineStatus());
+    }
+
+    @Test
+    void probePreservesManualAndBatchRules() {
+        seed(1, 1, "node", initialExtend());
+        seed(2, 1, "node", initialExtend());
+        duringProbe(true, () -> db.update("UPDATE tb_stream_proxy SET enabled=0 WHERE id=2"));
+        assertEquals(2, lifecycle.syncAllEnabledStreamProxyStatus());
+        assertEquals(1, manager.getById(1L).getOnlineStatus());
+        assertEquals(0, manager.getById(2L).getOnlineStatus());
+        verify(remote).isMediaOnline(any());
+
+        var manual = new StreamProxyDTO();
+        manual.setId(2L);
+        manual.setServerId("ignored");
+        var delayed = warm(2L, "key:key2");
+        assertTrue(lifecycle.syncStreamProxyOnlineStatus(manual));
+        assertEquals(1, manager.getById(2L).getOnlineStatus());
+        assertEvicted(delayed, 2L, "key:key2");
+        var unchanged = warm(2L, "key:key2");
+        var before = probeRows();
+        sql.clear();
+        assertTrue(lifecycle.syncStreamProxyOnlineStatus(2L));
+        assertEquals(before, probeRows());
+        assertTrue(sql.stream().allMatch(s -> s.startsWith("SELECT")));
+        assertWarm(2L, "key:key2");
+        verifyNoInteractions(unchanged);
+        verify(remote, times(3)).isMediaOnline(any());
+    }
+
+    @Test
+    void probeRejectsStaleWriter() {
+        assertEquals("wal", db.queryForObject("PRAGMA journal_mode=WAL", String.class));
+        seed(1, 1, "node", initialExtend());
+        var delayed = warm(1L, "key:key1");
+        var expected = manager.prepareProbe(1L);
+        assertNotNull(expected);
+        // SQLite 读事务不锁行。另一个连接提交后，过期快照不能升级为写事务。
+        assertThrows(ServiceException.class, () -> transactions.executeWithoutResult(tx -> {
+            assertFalse(lifecycle.syncStreamProxyOnlineStatus(1L));
+            assertEquals(0, manager.getById(1L).getOnlineStatus());
+            db.update("UPDATE tb_stream_proxy SET enabled=0 WHERE id=1");
+            manager.completeProbe(expected, true);
+        }));
+        verifyNoInteractions(remote);
+        assertEquals(0, db.queryForObject("SELECT enabled FROM tb_stream_proxy WHERE id=1", Integer.class));
+        assertEquals(expected.row(), manager.getById(1L));
+        assertEquals(expected.generation(), manager.targetById(1L).generation());
+        assertWarm(1L, "key:key1");
+        verifyNoInteractions(delayed);
+    }
+
+    @Test
+    @EnabledIfSystemProperty(named = "voglander.test.mock-redis", matches = "false")
+    void probeRollsBackAndEvictsRedisOnlyAfterCommit() {
+        var config = new RedisStandaloneConfiguration("127.0.0.1", Integer.getInteger("spring.data.redis.port"));
+        config.setDatabase(Integer.getInteger("spring.data.redis.database", 15));
+        var connection = new LettuceConnectionFactory(config);
+        connection.afterPropertiesSet();
+        long id = java.util.concurrent.ThreadLocalRandom.current().nextLong(100_000_000L, 500_000_000L);
+        String key = "key:probe-" + id;
+        String idMember = "streamProxy::" + id;
+        String keyMember = "streamProxy::" + key;
+        String queue = DelayedCacheEviction.EVICT_QUEUE_KEY;
+        var redis = new StringRedisTemplate(connection);
+        try {
+            var real = new RedisConfig().redisCacheManager(connection);
+            real.afterPropertiesSet();
+            setField(manager, "cacheManager", real);
+            setField(manager, "stringRedisTemplate", redis);
+            var cache = real.getCache("streamProxy");
+            seed(1, 1, "node", initialExtend());
+            db.update("UPDATE tb_stream_proxy SET id=?, proxy_key=? WHERE id=1", id, "probe-" + id);
+            var initial = manager.prepareProbe(id);
+            assertNotNull(initial);
+            cache.put(id, "before");
+            cache.put(key, "before");
+            Runnable untouched = () -> {
+                assertEquals("before", cache.get(id, String.class));
+                assertEquals("before", cache.get(key, String.class));
+                assertNull(redis.opsForZSet().score(queue, idMember));
+                assertNull(redis.opsForZSet().score(queue, keyMember));
+            };
+            transactions.executeWithoutResult(tx -> {
+                assertTrue(manager.completeProbe(initial, true));
+                assertEquals(1, manager.getById(id).getOnlineStatus());
+                untouched.run();
+                tx.setRollbackOnly();
+            });
+            assertEquals(initial, manager.prepareProbe(id));
+            untouched.run();
+            transactions.executeWithoutResult(tx -> {
+                assertTrue(manager.completeProbe(initial, true));
+                untouched.run();
+            });
+            assertEquals(1, manager.getById(id).getOnlineStatus());
+            assertNotEquals(initial.generation(), manager.targetById(id).generation());
+            assertNull(cache.get(id));
+            assertNull(cache.get(key));
+            assertNotNull(redis.opsForZSet().score(queue, idMember));
+            assertNotNull(redis.opsForZSet().score(queue, keyMember));
+        } finally {
+            try {
+                redis.opsForZSet().remove(queue, idMember, keyMember);
+                redis.delete(List.of(idMember, keyMember));
+            } finally {
+                connection.destroy();
+            }
+        }
+    }
+
     @Test
     void syncTraversesPagesInOrder() {
         for (int id = 102; id > 0; id--) {
@@ -891,17 +1112,19 @@ class StreamProxySqlTest {
         }
         var nodes = mock(MediaNodeManager.class);
         var sync = new StreamProxyBizServiceImpl();
-        setField(sync, "streamProxyManager", manager);
+        setField(sync, "streamProxyManager", transactional(manager));
         setField(sync, "mediaNodeManager", nodes);
         assertEquals(102, sync.syncAllEnabledStreamProxyStatus());
         var keys = ArgumentCaptor.forClass(String.class);
         verify(nodes, times(102)).getDTOByServerId(keys.capture());
         assertEquals(java.util.stream.IntStream.rangeClosed(1, 102).mapToObj(i -> "node" + i).toList(), keys.getAllValues());
-        assertEquals(106, sql.size());
+        // 两页各 COUNT + 列表查询，每条记录在探测前后各取一次同语句快照。
+        assertEquals(208, sql.size());
+        assertEquals(204, sql.stream().filter(s -> s.contains("JOIN tb_stream_proxy_lifecycle")).count());
         assertTrue(sql.get(0).contains("COUNT("));
-        assertTrue(sql.get(102).contains("COUNT("));
+        assertTrue(sql.get(202).contains("COUNT("));
         assertTrue(sql.get(1).contains("ORDER BY id ASC"));
-        assertTrue(sql.get(103).contains("ORDER BY id ASC"));
+        assertTrue(sql.get(203).contains("ORDER BY id ASC"));
         assertTrue(sql.stream().allMatch(text -> text.startsWith("SELECT")));
     }
 
@@ -920,7 +1143,7 @@ class StreamProxySqlTest {
         var sync = new StreamProxyBizServiceImpl();
         var nodes = mock(MediaNodeManager.class);
         var zlm = mock(StreamProxyZlmWrapperService.class);
-        setField(sync, "streamProxyManager", manager);
+        setField(sync, "streamProxyManager", transactional(manager));
         setField(sync, "mediaNodeManager", nodes);
         setField(sync, "zlmWrapperService", zlm);
         var node = new MediaNodeDTO();
@@ -939,7 +1162,10 @@ class StreamProxySqlTest {
         verify(nodes, times(2)).getDTOByServerId("node");
         verify(nodes).getDTOByServerId("missing");
         verifyNoMoreInteractions(nodes, zlm);
-        assertEquals(13, sql.size());
+        // 2 次分页、4 次初读（含空节点）、3 次主行锁、3 次复查、3 次状态写、1 次代次写。
+        assertEquals(16, sql.size());
+        assertEquals(7, sql.stream().filter(s -> s.contains("JOIN tb_stream_proxy_lifecycle")).count());
+        assertEquals(3, sql.stream().filter(s -> s.startsWith("SELECT id FROM tb_stream_proxy WHERE")).count());
         assertEquals(3, sql.stream().filter(s -> s.startsWith("UPDATE tb_stream_proxy ")).count());
         assertEquals(1, sql.stream().filter(s -> s.startsWith("UPDATE tb_stream_proxy_lifecycle SET generation")).count());
         assertEquals(List.of(1, 1, 1, 1, 0, 0), db.queryForList(

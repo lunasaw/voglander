@@ -27,6 +27,7 @@ public interface StreamProxyMapper extends BaseMapper<StreamProxyDO> {
     class Snapshot extends StreamProxyDO {
         private String generation;
         private String operationId;
+        private Integer enabled;
     }
 
     @Select("""
@@ -35,6 +36,17 @@ public interface StreamProxyMapper extends BaseMapper<StreamProxyDO> {
         ${ew.customSqlSegment}
         """)
     List<Snapshot> snapshots(@Param(Constants.WRAPPER) LambdaQueryWrapper<StreamProxyDO> query);
+
+    /** 探测只读空闲且有代次的代理。写回时在主行之后锁住旁表，阻止新操作抢占。 */
+    @Select("""
+        <script>
+        SELECT p.*, l.generation
+        FROM tb_stream_proxy p JOIN tb_stream_proxy_lifecycle l ON p.id = l.proxy_id
+        WHERE p.id=#{id} AND l.operation_id IS NULL
+        <if test="lock and (_databaseId == 'mysql' or _databaseId == 'postgresql')">FOR UPDATE</if>
+        </script>
+        """)
+    Snapshot idleProbe(@Param("id") Long id, @Param("lock") boolean lock);
 
     /** 保存远程意图。只有同一代的空闲目标或明确指定的待重试操作可被接管。 */
     @Update("""

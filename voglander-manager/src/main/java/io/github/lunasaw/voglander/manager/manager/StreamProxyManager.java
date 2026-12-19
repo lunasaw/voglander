@@ -603,6 +603,55 @@ public class StreamProxyManager {
         return target(key);
     }
 
+    /** enabled 是独立的定时选择条件，与业务状态 status 不同，不加入接口 DTO。 */
+    public record Probe(StreamProxyDTO row, String generation, Integer enabled) {}
+
+    private Probe probe(StreamProxyMapper.Snapshot snapshot) {
+        return snapshot == null || !StringUtils.hasText(snapshot.getGeneration()) ? null
+            : new Probe(streamProxyAssembler.doToDto(snapshot), snapshot.getGeneration(), snapshot.getEnabled());
+    }
+
+    public Probe prepareProbe(Long id) {
+        Assert.notNull(id, "代理ID不能为空");
+        // 与生命周期操作一致，不在调用方事务内发出远程请求。
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            return null;
+        }
+        try {
+            return probe(lifecycle().idleProbe(id, false));
+        } catch (RuntimeException e) {
+            throw new ServiceException(ServiceExceptionEnum.STREAM_PROXY_OPERATION_FAILED, e.getMessage());
+        }
+    }
+
+    /** 远程请求结束后才进入短事务。同值也复查快照，但不加写锁、不更新或清缓存。 */
+    @Transactional(rollbackFor = Exception.class)
+    public boolean completeProbe(Probe expected, boolean online) {
+        Long id = expected.row().getId();
+        Integer status = online ? 1 : 0;
+        boolean changed = !status.equals(expected.row().getOnlineStatus());
+        try {
+            if (changed && lifecycle().lockTarget(id) == null) {
+                return false;
+            }
+            var current = lifecycle().idleProbe(id, changed);
+            // 重建可保留全部字段；反之，下线、enabled 和扩展变化未必改变代次。
+            if (!expected.equals(probe(current))) {
+                return false;
+            }
+            if (changed) {
+                var change = new StreamProxyDTO();
+                change.setOnlineStatus(status);
+                writeChange(current, change, null);
+            }
+            return true;
+        } catch (ServiceException e) {
+            throw e;
+        } catch (RuntimeException e) {
+            throw new ServiceException(ServiceExceptionEnum.STREAM_PROXY_OPERATION_FAILED, e.getMessage());
+        }
+    }
+
     public List<Target> deletionTargets(StreamProxyDTO filter) {
         validateBatchDelete(filter);
         var query = exactQuery(filter);

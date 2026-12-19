@@ -393,25 +393,18 @@ public class StreamProxyBizServiceImpl implements StreamProxyBizService, StreamP
         Assert.notNull(syncDTO, "同步DTO不能为空");
         Assert.notNull(syncDTO.getId(), "流代理ID不能为空");
 
-        Long id = syncDTO.getId();
-        StreamProxyDTO proxy = streamProxyManager.getById(id);
-        if (proxy == null || proxy.getServerId() == null) {
-            log.warn("同步流代理在线状态：记录不存在或节点ID为空 - ID: {}", id);
+        return syncOnlineStatus(syncDTO.getId(), false);
+    }
+
+    private boolean syncOnlineStatus(Long id, boolean enabledOnly) {
+        var probe = streamProxyManager.prepareProbe(id);
+        if (probe == null || probe.row().getServerId() == null
+            || (enabledOnly && !Integer.valueOf(1).equals(probe.enabled()))) {
+            log.debug("跳过流代理在线状态同步 - ID: {}", id);
             return false;
         }
-
-        boolean isOnline = checkStreamOnline(proxy);
-        Integer onlineStatus = isOnline ? 1 : 0;
-
-        // 只有状态发生变化才更新
-        if (!onlineStatus.equals(proxy.getOnlineStatus())) {
-            boolean updated = streamProxyManager.updateStreamProxyOnlineStatus(id, onlineStatus, "同步流代理在线状态");
-            log.debug("同步流代理在线状态完成 - ID: {}, 应用: {}, 流: {}, 在线状态: {}, 更新结果: {}",
-                id, proxy.getApp(), proxy.getStream(), isOnline, updated);
-            return updated;
-        }
-
-        return true;
+        boolean online = checkStreamOnline(probe.row());
+        return streamProxyManager.completeProbe(probe, online);
     }
 
     @Override
@@ -461,7 +454,7 @@ public class StreamProxyBizServiceImpl implements StreamProxyBizService, StreamP
             // 同步当前页的记录
             for (StreamProxyDTO proxy : records) {
                 try {
-                    syncStreamProxyOnlineStatus(proxy.getId());
+                    syncOnlineStatus(proxy.getId(), true);
                     syncCount++;
                 } catch (Exception e) {
                     log.error("同步流代理在线状态异常 - ID: {}, 应用: {}, 流: {}, 异常: {}",
