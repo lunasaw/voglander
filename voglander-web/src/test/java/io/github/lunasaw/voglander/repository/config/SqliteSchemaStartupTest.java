@@ -53,6 +53,8 @@ class SqliteSchemaStartupTest {
             assertEquals("admin", jdbc.queryForObject(INITIAL_ADMIN, String.class));
             assertTrue(sqliteTableNames(jdbc).containsAll(FEATURE_TABLES));
             assertTrue(sqliteTableNames(jdbc).contains("tb_cascade_channel"));
+            assertTrue(sqliteTableNames(jdbc).contains("tb_iptv_channel"));
+            assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM tb_iptv_sync_log", Integer.class));
             assertEquals("wal", jdbc.queryForObject("PRAGMA journal_mode", String.class));
         });
     }

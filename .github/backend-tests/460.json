@@ -1,0 +1,39 @@
+{
+  "reason": "#460 普通图片库存超过首批 1000 条时误报且可能误删。核对所有状态与分批游标、版本化补偿孤儿的报告和清理条件、失败及换代保护、Apifox 9185444 对账前后详情及原件读取。仅进程内 Mock。",
+  "files": [
+    "voglander-client/src/main/java/io/github/lunasaw/voglander/client/domain/image/StoredImage.java",
+    "voglander-client/src/main/java/io/github/lunasaw/voglander/client/service/image/ImageStorageService.java",
+    "voglander-integration/src/main/java/io/github/lunasaw/voglander/intergration/wrapper/image/storage/LocalImageStorageService.java",
+    "voglander-integration/src/main/java/io/github/lunasaw/voglander/intergration/wrapper/image/storage/MinioImageStorageService.java",
+    "voglander-manager/src/main/java/io/github/lunasaw/voglander/manager/manager/ImageAssetManager.java",
+    "voglander-service/src/main/java/io/github/lunasaw/voglander/service/image/ImageIngestService.java",
+    "voglander-service/src/main/java/io/github/lunasaw/voglander/service/image/ImageOrphanRecorder.java",
+    "voglander-service/src/main/java/io/github/lunasaw/voglander/service/image/ImageStorageReconciliationService.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/intergration/wrapper/image/storage/MinioImageStorageServiceTest.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/manager/manager/ImageAssetManagerTest.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/service/image/ImageStorageReconciliationServiceTest.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/image/ImageReconciliationReadTest.java"
+  ],
+  "tests": [
+    "io.github.lunasaw.voglander.intergration.wrapper.image.storage.MinioImageStorageServiceTest#historyUnknownVersionsAndReplacementCannotRemoveAnyGeneration",
+    "io.github.lunasaw.voglander.intergration.wrapper.image.storage.MinioImageStorageServiceTest#onlyFinishedLosingUploadCanBeReclaimedAfterFullReport",
+    "io.github.lunasaw.voglander.intergration.wrapper.image.storage.MinioImageStorageServiceTest#onlyObjectSpecificAbsenceCountsAsMissing",
+    "io.github.lunasaw.voglander.manager.manager.ImageAssetManagerTest#inventoryTraversesMultiplePagesAndRejectsBrokenCursors",
+    "io.github.lunasaw.voglander.manager.manager.ImageAssetManagerTest#rechecksEmptyAndChunkedKeysAndVetoesMatchingReferences",
+    "io.github.lunasaw.voglander.service.image.ImageIngestCompensationTest#lostRaceWithDeleteExceptionKeepsConflictAsPrimaryResult",
+    "io.github.lunasaw.voglander.service.image.ImageIngestCompensationTest#lostRaceWithDeleteFalseReturnsReplayAndRecordsStableOrphanCode",
+    "io.github.lunasaw.voglander.service.image.ImageIngestCompensationTest#managerFailureWithDeleteExceptionRecordsStableOrphanCode",
+    "io.github.lunasaw.voglander.service.image.ImageIngestCompensationTest#managerFailureWithDeleteFalseRecordsStableOrphanCode",
+    "io.github.lunasaw.voglander.service.image.ImageIngestCompensationTest#managerFailureWithSuccessfulDeleteRemovesFinalWithoutOrphan",
+    "io.github.lunasaw.voglander.service.image.ImageStorageReconciliationServiceTest#allStatesProtectButOnlyAvailableCurrentObjectsCountAsMissing",
+    "io.github.lunasaw.voglander.service.image.ImageStorageReconciliationServiceTest#exactDayRecentAndFutureTimesStayReportOnly",
+    "io.github.lunasaw.voglander.service.image.ImageStorageReconciliationServiceTest#failuresNeverFallBackToUnconditionalDelete",
+    "io.github.lunasaw.voglander.service.image.ImageStorageReconciliationServiceTest#incompleteScansInvalidateEligibilityAndKeepLastCompleteReport",
+    "io.github.lunasaw.voglander.service.image.ImageStorageReconciliationServiceTest#lossOfBoundedReceiptLeavesPreviouslyReportedObjectUntouched",
+    "io.github.lunasaw.voglander.service.image.ImageStorageReconciliationServiceTest#reconcile_shouldReportStagingUnregisteredAndMissingWithoutDeletingByDefault",
+    "io.github.lunasaw.voglander.service.image.ImageStorageReconciliationServiceTest#strictAgePreviousReportClockAndRestartGuardConditionalDeletion",
+    "io.github.lunasaw.voglander.service.image.ImageStorageReconciliationServiceTest#unknownWriteOutcomeOrReplacementNeverAuthorizesRemoval",
+    "io.github.lunasaw.voglander.web.api.image.ImageReconciliationReadTest#defaultReportPreservesSecondPageContent",
+    "io.github.lunasaw.voglander.web.api.image.ImageReconciliationReadTest#explicitCleanupPreservesSecondPageContent"
+  ]
+}

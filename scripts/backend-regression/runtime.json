@@ -278,6 +278,10 @@
     "GET /api/v1/cloud-recordings/timeline": [
       "backend"
     ],
+    "GET /api/v1/device-exports/{taskId}/file": [
+      "backend",
+      "lab-backend"
+    ],
     "GET /api/v1/device-map": [
       "backend"
     ],
@@ -994,6 +998,10 @@
       "lab-backend"
     ],
     "POST /api/v1/device-cmd/record/stop": [
+      "backend",
+      "lab-backend"
+    ],
+    "POST /api/v1/device-exports": [
       "backend",
       "lab-backend"
     ],

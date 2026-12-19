@@ -3,11 +3,13 @@ package io.github.lunasaw.voglander.architecture;
 import io.github.lunasaw.voglander.client.service.task.LongTaskHandler;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.annotation.AnnotationUtils;
+import org.springframework.core.annotation.MergedAnnotations;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.core.type.classreading.CachingMetadataReaderFactory;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.util.ReflectionUtils;
 
 import java.lang.annotation.Annotation;
 import java.lang.reflect.Constructor;
@@ -33,6 +35,7 @@ class TechnicalSchedulerArchitectureTest {
         "io.github.lunasaw.voglander.common.anno.TechnicalScheduler";
 
     private static final Map<String, String> EXPECTED_SCHEDULERS = expectedSchedulers();
+    private static final String IPTV_SYNC_JOB = "io.github.lunasaw.voglander.service.iptv.IptvSyncJob";
 
     // These entry points schedule or reconcile durable work. They must never be marked as
     // technical infrastructure, which would incorrectly require task-engine independence.
@@ -49,17 +52,27 @@ class TechnicalSchedulerArchitectureTest {
             actualNames.add(type.getName());
         }
 
+        Map<String, Set<String>> businessSchedules = new LinkedHashMap<>(BUSINESS_SCHEDULES);
+        // This check lands separately from the feature. A missing job must not hide a present service.
+        ClassLoader loader = getClass().getClassLoader();
+        boolean hasIptv = loader.getResource("io/github/lunasaw/voglander/service/iptv/IptvSyncService.class") != null;
+        assertEquals(hasIptv, loader.getResource(IPTV_SYNC_JOB.replace('.', '/') + ".class") != null,
+            "IptvSyncService 和 IptvSyncJob 必须同时存在");
+        if (hasIptv) {
+            businessSchedules.put(IPTV_SYNC_JOB, Set.of("schedule", "recover"));
+            assertIptvTriggers(Class.forName(IPTV_SYNC_JOB, false, loader));
+        }
         Set<String> expectedNames = new TreeSet<>(EXPECTED_SCHEDULERS.keySet());
-        expectedNames.addAll(BUSINESS_SCHEDULES.keySet());
+        expectedNames.addAll(businessSchedules.keySet());
         assertEquals(expectedNames, actualNames, "新增或删除 @Scheduled 组件时必须同步确认其调度分类");
 
         for (Class<?> type : scheduledTypes) {
             Annotation classification = findTechnicalSchedulerAnnotation(type);
             assertFalse(LongTaskHandler.class.isAssignableFrom(type),
                 () -> type.getName() + " 不得作为业务长任务 Handler");
-            if (BUSINESS_SCHEDULES.containsKey(type.getName())) {
+            if (businessSchedules.containsKey(type.getName())) {
                 assertNull(classification, () -> type.getName() + " 依赖业务任务引擎，不应标为技术调度");
-                assertEquals(BUSINESS_SCHEDULES.get(type.getName()), Arrays.stream(type.getDeclaredMethods())
+                assertEquals(businessSchedules.get(type.getName()), Arrays.stream(type.getDeclaredMethods())
                     .filter(method -> method.isAnnotationPresent(Scheduled.class))
                     .map(Method::getName).collect(Collectors.toSet()));
                 continue;
@@ -69,6 +82,16 @@ class TechnicalSchedulerArchitectureTest {
                 () -> type.getName() + " 的技术调度分类不正确");
             assertNoBusinessTaskDependency(type);
         }
+    }
+
+    // Count declarations before reducing method names to a set. Spring also runs composed and repeated triggers.
+    private static void assertIptvTriggers(Class<?> job) {
+        var triggers = Arrays.stream(ReflectionUtils.getUniqueDeclaredMethods(job, ReflectionUtils.USER_DECLARED_METHODS))
+            .flatMap(method -> MergedAnnotations.from(method, MergedAnnotations.SearchStrategy.TYPE_HIERARCHY)
+                .stream(Scheduled.class).map(annotation -> method))
+            .toList();
+        assertEquals(2, triggers.size(), "IPTV 同步只允许投递和恢复两个定时入口");
+        triggers.forEach(method -> assertEquals(0, method.getParameterCount(), method::toString));
     }
 
     @Test

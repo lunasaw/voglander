@@ -79,8 +79,10 @@ final class SqliteTestSchema {
             "db/migration/sqlite/1.0.30-cascade-invite-ticket.sql",
             "db/migration/sqlite/1.0.35-cascade-media-lifecycle.sql",
             "db/migration/sqlite/1.0.36-stream-proxy-lifecycle.sql",
-            "db/migration/sqlite/1.0.38-managed-cascade-pair.sql");
-        assertEquals(40, names.size(), "新增或移除权威业务表时须复核迁移范围");
+            "db/migration/sqlite/1.0.38-managed-cascade-pair.sql",
+            "db/migration/sqlite/1.0.39-iptv-catalog.sql",
+            "db/migration/sqlite/1.0.40-device-export.sql");
+        assertEquals(48, names.size(), "新增或移除权威业务表时须复核迁移范围");
         return names;
     }
 }

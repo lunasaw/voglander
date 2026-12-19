@@ -1,5 +1,87 @@
 -- Voglander 1.0.9 durable business-task core migration (PostgreSQL)
--- Additive and repeatable. Legacy export removal is a separate guarded release action.
+-- 仅在停写、备份并验证恢复后执行。使用 psql -v ON_ERROR_STOP=1，失败即回滚。
+BEGIN;
+-- 连接私有计划表。id 为全量库目标，source_id 为应有的旧记录，NULL 只允许整组缺失。
+CREATE TEMPORARY TABLE IF NOT EXISTS vog_menu_plan (
+    id BIGINT PRIMARY KEY, parent_id BIGINT, menu_code VARCHAR(64), menu_name VARCHAR(255), menu_type INTEGER,
+    path VARCHAR(255), component VARCHAR(255), icon VARCHAR(255), sort_order INTEGER, status INTEGER,
+    permission VARCHAR(255), meta VARCHAR(512), source_id BIGINT, source_parent BIGINT, source_path VARCHAR(255)
+);
+-- 冲突才重复写入 0，由唯一键中止执行，避免依赖可关闭的 CHECK。
+CREATE TEMPORARY TABLE IF NOT EXISTS vog_menu_guard (conflict_key INTEGER UNIQUE);
+DELETE FROM vog_menu_plan;
+DELETE FROM vog_menu_guard;
+INSERT INTO vog_menu_guard VALUES (0);
+-- 此步只校验设备和级联菜单的归属，保留原级联层级。
+INSERT INTO vog_menu_plan (id, parent_id, menu_code, menu_type, path, component, permission)
+VALUES
+(500, 0, 'Device', 1, '/device', '', ''),
+(600, 0, 'Cascade', 1, '/cascade', '', ''),
+(601, 500, 'CascadePlatform', 2, '/device/cascade/platform', '/cascade/platform/list', 'Cascade:Platform:List'),
+(602, 500, 'CascadeChannel', 2, '/device/cascade/channel', '/cascade/channel/list', 'Cascade:Channel:List'),
+(60101, 601, 'CascadePlatformCreate', 3, NULL, NULL, 'Cascade:Platform:Create'),
+(60102, 601, 'CascadePlatformEdit', 3, NULL, NULL, 'Cascade:Platform:Edit'),
+(60103, 601, 'CascadePlatformDelete', 3, NULL, NULL, 'Cascade:Platform:Delete'),
+(60104, 601, 'CascadePlatformStatus', 3, NULL, NULL, 'Cascade:Platform:Status'),
+(60201, 602, 'CascadeChannelCreate', 3, NULL, NULL, 'Cascade:Channel:Create'),
+(60202, 602, 'CascadeChannelEdit', 3, NULL, NULL, 'Cascade:Channel:Edit'),
+(60203, 602, 'CascadeChannelDelete', 3, NULL, NULL, 'Cascade:Channel:Delete');
+INSERT INTO vog_menu_plan (id, parent_id, menu_code, menu_name, menu_type, path, component, icon, sort_order,
+                           status, permission, meta)
+VALUES
+(800, 0, 'TaskManagement', 'task.management.title', 1, '/task', 'BasicLayout', 'lucide:list-checks', 6, 1, '',
+ '{"icon": "lucide:list-checks", "title": "task.management.title", "order": 6}'),
+(801, 800, 'TaskCenter', 'task.center.title', 2, '/task/center', '/task/center/list', 'lucide:activity', 1, 1,
+ 'Task:Query', '{"icon": "lucide:activity", "title": "task.center.title"}'),
+(80101, 801, 'TaskQuery', 'task.action.query', 3, NULL, NULL, '', 1, 1, 'Task:Query',
+ '{"title": "task.action.query", "hideInMenu": true}'),
+(80102, 801, 'TaskControl', 'task.action.control', 3, NULL, NULL, '', 2, 1, 'Task:Control',
+ '{"title": "task.action.control", "hideInMenu": true}');
+
+UPDATE vog_menu_plan SET source_id = id, source_parent = parent_id, source_path = path
+WHERE id <> 600 OR EXISTS (SELECT 1 FROM tb_menu WHERE menu_code = 'Cascade');
+-- 1.0.8 也有尚未播种的权限表。此步不创建或分配设备目录。
+UPDATE vog_menu_plan SET source_id = NULL WHERE id IN (500, 601, 602, 60101, 60102, 60103, 60104, 60201, 60202, 60203)
+    AND NOT EXISTS (SELECT 1 FROM tb_menu WHERE menu_code IN ('Cascade', 'CascadePlatform'))
+    AND (id <> 500 OR NOT EXISTS (SELECT 1 FROM tb_menu WHERE id = 500));
+UPDATE vog_menu_plan SET source_id = NULL WHERE id IN (800, 801, 80101, 80102)
+    AND NOT EXISTS (SELECT 1 FROM tb_menu WHERE menu_code = 'TaskManagement');
+UPDATE vog_menu_plan SET source_parent = 600, source_path = substr(path, 8)
+WHERE id IN (601, 602) AND EXISTS (SELECT 1 FROM tb_menu WHERE id = 600 AND menu_code = 'Cascade');
+UPDATE vog_menu_plan SET source_id = CASE id WHEN 800 THEN 600 WHEN 801 THEN 601 WHEN 80101 THEN 60101 ELSE 60102 END,
+    source_parent = CASE parent_id WHEN 800 THEN 600 WHEN 801 THEN 601 ELSE 0 END
+WHERE id IN (800, 801, 80101, 80102) AND EXISTS (SELECT 1 FROM tb_menu WHERE id = 600 AND menu_code = 'TaskManagement');
+
+-- 双向核对编号、编码及父子关系。未知子项、残缺组、混合权限、孤立授权均先报错，不能猜测归属。
+INSERT INTO vog_menu_guard
+SELECT CASE WHEN m.id = p.source_id AND m.parent_id = p.source_parent AND m.menu_type = p.menu_type
+    AND m.status IN (0, 1)
+    AND m.menu_code = p.menu_code AND m.permission = p.permission
+    AND (m.path = p.source_path OR (m.path IS NULL AND p.source_path IS NULL))
+    AND (m.component = p.component OR (m.component IS NULL AND p.component IS NULL)) THEN NULL ELSE 0 END
+FROM tb_menu m LEFT JOIN vog_menu_plan p ON LOWER(TRIM(m.menu_code)) = LOWER(p.menu_code)
+WHERE p.id IS NOT NULL OR m.id IN (500, 600, 601, 602, 60101, 60102, 60103, 60104, 60201, 60202, 60203, 800, 801, 80101, 80102)
+    OR m.parent_id IN (600, 601, 602, 60101, 60102, 60103, 60104, 60201, 60202, 60203, 800, 801, 80101, 80102);
+INSERT INTO vog_menu_guard
+SELECT 0 FROM vog_menu_plan p LEFT JOIN tb_menu m ON m.id = p.source_id AND m.menu_code = p.menu_code
+WHERE p.source_id IS NOT NULL AND m.id IS NULL;
+-- 路径排除已确认的源行；名称仅校验本步新增菜单和按钮。两者均按菜单列原值比较。
+INSERT INTO vog_menu_guard
+SELECT 0 FROM tb_menu m JOIN vog_menu_plan p
+    ON (p.id IN (601, 602, 800, 801) AND m.path = p.path AND (p.source_id IS NULL OR m.id <> p.source_id))
+    OR (p.id IN (800, 801, 80101, 80102) AND p.source_id IS NULL AND m.menu_name = p.menu_name);
+INSERT INTO vog_menu_guard
+SELECT 0 FROM tb_role_menu r LEFT JOIN tb_menu m ON r.menu_id = m.id
+WHERE m.id IS NULL AND r.menu_id IN (500, 600, 601, 602, 60101, 60102, 60103, 60104, 60201, 60202, 60203, 800, 801, 80101, 80102);
+INSERT INTO vog_menu_guard
+SELECT 0 FROM tb_menu c JOIN tb_menu d ON d.id = 500
+WHERE c.menu_code = 'Cascade' AND c.status <> d.status;
+
+-- 旧导出表必须先备份、清点。非空时另行授权处理，此脚本只能移除空表。
+-- 静态 SQL 缺表时仅建立计数占位并立即移除。回退旧程序必须恢复完整备份。
+CREATE TABLE IF NOT EXISTS tb_export_task (preflight_only INTEGER NOT NULL);
+INSERT INTO vog_menu_guard SELECT CASE WHEN COUNT(*) = 0 THEN NULL ELSE 0 END FROM tb_export_task;
+DROP TABLE IF EXISTS tb_export_task;
 
 CREATE TABLE IF NOT EXISTS tb_biz_task
 (
@@ -126,31 +208,17 @@ CREATE INDEX IF NOT EXISTS idx_biz_task_event_task ON tb_biz_task_event (task_id
 CREATE INDEX IF NOT EXISTS idx_biz_task_event_execution ON tb_biz_task_event (execution_id, occurred_at);
 CREATE INDEX IF NOT EXISTS idx_biz_task_event_type ON tb_biz_task_event (event_type, occurred_at);
 
--- 任务中心菜单、按钮权限（Task:Query / Task:Control）
-INSERT INTO tb_menu (id, parent_id, menu_code, menu_name, menu_type, path, component, icon, sort_order, status,
-                     permission, meta)
-SELECT 600, 0, 'TaskManagement', 'task.management.title', 1, '/task', 'BasicLayout', 'lucide:list-checks', 6, 1, '', NULL
-WHERE NOT EXISTS (SELECT 1 FROM tb_menu WHERE id = 600);
-INSERT INTO tb_menu (id, parent_id, menu_code, menu_name, menu_type, path, component, icon, sort_order, status,
-                     permission, meta)
-SELECT 601, 600, 'TaskCenter', 'task.center.title', 2, '/task/center', '/task/center/list', 'lucide:activity', 1,
-       1, 'Task:Query', NULL
-WHERE NOT EXISTS (SELECT 1 FROM tb_menu WHERE id = 601);
-INSERT INTO tb_menu (id, parent_id, menu_code, menu_name, menu_type, path, component, icon, sort_order, status,
-                     permission, meta)
-SELECT 60101, 601, 'TaskQuery', 'task.action.query', 3, NULL, NULL, '', 1, 1, 'Task:Query', NULL
-WHERE NOT EXISTS (SELECT 1 FROM tb_menu WHERE id = 60101);
-INSERT INTO tb_menu (id, parent_id, menu_code, menu_name, menu_type, path, component, icon, sort_order, status,
-                     permission, meta)
-SELECT 60102, 601, 'TaskControl', 'task.action.control', 3, NULL, NULL, '', 2, 1, 'Task:Control', NULL
-WHERE NOT EXISTS (SELECT 1 FROM tb_menu WHERE id = 60102);
+-- 只移动经校验的四条旧任务记录及对应授权，保留原有状态、自定义字段和撤权。
+UPDATE tb_role_menu SET menu_id = p.id FROM vog_menu_plan p
+WHERE menu_id = p.source_id AND p.source_id <> p.id;
+UPDATE tb_menu SET id = p.id, parent_id = p.parent_id FROM vog_menu_plan p
+WHERE tb_menu.id = p.source_id AND p.source_id <> p.id;
 
+-- 只为首次安装的整组写入种子与管理员关系，重跑不补回已撤销的授权。
+INSERT INTO tb_menu (id, parent_id, menu_code, menu_name, menu_type, path, component, icon, sort_order,
+                     status, permission, meta)
+SELECT id, parent_id, menu_code, menu_name, menu_type, path, component, icon, sort_order, status, permission, CAST(meta AS JSON)
+FROM vog_menu_plan WHERE id IN (800, 801, 80101, 80102) AND source_id IS NULL;
 INSERT INTO tb_role_menu (role_id, menu_id)
-SELECT 1, id
-FROM tb_menu
-WHERE id IN (600, 601, 60101, 60102)
-  AND NOT EXISTS (SELECT 1 FROM tb_role_menu rm WHERE rm.role_id = 1 AND rm.menu_id = tb_menu.id);
-
--- The release preflight must create a native backup and set the destructive
--- authorization before this guarded, idempotent removal is applied.
-DROP TABLE IF EXISTS tb_export_task;
+SELECT 1, id FROM vog_menu_plan WHERE id IN (800, 801, 80101, 80102) AND source_id IS NULL;
+COMMIT;

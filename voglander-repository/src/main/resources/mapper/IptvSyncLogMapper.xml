@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="io.github.lunasaw.voglander.repository.mapper.IptvSyncLogMapper">
+    <select id="latestVersion" resultType="io.github.lunasaw.voglander.repository.entity.IptvSyncLogDO">
+        SELECT task_id, revision FROM tb_iptv_sync_log WHERE revision &gt; 0 ORDER BY id DESC LIMIT 1
+    </select>
+    <select id="selectPageByStatus" resultType="io.github.lunasaw.voglander.repository.entity.IptvSyncLogDO">
+        SELECT id, sync_type, trigger_type, status, start_time, end_time, added_count, updated_count, skipped_count,
+               error_message, sync_details
+        FROM tb_iptv_sync_log
+        <if test="status != null">WHERE status = #{status}</if>
+        ORDER BY start_time DESC, id DESC LIMIT #{size} OFFSET #{offset}
+    </select>
+
+    <sql id="execution">
+        FROM tb_biz_task_execution e JOIN tb_biz_task t ON t.task_id = e.task_id
+        WHERE e.execution_id = #{claim.executionId} AND e.task_id = #{claim.taskId}
+          AND t.task_type = 'IPTV_SYNC' AND t.task_mode = 'ONCE' AND t.state = 'RUNNING'
+          AND e.state = 'RUNNING' AND e.attempt_count = #{claim.attempt} AND e.max_attempts = 1
+          AND e.claim_token IS NOT NULL AND e.claim_token &lt;&gt; '' AND e.lease_until &gt; #{now}
+    </sql>
+
+    <sql id="current">
+        WHERE execution_id = #{claim.executionId} AND task_id = #{claim.taskId}
+          AND sync_type = #{claim.syncType} AND status = 'RUNNING' AND active_slot = 1
+          AND EXISTS (SELECT 1 <include refid="execution"/>)
+    </sql>
+    <select id="owns" resultType="int">
+        SELECT COUNT(*) FROM tb_iptv_sync_log <include refid="current"/>
+    </select>
+    <update id="enter">
+        UPDATE tb_iptv_sync_log SET revision = revision + 1 <include refid="current"/>
+    </update>
+    <select id="lockExecution" resultType="string">
+        SELECT e.execution_id <include refid="execution"/>
+        <if test="_databaseId != 'sqlite'">FOR UPDATE</if>
+    </select>
+
+    <sql id="summary">
+        added_count = #{data.addedCount}, updated_count = #{data.updatedCount},
+        skipped_count = #{data.skippedCount}, sync_details = #{data.syncDetails}
+    </sql>
+    <update id="saveProgress">
+        UPDATE tb_iptv_sync_log SET <include refid="summary"/>
+        <if test="!changed">, revision = revision - 1</if>
+        <include refid="current"/>
+    </update>
+    <update id="finish">
+        UPDATE tb_iptv_sync_log
+           SET status = #{status}, active_slot = NULL, end_time = #{ended}, error_message = #{error}
+        <if test="data != null">, <include refid="summary"/></if>
+        <include refid="current"/>
+    </update>
+    <update id="recover">
+        UPDATE tb_iptv_sync_log
+           SET status = 'FAILED', active_slot = NULL, end_time = #{ended}, error_message = '同步执行已失效'
+         WHERE active_slot = 1 AND status = 'RUNNING'
+           AND NOT EXISTS (
+               SELECT 1 FROM tb_biz_task_execution e JOIN tb_biz_task t ON t.task_id = e.task_id
+               WHERE e.task_id = tb_iptv_sync_log.task_id AND e.execution_id = tb_iptv_sync_log.execution_id
+                 AND t.task_type = 'IPTV_SYNC' AND t.task_mode = 'ONCE' AND t.state = 'RUNNING'
+                 AND (e.state IN ('PENDING', 'RETRY_WAIT') OR
+                      (e.state = 'RUNNING' AND e.lease_until &gt; #{now} AND e.claim_token IS NOT NULL
+                       AND e.claim_token &lt;&gt; '' AND e.attempt_count = 1 AND e.max_attempts = 1))
+           )
+    </update>
+</mapper>

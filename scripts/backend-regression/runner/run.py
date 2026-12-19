@@ -4,6 +4,7 @@ All services live in disposable, unexposed Docker networks. No existing site is 
 """
 from pathlib import Path
 from compare import fingerprint
+from kits.core.route_evidence import core_routes
 import argparse, hashlib, json, os, re, secrets, shutil, subprocess, sys, time, traceback
 from datetime import datetime, timezone
 
@@ -115,7 +116,7 @@ def validate(key,d,expected_jar):
         extra['cleanup']=all(read(d/'cleanup.json').values())
         logout=read(d/'logout.json')
         extra['sessions']=logout['testAccountRemoved'] and all(logout[u]['logoutAcknowledged'] and logout[u]['anonymousRejected'] and logout[u]['readableAfterLogout'] is False for u in ('admin','member'))
-        extra['routeCount']=len(read(d/'coverage.json'))==430
+        extra['routeCount']=len(core_routes(read(d/'coverage.json'),KITS/'coverage-1213/routes.csv'))==430
     elif key=='business':
         db=read(base/'db-check.json')
         extra.update(db['checks'])

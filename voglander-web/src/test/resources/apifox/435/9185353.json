@@ -1,0 +1,194 @@
+[
+  {
+    "id": "vgl435-devices-1",
+    "number": 1,
+    "bindId": 550016270,
+    "relatedId": 443467433,
+    "method": "post",
+    "path": "/api/v1/device-exports",
+    "headerValues": {
+      "Idempotency-Key": "{{qaExportKey}}"
+    },
+    "pathValues": {},
+    "status": 401,
+    "code": 401,
+    "assertions": 3
+  },
+  {
+    "id": "vgl435-devices-2",
+    "number": 2,
+    "bindId": 550016273,
+    "relatedId": 443467432,
+    "method": "get",
+    "path": "/api/v1/device-exports/{taskId}/file",
+    "headerValues": {},
+    "pathValues": {
+      "taskId": "{{qaFinishedExport}}"
+    },
+    "status": 401,
+    "code": 401,
+    "assertions": 3
+  },
+  {
+    "id": "vgl435-devices-3",
+    "number": 3,
+    "bindId": 550016270,
+    "relatedId": 443467431,
+    "method": "post",
+    "path": "/api/v1/device-exports",
+    "headerValues": {
+      "Idempotency-Key": "{{qaExportKey}}"
+    },
+    "pathValues": {},
+    "status": 403,
+    "code": 720006,
+    "assertions": 3
+  },
+  {
+    "id": "vgl435-devices-4",
+    "number": 4,
+    "bindId": 550016273,
+    "relatedId": 443467430,
+    "method": "get",
+    "path": "/api/v1/device-exports/{taskId}/file",
+    "headerValues": {},
+    "pathValues": {
+      "taskId": "{{qaFinishedExport}}"
+    },
+    "status": 403,
+    "code": 720006,
+    "assertions": 3
+  },
+  {
+    "id": "vgl435-devices-5",
+    "number": 5,
+    "bindId": 550016270,
+    "relatedId": 443467429,
+    "method": "post",
+    "path": "/api/v1/device-exports",
+    "headerValues": {},
+    "pathValues": {},
+    "status": 400,
+    "code": 600001,
+    "assertions": 3
+  },
+  {
+    "id": "vgl435-devices-6",
+    "number": 6,
+    "bindId": 550016270,
+    "relatedId": 443467428,
+    "method": "post",
+    "path": "/api/v1/device-exports",
+    "headerValues": {
+      "Idempotency-Key": "invalid visible key"
+    },
+    "pathValues": {},
+    "status": 400,
+    "code": 600001,
+    "assertions": 3
+  },
+  {
+    "id": "vgl435-devices-7",
+    "number": 7,
+    "bindId": 550016273,
+    "relatedId": 443467427,
+    "method": "get",
+    "path": "/api/v1/device-exports/{taskId}/file",
+    "headerValues": {},
+    "pathValues": {
+      "taskId": "btask_00000000000000000000000000000000"
+    },
+    "status": 404,
+    "code": 720000,
+    "assertions": 3
+  },
+  {
+    "id": "vgl435-devices-8",
+    "number": 8,
+    "bindId": 550016273,
+    "relatedId": 443467426,
+    "method": "get",
+    "path": "/api/v1/device-exports/{taskId}/file",
+    "headerValues": {},
+    "pathValues": {
+      "taskId": "{{qaNonExportTask}}"
+    },
+    "status": 404,
+    "code": 720000,
+    "assertions": 3
+  },
+  {
+    "id": "vgl435-devices-9",
+    "number": 9,
+    "bindId": 550016270,
+    "relatedId": 443467425,
+    "method": "post",
+    "path": "/api/v1/device-exports",
+    "headerValues": {
+      "Idempotency-Key": "{{qaExportKey}}"
+    },
+    "pathValues": {},
+    "status": 200,
+    "code": 0,
+    "assertions": 3
+  },
+  {
+    "id": "vgl435-devices-10",
+    "number": 10,
+    "bindId": 550016270,
+    "relatedId": 443467424,
+    "method": "post",
+    "path": "/api/v1/device-exports",
+    "headerValues": {
+      "Idempotency-Key": "{{qaExportKey}}"
+    },
+    "pathValues": {},
+    "status": 200,
+    "code": 0,
+    "assertions": 3
+  },
+  {
+    "id": "vgl435-devices-11",
+    "number": 11,
+    "bindId": 547547063,
+    "relatedId": 443467423,
+    "method": "get",
+    "path": "/api/v1/business-tasks/{taskId}",
+    "headerValues": {},
+    "pathValues": {
+      "taskId": "{{qaCreatedExport}}"
+    },
+    "status": 200,
+    "code": 0,
+    "assertions": 4
+  },
+  {
+    "id": "vgl435-devices-12",
+    "number": 12,
+    "bindId": 547547063,
+    "relatedId": 443467422,
+    "method": "get",
+    "path": "/api/v1/business-tasks/{taskId}",
+    "headerValues": {},
+    "pathValues": {
+      "taskId": "{{qaFinishedExport}}"
+    },
+    "status": 200,
+    "code": 0,
+    "assertions": 3
+  },
+  {
+    "id": "vgl435-devices-13",
+    "number": 13,
+    "bindId": 550016273,
+    "relatedId": 443467421,
+    "method": "get",
+    "path": "/api/v1/device-exports/{taskId}/file",
+    "headerValues": {},
+    "pathValues": {
+      "taskId": "{{qaFinishedExport}}"
+    },
+    "status": 200,
+    "assertions": 5
+  }
+]

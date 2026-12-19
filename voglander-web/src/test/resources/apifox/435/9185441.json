@@ -1,0 +1,170 @@
+[
+  {
+    "id": "vgl435-ext-1",
+    "number": 1,
+    "bindId": 550016270,
+    "relatedId": 443478338,
+    "method": "post",
+    "path": "/api/v1/device-exports",
+    "headerValues": {
+      "Idempotency-Key": "test-435-invalid-0"
+    },
+    "pathValues": {},
+    "body": "{\"ownerId\":981}",
+    "status": 400,
+    "code": 600001,
+    "assertions": 3
+  },
+  {
+    "id": "vgl435-ext-2",
+    "number": 2,
+    "bindId": 550016270,
+    "relatedId": 443478337,
+    "method": "post",
+    "path": "/api/v1/device-exports",
+    "headerValues": {
+      "Idempotency-Key": "test-435-invalid-1"
+    },
+    "pathValues": {},
+    "body": "{\"columns\":[\"deviceId\",\"name\"]}",
+    "status": 400,
+    "code": 600001,
+    "assertions": 3
+  },
+  {
+    "id": "vgl435-ext-3",
+    "number": 3,
+    "bindId": 550016270,
+    "relatedId": 443478336,
+    "method": "post",
+    "path": "/api/v1/device-exports",
+    "headerValues": {
+      "Idempotency-Key": "test-435-invalid-2"
+    },
+    "pathValues": {},
+    "body": "{\"filePath\":\"sample.csv\"}",
+    "status": 400,
+    "code": 600001,
+    "assertions": 3
+  },
+  {
+    "id": "vgl435-ext-4",
+    "number": 4,
+    "bindId": 550016270,
+    "relatedId": 443478335,
+    "method": "post",
+    "path": "/api/v1/device-exports",
+    "headerValues": {
+      "Idempotency-Key": "test-435-key-conflict"
+    },
+    "pathValues": {},
+    "status": 409,
+    "code": 600007,
+    "assertions": 3
+  },
+  {
+    "id": "vgl435-ext-5",
+    "number": 5,
+    "bindId": 550016273,
+    "relatedId": 443478334,
+    "method": "get",
+    "path": "/api/v1/device-exports/{taskId}/file",
+    "headerValues": {},
+    "pathValues": {
+      "taskId": "btask_33333333333333333333333333333333"
+    },
+    "status": 409,
+    "code": 720003,
+    "assertions": 3
+  },
+  {
+    "id": "vgl435-ext-6",
+    "number": 6,
+    "bindId": 550016273,
+    "relatedId": 443478333,
+    "method": "get",
+    "path": "/api/v1/device-exports/{taskId}/file",
+    "headerValues": {},
+    "pathValues": {
+      "taskId": "btask_44444444444444444444444444444444"
+    },
+    "status": 404,
+    "code": 720000,
+    "assertions": 3
+  },
+  {
+    "id": "vgl435-ext-7",
+    "number": 7,
+    "bindId": 550016273,
+    "relatedId": 443478332,
+    "method": "get",
+    "path": "/api/v1/device-exports/{taskId}/file",
+    "headerValues": {},
+    "pathValues": {
+      "taskId": "btask_55555555555555555555555555555555"
+    },
+    "status": 404,
+    "code": 720000,
+    "assertions": 3
+  },
+  {
+    "id": "vgl435-ext-8",
+    "number": 8,
+    "bindId": 550016273,
+    "relatedId": 443478331,
+    "method": "get",
+    "path": "/api/v1/device-exports/{taskId}/file",
+    "headerValues": {},
+    "pathValues": {
+      "taskId": "btask_66666666666666666666666666666666"
+    },
+    "status": 503,
+    "code": 720012,
+    "assertions": 3
+  },
+  {
+    "id": "vgl435-ext-9",
+    "number": 9,
+    "bindId": 550016273,
+    "relatedId": 443478330,
+    "method": "get",
+    "path": "/api/v1/device-exports/{taskId}/file",
+    "headerValues": {},
+    "pathValues": {
+      "taskId": "btask_77777777777777777777777777777777"
+    },
+    "status": 403,
+    "code": 720006,
+    "assertions": 3
+  },
+  {
+    "id": "vgl435-ext-10",
+    "number": 10,
+    "bindId": 550016270,
+    "relatedId": 443478329,
+    "method": "post",
+    "path": "/api/v1/device-exports",
+    "headerValues": {
+      "Idempotency-Key": "test-435-no-executor"
+    },
+    "pathValues": {},
+    "status": 503,
+    "code": 720012,
+    "assertions": 3
+  },
+  {
+    "id": "vgl435-ext-11",
+    "number": 11,
+    "bindId": 550016273,
+    "relatedId": 443478328,
+    "method": "get",
+    "path": "/api/v1/device-exports/{taskId}/file",
+    "headerValues": {},
+    "pathValues": {
+      "taskId": "btask_88888888888888888888888888888888"
+    },
+    "status": 503,
+    "code": 720012,
+    "assertions": 3
+  }
+]

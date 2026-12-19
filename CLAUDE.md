@@ -2,7 +2,7 @@
 
 开发前先读 [AGENTS.md](AGENTS.md)。
 
-按[项目统一入口](.agents/skills/voglander-development/SKILL.md)选择专项资料和门禁。下方通用命令按范围使用，小修遵循关联选测。
+按[项目统一入口](.agents/skills/voglander-development/SKILL.md)选择专项资料和门禁。后端默认用 Mock 数据做[进程内接口契约测试](docs/development/workflow.md#后端独立验收)。下文的命令、测试基类和技能转接都不扩大授权。菜单、SIP 和端到端指南中的真实环境步骤仅在用户明确要求真实验收时按指定范围使用，全量另需明确要求。
 
 ## 项目概述
 
@@ -20,7 +20,7 @@ mvn clean package -pl voglander-web         # 打包
 
 ### 测试
 
-小 Bug 每次只跑[关联测试](scripts/backend-regression/README.md)，开发和 QA 到合入 `dev` 均按方法或场景执行并核对实际报告。漏跑、跳过不得通过。以下全量与覆盖率命令仅供完整回归使用。
+小 Bug 每次只跑[关联测试](scripts/backend-regression/README.md)。开发和独立 QA 到合入 `dev` 均按方法或场景核对实际报告。漏跑、跳过不得通过。GitHub 必需检查另记。以下为现有工程命令参考，全量契约测试仍用 Mock，不自动运行整套 Maven、覆盖率或外部集成。
 
 ```bash
 mvn test                                              # 全部测试（集成测试自动跳过或按需执行）
@@ -176,7 +176,7 @@ sse:
 
 ### Redis SSE 特定集成测试
 
-若需测试 RedisBackedSseEventBus 行为，使用 `@TestPropertySource` 覆盖配置：
+日常用可控回调验证 SSE 顺序和断连。用户指定真实验收涉及 RedisBackedSseEventBus 行为时，使用 `@TestPropertySource` 覆盖配置：
 
 ```java
 @SpringBootTest
@@ -215,6 +215,8 @@ class RedisBackedSseEventBusIntegrationTest extends BaseTest {
 
 ## 测试策略
 
+默认以 MockMvc 等进程内入口调用候选，保留参数绑定、适用的鉴权、业务逻辑、异常映射和序列化。仅 Mock 数据和外部依赖。下表与基类说明供维护既有分层测试查阅。运行真实集成须有用户明确指定的范围，GitHub 必需检查按原流程保留。
+
 | 层级 | 类型 | 注解 | 依赖 | 事务 | 基类 |
 |------|------|------|------|------|------|
 | Controller | 纯单元 | `@ExtendWith(MockitoExtension.class)` | `@Mock` + `@InjectMocks` | 无 | 无 |
@@ -222,7 +224,8 @@ class RedisBackedSseEventBusIntegrationTest extends BaseTest {
 | Manager | 集成 | `@SpringBootTest` + `BaseTest` | 真实 Bean | `@Transactional` | `BaseTest` |
 | Manager (异步) | 集成 | `@SpringBootTest` + `BaseAsyncTest` | 真实 Bean | 无，手动清理 | `BaseAsyncTest` |
 | Repository | 集成 | `@SpringBootTest` + `BaseTest` | 真实 DB | `@Transactional` | `BaseTest` |
-| HTTP API | 集成 | `@SpringBootTest` + 自定义基类 | `TestRestTemplate` | 无，手动清理 | 自定义 |
+| HTTP API（默认） | 进程内接口契约 | 按候选装配 | MockMvc 和 Mock 数据，保留业务与适用鉴权链 | 无，清理场景状态 | 无固定基类 |
+| 已有 HTTP 集成 | 集成 | `@SpringBootTest` + 自定义基类 | `TestRestTemplate` | 无，手动清理 | 自定义 |
 | 异步/Hook | 集成 | `@SpringBootTest` + `BaseAsyncTest` | 真实 Bean | 无，手动清理 | `BaseAsyncTest` |
 
 ### 测试基类使用指南
@@ -248,6 +251,8 @@ class RedisBackedSseEventBusIntegrationTest extends BaseTest {
 
 ### 集成测试与服务可用性
 
+下例仅说明已有集成测试的依赖检测。默认契约测试不连接 Redis，选中方法跳过不能算通过。
+
 **服务可用性检测模式**（使用 JUnit 5 Assumptions）：
 ```java
 @BeforeEach
@@ -261,7 +266,7 @@ void checkRedisAvailable() {
 ```
 
 **集成测试执行**：
-- 默认：`mvn test` — 集成测试在服务不可用时自动跳过
+- 整套 `mvn test` 可能因依赖不可用跳过部分集成用例，不作为契约验收入口。
 - 显式选择的集成测试必须执行，服务不可用时验收失败。V11 已发现开关未落实，须核实本轮 XML
 
 ### 测试隔离与并发
@@ -275,7 +280,7 @@ void checkRedisAvailable() {
 参阅[测试执行与排错](docs/development/testing/README.md#执行与排错)，包括 Maven 命令、异步测试清理、外部服务隔离和常见问题。
 
 - **业务层（Controller/Service）禁用** `@SpringBootTest`/`@WebMvcTest`/`@MockitoBean`，纯 Mockito 单元测试
-- **Manager 必须集成测试**（`BaseTest` 或 `BaseAsyncTest`）。依赖分层：`IService<DO>` 用 `@Autowired`；Assembler/外部集成用 `@MockitoBean`（Assembler 用 `thenAnswer` 做双向转换）；用 `@BeforeEach/@AfterEach` 清理数据 + 缓存
+- 维护既有 Manager 集成测试时使用 `BaseTest` 或 `BaseAsyncTest`。用 `@Autowired` 注入 `IService<DO>`，用 `@MockitoBean` 替代外部集成，需要模拟 Assembler 时用 `thenAnswer` 做双向转换。用 `@BeforeEach/@AfterEach` 清理数据和缓存。
 - **不要用 `@Transactional` 的场景**：跨线程/外部进程的数据操作、HTTP API、异步/`@Async`、Hook 回调、MQ、定时任务、WebSocket——这些事务无法回滚，且长事务易致 MySQL 锁等待；改用 `BaseAsyncTest` + 手动清理，并用唯一键（时间戳 + 线程索引）保证并发隔离
 
 ## 业务域速览
