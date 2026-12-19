@@ -1,0 +1,27 @@
+{
+  "files": [
+    "scripts/backend-regression/steps-477.json",
+    "scripts/backend-regression/test_issue_477.py",
+    "voglander-integration/src/main/java/io/github/lunasaw/voglander/intergration/wrapper/gb28181/handler/Gb28181ProtocolHandler.java",
+    "voglander-manager/src/main/java/io/github/lunasaw/voglander/manager/manager/GbEventPayload.java",
+    "voglander-manager/src/main/java/io/github/lunasaw/voglander/manager/manager/GbEventResultManager.java",
+    "voglander-repository/src/main/java/io/github/lunasaw/voglander/repository/entity/DeviceConfigDO.java",
+    "voglander-web/src/main/java/io/github/lunasaw/voglander/web/api/device/DeviceController.java",
+    "voglander-web/src/main/java/io/github/lunasaw/voglander/web/api/device/GbEventResultView.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/device/GbEventResultContractTest.java"
+  ],
+  "tests": [
+    "io.github.lunasaw.voglander.web.api.device.GbEventResultContractTest#disabledRetainsOldDetail",
+    "io.github.lunasaw.voglander.web.api.device.GbEventResultContractTest#enabledReadsAllSevenAndChecksAuthorization",
+    "io.github.lunasaw.voglander.web.api.device.GbEventResultContractTest#missingForeignMixedAndUntrustedTargetsDoNotWrite",
+    "io.github.lunasaw.voglander.web.api.device.GbEventResultContractTest#deletedOrReboundChannelCannotInheritItsOldResults",
+    "io.github.lunasaw.voglander.web.api.device.GbEventResultContractTest#nullEmptyAndHistoricalExtensionsStayReadOnly",
+    "io.github.lunasaw.voglander.web.api.device.GbEventResultContractTest#staleConflictingAndDuplicateEventsPreserveLatest",
+    "io.github.lunasaw.voglander.web.api.device.GbEventResultContractTest#concurrentFirstInsertsResolveToNewest",
+    "io.github.lunasaw.voglander.web.api.device.GbEventResultContractTest#failedReadWriteAndPermissionAreIsolated"
+  ],
+  "assets": [
+    "GbDeviceResultsTest.test_frozen_inputs"
+  ],
+  "reason": "#477 国标七类事件与设备详情只读投影，按 Apifox 477-v1 验证开关、授权、设备和通道归属、敏感字段排除、迟到并发、异常恢复、空值和历史数据。进程内 MockMvc，存储与用户会话模拟。"
+}
