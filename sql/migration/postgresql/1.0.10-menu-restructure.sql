@@ -73,6 +73,11 @@ WHERE p.id IS NOT NULL OR m.id IN (500, 600, 601, 602, 60101, 60102, 60103, 6010
 INSERT INTO vog_menu_guard
 SELECT 0 FROM vog_menu_plan p LEFT JOIN tb_menu m ON m.id = p.source_id AND m.menu_code = p.menu_code
 WHERE p.source_id IS NOT NULL AND m.id IS NULL;
+-- 与 MenuManager.isMenuPathExists 一致，按路径列原有规则比较，排除已确认的同一菜单源行。
+INSERT INTO vog_menu_guard
+SELECT 0 FROM tb_menu m JOIN vog_menu_plan p ON m.path = p.path
+WHERE p.id IN (601, 602, 800, 801) AND p.path <> ''
+    AND (p.source_id IS NULL OR m.id <> p.source_id);
 INSERT INTO vog_menu_guard
 SELECT 0 FROM tb_role_menu r LEFT JOIN tb_menu m ON r.menu_id = m.id
 WHERE m.id IS NULL AND r.menu_id IN (500, 600, 601, 602, 60101, 60102, 60103, 60104, 60201, 60202, 60203, 800, 801, 80101, 80102);

@@ -36,6 +36,27 @@ def remove_group(db, ids):
     db.execute(f"DELETE FROM tb_menu WHERE id IN {ids}")
 
 
+def use_old_task_ids(db):
+    for old, new in zip((600, 601, 60101, 60102), TASK_IDS):
+        db.execute("UPDATE tb_role_menu SET menu_id=? WHERE menu_id=?", (old, new))
+        db.execute("UPDATE tb_menu SET id=? WHERE id=?", (old, new))
+        db.execute("UPDATE tb_menu SET parent_id=? WHERE parent_id=?", (old, new))
+
+
+def use_old_cascade_root(db):
+    db.executescript("""
+        INSERT INTO tb_menu(id,parent_id,menu_code,menu_name,menu_type,path,component,permission)
+            VALUES(600,0,'Cascade','cascade.title',1,'/cascade','','');
+        UPDATE tb_menu SET parent_id=600,path=substr(path,8),sort_order=sort_order-2 WHERE id IN (601,602);
+    """)
+
+
+def custom_menu(db, path):
+    db.execute("INSERT INTO tb_menu(id,parent_id,menu_code,menu_name,menu_type,path,component,permission) "
+               "VALUES(981,2,'CustomReports','custom.reports',2,?,'/custom/reports','Task:Query')", (path,))
+    db.executescript("INSERT INTO tb_role_menu(role_id,menu_id) VALUES (1,981),(2,2),(2,981);")
+
+
 class MenuUpgradeTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -76,10 +97,7 @@ class MenuUpgradeTest(unittest.TestCase):
                     UPDATE tb_menu SET menu_name='kept',sort_order=82,extend='kept',status=0 WHERE id=80102;
                 """)
                 expected = state(db)
-                for old, new in zip((600, 601, 60101, 60102), TASK_IDS):
-                    db.execute("UPDATE tb_role_menu SET menu_id=? WHERE menu_id=?", (old, new))
-                    db.execute("UPDATE tb_menu SET id=? WHERE id=?", (old, new))
-                    db.execute("UPDATE tb_menu SET parent_id=? WHERE parent_id=?", (old, new))
+                use_old_task_ids(db)
                 for step in steps:
                     upgrade(db, step)
                 actual = state(db)
@@ -93,10 +111,8 @@ class MenuUpgradeTest(unittest.TestCase):
     def test_cascade_moves_without_replacing_pages_or_buttons(self):
         db = self.database()
         remove_group(db, TASK_IDS)
+        use_old_cascade_root(db)
         db.executescript("""
-            INSERT INTO tb_menu(id,parent_id,menu_code,menu_name,menu_type,path,component,permission)
-                VALUES(600,0,'Cascade','cascade.title',1,'/cascade','','');
-            UPDATE tb_menu SET parent_id=600,path=substr(path,8),sort_order=sort_order-2 WHERE id IN (601,602);
             UPDATE tb_menu SET sort_order=77,extend='custom',status=0 WHERE id=602;
             DELETE FROM tb_role_menu WHERE role_id=1 AND menu_id=60104;
             INSERT INTO tb_role_menu(role_id,menu_id) VALUES (1,600),(2,600),(2,601),(21,60101),(22,602);
@@ -119,12 +135,47 @@ class MenuUpgradeTest(unittest.TestCase):
     def reject(self, db, name):
         before = state(db)
         try:
-            with self.assertRaises(sqlite3.IntegrityError):
+            with self.assertRaisesRegex(sqlite3.IntegrityError, r"vog_menu_guard\.conflict_key"):
                 upgrade(db, name)
             self.assertEqual(before, state(db), "must fail before touching persistent data")
         finally:
             db.rollback()
         self.assertEqual(before, state(db))
+
+    def test_occupied_destination_paths_stop_before_export_or_menu_changes(self):
+        paths = ("/task", "/task/center", "/device/cascade/platform", "/device/cascade/channel")
+        for path in paths:
+            for layout in ("missing", "old_task", "old_cascade", "current"):
+                for step in (TASK, MENU):
+                    with self.subTest(path=path, layout=layout, step=step):
+                        db = self.database()
+                        if layout == "missing":
+                            remove_group(db, TASK_IDS + CASCADE_IDS)
+                        elif layout == "old_task":
+                            remove_group(db, CASCADE_IDS)
+                            use_old_task_ids(db)
+                        elif layout == "old_cascade":
+                            use_old_cascade_root(db)
+                        custom_menu(db, path)
+                        db.execute("CREATE TABLE tb_export_task(id INTEGER PRIMARY KEY)")
+                        self.reject(db, step)
+
+    def test_unoccupied_paths_follow_sqlite_equality_and_ignore_shared_permission(self):
+        for path in ("/Task/Center", "/task/center ", "/Device/Cascade/Platform",
+                     "/device/cascade/platform ", "/cascade/platform", "/custom/reports", None, ""):
+            with self.subTest(path=path):
+                db = self.database()
+                remove_group(db, TASK_IDS + CASCADE_IDS)
+                custom_menu(db, path)
+                expected = db.execute("SELECT * FROM tb_menu WHERE id=981").fetchone()
+                upgrade(db, TASK)
+                upgrade(db, MENU)
+                self.assertEqual(expected, db.execute("SELECT * FROM tb_menu WHERE id=981").fetchone())
+                self.assertEqual([(1,), (2,)], db.execute(
+                    "SELECT role_id FROM tb_role_menu WHERE menu_id=981 ORDER BY role_id").fetchall())
+                self.assertEqual([(801,), (981,), (80101,)], db.execute(
+                    "SELECT id FROM tb_menu WHERE permission='Task:Query' ORDER BY id").fetchall())
+                self.unchanged(db, TASK, MENU)
 
     def test_conflicting_ownership_stops_before_any_write(self):
         for change in (

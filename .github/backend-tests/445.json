@@ -11,7 +11,7 @@
     "voglander-web/src/test/java/io/github/lunasaw/voglander/repository/config/BusinessTaskMenuMigrationHttpTest.java",
     "scripts/backend-regression/test_issue_445.py"
   ],
-  "reason": "#445 三库长任务升级占用级联编号并丢失授权。逐行核对 800 系列与 601 级联的编码、父级、授权和撤权，实跑旧布局、重跑、冲突、启动迁移、非空导出拒绝及失败回滚。",
+  "reason": "#445 三库长任务升级占用级联编号并丢失授权。逐行核对 800 系列与 601 级联的编码、父级、授权和撤权，实跑旧布局、重跑、归属和目标路径冲突、启动迁移、非空导出拒绝及失败回滚。",
   "tests": [
     "io.github.lunasaw.voglander.repository.entity.BusinessTaskPermissionSchemaTest#allSchemas_shouldDefineTaskQueryControlMenusAndAdminGrant",
     "io.github.lunasaw.voglander.repository.config.BusinessTaskDialectMigrationExecutionTest#migration_shouldExecuteFromFreshDatabaseAndRemainRepeatable",
@@ -39,6 +39,8 @@
     "MenuUpgradeTest.test_declarations_match_full_schema_across_dialects",
     "MenuUpgradeTest.test_mixed_task_and_cascade_layout_requires_manual_recovery",
     "MenuUpgradeTest.test_disabled_checks_cannot_turn_conflicts_into_writes",
-    "MenuUpgradeTest.test_nonempty_export_is_never_dropped_by_direct_upgrade"
+    "MenuUpgradeTest.test_nonempty_export_is_never_dropped_by_direct_upgrade",
+    "MenuUpgradeTest.test_occupied_destination_paths_stop_before_export_or_menu_changes",
+    "MenuUpgradeTest.test_unoccupied_paths_follow_sqlite_equality_and_ignore_shared_permission"
   ]
 }
