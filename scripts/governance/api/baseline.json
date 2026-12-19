@@ -588,6 +588,20 @@
       "module" : "voglander-web",
       "signature" : "public io.github.lunasaw.voglander.common.domain.AjaxResult<?> io.github.lunasaw.voglander.web.api.tianyan.TianyanController.observations(java.lang.String,java.lang.String,java.time.Instant,java.time.Instant,java.lang.Integer,java.lang.String)"
     },
+    "GET /api/v1/administrative-regions/coverage" : {
+      "controller" : "io.github.lunasaw.voglander.web.api.image.AdministrativeRegionController",
+      "inferredAjaxData" : false,
+      "method" : "coverage",
+      "module" : "voglander-web",
+      "signature" : "public org.springframework.http.ResponseEntity<io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.service.image.AdministrativeRegionCoverage$Report>> io.github.lunasaw.voglander.web.api.image.AdministrativeRegionController.coverage(jakarta.servlet.http.HttpServletRequest)"
+    },
+    "GET /api/v1/administrative-regions/inventory" : {
+      "controller" : "io.github.lunasaw.voglander.web.api.image.AdministrativeRegionController",
+      "inferredAjaxData" : false,
+      "method" : "inventory",
+      "module" : "voglander-web",
+      "signature" : "public org.springframework.http.ResponseEntity<io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.service.image.AdministrativeRegionInventory$Inventory>> io.github.lunasaw.voglander.web.api.image.AdministrativeRegionController.inventory(jakarta.servlet.http.HttpServletRequest,java.lang.String,java.lang.String,java.lang.String)"
+    },
     "GET /api/v1/alarm/get/{id}" : {
       "controller" : "io.github.lunasaw.voglander.web.api.alarm.controller.AlarmController",
       "inferredAjaxData" : false,
@@ -3350,6 +3364,12 @@
     "io.github.lunasaw.voglander.web.api.device.map.DeviceMapController" : {
       "forbidden" : [ "FORBIDDEN", "ResponseEntity.status" ]
     },
+    "io.github.lunasaw.voglander.web.api.image.AdministrativeRegionController" : {
+      "admin" : [ "AuthenticatedUserResolver.resolveBearer", "Authorization", "Image:Collection:Create", "possible status 403" ],
+      "lambda$inventory$2" : [ "possible status 400" ],
+      "read" : [ "ResponseEntity.ok", "possible status 503" ],
+      "rejected" : [ "LOGIN_REQUIRED", "ResponseEntity.status", "possible status 400", "possible status 401", "possible status 403", "possible status 409", "possible status 503" ]
+    },
     "io.github.lunasaw.voglander.web.api.image.ImageAssetController" : {
       "constraints" : [ "Image:Asset:Query", "ImageActorResolver.require", "ImageActorResolver.resolve" ],
       "content" : [ "Image:Asset:View", "ImageActorResolver.require", "ImageActorResolver.resolve" ],
@@ -5497,6 +5517,90 @@
         "envelope" : {
           "code" : "int",
           "data" : "dynamic",
+          "msg" : "string"
+        }
+      }
+    },
+    "GET /api/v1/administrative-regions/coverage" : {
+      "consumes" : "[]",
+      "controllerAnnotations" : {
+        "org.springframework.boot.autoconfigure.condition.ConditionalOnProperty" : {
+          "havingValue" : "true",
+          "name" : [ "voglander.administrative-regions.enabled" ]
+        }
+      },
+      "errors" : {
+        "[io.github.lunasaw.voglander.common.exception.ServiceException][]" : {
+          "annotations" : { },
+          "produces" : [ ],
+          "response" : {
+            "envelope" : {
+              "code" : "int",
+              "data" : "java.lang.Void",
+              "msg" : "string"
+            }
+          }
+        }
+      },
+      "headers" : "[]",
+      "methodAnnotations" : { },
+      "parameters" : { },
+      "params" : "[]",
+      "produces" : "[]",
+      "response" : {
+        "envelope" : {
+          "code" : "int",
+          "data" : "java.lang.Void",
+          "msg" : "string"
+        }
+      }
+    },
+    "GET /api/v1/administrative-regions/inventory" : {
+      "consumes" : "[]",
+      "controllerAnnotations" : {
+        "org.springframework.boot.autoconfigure.condition.ConditionalOnProperty" : {
+          "havingValue" : "true",
+          "name" : [ "voglander.administrative-regions.enabled" ]
+        }
+      },
+      "errors" : {
+        "[io.github.lunasaw.voglander.common.exception.ServiceException][]" : {
+          "annotations" : { },
+          "produces" : [ ],
+          "response" : {
+            "envelope" : {
+              "code" : "int",
+              "data" : "java.lang.Void",
+              "msg" : "string"
+            }
+          }
+        }
+      },
+      "headers" : "[]",
+      "methodAnnotations" : { },
+      "parameters" : {
+        "RequestParam catalogIdentity" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "RequestParam regionCode" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "RequestParam regionVersion" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        }
+      },
+      "params" : "[]",
+      "produces" : "[]",
+      "response" : {
+        "envelope" : {
+          "code" : "int",
+          "data" : "java.lang.Void",
           "msg" : "string"
         }
       }
