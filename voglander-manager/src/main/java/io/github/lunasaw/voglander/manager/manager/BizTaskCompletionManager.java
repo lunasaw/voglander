@@ -19,6 +19,7 @@ import io.github.lunasaw.voglander.common.enums.task.TaskEventTypeEnum;
 import io.github.lunasaw.voglander.common.enums.task.TaskExecutionStateEnum;
 import io.github.lunasaw.voglander.common.enums.task.TaskModeEnum;
 import io.github.lunasaw.voglander.common.enums.task.TaskStateEnum;
+import io.github.lunasaw.voglander.common.constant.image.ImageConstant;
 import io.github.lunasaw.voglander.common.constant.task.TaskConstant;
 import io.github.lunasaw.voglander.common.event.BusinessTaskSseEvent;
 import io.github.lunasaw.voglander.common.exception.ServiceException;
@@ -115,7 +116,7 @@ public class BizTaskCompletionManager {
             new LambdaQueryWrapper<BizTaskExecutionDO>()
                 .eq(BizTaskExecutionDO::getExecutionId, execution.getExecutionId()).last("LIMIT 1"));
         publishExecutionTerminalEvent(completedTask,
-            completedExecution == null ? execution : completedExecution, finishedAt);
+            completedExecution == null ? execution : completedExecution, finishedAt, TaskEventTypeEnum.SUCCEEDED);
         publishTaskStateEvent(completedTask, aggregate.state, finishedAt);
         return bizTaskAssembler.doToDto(completedTask);
     }
@@ -203,6 +204,56 @@ public class BizTaskCompletionManager {
         }
         BizTaskDO updated = requireTask(task.getTaskId());
         publishFailureEvents(updated, execution, failureEvent, command.getFinishedAt(), aggregateState);
+        return bizTaskAssembler.doToDto(updated);
+    }
+
+    /** Finalizes only a cooperative cancellation observed by the current image worker before promotion. */
+    @Transactional(rollbackFor = Exception.class)
+    public BizTaskDTO completeImageCancellation(BizTaskExecutionDTO claim, String workerNode, LocalDateTime now) {
+        Assert.hasText(claim.getClaimToken(), "claimToken不能为空");
+        Assert.hasText(workerNode, "workerNode不能为空");
+        var execution = requireRunningExecution(claim);
+        var task = requireTask(execution.getTaskId());
+        if (!task.getTaskId().equals(claim.getTaskId()) || !execution.getExecutionId().equals(claim.getExecutionId())
+            || !ImageConstant.TASK_TYPE_IMAGE_COLLECTION.equals(task.getTaskType())
+            || !(TaskModeEnum.ONCE.name().equals(task.getTaskMode()) || TaskModeEnum.FIXED_RATE.name().equals(task.getTaskMode()))
+            || !TaskStateEnum.CANCELLING.name().equals(task.getState()) || task.getVersion() == null
+            || claim.getScheduleVersion() == null || !claim.getScheduleVersion().equals(execution.getScheduleVersion())
+            || !claim.getScheduleVersion().equals(task.getScheduleVersion())
+            || execution.getVersion() == null || !workerNode.equals(execution.getWorkerNode())
+            || nonNull(claim.getAttemptCount()) <= 0 || !claim.getAttemptCount().equals(execution.getAttemptCount())
+            || execution.getLeaseUntil() == null || !execution.getLeaseUntil().isAfter(now)
+            || execution.getResultRefType() != null || execution.getResultRefId() != null || execution.getResultSummary() != null) {
+            throw stateConflict();
+        }
+        long total = 1L + nonNull(task.getSuccessCount()) + nonNull(task.getFailedCount())
+            + nonNull(task.getMissedCount()) + nonNull(task.getCancelledCount());
+        int planned = nonNull(task.getPlannedCount());
+        if (total > planned || bizTaskExecutionMapper.cancelClaimedImage(execution, task.getVersion(), now) != 1) {
+            throw stateConflict();
+        }
+        // Other running claims and future slots remain the responsibility of the existing reconciler.
+        String state = total == planned ? TaskStateEnum.CANCELLED.name() : TaskStateEnum.CANCELLING.name();
+        if (bizTaskMapper.applyImageCancellation(task.getTaskId(), task.getVersion(), execution.getExecutionId(),
+            now, state) != 1) throw stateConflict();
+
+        var event = new BizTaskEventDTO();
+        event.setEventId(TaskConstant.EVENT_ID_PREFIX + UUID.randomUUID().toString().replace("-", ""));
+        event.setCreateTime(now);
+        event.setOccurredAt(now);
+        event.setTaskId(task.getTaskId());
+        event.setExecutionId(execution.getExecutionId());
+        event.setWorkerNode(workerNode);
+        event.setAttemptNo(claim.getAttemptCount());
+        event.setEventType(TaskEventTypeEnum.CANCELLED.name());
+        event.setFromState(TaskExecutionStateEnum.RUNNING.name());
+        event.setToState(TaskExecutionStateEnum.CANCELLED.name());
+        event.setDedupeKey("execution-cancelled:" + execution.getExecutionId());
+        event.setEventData("{}");
+        if (!bizTaskEventManager.append(event)) throw stateConflict();
+        var updated = requireTask(task.getTaskId());
+        publishExecutionTerminalEvent(updated, execution, now, TaskEventTypeEnum.CANCELLED);
+        publishTaskStateEvent(updated, state, now, TaskEventTypeEnum.CANCELLED);
         return bizTaskAssembler.doToDto(updated);
     }
 
@@ -303,7 +354,7 @@ public class BizTaskCompletionManager {
     }
 
     private void publishExecutionTerminalEvent(BizTaskDO task, BizTaskExecutionDO execution,
-        LocalDateTime occurredAt) {
+        LocalDateTime occurredAt, TaskEventTypeEnum type) {
         if (businessTaskSseEventPublisher == null
             || TaskConstant.isDeviceExport(task.getTaskType(), task.getSubjectType())) {
             return;
@@ -314,8 +365,8 @@ public class BizTaskCompletionManager {
         event.setExecutionId(execution.getExecutionId());
         event.setTaskType(task.getTaskType());
         event.setTaskState(task.getState());
-        event.setExecutionState(TaskExecutionStateEnum.SUCCEEDED.name());
-        event.setEventType(TaskEventTypeEnum.SUCCEEDED.name());
+        event.setExecutionState(type.name());
+        event.setEventType(type.name());
         event.setProgressCurrent(execution.getProgressCurrent());
         event.setProgressTotal(execution.getProgressTotal());
         event.setProgressRevision(execution.getProgressRevision());
@@ -325,6 +376,10 @@ public class BizTaskCompletionManager {
     }
 
     private void publishTaskStateEvent(BizTaskDO task, String state, LocalDateTime occurredAt) {
+        publishTaskStateEvent(task, state, occurredAt, TaskEventTypeEnum.SUCCEEDED);
+    }
+
+    private void publishTaskStateEvent(BizTaskDO task, String state, LocalDateTime occurredAt, TaskEventTypeEnum type) {
         if (businessTaskSseEventPublisher == null
             || TaskConstant.isDeviceExport(task.getTaskType(), task.getSubjectType())) {
             return;
@@ -334,7 +389,7 @@ public class BizTaskCompletionManager {
         event.setTaskId(task.getTaskId());
         event.setTaskType(task.getTaskType());
         event.setTaskState(state);
-        event.setEventType(TaskEventTypeEnum.SUCCEEDED.name());
+        event.setEventType(type.name());
         event.setScheduleVersion(task.getScheduleVersion());
         event.setTimestamp(toEpochMillis(occurredAt));
         businessTaskSseEventPublisher.publish(event);

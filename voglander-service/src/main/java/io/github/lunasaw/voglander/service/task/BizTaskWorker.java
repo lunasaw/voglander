@@ -15,7 +15,9 @@ import io.github.lunasaw.voglander.client.domain.task.TaskAttemptContext;
 import io.github.lunasaw.voglander.client.domain.task.TaskExecutionResult;
 import io.github.lunasaw.voglander.client.service.task.LongTaskContext;
 import io.github.lunasaw.voglander.client.service.task.LongTaskHandler;
+import io.github.lunasaw.voglander.common.constant.image.ImageConstant;
 import io.github.lunasaw.voglander.common.constant.task.TaskConstant;
+import io.github.lunasaw.voglander.common.enums.task.TaskModeEnum;
 import io.github.lunasaw.voglander.common.enums.task.TaskEventTypeEnum;
 import io.github.lunasaw.voglander.common.enums.task.TaskExecutionStateEnum;
 import io.github.lunasaw.voglander.common.enums.task.TaskStateEnum;
@@ -185,13 +187,20 @@ final class BizTaskWorker implements BusinessTaskExecutionWorker {
         if (!task.getTaskType().equals(handler.taskType())) {
             throw handlerFailure("Resolved Handler type does not match persisted task type");
         }
-        ClaimedTaskContext context = context(execution, handler);
+        ClaimedTaskContext context = context(execution, task, handler);
         TaskExecutionResult result;
         long started = System.nanoTime();
         try {
             result = handler.execute(context, TaskPayloadValidator.copyOf(task.getPayload()));
         } catch (Exception exception) {
             Duration duration = Duration.ofNanos(System.nanoTime() - started);
+            if (ClaimedCancellationToken.isImageCancellation(context, exception)) {
+                // Recheck ownership and lease in each fresh transaction. Never replay a capture or classify a lost claim.
+                TaskWriteContention.retry(() -> completionManager.completeImageCancellation(execution, workerNode,
+                    LocalDateTime.now(clock)));
+                observeAttempt(task.getTaskType(), duration, false);
+                return;
+            }
             TaskAttemptContext attemptContext = attemptContext(execution);
             RetryDecision decision = TaskRetryDecisionNormalizer.normalize(handler, exception, attemptContext);
             LocalDateTime retryAt = retryPlanner.nextAttemptTime(decision, attemptContext, LocalDateTime.now(clock));
@@ -259,7 +268,9 @@ final class BizTaskWorker implements BusinessTaskExecutionWorker {
         }
     }
 
-    private ClaimedTaskContext context(BizTaskExecutionDTO execution, LongTaskHandler handler) {
+    private ClaimedTaskContext context(BizTaskExecutionDTO execution, BizTaskDTO task, LongTaskHandler handler) {
+        boolean cancellableImage = ImageConstant.TASK_TYPE_IMAGE_COLLECTION.equals(task.getTaskType())
+            && (TaskModeEnum.ONCE.name().equals(task.getTaskMode()) || TaskModeEnum.FIXED_RATE.name().equals(task.getTaskMode()));
         TaskAttemptContext attemptContext = attemptContext(execution);
         LocalDateTime lastPersistedAt = execution.getUpdateTime() == null
             ? LocalDateTime.now(clock) : execution.getUpdateTime();
@@ -271,7 +282,7 @@ final class BizTaskWorker implements BusinessTaskExecutionWorker {
             attemptContext.attempt(), progressValue(execution.getProgressCurrent()), progressValue(execution.getProgressTotal()),
             progressValue(execution.getProgressRevision()), clock, reporter,
             () -> heartbeat(execution.getExecutionId(), execution.getClaimToken()),
-            () -> isCancellationRequested(execution.getTaskId(), handler));
+            new ClaimedCancellationToken(() -> isCancellationRequested(execution.getTaskId(), handler), cancellableImage));
     }
 
     private TaskAttemptContext attemptContext(BizTaskExecutionDTO execution) {
