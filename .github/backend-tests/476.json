@@ -1,0 +1,33 @@
+{
+  "files": [
+    "scripts/backend-regression/cascade-476.json",
+    "scripts/backend-regression/test_issue_476.py",
+    "voglander-integration/src/main/java/io/github/lunasaw/voglander/intergration/wrapper/gb28181/cascade/CascadeEventBridge.java",
+    "voglander-integration/src/main/java/io/github/lunasaw/voglander/intergration/wrapper/gb28181/cascade/CascadeNotifyPublisher.java",
+    "voglander-integration/src/main/java/io/github/lunasaw/voglander/intergration/wrapper/gb28181/cascade/CascadeQueryDetails.java",
+    "voglander-integration/src/main/java/io/github/lunasaw/voglander/intergration/wrapper/gb28181/cascade/CascadeQueryExchange.java",
+    "voglander-integration/src/main/java/io/github/lunasaw/voglander/intergration/wrapper/gb28181/cascade/CascadeQueryHandler.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/intergration/wrapper/gb28181/cascade/CascadeDetailsContractTest.java"
+  ],
+  "tests": [
+    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeDetailsContractTest#missingSwitchPreservesLegacyReplies",
+    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeDetailsContractTest#disabledSwitchPreservesLegacyReplies",
+    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeDetailsContractTest#invalidSwitchPreservesLegacyReplies",
+    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeDetailsContractTest#catalogUsesOwnedChannelsAndCurrentStatus",
+    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeDetailsContractTest#noFallbackToSuccessForUnmappedOrUnavailableChannels",
+    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeDetailsContractTest#alarmRetainsSubscriptionAndNeverFallsBackForAChannel",
+    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeDetailsContractTest#matchesOnlyThisPresetReplyAndRewritesUpstreamIdentity",
+    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeDetailsContractTest#usesDownstreamConfigResultIncludingRefusal",
+    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeDetailsContractTest#sendFailureAndMappingRevocationCannotDisclosePresets",
+    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeDetailsContractTest#deviceLevelBindingsNeedAuthoritativeOwnershipButNoSyntheticChannelRow",
+    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeDetailsContractTest#realSdkRoutesOnlyAnAuthorizedUpperAndSerializesOneReply",
+    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeDetailsContractTest#interruptedRequestReleasesItsSlotAndLateResponsesAreIgnored",
+    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeDetailsContractTest#invalidOrPartialResponsesDoNotBecomeEmptySuccess",
+    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeDetailsContractTest#rejectsAmbiguousCatalogAndUnavailableDownstream",
+    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeDetailsContractTest#emptyPresetListRequiresAnExplicitZeroFromTheDevice"
+  ],
+  "reason": "#476 默认关闭。选测开启后的实际目录状态、授权与归属、下级预置位和配置结果的应答关联、异常与迟到、告警类型和目标。Mock 设备、会话、存储与 SIP 发送。",
+  "assets": [
+    "CascadeDetailsAssetTest.test_apifox_contract"
+  ]
+}
