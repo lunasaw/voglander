@@ -48,6 +48,30 @@ public class OnvifDeviceStore {
             .stream().findFirst().orElse(null);
     }
 
+    public record AlarmSource(RegistrationRow registration, String deviceId, int type, String node, String host,
+                              int port) {}
+
+    /** 先锁登记再锁资产。必须是事务的第一次读取，以免 MySQL 在等待另一会话前建立旧快照。 */
+    public AlarmSource lockAlarmSource(String cameraId, String deviceId) {
+        return jdbc.execute((ConnectionCallback<AlarmSource>) connection -> {
+            if (connection.getAutoCommit()) throw new SQLException("ONVIF alarm requires a transaction");
+            boolean sqlite = "SQLite".equals(connection.getMetaData().getDatabaseProductName());
+            if (sqlite) {
+                // 与 DeviceRegistrationStore 相同，保留写锁而不更新行，避免延迟事务读后升级。
+                try (var statement = connection.createStatement()) {
+                    statement.executeUpdate("UPDATE tb_onvif_device SET id = id WHERE 1 = 0");
+                }
+            }
+            String lock = sqlite ? "" : " FOR UPDATE";
+            var registrations = jdbc.query(SELECT_REGISTRATION + " WHERE id = ?" + lock, REGISTRATION_MAPPER, cameraId);
+            if (registrations.size() != 1) return null;
+            var assets = jdbc.query("SELECT device_id, type, server_ip, ip, port FROM tb_device WHERE device_id = ?" + lock,
+                (rs, n) -> new AlarmSource(registrations.get(0), rs.getString(1), rs.getInt(2), rs.getString(3),
+                    rs.getString(4), rs.getInt(5)), deviceId);
+            return assets.size() == 1 ? assets.get(0) : null;
+        });
+    }
+
     public String assetMetadata(String deviceId, int type) {
         var values = jdbc.query("SELECT extend FROM tb_device WHERE device_id = ? AND type = ?",
             (rs, rowNumber) -> rs.getString(1), deviceId, type);

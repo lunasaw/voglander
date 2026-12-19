@@ -2,6 +2,7 @@ package io.github.lunasaw.voglander.web.api.onvif;
 
 import io.github.lunasaw.onvif.client.EventClient;
 import io.github.lunasaw.onvif.client.OnvifClient;
+import io.github.lunasaw.voglander.manager.manager.OnvifAlarmManager.Signal;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpTimeoutException;
@@ -39,6 +40,8 @@ class OnvifEventService {
         final ArrayDeque<Notice> notices = new ArrayDeque<>();
         EventClient client;
         EventClient.Subscription subscription;
+        OnvifRegistry.Camera registered;
+        List<Signal> pending = List.of();
         long expiresAt;
         long lastPulledAt;
         long changedAt;
@@ -50,6 +53,9 @@ class OnvifEventService {
             this.changedAt = now;
         }
     }
+
+    @Autowired(required = false)
+    private OnvifAlarmNotifications alarms;
 
     private final OnvifNetwork network;
     private final OnvifClient transport;
@@ -71,7 +77,15 @@ class OnvifEventService {
         return withSession(camera, owner, false, s -> view(s));
     }
 
+    State subscribeRegistered(OnvifRegistry.Camera camera, String owner, OnvifSoap.Credentials credentials) {
+        return subscribe(camera, owner, credentials, true);
+    }
+
     State subscribe(OnvifRegistry.Camera camera, String owner, OnvifSoap.Credentials credentials) {
+        return subscribe(camera, owner, credentials, false);
+    }
+
+    private State subscribe(OnvifRegistry.Camera camera, String owner, OnvifSoap.Credentials credentials, boolean registered) {
         var auth = authentication(credentials);
         return withSession(camera, owner, true, s -> {
             if (s.subscription != null) throw fail(HttpStatus.CONFLICT, "已有活跃的事件订阅");
@@ -88,6 +102,9 @@ class OnvifEventService {
             long endsAt = deadline(s, created.currentTime(), created.terminationTime());
             s.client = client;
             s.subscription = created;
+            s.registered = registered && alarms != null && !camera.offlineExample()
+                && (OnvifNetwork.Subnet.address(s.address.getHost()) >>> 24) != 127 ? camera : null;
+            s.pending = List.of();
             s.status = "ACTIVE";
             s.expiresAt = endsAt;
             s.changedAt = clock.millis();
@@ -95,7 +112,15 @@ class OnvifEventService {
         });
     }
 
+    State pullRegistered(OnvifRegistry.Camera camera, String owner, OnvifSoap.Credentials credentials) {
+        return pull(camera, owner, credentials, true);
+    }
+
     State pull(OnvifRegistry.Camera camera, String owner, OnvifSoap.Credentials credentials) {
+        return pull(camera, owner, credentials, false);
+    }
+
+    private State pull(OnvifRegistry.Camera camera, String owner, OnvifSoap.Credentials credentials, boolean registered) {
         var auth = authentication(credentials);
         return withSession(camera, owner, false, s -> {
             requireActive(s);
@@ -112,6 +137,16 @@ class OnvifEventService {
                 if (s.notices.size() >= MAX_NOTICES) s.notices.removeLast();
                 s.notices.addFirst(new Notice(++s.sequence, shortText(entry.topic(), 200),
                     shortText(entry.utc(), 80), now, Map.copyOf(data)));
+            }
+            if (registered && s.registered != null) {
+                if (camera.offlineExample() || !s.registered.node().equals(camera.node())
+                    || !s.registered.address().equals(camera.address())) {
+                    // 登记漂移后原会话仍可查看通知，但不得把旧待写项交给新归属。
+                    s.registered = null;
+                    s.pending = List.of();
+                } else {
+                    s.pending = alarms.accept(camera, s.pending, result.notifications(), MAX_NOTICES);
+                }
             }
             return view(s);
         });
