@@ -21,6 +21,9 @@ public class BizTaskExecutionDO implements Serializable {
     private LocalDateTime updateTime;
     private String executionId;
     private String taskId;
+    /** Parent type from the expired-lease scan only, including non-public tasks. */
+    @TableField(exist = false)
+    private String recoveryTaskType;
     private Integer scheduleVersion;
     private LocalDateTime plannedAt;
     private LocalDateTime deadlineAt;
