@@ -43,6 +43,7 @@ python3 -B scripts/backend-regression/scope.py plan pull_request "$(git rev-pars
 
 - 根目录的 generate-coverage-report.sh 运行一次 Maven clean verify，检查 Surefire 结果和七个生产模块的 JaCoCo 行、分支统计。聚合口径沿用父 POM 的排除项。未满足外部依赖而跳过的测试单列。JaCoCo 仅测 Maven 测试 JVM，独立 JAR 场景不计入。
 - runtime.json 固定主站、验证台的开关和各自路由。inventory.py 通过正式启动脚本在隔离环境比对 Spring 注册表，按方法和路径逐条核实。合计 478 条。旧套件覆盖 442 条，另 34 条由 RuntimeRoutesHttpTest 在随机端口实测。设备清单导出的两条路由由 [DeviceExportContractTest](../../voglander-web/src/test/java/io/github/lunasaw/voglander/service/task/DeviceExportContractTest.java) 以 Apifox 9185353、9185440 和 9185441 的同版 Mock 数据做进程内契约验证。路由相符本身只证明入口存在。
+- 核心脚本、运行器和最终汇总逐条核对同一份 [430 条冻结清单](runner/kits/coverage-1213/routes.csv)及其 SHA-256。新增的 `POST /api/v1/device-exports` 和 `GET /api/v1/device-exports/{taskId}/file` 在核心报告中必须保留空步骤和 `none`。汇总单独核对上述进程内测试的 15 个方法、32 个成功实例，含历史路径的 18 个参数序号。未执行、失败、重试、跳过或额外实例均拒绝。原场景、34 个探针、两条导出路由须互不重叠，三者并集须逐条等于运行清单。汇总中的 `deviceExportContract` 单列 XML 摘要、实例数和路由，不增加原场景的请求和断言数。
 - runner 复用原 Apifox 集合的 163 个场景，按脚本指纹和合成输入校验，另有地图 4 个、异常 2 个。replay.sh 核实共 2243 次请求和 7242 条断言，另验退出后旧令牌的拒绝结果、流式事件和数据清理。最小复现不重复计数。媒体样本由 FFmpeg testsrc2 和纯色信号生成，固定字节以复验 Range 和整段内容。
 - GitHub 只上传汇总、路由状态、覆盖率文件。测试输出目录可能含运行时凭证，禁止提交或整包上传。不要指向现役站点或复用已有数据库。
 
@@ -62,6 +63,8 @@ cp "$ONVIF_EVENT_TEST_SERVER_JAR" "$out/runtime/onvif-server.jar"
 docker build -t "voglander-regression:$(git rev-parse HEAD)" -f scripts/backend-regression/Dockerfile "$out/runtime"
 bash scripts/backend-regression/replay.sh "$out/evidence"
 ```
+
+汇总核对当前 HEAD、回放提交、JAR 摘要和 Surefire XML 的模块目录。CI 以工作流的 `GOV_STARTED_NS` 为下界，缺失即停止。本地未设置该变量时，以当前 HEAD 操作日志和本次 clean verify 编译出的测试类两者较晚的修改时间为下界。缺少操作日志的干净检出可在构建前执行 `export GOV_STARTED_NS=$(python3 -c 'import time; print(time.time_ns())')`。XML 的修改时间须在下界与本轮 JAR 打包时间之间，允许文件系统时间相同。缺件或越界时保留证据，禁止沿用旧报告。
 
 工作流将 Maven 失败、缺失报告、路由漂移、遗漏步骤、脚本变化和清理失败视为失败。失败时先按 summary.json 中的组名查对应日志，保留原始证据后换新目录复跑。修改场景前需复核需求和预期，逐条更新受影响的契约、脚本指纹和 runner/checksums.json。升级基线时检查新增和删除的路由，不能只改计数。
 

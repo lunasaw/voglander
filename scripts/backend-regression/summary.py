@@ -1,8 +1,76 @@
 """Check the suite inventory and identity before publishing counts only."""
+import hashlib
 import json
 import os
-import sys
 from pathlib import Path
+import subprocess
+import sys
+import time
+import xml.etree.ElementTree as ET
+
+from runner.kits.core.route_evidence import EXPORT_ROUTES, core_routes
+
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+WEB = ROOT / 'voglander-web'
+EXPORT_CLASS = 'io.github.lunasaw.voglander.service.task.DeviceExportContractTest'
+EXPORT_CASES = {
+    'submitsReplaysReadsAndDownloadsThroughMvc',
+    'historicalNullAndNamedSubjectsKeepTheirListAndControlContracts',
+    'rejectsClientOverridesConflictsMissingFilesAndStoreFailures',
+    'deniesWeakIdentityOrGrantAndRejectsEverySubmissionWithoutRuntime',
+    'taskCenterHidesOnlyThePrivateSubjectOnRevocationOrReadFailure',
+    'preservesHistoricalExecutionHintsButDoesNotPublishDeviceExports',
+    'twoSimultaneousRequestsUseOneDatabaseWinner',
+    'parsesFiveBatchesAsFourQuotedColumnsAndIgnoresLaterInserts',
+    'enforcesIndependentByteAndRowLimitsWithoutTruncation',
+    'rejectsChangedReferencesCorruptionAndExactExpiryAndCleansOnlyExpiredRows',
+    'boundsTransientRetriesAndRejectsLostLeaseOrRevokedGrantDuringProcessing',
+    'rollsBackPromotionAndCompensatesOnlyTheFailedGeneration',
+    'leasesRetryThenTerminalizeOnlyThePrivateSubjectWithNoOrphanDownload',
+    'revocationOrCancellationAfterStagingDiscardsOnlyTheCurrentPrivateFile',
+} | {f'legacyRoutesStayRetired(String, String)[{i}]' for i in range(1, 19)}
+
+
+def verify_exports(revision, digest):
+    head = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
+    jar = WEB / 'target/voglander.jar'
+    xml = WEB / f'target/surefire-reports/TEST-{EXPORT_CLASS}.xml'
+    if (revision != head or not xml.is_file() or xml.is_symlink() or xml.parent.is_symlink()
+            or not jar.is_file() or jar.is_symlink()):
+        raise ValueError('Missing device export artifacts or changed candidate')
+    if 'GOV_STARTED_NS' in os.environ or os.environ.get('GITHUB_ACTIONS'):
+        started = int(os.environ.get('GOV_STARTED_NS', '0'))
+    else:
+        # Local clean verify creates the test class before Surefire runs.
+        reflog = subprocess.check_output(['git', 'rev-parse', '--git-path', 'logs/HEAD'], cwd=ROOT, text=True)
+        compiled = WEB / 'target/test-classes' / (EXPORT_CLASS.replace('.', '/') + '.class')
+        started = max((ROOT / reflog.strip()).stat().st_mtime_ns, compiled.stat().st_mtime_ns)
+    if not 0 < started <= xml.stat().st_mtime_ns <= jar.stat().st_mtime_ns <= time.time_ns():
+        raise ValueError('Device export evidence outside the candidate build')
+    artifact = hashlib.sha256()
+    with jar.open('rb') as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b''):
+            artifact.update(block)
+    if artifact.hexdigest() != digest:
+        raise ValueError('Device export artifact differs from replay')
+    return export_cases(xml.read_bytes())
+
+
+def export_cases(data):
+    suite = ET.fromstring(data)
+    cases = suite.findall('testcase')
+    expected = dict(name=EXPORT_CLASS, tests='32', failures='0', errors='0', skipped='0')
+    bases = suite.findall("./properties/property[@name='basedir']")
+    if (suite.tag != 'testsuite' or any(suite.get(k) != v for k, v in expected.items())
+            or [item.get('value') for item in bases] != [str(WEB)]
+            or len(cases) != 32 or {case.get('name') for case in cases} != EXPORT_CASES
+            or any(case.get('classname') != EXPORT_CLASS for case in cases)
+            or any(node.tag in {'error', 'failure', 'skipped', 'flakyError', 'flakyFailure',
+                                'rerunError', 'rerunFailure'} for node in suite.iter())):
+        raise ValueError('Incomplete or unsuccessful device export contracts')
+    return dict(routes=sorted(EXPORT_ROUTES), tests=len(cases), sha256=hashlib.sha256(data).hexdigest())
 
 
 def summarize(out, revision, digest):
@@ -23,28 +91,29 @@ def summarize(out, revision, digest):
     return dict(commit=revision, jarSHA256=digest, **totals, failures=0)
 
 
-def verify_routes(out, runtime, new_routes):
+def verify_routes(out, runtime, probes, revision, digest):
     work = out / 'main/work'
     core = json.loads((work / 'core/coverage.json').read_bytes())
-    if len(core) != 430 or any(row['best'] not in {'response', 'error', 'denied'} for row in core):
-        raise ValueError('Incomplete default route evidence')
-    measured = {row['method'] + ' ' + row['path'] for row in core}
+    measured = core_routes(core, HERE / 'runner/kits/coverage-1213/routes.csv')
     cloud = json.loads((work / 'cloud/evidence/summary.json').read_bytes())
     measured.update(cloud['verifiedOptionalRoutes'])
     for name in ('map', 'edge'):
         rows = json.loads((out / name / 'summary.json').read_bytes())['routes']
         measured.update(key for key, value in rows.items() if value['steps'] and not value['failedSteps'])
-    if (len(measured) != 442 or measured & new_routes or measured | new_routes != runtime):
+    expected = json.loads((ROOT / 'voglander-web/src/test/resources/runtime-routes-v1.json').read_bytes())
+    if (len(measured) != 442 or len(probes) != 34 or probes != expected['routes']
+            or len(runtime) != 478 or measured | probes.keys() | EXPORT_ROUTES != runtime):
         raise ValueError('Scenario coverage differs from registered routes')
-    return len(measured | new_routes)
+    evidence = verify_exports(revision, digest)
+    return len(runtime), evidence
 
 
 if __name__ == '__main__':
     path = Path(sys.argv[1])
     result = summarize(path, os.environ['TESTED_COMMIT'], os.environ['VGL_SHA'])
-    here = Path(__file__).resolve().parent
-    registered = json.loads((here / 'runtime.json').read_bytes())['routes']
-    report = here.parents[1] / 'voglander-web/target/runtime-routes-v1.json'
-    result['coveredRoutes'] = verify_routes(path, set(registered), set(json.loads(report.read_bytes())['routes']))
+    registered = json.loads((HERE / 'runtime.json').read_bytes())['routes']
+    probes = json.loads((WEB / 'target/runtime-routes-v1.json').read_bytes())['routes']
+    result['coveredRoutes'], result['deviceExportContract'] = verify_routes(
+        path, set(registered), probes, result['commit'], result['jarSHA256'])
     (path / 'summary.json').write_text(json.dumps(result, indent=2) + '\n')
     print(result)
