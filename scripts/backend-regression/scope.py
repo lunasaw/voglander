@@ -38,6 +38,18 @@ JAVA = re.compile(r'(?:voglander-(?:web|common|manager|service|repository|integr
                   r'|voglander-web/src/test/java/)(?:\w+/)*\w+\.java'
                   r'|voglander-repository/src/main/resources/mapper/(?:\w+/)*\w+Mapper\.xml')
 ASSET = re.compile(r'scripts/backend-regression/(?:Dockerfile|[\w./-]+\.(?:py|sh|cjs|mjs|js|xml|csv|json|java))')
+REVIEWED_ASSETS = frozenset((
+    'deploy/single-site/zlm.ini',
+    'deploy/single-site/zlm-entrypoint.sh',
+    'deploy/acceptance-onebox/zlm.ini',
+    'deploy/acceptance-onebox/zlm-entrypoint.sh',
+    'sql/migration/mysql/1.0.9-durable-business-task-engine.sql',
+    'sql/migration/mysql/1.0.10-menu-restructure.sql',
+    'sql/migration/postgresql/1.0.9-durable-business-task-engine.sql',
+    'sql/migration/postgresql/1.0.10-menu-restructure.sql',
+    'sql/migration/sqlite/1.0.9-durable-business-task-engine.sql',
+    'sql/migration/sqlite/1.0.10-menu-restructure.sql',
+))
 JUNIT = re.compile(r'io\.github\.lunasaw\.voglander\.(?:[A-Za-z_]\w*\.)*[A-Za-z_]\w*(?:Tests?|IT)#[A-Za-z_]\w*', re.ASCII)
 OFFLINE = re.compile(r'[A-Za-z_]\w*\.test_\w+', re.ASCII)
 FIXTURES = {'default', 'redis', 'postgres', 'postgres-regional'}
@@ -68,11 +80,11 @@ def regular(name):
     return path.is_file() and path.resolve() == Path.cwd() / path
 
 
-def read_selection(name, data, changed, groups):
+def read_selection(name, data, changed_stats, groups):
     require(data.keys() <= {'reason', 'files', 'tests', 'fixture', 'assets', 'counts'}
             and isinstance(data.get('reason'), str) and data['reason'].strip(), 'invalid fields or missing reason')
     files = strings(data.get('files'))
-    require(files <= changed, 'manifest lists files outside the current non-documentation diff')
+    require(files <= changed_stats.keys(), 'manifest lists files outside the current non-documentation diff')
     java = {f for f in files if JAVA.fullmatch(f)}
     targets = set()
     if 'assets' in data:
@@ -81,6 +93,8 @@ def read_selection(name, data, changed, groups):
         methods = strings(data['assets'])
         require(script in files and regular(script) and all(OFFLINE.fullmatch(m) for m in methods),
                 'assets require the changed test_issue_<id>.py and exact Class.test_method names')
+        if files & REVIEWED_ASSETS:
+            require(changed_stats[script], 'reviewed assets require test script content changes')
         groups['assets:' + issue] = sorted(methods)
     else:
         require(files == java, 'changed regression assets require offline checks')
@@ -162,16 +176,26 @@ def plan(event, base, head):
     # compiled/checked separately and cannot replace a production JUnit selection.
     code = {f for f in changed if JAVA.fullmatch(f) and
             (not f.startswith(TEST_ROOT) or f.endswith(('Test.java', 'Tests.java')))}
-    supported = all((JAVA.fullmatch(f) or ASSET.fullmatch(f)) and stats[f] is not None for f in changed)
-    sized = code if supported else changed
+    reviewed = changed & REVIEWED_ASSETS
+    supported = all((f in reviewed or JAVA.fullmatch(f) or ASSET.fullmatch(f))
+                    and stats[f] is not None for f in changed)
+    sized = code | reviewed if supported else changed
     if len(sized) > 12 or sum(stats[f] or 0 for f in sized) > 1000:
         require(not manifests, 'broad change cannot use a focused manifest')
         return 'full', {}
     require(supported, 'unmapped small change: add a reviewed selector and related tests before running CI')
+    if reviewed:
+        # With renames off, each raw -z entry is a header and a path. M alone includes chmod.
+        records = git('diff', '--no-renames', '--diff-filter=M', '--raw', '-z',
+                      base, head, '--', *sorted(reviewed)).split('\0')
+        edited = {path for header, path in zip(records[::2], records[1::2])
+                  if header.startswith((':100644 100644 ', ':100755 100755 ')) and regular(path)}
+        require(edited == reviewed, 'reviewed assets require in-place edits of regular files with unchanged mode')
     require(manifests, 'missing changed .github/backend-tests/<issue>.json for this diff')
     covered, groups = set(), {}
+    changed_stats = {f: stats[f] for f in changed}
     for name, data in selections.items():
-        covered.update(read_selection(name, data, changed, groups))
+        covered.update(read_selection(name, data, changed_stats, groups))
     require(covered == changed and groups, 'manifest coverage does not match the actual diff')
     if policy_files:
         groups['policy'] = ['test_scope.py']
