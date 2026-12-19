@@ -163,14 +163,20 @@ class RecordingPlanContractTest {
     }
 
     @Test void exportedTwelveStepScenarioAndReadbacks() throws Exception {
+        check(post(API).contentType("application/json").content(input("create")), "401");
+        send(get(API), null, "empty");
         check(get(API), "401");
         actor.setId(2L);
         send(post(API), "create", "403");
         actor.setId(1L);
+        send(get(API), null, "empty");
         send(post(API), "invalid", "400");
+        send(get(API), null, "empty");
         send(post(API), "create", "create");
         send(post(API), "create", "409");
+        read(1, "create");
         send(post(API), "onvif", "onvif");
+        send(get(API).queryParam("afterId", "0").queryParam("limit", "50"), null, "page");
         send(get(API), null, "page");
         send(put(API + "/1"), "edit", "edit");
         send(post(API + "/1/disable"), "stale", "409");
