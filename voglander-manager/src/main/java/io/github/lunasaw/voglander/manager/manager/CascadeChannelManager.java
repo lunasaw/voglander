@@ -9,6 +9,8 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.Assert;
 import org.springframework.util.StringUtils;
@@ -20,6 +22,7 @@ import io.github.lunasaw.voglander.common.enums.DeviceAgreementEnum;
 import io.github.lunasaw.voglander.manager.assembler.CascadeAssembler;
 import io.github.lunasaw.voglander.manager.domaon.dto.cascade.CascadeChannelDTO;
 import io.github.lunasaw.voglander.manager.service.CascadeChannelService;
+import io.github.lunasaw.voglander.repository.cascade.CascadeBindingConflict;
 import io.github.lunasaw.voglander.repository.entity.CascadeChannelDO;
 import lombok.extern.slf4j.Slf4j;
 
@@ -61,13 +64,54 @@ public class CascadeChannelManager {
         }
     }
 
-    /* 编码检查与写入共用可串行化事务。单实例内排队至提交，避免 SQLite 并发读后升级写锁失败。 */
-    private synchronized <T> T writeBinding(Supplier<T> operation) {
-        return bindingWrites.execute(status -> operation.get());
+    // 编辑没有版本条件，重放可能覆盖别人已提交的修改。外层事务也只能由调用方整体重试。
+    private synchronized <T> T writeBinding(Supplier<T> operation, boolean retryInsert) {
+        if (!retryInsert || hasTransactionContext()) {
+            return bindingWrites.execute(status -> operation.get());
+        }
+        var attempt = new InsertAttempt();
+        try {
+            return bindingWrites.execute(status -> {
+                if (!status.isNewTransaction() || !TransactionSynchronizationManager.isSynchronizationActive()) {
+                    return operation.get();
+                }
+                TransactionSynchronizationManager.registerSynchronization(attempt);
+                try {
+                    return operation.get();
+                } catch (DataAccessException failure) {
+                    if (CascadeBindingConflict.isStaleSnapshot(failure)) {
+                        attempt.staleSnapshot = failure;
+                    }
+                    throw failure;
+                }
+            });
+        } catch (DataAccessException failure) {
+            // 仅重放业务阶段的原异常。回滚确认且旧事务已清理后，重新检查整批的归属、别名与已绑定项。
+            if (failure != attempt.staleSnapshot || !attempt.rolledBack || hasTransactionContext()
+                || Thread.currentThread().isInterrupted()) {
+                throw failure;
+            }
+            return bindingWrites.execute(status -> operation.get());
+        }
+    }
+
+    private static boolean hasTransactionContext() {
+        return TransactionSynchronizationManager.isActualTransactionActive()
+            || TransactionSynchronizationManager.isSynchronizationActive();
+    }
+
+    private static final class InsertAttempt implements TransactionSynchronization {
+        private DataAccessException staleSnapshot;
+        private boolean rolledBack;
+
+        @Override
+        public void afterCompletion(int status) {
+            rolledBack = status == STATUS_ROLLED_BACK;
+        }
     }
 
     public Long add(CascadeChannelDTO dto) {
-        return writeBinding(() -> insertBinding(dto));
+        return writeBinding(() -> insertBinding(dto), true);
     }
 
     private Long insertBinding(CascadeChannelDTO dto) {
@@ -94,7 +138,7 @@ public class CascadeChannelManager {
         if (channels == null || channels.isEmpty()) {
             return 0;
         }
-        return writeBinding(() -> insertNewBindings(channels));
+        return writeBinding(() -> insertNewBindings(channels), true);
     }
 
     private int insertNewBindings(List<CascadeChannelDTO> channels) {
@@ -165,7 +209,7 @@ public class CascadeChannelManager {
 
     public boolean update(CascadeChannelDTO dto) {
         Assert.notNull(dto.getId(), "id 不能为空");
-        return writeBinding(() -> updateBinding(dto));
+        return writeBinding(() -> updateBinding(dto), false);
     }
 
     private boolean updateBinding(CascadeChannelDTO dto) {
