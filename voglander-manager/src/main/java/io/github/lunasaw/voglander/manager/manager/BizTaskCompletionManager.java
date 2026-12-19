@@ -1,6 +1,7 @@
 package io.github.lunasaw.voglander.manager.manager;
 
 import java.time.LocalDateTime;
+import java.util.Objects;
 import java.util.UUID;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -36,9 +37,11 @@ import io.github.lunasaw.voglander.repository.entity.BizTaskExecutionDO;
 import io.github.lunasaw.voglander.repository.mapper.BizTaskExecutionMapper;
 import io.github.lunasaw.voglander.repository.mapper.BizTaskMapper;
 
-/** Authoritative transaction for successful durable execution completion. */
+/** Commits an execution outcome, parent aggregate and event together. */
 @Component
 public class BizTaskCompletionManager {
+
+    private final TaskTerminalStateEvaluator terminalStates = new TaskTerminalStateEvaluator();
 
     @Autowired
     private BizTaskService bizTaskService;
@@ -117,7 +120,7 @@ public class BizTaskCompletionManager {
                 .eq(BizTaskExecutionDO::getExecutionId, execution.getExecutionId()).last("LIMIT 1"));
         publishExecutionTerminalEvent(completedTask,
             completedExecution == null ? execution : completedExecution, finishedAt, TaskEventTypeEnum.SUCCEEDED);
-        publishTaskStateEvent(completedTask, aggregate.state, finishedAt);
+        publishTaskStateEvent(completedTask, aggregate.state, finishedAt, TaskEventTypeEnum.SUCCEEDED);
         return bizTaskAssembler.doToDto(completedTask);
     }
 
@@ -138,22 +141,44 @@ public class BizTaskCompletionManager {
             throw stateConflict();
         }
 
-        return aggregateFailure(command, execution, task, failureCode, failureMessage, failureEvent);
+        return aggregateFailure(command, execution, task, failureCode, failureMessage, failureEvent, false);
     }
 
     /** Final device-export lease loss must close the private task and its event in the same CAS transaction. */
     @Transactional(rollbackFor = Exception.class)
     public boolean recoverExpiredDeviceExport(BizTaskExecutionDTO command) {
+        return recoverExpiredFailure(command, command.getUpdateTime(), true);
+    }
+
+    /** The lease CAS must be the first statement and the only execution transition in this transaction. */
+    @Transactional(rollbackFor = Exception.class)
+    public boolean recoverExpiredFailure(BizTaskExecutionDTO command, LocalDateTime now) {
+        return recoverExpiredFailure(command, now, false);
+    }
+
+    private boolean recoverExpiredFailure(BizTaskExecutionDTO command, LocalDateTime now, boolean exportOnly) {
         Assert.isTrue(TaskExecutionStateEnum.FAILED.name().equals(command.getState()), "仅处理最终失租");
         int updated = bizTaskExecutionMapper.recoverExpiredLease(command.getExecutionId(), command.getVersion(),
-            command.getClaimToken(), command.getUpdateTime(), command.getState(), null, command.getFinishedAt(),
-            command.getFailureCode(), command.getFailureMessage(), command.getUpdateTime());
-        if (updated != 1) return false;
-        var task = requireTask(command.getTaskId());
-        var execution = bizTaskExecutionService.getOne(new LambdaQueryWrapper<BizTaskExecutionDO>()
-            .eq(BizTaskExecutionDO::getExecutionId, command.getExecutionId()).last("LIMIT 1"));
-        if (execution == null || !task.getTaskId().equals(execution.getTaskId())
-            || !TaskConstant.isDeviceExport(task.getTaskType(), task.getSubjectType())) throw stateConflict();
+            command.getClaimToken(), now, command.getState(), null, command.getFinishedAt(),
+            command.getFailureCode(), command.getFailureMessage(), now);
+        if (updated == 0) return false;
+        if (updated != 1) throw stateConflict();
+
+        var execution = requireRecoveredExecution(command);
+        var task = findTask(execution.getTaskId());
+        boolean deviceExport = task != null && TaskConstant.isDeviceExport(task.getTaskType(), task.getSubjectType());
+        if (exportOnly && !deviceExport) throw stateConflict();
+        // Legacy standalone rows and private vision jobs have no public task aggregate.
+        if (task == null || TaskConstant.isPrivateVisionPluginType(task.getTaskType())) return true;
+        if (!deviceExport && TaskConstant.DATA_EXPORT.equals(task.getTaskType()) && task.getPlannedCount() == null) {
+            // Historical exports without schedule facts already receive an execution-only refresh.
+            publishExecutionFailure(task, execution, command.getFailureCode(), now, TaskEventTypeEnum.LEASE_EXPIRED);
+            return true;
+        }
+        if (!deviceExport && (execution.getWorkerNode() != null || execution.getScheduleVersion() == null
+            || !execution.getScheduleVersion().equals(task.getScheduleVersion()) || task.getVersion() == null)) {
+            throw stateConflict();
+        }
         var failed = new BizTaskEventDTO();
         failed.setEventId(TaskConstant.EVENT_ID_PREFIX + UUID.randomUUID().toString().replace("-", ""));
         failed.setCreateTime(command.getFinishedAt());
@@ -168,12 +193,30 @@ public class BizTaskCompletionManager {
         failed.setFailureMessage(command.getFailureMessage());
         failed.setDedupeKey("execution-failed:" + execution.getExecutionId());
         failed.setEventData("{}");
-        aggregateFailure(command, execution, task, command.getFailureCode(), command.getFailureMessage(), failed);
+        aggregateFailure(command, execution, task, command.getFailureCode(), command.getFailureMessage(), failed,
+            !deviceExport);
         return true;
     }
 
+    private BizTaskExecutionDO requireRecoveredExecution(BizTaskExecutionDTO command) {
+        var execution = bizTaskExecutionService.getOne(new LambdaQueryWrapper<BizTaskExecutionDO>()
+            .eq(BizTaskExecutionDO::getExecutionId, command.getExecutionId()).last("LIMIT 1"));
+        if (execution == null || !command.getExecutionId().equals(execution.getExecutionId())
+            || !command.getState().equals(execution.getState())
+            || !Objects.equals(Math.incrementExact(command.getVersion()), execution.getVersion())
+            || !Objects.equals(command.getFailureCode(), execution.getFailureCode())
+            || execution.getClaimToken() != null || execution.getLeaseUntil() != null
+            || (command.getTaskId() != null && !command.getTaskId().equals(execution.getTaskId()))
+            || (command.getAttemptCount() != null && !command.getAttemptCount().equals(execution.getAttemptCount()))
+            || (command.getScheduleVersion() != null
+                && !command.getScheduleVersion().equals(execution.getScheduleVersion()))) {
+            throw stateConflict();
+        }
+        return execution;
+    }
+
     private BizTaskDTO aggregateFailure(BizTaskExecutionDTO command, BizTaskExecutionDO execution, BizTaskDO task,
-        String failureCode, String failureMessage, BizTaskEventDTO failureEvent) {
+        String failureCode, String failureMessage, BizTaskEventDTO failureEvent, boolean leaseRecovery) {
         long failedCount = (long) nonNull(task.getFailedCount()) + 1L;
         long terminalCount = (long) nonNull(task.getSuccessCount()) + failedCount
             + nonNull(task.getMissedCount()) + nonNull(task.getCancelledCount());
@@ -181,7 +224,17 @@ public class BizTaskCompletionManager {
         Assert.isTrue(plannedCount > 0 && terminalCount <= plannedCount, "任务终态计数超过计划数");
         String aggregateState = task.getState();
         LocalDateTime completedTime = null;
-        if (terminalCount == plannedCount) {
+        if (leaseRecovery) {
+            if (nonNull(task.getSuccessCount()) < 0 || nonNull(task.getFailedCount()) < 0
+                || nonNull(task.getMissedCount()) < 0 || nonNull(task.getCancelledCount()) < 0) throw stateConflict();
+            var next = bizTaskAssembler.doToDto(task);
+            next.setFailedCount(Math.toIntExact(failedCount));
+            String terminal = terminalStates.resolve(next);
+            if (terminal != null) {
+                aggregateState = terminal;
+                completedTime = command.getFinishedAt();
+            }
+        } else if (terminalCount == plannedCount) {
             if (TaskStateEnum.CANCELLING.name().equals(task.getState())) {
                 aggregateState = TaskStateEnum.CANCELLED.name();
             } else if (failedCount == plannedCount) {
@@ -191,11 +244,17 @@ public class BizTaskCompletionManager {
             }
             completedTime = command.getFinishedAt();
         }
+        // A periodic task tracks its own progress. Never replace a newer parent revision with a stale attempt.
+        boolean preserve = leaseRecovery && (TaskModeEnum.FIXED_RATE.name().equals(task.getTaskMode())
+            || nonNull(task.getProgressRevision()) > nonNull(execution.getProgressRevision()));
         int taskAffected = bizTaskMapper.applyExecutionFailure(task.getTaskId(), nonNull(task.getVersion()),
-            execution.getExecutionId(), command.getFinishedAt(), nonNull(execution.getProgressCurrent()),
-            nonNull(execution.getProgressTotal()), execution.getProgressMessage(),
-            nonNull(execution.getProgressRevision()), aggregateState, completedTime, failureCode,
-            BusinessTaskDataSanitizer.sanitizeMessage(failureMessage), command.getUpdateTime());
+            execution.getExecutionId(), command.getFinishedAt(),
+            nonNull(preserve ? task.getProgressCurrent() : execution.getProgressCurrent()),
+            nonNull(preserve ? task.getProgressTotal() : execution.getProgressTotal()),
+            preserve ? task.getProgressMessage() : execution.getProgressMessage(),
+            nonNull(preserve ? task.getProgressRevision() : execution.getProgressRevision()),
+            aggregateState, completedTime, failureCode, BusinessTaskDataSanitizer.sanitizeMessage(failureMessage),
+            command.getUpdateTime() == null ? command.getHeartbeatAt() : command.getUpdateTime());
         if (taskAffected != 1) {
             throw stateConflict();
         }
@@ -203,7 +262,11 @@ public class BizTaskCompletionManager {
             throw stateConflict();
         }
         BizTaskDO updated = requireTask(task.getTaskId());
-        publishFailureEvents(updated, execution, failureEvent, command.getFinishedAt(), aggregateState);
+        // Keep the existing refresh types for normal handler failures.
+        publishExecutionFailure(updated, execution, failureEvent.getFailureCode(), command.getFinishedAt(),
+            leaseRecovery ? TaskEventTypeEnum.LEASE_EXPIRED : TaskEventTypeEnum.FAILED);
+        publishTaskStateEvent(updated, updated.getState(), command.getFinishedAt(),
+            leaseRecovery ? TaskEventTypeEnum.LEASE_EXPIRED : TaskEventTypeEnum.SUCCEEDED);
         return bizTaskAssembler.doToDto(updated);
     }
 
@@ -309,9 +372,13 @@ public class BizTaskCompletionManager {
         return execution;
     }
 
-    private BizTaskDO requireTask(String taskId) {
-        BizTaskDO task = bizTaskService.getOne(new LambdaQueryWrapper<BizTaskDO>()
+    private BizTaskDO findTask(String taskId) {
+        return bizTaskService.getOne(new LambdaQueryWrapper<BizTaskDO>()
             .eq(BizTaskDO::getTaskId, taskId).last("LIMIT 1"));
+    }
+
+    private BizTaskDO requireTask(String taskId) {
+        BizTaskDO task = findTask(taskId);
         if (task == null) {
             throw new ServiceException(ServiceExceptionEnum.TASK_NOT_FOUND);
         }
@@ -375,10 +442,6 @@ public class BizTaskCompletionManager {
         businessTaskSseEventPublisher.publish(event);
     }
 
-    private void publishTaskStateEvent(BizTaskDO task, String state, LocalDateTime occurredAt) {
-        publishTaskStateEvent(task, state, occurredAt, TaskEventTypeEnum.SUCCEEDED);
-    }
-
     private void publishTaskStateEvent(BizTaskDO task, String state, LocalDateTime occurredAt, TaskEventTypeEnum type) {
         if (businessTaskSseEventPublisher == null
             || TaskConstant.isDeviceExport(task.getTaskType(), task.getSubjectType())) {
@@ -395,8 +458,8 @@ public class BizTaskCompletionManager {
         businessTaskSseEventPublisher.publish(event);
     }
 
-    private void publishFailureEvents(BizTaskDO task, BizTaskExecutionDO execution, BizTaskEventDTO failureEvent,
-        LocalDateTime occurredAt, String taskState) {
+    private void publishExecutionFailure(BizTaskDO task, BizTaskExecutionDO execution, String failureCode,
+        LocalDateTime occurredAt, TaskEventTypeEnum type) {
         if (businessTaskSseEventPublisher == null
             || TaskConstant.isDeviceExport(task.getTaskType(), task.getSubjectType())) {
             return;
@@ -406,17 +469,16 @@ public class BizTaskCompletionManager {
         executionEvent.setTaskId(task.getTaskId());
         executionEvent.setExecutionId(execution.getExecutionId());
         executionEvent.setTaskType(task.getTaskType());
-        executionEvent.setTaskState(taskState);
+        executionEvent.setTaskState(task.getState());
         executionEvent.setExecutionState(TaskExecutionStateEnum.FAILED.name());
-        executionEvent.setEventType(TaskEventTypeEnum.FAILED.name());
-        executionEvent.setFailureCode(failureEvent.getFailureCode());
+        executionEvent.setEventType(type.name());
+        executionEvent.setFailureCode(failureCode);
         executionEvent.setProgressCurrent(execution.getProgressCurrent());
         executionEvent.setProgressTotal(execution.getProgressTotal());
         executionEvent.setProgressRevision(execution.getProgressRevision());
         executionEvent.setAttemptNo(execution.getAttemptCount());
         executionEvent.setTimestamp(toEpochMillis(occurredAt));
         businessTaskSseEventPublisher.publish(executionEvent);
-        publishTaskStateEvent(task, taskState, occurredAt);
     }
 
     private Long toEpochMillis(LocalDateTime value) {
