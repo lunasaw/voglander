@@ -41,7 +41,9 @@
     "io.github.lunasaw.voglander.service.image.ImageCollectionTaskHandlerExecutionTest#execute_shouldClassifyPromoteStorageFailureAsRetryableAndCleanupStage",
     "io.github.lunasaw.voglander.service.image.ImageCollectionTaskHandlerExecutionTest#execute_shouldRetrySnapshotIOExceptionAndReleaseOnlyItsLeaseBeforeStaging",
     "io.github.lunasaw.voglander.service.task.BusinessTaskRuntimeMetricsTest#durationTracksSuccessfulAndFailedAttemptsButNeverFailedCompletion",
-    "io.github.lunasaw.voglander.service.image.CaptureStreamLeaseServiceTest#acquireAndClose_shouldReleaseExactlyOneReferenceAndCloseIsIdempotent"
+    "io.github.lunasaw.voglander.service.image.CaptureStreamLeaseServiceTest#acquireAndClose_shouldReleaseExactlyOneReferenceAndCloseIsIdempotent",
+    "io.github.lunasaw.voglander.service.task.LeaseRecoveryContractTest#cancellingTaskKeepsFailedAttemptAndEndsCancelled",
+    "io.github.lunasaw.voglander.service.task.LeaseRecoveryContractTest#wrongParentOrScheduleCannotAttributeFailureToAnotherTask"
   ],
   "counts": {
     "io.github.lunasaw.voglander.service.task.ImageCancellationContractTest#staleOrOutOfScopeCancellationNeverWrites": 12,
