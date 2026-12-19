@@ -635,7 +635,7 @@ class DeviceExportContractTest {
     }
 
     @Test
-    void revocationAfterStagingDiscardsOnlyTheCurrentPrivateFile() throws Exception {
+    void revocationOrCancellationAfterStagingDiscardsOnlyTheCurrentPrivateFile() throws Exception {
         config.setEnabled(true);
         String first = submit("finished");
         dispatcher.dispatchRunnableExecutions();
@@ -647,6 +647,19 @@ class DeviceExportContractTest {
         assertFailed(second, "EXPORT_PERMISSION_DENIED");
         verify(store.artifacts).discard(any(), eq(second), any(), eq(1), eq("1"));
         verify(store.artifacts, never()).promote(any(), eq(second), any(), anyInt(), any(), any(), anyLong());
+
+        String stopped = submit("cancelled");
+        store.afterStaging = () -> {
+            var row = store.tasks.get(stopped);
+            row.setState("CANCELLING");
+            row.setVersion(row.getVersion() + 1);
+        };
+        dispatcher.dispatchRunnableExecutions();
+        assertEquals("CANCELLED", detail(stopped).getString("state"));
+        check(download(stopped, ADMIN), 404, 720000);
+        verify(store.artifacts).discard(any(), eq(stopped), any(), eq(1), eq("1"));
+        verify(store.artifacts, never()).promote(any(), eq(stopped), any(), anyInt(), any(), any(), anyLong());
+        assertEquals(1, store.files.size());
         assertCsv(download(first, ADMIN));
         verifyNoInteractions(store.bus);
     }
