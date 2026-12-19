@@ -14,6 +14,7 @@ import io.github.lunasaw.voglander.common.event.NodeExitedEvent;
 import io.github.lunasaw.voglander.common.event.StreamOfflineEvent;
 import io.github.lunasaw.voglander.common.event.StreamReadyEvent;
 
+import io.github.lunasaw.voglander.intergration.wrapper.zlm.FlowReportParam;
 import io.github.lunasaw.voglander.intergration.wrapper.zlm.auth.ZlmHookAuthService;
 import io.github.lunasaw.voglander.manager.domaon.dto.MediaSessionDTO;
 import io.github.lunasaw.voglander.manager.domaon.dto.StreamProxyDTO;
@@ -350,10 +351,15 @@ public class VoglanderZlmHookServiceImpl extends AbstractZlmHookService {
 
     @Override
     public void onFlowReport(OnFlowReportHookParam param, HttpServletRequest request) {
-        log.info("ZLM流量报告回调 - 服务器ID: {}", JSON.toJSONString(param));
-
-        // TODO: 实现流量统计处理逻辑
-        // 可以记录流量统计、计费等
+        // The SDK calls this after returning HTTP. Never access the recycled request.
+        if (param instanceof FlowReportParam observation && observation.report() != null) {
+            try {
+                eventPublisher.publishEvent(observation.report());
+            } catch (RuntimeException failure) {
+                // Do not let an exporter failure reach the SDK's payload/exception logger.
+                log.warn("ZLM flow statistics could not be recorded");
+            }
+        }
     }
 
     @Override

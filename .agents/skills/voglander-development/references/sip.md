@@ -1,6 +1,6 @@
 # GB28181 / SIP 通信问题排查
 
-本机复验先按[公共环境](e2e.md#公共环境)核对被测版本、通道占用和模拟器注册的 SIP 上级。排查 `28181` 时用公共后端和公共设备的日志。`18090` 控制台的演示设备使用独立上级。
+日常排障优先核对已有脱敏日志和源码。复验按[接口契约测试](../../../../docs/development/workflow.md#后端独立验收)在进程内 Mock SIP 对端、缓存和设备回调，保留候选业务和鉴权。仅用户明确要求真实验收时才按指定范围使用下列实例、数据库、模拟器及[公共环境](e2e.md#公共环境)步骤，全量另需明确要求。排查 `28181` 时核对实际版本和注册上级，`18090` 控制台的演示设备使用独立上级。
 
 voglander 的 SIP 链路跨 **运行实例 + ~/.m2 框架 jar + 多 profile 配置 + DB/缓存**，问题往往不在第一眼看到的报错处。本指南 给出**先定位真正阻塞点、再动手**的排查顺序，避免在表象上空转。
 
@@ -8,7 +8,7 @@ voglander 的 SIP 链路跨 **运行实例 + ~/.m2 框架 jar + 多 profile 配�
 
 ## 重开后只出一帧或提前断流
 
-按[快速重开](e2e.md#国标停流和快速重开)将同一流名的两次点播按 Call-ID 摘要分开。按时间对齐两次 INVITE/ACK、RTP 端口、旧流下线回调、`idle_gc` 收尾和每次 BYE 的目标。若旧回调线程在新流建立后向新 Call-ID 发出 BYE，从 `LiveStreamEventListener#onStreamOffline` 追到 `MediaPlayServiceImpl#closeStreamFromNode`，检查等建流锁期间会话是否已被替换。
+默认用 Mock 回调安排旧流下线与新会话建立的先后，断言旧回调不关闭新会话。只有用户指定重开真实验收时才执行[快速重开](e2e.md#国标停流和快速重开)。将同一流名的两次点播按 Call-ID 摘要分开。按时间对齐两次 INVITE/ACK、RTP 端口、旧流下线回调、`idle_gc` 收尾和每次 BYE 的目标。若旧回调线程在新流建立后向新 Call-ID 发出 BYE，从 `LiveStreamEventListener#onStreamOffline` 追到 `MediaPlayServiceImpl#closeStreamFromNode`，检查等建流锁期间会话是否已被替换。
 
 [PR #420](https://github.com/lunasaw/voglander/pull/420) 在等锁前记录会话身份，持有建流锁和关流锁后再次核对会话行 ID、节点和 Call-ID。两次都有缓存时还要比对建流标识。若缓存刚写入或过期，同一行、同节点且真实 Call-ID 一致时仍可正常收尾。
 
@@ -18,7 +18,7 @@ voglander 的 SIP 链路跨 **运行实例 + ~/.m2 框架 jar + 多 profile 配�
 
 ## 第 0 步（最易被忽略，最先查）：运行的到底是哪份代码？
 
-**先确认进程如何启动。** 单模块 Spring Boot 启动可能加载本地 Maven 仓库的兄弟模块；IDE/reactor 可直接加载 `target/classes`；fat jar 使用它的 `BOOT-INF/lib`。以当前进程和实际产物为准。
+仅在指定的实例排障或真实验收范围内使用以下步骤。先确认进程如何启动。单模块 Spring Boot 启动可能加载本地 Maven 仓库的兄弟模块；IDE/reactor 可直接加载 `target/classes`；fat jar 使用它的 `BOOT-INF/lib`。以当前进程和实际产物为准。
 
 后果：你改了 `voglander-integration` 的源码、`mvn compile` 甚至看到 `target/classes` 已更新，但**运行实例仍是旧行为** —— 因为它吃的是 m2 里的旧 jar。这会让你误判"修复没生效 / 根因没找对"，浪费整轮排查。
 
@@ -36,7 +36,7 @@ ls -lt "${MAVEN_REPO_LOCAL:-$HOME/.m2/repository}"/io/github/lunasaw/voglander-i
 ps -o lstart= -p <PID>
 ```
 
-优先使用 `mvn -pl voglander-web -am -DskipTests package` 重新打包后启动本次 JAR；单模块依赖本地仓库时才需先 install 对应 reactor。在日志结论中记录后端提交和依赖版本。
+仅在用户指定的真实验收需要重建隔离实例时，使用 `mvn -pl voglander-web -am -DskipTests package` 生成本轮 JAR。单模块依赖本地仓库时才需先 install 对应 reactor。诊断本身不授权重启或切换，记录后端提交和依赖版本。
 
 ---
 
@@ -179,7 +179,7 @@ grep -n "local.sip\|password\|realm" voglander-integration/src/main/resources/ap
 │     ├─ 有重发无 200 → 服务端校验(第 3 步 authenticate 默认 true?)
 │     └─ 无 REGISTER → @EnableSipServer/端口绑定/未触发
 ├─ "改了代码没变化"
-│   → 第 0 步：跑的是 m2 旧 jar。mvn -pl <module> -am install 重装+重启
+│   → 第 0 步：核对 m2 旧 jar 与候选实际版本，未经授权不重启
 └─ "配了 yml 没生效"
     → 第 5 步：前缀中继链 + active profile
 ```
@@ -188,6 +188,8 @@ grep -n "local.sip\|password\|realm" voglander-integration/src/main/resources/ap
 
 ## 检查清单
 
+以下为用户指定的实例排障和真实验收参考，只核对应证据。日常按接口契约复验。
+
 - [ ] 确认运行实例加载的是含修复的 **m2 jar**（非 target/classes），进程启动晚于 jar 重建（第 0 步）
 - [ ] 三时间戳（进程启动/jar 重建/报错）排线，确认报错来自**当前实例**
 - [ ] active profile 与所需配置（repo→redis、lab→自环）对账
@@ -195,7 +197,7 @@ grep -n "local.sip\|password\|realm" voglander-integration/src/main/resources/ap
 - [ ] 从 To/From 头分清"注册目标(平台)"与"被注册设备"，没搞反
 - [ ] 涉及框架行为时已 `javap` 反编译**实际 jar 版本**核实（非本地源码）
 - [ ] DeviceSupplier 查 DB 走对了库（哪份 app.db）
-- [ ] 改非 web 模块后已 `mvn -pl <module> -am install` 重装并重启
+- [ ] 改动非 Web 模块时，已核对实际依赖来源。若另获授权重建隔离实例，已回读版本。
 
 ## 常见坑
 
@@ -206,4 +208,4 @@ grep -n "local.sip\|password\|realm" voglander-integration/src/main/resources/ap
 - **profile 没全开**：lab 自环少了 `lab` profile，或缓存少了 `repo` profile，配置类条件不命中而静默降级。
 - **被旧实例关闭噪音误导**：error.log 里 `LettuceConnectionFactory STOPPING/STOPPED` 多为上一个实例关闭过程，按时间线排除。
 
-真实上下行、独立模拟设备和播放器验收标准见同目录 [端到端验收](e2e.md)。
+用户明确要求真实上下行、独立模拟设备或播放器验收时，按指定范围查 [端到端验收](e2e.md)。

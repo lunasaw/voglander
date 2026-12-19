@@ -14,6 +14,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 
 @DisplayName("Legacy ExportTask removal gate")
 class LegacyExportTaskRemovalTest {
@@ -32,12 +33,26 @@ class LegacyExportTaskRemovalTest {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("fullSchemas")
-    @DisplayName("durable migrations carry the guarded legacy drop marker")
-    void durableMigration_shouldContainLegacyDrop(String ignored) throws IOException {
+    @DisplayName("legacy removal is guarded by the migration or the SQLite startup preflight")
+    void durableMigration_shouldContainLegacyDrop(String ignored) throws Exception {
         String dialect = ignored.contains("postgresql") ? "postgresql" : ignored.contains("sqlite") ? "sqlite" : "mysql";
         Path migration = projectRoot().resolve(
             "sql/migration/" + dialect + "/1.0.9-durable-business-task-engine.sql");
         String sql = Files.readString(migration, StandardCharsets.UTF_8).toLowerCase().replace("`", "");
+        sql = sql.replaceAll("(?m)--.*$", "").replaceAll("(?s)/\\*.*?\\*/", "");
+        if ("sqlite".equals(dialect)) {
+            String check = "from main.sqlite_master where name = 'tb_export_task' collate nocase";
+            assertTrue(sql.contains(check), "raw SQLite imports must reject a retained legacy table");
+            assertFalse(sql.replace(check, "").contains("tb_export_task"), "SQLite SQL may only check existence");
+            try (var source = new SingleConnectionDataSource("jdbc:sqlite::memory:", true)) {
+                SqliteTestSchema.prepareLegacy(source);
+                var migrator = new SqliteBusinessTaskSchemaMigrator();
+                migrator.setDataSource(source);
+                migrator.migrate();
+                assertFalse(SqliteTestSchema.userTables(source).contains("tb_export_task"));
+            }
+            return;
+        }
         assertTrue(sql.contains("drop table if exists tb_export_task"), migration + " lacks guarded drop");
     }
 

@@ -5,6 +5,8 @@ import java.io.InputStream;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
@@ -184,12 +186,34 @@ public class LocalImageStorageService implements ImageStorageService {
     public Set<String> listFinalKeys() throws IOException {
         Set<String> keys = new LinkedHashSet<>();
         Path finalRoot = root.resolve(FINAL_PREFIX);
-        if (!Files.isDirectory(finalRoot, LinkOption.NOFOLLOW_LINKS)) return keys;
-        try (java.util.stream.Stream<Path> files = Files.walk(finalRoot)) {
-            files.filter(path -> Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS))
-                .forEach(path -> keys.add(root.relativize(path).toString().replace('\\', '/')));
+        if (Files.notExists(finalRoot, LinkOption.NOFOLLOW_LINKS) && Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS)) {
+            return keys;
+        }
+        if (!Files.isDirectory(finalRoot, LinkOption.NOFOLLOW_LINKS)) throw new IOException("Invalid image directory");
+        try (var files = Files.find(finalRoot, Integer.MAX_VALUE, (path, attributes) -> attributes.isRegularFile())) {
+            files.forEach(path -> keys.add(root.relativize(path).toString().replace('\\', '/')));
         }
         return keys;
+    }
+
+    @Override
+    public boolean missingForReconciliation(String key) throws IOException {
+        Path path = root;
+        try {
+            for (Path segment : root.relativize(resolveKey(key, FINAL_PREFIX))) {
+                path = path.resolve(segment);
+                if (Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS).isSymbolicLink()) {
+                    return false;
+                }
+            }
+            return false;
+        } catch (NoSuchFileException missing) {
+            return Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS);
+        }
+    }
+
+    long stagedSize(String key) throws IOException {
+        return Files.size(root.resolve(key));
     }
 
     public Path root() {

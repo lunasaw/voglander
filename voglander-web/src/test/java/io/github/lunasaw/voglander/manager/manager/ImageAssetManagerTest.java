@@ -1,6 +1,8 @@
 package io.github.lunasaw.voglander.manager.manager;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
@@ -9,6 +11,15 @@ import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verify;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.stream.LongStream;
+
+import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import org.apache.ibatis.builder.MapperBuilderAssistant;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -45,6 +56,74 @@ class ImageAssetManagerTest {
         ReflectionTestUtils.setField(manager, "assetMapper", assetMapper);
         ReflectionTestUtils.setField(manager, "sourceMapper", sourceMapper);
         ReflectionTestUtils.setField(manager, "sseEventPublisher", publisher);
+    }
+
+    private static void initializeImageColumns() {
+        if (TableInfoHelper.getTableInfo(ImageAssetDO.class) == null) {
+            TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), "mock"), ImageAssetDO.class);
+        }
+    }
+
+    @Test
+    void inventoryTraversesMultiplePagesAndRejectsBrokenCursors() {
+        initializeImageColumns();
+        var rows = LongStream.rangeClosed(1, 2001).mapToObj(id -> {
+            var row = new ImageAssetDO();
+            row.setId(id);
+            row.setStorageKey("images/" + id);
+            row.setStatus("DELETED");
+            return row;
+        }).toList();
+        for (int count : List.of(0, 1000, 1001, 2001)) {
+            var visits = new ArrayList<ImageAssetDTO>();
+            var offset = new java.util.concurrent.atomic.AtomicInteger();
+            org.mockito.Mockito.doAnswer(call -> {
+                Page<ImageAssetDO> page = call.getArgument(0);
+                assertEquals(1L, page.getCurrent());
+                assertFalse(page.searchCount());
+                LambdaQueryWrapper<ImageAssetDO> query = call.getArgument(1);
+                String clause = query.getSqlSegment();
+                if (page.getSize() == 1) {
+                    assertTrue(clause.endsWith("ORDER BY id DESC"));
+                    return page.setRecords(count == 0 ? List.of() : List.of(rows.get(count - 1)));
+                }
+                assertTrue(clause.endsWith("ORDER BY id ASC") && clause.contains("id <="));
+                assertFalse(clause.contains("status"));
+                assertEquals(offset.get() > 0, clause.contains("id >"));
+                assertTrue(query.getParamNameValuePairs().containsValue((long) count));
+                assertEquals(1000L, page.getSize());
+                int start = offset.getAndAdd(1000);
+                return page.setRecords(rows.subList(start, Math.min(count, start + 1000)));
+            }).when(assetMapper).selectPage(any(), any());
+            manager.visitStorageInventory(visits::add);
+            assertEquals(count, visits.size());
+            if (count > 0) {
+                assertEquals("DELETED", visits.get(0).getStatus());
+                assertEquals("images/" + count, visits.get(count - 1).getStorageKey());
+            }
+        }
+        for (List<ImageAssetDO> invalid : List.of(List.<ImageAssetDO>of(), List.of(rows.get(0), rows.get(0)),
+            List.of(rows.get(2)), List.of(new ImageAssetDO()))) {
+            org.mockito.Mockito.doReturn(new Page<ImageAssetDO>().setRecords(List.of(rows.get(1))),
+                new Page<ImageAssetDO>().setRecords(invalid)).when(assetMapper).selectPage(any(), any());
+            assertThrows(IllegalStateException.class, () -> manager.visitStorageInventory(row -> {}));
+        }
+    }
+
+    @Test
+    void rechecksEmptyAndChunkedKeysAndVetoesMatchingReferences() {
+        initializeImageColumns();
+        var row = new ImageAssetDO();
+        row.setStorageKey("images/late");
+        var keys = new java.util.HashSet<String>();
+        assertEquals(java.util.Set.of(), manager.registeredStorageKeys(keys));
+        for (int i = 0; i < 1000; i++) keys.add("images/" + i);
+        keys.add(row.getStorageKey());
+        when(assetMapper.selectList(any())).thenReturn(List.of(row));
+        assertEquals(java.util.Set.of("images/late"), manager.registeredStorageKeys(keys));
+        verify(assetMapper, org.mockito.Mockito.times(3)).selectList(any());
+        when(assetMapper.exists(any())).thenReturn(true);
+        assertTrue(manager.hasStorageReference(row.getStorageKey(), "img_1"));
     }
 
     @Test
