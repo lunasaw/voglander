@@ -48,6 +48,10 @@ public class DeviceConfigDO implements Serializable {
      */
     private String configValue;
 
+    /** Existing TEXT column, fetched explicitly by the GB result reader only. */
+    @TableField(select = false)
+    private String extend;
+
     @TableField(exist = false)
     private static final long serialVersionUID = 1L;
 }
