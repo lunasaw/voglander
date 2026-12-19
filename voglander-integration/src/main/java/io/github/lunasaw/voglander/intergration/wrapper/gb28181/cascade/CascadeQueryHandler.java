@@ -44,6 +44,9 @@ import java.util.stream.Collectors;
 )
 public class CascadeQueryHandler implements QueryListener {
 
+    @Autowired(required = false)
+    private CascadeQueryDetails details;
+
     private final CascadeChannelManager  cascadeChannelManager;
     private final CascadePlatformManager cascadePlatformManager;
     private final CascadeRecordRequestManager cascadeRecordRequestManager;
@@ -70,11 +73,19 @@ public class CascadeQueryHandler implements QueryListener {
     /** 目录查询：返回本平台对上级暴露的通道列表 */
     @Override
     public DeviceResponse onCatalogQuery(String platformId, DeviceQuery query) {
+        var upper = details == null ? null : details.upper(platformId);
+        if (details != null && upper == null) return null;
         List<CascadeChannelDTO> channels = cascadeChannelManager.listByPlatformId(platformId);
         DeviceResponse resp = new DeviceResponse(CmdTypeEnum.CATALOG.getType(), query.getSn(), query.getDeviceId());
+        var aliases = details == null ? java.util.Map.<String, Long>of() : channels.stream()
+            .map(CascadeChannelDTO::getCascadeChannelId).filter(java.util.Objects::nonNull)
+            .collect(Collectors.groupingBy(id -> id, Collectors.counting()));
         List<DeviceItem> items = channels.stream()
             .filter(c -> c.getEnabled() != null && c.getEnabled() == 1)
-            .map(this::toDeviceItem)
+            .filter(c -> details == null || c.getCascadeChannelId() != null && aliases.get(c.getCascadeChannelId()) == 1L
+                && (details.self(upper, query.getDeviceId()) || c.getCascadeChannelId().equals(query.getDeviceId())))
+            .map(c -> toDeviceItem(c, details == null ? "ON" : details.status(platformId, c)))
+            .filter(java.util.Objects::nonNull)
             .collect(Collectors.toList());
         resp.setSumNum(items.size());
         resp.setDeviceItemList(items);
@@ -100,11 +111,12 @@ public class CascadeQueryHandler implements QueryListener {
         return status;
     }
 
-    private DeviceItem toDeviceItem(CascadeChannelDTO channel) {
+    private DeviceItem toDeviceItem(CascadeChannelDTO channel, String status) {
+        if (status == null) return null;
         DeviceItem item = new DeviceItem();
         item.setDeviceId(channel.getCascadeChannelId());
         item.setName(channel.getCascadeName() != null ? channel.getCascadeName() : channel.getLocalChannelId());
-        item.setStatus("ON"); // 通道具体在线状态可按需从 tb_device_channel 扩展
+        item.setStatus(status);
         item.setParental(0);
         item.setRegisterWay(1);
         item.setSafetyWay(0);
@@ -184,10 +196,15 @@ public class CascadeQueryHandler implements QueryListener {
     }
 
     /**
-     * 配置下载查询（C11）：上级查本平台配置参数 → 返回基础 OK 应答（平台自身无下级设备配置）。
+     * 配置下载查询（C11）：平台自身返回原有 OK。开启详情后，授权通道使用下级本次查询结果。
      */
     @Override
     public DeviceConfigResponse onConfigDownloadQuery(String platformId, DeviceConfigDownload query) {
+        if (details != null) {
+            var upper = details.upper(platformId);
+            if (upper == null) return null;
+            if (!details.self(upper, query.getDeviceId())) return details.config(upper, query);
+        }
         log.info("响应配置下载查询: platformId={}, configType={}", platformId, query.getConfigType());
         return new DeviceConfigResponse(query.getSn(), query.getDeviceId(), "OK");
     }
@@ -203,11 +220,16 @@ public class CascadeQueryHandler implements QueryListener {
     }
 
     /**
-     * 预置位查询（C11）：上级查通道预置位 → 首版返回空列表（预置位由真实设备维护，后续可转查下级）。
+     * 预置位查询（C11）：上级查通道预置位 → 开启详情时转查授权的下级，平台自身保留空列表。
      */
     @Override
     public PresetQueryResponse onPresetQuery(String platformId, PresetQuery query) {
-        log.info("响应预置位查询(首版空列表): platformId={}, channelId={}", platformId, query.getDeviceId());
+        if (details != null) {
+            var upper = details.upper(platformId);
+            if (upper == null) return null;
+            if (!details.self(upper, query.getDeviceId())) return details.presets(upper, query);
+        }
+        log.info("响应预置位查询(空列表): platformId={}, channelId={}", platformId, query.getDeviceId());
         PresetQueryResponse.PresetList presetList =
             new PresetQueryResponse.PresetList(0, java.util.Collections.emptyList());
         return new PresetQueryResponse(query.getSn(), query.getDeviceId(), presetList);

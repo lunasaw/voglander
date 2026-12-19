@@ -37,10 +37,21 @@ public class CascadeEventBridge {
     @Async("sipNotifierExecutor")
     public void onAlarm(AlarmCreatedEvent e) {
         Map<String, Object> p = e.getPayload() != null ? e.getPayload() : Map.of();
+        String channel = str(p.get("channelId"));
+        String type = str(p.get("alarmType"));
+        if (notifyPublisher.queryDetailsEnabled()) {
+            if (e.getDeviceId() == null || e.getDeviceId().isBlank()) return;
+            String target = str(p.get("deviceId"));
+            if (target != null && !target.equals(e.getDeviceId())) {
+                if (channel != null && !channel.equals(target)) return;
+                channel = target;
+            }
+            if (type == null && p.get("info") instanceof Map<?, ?> info) type = str(info.get("alarmType"));
+        }
         notifyPublisher.pushAlarm(
             e.getDeviceId(),
-            str(p.get("channelId")),
-            str(p.get("alarmType")),
+            channel,
+            type,
             str(p.get("alarmPriority")),
             str(p.get("alarmTime")));
     }
