@@ -137,6 +137,9 @@ public class IptvSnapshotLoader {
                     detail.fail(response.getMessage());
                     return List.of();
                 }
+                // A slow 5xx plus the configured backoff can span the whole execution lease.
+                // Renew while the current claim is valid. The next request checks ownership again.
+                attempt.checkpoint();
                 waitForRetry(attempt);
                 detail.setRetries(detail.getRetries() + 1);
             }

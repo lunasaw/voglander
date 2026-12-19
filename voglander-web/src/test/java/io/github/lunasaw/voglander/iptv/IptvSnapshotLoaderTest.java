@@ -16,6 +16,7 @@ import io.github.lunasaw.voglander.service.iptv.IptvSnapshotLoader;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -142,6 +143,22 @@ class IptvSnapshotLoaderTest {
         assertThatThrownBy(() -> loader.load(attempt)).isInstanceOf(IllegalStateException.class);
         verify(context, never()).heartbeat();
         verifyNoInteractions(remote);
+    }
+
+    @Test
+    void renewsBeforeBackoffAndRechecksBeforeRetryingASlowServerFailure() {
+        var calls = new ArrayList<String>();
+        when(context.heartbeat()).thenAnswer(call -> calls.add("renew"));
+        when(remote.getChannels()).thenAnswer(call -> {
+            calls.add("503");
+            return ResultDTOUtils.failure(503, "HTTP 503", null);
+        }).thenAnswer(call -> {
+            calls.add("retry");
+            return ResultDTOUtils.success(List.of(current));
+        });
+        var result = loader.load(attempt);
+        assertThat(result.detail("channels").getRetries()).isOne();
+        assertThat(calls).startsWith("renew", "503", "renew", "renew", "retry");
     }
 
     @Test
