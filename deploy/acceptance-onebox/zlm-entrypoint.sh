@@ -1,5 +1,20 @@
 #!/bin/sh
 set -eu
+
+# ZLM supplies the configured binary, source URL and destination as three arguments.
+if [ "${1:-}" = '--snapshot' ]; then
+  [ "$#" -eq 4 ] && [ "$2" = /usr/bin/ffmpeg ] && [ -n "$3" ] && [ -n "$4" ] || exit 2
+  input=$3
+  output=$4
+  # HTTP-FLV and HLS over HTTP(S) cannot use FFmpeg's RTSP demuxer option.
+  case "$input" in
+    [hH][tT][tT][pP]://*|[hH][tT][tT][pP][sS]://*) set -- ;;
+    *) set -- -rtsp_transport tcp ;;
+  esac
+  exec /usr/bin/ffmpeg -nostdin -loglevel error "$@" -analyzeduration 300000 -probesize 16384 \
+    -i "$input" -y -f mjpeg -frames:v 1 -threads 1 -an "$output"
+fi
+
 case "${VOG_ZLM_SECRET}" in ''|*[!a-zA-Z0-9_-]*) echo 'Invalid media secret: use random hex' >&2; exit 2;; esac
 case "${VOG_MEDIA_IP}" in ''|*[!0-9.]*) echo 'VOG_MEDIA_IP must be an IPv4 address' >&2; exit 2;; esac
 server_id=${VOG_ZLM_SERVER_ID:-zlm-product}

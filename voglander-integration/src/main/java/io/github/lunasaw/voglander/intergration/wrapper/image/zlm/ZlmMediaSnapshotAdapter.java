@@ -4,7 +4,10 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
+import java.util.HexFormat;
 import java.util.Objects;
 
 import org.springframework.stereotype.Component;
@@ -20,6 +23,11 @@ import io.github.lunasaw.zlm.node.service.NodeService;
 /** ZLM-backed snapshot adapter with strict temporary-file ownership. */
 @Component
 public class ZlmMediaSnapshotAdapter implements MediaSnapshotAdapter {
+
+    // getSnap can return HTTP 200 with the bundled www/logo.png when FFmpeg fails.
+    private static final int DEFAULT_SNAPSHOT_SIZE = 47_255;
+    private static final String DEFAULT_SNAPSHOT_SHA256 =
+        "6f65f2ae557b45827bb84f18b5bd2ccf3c12100061aaaa0cfcb3f04cb574bf2c";
 
     private final NodeService nodeService;
 
@@ -48,17 +56,33 @@ public class ZlmMediaSnapshotAdapter implements MediaSnapshotAdapter {
             request.setExpireSec(0);
             request.setSavePath(canonical.toString());
             String returned = ZlmRestService.getSnap(node.getHost(), node.getSecret(), request);
-            if (returned == null || !canonical.equals(Path.of(returned).toFile().getCanonicalFile().toPath())
-                || !Files.isRegularFile(canonical) || Files.size(canonical) <= 0) {
+            long size = 0;
+            if (returned != null && canonical.equals(Path.of(returned).toFile().getCanonicalFile().toPath())
+                && Files.isRegularFile(canonical)) {
+                size = Files.size(canonical);
+            }
+            if (size <= 0) {
                 throw new IOException("ZLM snapshot response is empty or escaped temporary path");
             }
+            if (size == DEFAULT_SNAPSHOT_SIZE && isDefaultSnapshot(canonical)) {
+                throw new IOException("ZLM returned its default snapshot placeholder");
+            }
             InputStream input = Files.newInputStream(canonical);
-            long size = Files.size(canonical);
             return new SnapshotContent(input, size, Instant.now(), () -> deleteQuietly(canonical));
         } catch (Exception exception) {
             deleteQuietly(canonical);
             if (exception instanceof IOException) throw (IOException) exception;
             throw new IOException("ZLM snapshot failed", exception);
+        }
+    }
+
+    private static boolean isDefaultSnapshot(Path path) throws IOException, NoSuchAlgorithmException {
+        // Bound the read even if the file changes, and leave the caller's stream at byte zero.
+        try (InputStream probe = Files.newInputStream(path)) {
+            byte[] content = probe.readNBytes(DEFAULT_SNAPSHOT_SIZE + 1);
+            if (content.length != DEFAULT_SNAPSHOT_SIZE) return false;
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(content);
+            return DEFAULT_SNAPSHOT_SHA256.equals(HexFormat.of().formatHex(digest));
         }
     }
 
