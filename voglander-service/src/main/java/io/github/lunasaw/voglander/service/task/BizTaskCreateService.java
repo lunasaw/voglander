@@ -95,7 +95,8 @@ public class BizTaskCreateService {
     /** Re-read the authorized task in the same scope. Internal payloads never leave this service. */
     public BizTaskDTO manualRetry(BizTaskDTO authorized, BizTaskExecutionDTO execution,
         String idempotencyKey, BizTaskAccessScopeDTO scope) {
-        if (TaskConstant.isPrivateVisionPluginType(authorized.getTaskType())) {
+        if (TaskConstant.isDomainOnly(authorized.getTaskType())
+            || TaskConstant.isPrivateVisionPluginType(authorized.getTaskType())) {
             throw new ServiceException(ServiceExceptionEnum.TASK_PERMISSION_DENIED);
         }
         BizTaskDTO original = bizTaskManager.getForManualRetry(authorized.getTaskId(), scope);
@@ -119,7 +120,8 @@ public class BizTaskCreateService {
     BizTaskDTO manualRetry(BizTaskDTO originalTask, BizTaskExecutionDTO failedExecution,
         String idempotencyKey) {
         Assert.notNull(originalTask, "原任务不能为空");
-        if (TaskConstant.isPrivateVisionPluginType(originalTask.getTaskType())) {
+        if (TaskConstant.isDomainOnly(originalTask.getTaskType())
+            || TaskConstant.isPrivateVisionPluginType(originalTask.getTaskType())) {
             throw new ServiceException(ServiceExceptionEnum.TASK_PERMISSION_DENIED);
         }
         Assert.notNull(failedExecution, "失败执行不能为空");

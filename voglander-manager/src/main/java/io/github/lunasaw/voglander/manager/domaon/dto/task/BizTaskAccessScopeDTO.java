@@ -15,6 +15,7 @@ public class BizTaskAccessScopeDTO implements Serializable {
     private String organizationId;
     /** Null means all task types; a non-empty set is a trusted allowlist. */
     private Set<String> allowedTaskTypes;
+    private Set<String> excludedTaskTypes;
     /** Scope restriction for the legacy public task center; never accepted from its request DTOs. */
     private boolean excludePrivateVisionPlugin;
 

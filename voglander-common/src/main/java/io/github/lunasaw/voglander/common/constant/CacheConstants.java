@@ -6,6 +6,9 @@ package io.github.lunasaw.voglander.common.constant;
  * @author luna
  */
 public class CacheConstants {
+    public static final String IPTV_CATALOG = "iptv:catalog";
+    public static final String IPTV_SYNC_LOCK = "iptv:sync:admission";
+
     /**
      * 登录用户 redis key
      */

@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="io.github.lunasaw.voglander.repository.mapper.IptvChannelMapper">
+    <sql id="conditions">
+        <where>
+            <if test="query.name != null">
+                <choose>
+                    <when test="_databaseId == 'postgresql'">AND strpos(c.name, #{query.name}) &gt; 0</when>
+                    <otherwise>AND instr(c.name, #{query.name}) &gt; 0</otherwise>
+                </choose>
+            </if>
+            <if test="query.category != null">
+                AND EXISTS (
+                    SELECT 1 FROM tb_iptv_channel_category cc
+                    JOIN tb_iptv_category d ON d.category_id = cc.category_id
+                    WHERE cc.channel_id = c.channel_id
+                      AND (d.category_id = #{query.category} OR d.name = #{query.category})
+                )
+            </if>
+            <if test="!query.countries.isEmpty()">
+                AND c.country_code IN
+                <foreach collection="query.countries" item="code" open="(" separator="," close=")">#{code}</foreach>
+            </if>
+            <if test="!query.languages.isEmpty()">
+                AND EXISTS (
+                    SELECT 1 FROM tb_iptv_channel_language cl WHERE cl.channel_id = c.channel_id
+                    AND (cl.language_code IN
+                        <foreach collection="query.languages" item="code" open="(" separator="," close=")">#{code}</foreach>
+                        <if test="!query.languageAliases.isEmpty()">
+                            OR cl.language_code IN (
+                                SELECT d.language_code FROM tb_iptv_language d WHERE d.language_code IN
+                                <foreach collection="query.languageAliases" item="code" open="(" separator="," close=")">
+                                    #{code}
+                                </foreach>
+                            )
+                        </if>
+                    )
+                )
+            </if>
+        </where>
+    </sql>
+
+    <select id="countFiltered" resultType="long">
+        SELECT COUNT(*) FROM tb_iptv_channel c <include refid="conditions"/>
+    </select>
+
+    <select id="selectFiltered" resultType="io.github.lunasaw.voglander.repository.entity.IptvChannelDO">
+        SELECT c.id, c.channel_id, c.name, c.logo, c.country_code, c.create_time, c.update_time
+        FROM tb_iptv_channel c <include refid="conditions"/>
+        ORDER BY c.create_time DESC, c.id DESC LIMIT #{size} OFFSET #{offset}
+    </select>
+
+    <sql id="byChannel">
+        WHERE channel_id IN
+        <foreach collection="keys" item="key" open="(" separator="," close=")">#{key}</foreach>
+    </sql>
+
+    <select id="selectCategories" resultType="io.github.lunasaw.voglander.repository.domain.iptv.IptvLink">
+        SELECT channel_id, category_id AS code FROM tb_iptv_channel_category <include refid="byChannel"/>
+        ORDER BY channel_id, category_id
+    </select>
+
+    <select id="selectLanguages" resultType="io.github.lunasaw.voglander.repository.domain.iptv.IptvLink">
+        SELECT channel_id, language_code AS code FROM tb_iptv_channel_language <include refid="byChannel"/>
+        ORDER BY channel_id, language_code
+    </select>
+
+    <select id="totals" resultType="io.github.lunasaw.voglander.repository.domain.iptv.IptvTotals">
+        SELECT (SELECT COUNT(*) FROM tb_iptv_channel) AS channel_count,
+               (SELECT COUNT(*) FROM tb_iptv_category) AS category_count,
+               (SELECT COUNT(*) FROM tb_iptv_language) AS language_count,
+               (SELECT COUNT(*) FROM tb_iptv_country) AS country_count
+    </select>
+
+    <select id="countByCategory" resultType="io.github.lunasaw.voglander.repository.domain.iptv.IptvCount">
+        SELECT d.category_id AS code, d.name, COUNT(DISTINCT c.channel_id) AS channel_count
+        FROM tb_iptv_category d
+        LEFT JOIN tb_iptv_channel_category cc ON cc.category_id = d.category_id
+        LEFT JOIN tb_iptv_channel c ON c.channel_id = cc.channel_id
+        GROUP BY d.category_id, d.name ORDER BY d.name, d.category_id
+    </select>
+
+    <select id="countByCountry" resultType="io.github.lunasaw.voglander.repository.domain.iptv.IptvCount">
+        SELECT d.country_code AS code, d.name, COUNT(c.id) AS channel_count
+        FROM tb_iptv_country d LEFT JOIN tb_iptv_channel c ON c.country_code = d.country_code
+        GROUP BY d.country_code, d.name ORDER BY d.country_code
+    </select>
+
+    <delete id="deleteCategories">
+        DELETE FROM tb_iptv_channel_category <include refid="byChannel"/>
+    </delete>
+    <delete id="deleteLanguages">
+        DELETE FROM tb_iptv_channel_language <include refid="byChannel"/>
+    </delete>
+
+    <sql id="linkValues">
+        <foreach collection="links" item="link" separator=",">(#{link.channelId}, #{link.code})</foreach>
+    </sql>
+    <insert id="insertCategories">
+        INSERT INTO tb_iptv_channel_category(channel_id, category_id) VALUES <include refid="linkValues"/>
+    </insert>
+    <insert id="insertLanguages">
+        INSERT INTO tb_iptv_channel_language(channel_id, language_code) VALUES <include refid="linkValues"/>
+    </insert>
+
+    <!-- These statements execute only after the active full run has locked its execution and log. -->
+    <sql id="fullRun">
+        WHERE EXISTS (SELECT 1 FROM tb_iptv_sync_log
+            WHERE execution_id = #{executionId} AND sync_type = 'FULL' AND active_slot = 1)
+    </sql>
+    <delete id="clearCategoryLinks">DELETE FROM tb_iptv_channel_category <include refid="fullRun"/></delete>
+    <delete id="clearLanguageLinks">DELETE FROM tb_iptv_channel_language <include refid="fullRun"/></delete>
+    <delete id="clearChannels">DELETE FROM tb_iptv_channel <include refid="fullRun"/></delete>
+    <delete id="clearCategories">DELETE FROM tb_iptv_category <include refid="fullRun"/></delete>
+    <delete id="clearLanguages">DELETE FROM tb_iptv_language <include refid="fullRun"/></delete>
+    <delete id="clearCountries">DELETE FROM tb_iptv_country <include refid="fullRun"/></delete>
+</mapper>
