@@ -1,0 +1,21 @@
+{
+  "files": [
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/e2e/CascadeRegisterE2eTest.java"
+  ],
+  "reason": "#429 在同一进程先启动 SIP 回环，验证级联 REGISTER 的成功、拒绝、超时、状态与 SSE，确保共享上下文仍将真实 PTZ 上移、停止与告警送到原模拟设备和分片分发器。",
+  "fixture": "redis",
+  "tests": [
+    "io.github.lunasaw.voglander.e2e.supplier.SupplierUdpE2eTest#sip_layer_has_both_udp_and_tcp_providers",
+    "io.github.lunasaw.voglander.e2e.CascadeRegisterE2eTest#registerSuccess_setsOnlineStatus",
+    "io.github.lunasaw.voglander.e2e.CascadeRegisterE2eTest#registerFailure_setsFailedStatus",
+    "io.github.lunasaw.voglander.e2e.CascadeRegisterE2eTest#disabledPlatformRejectsBothLateResults",
+    "io.github.lunasaw.voglander.e2e.CascadeRegisterE2eTest#replacementRejectsResultsBeforeFirstSend",
+    "io.github.lunasaw.voglander.e2e.CascadeRegisterE2eTest#replacementAcceptsOnlyItsOwnResponse",
+    "io.github.lunasaw.voglander.e2e.CascadeRegisterE2eTest#retryRejectsOldAttemptAndTimeout",
+    "io.github.lunasaw.voglander.e2e.CascadeRegisterE2eTest#conditionalWriteRejectsInactiveRows",
+    "io.github.lunasaw.voglander.e2e.DeviceControlE2eTest#ptzControl_up_receivedByDevice",
+    "io.github.lunasaw.voglander.e2e.DeviceControlE2eTest#ptzControl_stop_receivedByDevice",
+    "io.github.lunasaw.voglander.e2e.AlarmE2eTest#alarmNotify_handlerInvoked",
+    "io.github.lunasaw.voglander.e2e.AlarmE2eTest#alarmNotify_deviceIdPropagated"
+  ]
+}
