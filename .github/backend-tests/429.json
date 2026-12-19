@@ -1,8 +1,10 @@
 {
   "files": [
-    "voglander-web/src/test/java/io/github/lunasaw/voglander/e2e/CascadeRegisterE2eTest.java"
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/e2e/AlarmE2eTest.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/e2e/CascadeRegisterE2eTest.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/e2e/DeviceControlE2eTest.java"
   ],
-  "reason": "#429 在同一进程先启动 SIP 回环，验证级联 REGISTER 的成功、拒绝、超时、状态与 SSE，确保共享上下文仍将真实 PTZ 上移、停止与告警送到原模拟设备和分片分发器。",
+  "reason": "#429 同一进程启动 SIP 回环并验证级联 REGISTER 的成功、拒绝、超时、状态与 SSE。核对真实注册、设备缓存和发送目标，模拟设备收到的 PTZ 上移及停止指令，以及按 SN 关联的告警分发、设备归属与 SQLite 回读。",
   "fixture": "redis",
   "tests": [
     "io.github.lunasaw.voglander.e2e.supplier.SupplierUdpE2eTest#sip_layer_has_both_udp_and_tcp_providers",
