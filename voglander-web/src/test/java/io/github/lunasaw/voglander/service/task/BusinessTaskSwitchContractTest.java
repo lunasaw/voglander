@@ -220,11 +220,14 @@ class BusinessTaskSwitchContractTest {
             assertEquals(2, row.getVersion());
             assertEquals("RUNNING", store.tasks.get(row.getTaskId()).getState());
         });
-        runner.withPropertyValues(MASTER + true).run(context -> {
-            when(context.getBean(ImageCollectionRegionDispatchStore.class).ownerAuthorized(1L)).thenReturn(true);
-            read(mvc(store, auth, context.getBean(ImageCollectionRegionRuleService.class)),
-                capabilities, "admin", 200, TaskSwitchExamples.ENABLED);
-        });
+        for (var enabled : List.of(runner, runner.withPropertyValues(MASTER + true))) {
+            enabled.run(context -> {
+                when(context.getBean(ImageCollectionRegionDispatchStore.class).ownerAuthorized(1L)).thenReturn(true);
+                var mvc = mvc(store, auth, context.getBean(ImageCollectionRegionRuleService.class));
+                read(mvc, capabilities, "admin", 200, TaskSwitchExamples.ENABLED);
+                read(mvc, "/api/v1/business-task-executions/" + row.getExecutionId(), "reader", 200, TaskSwitchExamples.QUERY);
+            });
+        }
     }
 
     private static BizTaskExecutionDO pendingRetry(DeviceExportStoreMock store) throws Exception {
