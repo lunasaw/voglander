@@ -1,0 +1,629 @@
+{
+  "version": "477-v1",
+  "device": {
+    "id": 41,
+    "deviceId": "34020000001320000881",
+    "status": 1,
+    "type": 1,
+    "name": "示例国标摄像头",
+    "extend": "{\"serialNumber\":\"QA-477\",\"legacy\":null}"
+  },
+  "channel": {
+    "id": 53,
+    "deviceId": "34020000001320000881",
+    "channelId": "34020000001320000882"
+  },
+  "foreign": "34020000001320000883",
+  "grantedPermission": "Device:Device:Query",
+  "events": [
+    {
+      "protocol": "gb28181",
+      "type": "Response.SdCardStatus",
+      "deviceId": "34020000001320000881",
+      "timestampMs": 1780000000000,
+      "correlationId": null,
+      "nodeId": "local-qa",
+      "payload": {
+        "cmdType": "SDCardStatus",
+        "sn": "1",
+        "deviceId": "34020000001320000881",
+        "sumNum": 1,
+        "sdCardStatusInfo": {
+          "num": 1,
+          "items": [
+            {
+              "id": 1,
+              "hddName": "private-marker",
+              "status": "NORMAL",
+              "formatProgress": 100,
+              "capacity": 8192,
+              "freeSpace": 4000
+            }
+          ]
+        }
+      }
+    },
+    {
+      "protocol": "gb28181",
+      "type": "Response.HomePosition",
+      "deviceId": "34020000001320000881",
+      "timestampMs": 1780000000001,
+      "correlationId": null,
+      "nodeId": "local-qa",
+      "payload": {
+        "cmdType": "HomePositionQuery",
+        "sn": "2",
+        "deviceId": "34020000001320000882",
+        "homePosition": {
+          "enabled": 1,
+          "resetTime": 30,
+          "presetIndex": 5
+        }
+      }
+    },
+    {
+      "protocol": "gb28181",
+      "type": "Response.CruiseTrackList",
+      "deviceId": "34020000001320000881",
+      "timestampMs": 1780000000002,
+      "correlationId": null,
+      "nodeId": "local-qa",
+      "payload": {
+        "cmdType": "CruiseTrackListQuery",
+        "sn": "3",
+        "deviceId": "34020000001320000882",
+        "sumNum": 1,
+        "cruiseTrackList": {
+          "num": 1,
+          "tracks": [
+            {
+              "number": 3,
+              "name": "private-marker"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "protocol": "gb28181",
+      "type": "Response.CruiseTrack",
+      "deviceId": "34020000001320000881",
+      "timestampMs": 1780000000003,
+      "correlationId": null,
+      "nodeId": "local-qa",
+      "payload": {
+        "cmdType": "CruiseTrackQuery",
+        "sn": "4",
+        "deviceId": "34020000001320000882",
+        "number": 3,
+        "name": "private-marker",
+        "sumNum": 1,
+        "cruisePointList": {
+          "num": 1,
+          "points": [
+            {
+              "presetIndex": 5,
+              "stayTime": 8,
+              "speed": 2
+            }
+          ]
+        }
+      }
+    },
+    {
+      "protocol": "gb28181",
+      "type": "Notify.UpgradeResult",
+      "deviceId": "34020000001320000881",
+      "timestampMs": 1780000000004,
+      "correlationId": null,
+      "nodeId": "local-qa",
+      "payload": {
+        "cmdType": "DeviceUpgradeResult",
+        "sn": "5",
+        "deviceId": "34020000001320000881",
+        "sessionId": "private-marker",
+        "upgradeResult": "OK",
+        "firmware": "private-marker",
+        "upgradeFailedReason": "private-marker"
+      }
+    },
+    {
+      "protocol": "gb28181",
+      "type": "Notify.SnapShotFinished",
+      "deviceId": "34020000001320000881",
+      "timestampMs": 1780000000005,
+      "correlationId": null,
+      "nodeId": "local-qa",
+      "payload": {
+        "cmdType": "UploadSnapShotFinished",
+        "sn": "6",
+        "deviceId": "34020000001320000882",
+        "sessionId": "private-marker",
+        "snapShotFileIds": [
+          "private-marker-a",
+          "private-marker-b"
+        ]
+      }
+    },
+    {
+      "protocol": "gb28181",
+      "type": "Notify.VideoUpload",
+      "deviceId": "34020000001320000881",
+      "timestampMs": 1780000000006,
+      "correlationId": null,
+      "nodeId": "local-qa",
+      "payload": {
+        "cmdType": "VideoUploadNotify",
+        "sn": "7",
+        "deviceId": "34020000001320000881",
+        "time": "2026-04-11T10:00:01",
+        "longitude": 121.1,
+        "latitude": 31.1
+      }
+    }
+  ],
+  "negative": {
+    "unknownDevice": {
+      "protocol": "gb28181",
+      "type": "Response.HomePosition",
+      "deviceId": "34020000001320000883",
+      "timestampMs": 1780000000001,
+      "correlationId": null,
+      "nodeId": "local-qa",
+      "payload": {
+        "cmdType": "HomePositionQuery",
+        "sn": "2",
+        "deviceId": "34020000001320000882",
+        "homePosition": {
+          "enabled": 1,
+          "resetTime": 30,
+          "presetIndex": 5
+        }
+      }
+    },
+    "otherProtocol": {
+      "protocol": "onvif",
+      "type": "Response.CruiseTrackList",
+      "deviceId": "34020000001320000881",
+      "timestampMs": 1780000000002,
+      "correlationId": null,
+      "nodeId": "local-qa",
+      "payload": {
+        "cmdType": "CruiseTrackListQuery",
+        "sn": "3",
+        "deviceId": "34020000001320000882",
+        "sumNum": 1,
+        "cruiseTrackList": {
+          "num": 1,
+          "tracks": [
+            {
+              "number": 3,
+              "name": "private-marker"
+            }
+          ]
+        }
+      }
+    },
+    "wrongChannel": {
+      "protocol": "gb28181",
+      "type": "Response.HomePosition",
+      "deviceId": "34020000001320000881",
+      "timestampMs": 1780000000001,
+      "correlationId": null,
+      "nodeId": "local-qa",
+      "payload": {
+        "cmdType": "HomePositionQuery",
+        "sn": "2",
+        "deviceId": "34020000001320000883",
+        "homePosition": {
+          "enabled": 1,
+          "resetTime": 30,
+          "presetIndex": 5
+        }
+      }
+    },
+    "contradiction": {
+      "protocol": "gb28181",
+      "type": "Response.SdCardStatus",
+      "deviceId": "34020000001320000881",
+      "timestampMs": 1780000000000,
+      "correlationId": null,
+      "nodeId": "local-qa",
+      "payload": {
+        "cmdType": "SDCardStatus",
+        "sn": "1",
+        "deviceId": "34020000001320000882",
+        "sumNum": 1,
+        "sdCardStatusInfo": {
+          "num": 1,
+          "items": [
+            {
+              "id": 1,
+              "hddName": "private-marker",
+              "status": "NORMAL",
+              "formatProgress": 100,
+              "capacity": 8192,
+              "freeSpace": 4000
+            }
+          ]
+        },
+        "channelId": "34020000001320000883"
+      }
+    },
+    "badStatus": {
+      "protocol": "gb28181",
+      "type": "Notify.UpgradeResult",
+      "deviceId": "34020000001320000881",
+      "timestampMs": 1780000000004,
+      "correlationId": null,
+      "nodeId": "local-qa",
+      "payload": {
+        "cmdType": "DeviceUpgradeResult",
+        "sn": "5",
+        "deviceId": "34020000001320000881",
+        "sessionId": "private-marker",
+        "upgradeResult": "private-marker",
+        "firmware": "private-marker",
+        "upgradeFailedReason": "private-marker"
+      }
+    },
+    "badTime": {
+      "protocol": "gb28181",
+      "type": "Notify.VideoUpload",
+      "deviceId": "34020000001320000881",
+      "timestampMs": 1780000000006,
+      "correlationId": null,
+      "nodeId": "local-qa",
+      "payload": {
+        "cmdType": "VideoUploadNotify",
+        "sn": "7",
+        "deviceId": "34020000001320000881",
+        "time": "private-marker",
+        "longitude": 121.1,
+        "latitude": 31.1
+      }
+    },
+    "empty": {
+      "protocol": "gb28181",
+      "type": "Response.CruiseTrackList",
+      "deviceId": "34020000001320000881",
+      "timestampMs": 1780000000002,
+      "correlationId": null,
+      "nodeId": "local-qa",
+      "payload": {}
+    },
+    "older": {
+      "protocol": "gb28181",
+      "type": "Notify.UpgradeResult",
+      "deviceId": "34020000001320000881",
+      "timestampMs": 1779999999999,
+      "correlationId": null,
+      "nodeId": "local-qa",
+      "payload": {
+        "cmdType": "DeviceUpgradeResult",
+        "sn": "5",
+        "deviceId": "34020000001320000881",
+        "sessionId": "private-marker",
+        "upgradeResult": "ERROR",
+        "firmware": "private-marker",
+        "upgradeFailedReason": "private-marker"
+      }
+    },
+    "sameTime": {
+      "protocol": "gb28181",
+      "type": "Notify.UpgradeResult",
+      "deviceId": "34020000001320000881",
+      "timestampMs": 1780000000004,
+      "correlationId": null,
+      "nodeId": "local-qa",
+      "payload": {
+        "cmdType": "DeviceUpgradeResult",
+        "sn": "5",
+        "deviceId": "34020000001320000881",
+        "sessionId": "private-marker",
+        "upgradeResult": "ERROR",
+        "firmware": "private-marker",
+        "upgradeFailedReason": "private-marker"
+      }
+    }
+  },
+  "spoof": "{\"serialNumber\":\"QA-477\",\"legacy\":null,\"gb28181EventResults\":[{\"type\":\"Notify.UpgradeResult\",\"targetId\":\"34020000001320000881\",\"result\":{\"upgradeResult\":\"FORGED\"}}]}",
+  "http": {
+    "legacy": {
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/device/get/41",
+        "headers": {
+          "Authorization": "Bearer {{reader}}"
+        }
+      },
+      "status": 200,
+      "body": {
+        "code": 0,
+        "msg": "操作成功",
+        "data": {
+          "id": 41,
+          "createTime": null,
+          "updateTime": null,
+          "deviceId": "34020000001320000881",
+          "status": 1,
+          "statusName": "在线",
+          "name": "示例国标摄像头",
+          "ip": null,
+          "port": null,
+          "registerTime": null,
+          "keepaliveTime": null,
+          "serverIp": null,
+          "type": 1,
+          "typeName": "GB28181国标协议摄像头",
+          "subType": 1,
+          "subTypeName": "网络摄像头",
+          "protocol": 1,
+          "protocolName": "GB28181国标协议",
+          "channelCount": null,
+          "subscription": null,
+          "extend": "{\"serialNumber\":\"QA-477\",\"legacy\":null}",
+          "extendInfo": {
+            "serialNumber": "QA-477",
+            "transport": null,
+            "expires": 0,
+            "password": null,
+            "streamMode": "UDP",
+            "charset": "UTF-8",
+            "deviceInfo": null,
+            "deviceStatus": null,
+            "ptzPosition": null,
+            "presets": null,
+            "config": null,
+            "configDownload": null,
+            "sdCardStatus": null
+          },
+          "startupExample": null,
+          "startupHistory": null
+        }
+      }
+    },
+    "member": {
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/device/get/41",
+        "headers": {
+          "Authorization": "Bearer {{member}}"
+        }
+      },
+      "status": 200,
+      "body": {
+        "code": 0,
+        "msg": "操作成功",
+        "data": {
+          "id": 41,
+          "createTime": null,
+          "updateTime": null,
+          "deviceId": "34020000001320000881",
+          "status": 1,
+          "statusName": "在线",
+          "name": "示例国标摄像头",
+          "ip": null,
+          "port": null,
+          "registerTime": null,
+          "keepaliveTime": null,
+          "serverIp": null,
+          "type": 1,
+          "typeName": "GB28181国标协议摄像头",
+          "subType": 1,
+          "subTypeName": "网络摄像头",
+          "protocol": 1,
+          "protocolName": "GB28181国标协议",
+          "channelCount": null,
+          "subscription": null,
+          "extend": "{\"serialNumber\":\"QA-477\",\"legacy\":null}",
+          "extendInfo": {
+            "serialNumber": "QA-477",
+            "transport": null,
+            "expires": 0,
+            "password": null,
+            "streamMode": "UDP",
+            "charset": "UTF-8",
+            "deviceInfo": null,
+            "deviceStatus": null,
+            "ptzPosition": null,
+            "presets": null,
+            "config": null,
+            "configDownload": null,
+            "sdCardStatus": null
+          },
+          "startupExample": null,
+          "startupHistory": null
+        }
+      }
+    },
+    "full": {
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/device/get/41",
+        "headers": {
+          "Authorization": "Bearer {{reader}}"
+        }
+      },
+      "status": 200,
+      "body": {
+        "code": 0,
+        "msg": "操作成功",
+        "data": {
+          "id": 41,
+          "createTime": null,
+          "updateTime": null,
+          "deviceId": "34020000001320000881",
+          "status": 1,
+          "statusName": "在线",
+          "name": "示例国标摄像头",
+          "ip": null,
+          "port": null,
+          "registerTime": null,
+          "keepaliveTime": null,
+          "serverIp": null,
+          "type": 1,
+          "typeName": "GB28181国标协议摄像头",
+          "subType": 1,
+          "subTypeName": "网络摄像头",
+          "protocol": 1,
+          "protocolName": "GB28181国标协议",
+          "channelCount": null,
+          "subscription": null,
+          "extend": "{\"serialNumber\":\"QA-477\",\"legacy\":null,\"gb28181EventResults\":[{\"type\":\"Notify.SnapShotFinished\",\"targetId\":\"34020000001320000882\",\"timestampMs\":1780000000005,\"result\":{\"fileCount\":2}},{\"type\":\"Notify.UpgradeResult\",\"targetId\":\"34020000001320000881\",\"timestampMs\":1780000000004,\"result\":{\"upgradeResult\":\"OK\"}},{\"type\":\"Notify.VideoUpload\",\"targetId\":\"34020000001320000881\",\"timestampMs\":1780000000006,\"result\":{\"time\":\"2026-04-11T10:00:01\"}},{\"type\":\"Response.CruiseTrack\",\"targetId\":\"34020000001320000882\",\"timestampMs\":1780000000003,\"result\":{\"number\":3,\"points\":[{\"presetIndex\":5,\"stayTime\":8,\"speed\":2}]}},{\"type\":\"Response.CruiseTrackList\",\"targetId\":\"34020000001320000882\",\"timestampMs\":1780000000002,\"result\":{\"tracks\":[{\"number\":3}]}},{\"type\":\"Response.HomePosition\",\"targetId\":\"34020000001320000882\",\"timestampMs\":1780000000001,\"result\":{\"enabled\":1,\"resetTime\":30,\"presetIndex\":5}},{\"type\":\"Response.SdCardStatus\",\"targetId\":\"34020000001320000881\",\"timestampMs\":1780000000000,\"result\":{\"items\":[{\"id\":1,\"status\":\"NORMAL\",\"formatProgress\":100,\"capacity\":8192,\"freeSpace\":4000}]}}]}",
+          "extendInfo": {
+            "serialNumber": "QA-477",
+            "transport": null,
+            "expires": 0,
+            "password": null,
+            "streamMode": "UDP",
+            "charset": "UTF-8",
+            "deviceInfo": null,
+            "deviceStatus": null,
+            "ptzPosition": null,
+            "presets": null,
+            "config": null,
+            "configDownload": null,
+            "sdCardStatus": "{\"items\":[{\"id\":1,\"status\":\"NORMAL\",\"formatProgress\":100,\"capacity\":8192,\"freeSpace\":4000}]}"
+          },
+          "startupExample": null,
+          "startupHistory": null
+        }
+      }
+    },
+    "device": {
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/device/get/41",
+        "headers": {
+          "Authorization": "Bearer {{reader}}"
+        }
+      },
+      "status": 200,
+      "body": {
+        "code": 0,
+        "msg": "操作成功",
+        "data": {
+          "id": 41,
+          "createTime": null,
+          "updateTime": null,
+          "deviceId": "34020000001320000881",
+          "status": 1,
+          "statusName": "在线",
+          "name": "示例国标摄像头",
+          "ip": null,
+          "port": null,
+          "registerTime": null,
+          "keepaliveTime": null,
+          "serverIp": null,
+          "type": 1,
+          "typeName": "GB28181国标协议摄像头",
+          "subType": 1,
+          "subTypeName": "网络摄像头",
+          "protocol": 1,
+          "protocolName": "GB28181国标协议",
+          "channelCount": null,
+          "subscription": null,
+          "extend": "{\"serialNumber\":\"QA-477\",\"legacy\":null,\"gb28181EventResults\":[{\"type\":\"Notify.UpgradeResult\",\"targetId\":\"34020000001320000881\",\"timestampMs\":1780000000004,\"result\":{\"upgradeResult\":\"OK\"}},{\"type\":\"Notify.VideoUpload\",\"targetId\":\"34020000001320000881\",\"timestampMs\":1780000000006,\"result\":{\"time\":\"2026-04-11T10:00:01\"}},{\"type\":\"Response.SdCardStatus\",\"targetId\":\"34020000001320000881\",\"timestampMs\":1780000000000,\"result\":{\"items\":[{\"id\":1,\"status\":\"NORMAL\",\"formatProgress\":100,\"capacity\":8192,\"freeSpace\":4000}]}}]}",
+          "extendInfo": {
+            "serialNumber": "QA-477",
+            "transport": null,
+            "expires": 0,
+            "password": null,
+            "streamMode": "UDP",
+            "charset": "UTF-8",
+            "deviceInfo": null,
+            "deviceStatus": null,
+            "ptzPosition": null,
+            "presets": null,
+            "config": null,
+            "configDownload": null,
+            "sdCardStatus": "{\"items\":[{\"id\":1,\"status\":\"NORMAL\",\"formatProgress\":100,\"capacity\":8192,\"freeSpace\":4000}]}"
+          },
+          "startupExample": null,
+          "startupHistory": null
+        }
+      }
+    },
+    "upgrade": {
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/device/get/41",
+        "headers": {
+          "Authorization": "Bearer {{reader}}"
+        }
+      },
+      "status": 200,
+      "body": {
+        "code": 0,
+        "msg": "操作成功",
+        "data": {
+          "id": 41,
+          "createTime": null,
+          "updateTime": null,
+          "deviceId": "34020000001320000881",
+          "status": 1,
+          "statusName": "在线",
+          "name": "示例国标摄像头",
+          "ip": null,
+          "port": null,
+          "registerTime": null,
+          "keepaliveTime": null,
+          "serverIp": null,
+          "type": 1,
+          "typeName": "GB28181国标协议摄像头",
+          "subType": 1,
+          "subTypeName": "网络摄像头",
+          "protocol": 1,
+          "protocolName": "GB28181国标协议",
+          "channelCount": null,
+          "subscription": null,
+          "extend": "{\"serialNumber\":\"QA-477\",\"legacy\":null,\"gb28181EventResults\":[{\"type\":\"Notify.UpgradeResult\",\"targetId\":\"34020000001320000881\",\"timestampMs\":1780000000004,\"result\":{\"upgradeResult\":\"OK\"}}]}",
+          "extendInfo": {
+            "serialNumber": "QA-477",
+            "transport": null,
+            "expires": 0,
+            "password": null,
+            "streamMode": "UDP",
+            "charset": "UTF-8",
+            "deviceInfo": null,
+            "deviceStatus": null,
+            "ptzPosition": null,
+            "presets": null,
+            "config": null,
+            "configDownload": null,
+            "sdCardStatus": null
+          },
+          "startupExample": null,
+          "startupHistory": null
+        }
+      }
+    },
+    "anonymous": {
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/device/get/41",
+        "headers": {}
+      },
+      "status": 401,
+      "body": {
+        "code": 401,
+        "msg": "未登录或 token 已过期"
+      }
+    },
+    "missing": {
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/device/get/910",
+        "headers": {
+          "Authorization": "Bearer {{reader}}"
+        }
+      },
+      "status": 200,
+      "body": {
+        "code": 500,
+        "msg": "设备不存在"
+      }
+    }
+  }
+}

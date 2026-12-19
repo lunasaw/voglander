@@ -36,6 +36,7 @@ import io.github.lunasaw.voglander.manager.domaon.dto.DeviceChannelDTO;
 import io.github.lunasaw.voglander.manager.event.ProtocolEventHandler;
 import io.github.lunasaw.voglander.manager.manager.DeviceChannelManager;
 import io.github.lunasaw.voglander.manager.manager.DeviceManager;
+import io.github.lunasaw.voglander.manager.manager.GbEventResultManager;
 import io.github.lunasaw.voglander.manager.manager.DevicePositionManager;
 import io.github.lunasaw.voglander.manager.manager.DeviceSubscriptionManager;
 import io.github.lunasaw.voglander.manager.manager.MediaSessionManager;
@@ -70,6 +71,9 @@ public class Gb28181ProtocolHandler implements ProtocolEventHandler {
 
     @Autowired
     private DeviceManager         deviceManager;
+
+    @Autowired(required = false)
+    private GbEventResultManager eventResults;
 
     @Autowired
     private DeviceChannelManager  deviceChannelManager;
@@ -156,6 +160,10 @@ public class Gb28181ProtocolHandler implements ProtocolEventHandler {
             case "Notify.UpgradeResult":
             case "Notify.SnapShotFinished":
             case "Notify.VideoUpload":
+                if (eventResults != null) {
+                    eventResults.accept(event);
+                    break;
+                }
                 log.info("设备通知事件, type={}, deviceId={}", event.type(), event.deviceId());
                 break;
 
@@ -191,6 +199,11 @@ public class Gb28181ProtocolHandler implements ProtocolEventHandler {
             case "Response.HomePosition":
             case "Response.CruiseTrackList":
             case "Response.CruiseTrack":
+                if (eventResults != null) {
+                    eventResults.accept(event);
+                    break;
+                }
+                // Fall through to the existing log-only path when disabled.
             case "Response.Subscribe":
             case "Response.DeviceInfoError":
             case "Response.DeviceInfoRequest":

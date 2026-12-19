@@ -50,6 +50,9 @@ public class DeviceController {
     @Autowired
     private DeviceManager deviceManager;
 
+    @Autowired(required = false)
+    private GbEventResultView eventResults;
+
     @Autowired
     private DeviceRegistrationManager registrations;
 
@@ -127,6 +130,7 @@ public class DeviceController {
             return AjaxResult.error("设备不存在");
         }
         DeviceVO deviceVO = DeviceVO.convertVO(deviceDTO);
+        if (eventResults != null) eventResults.apply(deviceDTO, deviceVO);
         return AjaxResult.success(deviceVO);
     }
 
