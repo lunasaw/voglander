@@ -85,8 +85,8 @@ class RecordingStorageContractTest {
             assertEquals(DIGEST, HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes)));
             samples = json.readTree(bytes);
         }
-        when(auth.getUserByToken("admin")).thenReturn(actor(1));
-        when(auth.getUserByToken("member")).thenReturn(actor(2));
+        when(auth.getUserByToken("contract-admin")).thenReturn(actor(1));
+        when(auth.getUserByToken("contract-member")).thenReturn(actor(2));
         when(users.hasEnabledUserGrant(1L, "Media:Node:List")).thenReturn(true);
         when(users.hasEnabledUserGrant(1L, "Device:Cmd:Live")).thenReturn(true);
         when(clock.millis()).thenReturn(NOW);
@@ -172,11 +172,11 @@ class RecordingStorageContractTest {
     }
 
     private void read(String action, String example) throws Exception {
-        expect(get(URL + action).header("Authorization", "Bearer admin"), example);
+        expect(get(URL + action).header("Authorization", "Bearer contract-admin"), example);
     }
 
     private void write(String input, String expected) throws Exception {
-        expect(put(URL + "policy").header("Authorization", "Bearer admin").contentType(MediaType.APPLICATION_JSON)
+        expect(put(URL + "policy").header("Authorization", "Bearer contract-admin").contentType(MediaType.APPLICATION_JSON)
             .content(samples.required("requests").required(input).asText()), expected);
     }
 
@@ -208,9 +208,13 @@ class RecordingStorageContractTest {
     @Test
     void apifoxScenario() throws Exception {
         expect(get(URL + "capacity"), "401");
-        expect(get(URL + "policy").header("Authorization", "Bearer member"), "403");
-        expect(get(BASE + "node-missing/capacity").header("Authorization", "Bearer admin"), "404");
-        expect(get(BASE + "node-down/capacity").header("Authorization", "Bearer admin"), "503");
+        // b3-484-denied submits the same JSON bytes as the later administrator save.
+        expect(put(URL + "policy").header("Authorization", "Bearer contract-member").contentType(MediaType.APPLICATION_JSON)
+            .content(samples.required("requests").required("save").asText()), "403");
+        read("policy", "initial");
+        expect(get(URL + "policy").header("Authorization", "Bearer contract-member"), "403");
+        expect(get(BASE + "node-missing/capacity").header("Authorization", "Bearer contract-admin"), "404");
+        expect(get(BASE + "node-down/capacity").header("Authorization", "Bearer contract-admin"), "503");
         read("capacity", "capacity");
         read("policy", "initial");
         write("invalid", "400");
@@ -260,8 +264,8 @@ class RecordingStorageContractTest {
 
     @Test
     void authorizationAndAmbiguousInput() throws Exception {
-        expect(get(URL + "capacity").param("token", "admin"), "401");
-        expect(get(URL + "policy").header("Authorization", "Bearer admin").param("nodeId", NODE), "400");
+        expect(get(URL + "capacity").param("token", "contract-admin"), "401");
+        expect(get(URL + "policy").header("Authorization", "Bearer contract-admin").param("nodeId", NODE), "400");
         when(users.hasEnabledUserGrant(1L, "Media:Node:List")).thenReturn(false);
         write("save", "403");
         when(users.hasEnabledUserGrant(1L, "Media:Node:List")).thenReturn(true);
