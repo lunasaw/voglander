@@ -17,6 +17,11 @@ server:
   port: 8181
 
 voglander:
+  device-export:
+    enabled: false
+    max-rows: 100000
+    max-bytes: 8388608
+    retention-hours: 24
   image:
     thumbnail:
       enabled: true

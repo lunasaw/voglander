@@ -165,7 +165,9 @@ final class BizTaskWorker implements BusinessTaskExecutionWorker {
             throw new ServiceException(ServiceExceptionEnum.TASK_PAYLOAD_INVALID)
                 .setDetailMessage("Persisted task payload version is invalid");
         }
-        LongTaskHandler handler = handlerRegistry.require(task.getTaskType(), payloadVersion);
+        LongTaskHandler handler = TaskConstant.isDeviceExport(task.getTaskType(), task.getSubjectType())
+            ? handlerRegistry.requireSubject(task.getTaskType(), task.getSubjectType(), payloadVersion)
+            : handlerRegistry.require(task.getTaskType(), payloadVersion);
         if (!task.getTaskType().equals(handler.taskType())) {
             throw handlerFailure("Resolved Handler type does not match persisted task type");
         }
@@ -215,6 +217,13 @@ final class BizTaskWorker implements BusinessTaskExecutionWorker {
             } catch (RuntimeException compensationFailure) {
                 log.error("Business-task provider compensation failed: taskType={}, executionId={}, compensationType={}",
                     task.getTaskType(), execution.getExecutionId(), compensationFailure.getClass().getSimpleName());
+            }
+            if (TaskConstant.isDeviceExport(task.getTaskType(), task.getSubjectType())) {
+                var decision = RetryDecision.permanent("EXPORT_COMMIT_FAILED", "设备清单保存失败");
+                var failed = failureEvent(execution, decision, finishedAt);
+                TaskWriteContention.retry(() -> completionManager.completeFailure(failureCommand(execution, finishedAt),
+                    decision.failureCode(), decision.failureMessage(), failed));
+                return;
             }
             throw completionFailure;
         }

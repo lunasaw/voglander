@@ -139,3 +139,14 @@ voglander:
   command:
     affinity-route:
       enabled: ${local.command.affinity-route.enabled:false}
+
+# IPTV metadata only. Enabling scheduled or manual synchronization also requires the business task runtime.
+iptv:
+  api:
+    enable: false
+    base-url: https://iptv-org.github.io/api
+    timeout: 30000
+    retry-times: 3
+    retry-delay-ms: 5000
+    sync-cron: "0 0 2 * * ?"
+    sync-mode: incremental

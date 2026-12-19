@@ -17,6 +17,7 @@ public class BusinessTaskSseEventListener {
     @EventListener
     public void onCommitted(BusinessTaskSseEvent event) {
         if (event == null || event.getTopic() == null
+            || TaskConstant.isDomainOnly(event.getTaskType())
             || TaskConstant.isPrivateVisionPluginType(event.getTaskType())) {
             return;
         }

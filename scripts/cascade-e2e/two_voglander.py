@@ -588,7 +588,12 @@ def main():
             verify_regional(upper,lower,camera,asset)
         return
     if os.environ.get('CASCADE_PROFILEG_VERIFY') == 'true':
-        verify_profile_g(upper,camera)
+        if os.getenv("CASCADE_PROFILEG_CONTROL_VERIFY") == "true":
+            import sys
+            import profile_g_controls
+            profile_g_controls.verify(sys.modules[__name__], upper, camera)
+        else:
+            verify_profile_g(upper,camera)
         return
     if os.environ.get('CASCADE_GUARD_VERIFY') == 'true':
         verify_unsupported_onvif_guard(upper)

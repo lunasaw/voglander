@@ -1,61 +1,114 @@
--- ============================================================================================
--- 1.0.10 菜单结构调整：修复ID冲突，将级联通道管理移至设备管理下
--- ============================================================================================
-
--- 步骤1：删除旧的级联管理目录（ID=600会与任务管理冲突）
-DELETE FROM tb_role_menu WHERE menu_id IN (600, 601, 602, 60101, 60102, 60103, 60104, 60201, 60202, 60203);
-DELETE FROM tb_menu WHERE id IN (60203, 60202, 60201, 60104, 60103, 60102, 60101, 602, 601, 600);
-
--- 步骤2：将级联平台管理（601）和级联通道管理（602）作为设备管理的子菜单插入
-INSERT INTO tb_menu (id, parent_id, menu_code, menu_name, menu_type, path, component, icon, sort_order, status,
-                     permission, meta)
+-- 1.0.10 级联菜单转移至设备管理，任务菜单使用 800 系列。
+-- 仅在停写、备份并验证恢复后执行。使用 mysql 批处理，严禁 --force，失败后断开并按备份恢复已提交的 DDL。
+-- 连接私有计划表。id 为全量库目标，source_id 为应有的旧记录，NULL 只允许整组缺失。
+CREATE TEMPORARY TABLE IF NOT EXISTS vog_menu_plan (
+    id BIGINT PRIMARY KEY, parent_id BIGINT, menu_code VARCHAR(64), menu_name VARCHAR(255), menu_type INTEGER,
+    path VARCHAR(255), component VARCHAR(255), icon VARCHAR(255), sort_order INTEGER, status INTEGER,
+    permission VARCHAR(255), meta VARCHAR(512), source_id BIGINT, source_parent BIGINT, source_path VARCHAR(255)
+);
+-- 冲突才重复写入 0，由唯一键中止执行，避免依赖可关闭的 CHECK。
+CREATE TEMPORARY TABLE IF NOT EXISTS vog_menu_guard (conflict_key INTEGER UNIQUE);
+DELETE FROM vog_menu_plan;
+DELETE FROM vog_menu_guard;
+INSERT INTO vog_menu_guard VALUES (0);
+INSERT INTO vog_menu_plan (id, parent_id, menu_code, menu_name, menu_type, path, component, icon, sort_order,
+                           status, permission, meta)
 VALUES
+(500, 0, 'Device', 'device.menu', 1, '/device', '', '', 0, 1, '', NULL),
+(600, 0, 'Cascade', 'cascade.title', 1, '/cascade', '', '', 0, 1, '', NULL),
 (601, 500, 'CascadePlatform', 'cascade.platform.title', 2, '/device/cascade/platform', '/cascade/platform/list',
  'mdi:server-network-outline', 3, 1, 'Cascade:Platform:List',
- JSON_OBJECT('icon', 'mdi:server-network-outline', 'title', 'cascade.platform.title', 'hideInMenu', false)),
+ '{"icon": "mdi:server-network-outline", "title": "cascade.platform.title", "hideInMenu": false}'),
 (602, 500, 'CascadeChannel', 'cascade.channel.title', 2, '/device/cascade/channel', '/cascade/channel/list',
  'mdi:swap-horizontal', 4, 1, 'Cascade:Channel:List',
- JSON_OBJECT('icon', 'mdi:swap-horizontal', 'title', 'cascade.channel.title', 'hideInMenu', false));
-
--- 步骤3：插入级联平台和通道的按钮权限
-INSERT INTO tb_menu (id, parent_id, menu_code, menu_name, menu_type, path, component, icon, sort_order, status,
-                     permission, meta)
-VALUES
+ '{"icon": "mdi:swap-horizontal", "title": "cascade.channel.title", "hideInMenu": false}'),
 (60101, 601, 'CascadePlatformCreate', 'cascade.platform.create', 3, null, null, '', 1, 1, 'Cascade:Platform:Create',
- JSON_OBJECT('title', 'cascade.platform.create', 'hideInMenu', true)),
+ '{"title": "cascade.platform.create", "hideInMenu": true}'),
 (60102, 601, 'CascadePlatformEdit', 'cascade.platform.edit', 3, null, null, '', 2, 1, 'Cascade:Platform:Edit',
- JSON_OBJECT('title', 'cascade.platform.edit', 'hideInMenu', true)),
+ '{"title": "cascade.platform.edit", "hideInMenu": true}'),
 (60103, 601, 'CascadePlatformDelete', 'cascade.platform.delete', 3, null, null, '', 3, 1, 'Cascade:Platform:Delete',
- JSON_OBJECT('title', 'cascade.platform.delete', 'hideInMenu', true)),
+ '{"title": "cascade.platform.delete", "hideInMenu": true}'),
 (60104, 601, 'CascadePlatformStatus', 'cascade.platform.status', 3, null, null, '', 4, 1, 'Cascade:Platform:Status',
- JSON_OBJECT('title', 'cascade.platform.status', 'hideInMenu', true)),
+ '{"title": "cascade.platform.status", "hideInMenu": true}'),
 (60201, 602, 'CascadeChannelCreate', 'cascade.channel.create', 3, null, null, '', 1, 1, 'Cascade:Channel:Create',
- JSON_OBJECT('title', 'cascade.channel.create', 'hideInMenu', true)),
+ '{"title": "cascade.channel.create", "hideInMenu": true}'),
 (60202, 602, 'CascadeChannelEdit', 'cascade.channel.edit', 3, null, null, '', 2, 1, 'Cascade:Channel:Edit',
- JSON_OBJECT('title', 'cascade.channel.edit', 'hideInMenu', true)),
+ '{"title": "cascade.channel.edit", "hideInMenu": true}'),
 (60203, 602, 'CascadeChannelDelete', 'cascade.channel.delete', 3, null, null, '', 3, 1, 'Cascade:Channel:Delete',
- JSON_OBJECT('title', 'cascade.channel.delete', 'hideInMenu', true));
-
--- 步骤4：删除旧的任务管理菜单（如果存在ID=600/601冲突）
-DELETE FROM tb_role_menu WHERE menu_id IN (600, 601, 60101, 60102) AND menu_id IN (SELECT id FROM tb_menu WHERE menu_code = 'TaskManagement' OR parent_id IN (SELECT id FROM tb_menu WHERE menu_code = 'TaskManagement'));
-DELETE FROM tb_menu WHERE menu_code IN ('TaskQuery', 'TaskControl') AND parent_id IN (SELECT id FROM tb_menu WHERE menu_code = 'TaskCenter' AND parent_id IN (SELECT id FROM tb_menu WHERE menu_code = 'TaskManagement'));
-DELETE FROM tb_menu WHERE menu_code = 'TaskCenter' AND parent_id IN (SELECT id FROM tb_menu WHERE menu_code = 'TaskManagement');
-DELETE FROM tb_menu WHERE menu_code = 'TaskManagement';
-
--- 步骤5：插入任务管理菜单（使用新ID 800系列）
-INSERT INTO tb_menu (id, parent_id, menu_code, menu_name, menu_type, path, component, icon, sort_order, status,
-                     permission, meta)
-VALUES
+ '{"title": "cascade.channel.delete", "hideInMenu": true}'),
 (800, 0, 'TaskManagement', 'task.management.title', 1, '/task', 'BasicLayout', 'lucide:list-checks', 6, 1, '',
- JSON_OBJECT('icon', 'lucide:list-checks', 'title', 'task.management.title', 'order', 6)),
+ '{"icon": "lucide:list-checks", "title": "task.management.title", "order": 6}'),
 (801, 800, 'TaskCenter', 'task.center.title', 2, '/task/center', '/task/center/list', 'lucide:activity', 1, 1,
- 'Task:Query', JSON_OBJECT('icon', 'lucide:activity', 'title', 'task.center.title')),
+ 'Task:Query', '{"icon": "lucide:activity", "title": "task.center.title"}'),
 (80101, 801, 'TaskQuery', 'task.action.query', 3, NULL, NULL, '', 1, 1, 'Task:Query',
- JSON_OBJECT('title', 'task.action.query', 'hideInMenu', true)),
+ '{"title": "task.action.query", "hideInMenu": true}'),
 (80102, 801, 'TaskControl', 'task.action.control', 3, NULL, NULL, '', 2, 1, 'Task:Control',
- JSON_OBJECT('title', 'task.action.control', 'hideInMenu', true));
+ '{"title": "task.action.control", "hideInMenu": true}');
 
--- 步骤6：为管理员角色分配所有新菜单权限
-INSERT IGNORE INTO tb_role_menu (role_id, menu_id)
-SELECT 1, id FROM tb_menu
-WHERE id IN (601, 602, 60101, 60102, 60103, 60104, 60201, 60202, 60203, 800, 801, 80101, 80102);
+UPDATE vog_menu_plan SET source_id = id, source_parent = parent_id, source_path = path
+WHERE id <> 600 OR EXISTS (SELECT 1 FROM tb_menu WHERE menu_code = 'Cascade');
+UPDATE vog_menu_plan SET source_id = NULL WHERE id IN (601, 602, 60101, 60102, 60103, 60104, 60201, 60202, 60203)
+    AND NOT EXISTS (SELECT 1 FROM tb_menu WHERE menu_code IN ('Cascade', 'CascadePlatform'));
+UPDATE vog_menu_plan SET source_id = NULL WHERE id IN (800, 801, 80101, 80102)
+    AND NOT EXISTS (SELECT 1 FROM tb_menu WHERE menu_code = 'TaskManagement');
+UPDATE vog_menu_plan SET source_parent = 600, source_path = substr(path, 8)
+WHERE id IN (601, 602) AND EXISTS (SELECT 1 FROM tb_menu WHERE id = 600 AND menu_code = 'Cascade');
+UPDATE vog_menu_plan SET source_id = CASE id WHEN 800 THEN 600 WHEN 801 THEN 601 WHEN 80101 THEN 60101 ELSE 60102 END,
+    source_parent = CASE parent_id WHEN 800 THEN 600 WHEN 801 THEN 601 ELSE 0 END
+WHERE id IN (800, 801, 80101, 80102) AND EXISTS (SELECT 1 FROM tb_menu WHERE id = 600 AND menu_code = 'TaskManagement');
+
+-- 双向核对编号、编码及父子关系。未知子项、残缺组、混合权限、孤立授权均先报错，不能猜测归属。
+INSERT INTO vog_menu_guard
+SELECT CASE WHEN m.id = p.source_id AND m.parent_id = p.source_parent AND m.menu_type = p.menu_type
+    AND m.status IN (0, 1)
+    AND CAST(m.menu_code AS BINARY(255)) = CAST(p.menu_code AS BINARY(255))
+    AND CAST(m.permission AS BINARY(255)) = CAST(p.permission AS BINARY(255))
+    AND (CAST(m.path AS BINARY(255)) = CAST(p.source_path AS BINARY(255)) OR (m.path IS NULL AND p.source_path IS NULL))
+    AND (CAST(m.component AS BINARY(255)) = CAST(p.component AS BINARY(255)) OR (m.component IS NULL AND p.component IS NULL)) THEN NULL ELSE 0 END
+FROM tb_menu m LEFT JOIN vog_menu_plan p ON LOWER(TRIM(m.menu_code)) = LOWER(p.menu_code)
+WHERE p.id IS NOT NULL OR m.id IN (500, 600, 601, 602, 60101, 60102, 60103, 60104, 60201, 60202, 60203, 800, 801, 80101, 80102)
+    OR m.parent_id IN (600, 601, 602, 60101, 60102, 60103, 60104, 60201, 60202, 60203, 800, 801, 80101, 80102);
+INSERT INTO vog_menu_guard
+SELECT 0 FROM vog_menu_plan p LEFT JOIN tb_menu m ON m.id = p.source_id AND m.menu_code = p.menu_code
+WHERE p.source_id IS NOT NULL AND m.id IS NULL;
+-- 路径排除已确认的源行；名称仅校验本步新增菜单和按钮。两者均按菜单列原值比较。
+INSERT INTO vog_menu_guard
+SELECT 0 FROM tb_menu m JOIN vog_menu_plan p
+    ON (p.id IN (601, 602, 800, 801) AND m.path = p.path AND (p.source_id IS NULL OR m.id <> p.source_id))
+    OR (p.id NOT IN (500, 600) AND p.source_id IS NULL AND m.menu_name = p.menu_name);
+INSERT INTO vog_menu_guard
+SELECT 0 FROM tb_role_menu r LEFT JOIN tb_menu m ON r.menu_id = m.id
+WHERE m.id IS NULL AND r.menu_id IN (500, 600, 601, 602, 60101, 60102, 60103, 60104, 60201, 60202, 60203, 800, 801, 80101, 80102);
+INSERT INTO vog_menu_guard
+SELECT 0 FROM tb_menu c JOIN tb_menu d ON d.id = 500
+WHERE c.menu_code = 'Cascade' AND c.status <> d.status;
+
+BEGIN;
+
+-- 只移动经校验的四条旧任务记录及对应授权，保留原有状态、自定义字段和撤权。
+UPDATE tb_role_menu r JOIN vog_menu_plan p ON r.menu_id = p.source_id
+SET r.menu_id = p.id WHERE p.source_id <> p.id;
+UPDATE tb_menu m JOIN vog_menu_plan p ON m.id = p.source_id
+SET m.id = p.id, m.parent_id = p.parent_id WHERE p.source_id <> p.id;
+
+-- 仅旧级联目录要合并至无权限的设备目录。先去重同一角色的目录关系，页面和按钮原位保留。
+UPDATE tb_menu SET parent_id = 500, path = CASE id WHEN 601 THEN '/device/cascade/platform' ELSE '/device/cascade/channel' END,
+    sort_order = CASE WHEN id = 601 AND sort_order = 1 THEN 3 WHEN id = 602 AND sort_order = 2 THEN 4 ELSE sort_order END
+WHERE id IN (601, 602) AND parent_id = 600 AND menu_code IN ('CascadePlatform', 'CascadeChannel');
+DELETE old_root FROM tb_role_menu old_root JOIN tb_role_menu device
+    ON device.role_id = old_root.role_id AND device.menu_id = 500
+WHERE old_root.menu_id = 600 AND EXISTS (SELECT 1 FROM tb_menu WHERE id = 600 AND menu_code = 'Cascade');
+UPDATE tb_role_menu SET menu_id = 500 WHERE menu_id = 600
+    AND EXISTS (SELECT 1 FROM tb_menu WHERE id = 600 AND menu_code = 'Cascade');
+DELETE c FROM tb_menu c LEFT JOIN tb_menu child ON child.parent_id = c.id
+    LEFT JOIN tb_role_menu r ON r.menu_id = c.id
+WHERE c.id = 600 AND c.menu_code = 'Cascade' AND child.id IS NULL AND r.menu_id IS NULL;
+
+-- 只为首次安装的整组写入种子与管理员关系，重跑不补回已撤销的授权。
+INSERT INTO tb_menu (id, parent_id, menu_code, menu_name, menu_type, path, component, icon, sort_order,
+                     status, permission, meta)
+SELECT id, parent_id, menu_code, menu_name, menu_type, path, component, icon, sort_order, status, permission, meta
+FROM vog_menu_plan WHERE id IN (601, 602, 60101, 60102, 60103, 60104, 60201, 60202, 60203, 800, 801, 80101, 80102) AND source_id IS NULL;
+INSERT INTO tb_role_menu (role_id, menu_id)
+SELECT 1, id FROM vog_menu_plan WHERE id NOT IN (500, 600) AND source_id IS NULL;
+COMMIT;

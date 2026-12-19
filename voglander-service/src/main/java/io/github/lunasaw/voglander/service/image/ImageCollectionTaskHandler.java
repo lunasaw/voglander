@@ -199,8 +199,8 @@ public class ImageCollectionTaskHandler implements LongTaskHandler {
             stage = "snapshot";
             long snapshotStarted = System.nanoTime();
             authorizeRegionChild(taskId, config);
-            try (SnapshotContent snapshot = snapshotAdapter.capture(new MediaSnapshotCommand(lease.getNodeServerId(), lease.getSnapshotUrl(),
-                properties.getSnapshot().getTimeoutSeconds()))) {
+            try (SnapshotContent snapshot = snapshotAdapter.capture(MediaSnapshotCommand.forImageCollection(
+                lease.getNodeServerId(), lease.getSnapshotUrl(), properties.getSnapshot().getTimeoutSeconds()))) {
                 stage = "stage_image";
                 staged = storage.stage(new ImageStageCommand(assetId, properties.getStorage().getWorkerNode(),
                     properties.getStorage().getMaxUploadBytes()), snapshot.inputStream());

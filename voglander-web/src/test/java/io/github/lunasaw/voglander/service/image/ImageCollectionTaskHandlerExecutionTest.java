@@ -11,6 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.time.Instant;
 import java.lang.reflect.Field;
 import java.util.concurrent.ConcurrentHashMap;
@@ -258,6 +259,32 @@ class ImageCollectionTaskHandlerExecutionTest {
         assertTrue(handler.classify(failure, null).isRetryable());
         verify(media).stopLive("stream-failure");
         org.mockito.Mockito.verifyNoInteractions(storage);
+    }
+
+    @Test
+    void execute_shouldRetrySnapshotIOExceptionAndReleaseOnlyItsLeaseBeforeStaging() throws Exception {
+        ImageCollectionTaskHandler handler = wiredOnlineHandler("btask-placeholder");
+        var media = mock(io.github.lunasaw.voglander.service.live.MediaPlayService.class);
+        when(leaseService.acquire("device-1", "channel-1"))
+            .thenReturn(new CaptureStreamLease(media, "stream-shared", "node-1", "http://camera/live.flv"));
+        when(snapshotAdapter.capture(any(MediaSnapshotCommand.class)))
+            .thenThrow(new IOException("ZLM returned its default snapshot placeholder"));
+
+        IOException failure = assertThrows(IOException.class,
+            () -> handler.execute(context("btask-placeholder", "bexec-placeholder"), payload("device-1", "channel-1")));
+        var decision = handler.classify(failure, null);
+        assertTrue(decision.isRetryable());
+        assertEquals("IMAGE_HANDLER_FAILED", decision.failureCode());
+        assertEquals("image collection failed", decision.failureMessage());
+        var request = org.mockito.ArgumentCaptor.forClass(MediaSnapshotCommand.class);
+        verify(snapshotAdapter).capture(request.capture());
+        assertTrue(request.getValue().rejectPlaceholder());
+        assertEquals("node-1", request.getValue().nodeServerId());
+        assertEquals("http://camera/live.flv", request.getValue().snapshotUrl());
+        assertEquals(new ImageProperties().getSnapshot().getTimeoutSeconds(), request.getValue().timeoutSeconds());
+        verify(media).stopLive("stream-shared");
+        org.mockito.Mockito.verifyNoMoreInteractions(media);
+        org.mockito.Mockito.verifyNoInteractions(storage, validation, participant);
     }
 
     @Test

@@ -116,6 +116,7 @@ jobs:
           export PATH="$JAVA_HOME/bin:$PATH"
           if git diff --name-only "$GOV_BASE" HEAD | grep -E '(RedisLockUtil|UserManager|RoleManager|LockProtectionTest)\.java$|^scripts/governance/data/' >/dev/null; then
             if ! command -v redis-server; then
+              sudo apt-get update -qq
               sudo apt-get install -y redis-tools
               (cd "$RUNNER_TEMP" && apt-get download redis-server redis-tools && \
                 dpkg-deb -x redis-server*.deb redis-local && dpkg-deb -x redis-tools*.deb redis-local)
