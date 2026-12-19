@@ -80,6 +80,18 @@ def regular(name):
     return path.is_file() and path.resolve() == Path.cwd() / path
 
 
+def check_reviewed_text(revision, path):
+    # Git's numstat can report text when a NUL occurs beyond its initial sample.
+    blob = f'{revision}:{path}'
+    with subprocess.Popen(['git', 'cat-file', 'blob', blob], stdout=subprocess.PIPE, encoding='utf-8') as proc:
+        try:
+            while chunk := proc.stdout.read(65536):
+                require('\0' not in chunk, f'NUL in reviewed asset {blob}')
+        except UnicodeDecodeError as error:
+            raise ValueError(f'invalid UTF-8 in reviewed asset {blob}') from error
+    require(proc.returncode == 0, f'cannot read reviewed asset {blob}')
+
+
 def read_selection(name, data, changed_stats, groups):
     require(data.keys() <= {'reason', 'files', 'tests', 'fixture', 'assets', 'counts'}
             and isinstance(data.get('reason'), str) and data['reason'].strip(), 'invalid fields or missing reason')
@@ -191,6 +203,9 @@ def plan(event, base, head):
         edited = {path for header, path in zip(records[::2], records[1::2])
                   if header.startswith((':100644 100644 ', ':100755 100755 ')) and regular(path)}
         require(edited == reviewed, 'reviewed assets require in-place edits of regular files with unchanged mode')
+        for path in sorted(reviewed):
+            check_reviewed_text(base, path)
+            check_reviewed_text(head, path)
     require(manifests, 'missing changed .github/backend-tests/<issue>.json for this diff')
     covered, groups = set(), {}
     changed_stats = {f: stats[f] for f in changed}

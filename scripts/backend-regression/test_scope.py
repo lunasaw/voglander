@@ -343,6 +343,38 @@ class Selection(Isolated):
         with self.assertRaisesRegex(ValueError, 'in-place'):
             scope.plan('push', self.base, self.commit())
 
+    def test_zlm_and_menu_edits_check_both_complete_git_blobs(self):
+        path = 'sql/migration/mysql/1.0.9-durable-business-task-engine.sql'
+        # Keep the regression past Git's binary detection window even if the migration shrinks.
+        original = (ROOT / path).read_bytes().ljust(9591, b' ')
+        write('deploy/single-site/zlm.ini', 'unchanged\x00')
+        write(path, '')
+        selection = dict(files=[path, SUITE], reason='long text', assets=['Case.test_config'])
+        expected = ('assets', {'assets:42': ['Case.test_config']})
+        for label, modified, valid in (
+                ('Chinese', original + '-- 菜单\n'.encode(), True),
+                ('NUL inside', original[:9000] + b'\x00' + original[9000:], False),
+                ('NUL at end', original + b'\x00', False),
+                ('invalid UTF-8', original + b'\xff\xfe', False),
+                ('truncated UTF-8', original + b'\xe4\xb8', False)):
+            for reverse in (False, True):
+                before, after = (modified, original) if reverse else (original, modified)
+                Path(path).write_bytes(before)
+                Path(MANIFEST).unlink(missing_ok=True)
+                write(SUITE, 'old check\n')
+                base = self.commit()
+                Path(path).write_bytes(after)
+                write(MANIFEST, json.dumps(selection))
+                write(SUITE, 'new check\n')
+                head = self.commit()
+                for event in ('pull_request', 'push'):
+                    with self.subTest(label=label, reverse=reverse, event=event):
+                        if valid:
+                            self.assertEqual(scope.plan(event, base, head), expected)
+                        else:
+                            with self.assertRaises(ValueError):
+                                scope.plan(event, base, head)
+
     def test_zlm_and_menu_edits_require_changed_suite_and_exact_manifest(self):
         git('config', 'core.filemode', 'true')
         path = 'sql/migration/mysql/1.0.10-menu-restructure.sql'
