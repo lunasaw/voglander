@@ -1,5 +1,6 @@
 -- Voglander 1.0.9 durable business-task core migration (SQLite)
 -- 仅在停写、备份并验证恢复后执行。须在外层事务内执行，命令行使用 sqlite3 -bail，失败即回滚。
+-- 直接执行前不得留有旧导出表（含空表）。备份后由 SqliteBusinessTaskSchemaMigrator 核对并按授权移除。
 -- 连接私有计划表。id 为全量库目标，source_id 为应有的旧记录，NULL 只允许整组缺失。
 CREATE TEMPORARY TABLE IF NOT EXISTS temp.vog_menu_plan (
     id BIGINT PRIMARY KEY, parent_id BIGINT, menu_code VARCHAR(64), menu_name VARCHAR(255), menu_type INTEGER,
@@ -52,16 +53,18 @@ UPDATE temp.vog_menu_plan SET source_id = CASE id WHEN 800 THEN 600 WHEN 801 THE
     source_parent = CASE parent_id WHEN 800 THEN 600 WHEN 801 THEN 601 ELSE 0 END
 WHERE id IN (800, 801, 80101, 80102) AND EXISTS (SELECT 1 FROM tb_menu WHERE id = 600 AND menu_code = 'TaskManagement');
 
--- 双向核对编号、编码及父子关系。未知子项、残缺组、混合权限、孤立授权均先报错，不能猜测归属。
--- 预检与成功标记同一条写入，任一冲突都会撤销标记。
+-- 预检时解析所有目标列，双向核对菜单归属、父子关系及孤立授权，整份计划通过才写入 1。
 INSERT INTO temp.vog_menu_guard
-SELECT 1
+SELECT CASE WHEN count(*) = 15 THEN 1 ELSE 0 END FROM temp.vog_menu_plan
+UNION ALL
+SELECT 0 FROM main.sqlite_master WHERE name = 'tb_export_task' COLLATE NOCASE
 UNION ALL
 SELECT CASE WHEN m.id = p.source_id AND m.parent_id = p.source_parent AND m.menu_type = p.menu_type
     AND m.status IN (0, 1)
     AND m.menu_code = p.menu_code AND m.permission = p.permission
     AND m.path IS p.source_path AND m.component IS p.component THEN NULL ELSE 0 END
-FROM tb_menu m LEFT JOIN temp.vog_menu_plan p ON LOWER(TRIM(m.menu_code)) = LOWER(p.menu_code)
+FROM (SELECT id, parent_id, menu_code, menu_name, menu_type, path, component, icon, sort_order, status, permission, meta
+      FROM tb_menu) m LEFT JOIN temp.vog_menu_plan p ON LOWER(TRIM(m.menu_code)) = LOWER(p.menu_code)
 WHERE p.id IS NOT NULL OR m.id IN (500, 600, 601, 602, 60101, 60102, 60103, 60104, 60201, 60202, 60203, 800, 801, 80101, 80102)
     OR m.parent_id IN (600, 601, 602, 60101, 60102, 60103, 60104, 60201, 60202, 60203, 800, 801, 80101, 80102)
 UNION ALL
@@ -73,17 +76,11 @@ SELECT 0 FROM tb_menu m JOIN temp.vog_menu_plan p
     ON (p.id IN (601, 602, 800, 801) AND m.path = p.path AND (p.source_id IS NULL OR m.id <> p.source_id))
     OR (p.id IN (800, 801, 80101, 80102) AND p.source_id IS NULL AND m.menu_name = p.menu_name)
 UNION ALL
-SELECT 0 FROM tb_role_menu r LEFT JOIN tb_menu m ON r.menu_id = m.id
+SELECT 0 FROM (SELECT role_id, menu_id FROM tb_role_menu) r LEFT JOIN tb_menu m ON r.menu_id = m.id
 WHERE m.id IS NULL AND r.menu_id IN (500, 600, 601, 602, 60101, 60102, 60103, 60104, 60201, 60202, 60203, 800, 801, 80101, 80102)
 UNION ALL
 SELECT 0 FROM tb_menu c JOIN tb_menu d ON d.id = 500
 WHERE c.menu_code = 'Cascade' AND c.status <> d.status;
-
--- 旧导出表必须先备份、清点。非空时另行授权处理，此脚本只能移除空表。
--- 静态 SQL 缺表时仅建立计数占位并立即移除。回退旧程序必须恢复完整备份。
-CREATE TABLE IF NOT EXISTS tb_export_task (preflight_only INTEGER NOT NULL);
-INSERT INTO temp.vog_menu_guard SELECT CASE WHEN COUNT(*) = 0 THEN 2 ELSE 0 END FROM tb_export_task;
-DROP TABLE IF EXISTS tb_export_task;
 
 CREATE TABLE IF NOT EXISTS tb_biz_task (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -207,8 +204,6 @@ CREATE INDEX IF NOT EXISTS idx_biz_task_event_task ON tb_biz_task_event(task_id,
 CREATE INDEX IF NOT EXISTS idx_biz_task_event_execution ON tb_biz_task_event(execution_id,occurred_at);
 CREATE INDEX IF NOT EXISTS idx_biz_task_event_type ON tb_biz_task_event(event_type,occurred_at);
 
--- 即使调用者遇错继续，也只按通过预检的计划写入，按原授权计算待核对的目标集合。
-DELETE FROM temp.vog_menu_plan WHERE (SELECT count(*) FROM temp.vog_menu_guard WHERE conflict_key > 0) <> 2;
 CREATE TEMP TABLE IF NOT EXISTS temp.vog_expected_roles (role_id INTEGER, menu_id INTEGER);
 DELETE FROM temp.vog_expected_roles;
 INSERT INTO temp.vog_expected_roles (role_id, menu_id)
@@ -216,31 +211,35 @@ SELECT r.role_id, p.id AS menu_id
 FROM tb_role_menu r JOIN temp.vog_menu_plan p ON r.menu_id = p.source_id
 UNION SELECT 1, id FROM temp.vog_menu_plan WHERE id IN (800, 801, 80101, 80102) AND source_id IS NULL;
 
+-- 所有菜单及授权变更只读取有效计划。缺少临时表或未通过预检时，视图无法供数。
+CREATE TEMP VIEW IF NOT EXISTS temp.vog_ready_menu AS
+SELECT p.* FROM temp.vog_menu_plan p JOIN temp.vog_menu_guard g ON g.conflict_key = 1
+    CROSS JOIN (SELECT count(*) FROM temp.vog_expected_roles);
 -- 只移动经校验的四条旧任务记录及对应授权，保留原有状态、自定义字段和撤权。
-UPDATE tb_role_menu SET menu_id = p.id FROM temp.vog_menu_plan p
+UPDATE tb_role_menu SET menu_id = p.id FROM temp.vog_ready_menu p
 WHERE menu_id = p.source_id AND p.source_id <> p.id;
-UPDATE tb_menu SET id = p.id, parent_id = p.parent_id FROM temp.vog_menu_plan p
+UPDATE tb_menu SET id = p.id, parent_id = p.parent_id FROM temp.vog_ready_menu p
 WHERE tb_menu.id = p.source_id AND p.source_id <> p.id;
 
 -- 只为首次安装的整组写入种子与管理员关系，重跑不补回已撤销的授权。
 INSERT INTO tb_menu (id, parent_id, menu_code, menu_name, menu_type, path, component, icon, sort_order,
                      status, permission, meta)
 SELECT id, parent_id, menu_code, menu_name, menu_type, path, component, icon, sort_order, status, permission, meta
-FROM temp.vog_menu_plan WHERE id IN (800, 801, 80101, 80102) AND source_id IS NULL;
+FROM temp.vog_ready_menu WHERE id IN (800, 801, 80101, 80102) AND source_id IS NULL;
 INSERT INTO tb_role_menu (role_id, menu_id)
-SELECT 1, id FROM temp.vog_menu_plan WHERE id IN (800, 801, 80101, 80102) AND source_id IS NULL;
+SELECT 1, id FROM temp.vog_ready_menu WHERE id IN (800, 801, 80101, 80102) AND source_id IS NULL;
 
--- 临时表不可用时通过非空约束及同一主键两行强制回滚，不能依赖缺失的临时表报错。
-INSERT OR ROLLBACK INTO main.tb_role_menu (id, role_id, menu_id)
-SELECT 0, NULL, NULL FROM (VALUES (0), (0))
-WHERE NOT EXISTS (SELECT 1 FROM temp.sqlite_master WHERE type = 'table' AND name = 'vog_menu_guard');
--- 旧授权表也缺失时仍能通过本次创建的任务表强制回滚。
-INSERT OR ROLLBACK INTO main.tb_biz_task (id, task_id)
-SELECT 0, NULL FROM (VALUES (0), (0))
-WHERE NOT EXISTS (SELECT 1 FROM temp.sqlite_master WHERE type = 'table' AND name = 'vog_menu_guard');
--- 全部核验通过才写入 3。即使业务表缺失或字段解析失败，最终回滚也只依赖临时标记。
+-- 缺少临时标记时以固有 rowid 冲突回滚 DDL。正常路径也撤销零行 INSERT 对自增序号的初始化。
+SAVEPOINT guard_ddl;
+INSERT OR ROLLBACK INTO main.tb_biz_task (rowid)
+SELECT 0 FROM (VALUES (0), (0))
+WHERE NOT EXISTS (SELECT 1 FROM temp.sqlite_master WHERE type = 'table' AND name = 'vog_menu_guard')
+    AND NOT EXISTS (SELECT 1 FROM pragma_table_xinfo('tb_biz_task') WHERE name = 'rowid' COLLATE NOCASE);
+ROLLBACK TO guard_ddl;
+RELEASE guard_ddl;
+-- 全部核验通过才写入 2。即使业务表缺失或字段解析失败，最终回滚也只依赖临时标记。
 INSERT INTO temp.vog_menu_guard
-SELECT 3 WHERE EXISTS (SELECT 1 FROM temp.vog_menu_plan)
+SELECT 2 WHERE EXISTS (SELECT 1 FROM temp.vog_ready_menu)
     AND (SELECT count(*) FROM sqlite_master WHERE type = 'index'
         AND tbl_name IN ('tb_biz_task', 'tb_biz_task_execution', 'tb_biz_task_event') AND name IN (
         'uk_biz_task_task_id', 'uk_biz_task_idempotency', 'idx_biz_task_due', 'idx_biz_task_type_state',
@@ -248,15 +247,14 @@ SELECT 3 WHERE EXISTS (SELECT 1 FROM temp.vog_menu_plan)
         'uk_biz_task_execution_plan', 'idx_biz_task_execution_task', 'idx_biz_task_execution_pending',
         'idx_biz_task_execution_lease', 'idx_biz_task_execution_retry_origin', 'uk_biz_task_event_id',
         'uk_biz_task_event_dedupe', 'idx_biz_task_event_task', 'idx_biz_task_event_execution', 'idx_biz_task_event_type')) = 18
-    AND NOT EXISTS (SELECT 1 FROM sqlite_master WHERE name = 'tb_export_task')
     -- 原授权不得缺失，也不能额外增加同组授权。
     AND NOT EXISTS (SELECT role_id, menu_id FROM temp.vog_expected_roles EXCEPT SELECT role_id, menu_id FROM tb_role_menu)
-    AND (SELECT count(*) FROM tb_role_menu WHERE menu_id IN (SELECT id FROM temp.vog_menu_plan))
+    AND (SELECT count(*) FROM tb_role_menu WHERE menu_id IN (SELECT id FROM temp.vog_ready_menu))
         = (SELECT count(*) FROM temp.vog_expected_roles)
-    AND NOT EXISTS (SELECT id, menu_code, parent_id, path FROM temp.vog_menu_plan WHERE id IN (800, 801, 80101, 80102)
+    AND NOT EXISTS (SELECT id, menu_code, parent_id, path FROM temp.vog_ready_menu WHERE id IN (800, 801, 80101, 80102)
                EXCEPT SELECT id, menu_code, parent_id, path FROM tb_menu);
 INSERT OR ROLLBACK INTO temp.vog_menu_guard
-SELECT 0 WHERE NOT EXISTS (SELECT 1 FROM temp.vog_menu_guard WHERE conflict_key = 3);
+SELECT 0 WHERE NOT EXISTS (SELECT 1 FROM temp.vog_menu_guard WHERE conflict_key = 2);
 RELEASE task_109;
 
 -- 外层事务失败时也会回滚临时表。若调用方仍继续读，仅重建本连接的阻断标记，禁止接着应用 1.0.10。

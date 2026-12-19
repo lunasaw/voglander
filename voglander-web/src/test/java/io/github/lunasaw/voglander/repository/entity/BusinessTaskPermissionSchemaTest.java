@@ -35,7 +35,8 @@ class BusinessTaskPermissionSchemaTest {
             assertMenu(sql, file, 801, 800, "TaskCenter", 2, "Task:Query");
             assertMenu(sql, file, 80101, 801, "TaskQuery", 3, "Task:Query");
             assertMenu(sql, file, 80102, 801, "TaskControl", 3, "Task:Control");
-            String source = file.startsWith("sql/migration/") ? "vog_menu_plan" : "tb_menu";
+            String source = file.contains("/sqlite/") ? "vog_ready_menu" :
+                file.startsWith("sql/migration/") ? "vog_menu_plan" : "tb_menu";
             String grant = "INTOtb_role_menu(role_id,menu_id)SELECT1,idFROM" + source
                 + (file.contains("1.0.10-") ? "WHEREidNOTIN(500,600)ANDsource_idISNULL" : "WHEREidIN(800,801,80101,80102)");
             assertTrue(sql.replaceAll("\\s+", "").contains(grant), file + " 缺少完整的任务菜单管理员授权");

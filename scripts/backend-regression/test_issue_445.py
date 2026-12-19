@@ -176,6 +176,7 @@ class MenuUpgradeTest(unittest.TestCase):
                         elif layout == "old_cascade":
                             use_old_cascade_root(db)
                         custom_menu(db, path)
+                        self.reject(db, step)
                         db.execute("CREATE TABLE tb_export_task(id INTEGER PRIMARY KEY)")
                         self.reject(db, step)
 
@@ -293,8 +294,6 @@ class MenuUpgradeTest(unittest.TestCase):
                         db.isolation_level = None
                         db.executescript("""
                             PRAGMA ignore_check_constraints=ON;
-                            CREATE TABLE tb_export_task(id INTEGER PRIMARY KEY, detail TEXT);
-                            CREATE INDEX kept_index ON tb_export_task(detail);
                             CREATE TABLE schema_migration_history(migration_key TEXT PRIMARY KEY);
                             INSERT INTO schema_migration_history VALUES('previous');
                         """)
@@ -305,7 +304,11 @@ class MenuUpgradeTest(unittest.TestCase):
                         else:
                             remove_group(db, TASK_IDS)
                         if problem == "nonempty":
-                            db.execute("INSERT INTO tb_export_task VALUES(7,'must survive')")
+                            db.executescript("""
+                                CREATE TABLE tb_export_task(id INTEGER PRIMARY KEY, detail TEXT);
+                                CREATE INDEX kept_index ON tb_export_task(detail);
+                                INSERT INTO tb_export_task VALUES(7,'must survive');
+                            """)
                         elif problem == "path":
                             db.execute("UPDATE tb_menu SET path='/task/center' WHERE id=981")
                         elif problem == "name":
@@ -359,8 +362,8 @@ class MenuUpgradeTest(unittest.TestCase):
                 db.isolation_level = None
                 remove_group(db, TASK_IDS)
                 custom_menu(db, "/custom/reports")
-                db.execute("CREATE TABLE tb_export_task(id INTEGER PRIMARY KEY,detail TEXT)")
                 if problem == "nonempty":
+                    db.execute("CREATE TABLE tb_export_task(id INTEGER PRIMARY KEY,detail TEXT)")
                     db.execute("INSERT INTO tb_export_task VALUES(8,'preserved')")
                 elif problem == "index":
                     db.executescript("DROP TABLE tb_biz_task; CREATE TABLE tb_biz_task(id INTEGER PRIMARY KEY);")
@@ -430,7 +433,7 @@ class MenuUpgradeTest(unittest.TestCase):
             "SELECT channel_id,name,country_code FROM tb_iptv_channel").fetchall())
 
     def test_unavailable_temp_schema_cannot_reach_persistent_namesakes(self):
-        tables = ("vog_menu_plan", "vog_menu_guard", "vog_expected_roles")
+        tables = ("vog_menu_plan", "vog_menu_guard", "vog_expected_roles", "vog_ready_menu")
         for denied in (*tables, "all"):
             for step in (TASK, MENU):
                 with self.subTest(denied=denied, step=step):
@@ -445,7 +448,7 @@ class MenuUpgradeTest(unittest.TestCase):
                     before = list(db.iterdump())
 
                     def deny_create(action, name, column, schema, origin):
-                        if action == sqlite3.SQLITE_CREATE_TEMP_TABLE and denied in ("all", name):
+                        if action in (sqlite3.SQLITE_CREATE_TEMP_TABLE, sqlite3.SQLITE_CREATE_TEMP_VIEW) and denied in ("all", name):
                             return sqlite3.SQLITE_DENY
                         return sqlite3.SQLITE_OK
 
@@ -467,7 +470,6 @@ class MenuUpgradeTest(unittest.TestCase):
                 db.isolation_level = None
                 remove_group(db, TASK_IDS)
                 db.executescript("""
-                    CREATE TABLE tb_export_task(id INTEGER PRIMARY KEY);
                     CREATE TRIGGER fixture_bad_grant AFTER INSERT ON tb_role_menu
                     WHEN new.role_id=1 AND new.menu_id=801
                     BEGIN
@@ -498,7 +500,9 @@ class MenuUpgradeTest(unittest.TestCase):
                                   else sqlite3.SQLITE_OK)
                 errors = apply_statements(db, script(step))
                 db.set_authorizer(None)
-                self.assertTrue(any("tb_role_menu.id" in error for error in errors))
+                self.assertIn("not authorized", errors)
+                self.assertFalse(any("tb_role_menu.id" in error for error in errors),
+                                 "the guard must not attempt to write synthetic grants")
                 self.assertFalse(db.in_transaction)
                 self.assertEqual(before, list(db.iterdump()))
 
@@ -533,6 +537,102 @@ class MenuUpgradeTest(unittest.TestCase):
                         if mode != "deny_temp":
                             self.assertTrue(any("vog_menu_guard.conflict_key" in error for error in errors))
 
+    def test_rejected_legacy_import_does_not_depend_on_business_columns_or_temp_tables(self):
+        for outer in (False, True):
+            for layout in ("id_only", "legacy"):
+                with self.subTest(outer=outer, layout=layout):
+                    db = self.database()
+                    db.isolation_level = None
+                    db.executescript("""
+                        CREATE TABLE tb_export_task(id INTEGER PRIMARY KEY, note TEXT);
+                        CREATE INDEX idx_qa_note ON tb_export_task(note);
+                        INSERT INTO tb_export_task VALUES(7,'must survive');
+                        DROP TABLE tb_role_menu;
+                        DROP TABLE tb_biz_task;
+                    """)
+                    if layout == "id_only":
+                        db.executescript("CREATE TABLE tb_biz_task(id INTEGER PRIMARY KEY);"
+                                         "INSERT INTO tb_biz_task VALUES(19);")
+                    else:
+                        db.executescript("DROP TABLE tb_biz_task_event; DROP TABLE tb_biz_task_execution;")
+                    before = list(db.iterdump())
+                    db.set_authorizer(lambda action, *_: sqlite3.SQLITE_DENY
+                                      if action == sqlite3.SQLITE_CREATE_TEMP_TABLE else sqlite3.SQLITE_OK)
+                    errors = apply_statements(db, script(TASK), outer)
+                    db.set_authorizer(None)
+                    self.assertTrue(errors)
+                    self.assertFalse(db.in_transaction)
+                    self.assertEqual(before, list(db.iterdump()))
+
+    def test_existing_layout_rejects_missing_write_columns_before_moving_any_role(self):
+        for step, layout in ((TASK, "task"), (MENU, "task"), (MENU, "cascade")):
+            for table, column in (("tb_menu", "icon"), ("tb_menu", "sort_order"), ("tb_menu", "meta"),
+                                  ("tb_menu", "menu_name"), ("tb_role_menu", "role_id")):
+                for outer in (False, True):
+                    with self.subTest(step=step, layout=layout, column=column, outer=outer):
+                        db = self.database()
+                        db.isolation_level = None
+                        if layout == "task":
+                            remove_group(db, CASCADE_IDS)
+                            db.executescript("""
+                                DELETE FROM tb_role_menu WHERE role_id=1 AND menu_id=80102;
+                                INSERT INTO tb_role_menu(role_id,menu_id) VALUES(2,801),(21,80101),(22,80102);
+                                UPDATE tb_menu SET status=0 WHERE id=80102;
+                            """)
+                            use_old_task_ids(db)
+                        else:
+                            use_old_cascade_root(db)
+                            db.execute("INSERT INTO tb_role_menu(role_id,menu_id) VALUES(2,600),(2,601)")
+                        db.execute(f"ALTER TABLE {table} RENAME COLUMN {column} TO missing_{column}")
+                        attempted = []
+                        db.create_function("track_write", 0, lambda: attempted.append(True))
+                        for target in ("tb_menu", "tb_role_menu"):
+                            for op in ("INSERT", "UPDATE", "DELETE"):
+                                db.execute(f"CREATE TRIGGER track_{target}_{op} BEFORE {op} ON {target} "
+                                           "BEGIN SELECT track_write(); END")
+                        before = list(db.iterdump())
+                        errors = apply_statements(db, script(step), outer)
+                        self.assertTrue(errors)
+                        self.assertFalse(db.in_transaction)
+                        self.assertEqual(before, list(db.iterdump()))
+                        self.assertEqual([], attempted, "preflight must precede all permission and menu writes")
+
+    def test_unavailable_guard_prevents_all_business_writes(self):
+        for denied in ("vog_menu_plan", "vog_menu_guard", "vog_expected_roles", "vog_ready_menu"):
+            for step in (TASK, MENU):
+                with self.subTest(step=step, denied=denied):
+                    db = self.database()
+                    db.isolation_level = None
+                    remove_group(db, CASCADE_IDS)
+                    use_old_task_ids(db)
+                    attempted = []
+                    db.create_function("track_write", 0, lambda: attempted.append(True))
+                    for table in ("tb_menu", "tb_role_menu"):
+                        db.execute(f"CREATE TRIGGER track_{table} BEFORE UPDATE ON {table} "
+                                   "BEGIN SELECT track_write(); END")
+                    before = list(db.iterdump())
+                    db.set_authorizer(lambda action, name, *_: sqlite3.SQLITE_DENY
+                                      if action in (sqlite3.SQLITE_CREATE_TEMP_TABLE, sqlite3.SQLITE_CREATE_TEMP_VIEW)
+                                      and name == denied
+                                      else sqlite3.SQLITE_OK)
+                    errors = apply_statements(db, script(step))
+                    db.set_authorizer(None)
+                    self.assertTrue(errors)
+                    self.assertEqual([], attempted)
+                    self.assertFalse(db.in_transaction)
+                    self.assertEqual(before, list(db.iterdump()))
+
+    def test_clean_script_replay_preserves_all_rows_including_autoincrement_state(self):
+        db = self.database()
+        db.isolation_level = None
+        before = list(db.iterdump())
+        for outer in (False, True):
+            for step in (TASK, MENU):
+                with self.subTest(outer=outer, step=step):
+                    self.assertEqual([], apply_statements(db, script(step), outer))
+                    self.assertFalse(db.in_transaction)
+                    self.assertEqual(before, list(db.iterdump()))
+
     def test_nonempty_export_is_never_dropped_by_direct_upgrade(self):
         db = self.database()
         remove_group(db, TASK_IDS)
@@ -540,6 +640,13 @@ class MenuUpgradeTest(unittest.TestCase):
                          "INSERT INTO tb_export_task VALUES(8);")
         self.reject(db, TASK)
         db.execute("DELETE FROM tb_export_task")
+        self.reject(db, TASK)
+        db.execute("ALTER TABLE tb_export_task RENAME TO TB_EXPORT_TASK_MIXED")
+        db.execute("ALTER TABLE TB_EXPORT_TASK_MIXED RENAME TO TB_EXPORT_TASK")
+        self.reject(db, TASK)
+        # Guarded removal of an empty legacy table is exercised by LegacyExportTaskRemovalTest.
+        db = self.database()
+        remove_group(db, TASK_IDS)
         upgrade(db, TASK)
         self.assertNotIn("tb_export_task", state(db))
         self.assertEqual(grants(self.seed), grants(db))
