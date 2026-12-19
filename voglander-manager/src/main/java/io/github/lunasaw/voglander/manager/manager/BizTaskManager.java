@@ -393,6 +393,17 @@ public class BizTaskManager {
         if (scope.isExcludePrivateVisionPlugin()) {
             wrapper.apply("(task_type IS NULL OR UPPER(TRIM(task_type)) <> {0})", TaskConstant.PRIVATE_VISION_PLUGIN_TYPE);
         }
+        // SQL three-valued logic must retain the legacy null subject.
+        wrapper.and(visible -> {
+            visible.isNull(BizTaskDO::getTaskType).or().ne(BizTaskDO::getTaskType, TaskConstant.DATA_EXPORT)
+                .or().isNull(BizTaskDO::getSubjectType).or().ne(BizTaskDO::getSubjectType, TaskConstant.DEVICE_CSV);
+            if (scope.getDeviceExportOwnerId() != null) {
+                visible.or(owned -> owned.eq(BizTaskDO::getOwnerType, "USER")
+                    .eq(BizTaskDO::getOwnerId, scope.getDeviceExportOwnerId())
+                    .eq(BizTaskDO::getSubjectId, TaskConstant.DEVICE_CSV_SUBJECT)
+                    .isNull(BizTaskDO::getOrganizationId));
+            }
+        });
         if (scope.isGlobalScope()) {
             return;
         }
@@ -518,7 +529,8 @@ public class BizTaskManager {
 
     private void publishTaskEvent(BizTaskDO task, String fromState, String toState, String eventType,
         LocalDateTime occurredAt) {
-        if (businessTaskSseEventPublisher == null || task == null) {
+        if (businessTaskSseEventPublisher == null || task == null
+            || TaskConstant.isDeviceExport(task.getTaskType(), task.getSubjectType())) {
             return;
         }
         BusinessTaskSseEvent event = new BusinessTaskSseEvent();

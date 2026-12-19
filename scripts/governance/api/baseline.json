@@ -671,6 +671,13 @@
       "module" : "voglander-web",
       "signature" : "public io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.service.live.CloudRecordingService$Timeline> io.github.lunasaw.voglander.web.api.live.controller.CloudRecordingController.timeline(java.lang.String,java.lang.String,long,long) throws java.io.IOException"
     },
+    "GET /api/v1/device-exports/{taskId}/file" : {
+      "controller" : "io.github.lunasaw.voglander.web.api.device.DeviceExportController",
+      "inferredAjaxData" : false,
+      "method" : "download",
+      "module" : "voglander-web",
+      "signature" : "public org.springframework.http.ResponseEntity<byte[]> io.github.lunasaw.voglander.web.api.device.DeviceExportController.download(java.lang.String,java.lang.String)"
+    },
     "GET /api/v1/device-map" : {
       "controller" : "io.github.lunasaw.voglander.web.api.device.map.DeviceMapController",
       "inferredAjaxData" : false,
@@ -2078,6 +2085,13 @@
       "module" : "voglander-web",
       "signature" : "public io.github.lunasaw.voglander.common.domain.AjaxResult<java.lang.Boolean> io.github.lunasaw.voglander.web.api.device.controller.DeviceCmdController.recordStop(io.github.lunasaw.voglander.client.domain.device.qo.DeviceRecordControlReq,jakarta.servlet.http.HttpServletRequest)"
     },
+    "POST /api/v1/device-exports" : {
+      "controller" : "io.github.lunasaw.voglander.web.api.device.DeviceExportController",
+      "inferredAjaxData" : false,
+      "method" : "submit",
+      "module" : "voglander-web",
+      "signature" : "public io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.web.api.device.vo.DeviceExportVO> io.github.lunasaw.voglander.web.api.device.DeviceExportController.submit(java.lang.String,java.lang.String,jakarta.servlet.http.HttpServletRequest) throws java.io.IOException"
+    },
     "POST /api/v1/device/getPage" : {
       "controller" : "io.github.lunasaw.voglander.web.api.device.DeviceController",
       "inferredAjaxData" : true,
@@ -3317,6 +3331,10 @@
       "insertBatch" : [ "possible status 409" ],
       "update" : [ "possible status 409" ],
       "updateBatch" : [ "possible status 409" ]
+    },
+    "io.github.lunasaw.voglander.web.api.device.DeviceExportController" : {
+      "download" : [ "AuthenticatedUserResolver.resolveBearer", "Content-Disposition", "ResponseEntity.ok" ],
+      "submit" : [ "AuthenticatedUserResolver.resolveBearer" ]
     },
     "io.github.lunasaw.voglander.web.api.device.map.AmapBusinessSettingsController" : {
       "rejected" : [ "ResponseEntity.status" ],
@@ -5865,6 +5883,28 @@
           "msg" : "string"
         }
       }
+    },
+    "GET /api/v1/device-exports/{taskId}/file" : {
+      "consumes" : "[]",
+      "controllerAnnotations" : { },
+      "errors" : { },
+      "headers" : "[]",
+      "methodAnnotations" : { },
+      "parameters" : {
+        "PathVariable taskId" : {
+          "annotations" : { },
+          "required" : true,
+          "type" : "java.lang.String"
+        },
+        "RequestHeader Authorization" : {
+          "annotations" : { },
+          "required" : true,
+          "type" : "java.lang.String"
+        }
+      },
+      "params" : "[]",
+      "produces" : "[]",
+      "response" : "binary"
     },
     "GET /api/v1/device-map" : {
       "consumes" : "[]",
@@ -12821,6 +12861,36 @@
         "envelope" : {
           "code" : "int",
           "data" : "java.lang.Boolean",
+          "msg" : "string"
+        }
+      }
+    },
+    "POST /api/v1/device-exports" : {
+      "consumes" : "[]",
+      "controllerAnnotations" : { },
+      "errors" : { },
+      "headers" : "[]",
+      "methodAnnotations" : { },
+      "parameters" : {
+        "RequestHeader Authorization" : {
+          "annotations" : { },
+          "required" : true,
+          "type" : "java.lang.String"
+        },
+        "RequestHeader Idempotency-Key" : {
+          "annotations" : { },
+          "required" : true,
+          "type" : "java.lang.String"
+        }
+      },
+      "params" : "[]",
+      "produces" : "[]",
+      "response" : {
+        "envelope" : {
+          "code" : "int",
+          "data" : {
+            "ref" : "bc45ed3cebe7125c6ca718fefda49b31de163cbeefa0d4867efb4e59846673fc"
+          },
           "msg" : "string"
         }
       }
@@ -26377,6 +26447,16 @@
               "regexp" : "^[a-zA-Z0-9_]{4,20}$"
             }
           },
+          "required" : false,
+          "type" : "java.lang.String"
+        }
+      }
+    },
+    "bc45ed3cebe7125c6ca718fefda49b31de163cbeefa0d4867efb4e59846673fc" : {
+      "annotations" : { },
+      "fields" : {
+        "taskId" : {
+          "annotations" : { },
           "required" : false,
           "type" : "java.lang.String"
         }

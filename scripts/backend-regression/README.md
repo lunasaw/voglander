@@ -42,7 +42,7 @@ python3 -B scripts/backend-regression/scope.py plan pull_request "$(git rev-pars
 ### 检查范围
 
 - 根目录的 generate-coverage-report.sh 运行一次 Maven clean verify，检查 Surefire 结果和七个生产模块的 JaCoCo 行、分支统计。聚合口径沿用父 POM 的排除项。未满足外部依赖而跳过的测试单列。JaCoCo 仅测 Maven 测试 JVM，独立 JAR 场景不计入。
-- runtime.json 固定主站、验证台的开关和各自路由。inventory.py 通过正式启动脚本在隔离环境比对 Spring 注册表，按方法和路径逐条核实。合计 476 条，旧套件覆盖 442 条，新增的 34 条由 RuntimeRoutesHttpTest 在随机端口实测。路由相符本身只证明入口存在。
+- runtime.json 固定主站、验证台的开关和各自路由。inventory.py 通过正式启动脚本在隔离环境比对 Spring 注册表，按方法和路径逐条核实。合计 478 条。旧套件覆盖 442 条，另 34 条由 RuntimeRoutesHttpTest 在随机端口实测。设备清单导出的两条路由由 [DeviceExportContractTest](../../voglander-web/src/test/java/io/github/lunasaw/voglander/service/task/DeviceExportContractTest.java) 以 Apifox 9185353、9185440 和 9185441 的同版 Mock 数据做进程内契约验证。路由相符本身只证明入口存在。
 - runner 复用原 Apifox 集合的 163 个场景，按脚本指纹和合成输入校验，另有地图 4 个、异常 2 个。replay.sh 核实共 2243 次请求和 7242 条断言，另验退出后旧令牌的拒绝结果、流式事件和数据清理。最小复现不重复计数。媒体样本由 FFmpeg testsrc2 和纯色信号生成，固定字节以复验 Range 和整段内容。
 - GitHub 只上传汇总、路由状态、覆盖率文件。测试输出目录可能含运行时凭证，禁止提交或整包上传。不要指向现役站点或复用已有数据库。
 

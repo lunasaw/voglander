@@ -52,9 +52,11 @@ public class SqliteSchemaInitializer {
             new ClassPathResource("db/migration/sqlite/1.0.38-managed-cascade-pair.sql"));
         var iptvCatalog = new ResourceDatabasePopulator(
             new ClassPathResource("db/migration/sqlite/1.0.39-iptv-catalog.sql"));
+        var deviceExport = new ResourceDatabasePopulator(
+            new ClassPathResource("db/migration/sqlite/1.0.40-device-export.sql"));
         try {
             var contract = SqliteSchemaContract.fromScripts(initial, runtime, streamProxyLifecycle, pushProxyInsertToken,
-                managedPair, iptvCatalog);
+                managedPair, iptvCatalog, deviceExport);
             inTransaction(connection -> {
                 // Keep the read snapshot until commit. A competing writer must never cause a stale empty
                 // decision to be reused on another connection or after a lock upgrade failure.
