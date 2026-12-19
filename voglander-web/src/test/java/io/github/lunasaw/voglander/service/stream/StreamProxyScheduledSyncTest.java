@@ -105,17 +105,17 @@ public class StreamProxyScheduledSyncTest {
         second.setRecords(List.of(target(3)));
         when(streamProxyManager.getEnabledSyncPage(1, 100)).thenReturn(first);
         when(streamProxyManager.getEnabledSyncPage(2, 100)).thenReturn(second);
-        when(streamProxyManager.getById(1L)).thenReturn(null);
-        when(streamProxyManager.getById(2L)).thenThrow(new IllegalStateException("read failed"));
-        when(streamProxyManager.getById(3L)).thenReturn(target(3));
+        when(streamProxyManager.prepareProbe(1L)).thenReturn(null);
+        when(streamProxyManager.prepareProbe(2L)).thenThrow(new IllegalStateException("read failed"));
+        when(streamProxyManager.prepareProbe(3L)).thenReturn(new StreamProxyManager.Probe(target(3), "generation", 1));
 
         assertEquals(2, streamProxyBizService.syncAllEnabledStreamProxyStatus());
         var order = inOrder(streamProxyManager);
         order.verify(streamProxyManager).getEnabledSyncPage(1, 100);
-        order.verify(streamProxyManager).getById(1L);
-        order.verify(streamProxyManager).getById(2L);
+        order.verify(streamProxyManager).prepareProbe(1L);
+        order.verify(streamProxyManager).prepareProbe(2L);
         order.verify(streamProxyManager).getEnabledSyncPage(2, 100);
-        order.verify(streamProxyManager).getById(3L);
+        order.verify(streamProxyManager).prepareProbe(3L);
         verifyNoMoreInteractions(streamProxyManager);
     }
 

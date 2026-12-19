@@ -1,0 +1,10 @@
+{
+  "files": [
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/architecture/TechnicalSchedulerArchitectureTest.java"
+  ],
+  "reason": "#447 按同步服务是否存在核对 IPTV 业务调度分类。要求投递和恢复入口成对，拒绝额外定时声明、误标技术调度或实现任务处理器，保留应用级调度开关检查。",
+  "tests": [
+    "io.github.lunasaw.voglander.architecture.TechnicalSchedulerArchitectureTest#scheduledComponentsMustBeExplicitlyClassifiedOutsideBusinessTaskScope",
+    "io.github.lunasaw.voglander.architecture.TechnicalSchedulerArchitectureTest#technicalSchedulersRemainEnabledIndependentlyOfBusinessTaskEngine"
+  ]
+}
