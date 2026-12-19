@@ -170,6 +170,9 @@ class Connection:
         try:
             for k, v in headers.items():
                 check(add(message, k.encode(), v.encode("ascii")))
+            # A signal can also arrive while building the request in GStreamer.
+            if self.stopping:
+                raise OSError()
             check(send(self.conn, message, remaining(deadline)))
             self.seq += 1  # GstRTSPConnection numbers outgoing requests starting at 1.
         finally:
@@ -202,21 +205,32 @@ class Connection:
 
     @contextmanager
     def exchange(self, verb, target, headers, deadline):
-        for attempt in range(2):
-            self.request(verb, target, headers, deadline)
-            while not self.stopping:
-                remaining(deadline)
-                if not select.select([self.fd], [], [], .05)[0]:
+        if self.stopping:
+            raise OSError()
+        self.request(verb, target, headers, deadline)
+        retried = False
+        while not self.stopping:
+            remaining(deadline)
+            if not select.select([self.fd], [], [], .05)[0]:
+                continue
+            if self.stopping:
+                break
+            with self.read(deadline) as (response, code):
+                if self.stopping:
+                    break
+                # Data can arrive even while waiting for a command response.
+                if not response or field(response, b"CSeq") != str(self.seq) or code < 200:
                     continue
-                with self.read(deadline) as (response, code):
-                    # Data can arrive even while waiting for a command response.
-                    if not response or field(response, b"CSeq") != str(self.seq) or code < 200:
-                        continue
-                    if code == 401 and not attempt:
-                        self.authenticate(response)
-                        break
+                if code != 401 or retried or verb == "TEARDOWN":
                     yield response, code
                     return
+                self.authenticate(response)
+            # Only a matching first challenge permits a retry. Cancellation and
+            # deadline expiry never restart a command, even during negotiation.
+            if self.stopping:
+                break
+            retried = True
+            self.request(verb, target, headers, deadline)
         raise OSError()
 
 

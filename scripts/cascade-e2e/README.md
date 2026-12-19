@@ -46,6 +46,8 @@ bash scripts/cascade-e2e/two-voglander.sh
 - 遵循 [ONVIF Streaming §6.5、§6.10](https://www.onvif.org/specs/stream/ONVIF-Streaming-Spec.pdf#page=30)。续播沿用暂停点。片内定位按原录制起点换算为 UTC 秒级 Range，起点必须早于终点，终点不能超出请求区间。倍速允许 0.25–8。定位和变速要求设备回读相同的 Range 或 Scale。暂停及倍速参与剩余媒体时间计算，单次会话墙钟时间上限为一小时，另有原工作进程退出宽限。设备、上级和媒体节点自己的空闲超时仍然生效。
 - 仅同一 SIP 对话及授权通道、同一 RTSP Session 和匹配 CSeq 的设备成功应答可返回 200。无控制能力为 501，设备拒绝、超时或回读不符为 502，繁忙为 503，参数或媒体类型错误为 400 或 415，授权失效为 403，会话已失效为 481。上级 HTTP 入口和错误结构不变。
 
+在工作进程的 Linux 环境中运行 `python3 -B scripts/cascade-e2e/profile-g/test_profile_g_rtsp.py -v`，验证发送前、等待中或鉴权时停止不会补发命令。仅匹配的首次 401 经协商后可重试一次。结束时只发一次 TEARDOWN。
+
 在原合成验收命令上添加 `CASCADE_VALIDATE_ONVIF_INFO_REJECTION=true`，验证关闭时与仅开启 `CASCADE_PROFILEG_CONTROL_ENABLED=true` 但设备未声明 PAUSE 时均拒绝控制且继续出流。另一次同时设 `CASCADE_PROFILEG_CONTROL_ENABLED=true` 和 `CASCADE_PROFILEG_CONTROL_VERIFY=true`，让 [双会话验收](profile_g_controls.py) 对同一相机发起两次回放。独立解码两路上级输出，核对原通话标识、暂停和续播时的实际帧、定位前后颜色、倍速帧数、另一会话的连续性、拒绝和迟到应答，最后检查两个 TEARDOWN 及媒体清理。仅使用隔离的合成设备。
 
 ## 级联信令恢复与 SIP/RTP 分离

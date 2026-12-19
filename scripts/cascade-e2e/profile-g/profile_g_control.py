@@ -202,6 +202,11 @@ class Replay:
                         raise ValueError()
                     self.control = self.control and session_id(reply) == self.session
                 self.play(check_media)
+        except OSError:
+            # A signal interrupted an in-flight exchange. Finish the same
+            # one-shot cleanup as when the stop was seen in the media loop.
+            if not rtsp.stopping:
+                raise
         finally:
             try:
                 if self.session:
