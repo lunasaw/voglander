@@ -1,0 +1,29 @@
+{
+  "files": [
+    "scripts/backend-regression/test_issue_436.py",
+    "scripts/backend-regression/zlm-flow/requests-9185265.json",
+    "scripts/backend-regression/zlm-flow/requests-9185429.json",
+    "voglander-common/src/main/java/io/github/lunasaw/voglander/common/event/ZlmFlowReport.java",
+    "voglander-integration/src/main/java/io/github/lunasaw/voglander/intergration/wrapper/zlm/FlowReportParam.java",
+    "voglander-integration/src/main/java/io/github/lunasaw/voglander/intergration/wrapper/zlm/impl/VoglanderZlmHookServiceImpl.java",
+    "voglander-service/src/main/java/io/github/lunasaw/voglander/service/stream/ZlmFlowMetrics.java",
+    "voglander-service/src/main/java/io/github/lunasaw/voglander/service/stream/ZlmFlowProperties.java",
+    "voglander-web/src/main/java/io/github/lunasaw/voglander/web/config/ZlmFlowReportAdvice.java",
+    "voglander-web/src/main/java/io/github/lunasaw/voglander/web/exception/GlobalExceptionHandler.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/config/ZlmFlowReportContractTest.java"
+  ],
+  "reason": "#436 on_flow_report 缺少统计且 SDK 与应用日志记录原始报文。用 Apifox 两组脱敏请求在 MockMvc 回放 SDK、鉴权拦截器、异常处理及 Actuator 回读，核对缺省与显式关闭、节点方向和重投、边界与拒收、标签限制、隐私、节点查询与指标故障及并发。外部依赖均模拟。",
+  "tests": [
+    "io.github.lunasaw.voglander.web.config.ZlmFlowReportContractTest#disabledKeepsResponsesWithoutLookupsOrRawLogs",
+    "io.github.lunasaw.voglander.web.config.ZlmFlowReportContractTest#enabledSeparatesNodeAndDirectionAndRejectsInvalidReports",
+    "io.github.lunasaw.voglander.web.config.ZlmFlowReportContractTest#explicitOffSkipsBindingTheAllowList",
+    "io.github.lunasaw.voglander.web.config.ZlmFlowReportContractTest#invalidConfigurationDoesNotBlockHooksOrCreateNodeTags",
+    "io.github.lunasaw.voglander.web.config.ZlmFlowReportContractTest#fullAllowListDoesNotQueryUnmappedNodesOrGrowRejectionTags",
+    "io.github.lunasaw.voglander.web.config.ZlmFlowReportContractTest#rechecksManagedNodeOnEveryReportAndRecoversAfterLookupFailure",
+    "io.github.lunasaw.voglander.web.config.ZlmFlowReportContractTest#registryFailureDoesNotLeakOrAffectTheNextReport",
+    "io.github.lunasaw.voglander.web.config.ZlmFlowReportContractTest#simultaneousCallbacksAccumulateWithoutMixingAliasesOrDirections"
+  ],
+  "assets": [
+    "FlowContractTest.test_apifox_inputs_keep_exact_bytes_and_order"
+  ]
+}

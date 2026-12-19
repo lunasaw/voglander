@@ -145,13 +145,17 @@ public class GlobalExceptionHandler {
     public AjaxResult handleRuntimeException(RuntimeException e, HttpServletRequest request) {
         String requestURI = request.getRequestURI();
 
+        boolean unreadableFlowReport = e instanceof HttpMessageNotReadableException
+            && "POST".equals(request.getMethod())
+            && "/index/hook/on_flow_report".equals(request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE));
         boolean unreadableCondition = e instanceof HttpMessageNotReadableException && "DELETE".equals(request.getMethod())
             && (ApiConstant.API_INDEX_V1 + "/mediaNode/deleteByCondition")
                 .equals(request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE));
 
         // 客户端主动断开 SSE/长连接（关页面/导航/网络抖动）是常态，降级为 WARN，不写回 body
         if (isClientAbort(e, unreadableCondition)) {
-            log.warn("客户端连接已断开，忽略写回 - 请求地址: {}, 原因: {}", requestURI, rootMessage(e));
+            log.warn("客户端连接已断开，忽略写回 - 请求地址: {}, 原因: {}", requestURI,
+                unreadableFlowReport ? "flow report" : rootMessage(e));
             return null;
         }
 
@@ -169,7 +173,12 @@ public class GlobalExceptionHandler {
             return AjaxResult.error("网络连接异常，请稍后重试");
         }
 
-        log.error("请求地址'{}',发生未知异常.", requestURI, e);
+        if (unreadableFlowReport) {
+            // Parsing failures can include raw field values. Preserve the existing error response.
+            log.warn("ZLM flow report binding failed");
+        } else {
+            log.error("请求地址'{}',发生未知异常.", requestURI, e);
+        }
         return AjaxResult.error(ControllerFailureMessage.forAdvice(e));
     }
 
