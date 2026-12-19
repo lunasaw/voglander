@@ -30,14 +30,14 @@ class BusinessTaskPermissionSchemaTest {
     void allSchemas_shouldDefineTaskQueryControlMenusAndAdminGrant() throws IOException {
         for (String file : SCHEMAS) {
             String sql = Files.readString(projectRoot().resolve(file), StandardCharsets.UTF_8)
-                .replaceAll("(?m)--.*$", "").replace("`", "").replaceAll("\\s*,\\s*", ",");
+                .replaceAll("(?m)--.*$", "").replace("`", "").replace("temp.", "").replaceAll("\\s*,\\s*", ",");
             assertMenu(sql, file, 800, 0, "TaskManagement", 1, "");
             assertMenu(sql, file, 801, 800, "TaskCenter", 2, "Task:Query");
             assertMenu(sql, file, 80101, 801, "TaskQuery", 3, "Task:Query");
             assertMenu(sql, file, 80102, 801, "TaskControl", 3, "Task:Control");
             String source = file.startsWith("sql/migration/") ? "vog_menu_plan" : "tb_menu";
             String grant = "INTOtb_role_menu(role_id,menu_id)SELECT1,idFROM" + source
-                + "WHEREidIN(800,801,80101,80102)";
+                + (file.contains("1.0.10-") ? "WHEREidNOTIN(500,600)ANDsource_idISNULL" : "WHEREidIN(800,801,80101,80102)");
             assertTrue(sql.replaceAll("\\s+", "").contains(grant), file + " 缺少完整的任务菜单管理员授权");
         }
     }

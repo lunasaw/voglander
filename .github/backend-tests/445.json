@@ -11,7 +11,7 @@
     "voglander-web/src/test/java/io/github/lunasaw/voglander/repository/config/BusinessTaskMenuMigrationHttpTest.java",
     "scripts/backend-regression/test_issue_445.py"
   ],
-  "reason": "#445 三库长任务升级占用级联编号并丢失授权。逐行核对 800 系列与 601 级联的编码、父级、授权和撤权，实跑旧布局、重跑、归属和目标路径冲突、启动迁移、非空导出拒绝及失败回滚。",
+  "reason": "#445 三库长任务升级占用级联编号并丢失授权。逐行核对 800 系列与 601 级联的编码、父级、授权和撤权，实跑旧布局、重跑、归属和目标路径及同名冲突、启动迁移、非空导出拒绝及遇错继续、授权写入失败回滚。",
   "tests": [
     "io.github.lunasaw.voglander.repository.entity.BusinessTaskPermissionSchemaTest#allSchemas_shouldDefineTaskQueryControlMenusAndAdminGrant",
     "io.github.lunasaw.voglander.repository.config.BusinessTaskDialectMigrationExecutionTest#migration_shouldExecuteFromFreshDatabaseAndRemainRepeatable",
@@ -41,6 +41,17 @@
     "MenuUpgradeTest.test_disabled_checks_cannot_turn_conflicts_into_writes",
     "MenuUpgradeTest.test_nonempty_export_is_never_dropped_by_direct_upgrade",
     "MenuUpgradeTest.test_occupied_destination_paths_stop_before_export_or_menu_changes",
-    "MenuUpgradeTest.test_unoccupied_paths_follow_sqlite_equality_and_ignore_shared_permission"
+    "MenuUpgradeTest.test_unoccupied_paths_follow_sqlite_equality_and_ignore_shared_permission",
+    "MenuUpgradeTest.test_new_seed_names_cannot_overwrite_custom_pages_or_buttons",
+    "MenuUpgradeTest.test_existing_aliases_and_distinct_names_are_not_new_seed_collisions",
+    "MenuUpgradeTest.test_continuing_after_errors_never_commits_partial_upgrades",
+    "MenuUpgradeTest.test_savepoint_preserves_outer_transaction_and_allows_retries",
+    "MenuUpgradeTest.test_failed_first_step_blocks_chained_import_and_preserves_old_schema",
+    "MenuUpgradeTest.test_stopping_on_error_keeps_the_callers_rollback_available",
+    "MenuUpgradeTest.test_script_guards_match_each_dialect_name_and_path_contract",
+    "MenuUpgradeTest.test_later_additive_schema_does_not_change_migrated_role_contract",
+    "MenuUpgradeTest.test_unavailable_temp_schema_cannot_reach_persistent_namesakes",
+    "MenuUpgradeTest.test_unplanned_grant_rolls_back_the_entire_menu_upgrade",
+    "MenuUpgradeTest.test_temp_failure_still_rolls_back_if_legacy_grant_columns_are_nullable"
   ]
 }

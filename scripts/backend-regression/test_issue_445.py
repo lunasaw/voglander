@@ -19,6 +19,25 @@ def upgrade(db, name):
     db.executescript("BEGIN;\n" + script(name) + "\nCOMMIT;")
 
 
+def apply_statements(db, source, outer=False):
+    """Model a caller that keeps reading after SQL errors, without a CLI or a disk database."""
+    if outer:
+        source = "BEGIN IMMEDIATE;\n" + source + "\nCOMMIT;\n"
+    errors = []
+    statement = ""
+    for line in source.splitlines(keepends=True):
+        statement += line
+        if sqlite3.complete_statement(statement):
+            try:
+                db.execute(statement)
+            except sqlite3.DatabaseError as error:
+                errors.append(str(error))
+            statement = ""
+    if statement.strip():
+        raise AssertionError("incomplete SQL statement")
+    return errors
+
+
 def state(db):
     tables = ["tb_menu", "tb_role_menu", "tb_role", "sqlite_master"]
     if db.execute("SELECT 1 FROM sqlite_master WHERE name='tb_export_task'").fetchone():
@@ -212,7 +231,7 @@ class MenuUpgradeTest(unittest.TestCase):
                     db = sqlite3.connect(":memory:")
                     self.addCleanup(db.close)
                     source = (SQL / "migration" / dialect / step).read_text(encoding="utf-8")
-                    declarations, marker, _ = source.partition("UPDATE vog_menu_plan")
+                    declarations, marker, _ = source.partition("UPDATE temp.vog_menu_plan" if dialect == "sqlite" else "UPDATE vog_menu_plan")
                     self.assertTrue(marker)
                     db.executescript(declarations)
                     declared = db.execute(f"SELECT {columns} FROM temp.vog_menu_plan WHERE id<>600 ORDER BY id")
@@ -236,6 +255,252 @@ class MenuUpgradeTest(unittest.TestCase):
         db.executescript("PRAGMA ignore_check_constraints=ON; UPDATE tb_menu SET permission=NULL WHERE id=801;")
         self.reject(db, TASK)
         self.reject(db, MENU)
+
+    def test_new_seed_names_cannot_overwrite_custom_pages_or_buttons(self):
+        for ids in (TASK_IDS, CASCADE_IDS):
+            for item in ids:
+                name, = self.seed.execute("SELECT menu_name FROM tb_menu WHERE id=?", (item,)).fetchone()
+                for step in (TASK, MENU):
+                    with self.subTest(item=item, step=step):
+                        db = self.database()
+                        remove_group(db, ids)
+                        custom_menu(db, "/custom/reports")
+                        db.execute("UPDATE tb_menu SET menu_name=? WHERE id=981", (name,))
+                        if step == TASK and ids == CASCADE_IDS:
+                            self.unchanged(db, TASK)
+                        else:
+                            self.reject(db, step)
+
+    def test_existing_aliases_and_distinct_names_are_not_new_seed_collisions(self):
+        for name in ("task.center.title.custom", "Task.Center.Title", "task.center.title ", "custom.reports"):
+            with self.subTest(name=name):
+                db = self.database()
+                remove_group(db, TASK_IDS)
+                custom_menu(db, "/custom/reports")
+                db.execute("UPDATE tb_menu SET menu_name=? WHERE id=981", (name,))
+                upgrade(db, TASK)
+                db.execute("UPDATE tb_menu SET menu_name=? WHERE id=801", (name,))
+                self.unchanged(db, TASK, MENU)
+
+    def test_continuing_after_errors_never_commits_partial_upgrades(self):
+        for step in (TASK, MENU):
+            for problem in ("name", "path", "owner", "grant", "old_grant", "old_menu", "nonempty"):
+                if step == MENU and problem == "nonempty":
+                    continue  # 1.0.10 does not remove the old export table.
+                for outer in (False, True):
+                    with self.subTest(problem=problem, step=step, outer=outer):
+                        db = self.database()
+                        db.isolation_level = None
+                        db.executescript("""
+                            PRAGMA ignore_check_constraints=ON;
+                            CREATE TABLE tb_export_task(id INTEGER PRIMARY KEY, detail TEXT);
+                            CREATE INDEX kept_index ON tb_export_task(detail);
+                            CREATE TABLE schema_migration_history(migration_key TEXT PRIMARY KEY);
+                            INSERT INTO schema_migration_history VALUES('previous');
+                        """)
+                        custom_menu(db, "/custom/reports")
+                        if problem.startswith("old_"):
+                            remove_group(db, CASCADE_IDS)
+                            use_old_task_ids(db)
+                        else:
+                            remove_group(db, TASK_IDS)
+                        if problem == "nonempty":
+                            db.execute("INSERT INTO tb_export_task VALUES(7,'must survive')")
+                        elif problem == "path":
+                            db.execute("UPDATE tb_menu SET path='/task/center' WHERE id=981")
+                        elif problem == "name":
+                            db.execute("UPDATE tb_menu SET menu_name='task.center.title' WHERE id=981")
+                        elif problem == "owner":
+                            db.execute("UPDATE tb_menu SET menu_code='unknown' WHERE id=601")
+                        else:
+                            event = {"grant": "INSERT ON tb_role_menu WHEN new.menu_id=801",
+                                     "old_grant": "UPDATE ON tb_role_menu WHEN new.menu_id=801",
+                                     "old_menu": "UPDATE ON tb_menu WHEN new.id=801"}[problem]
+                            db.execute(f"CREATE TRIGGER stop_write BEFORE {event} "
+                                       "BEGIN SELECT RAISE(ABORT,'write failed'); END")
+                        before = list(db.iterdump())
+                        errors = apply_statements(db, script(step), outer=outer)
+                        expected = "write failed" if problem in ("grant", "old_grant", "old_menu") else "vog_menu_guard"
+                        self.assertTrue(errors, "the conflict must raise an error")
+                        self.assertIn(expected, errors[0])
+                        self.assertFalse(db.in_transaction)
+                        self.assertEqual(before, list(db.iterdump()))
+                        restored = sqlite3.connect(":memory:")
+                        self.addCleanup(restored.close)
+                        db.backup(restored)
+                        self.assertEqual([("ok",)], restored.execute("PRAGMA integrity_check").fetchall())
+                        self.assertEqual(before, list(restored.iterdump()))
+
+    def test_savepoint_preserves_outer_transaction_and_allows_retries(self):
+        for step in (TASK, MENU):
+            with self.subTest(step=step):
+                db = self.database()
+                db.isolation_level = None
+                remove_group(db, TASK_IDS)
+                custom_menu(db, "/task/center")
+                before = state(db)
+                self.assertTrue(apply_statements(db, script(step)))
+                self.assertEqual(before, state(db))
+                db.execute("UPDATE tb_menu SET path='/custom/reports' WHERE id=981")
+                before = state(db)
+                db.execute("BEGIN IMMEDIATE")
+                self.assertEqual([], apply_statements(db, script(step)))
+                self.assertTrue(db.in_transaction)
+                db.rollback()
+                self.assertEqual(before, state(db))
+                self.assertEqual([], apply_statements(db, script(step)))
+                self.assertEqual(4, db.execute(f"SELECT count(*) FROM tb_menu WHERE id IN {TASK_IDS}").fetchone()[0])
+                self.unchanged(db, TASK, MENU)
+
+    def test_failed_first_step_blocks_chained_import_and_preserves_old_schema(self):
+        for problem in ("nonempty", "index", "name", "grant"):
+            with self.subTest(problem=problem):
+                db = self.database()
+                db.isolation_level = None
+                remove_group(db, TASK_IDS)
+                custom_menu(db, "/custom/reports")
+                db.execute("CREATE TABLE tb_export_task(id INTEGER PRIMARY KEY,detail TEXT)")
+                if problem == "nonempty":
+                    db.execute("INSERT INTO tb_export_task VALUES(8,'preserved')")
+                elif problem == "index":
+                    db.executescript("DROP TABLE tb_biz_task; CREATE TABLE tb_biz_task(id INTEGER PRIMARY KEY);")
+                elif problem == "name":
+                    db.execute("UPDATE tb_menu SET menu_name='task.action.control' WHERE id=981")
+                else:
+                    db.execute("CREATE TRIGGER stop_grant BEFORE INSERT ON tb_role_menu WHEN new.menu_id=801 "
+                               "BEGIN SELECT RAISE(ABORT,'write failed'); END")
+                before = list(db.iterdump())
+                for outer in (True, False):
+                    with self.subTest(outer=outer):
+                        errors = apply_statements(db, script(TASK) + "\n" + script(MENU), outer)
+                        self.assertTrue(errors)
+                        self.assertFalse(db.in_transaction)
+                        self.assertEqual(before, list(db.iterdump()))
+
+    def test_stopping_on_error_keeps_the_callers_rollback_available(self):
+        for step in (TASK, MENU):
+            for problem in ("name", "grant"):
+                with self.subTest(step=step, problem=problem):
+                    db = self.database()
+                    db.isolation_level = None
+                    remove_group(db, TASK_IDS)
+                    custom_menu(db, "/custom/reports")
+                    if problem == "name":
+                        db.execute("UPDATE tb_menu SET menu_name='task.center.title' WHERE id=981")
+                    else:
+                        db.execute("CREATE TRIGGER stop_grant BEFORE INSERT ON tb_role_menu WHEN new.menu_id=801 "
+                                   "BEGIN SELECT RAISE(ABORT,'write failed'); END")
+                    before = list(db.iterdump())
+                    with self.assertRaises(sqlite3.IntegrityError):
+                        upgrade(db, step)
+                    self.assertTrue(db.in_transaction)
+                    db.rollback()
+                    self.assertEqual(before, list(db.iterdump()))
+
+    def test_script_guards_match_each_dialect_name_and_path_contract(self):
+        # Only inspect non-SQLite source. Real collations remain the responsibility of the target engine.
+        for dialect in ("mysql", "postgresql", "sqlite"):
+            for step in (TASK, MENU):
+                with self.subTest(dialect=dialect, step=step):
+                    text = (SQL / "migration" / dialect / step).read_text(encoding="utf-8")
+                    joins = text.replace("temp.", "").split("SELECT 0 FROM tb_menu m JOIN vog_menu_plan p")
+                    self.assertEqual(2, len(joins))
+                    guard = " ".join(joins[1].split(";", 1)[0].split("UNION ALL", 1)[0].split())
+                    new = "p.id IN (800, 801, 80101, 80102)" if step == TASK else "p.id NOT IN (500, 600)"
+                    self.assertEqual("ON (p.id IN (601, 602, 800, 801) AND m.path = p.path "
+                                     "AND (p.source_id IS NULL OR m.id <> p.source_id)) "
+                                     f"OR ({new} AND p.source_id IS NULL AND m.menu_name = p.menu_name)", guard)
+                    self.assertNotIn("DROP TABLE IF EXISTS tb_export_task", joins[0].replace("`", ""))
+                    self.assertNotIn("UPDATE tb_role_menu", joins[0])
+                    self.assertNotIn("INSERT INTO tb_menu ", joins[0])
+
+    def test_later_additive_schema_does_not_change_migrated_role_contract(self):
+        db = self.database()
+        remove_group(db, TASK_IDS)
+        upgrade(db, TASK)
+        before = grants(db)
+        catalog = "1.0.39-iptv-catalog.sql"
+        upgrade(db, catalog)
+        self.assertEqual(before, grants(db))
+        self.assertEqual(7, db.execute("SELECT COUNT(*) FROM sqlite_master "
+                                       "WHERE type='table' AND name GLOB 'tb_iptv_*'").fetchone()[0])
+        db.execute("INSERT INTO tb_iptv_channel (channel_id,name,country_code) VALUES ('fixture','kept','CN')")
+        self.unchanged(db, MENU, TASK, catalog)
+        self.assertEqual([("fixture", "kept", "CN")], db.execute(
+            "SELECT channel_id,name,country_code FROM tb_iptv_channel").fetchall())
+
+    def test_unavailable_temp_schema_cannot_reach_persistent_namesakes(self):
+        tables = ("vog_menu_plan", "vog_menu_guard", "vog_expected_roles")
+        for denied in (*tables, "all"):
+            for step in (TASK, MENU):
+                with self.subTest(denied=denied, step=step):
+                    db = self.database()
+                    db.isolation_level = None
+                    remove_group(db, TASK_IDS)
+                    for table in tables:
+                        db.execute(f"CREATE TABLE main.{table}(id INTEGER PRIMARY KEY, value TEXT)")
+                        db.execute(f"INSERT INTO main.{table} VALUES(7,'preserve')")
+                    db.executescript("CREATE TABLE tb_export_task(id INTEGER PRIMARY KEY);"
+                                     "INSERT INTO tb_export_task VALUES(9);")
+                    before = list(db.iterdump())
+
+                    def deny_create(action, name, column, schema, origin):
+                        if action == sqlite3.SQLITE_CREATE_TEMP_TABLE and denied in ("all", name):
+                            return sqlite3.SQLITE_DENY
+                        return sqlite3.SQLITE_OK
+
+                    db.set_authorizer(deny_create)
+                    errors = apply_statements(db, script(step))
+                    db.set_authorizer(None)
+                    self.assertTrue(errors, "a denied temporary table cannot be treated as successful")
+                    self.assertFalse(db.in_transaction)
+                    # iterdump uses unqualified table names. Copy only main, so temp cannot shadow its namesakes.
+                    original = sqlite3.connect(":memory:")
+                    self.addCleanup(original.close)
+                    db.backup(original, name="main")
+                    self.assertEqual(before, list(original.iterdump()))
+
+    def test_unplanned_grant_rolls_back_the_entire_menu_upgrade(self):
+        for step in (TASK, MENU):
+            with self.subTest(step=step):
+                db = self.database()
+                db.isolation_level = None
+                remove_group(db, TASK_IDS)
+                db.executescript("""
+                    CREATE TABLE tb_export_task(id INTEGER PRIMARY KEY);
+                    CREATE TRIGGER fixture_bad_grant AFTER INSERT ON tb_role_menu
+                    WHEN new.role_id=1 AND new.menu_id=801
+                    BEGIN
+                        INSERT INTO tb_role_menu(role_id,menu_id) VALUES(2,80102);
+                    END;
+                """)
+                before = list(db.iterdump())
+                errors = apply_statements(db, script(step))
+                self.assertTrue(errors, "unexpected control grant should reject the entire upgrade")
+                self.assertFalse(db.in_transaction)
+                self.assertEqual(before, list(db.iterdump()))
+
+    def test_temp_failure_still_rolls_back_if_legacy_grant_columns_are_nullable(self):
+        for step in (TASK, MENU):
+            with self.subTest(step=step):
+                db = self.database()
+                db.isolation_level = None
+                remove_group(db, TASK_IDS)
+                db.executescript("""
+                    ALTER TABLE tb_role_menu RENAME TO original_grants;
+                    CREATE TABLE tb_role_menu(id INTEGER PRIMARY KEY, role_id INTEGER, menu_id INTEGER);
+                    INSERT INTO tb_role_menu SELECT id,role_id,menu_id FROM original_grants;
+                    CREATE TABLE tb_export_task(id INTEGER PRIMARY KEY);
+                    INSERT INTO tb_export_task VALUES(9);
+                """)
+                before = list(db.iterdump())
+                db.set_authorizer(lambda action, *_: sqlite3.SQLITE_DENY if action == sqlite3.SQLITE_CREATE_TEMP_TABLE
+                                  else sqlite3.SQLITE_OK)
+                errors = apply_statements(db, script(step))
+                db.set_authorizer(None)
+                self.assertTrue(any("tb_role_menu.id" in error for error in errors))
+                self.assertFalse(db.in_transaction)
+                self.assertEqual(before, list(db.iterdump()))
 
     def test_nonempty_export_is_never_dropped_by_direct_upgrade(self):
         db = self.database()

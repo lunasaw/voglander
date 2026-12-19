@@ -37,18 +37,15 @@ VALUES
 (80102, 801, 'TaskControl', 'task.action.control', 3, NULL, NULL, '', 2, 1, 'Task:Control',
  '{"title": "task.action.control", "hideInMenu": true}');
 
-UPDATE vog_menu_plan SET source_id = id, source_parent = parent_id, source_path = path;
+UPDATE vog_menu_plan SET source_id = id, source_parent = parent_id, source_path = path
+WHERE id <> 600 OR EXISTS (SELECT 1 FROM tb_menu WHERE menu_code = 'Cascade');
 -- 1.0.8 也有尚未播种的权限表。此步不创建或分配设备目录。
-UPDATE vog_menu_plan SET source_id = NULL WHERE id = 500
-    AND NOT EXISTS (SELECT 1 FROM tb_menu WHERE id = 500 OR menu_code IN ('Cascade', 'CascadePlatform'));
-UPDATE vog_menu_plan SET source_id = NULL WHERE id = 600
-    AND NOT EXISTS (SELECT 1 FROM tb_menu WHERE menu_code = 'Cascade');
-UPDATE vog_menu_plan SET source_id = NULL WHERE id IN (601, 602, 60101, 60102, 60103, 60104, 60201, 60202, 60203)
-    AND NOT EXISTS (SELECT 1 FROM tb_menu WHERE menu_code IN ('Cascade', 'CascadePlatform'));
+UPDATE vog_menu_plan SET source_id = NULL WHERE id IN (500, 601, 602, 60101, 60102, 60103, 60104, 60201, 60202, 60203)
+    AND NOT EXISTS (SELECT 1 FROM tb_menu WHERE menu_code IN ('Cascade', 'CascadePlatform'))
+    AND (id <> 500 OR NOT EXISTS (SELECT 1 FROM tb_menu WHERE id = 500));
 UPDATE vog_menu_plan SET source_id = NULL WHERE id IN (800, 801, 80101, 80102)
     AND NOT EXISTS (SELECT 1 FROM tb_menu WHERE menu_code = 'TaskManagement');
-UPDATE vog_menu_plan SET source_parent = 600,
-    source_path = CASE id WHEN 601 THEN '/cascade/platform' ELSE '/cascade/channel' END
+UPDATE vog_menu_plan SET source_parent = 600, source_path = substr(path, 8)
 WHERE id IN (601, 602) AND EXISTS (SELECT 1 FROM tb_menu WHERE id = 600 AND menu_code = 'Cascade');
 UPDATE vog_menu_plan SET source_id = CASE id WHEN 800 THEN 600 WHEN 801 THEN 601 WHEN 80101 THEN 60101 ELSE 60102 END,
     source_parent = CASE parent_id WHEN 800 THEN 600 WHEN 801 THEN 601 ELSE 0 END
@@ -68,11 +65,11 @@ WHERE p.id IS NOT NULL OR m.id IN (500, 600, 601, 602, 60101, 60102, 60103, 6010
 INSERT INTO vog_menu_guard
 SELECT 0 FROM vog_menu_plan p LEFT JOIN tb_menu m ON m.id = p.source_id AND m.menu_code = p.menu_code
 WHERE p.source_id IS NOT NULL AND m.id IS NULL;
--- 与 MenuManager.isMenuPathExists 一致，按路径列原有规则比较，排除已确认的同一菜单源行。
+-- 路径排除已确认的源行；名称仅校验本步新增菜单和按钮。两者均按菜单列原值比较。
 INSERT INTO vog_menu_guard
-SELECT 0 FROM tb_menu m JOIN vog_menu_plan p ON m.path = p.path
-WHERE p.id IN (601, 602, 800, 801) AND p.path <> ''
-    AND (p.source_id IS NULL OR m.id <> p.source_id);
+SELECT 0 FROM tb_menu m JOIN vog_menu_plan p
+    ON (p.id IN (601, 602, 800, 801) AND m.path = p.path AND (p.source_id IS NULL OR m.id <> p.source_id))
+    OR (p.id IN (800, 801, 80101, 80102) AND p.source_id IS NULL AND m.menu_name = p.menu_name);
 INSERT INTO vog_menu_guard
 SELECT 0 FROM tb_role_menu r LEFT JOIN tb_menu m ON r.menu_id = m.id
 WHERE m.id IS NULL AND r.menu_id IN (500, 600, 601, 602, 60101, 60102, 60103, 60104, 60201, 60202, 60203, 800, 801, 80101, 80102);

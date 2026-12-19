@@ -1,17 +1,18 @@
 -- 1.0.10 级联菜单转移至设备管理，任务菜单使用 800 系列。
 -- 仅在停写、备份并验证恢复后执行。须在外层事务内执行，命令行使用 sqlite3 -bail，失败即回滚。
 -- 连接私有计划表。id 为全量库目标，source_id 为应有的旧记录，NULL 只允许整组缺失。
-CREATE TEMPORARY TABLE IF NOT EXISTS vog_menu_plan (
+CREATE TEMPORARY TABLE IF NOT EXISTS temp.vog_menu_plan (
     id BIGINT PRIMARY KEY, parent_id BIGINT, menu_code VARCHAR(64), menu_name VARCHAR(255), menu_type INTEGER,
     path VARCHAR(255), component VARCHAR(255), icon VARCHAR(255), sort_order INTEGER, status INTEGER,
     permission VARCHAR(255), meta VARCHAR(512), source_id BIGINT, source_parent BIGINT, source_path VARCHAR(255)
 );
 -- 冲突才重复写入 0，由唯一键中止执行，避免依赖可关闭的 CHECK。
-CREATE TEMPORARY TABLE IF NOT EXISTS vog_menu_guard (conflict_key INTEGER UNIQUE);
-DELETE FROM vog_menu_plan;
-DELETE FROM vog_menu_guard;
-INSERT INTO vog_menu_guard VALUES (0);
-INSERT INTO vog_menu_plan (id, parent_id, menu_code, menu_name, menu_type, path, component, icon, sort_order,
+CREATE TEMPORARY TABLE IF NOT EXISTS temp.vog_menu_guard (conflict_key INTEGER UNIQUE);
+DELETE FROM temp.vog_menu_plan;
+DELETE FROM temp.vog_menu_guard WHERE conflict_key IS NOT -1;
+INSERT INTO temp.vog_menu_guard VALUES (0);
+SAVEPOINT menu_110;
+INSERT INTO temp.vog_menu_plan (id, parent_id, menu_code, menu_name, menu_type, path, component, icon, sort_order,
                            status, permission, meta)
 VALUES
 (500, 0, 'Device', 'device.menu', 1, '/device', '', '', 0, 1, '', NULL),
@@ -45,63 +46,72 @@ VALUES
 (80102, 801, 'TaskControl', 'task.action.control', 3, NULL, NULL, '', 2, 1, 'Task:Control',
  '{"title": "task.action.control", "hideInMenu": true}');
 
-UPDATE vog_menu_plan SET source_id = id, source_parent = parent_id, source_path = path;
-UPDATE vog_menu_plan SET source_id = NULL WHERE id = 600
-    AND NOT EXISTS (SELECT 1 FROM tb_menu WHERE menu_code = 'Cascade');
-UPDATE vog_menu_plan SET source_id = NULL WHERE id IN (601, 602, 60101, 60102, 60103, 60104, 60201, 60202, 60203)
+UPDATE temp.vog_menu_plan SET source_id = id, source_parent = parent_id, source_path = path
+WHERE id <> 600 OR EXISTS (SELECT 1 FROM tb_menu WHERE menu_code = 'Cascade');
+UPDATE temp.vog_menu_plan SET source_id = NULL WHERE id IN (601, 602, 60101, 60102, 60103, 60104, 60201, 60202, 60203)
     AND NOT EXISTS (SELECT 1 FROM tb_menu WHERE menu_code IN ('Cascade', 'CascadePlatform'));
-UPDATE vog_menu_plan SET source_id = NULL WHERE id IN (800, 801, 80101, 80102)
+UPDATE temp.vog_menu_plan SET source_id = NULL WHERE id IN (800, 801, 80101, 80102)
     AND NOT EXISTS (SELECT 1 FROM tb_menu WHERE menu_code = 'TaskManagement');
-UPDATE vog_menu_plan SET source_parent = 600,
-    source_path = CASE id WHEN 601 THEN '/cascade/platform' ELSE '/cascade/channel' END
-WHERE id IN (601, 602) AND EXISTS (SELECT 1 FROM tb_menu WHERE id = 600 AND menu_code = 'Cascade');
-UPDATE vog_menu_plan SET source_id = CASE id WHEN 800 THEN 600 WHEN 801 THEN 601 WHEN 80101 THEN 60101 ELSE 60102 END,
+UPDATE temp.vog_menu_plan SET source_parent = 600, source_path = substr(path, 8)
+WHERE id IN (601, 602) AND EXISTS (SELECT 1 FROM temp.vog_menu_plan WHERE id = 600 AND source_id = 600);
+UPDATE temp.vog_menu_plan SET source_id = CASE id WHEN 800 THEN 600 WHEN 801 THEN 601 WHEN 80101 THEN 60101 ELSE 60102 END,
     source_parent = CASE parent_id WHEN 800 THEN 600 WHEN 801 THEN 601 ELSE 0 END
 WHERE id IN (800, 801, 80101, 80102) AND EXISTS (SELECT 1 FROM tb_menu WHERE id = 600 AND menu_code = 'TaskManagement');
 
 -- 双向核对编号、编码及父子关系。未知子项、残缺组、混合权限、孤立授权均先报错，不能猜测归属。
-INSERT INTO vog_menu_guard
+-- 预检与成功标记同一条写入，任一冲突都会撤销标记。
+INSERT INTO temp.vog_menu_guard
+SELECT 1
+UNION ALL
+SELECT 0 FROM temp.vog_menu_guard WHERE conflict_key = -1
+UNION ALL
 SELECT CASE WHEN m.id = p.source_id AND m.parent_id = p.source_parent AND m.menu_type = p.menu_type
     AND m.status IN (0, 1)
     AND m.menu_code = p.menu_code AND m.permission = p.permission
-    AND (m.path = p.source_path OR (m.path IS NULL AND p.source_path IS NULL))
-    AND (m.component = p.component OR (m.component IS NULL AND p.component IS NULL)) THEN NULL ELSE 0 END
-FROM tb_menu m LEFT JOIN vog_menu_plan p ON LOWER(TRIM(m.menu_code)) = LOWER(p.menu_code)
+    AND m.path IS p.source_path AND m.component IS p.component THEN NULL ELSE 0 END
+FROM tb_menu m LEFT JOIN temp.vog_menu_plan p ON LOWER(TRIM(m.menu_code)) = LOWER(p.menu_code)
 WHERE p.id IS NOT NULL OR m.id IN (500, 600, 601, 602, 60101, 60102, 60103, 60104, 60201, 60202, 60203, 800, 801, 80101, 80102)
-    OR m.parent_id IN (600, 601, 602, 60101, 60102, 60103, 60104, 60201, 60202, 60203, 800, 801, 80101, 80102);
-INSERT INTO vog_menu_guard
-SELECT 0 FROM vog_menu_plan p LEFT JOIN tb_menu m ON m.id = p.source_id AND m.menu_code = p.menu_code
-WHERE p.source_id IS NOT NULL AND m.id IS NULL;
--- 与 MenuManager.isMenuPathExists 一致，按路径列原有规则比较，排除已确认的同一菜单源行。
-INSERT INTO vog_menu_guard
-SELECT 0 FROM tb_menu m JOIN vog_menu_plan p ON m.path = p.path
-WHERE p.id IN (601, 602, 800, 801) AND p.path <> ''
-    AND (p.source_id IS NULL OR m.id <> p.source_id);
-INSERT INTO vog_menu_guard
+    OR m.parent_id IN (600, 601, 602, 60101, 60102, 60103, 60104, 60201, 60202, 60203, 800, 801, 80101, 80102)
+UNION ALL
+SELECT 0 FROM temp.vog_menu_plan p LEFT JOIN tb_menu m ON m.id = p.source_id AND m.menu_code = p.menu_code
+WHERE p.source_id IS NOT NULL AND m.id IS NULL
+-- 路径排除已确认的源行；名称仅校验本步新增菜单和按钮。两者均按菜单列原值比较。
+UNION ALL
+SELECT 0 FROM tb_menu m JOIN temp.vog_menu_plan p
+    ON (p.id IN (601, 602, 800, 801) AND m.path = p.path AND (p.source_id IS NULL OR m.id <> p.source_id))
+    OR (p.id NOT IN (500, 600) AND p.source_id IS NULL AND m.menu_name = p.menu_name)
+UNION ALL
 SELECT 0 FROM tb_role_menu r LEFT JOIN tb_menu m ON r.menu_id = m.id
-WHERE m.id IS NULL AND r.menu_id IN (500, 600, 601, 602, 60101, 60102, 60103, 60104, 60201, 60202, 60203, 800, 801, 80101, 80102);
-INSERT INTO vog_menu_guard
+WHERE m.id IS NULL AND r.menu_id IN (500, 600, 601, 602, 60101, 60102, 60103, 60104, 60201, 60202, 60203, 800, 801, 80101, 80102)
+UNION ALL
 SELECT 0 FROM tb_menu c JOIN tb_menu d ON d.id = 500
 WHERE c.menu_code = 'Cascade' AND c.status <> d.status;
 
+-- 即使调用者遇错继续，也只按通过预检的计划写入，按原授权计算待核对的目标集合。
+DELETE FROM temp.vog_menu_plan WHERE (SELECT count(*) FROM temp.vog_menu_guard WHERE conflict_key > 0) <> 1;
+CREATE TEMP TABLE IF NOT EXISTS temp.vog_expected_roles (role_id INTEGER, menu_id INTEGER);
+DELETE FROM temp.vog_expected_roles;
+INSERT INTO temp.vog_expected_roles (role_id, menu_id)
+SELECT r.role_id, CASE WHEN p.id = 600 THEN 500 ELSE p.id END AS menu_id
+FROM tb_role_menu r JOIN temp.vog_menu_plan p ON r.menu_id = p.source_id
+UNION SELECT 1, id FROM temp.vog_menu_plan WHERE id NOT IN (500, 600) AND source_id IS NULL;
+
 -- 只移动经校验的四条旧任务记录及对应授权，保留原有状态、自定义字段和撤权。
-UPDATE tb_role_menu
-SET menu_id = CASE menu_id WHEN 600 THEN 800 WHEN 601 THEN 801 WHEN 60101 THEN 80101 WHEN 60102 THEN 80102 END
-WHERE menu_id IN (SELECT source_id FROM vog_menu_plan WHERE source_id <> id);
-UPDATE tb_menu
-SET id = CASE id WHEN 600 THEN 800 WHEN 601 THEN 801 WHEN 60101 THEN 80101 WHEN 60102 THEN 80102 END,
-    parent_id = CASE parent_id WHEN 600 THEN 800 WHEN 601 THEN 801 ELSE 0 END
-WHERE id IN (SELECT source_id FROM vog_menu_plan WHERE source_id <> id);
+UPDATE tb_role_menu SET menu_id = p.id FROM temp.vog_menu_plan p
+WHERE menu_id = p.source_id AND p.source_id <> p.id;
+UPDATE tb_menu SET id = p.id, parent_id = p.parent_id FROM temp.vog_menu_plan p
+WHERE tb_menu.id = p.source_id AND p.source_id <> p.id;
 
 -- 仅旧级联目录要合并至无权限的设备目录。先去重同一角色的目录关系，页面和按钮原位保留。
 UPDATE tb_menu SET parent_id = 500, path = CASE id WHEN 601 THEN '/device/cascade/platform' ELSE '/device/cascade/channel' END,
     sort_order = CASE WHEN id = 601 AND sort_order = 1 THEN 3 WHEN id = 602 AND sort_order = 2 THEN 4 ELSE sort_order END
-WHERE id IN (601, 602) AND parent_id = 600 AND menu_code IN ('CascadePlatform', 'CascadeChannel');
+WHERE id IN (SELECT id FROM temp.vog_menu_plan WHERE source_parent = 600 AND parent_id = 500);
 DELETE FROM tb_role_menu WHERE menu_id = 600 AND role_id IN (SELECT role_id FROM tb_role_menu WHERE menu_id = 500)
-    AND EXISTS (SELECT 1 FROM tb_menu WHERE id = 600 AND menu_code = 'Cascade');
+    AND EXISTS (SELECT 1 FROM temp.vog_menu_plan WHERE id = 600 AND source_id = 600);
 UPDATE tb_role_menu SET menu_id = 500 WHERE menu_id = 600
-    AND EXISTS (SELECT 1 FROM tb_menu WHERE id = 600 AND menu_code = 'Cascade');
+    AND EXISTS (SELECT 1 FROM temp.vog_menu_plan WHERE id = 600 AND source_id = 600);
 DELETE FROM tb_menu WHERE id = 600 AND menu_code = 'Cascade'
+    AND EXISTS (SELECT 1 FROM temp.vog_menu_plan WHERE id = 600)
     AND NOT EXISTS (SELECT 1 FROM tb_menu WHERE parent_id = 600)
     AND NOT EXISTS (SELECT 1 FROM tb_role_menu WHERE menu_id = 600);
 
@@ -109,8 +119,23 @@ DELETE FROM tb_menu WHERE id = 600 AND menu_code = 'Cascade'
 INSERT INTO tb_menu (id, parent_id, menu_code, menu_name, menu_type, path, component, icon, sort_order,
                      status, permission, meta)
 SELECT id, parent_id, menu_code, menu_name, menu_type, path, component, icon, sort_order, status, permission, meta
-FROM vog_menu_plan WHERE id IN (601, 602, 60101, 60102, 60103, 60104, 60201, 60202, 60203, 800, 801, 80101, 80102) AND source_id IS NULL;
+FROM temp.vog_menu_plan WHERE id IN (601, 602, 60101, 60102, 60103, 60104, 60201, 60202, 60203, 800, 801, 80101, 80102) AND source_id IS NULL;
 INSERT INTO tb_role_menu (role_id, menu_id)
-SELECT 1, id FROM vog_menu_plan WHERE id IN (800, 801, 80101, 80102) AND source_id IS NULL;
-INSERT INTO tb_role_menu (role_id, menu_id)
-SELECT 1, id FROM vog_menu_plan WHERE id IN (601, 602, 60101, 60102, 60103, 60104, 60201, 60202, 60203) AND source_id IS NULL;
+SELECT 1, id FROM temp.vog_menu_plan WHERE id NOT IN (500, 600) AND source_id IS NULL;
+
+-- 临时表不可用时通过非空约束及同一主键两行强制回滚，不能依赖缺失的临时表报错。
+INSERT OR ROLLBACK INTO main.tb_role_menu (id, role_id, menu_id)
+SELECT 0, NULL, NULL FROM (VALUES (0), (0))
+WHERE 3 <> (SELECT count(*) FROM temp.sqlite_master WHERE type = 'table'
+    AND name IN ('vog_menu_plan', 'vog_menu_guard', 'vog_expected_roles'));
+-- 默认导入可能在中途报错后继续。最终状态不完整则整笔回滚，成功仅释放脚本保存点。
+INSERT OR ROLLBACK INTO temp.vog_menu_guard
+SELECT 0 WHERE NOT EXISTS (SELECT 1 FROM temp.vog_menu_plan)
+    -- 原授权不得缺失，也不能额外增加同组授权。
+    OR EXISTS (SELECT role_id, menu_id FROM temp.vog_expected_roles EXCEPT SELECT role_id, menu_id FROM tb_role_menu)
+    OR (SELECT count(*) FROM tb_role_menu WHERE menu_id IN (SELECT id FROM temp.vog_menu_plan))
+        <> (SELECT count(*) FROM temp.vog_expected_roles)
+    OR EXISTS (SELECT id, menu_code, parent_id, path FROM temp.vog_menu_plan WHERE id NOT IN (500, 600)
+               EXCEPT SELECT id, menu_code, parent_id, path FROM tb_menu)
+    OR EXISTS (SELECT 1 FROM tb_menu WHERE id = 600);
+RELEASE menu_110;

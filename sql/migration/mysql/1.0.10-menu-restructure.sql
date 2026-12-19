@@ -45,15 +45,13 @@ VALUES
 (80102, 801, 'TaskControl', 'task.action.control', 3, NULL, NULL, '', 2, 1, 'Task:Control',
  '{"title": "task.action.control", "hideInMenu": true}');
 
-UPDATE vog_menu_plan SET source_id = id, source_parent = parent_id, source_path = path;
-UPDATE vog_menu_plan SET source_id = NULL WHERE id = 600
-    AND NOT EXISTS (SELECT 1 FROM tb_menu WHERE menu_code = 'Cascade');
+UPDATE vog_menu_plan SET source_id = id, source_parent = parent_id, source_path = path
+WHERE id <> 600 OR EXISTS (SELECT 1 FROM tb_menu WHERE menu_code = 'Cascade');
 UPDATE vog_menu_plan SET source_id = NULL WHERE id IN (601, 602, 60101, 60102, 60103, 60104, 60201, 60202, 60203)
     AND NOT EXISTS (SELECT 1 FROM tb_menu WHERE menu_code IN ('Cascade', 'CascadePlatform'));
 UPDATE vog_menu_plan SET source_id = NULL WHERE id IN (800, 801, 80101, 80102)
     AND NOT EXISTS (SELECT 1 FROM tb_menu WHERE menu_code = 'TaskManagement');
-UPDATE vog_menu_plan SET source_parent = 600,
-    source_path = CASE id WHEN 601 THEN '/cascade/platform' ELSE '/cascade/channel' END
+UPDATE vog_menu_plan SET source_parent = 600, source_path = substr(path, 8)
 WHERE id IN (601, 602) AND EXISTS (SELECT 1 FROM tb_menu WHERE id = 600 AND menu_code = 'Cascade');
 UPDATE vog_menu_plan SET source_id = CASE id WHEN 800 THEN 600 WHEN 801 THEN 601 WHEN 80101 THEN 60101 ELSE 60102 END,
     source_parent = CASE parent_id WHEN 800 THEN 600 WHEN 801 THEN 601 ELSE 0 END
@@ -73,11 +71,11 @@ WHERE p.id IS NOT NULL OR m.id IN (500, 600, 601, 602, 60101, 60102, 60103, 6010
 INSERT INTO vog_menu_guard
 SELECT 0 FROM vog_menu_plan p LEFT JOIN tb_menu m ON m.id = p.source_id AND m.menu_code = p.menu_code
 WHERE p.source_id IS NOT NULL AND m.id IS NULL;
--- 与 MenuManager.isMenuPathExists 一致，按路径列原有规则比较，排除已确认的同一菜单源行。
+-- 路径排除已确认的源行；名称仅校验本步新增菜单和按钮。两者均按菜单列原值比较。
 INSERT INTO vog_menu_guard
-SELECT 0 FROM tb_menu m JOIN vog_menu_plan p ON m.path = p.path
-WHERE p.id IN (601, 602, 800, 801) AND p.path <> ''
-    AND (p.source_id IS NULL OR m.id <> p.source_id);
+SELECT 0 FROM tb_menu m JOIN vog_menu_plan p
+    ON (p.id IN (601, 602, 800, 801) AND m.path = p.path AND (p.source_id IS NULL OR m.id <> p.source_id))
+    OR (p.id NOT IN (500, 600) AND p.source_id IS NULL AND m.menu_name = p.menu_name);
 INSERT INTO vog_menu_guard
 SELECT 0 FROM tb_role_menu r LEFT JOIN tb_menu m ON r.menu_id = m.id
 WHERE m.id IS NULL AND r.menu_id IN (500, 600, 601, 602, 60101, 60102, 60103, 60104, 60201, 60202, 60203, 800, 801, 80101, 80102);
@@ -88,13 +86,10 @@ WHERE c.menu_code = 'Cascade' AND c.status <> d.status;
 BEGIN;
 
 -- 只移动经校验的四条旧任务记录及对应授权，保留原有状态、自定义字段和撤权。
-UPDATE tb_role_menu
-SET menu_id = CASE menu_id WHEN 600 THEN 800 WHEN 601 THEN 801 WHEN 60101 THEN 80101 WHEN 60102 THEN 80102 END
-WHERE menu_id IN (SELECT source_id FROM vog_menu_plan WHERE source_id <> id);
-UPDATE tb_menu
-SET id = CASE id WHEN 600 THEN 800 WHEN 601 THEN 801 WHEN 60101 THEN 80101 WHEN 60102 THEN 80102 END,
-    parent_id = CASE parent_id WHEN 600 THEN 800 WHEN 601 THEN 801 ELSE 0 END
-WHERE id IN (SELECT source_id FROM vog_menu_plan WHERE source_id <> id);
+UPDATE tb_role_menu r JOIN vog_menu_plan p ON r.menu_id = p.source_id
+SET r.menu_id = p.id WHERE p.source_id <> p.id;
+UPDATE tb_menu m JOIN vog_menu_plan p ON m.id = p.source_id
+SET m.id = p.id, m.parent_id = p.parent_id WHERE p.source_id <> p.id;
 
 -- 仅旧级联目录要合并至无权限的设备目录。先去重同一角色的目录关系，页面和按钮原位保留。
 UPDATE tb_menu SET parent_id = 500, path = CASE id WHEN 601 THEN '/device/cascade/platform' ELSE '/device/cascade/channel' END,
@@ -115,7 +110,5 @@ INSERT INTO tb_menu (id, parent_id, menu_code, menu_name, menu_type, path, compo
 SELECT id, parent_id, menu_code, menu_name, menu_type, path, component, icon, sort_order, status, permission, meta
 FROM vog_menu_plan WHERE id IN (601, 602, 60101, 60102, 60103, 60104, 60201, 60202, 60203, 800, 801, 80101, 80102) AND source_id IS NULL;
 INSERT INTO tb_role_menu (role_id, menu_id)
-SELECT 1, id FROM vog_menu_plan WHERE id IN (800, 801, 80101, 80102) AND source_id IS NULL;
-INSERT INTO tb_role_menu (role_id, menu_id)
-SELECT 1, id FROM vog_menu_plan WHERE id IN (601, 602, 60101, 60102, 60103, 60104, 60201, 60202, 60203) AND source_id IS NULL;
+SELECT 1, id FROM vog_menu_plan WHERE id NOT IN (500, 600) AND source_id IS NULL;
 COMMIT;
