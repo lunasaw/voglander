@@ -96,6 +96,7 @@ public class BizTaskCreateService {
     public BizTaskDTO manualRetry(BizTaskDTO authorized, BizTaskExecutionDTO execution,
         String idempotencyKey, BizTaskAccessScopeDTO scope) {
         if (TaskConstant.isDomainOnly(authorized.getTaskType())
+            || TaskConstant.isDeviceExport(authorized.getTaskType(), authorized.getSubjectType())
             || TaskConstant.isPrivateVisionPluginType(authorized.getTaskType())) {
             throw new ServiceException(ServiceExceptionEnum.TASK_PERMISSION_DENIED);
         }
@@ -121,6 +122,7 @@ public class BizTaskCreateService {
         String idempotencyKey) {
         Assert.notNull(originalTask, "原任务不能为空");
         if (TaskConstant.isDomainOnly(originalTask.getTaskType())
+            || TaskConstant.isDeviceExport(originalTask.getTaskType(), originalTask.getSubjectType())
             || TaskConstant.isPrivateVisionPluginType(originalTask.getTaskType())) {
             throw new ServiceException(ServiceExceptionEnum.TASK_PERMISSION_DENIED);
         }
@@ -217,7 +219,9 @@ public class BizTaskCreateService {
 
     private PreparedCreate prepare(TaskCreateCommand command, String originTaskId, String originExecutionId,
         boolean manualRetry, ReplayPreflight preflight) {
-        LongTaskHandler handler = handlerRegistry.require(command.taskType(), command.payloadVersion());
+        LongTaskHandler handler = TaskConstant.isDeviceExport(command.taskType(), command.subjectType())
+            ? handlerRegistry.requireSubject(command.taskType(), command.subjectType(), command.payloadVersion())
+            : handlerRegistry.require(command.taskType(), command.payloadVersion());
         if (manualRetry) {
             TaskCapabilities capabilities = handler.capabilities();
             if (capabilities == null || !capabilities.supportsManualRetry()) {

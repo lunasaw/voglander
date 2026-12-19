@@ -23,7 +23,8 @@ final class SqliteSchemaContract {
     private static final String PUSH_PROXY_KEY = "1.0.37-push-proxy-insert-token";
     private static final String PAIR_KEY = "1.0.38-managed-cascade-pair";
     private static final String IPTV_KEY = "1.0.39-iptv-catalog";
-    private static final Set<String> ADDITIVE_KEYS = Set.of(PAIR_KEY, IPTV_KEY);
+    private static final String DEVICE_EXPORT_KEY = "1.0.40-device-export";
+    private static final Set<String> ADDITIVE_KEYS = Set.of(PAIR_KEY, IPTV_KEY, DEVICE_EXPORT_KEY);
     private static final String PUSH_PROXY = "tb_push_proxy";
     private static final String PUSH_PROXY_INDEX = "uk_push_proxy_insert_token";
     private static final String ROLLBACK = "schema_migration_rollback";
@@ -68,7 +69,8 @@ final class SqliteSchemaContract {
                                             ResourceDatabasePopulator streamProxyScripts,
                                             ResourceDatabasePopulator pushProxyScripts,
                                             ResourceDatabasePopulator pairScripts,
-                                            ResourceDatabasePopulator iptvScripts) throws SQLException {
+                                            ResourceDatabasePopulator iptvScripts,
+                                            ResourceDatabasePopulator deviceExportScripts) throws SQLException {
         try (Connection reference = DriverManager.getConnection("jdbc:sqlite::memory:")) {
             initial.populate(reference);
             runtime.populate(reference);
@@ -84,8 +86,10 @@ final class SqliteSchemaContract {
             var iptv = AdditiveMigration.read(reference, IPTV_KEY, PAIR_KEY, iptvScripts,
                 "tb_iptv_channel", "tb_iptv_category", "tb_iptv_language", "tb_iptv_country",
                 "tb_iptv_channel_category", "tb_iptv_channel_language", "tb_iptv_sync_log");
+            var deviceExport = AdditiveMigration.read(reference, DEVICE_EXPORT_KEY, IPTV_KEY, deviceExportScripts,
+                "tb_device_export");
             return new SqliteSchemaContract(tables, Table.read(reference, STREAM_PROXY_LIFECYCLE), streamProxyTriggers(reference),
-                Table.read(reference, PUSH_PROXY), pushProxyTriggers(reference), List.of(pair, iptv));
+                Table.read(reference, PUSH_PROXY), pushProxyTriggers(reference), List.of(pair, iptv, deviceExport));
         }
     }
 

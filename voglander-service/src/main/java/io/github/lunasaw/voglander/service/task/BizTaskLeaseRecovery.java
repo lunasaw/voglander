@@ -56,6 +56,7 @@ final class BizTaskLeaseRecovery {
             RetryDecision.retryable(TaskFailureCodeEnum.LEASE_EXPIRED.name(), LEASE_EXPIRED_MESSAGE),
             attemptContext, now);
         BizTaskExecutionDTO command = new BizTaskExecutionDTO();
+        command.setTaskId(execution.getTaskId());
         command.setExecutionId(execution.getExecutionId());
         command.setVersion(execution.getVersion());
         command.setClaimToken(execution.getClaimToken());

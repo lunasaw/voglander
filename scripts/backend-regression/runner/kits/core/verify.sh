@@ -38,8 +38,10 @@ python3 analyse.py result.json
 python3 coverage.py result.json
 python3 - <<'PY'
 import json
+from pathlib import Path
+from route_evidence import core_routes
 r=json.load(open('result.json'))
 assert r['requests']==len(r['executions'])==len([s for a in json.load(open("scenarios.json"))["groups"].values() for s in a]) and r["assertions"]==3612 and all(i['assertions'] for i in r['executions'])
-assert len(json.load(open('coverage.json')))==430
+core_routes(json.load(open('coverage.json')), Path('../../coverage-1213/routes.csv'))
 PY
 exit "$rc"

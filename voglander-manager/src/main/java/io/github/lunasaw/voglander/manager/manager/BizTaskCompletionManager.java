@@ -1,6 +1,7 @@
 package io.github.lunasaw.voglander.manager.manager;
 
 import java.time.LocalDateTime;
+import java.util.UUID;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -136,6 +137,42 @@ public class BizTaskCompletionManager {
             throw stateConflict();
         }
 
+        return aggregateFailure(command, execution, task, failureCode, failureMessage, failureEvent);
+    }
+
+    /** Final device-export lease loss must close the private task and its event in the same CAS transaction. */
+    @Transactional(rollbackFor = Exception.class)
+    public boolean recoverExpiredDeviceExport(BizTaskExecutionDTO command) {
+        Assert.isTrue(TaskExecutionStateEnum.FAILED.name().equals(command.getState()), "仅处理最终失租");
+        int updated = bizTaskExecutionMapper.recoverExpiredLease(command.getExecutionId(), command.getVersion(),
+            command.getClaimToken(), command.getUpdateTime(), command.getState(), null, command.getFinishedAt(),
+            command.getFailureCode(), command.getFailureMessage(), command.getUpdateTime());
+        if (updated != 1) return false;
+        var task = requireTask(command.getTaskId());
+        var execution = bizTaskExecutionService.getOne(new LambdaQueryWrapper<BizTaskExecutionDO>()
+            .eq(BizTaskExecutionDO::getExecutionId, command.getExecutionId()).last("LIMIT 1"));
+        if (execution == null || !task.getTaskId().equals(execution.getTaskId())
+            || !TaskConstant.isDeviceExport(task.getTaskType(), task.getSubjectType())) throw stateConflict();
+        var failed = new BizTaskEventDTO();
+        failed.setEventId(TaskConstant.EVENT_ID_PREFIX + UUID.randomUUID().toString().replace("-", ""));
+        failed.setCreateTime(command.getFinishedAt());
+        failed.setOccurredAt(command.getFinishedAt());
+        failed.setTaskId(task.getTaskId());
+        failed.setExecutionId(execution.getExecutionId());
+        failed.setAttemptNo(execution.getAttemptCount());
+        failed.setEventType(TaskEventTypeEnum.FAILED.name());
+        failed.setFromState(TaskExecutionStateEnum.RUNNING.name());
+        failed.setToState(TaskExecutionStateEnum.FAILED.name());
+        failed.setFailureCode(command.getFailureCode());
+        failed.setFailureMessage(command.getFailureMessage());
+        failed.setDedupeKey("execution-failed:" + execution.getExecutionId());
+        failed.setEventData("{}");
+        aggregateFailure(command, execution, task, command.getFailureCode(), command.getFailureMessage(), failed);
+        return true;
+    }
+
+    private BizTaskDTO aggregateFailure(BizTaskExecutionDTO command, BizTaskExecutionDO execution, BizTaskDO task,
+        String failureCode, String failureMessage, BizTaskEventDTO failureEvent) {
         long failedCount = (long) nonNull(task.getFailedCount()) + 1L;
         long terminalCount = (long) nonNull(task.getSuccessCount()) + failedCount
             + nonNull(task.getMissedCount()) + nonNull(task.getCancelledCount());
@@ -267,7 +304,8 @@ public class BizTaskCompletionManager {
 
     private void publishExecutionTerminalEvent(BizTaskDO task, BizTaskExecutionDO execution,
         LocalDateTime occurredAt) {
-        if (businessTaskSseEventPublisher == null) {
+        if (businessTaskSseEventPublisher == null
+            || TaskConstant.isDeviceExport(task.getTaskType(), task.getSubjectType())) {
             return;
         }
         BusinessTaskSseEvent event = new BusinessTaskSseEvent();
@@ -287,7 +325,8 @@ public class BizTaskCompletionManager {
     }
 
     private void publishTaskStateEvent(BizTaskDO task, String state, LocalDateTime occurredAt) {
-        if (businessTaskSseEventPublisher == null) {
+        if (businessTaskSseEventPublisher == null
+            || TaskConstant.isDeviceExport(task.getTaskType(), task.getSubjectType())) {
             return;
         }
         BusinessTaskSseEvent event = new BusinessTaskSseEvent();
@@ -303,7 +342,8 @@ public class BizTaskCompletionManager {
 
     private void publishFailureEvents(BizTaskDO task, BizTaskExecutionDO execution, BizTaskEventDTO failureEvent,
         LocalDateTime occurredAt, String taskState) {
-        if (businessTaskSseEventPublisher == null) {
+        if (businessTaskSseEventPublisher == null
+            || TaskConstant.isDeviceExport(task.getTaskType(), task.getSubjectType())) {
             return;
         }
         BusinessTaskSseEvent executionEvent = new BusinessTaskSseEvent();

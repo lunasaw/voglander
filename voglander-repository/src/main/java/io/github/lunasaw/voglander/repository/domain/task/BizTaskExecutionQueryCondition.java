@@ -25,6 +25,8 @@ public class BizTaskExecutionQueryCondition implements Serializable {
     private String organizationId;
     private Set<String> allowedTaskTypes;
     private Set<String> excludedTaskTypes;
+    /** Null denies the private subject, never the other DATA_EXPORT tasks. */
+    private String deviceExportOwnerId;
     private String excludedPrivateTaskType;
     private String sortField;
     private boolean sortAscending;
