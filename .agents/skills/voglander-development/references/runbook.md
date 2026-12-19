@@ -1,6 +1,6 @@
 # 异机运行指南
 
-后端设备和媒体验收默认复用[公共环境](e2e.md#公共环境)。先核对运行版本和 JAR 摘要，按[场景](e2e.md#按场景选用)区分公共模拟器与仓库默认构建版本。公共后端的[快速重开自检](e2e.md#国标停流和快速重开)只覆盖其实际运行版本。验收不授权切换或恢复公共服务。
+日常按[接口契约测试](../../../../docs/development/workflow.md#后端独立验收)在进程内使用 Mock 数据，不启动下列环境。仅用户明确要求真实验收时才取指定步骤，全量另需明确要求。涉及设备或媒体实测时可复用[公共环境](e2e.md#公共环境)。先核对运行版本和 JAR 摘要，按[场景](e2e.md#按场景选用)区分公共模拟器与仓库默认构建版本。公共后端的[快速重开自检](e2e.md#国标停流和快速重开)只覆盖其实际运行版本。验收不授权切换或恢复公共服务。
 
 在其他机器验收国标设备，或候选需要独占 SIP 上级、Hook 或写入状态时，按[外置模拟器说明](../../../../deploy/single-site/README.md#外置-gb28181-模拟设备单台隔离联调)准备独立 Compose 项目、凭据和同版镜像。只启动 `external-simulator` 及其依赖。单节点时在测试覆盖文件中把 `media.environment.VOG_ZLM_STOCK_KEEPALIVE` 设为 `"false"`，核对后端单节点回调和心跳。在共享网络命名空间内调用候选 API，或用本轮专属回环入口访问。
 
@@ -8,7 +8,7 @@
 
 ## 准备
 
-签出 Voglander 并记录 `git rev-parse HEAD`。页面验收另签出匹配的 voglander-vben-frontend 并记录 SHA。不要依赖旧的 PR 分支名、开发机已有数据库、共享 Maven 本地构建或 Cloud 专属路径。生产构建之外，另跑所改模块的针对性测试；CI 和本地要用相同 SHA。页面出画验收使用支持 H.264 的浏览器。
+按用户指定的真实验收范围准备依赖。签出 Voglander 并记录 `git rev-parse HEAD`。页面验收另签出匹配的 voglander-vben-frontend 并记录 SHA。不要依赖旧的 PR 分支名、开发机已有数据库、共享 Maven 本地构建或 Cloud 专属路径。按范围核对关联接口测试，CI 和本地要用相同 SHA。页面出画验收使用支持 H.264 的浏览器。
 
 - 推荐 Linux + Docker Engine/Compose v2；macOS 用 Docker Desktop 并从宿主机确认 ICE/回环可达。Windows 用 WSL2 或 Linux VM，浏览器和实验栈尽量在同一网络命名空间，不能把 WSL 与 Windows/物理网络 NAT 当成已验证。
 - 前端依赖由仓库的 Node engine、`packageManager` 和锁文件决定；按 `pnpm install --frozen-lockfile` 安装，`pnpm exec playwright install chromium` 准备浏览器（Linux 缺系统依赖时安装对应依赖）。使用系统 Chrome 时传 `CHROMIUM_EXECUTABLE`，不要为日常环境关闭浏览器沙箱。
@@ -17,7 +17,7 @@
 
 ## Docker：独立单站点真流
 
-在后端仓库根目录执行，建议用不和其它站点共用端口的机器：
+此脚本会运行多组页面测试。仅在用户明确要求真实联调且覆盖脚本全部场景时，在后端仓库根目录执行。使用独立端口。
 
 ```bash
 export VOG_FRONTEND_DIR="/absolute/path/to/voglander-vben-frontend"
@@ -31,7 +31,7 @@ bash .agents/skills/voglander-development/scripts/product-smoke.sh
 
 ## 原生：真实拉流代理页面和帧级控制
 
-构建本轮后端和前端：后端使用 Maven reactor 打包并记录 fat jar 摘要，前端用 `pnpm --filter @vben/web-antd build`；已有物料也可传绝对路径。用选定上游制品的 ini 作为输入，脚本会重写媒体管理地址、凭证、监听端口和 Hook；不要传生产 ini。
+仅在用户明确要求真实页面联调时构建本轮后端和前端。后端使用 Maven reactor 打包并记录 fat jar 摘要，前端用 `pnpm --filter @vben/web-antd build`；已有物料也可传绝对路径。用选定上游制品的 ini 作为输入，脚本会重写媒体管理地址、凭证、监听端口和 Hook；不要传生产 ini。
 ```bash
 export VOG_JAR_PATH="$PWD/voglander-web/target/voglander.jar"
 export VOG_DIST="$VOG_FRONTEND_DIR/apps/web-antd/dist"
@@ -50,4 +50,4 @@ python3 .agents/skills/voglander-development/scripts/proxy-playback.py
 
 ## 测试 skill 自身
 
-`bash .agents/skills/voglander-development/scripts/test-product-runner.sh` 会在不同工作目录、带空格的前端路径下，验证这里的启动参数、退出码传播与清理。它使用命令桩，不启动真实 Docker，不是产品验收。用上面的真实运行命令生成产品证据。
+`bash .agents/skills/voglander-development/scripts/test-product-runner.sh` 会在不同工作目录、带空格的前端路径下，验证这里的启动参数、退出码传播与清理。它使用命令桩，不启动真实 Docker，不是产品验收。仅在用户明确指定的真实验收中使用上面的产品运行命令。
