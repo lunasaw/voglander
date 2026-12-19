@@ -1,0 +1,44 @@
+{
+  "files": [
+    "sql/migration/mysql/1.0.9-durable-business-task-engine.sql",
+    "sql/migration/mysql/1.0.10-menu-restructure.sql",
+    "sql/migration/postgresql/1.0.9-durable-business-task-engine.sql",
+    "sql/migration/postgresql/1.0.10-menu-restructure.sql",
+    "sql/migration/sqlite/1.0.9-durable-business-task-engine.sql",
+    "sql/migration/sqlite/1.0.10-menu-restructure.sql",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/repository/entity/BusinessTaskPermissionSchemaTest.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/repository/config/BusinessTaskDialectMigrationExecutionTest.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/repository/config/BusinessTaskMenuMigrationHttpTest.java",
+    "scripts/backend-regression/test_issue_445.py"
+  ],
+  "reason": "#445 三库长任务升级占用级联编号并丢失授权。逐行核对 800 系列与 601 级联的编码、父级、授权和撤权，实跑旧布局、重跑、冲突、启动迁移、非空导出拒绝及失败回滚。",
+  "tests": [
+    "io.github.lunasaw.voglander.repository.entity.BusinessTaskPermissionSchemaTest#allSchemas_shouldDefineTaskQueryControlMenusAndAdminGrant",
+    "io.github.lunasaw.voglander.repository.config.BusinessTaskDialectMigrationExecutionTest#migration_shouldExecuteFromFreshDatabaseAndRemainRepeatable",
+    "io.github.lunasaw.voglander.repository.config.BusinessTaskMenuMigrationHttpTest#repeatedUpgrade_shouldPreserveAuthenticatedAccessAndMenuParents",
+    "io.github.lunasaw.voglander.repository.config.SqliteBusinessTaskSchemaMigratorTest#legacyDatabase_shouldUpgradeToTaskSchema",
+    "io.github.lunasaw.voglander.repository.config.SqliteBusinessTaskSchemaMigratorTest#repeatedStartup_shouldBeIdempotent",
+    "io.github.lunasaw.voglander.repository.config.SqliteBusinessTaskSchemaMigratorTest#partialFailure_shouldRollback",
+    "io.github.lunasaw.voglander.repository.config.SqliteBusinessTaskSchemaMigratorTest#migration_shouldPreserveExistingBusinessData",
+    "io.github.lunasaw.voglander.repository.config.SqliteBusinessTaskSchemaMigratorTest#nonEmptyExportTable_withoutAuthorization_shouldFailFast",
+    "io.github.lunasaw.voglander.repository.config.SqliteBusinessTaskSchemaMigratorTest#nonEmptyExportTable_withAuthorization_shouldDropAndMigrate",
+    "io.github.lunasaw.voglander.repository.config.SqliteBusinessTaskSchemaMigratorTest#missingExportTable_shouldMigrate",
+    "io.github.lunasaw.voglander.repository.config.SqliteBusinessTaskSchemaMigratorTest#validationSql_shouldConfirmAllRequiredObjects",
+    "io.github.lunasaw.voglander.repository.config.LegacyExportTaskRemovalTest#durableMigration_shouldContainLegacyDrop",
+    "io.github.lunasaw.voglander.repository.config.LegacyExportTaskPreflightTest#preflightScript_shouldBackupCountAndRequireExplicitAuthorization"
+  ],
+  "counts": {
+    "io.github.lunasaw.voglander.repository.config.BusinessTaskDialectMigrationExecutionTest#migration_shouldExecuteFromFreshDatabaseAndRemainRepeatable": 2,
+    "io.github.lunasaw.voglander.repository.config.LegacyExportTaskRemovalTest#durableMigration_shouldContainLegacyDrop": 3
+  },
+  "assets": [
+    "MenuUpgradeTest.test_current_grants_and_revocations_survive_repeated_upgrades",
+    "MenuUpgradeTest.test_previous_task_grants_move_by_code_once",
+    "MenuUpgradeTest.test_cascade_moves_without_replacing_pages_or_buttons",
+    "MenuUpgradeTest.test_conflicting_ownership_stops_before_any_write",
+    "MenuUpgradeTest.test_declarations_match_full_schema_across_dialects",
+    "MenuUpgradeTest.test_mixed_task_and_cascade_layout_requires_manual_recovery",
+    "MenuUpgradeTest.test_disabled_checks_cannot_turn_conflicts_into_writes",
+    "MenuUpgradeTest.test_nonempty_export_is_never_dropped_by_direct_upgrade"
+  ]
+}
