@@ -1,0 +1,52 @@
+{
+  "reason": "Refs #459. Verify acknowledged ONCE and FIXED_RATE image cancellations through MockMvc, worker, handler, lease release, transaction rollback, timeline, SSE and guarded mapper statements. Preserve errors, retries, prior failures and delivered results.",
+  "files": [
+    "voglander-manager/src/main/java/io/github/lunasaw/voglander/manager/manager/BizTaskCompletionManager.java",
+    "voglander-repository/src/main/java/io/github/lunasaw/voglander/repository/mapper/BizTaskExecutionMapper.java",
+    "voglander-repository/src/main/java/io/github/lunasaw/voglander/repository/mapper/BizTaskMapper.java",
+    "voglander-repository/src/main/resources/mapper/BizTaskExecutionMapper.xml",
+    "voglander-repository/src/main/resources/mapper/BizTaskMapper.xml",
+    "voglander-service/src/main/java/io/github/lunasaw/voglander/service/image/ImageCollectionTaskHandler.java",
+    "voglander-service/src/main/java/io/github/lunasaw/voglander/service/task/BizTaskWorker.java",
+    "voglander-service/src/main/java/io/github/lunasaw/voglander/service/task/ClaimedCancellationToken.java",
+    "voglander-service/src/main/java/io/github/lunasaw/voglander/service/task/ClaimedTaskContext.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/service/task/ImageCancellationContractTest.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/service/task/ImageCancellationExamples.java"
+  ],
+  "tests": [
+    "io.github.lunasaw.voglander.service.task.ImageCancellationContractTest#postDuringSnapshotThenReadTaskExecutionAndTimeline",
+    "io.github.lunasaw.voglander.service.task.ImageCancellationContractTest#periodicCancellationAfterInspectionPreservesPreviousSuccessAndClearsRetryFailure",
+    "io.github.lunasaw.voglander.service.task.ImageCancellationContractTest#initialPollStopsBeforeLeaseAndDoesNotEraseHistoricalFailure",
+    "io.github.lunasaw.voglander.service.task.ImageCancellationContractTest#cancellationDuringLeaseAcquisitionStopsBeforeSnapshot",
+    "io.github.lunasaw.voglander.service.task.ImageCancellationContractTest#scheduledAtTimeKeepsTheExistingHandlerFailureAndMetric",
+    "io.github.lunasaw.voglander.service.task.ImageCancellationContractTest#sameCodeFromRealCameraErrorIsStillAFailure",
+    "io.github.lunasaw.voglander.service.task.ImageCancellationContractTest#retryableCameraErrorBeforeAConfirmedSignalStillRetries",
+    "io.github.lunasaw.voglander.service.task.ImageCancellationContractTest#promotionWinningTheRaceKeepsItsResult",
+    "io.github.lunasaw.voglander.service.task.ImageCancellationContractTest#contextIdentityCannotBeForgedByWrappingRethrowingOrPolling",
+    "io.github.lunasaw.voglander.service.task.ImageCancellationContractTest#staleOrOutOfScopeCancellationNeverWrites",
+    "io.github.lunasaw.voglander.service.task.ImageCancellationContractTest#failedConditionalWriteRollsBackEverythingAndDoesNotBecomeFailure",
+    "io.github.lunasaw.voglander.service.task.ImageCancellationContractTest#busyCommitPathRechecksClaimAndNeverRerunsTheCapture",
+    "io.github.lunasaw.voglander.service.task.ImageCancellationContractTest#busyRollbackAndLeaseExpiryPreventAStaleRetry",
+    "io.github.lunasaw.voglander.service.task.ImageCancellationContractTest#secondCallbackCannotDoubleCountOrRepublish",
+    "io.github.lunasaw.voglander.service.task.ImageCancellationContractTest#mappedStatementsRequireCurrentOwnershipAndPreserveUnrelatedFacts",
+    "io.github.lunasaw.voglander.service.task.ClaimedTaskContextTest#cancellationToken_shouldPollAndThrowWhenCancellationIsRequested",
+    "io.github.lunasaw.voglander.service.task.BizTaskWorkerTest#execute_shouldPollCancellationForCancelCapableHandler",
+    "io.github.lunasaw.voglander.service.task.BizTaskWorkerTest#execute_shouldNotExposeCancellationToHandlerWithoutCancelCapability",
+    "io.github.lunasaw.voglander.service.task.BizTaskWorkerTest#execute_shouldMoveRetryableHandlerFailureToRetryWait",
+    "io.github.lunasaw.voglander.service.task.BizTaskWorkerTest#execute_shouldInvokeResolvedHandlerAndCompleteClaimedExecution",
+    "io.github.lunasaw.voglander.service.task.BizTaskWorkerTest#retriesCompletionTransactionWithoutRerunningOrCompensatingHandler",
+    "io.github.lunasaw.voglander.service.image.ImageCollectionTaskHandlerExecutionTest#execute_shouldPollCancellationAfterStaging_andReleaseSnapshotLeaseAndStage",
+    "io.github.lunasaw.voglander.service.image.ImageCollectionTaskHandlerExecutionTest#execute_shouldValidateCameraCaptureAndReturnSanitizedCompletionFacts",
+    "io.github.lunasaw.voglander.service.image.ImageCollectionTaskHandlerExecutionTest#execute_shouldClassifyStreamTimeoutAsRetryableAndReleaseNoResources",
+    "io.github.lunasaw.voglander.service.image.ImageCollectionTaskHandlerExecutionTest#execute_shouldClassifyPromoteStorageFailureAsRetryableAndCleanupStage",
+    "io.github.lunasaw.voglander.service.image.ImageCollectionTaskHandlerExecutionTest#execute_shouldRetrySnapshotIOExceptionAndReleaseOnlyItsLeaseBeforeStaging",
+    "io.github.lunasaw.voglander.service.task.BusinessTaskRuntimeMetricsTest#durationTracksSuccessfulAndFailedAttemptsButNeverFailedCompletion",
+    "io.github.lunasaw.voglander.service.image.CaptureStreamLeaseServiceTest#acquireAndClose_shouldReleaseExactlyOneReferenceAndCloseIsIdempotent",
+    "io.github.lunasaw.voglander.service.task.LeaseRecoveryContractTest#cancellingTaskKeepsFailedAttemptAndEndsCancelled",
+    "io.github.lunasaw.voglander.service.task.LeaseRecoveryContractTest#wrongParentOrScheduleCannotAttributeFailureToAnotherTask"
+  ],
+  "counts": {
+    "io.github.lunasaw.voglander.service.task.ImageCancellationContractTest#staleOrOutOfScopeCancellationNeverWrites": 12,
+    "io.github.lunasaw.voglander.service.task.ImageCancellationContractTest#failedConditionalWriteRollsBackEverythingAndDoesNotBecomeFailure": 3
+  }
+}

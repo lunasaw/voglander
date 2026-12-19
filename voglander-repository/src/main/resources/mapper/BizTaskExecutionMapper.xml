@@ -275,6 +275,25 @@
           AND #{targetState} IN ('RETRY_WAIT','FAILED')
     </update>
 
+    <update id="cancelClaimedImage">
+        UPDATE tb_biz_task_execution
+        SET state='CANCELLED',finished_at=#{now},update_time=#{now},version=version+1,
+            claim_token=NULL,worker_node=NULL,lease_until=NULL,next_attempt_time=NULL,
+            failure_code=NULL,failure_message=NULL,retryable=FALSE
+        WHERE task_id=#{execution.taskId} AND execution_id=#{execution.executionId}
+          AND state='RUNNING' AND version=#{execution.version}
+          AND schedule_version=#{execution.scheduleVersion}
+          AND attempt_count=#{execution.attemptCount} AND claim_token=#{execution.claimToken}
+          AND worker_node=#{execution.workerNode} AND lease_until &gt; #{now}
+          AND result_ref_id IS NULL AND result_ref_type IS NULL AND result_summary IS NULL
+          AND EXISTS (
+            SELECT 1 FROM tb_biz_task
+            WHERE task_id=#{execution.taskId} AND version=#{taskVersion} AND state='CANCELLING'
+              AND schedule_version=#{execution.scheduleVersion}
+              AND task_type='IMAGE_COLLECTION' AND task_mode IN ('ONCE','FIXED_RATE')
+          )
+    </update>
+
     <update id="markTerminal">
         UPDATE tb_biz_task_execution
         SET state=#{terminalState},finished_at=#{finishedAt},result_ref_type=#{resultRefType},
