@@ -1046,63 +1046,131 @@ class StreamProxySqlTest {
         verifyNoInteractions(delayed);
     }
 
-    @Test
-    @EnabledIfSystemProperty(named = "voglander.test.mock-redis", matches = "false")
-    void probeRollsBackAndEvictsRedisOnlyAfterCommit() {
+    private record ProbeCache(long id, Cache cache, StringRedisTemplate redis) {
+        private static final String QUEUE = DelayedCacheEviction.EVICT_QUEUE_KEY;
+
+        private String key() {
+            return "key:probe-" + id;
+        }
+
+        void warm() {
+            cache.put(id, "before");
+            cache.put(key(), "before");
+            assertUntouched();
+        }
+
+        void assertUntouched() {
+            assertAll(() -> assertEquals("before", cache.get(id, String.class)),
+                () -> assertEquals("before", cache.get(key(), String.class)),
+                () -> assertNull(redis.opsForZSet().score(QUEUE, "streamProxy::" + id)),
+                () -> assertNull(redis.opsForZSet().score(QUEUE, "streamProxy::" + key())));
+        }
+
+        void assertEvicted() {
+            assertNull(cache.get(id));
+            assertNull(cache.get(key()));
+            assertNotNull(redis.opsForZSet().score(QUEUE, "streamProxy::" + id));
+            assertNotNull(redis.opsForZSet().score(QUEUE, "streamProxy::" + key()));
+        }
+
+        void clear() {
+            redis.opsForZSet().remove(QUEUE, "streamProxy::" + id, "streamProxy::" + key());
+            redis.delete(List.of("streamProxy::" + id, "streamProxy::" + key()));
+        }
+    }
+
+    private void withProbeCache(java.util.function.Consumer<ProbeCache> test) {
         var config = new RedisStandaloneConfiguration("127.0.0.1", Integer.getInteger("spring.data.redis.port"));
         config.setDatabase(Integer.getInteger("spring.data.redis.database", 15));
         var connection = new LettuceConnectionFactory(config);
         connection.afterPropertiesSet();
-        long id = java.util.concurrent.ThreadLocalRandom.current().nextLong(100_000_000L, 500_000_000L);
-        String key = "key:probe-" + id;
-        String idMember = "streamProxy::" + id;
-        String keyMember = "streamProxy::" + key;
-        String queue = DelayedCacheEviction.EVICT_QUEUE_KEY;
-        var redis = new StringRedisTemplate(connection);
         try {
+            var redis = new StringRedisTemplate(connection);
             var real = new RedisConfig().redisCacheManager(connection);
             real.afterPropertiesSet();
             setField(manager, "cacheManager", real);
             setField(manager, "stringRedisTemplate", redis);
-            var cache = real.getCache("streamProxy");
+            long id = java.util.concurrent.ThreadLocalRandom.current().nextLong(100_000_000L, 500_000_000L);
             seed(1, 1, "node", initialExtend());
             db.update("UPDATE tb_stream_proxy SET id=?, proxy_key=? WHERE id=1", id, "probe-" + id);
+            var cache = new ProbeCache(id, real.getCache("streamProxy"), redis);
+            try {
+                test.accept(cache);
+            } finally {
+                cache.clear();
+            }
+        } finally {
+            connection.destroy();
+        }
+    }
+
+    @Test
+    @EnabledIfSystemProperty(named = "voglander.test.mock-redis", matches = "false")
+    void probeRollsBackAndEvictsRedisOnlyAfterCommit() {
+        withProbeCache(cache -> {
+            long id = cache.id();
             var initial = manager.prepareProbe(id);
             assertNotNull(initial);
-            cache.put(id, "before");
-            cache.put(key, "before");
-            Runnable untouched = () -> {
-                assertEquals("before", cache.get(id, String.class));
-                assertEquals("before", cache.get(key, String.class));
-                assertNull(redis.opsForZSet().score(queue, idMember));
-                assertNull(redis.opsForZSet().score(queue, keyMember));
-            };
+            cache.warm();
             transactions.executeWithoutResult(tx -> {
                 assertTrue(manager.completeProbe(initial, true));
                 assertEquals(1, manager.getById(id).getOnlineStatus());
-                untouched.run();
+                cache.assertUntouched();
                 tx.setRollbackOnly();
             });
             assertEquals(initial, manager.prepareProbe(id));
-            untouched.run();
+            cache.assertUntouched();
             transactions.executeWithoutResult(tx -> {
                 assertTrue(manager.completeProbe(initial, true));
-                untouched.run();
+                cache.assertUntouched();
             });
             assertEquals(1, manager.getById(id).getOnlineStatus());
             assertNotEquals(initial.generation(), manager.targetById(id).generation());
-            assertNull(cache.get(id));
-            assertNull(cache.get(key));
-            assertNotNull(redis.opsForZSet().score(queue, idMember));
-            assertNotNull(redis.opsForZSet().score(queue, keyMember));
-        } finally {
-            try {
-                redis.opsForZSet().remove(queue, idMember, keyMember);
-                redis.delete(List.of(idMember, keyMember));
-            } finally {
-                connection.destroy();
-            }
-        }
+            cache.assertEvicted();
+        });
+    }
+
+    private void completedStopDuringProbe(boolean online) {
+        withProbeCache(cache -> {
+            long id = cache.id();
+            var before = manager.targetById(id);
+            var stopped = new ArrayList<StreamProxyManager.Target>();
+            doAnswer(call -> {
+                StreamProxyDeleteRequest request = call.getArgument(0);
+                assertEquals(before.row().getProxyKey(), request.getProxyKey());
+                assertFalse(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());
+                assertNotNull(manager.targetById(id).operation());
+                assertNull(manager.prepareProbe(id));
+                return ResultDTOUtils.success(deletionFlag("true"));
+            }).when(remote).deleteStreamProxy(any());
+            duringProbe(online, () -> {
+                assertTrue(lifecycle.stopStreamProxy(id));
+                var current = manager.targetById(id);
+                assertNull(current.operation());
+                assertEquals(before.row(), current.row());
+                stopped.add(current);
+                cache.warm();
+            });
+            boolean accepted = lifecycle.syncStreamProxyOnlineStatus(id);
+            verify(remote).deleteStreamProxy(any());
+            verify(remote).isMediaOnline(any());
+            assertEquals(1, stopped.size());
+            var after = stopped.get(0);
+            assertAll(() -> assertFalse(accepted), () -> assertNotEquals(before.generation(), after.generation()),
+                () -> assertEquals(after, manager.targetById(id)), cache::assertUntouched);
+        });
+    }
+
+    @Test
+    @EnabledIfSystemProperty(named = "voglander.test.mock-redis", matches = "false")
+    void probeRejectsCompletedStopOnWrite() {
+        completedStopDuringProbe(true);
+    }
+
+    @Test
+    @EnabledIfSystemProperty(named = "voglander.test.mock-redis", matches = "false")
+    void probeRejectsCompletedStopOnNoChange() {
+        completedStopDuringProbe(false);
     }
 
     @Test
