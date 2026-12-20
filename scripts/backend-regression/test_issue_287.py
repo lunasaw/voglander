@@ -276,11 +276,11 @@ class MockProjectionTest(unittest.TestCase):
         routes = [s for case in settings['cases'].values() for s in case]
         self.assertEqual(190, len(routes))
         self.assertEqual(25, len({s['route'] for s in routes}))
-        internal = self.projection('internal', 'c22a9d9dc43ba5949063dd5cb1f529c17fd8238bd3f80c796229c9474ca40215')
+        internal = self.projection('internal', 'f55af00072922907194cf2bd6416f297f9babeb0c382be7c17e65d5e1a36f19b')
         self.assertEqual((6629203, 6336767), (internal['project'], internal['branch']))
-        self.assertEqual({f'{case}-{i}' for case, n in [(9186980, 17), (9186981, 6), (9186990, 4)]
+        self.assertEqual({f'{case}-{i}' for case, n in [(9186980, 19), (9186981, 6), (9186990, 4)]
                           for i in range(1, n + 1)}, set(internal['steps']))
-        self.assertEqual(27, len({r['id'] for r in internal['steps'].values()}))
+        self.assertEqual(29, len({r['id'] for r in internal['steps'].values()}))
 
 
 if __name__ == '__main__':

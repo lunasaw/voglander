@@ -44,9 +44,15 @@ public class SseController {
         Set<String> topicSet = new HashSet<>(Arrays.asList(topics.split(",")));
         boolean lab = topicSet.stream().map(String::trim).anyMatch(t -> t.equals("onviflab") || t.startsWith("onviflab."));
         if (lab && (actor.getPermissions() == null || !actor.getPermissions().contains("Media:Onvif:List"))) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "无 ONVIF Lab 访问权限");
+            throw new TopicForbidden();
         }
         SseSubscriptionContext context = SseSubscriptionContext.authorized(actor.getId().toString(), topicSet);
         return sseEventBus.register(context);
+    }
+
+    public static final class TopicForbidden extends ResponseStatusException {
+        private TopicForbidden() {
+            super(HttpStatus.FORBIDDEN, "无 ONVIF Lab 访问权限");
+        }
     }
 }

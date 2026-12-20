@@ -1,0 +1,21 @@
+{
+  "files": [
+    "voglander-web/src/main/java/io/github/lunasaw/voglander/web/api/sse/controller/SseController.java",
+    "voglander-web/src/main/java/io/github/lunasaw/voglander/web/aspect/ControllerExceptionLogAspect.java",
+    "voglander-web/src/main/java/io/github/lunasaw/voglander/web/exception/GlobalExceptionHandler.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/cascade/InternalProtocolContractTest.java"
+  ],
+  "tests": [
+    "io.github.lunasaw.voglander.web.api.cascade.InternalProtocolContractTest#anonymousSubscriptionIsRejectedBeforeRegistration",
+    "io.github.lunasaw.voglander.web.api.cascade.InternalProtocolContractTest#eventDeliveryPreservesOrderAndDisconnectReleasesSubscriber",
+    "io.github.lunasaw.voglander.web.api.cascade.InternalProtocolContractTest#subscriptionRejectsMissingRoleBeforeRegistration",
+    "io.github.lunasaw.voglander.web.api.SseControllerTest#labTopicsRequireSpecificPermissionBeforeRegistration",
+    "io.github.lunasaw.voglander.web.api.SseControllerTest#subscribe_acceptsArbitraryTopicsWithoutPermissionsAndNeverUsesTokenAsIdentity",
+    "io.github.lunasaw.voglander.web.api.SseControllerTest#subscribe_noToken_throwsServiceException",
+    "io.github.lunasaw.voglander.web.api.SseControllerTest#subscribe_validToken_returnsSse",
+    "io.github.lunasaw.voglander.web.exception.ControllerFailureMessageTest#advicePreservesMissingParametersNetworkAndDisconnectHandling",
+    "io.github.lunasaw.voglander.web.exception.ControllerFailureMessageTest#authenticationBusinessAndParameterMessagesStayDistinct",
+    "io.github.lunasaw.voglander.web.exception.ControllerFailureMessageTest#unknownExceptionsUseStableTextWithAndWithoutAspect"
+  ],
+  "reason": "核对 SSE 权限 403、匿名 401、正常事件和断连回收，保留其他异常映射。"
+}

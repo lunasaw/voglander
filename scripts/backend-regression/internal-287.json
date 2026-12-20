@@ -1,7 +1,7 @@
 {
   "project": 6629203,
   "branch": 6336767,
-  "version": "287-internal-v1",
+  "version": "287-internal-v2",
   "steps": {
     "9186980-1": {
       "id": 6056033,
@@ -143,6 +143,22 @@
       "body": "{\"version\":1}",
       "http": 400
     },
+    "9186980-18": {
+      "id": 6056276,
+      "method": "get",
+      "path": "/internal/cascade/v1/attempts/12345678-aaaa-4111-8111-123456789abc",
+      "http": 500,
+      "field": "rejection",
+      "value": "UNAVAILABLE"
+    },
+    "9186980-19": {
+      "id": 6056275,
+      "method": "get",
+      "path": "/internal/cascade/v1/attempts/12345678-aaaa-4111-8111-123456789abc",
+      "http": 200,
+      "field": "registration",
+      "value": "REGISTERED"
+    },
     "9186981-1": {
       "id": 6056039,
       "method": "post",
@@ -195,7 +211,10 @@
       "id": 6056042,
       "method": "get",
       "path": "/api/v1/stream/events?topics=onviflab.trace&token=qaMemberToken",
-      "http": 403
+      "http": 403,
+      "field": "code",
+      "value": 403,
+      "message": "无 ONVIF Lab 访问权限"
     },
     "9186990-3": {
       "id": 6056041,

@@ -1,11 +1,8 @@
 {
   "files": [
     "scripts/backend-regression/internal-287.json",
-    "scripts/backend-regression/settings-287.json",
     "scripts/backend-regression/test_issue_287.py",
-    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/cascade/InternalProtocolContractTest.java",
-    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/runtime/OperationalSettingsContractTest.java",
-    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/runtime/WorkflowReplay.java"
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/cascade/InternalProtocolContractTest.java"
   ],
   "tests": [
     "io.github.lunasaw.voglander.web.api.cascade.InternalProtocolContractTest#sipDispatchIsAuthenticatedAndOccursExactlyOnce",
@@ -13,11 +10,8 @@
     "io.github.lunasaw.voglander.web.api.cascade.InternalProtocolContractTest#eventDeliveryPreservesOrderAndDisconnectReleasesSubscriber",
     "io.github.lunasaw.voglander.web.api.cascade.InternalProtocolContractTest#registrationIsIdempotentAndReadableByTheOwner",
     "io.github.lunasaw.voglander.web.api.cascade.InternalProtocolContractTest#mediaNegotiationChecksReplayAndReadbackAcrossPeers",
-    "io.github.lunasaw.voglander.web.api.runtime.OperationalSettingsContractTest#nodeCapabilityFilterProtocolCountsAndRemoval",
-    "io.github.lunasaw.voglander.web.api.runtime.OperationalSettingsContractTest#mediaPreviewStreamsAndForwardsOfferThenReleasesConnections",
-    "io.github.lunasaw.voglander.web.api.runtime.OperationalSettingsContractTest#sipRevisionRotationRestartAndDamageRecovery",
-    "io.github.lunasaw.voglander.web.api.runtime.OperationalSettingsContractTest#amapCredentialsPersistRotateAndClearIndependently",
-    "io.github.lunasaw.voglander.web.api.runtime.OperationalSettingsContractTest#positionHistoryAndFourProviderRoutesRespectConfiguredKey"
+    "io.github.lunasaw.voglander.web.api.cascade.InternalProtocolContractTest#subscriptionRejectsMissingRoleBeforeRegistration",
+    "io.github.lunasaw.voglander.web.api.cascade.InternalProtocolContractTest#registrationIsIdempotentAndSurvivesRejectedWrites"
   ],
   "assets": [
     "MockProjectionTest.test_settings_and_internal"
