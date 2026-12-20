@@ -1,0 +1,11 @@
+{
+  "files": [
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/integration/MediaNodeFlagIntegrationTest.java"
+  ],
+  "reason": "#489 两次合入后的媒体节点测试均在 SQLite 脚本初始化阶段报错。保持显式 master 配置，默认按测试类隔离临时库，验证空表探测、启停筛选、标志更新和条件删除后的读回。",
+  "tests": [
+    "io.github.lunasaw.voglander.integration.MediaNodeFlagIntegrationTest#emptyTableAndBackgroundProbe",
+    "io.github.lunasaw.voglander.integration.MediaNodeFlagIntegrationTest#enabledAndDisabledNodes",
+    "io.github.lunasaw.voglander.integration.MediaNodeFlagIntegrationTest#updateAndConditionalDelete"
+  ]
+}
