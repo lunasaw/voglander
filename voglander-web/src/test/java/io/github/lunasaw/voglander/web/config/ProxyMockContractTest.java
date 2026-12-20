@@ -218,4 +218,49 @@ class ProxyMockContractTest {
         active.setKey(key);
         return success(active);
     }
+
+    /** Private v4 business scenarios, explicitly selected by the Mock-only acceptance manifest. */
+    static class MediaMockContractIT extends MediaWorkflow {
+        @Override
+        @Test
+        void topologyConflict() throws Exception {
+            super.topologyConflict();
+        }
+
+        @Override
+        @Test
+        void planAndRestoreTopology() throws Exception {
+            super.planAndRestoreTopology();
+        }
+
+        @Override
+        @Test
+        void invalidPlayback() throws Exception {
+            super.invalidPlayback();
+        }
+
+        @Override
+        @Test
+        void liveAndTalkBoundaries() throws Exception {
+            super.liveAndTalkBoundaries();
+        }
+
+        @Override
+        @Test
+        void liveReferencesAndOfflineHook() throws Exception {
+            super.liveReferencesAndOfflineHook();
+        }
+
+        @Override
+        @Test
+        void playbackSessionAndControls() throws Exception {
+            super.playbackSessionAndControls();
+        }
+
+        @Override
+        @Test
+        void talkAdmissionAudioAndRelease() throws Exception {
+            super.talkAdmissionAudioAndRelease();
+        }
+    }
 }

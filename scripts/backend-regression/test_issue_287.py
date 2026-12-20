@@ -259,13 +259,13 @@ class MockProjectionTest(unittest.TestCase):
 
     def test_proxy_onvif_and_iptv(self):
         proxy = self.projection('proxy', 'f15eec65f32b7df01a853272eeeba6a89e5701953d7d8140d9e522fbea4d5dad')
-        cameras = self.projection('onvif', 'f9fcdb305f7d16638abbdf172f50a0792deda9cd6703824dc0f0f82a8807d116')
+        cameras = self.projection('onvif', '926e14539022e03ad0852695fbe464f549e658db6f63e751234cf186ef4e93c7')
         iptv = self.projection('iptv', '75cb8278b33ebe35c89611e3dfc657b24e23b22368b7afe990bb89072a06b842')
         self.assertEqual(proxy['sha256'], cameras['sha256'])
         self.assertEqual(86, len({(s['scenarioId'], s['number']) for s in proxy['steps']}))
         rows = [(case, step) for case, steps in cameras['cases'].items() for step in steps]
-        self.assertEqual(201, len({(case, step['step']) for case, step in rows}))
-        self.assertEqual(60, len({step['route'] for _, step in rows}))
+        self.assertEqual(339, len({(case, step['step']) for case, step in rows}))
+        self.assertEqual(72, len({step['route'] for _, step in rows}))
         self.assertEqual(9185263, iptv['scenario'])
         self.assertEqual(27, len({r['id'] for r in iptv['steps']}))
         self.assertEqual(11, len({r['endpoint'] for r in iptv['steps']}))

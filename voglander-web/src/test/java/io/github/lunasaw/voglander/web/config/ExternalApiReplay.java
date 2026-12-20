@@ -25,7 +25,7 @@ import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerMapping;
 
 /** Only scripts from the reviewed, byte-pinned #287 export may be run. No HTTP runner or saved responses. */
-final class ExternalApiReplay {
+public final class ExternalApiReplay {
     private static final String V4 = "6dd606ff555837ffb26a1ff3d434a660cdc782e9073bd8035bc9e6038968d71f";
     private static final String PROJECTION = "bc5cf8bc7b507e2f7f8d2ee02ab23b2791504cb8527b99eca6a537da28bb0de1";
     private static final String ORIGIN = "http://127.0.0.1:19091";
@@ -181,6 +181,12 @@ final class ExternalApiReplay {
         assertEquals(distinct, routes.size());
         if (scripts.isEmpty()) return;
         assertEquals(count, results.size());
+        verifyAssertions(results, distinct, count, assertions);
+    }
+
+    public static void verifyAssertions(List<Map<String, Object>> results, int distinct, int count,
+                                        int assertions) throws Exception {
+        assertEquals(count, results.size());
         // The dependency is pinned by scripts/backend-regression/runner/package-lock.json.
         var process = new ProcessBuilder("node", "-e", ASSERTIONS).redirectErrorStream(true).start();
         try {
@@ -209,7 +215,7 @@ final class ExternalApiReplay {
             for (const s of steps) {
               const before = checks.length;
               const context = {request: {method:s.method, url:s.url},
-                response:{code:s.code, stream:Buffer.from(s.body)},
+                response:{code:s.code, header:s.headers || [], stream:Buffer.from(s.body)},
                 _variables:{values:Object.entries(s.variables).map(([key,value])=>({key,value}))}};
               await new Promise((resolve,reject) => sandbox.execute(
                 {listen:'test',script:{exec:[s.script]}}, {context,timeout:2000},
