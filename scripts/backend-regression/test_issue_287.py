@@ -232,5 +232,30 @@ class PairedEvidenceTest(unittest.TestCase):
                     paired.check_steps(name, changed)
 
 
+class MockProjectionTest(unittest.TestCase):
+    def projection(self, name, digest):
+        path = STATE.parent / (name + '-287.json')
+        self.assertEqual(digest, sha(path))
+        return json.loads(path.read_bytes())
+
+    def test_mvc_and_sdk(self):
+        mvc = self.projection('mvc', 'fcc1c18a0ada793ff752c59020c9050b661c11d5b48c4be746bb3c20ca18423d')
+        sdk = self.projection('external', 'bc5cf8bc7b507e2f7f8d2ee02ab23b2791504cb8527b99eca6a537da28bb0de1')
+        self.assertEqual(mvc['sha256'], sdk['sha256'])
+        self.assertEqual((6629203, 6336767), (sdk['projectId'], sdk['branchId']))
+        nodes = self.projection('node', 'ee9b9243e08375e028e41586527b67c89a4055414261aa180326b1e429882548')
+        self.assertEqual(mvc['sha256'], nodes['sha256'])
+        self.assertEqual({9147913: 14, 9147914: 12},
+                         {s['id']: len(s['steps']) for s in nodes['scenarioIndex']})
+        rows = [row for group in mvc['groups'].values() for row in group]
+        self.assertEqual(375, len({row['id'] for row in rows}))
+        self.assertEqual(323, len({row['route'] for row in rows}))
+        self.assertEqual(115, len({(r['scenarioId'], r['number']) for r in sdk['steps']}))
+        # The two node creation steps seed the mock store.
+        external = [r for r in sdk['steps'] if r['route'] != 'post /api/v1/mediaNode/insert']
+        self.assertEqual(113, len(external))
+        self.assertEqual(103, len({r['route'] for r in external}))
+
+
 if __name__ == '__main__':
     unittest.main()
