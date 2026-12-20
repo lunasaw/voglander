@@ -1,7 +1,7 @@
 {
   "project": 6629203,
   "branch": 6336767,
-  "version": "287-internal-v2",
+  "version": "287-internal-v3",
   "steps": {
     "9186980-1": {
       "id": 6056033,
@@ -205,7 +205,11 @@
       "id": 6056043,
       "method": "get",
       "path": "/api/v1/stream/events",
-      "http": 401
+      "http": 401,
+      "contentType": "application/json",
+      "field": "code",
+      "value": 600106,
+      "message": "请先登录"
     },
     "9186990-2": {
       "id": 6056042,
@@ -227,6 +231,39 @@
       "method": "get",
       "path": "/api/v1/stream/events?topics=device,live&token=qaMemberToken",
       "http": 200
+    },
+    "9186990-5": {
+      "id": 6056402,
+      "method": "get",
+      "path": "/api/v1/stream/events",
+      "http": 401,
+      "accept": "text/event-stream",
+      "contentType": "application/json",
+      "field": "code",
+      "value": 600106,
+      "message": "请先登录"
+    },
+    "9186990-6": {
+      "id": 6056401,
+      "method": "get",
+      "path": "/api/v1/stream/events?token=",
+      "http": 401,
+      "accept": "text/event-stream",
+      "contentType": "application/json",
+      "field": "code",
+      "value": 600106,
+      "message": "请先登录"
+    },
+    "9186990-7": {
+      "id": 6056400,
+      "method": "get",
+      "path": "/api/v1/stream/events?token=qaUnknownToken",
+      "http": 401,
+      "accept": "text/event-stream",
+      "contentType": "application/json",
+      "field": "code",
+      "value": 600106,
+      "message": "请先登录"
     }
   }
 }

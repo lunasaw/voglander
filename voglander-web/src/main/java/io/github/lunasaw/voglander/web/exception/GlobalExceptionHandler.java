@@ -84,7 +84,14 @@ public class GlobalExceptionHandler {
             if (code.equals(ServiceExceptionEnum.TOKEN_INVALID.getCode()) ||
                 code.equals(ServiceExceptionEnum.TOKEN_EXPIRED.getCode()) ||
                 code.equals(ServiceExceptionEnum.LOGIN_REQUIRED.getCode())) {
-                return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(result);
+                var response = ResponseEntity.status(HttpStatus.UNAUTHORIZED);
+                // EventSource requests accept only event streams, but authentication failed before streaming.
+                if (code.equals(ServiceExceptionEnum.LOGIN_REQUIRED.getCode()) && "GET".equals(request.getMethod())
+                    && (ApiConstant.API_INDEX_V1 + "/stream/events")
+                        .equals(request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE))) {
+                    response.contentType(MediaType.APPLICATION_JSON);
+                }
+                return response.body(result);
             }
             if (domainStatus != null) {
                 return ResponseEntity.status(domainStatus).body(result);

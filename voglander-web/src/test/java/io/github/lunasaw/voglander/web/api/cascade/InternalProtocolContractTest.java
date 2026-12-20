@@ -52,7 +52,7 @@ class InternalProtocolContractTest {
         Path file = Path.of("scripts/backend-regression/internal-287.json");
         if (!Files.exists(file)) file = Path.of("..").resolve(file);
         var bytes = Files.readAllBytes(file);
-        assertEquals("f55af00072922907194cf2bd6416f297f9babeb0c382be7c17e65d5e1a36f19b", hash(bytes));
+        assertEquals("f0ff288142243b8ec4029991155f751a624e1d58d2e0086cf8450cac0cd1eca0", hash(bytes));
         steps = JSON.readTree(bytes).required("steps");
         when(cert.getEncoded()).thenReturn(new byte[] {8, 9, 10});
         pin = hash(cert.getEncoded());
@@ -74,6 +74,7 @@ class InternalProtocolContractTest {
     private static MockHttpServletRequestBuilder input(JsonNode step) {
         var builder = request(HttpMethod.valueOf(step.required("method").asText().toUpperCase(Locale.ROOT)),
             step.required("path").asText());
+        if (step.has("accept")) builder.accept(step.required("accept").asText());
         if (step.has("body")) builder.contentType("application/json").content(step.required("body").asText());
         return builder;
     }
@@ -141,10 +142,25 @@ class InternalProtocolContractTest {
         when(auth.getUserByToken("qaMemberToken")).thenReturn(member(2));
         var bus = mock(SseEventBus.class);
         var http = mvc(new SseController(bus, new AuthenticatedUserResolver(auth)));
-        var step = steps.required("9186990-1");
-        var result = http.perform(input(step)).andReturn();
-        verifyNoInteractions(bus);
-        check(step, result);
+        var checks = new ArrayList<org.junit.jupiter.api.function.Executable>();
+        var submittedTokens = new ArrayList<String>();
+        for (int i : List.of(1, 5, 6, 7)) {
+            var step = steps.required("9186990-" + i);
+            checks.add(() -> {
+                var result = http.perform(input(step)).andReturn();
+                String token = result.getRequest().getParameter("token");
+                if (token != null && !token.isBlank()) submittedTokens.add(token);
+                verifyNoInteractions(bus);
+                assertFalse(result.getRequest().isAsyncStarted());
+                check(step, result);
+                var response = result.getResponse();
+                assertEquals(step.required("contentType").asText(), response.getContentType());
+                assertEquals(2, JSON.readTree(response.getContentAsByteArray()).size(), "only code and msg");
+            });
+        }
+        assertAll(checks);
+        assertEquals(1, submittedTokens.size());
+        verify(auth, only()).getUserByToken(submittedTokens.get(0));
     }
 
     @Test

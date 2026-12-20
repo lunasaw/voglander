@@ -1,0 +1,17 @@
+{
+  "files": [
+    "voglander-web/src/main/java/io/github/lunasaw/voglander/web/exception/GlobalExceptionHandler.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/cascade/InternalProtocolContractTest.java"
+  ],
+  "tests": [
+    "io.github.lunasaw.voglander.web.api.SseControllerTest#labTopicsRequireSpecificPermissionBeforeRegistration",
+    "io.github.lunasaw.voglander.web.api.cascade.InternalProtocolContractTest#anonymousSubscriptionIsRejectedBeforeRegistration",
+    "io.github.lunasaw.voglander.web.api.cascade.InternalProtocolContractTest#eventDeliveryPreservesOrderAndDisconnectReleasesSubscriber",
+    "io.github.lunasaw.voglander.web.api.cascade.InternalProtocolContractTest#subscriptionRejectsMissingRoleBeforeRegistration",
+    "io.github.lunasaw.voglander.web.api.runtime.MvcBoundaryContractTest#checkPublicRedirectsHealthUnavailableMapsAndAnonymousEvents",
+    "io.github.lunasaw.voglander.web.exception.ControllerFailureMessageTest#authenticationBusinessAndParameterMessagesStayDistinct",
+    "io.github.lunasaw.voglander.web.exception.GlobalExceptionHandlerTaskTest#existingErrorHttpBehaviorRemainsUnchanged",
+    "io.github.lunasaw.voglander.web.exception.GlobalExceptionHandlerTaskTest#missingAuthorizationHeaderUses401WhileOtherMissingHeadersUse400"
+  ],
+  "reason": "复现 #499 的 EventSource 内容协商失败，核对匿名 JSON 401、普通匿名请求、主题 403、授权推送与断连，以及原有认证和参数异常映射。"
+}
