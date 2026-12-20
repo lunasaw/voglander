@@ -114,3 +114,16 @@ python3 -B scripts/backend-regression/verify_paired.py "$private/java"
 [ApifoxContractTest](../../voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/runtime/ApifoxContractTest.java) 的静态成员类 `Business` 由 `paired.sh` 按完整类名和方法显式选中。常规 Maven 只选外层的写入器检查。私有验收使用临时 SQLite 和随机回环端口。四个方法分别检查角色生命周期与授权回读、协议验证台保存失败后保留原值、损坏的 ONVIF 配置未被静默替换、并发和未激活播放读取被拒绝。`roleLifecycle`、`failedProtocolLabSaveLeavesOriginalValue`、`damagedOnvifSettingIsNotSilentlyReplaced`、`labPlaybackRejectsConcurrentAndInactiveReaders` 依次发出 44、5、5、8 次请求。按 `java/summary.json` 核对实际选例、隔离网络、容器回收、Maven 退出码、Surefire XML 与逐方法轨迹的运行标识和摘要。只验部分方法看 `selectionPassed`，四项齐全才可认定 `passed`。
 
 私有导出、编译后的选例、日志和原始报告均留在仓库外。保留失败证据，使用同一提交和输入在新目录复验。通过范围限于所选步骤和方法。
+
+### 显式全量 Mock 契约验收
+
+只有明确要求全量 Mock 时才执行。小改动继续使用 Issue 选测。使用独立的干净工作树、JDK 17、已备好的 Maven 离线仓库和 Node 依赖。设置 `VOG_APIFOX_CONTRACT` 指向同版私有脱敏 v4 文件，`NODE_PATH` 指向安装了锁定版 postman-sandbox 的 node_modules。先归档已有 Surefire 报告，然后在仓库根目录指定一个新的私有证据目录。
+
+```sh
+python3 -B scripts/backend-regression/full_mock.py "$EVIDENCE_DIR" \
+    --settings "$OFFLINE_SETTINGS" --repository "$MAVEN_LOCAL_REPO"
+```
+
+入口按 [全量清单](full-mock-287.json) 显式选择进程内测试。先核对源文件与各脱敏投影的字节摘要，再离线运行并使用 `gate.py reports` 核对 SHA、当轮报告、方法、实例与跳过情况。原始 Maven 日志、输入和 XML 仅保存在各自私有目录。若输入或报告有差异，保留失败证据，不切换真实环境。
+
+清单把当前契约和相关业务前提列在 `tests`，历史回归列在 `supplemental`。后者不能独立证明同版协议通过。不要将重复运行的投影与原脚本、异步分派和准备步骤累加成路由覆盖数。共享入口的匿名拒绝只能证明访问边界。天眼、视觉业务以及包含这两类业务的混合用例暂缓。新增方法时核实没有真实依赖，按实例数更新清单和离线检查，并记录新增来源。
