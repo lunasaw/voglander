@@ -1,0 +1,286 @@
+{
+  "project": 6629203,
+  "branch": 6336767,
+  "scenario": 9185263,
+  "steps": [
+    {
+      "id": 443461999,
+      "endpoint": 550005574,
+      "method": "get",
+      "path": "/iptv/channel/page",
+      "query": {},
+      "http": 401,
+      "code": 401
+    },
+    {
+      "id": 443461998,
+      "endpoint": 550005776,
+      "method": "get",
+      "path": "/iptv/channel/get",
+      "query": {
+        "id": "1"
+      },
+      "http": 401,
+      "code": 401
+    },
+    {
+      "id": 443461997,
+      "endpoint": 550005780,
+      "method": "get",
+      "path": "/iptv/category/list",
+      "query": {},
+      "http": 401,
+      "code": 401
+    },
+    {
+      "id": 443461996,
+      "endpoint": 550005781,
+      "method": "get",
+      "path": "/iptv/statistics/category",
+      "query": {},
+      "http": 401,
+      "code": 401
+    },
+    {
+      "id": 443461995,
+      "endpoint": 550005785,
+      "method": "get",
+      "path": "/iptv/country/list",
+      "query": {},
+      "http": 401,
+      "code": 401
+    },
+    {
+      "id": 443461994,
+      "endpoint": 550005788,
+      "method": "get",
+      "path": "/iptv/statistics/country",
+      "query": {},
+      "http": 401,
+      "code": 401
+    },
+    {
+      "id": 443461993,
+      "endpoint": 550005789,
+      "method": "get",
+      "path": "/iptv/language/list",
+      "query": {},
+      "http": 401,
+      "code": 401
+    },
+    {
+      "id": 443461992,
+      "endpoint": 550006140,
+      "method": "get",
+      "path": "/iptv/statistics",
+      "query": {},
+      "http": 401,
+      "code": 401
+    },
+    {
+      "id": 443461991,
+      "endpoint": 550006141,
+      "method": "get",
+      "path": "/iptv/channel/statistics",
+      "query": {},
+      "http": 401,
+      "code": 401
+    },
+    {
+      "id": 443461990,
+      "endpoint": 550006143,
+      "method": "post",
+      "path": "/iptv/sync/trigger",
+      "query": {
+        "mode": "incremental"
+      },
+      "http": 401,
+      "code": 401
+    },
+    {
+      "id": 443461989,
+      "endpoint": 550006145,
+      "method": "get",
+      "path": "/iptv/sync/log/page",
+      "query": {},
+      "http": 401,
+      "code": 401
+    },
+    {
+      "id": 443461988,
+      "endpoint": 550005574,
+      "method": "get",
+      "path": "/iptv/channel/page",
+      "query": {},
+      "token": "qaMemberToken",
+      "http": 403,
+      "code": 403
+    },
+    {
+      "id": 443461987,
+      "endpoint": 550006145,
+      "method": "get",
+      "path": "/iptv/sync/log/page",
+      "query": {},
+      "token": "qaMemberToken",
+      "http": 403,
+      "code": 403
+    },
+    {
+      "id": 443461986,
+      "endpoint": 550006143,
+      "method": "post",
+      "path": "/iptv/sync/trigger",
+      "query": {
+        "mode": "incremental"
+      },
+      "token": "qaMemberToken",
+      "http": 403,
+      "code": 403
+    },
+    {
+      "id": 443461985,
+      "endpoint": 550005574,
+      "method": "get",
+      "path": "/iptv/channel/page",
+      "query": {
+        "size": "1001"
+      },
+      "token": "qaToken",
+      "http": 200,
+      "code": 500
+    },
+    {
+      "id": 443461984,
+      "endpoint": 550006143,
+      "method": "post",
+      "path": "/iptv/sync/trigger",
+      "query": {
+        "mode": "unsupported"
+      },
+      "token": "qaToken",
+      "http": 200,
+      "code": 500
+    },
+    {
+      "id": 443461983,
+      "endpoint": 550005574,
+      "method": "get",
+      "path": "/iptv/channel/page",
+      "query": {
+        "page": "1",
+        "size": "5"
+      },
+      "token": "qaToken",
+      "http": 200,
+      "code": 0
+    },
+    {
+      "id": 443461982,
+      "endpoint": 550005776,
+      "method": "get",
+      "path": "/iptv/channel/get",
+      "query": {
+        "id": "{{iptvReadId}}"
+      },
+      "token": "qaToken",
+      "http": 200,
+      "code": 0
+    },
+    {
+      "id": 443461981,
+      "endpoint": 550005780,
+      "method": "get",
+      "path": "/iptv/category/list",
+      "query": {},
+      "token": "qaToken",
+      "http": 200,
+      "code": 0
+    },
+    {
+      "id": 443461980,
+      "endpoint": 550005789,
+      "method": "get",
+      "path": "/iptv/language/list",
+      "query": {},
+      "token": "qaToken",
+      "http": 200,
+      "code": 0
+    },
+    {
+      "id": 443461979,
+      "endpoint": 550005785,
+      "method": "get",
+      "path": "/iptv/country/list",
+      "query": {},
+      "token": "qaToken",
+      "http": 200,
+      "code": 0
+    },
+    {
+      "id": 443461978,
+      "endpoint": 550005781,
+      "method": "get",
+      "path": "/iptv/statistics/category",
+      "query": {},
+      "token": "qaToken",
+      "http": 200,
+      "code": 0
+    },
+    {
+      "id": 443461977,
+      "endpoint": 550005788,
+      "method": "get",
+      "path": "/iptv/statistics/country",
+      "query": {},
+      "token": "qaToken",
+      "http": 200,
+      "code": 0
+    },
+    {
+      "id": 443461976,
+      "endpoint": 550006140,
+      "method": "get",
+      "path": "/iptv/statistics",
+      "query": {},
+      "token": "qaToken",
+      "http": 200,
+      "code": 0
+    },
+    {
+      "id": 443461975,
+      "endpoint": 550006141,
+      "method": "get",
+      "path": "/iptv/channel/statistics",
+      "query": {},
+      "token": "qaToken",
+      "http": 200,
+      "code": 0
+    },
+    {
+      "id": 443461974,
+      "endpoint": 550006143,
+      "method": "post",
+      "path": "/iptv/sync/trigger",
+      "query": {
+        "mode": "incremental"
+      },
+      "token": "qaToken",
+      "http": 200,
+      "code": 0
+    },
+    {
+      "id": 443461973,
+      "endpoint": 550006145,
+      "method": "get",
+      "path": "/iptv/sync/log/page",
+      "query": {
+        "page": "1",
+        "size": "5"
+      },
+      "token": "qaToken",
+      "http": 200,
+      "code": 0
+    }
+  ]
+}
