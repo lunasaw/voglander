@@ -31,21 +31,27 @@ final class ExternalApiReplay {
     private static final String ORIGIN = "http://127.0.0.1:19091";
     private static final String STAMP = "287";
     private final MockMvc mvc;
+    private JSONObject lastResponse;
     private final Map<String, JSONObject> steps = new HashMap<>();
     private final Map<String, String> scripts = new HashMap<>();
+    private final Map<String, String> variables = new HashMap<>(Map.of("qaStamp", STAMP, "qaToken", "synthetic"));
     private final Set<String> routes = new HashSet<>();
     private final Set<String> requests = new HashSet<>();
     private final List<Map<String, Object>> results = new ArrayList<>();
 
     ExternalApiReplay(MockMvc mvc, boolean verifyExport) throws Exception {
+        this(mvc, verifyExport, "external-287.json", PROJECTION, 115);
+    }
+
+    ExternalApiReplay(MockMvc mvc, boolean verifyExport, String filename, String sha, int size) throws Exception {
         this.mvc = mvc;
-        var file = Path.of("scripts/backend-regression/external-287.json");
-        var input = read(Files.exists(file) ? file : Path.of("..").resolve(file), PROJECTION);
+        var file = Path.of("scripts/backend-regression", filename);
+        var input = read(Files.exists(file) ? file : Path.of("..").resolve(file), sha);
         assertEquals(V4, input.getString("sha256"));
         for (var row : input.getList("steps", JSONObject.class)) {
             assertNull(steps.put(row.getString("scenarioId") + "/" + row.getString("number"), row));
         }
-        assertEquals(115, steps.size()); // 113 requests and two media node fixtures
+        assertEquals(size, steps.size());
         if (verifyExport) loadScripts();
     }
 
@@ -89,8 +95,9 @@ final class ExternalApiReplay {
         assertEquals(steps.keySet(), scripts.keySet());
     }
 
-    private static String resolve(String template) {
-        String result = template.replace("{{qaStamp}}", STAMP).replace("{{qaToken}}", "synthetic");
+    private String resolve(String template) {
+        String result = template;
+        for (var entry : variables.entrySet()) result = result.replace("{{" + entry.getKey() + "}}", entry.getValue());
         assertFalse(result.contains("{{"));
         return result;
     }
@@ -100,6 +107,11 @@ final class ExternalApiReplay {
         return JSON.parseObject(resolve(q.getJSONObject("requestBody").getString("data")));
     }
 
+    JSONObject lastResponse() {
+        assertNotNull(lastResponse);
+        return lastResponse;
+    }
+
     String run(int scenario, int n) throws Exception {
         String id = scenario + "/" + n;
         assertTrue(requests.add(id), id);
@@ -107,8 +119,9 @@ final class ExternalApiReplay {
         assertNotNull(row, id);
         String path = resolve(row.getString("path"));
         String method = row.getString("method");
-        var req = MockMvcRequestBuilders.request(HttpMethod.valueOf(method.toUpperCase(java.util.Locale.ROOT)),
-            URI.create(ORIGIN + path));
+        var uri = URI.create(ORIGIN + path);
+        var req = MockMvcRequestBuilders.request(HttpMethod.valueOf(method.toUpperCase(java.util.Locale.ROOT)), uri)
+            .servletPath(uri.getRawPath());
         var body = row.getJSONObject("requestBody");
         if (!"none".equals(body.getString("type"))) {
             req.contentType(body.getString("type")).content(resolve(body.getString("data")));
@@ -124,9 +137,16 @@ final class ExternalApiReplay {
         var response = result.getResponse();
         assertEquals(row.getIntValue("status"), response.getStatus(), id);
         String text = response.getContentAsString(StandardCharsets.UTF_8);
-        if (row.containsKey("code")) {
-            var json = JSON.parseObject(text);
+        var before = Map.copyOf(variables);
+        lastResponse = row.containsKey("code") ? JSON.parseObject(text) : null;
+        if (lastResponse != null) {
+            var json = lastResponse;
             assertEquals(row.get("code"), json.get("code"), id);
+            if (row.containsKey("bind")) {
+                var identifier = assertInstanceOf(Number.class, json.get("data"));
+                assertTrue(identifier.longValue() > 0);
+                assertNull(variables.put(row.getString("bind"), identifier.toString()));
+            }
             if (row.getBooleanValue("requiresData")) assertNotNull(json.get("data"), id);
         } else {
             switch (id) {
@@ -151,7 +171,7 @@ final class ExternalApiReplay {
         }
         if (!scripts.isEmpty()) {
             results.add(Map.of("id", id, "method", method, "url", ORIGIN + path,
-                "code", response.getStatus(), "body", text, "script", scripts.get(id), "stamp", STAMP));
+                "code", response.getStatus(), "body", text, "script", scripts.get(id), "variables", before));
         }
         return handler.getMethod().getName();
     }
@@ -190,7 +210,7 @@ final class ExternalApiReplay {
               const before = checks.length;
               const context = {request: {method:s.method, url:s.url},
                 response:{code:s.code, stream:Buffer.from(s.body)},
-                _variables:{values:[{key:'qaStamp', value:s.stamp}]}};
+                _variables:{values:Object.entries(s.variables).map(([key,value])=>({key,value}))}};
               await new Promise((resolve,reject) => sandbox.execute(
                 {listen:'test',script:{exec:[s.script]}}, {context,timeout:2000},
                 (e,r) => e || r.return?.error ? reject(new Error(s.id + ' script failed')) : resolve()));
