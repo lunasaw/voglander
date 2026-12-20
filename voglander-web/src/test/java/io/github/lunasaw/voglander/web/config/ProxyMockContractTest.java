@@ -263,4 +263,80 @@ class ProxyMockContractTest {
             super.talkAdmissionAudioAndRelease();
         }
     }
+
+    static class LabClientMockContractIT extends LabClientWorkflow {
+        @Override
+        @Test
+        void anonymousRequestsCannotDispatch() throws Exception {
+            super.anonymousRequestsCannotDispatch();
+        }
+
+        @Override
+        @Test
+        void clientDispatchAndMissingInvite() throws Exception {
+            super.clientDispatchAndMissingInvite();
+        }
+
+        @Override
+        @Test
+        void registerPublishAndUnregister() throws Exception {
+            super.registerPublishAndUnregister();
+        }
+
+        @Override
+        @Test
+        void platformTimelineMediaAndDisable() throws Exception {
+            super.platformTimelineMediaAndDisable();
+        }
+
+        @Override
+        @Test
+        void pushProcessStatusAndStop(@org.junit.jupiter.api.io.TempDir java.nio.file.Path tmp) throws Exception {
+            super.pushProcessStatusAndStop(tmp);
+        }
+
+        @Override
+        @Test
+        void playbackCommandReadback() throws Exception {
+            super.playbackCommandReadback();
+        }
+
+        @Override
+        @Test
+        void ptzPresetsAndCatalogSubscription() throws Exception {
+            super.ptzPresetsAndCatalogSubscription();
+        }
+
+        @Override
+        @Test
+        void alarmsConfigGuardAndRecordQuery() throws Exception {
+            super.alarmsConfigGuardAndRecordQuery();
+        }
+    }
+
+    static class LabRuntimeMockContractIT extends LabRuntimeWorkflow {
+        @Override
+        @Test
+        void rejectedWritesPreserveDefaults() throws Exception {
+            super.rejectedWritesPreserveDefaults();
+        }
+
+        @Override
+        @Test
+        void bothEntryPointsShareVersionsAcrossRestart() throws Exception {
+            super.bothEntryPointsShareVersionsAcrossRestart();
+        }
+
+        @Override
+        @Test
+        void cannotEnableMissingDependency() throws Exception {
+            super.cannotEnableMissingDependency();
+        }
+
+        @Override
+        @Test
+        void persistedSettingSupersedesLegacyFlagWithoutMutatingIt() throws Exception {
+            super.persistedSettingSupersedesLegacyFlagWithoutMutatingIt();
+        }
+    }
 }
