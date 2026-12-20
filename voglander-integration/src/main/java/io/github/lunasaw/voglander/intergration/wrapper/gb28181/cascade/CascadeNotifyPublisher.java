@@ -2,6 +2,7 @@ package io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade;
 
 import java.util.List;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
@@ -39,6 +40,13 @@ import lombok.extern.slf4j.Slf4j;
 @ConditionalOnProperty(name = "sip.client.enabled", havingValue = "true")
 @RequiredArgsConstructor
 public class CascadeNotifyPublisher {
+
+    @Autowired(required = false)
+    private CascadeQueryDetails details;
+
+    boolean queryDetailsEnabled() {
+        return details != null;
+    }
 
     private final CascadeSubscribeManager cascadeSubscribeManager;
     private final CascadePlatformManager  cascadePlatformManager;
@@ -79,6 +87,8 @@ public class CascadeNotifyPublisher {
             if (cascadeDeviceId == null && localChannelId != null) {
                 continue; // 指明了通道但该上级未暴露 → 跳过
             }
+            if (details != null && localChannelId != null
+                && !details.ownsAlarm(sub.getPlatformId(), localDeviceId, localChannelId, cascadeDeviceId)) continue;
             Endpoint ep = endpoint(sub.getPlatformId(), true);
             if (ep == null) {
                 continue;
@@ -90,6 +100,9 @@ public class CascadeNotifyPublisher {
             notify.setDeviceId(targetDeviceId); // 重映射为上级编码
             notify.setAlarmPriority(alarmPriority);
             notify.setAlarmTime(alarmTime);
+            if (details != null && alarmType != null && alarmType.matches("[0-9]+")) {
+                notify.setInfo(new DeviceAlarmNotify.AlarmInfo(alarmType));
+            }
             ClientCommandSender.sendAlarmNotify(ep.from, ep.to, notify);
             log.info("推送告警: platformId={}, deviceId={}, type={}", sub.getPlatformId(), targetDeviceId, alarmType);
         }

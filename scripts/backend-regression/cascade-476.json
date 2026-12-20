@@ -1,0 +1,219 @@
+{
+  "version": "cascade-query-details-476-v2",
+  "switch": "voglander.cascade.query-details-enabled",
+  "platform": {
+    "id": 21,
+    "platformId": "34020040000000000001",
+    "localClientId": "34020030000000000002",
+    "platformIp": "192.0.2.10",
+    "platformPort": 5060,
+    "transport": "UDP",
+    "registerStatus": 1,
+    "enabled": 1
+  },
+  "binding": {
+    "id": 31,
+    "platformId": "34020040000000000001",
+    "localDeviceId": "34020000000000000004",
+    "localChannelId": "34020010000000000005",
+    "cascadeChannelId": "34020020000000000003",
+    "cascadeName": "North",
+    "enabled": 1
+  },
+  "device": {
+    "id": 41,
+    "deviceId": "34020000000000000004",
+    "type": 2,
+    "status": 1,
+    "ip": "192.0.2.20",
+    "port": 5062
+  },
+  "channel": {
+    "id": 51,
+    "deviceId": "34020000000000000004",
+    "channelId": "34020010000000000005",
+    "status": 1
+  },
+  "other": "34020010000000000006",
+  "subscription": {
+    "platformId": "34020040000000000001",
+    "sn": "735"
+  },
+  "catalog": {
+    "cmdType": "Catalog",
+    "sn": "601",
+    "deviceId": "34020030000000000002"
+  },
+  "preset": {
+    "cmdType": "PresetQuery",
+    "sn": "602",
+    "deviceId": "34020020000000000003"
+  },
+  "config": {
+    "cmdType": "ConfigDownload",
+    "sn": "603",
+    "deviceId": "34020020000000000003",
+    "configType": "BasicParam"
+  },
+  "downstream": {
+    "preset": {
+      "cmdType": "PresetQuery",
+      "deviceId": "34020010000000000005",
+      "presetList": {
+        "num": 2,
+        "items": [
+          {
+            "presetId": "4",
+            "presetName": "Gate"
+          },
+          {
+            "presetId": "9",
+            "presetName": "Front"
+          }
+        ]
+      }
+    },
+    "config": {
+      "cmdType": "ConfigDownload",
+      "deviceId": "34020010000000000005",
+      "result": "OK"
+    },
+    "rejected": {
+      "cmdType": "ConfigDownload",
+      "deviceId": "34020010000000000005",
+      "result": "ERROR"
+    }
+  },
+  "alarms": {
+    "nested": {
+      "deviceId": "34020010000000000005",
+      "cmdType": "Alarm",
+      "sn": "607",
+      "alarmTime": "2026-12-19T15:20:00",
+      "alarmPriority": "1",
+      "info": {
+        "alarmType": "3"
+      }
+    },
+    "flat": {
+      "channelId": "34020010000000000005",
+      "alarmType": 2,
+      "alarmPriority": "1",
+      "alarmTime": "2026-12-19T15:20:00"
+    },
+    "device": {
+      "deviceId": "34020000000000000004",
+      "cmdType": "Alarm",
+      "sn": "607",
+      "alarmTime": "2026-12-19T15:20:00",
+      "alarmPriority": "1",
+      "info": {
+        "alarmType": "3"
+      }
+    },
+    "bad": {
+      "deviceId": "34020010000000000005",
+      "cmdType": "Alarm",
+      "sn": "607",
+      "alarmTime": "2026-12-19T15:20:00",
+      "alarmPriority": "1",
+      "info": {
+        "alarmType": "invalid"
+      }
+    },
+    "unmapped": {
+      "deviceId": "34020010000000000006",
+      "cmdType": "Alarm",
+      "sn": "607",
+      "alarmTime": "2026-12-19T15:20:00",
+      "alarmPriority": "1",
+      "info": {
+        "alarmType": "3"
+      }
+    },
+    "conflict": {
+      "deviceId": "34020010000000000005",
+      "cmdType": "Alarm",
+      "sn": "607",
+      "alarmTime": "2026-12-19T15:20:00",
+      "alarmPriority": "1",
+      "info": {
+        "alarmType": "3"
+      },
+      "channelId": "34020010000000000006"
+    }
+  },
+  "expected": {
+    "online": "ON",
+    "offline": "OFF",
+    "self": {
+      "cmdType": "DeviceConfig",
+      "result": "OK"
+    },
+    "preset": {
+      "cmdType": "PresetQuery",
+      "deviceId": "34020020000000000003",
+      "sn": "602",
+      "presetList": {
+        "num": 2,
+        "items": [
+          {
+            "presetId": "4",
+            "presetName": "Gate"
+          },
+          {
+            "presetId": "9",
+            "presetName": "Front"
+          }
+        ]
+      }
+    },
+    "config": {
+      "cmdType": "DeviceConfig",
+      "sn": "603",
+      "deviceId": "34020020000000000003",
+      "result": "OK"
+    },
+    "rejected": {
+      "cmdType": "DeviceConfig",
+      "sn": "603",
+      "deviceId": "34020020000000000003",
+      "result": "ERROR"
+    },
+    "alarm": {
+      "cmdType": "Alarm",
+      "deviceId": "34020020000000000003",
+      "sn": "735",
+      "alarmTime": "2026-12-19T15:20:00",
+      "alarmPriority": "1",
+      "info": {
+        "alarmType": "3"
+      }
+    }
+  },
+  "selfBinding": {
+    "id": 31,
+    "platformId": "34020040000000000001",
+    "localDeviceId": "34020000000000000004",
+    "localChannelId": "34020000000000000004",
+    "cascadeChannelId": "34020020000000000003",
+    "cascadeName": "North",
+    "enabled": 1
+  },
+  "ipc": {
+    "id": 41,
+    "deviceId": "34020000000000000004",
+    "type": 1,
+    "status": 1,
+    "ip": "192.0.2.20",
+    "port": 5062
+  },
+  "asset": {
+    "id": 41,
+    "deviceId": "34020000000000000004",
+    "type": 3,
+    "status": 1,
+    "ip": "192.0.2.20",
+    "port": 5062
+  }
+}

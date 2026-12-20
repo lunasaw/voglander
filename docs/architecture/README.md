@@ -10,6 +10,7 @@
 | --- | --- | --- |
 | 业务设置 | [持久化开关与启动诊断](business-runtime-and-startup-analysis.md)，区分已配置、可用和不可用 | [启动与集群](../acceptance/mac-startup-cluster-20261208.md) |
 | IPTV | [元数据目录、查询和同步](iptv-api-integration.md) | [三库升级、授权和回退](../../sql/migration/1.0.39-IPTV-CATALOG.md) |
+| 录像计划 | [周时段、运行归属和三库回退](recording-plans.md) | [需求 #483](https://github.com/lunasaw/voglander/issues/483) |
 | ONVIF | [网络设置与发现范围](onvif-network-business-settings.md) | [设备管理与实验室](../acceptance/onvif/README.md) |
 | 区域媒体 | [节点选择、回退与会话租约](regional-media-workbench.md) | [区域调度](../benchmarks/regional-media-20261206/README.md) · [节点恢复](../benchmarks/regional-media-20261206/node-health.md) |
 | 节点流量 | [ZLM 回调开关、节点名单和统计口径](zlm-flow-report.md) | [Mock 接口选测](../../.github/backend-tests/436.json) |

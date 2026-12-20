@@ -1,0 +1,28 @@
+{
+  "requests": {
+    "create": "{\"protocol\":\"GB28181\",\"deviceId\":\"34020000001320000011\",\"channelId\":\"34020000001320000001\",\"zoneId\":\"Asia/Shanghai\",\"days\":[1,2,3,4,5],\"start\":\"23:30\",\"end\":\"01:30\"}",
+    "onvif": "{\"protocol\":\"ONVIF\",\"deviceId\":\"camera-a\",\"channelId\":\"Profile1\",\"zoneId\":\"Asia/Shanghai\",\"days\":[1,2,3,4,5],\"start\":\"23:30\",\"end\":\"01:30\"}",
+    "edit": "{\"revision\":1,\"zoneId\":\"Asia/Shanghai\",\"days\":[6,7],\"start\":\"08:00\",\"end\":\"12:00\",\"enabled\":true}",
+    "disable": "{\"revision\":2}",
+    "invalid": "{\"protocol\":\"GB28181\",\"deviceId\":\"34020000001320000011\",\"channelId\":\"34020000001320000001\",\"zoneId\":\"Asia/Shanghai\",\"days\":[1,2,3,4,5],\"start\":\"23:30\",\"end\":\"23:30\"}",
+    "stale": "{\"revision\":1}"
+  },
+  "responses": {
+    "400": "{\"code\":400,\"msg\":\"录像计划参数无效\"}",
+    "401": "{\"code\":401,\"msg\":\"未登录或 token 已过期\"}",
+    "403": "{\"code\":403,\"msg\":\"无权限执行此操作\"}",
+    "404": "{\"code\":404,\"msg\":\"录像计划或来源不存在\"}",
+    "409": "{\"code\":409,\"msg\":\"录像计划冲突\"}",
+    "503": "{\"code\":503,\"msg\":\"录像计划暂不可用\"}",
+    "create": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"id\":1,\"revision\":1,\"protocol\":\"GB28181\",\"deviceId\":\"34020000001320000011\",\"channelId\":\"34020000001320000001\",\"zoneId\":\"Asia/Shanghai\",\"days\":[1,2,3,4,5],\"start\":\"23:30\",\"end\":\"01:30\",\"enabled\":true,\"state\":\"STOPPED\"}}",
+    "onvif": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"id\":2,\"revision\":1,\"protocol\":\"ONVIF\",\"deviceId\":\"camera-a\",\"channelId\":\"Profile1\",\"zoneId\":\"Asia/Shanghai\",\"days\":[1,2,3,4,5],\"start\":\"23:30\",\"end\":\"01:30\",\"enabled\":true,\"state\":\"STOPPED\"}}",
+    "starting": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"id\":1,\"revision\":1,\"protocol\":\"GB28181\",\"deviceId\":\"34020000001320000011\",\"channelId\":\"34020000001320000001\",\"zoneId\":\"Asia/Shanghai\",\"days\":[1,2,3,4,5],\"start\":\"23:30\",\"end\":\"01:30\",\"enabled\":true,\"state\":\"STARTING\"}}",
+    "recording": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"id\":1,\"revision\":1,\"protocol\":\"GB28181\",\"deviceId\":\"34020000001320000011\",\"channelId\":\"34020000001320000001\",\"zoneId\":\"Asia/Shanghai\",\"days\":[1,2,3,4,5],\"start\":\"23:30\",\"end\":\"01:30\",\"enabled\":true,\"state\":\"RECORDING\"}}",
+    "failed": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"id\":1,\"revision\":1,\"protocol\":\"GB28181\",\"deviceId\":\"34020000001320000011\",\"channelId\":\"34020000001320000001\",\"zoneId\":\"Asia/Shanghai\",\"days\":[1,2,3,4,5],\"start\":\"23:30\",\"end\":\"01:30\",\"enabled\":true,\"state\":\"FAILED\"}}",
+    "edit": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"id\":1,\"revision\":2,\"protocol\":\"GB28181\",\"deviceId\":\"34020000001320000011\",\"channelId\":\"34020000001320000001\",\"zoneId\":\"Asia/Shanghai\",\"days\":[6,7],\"start\":\"08:00\",\"end\":\"12:00\",\"enabled\":true,\"state\":\"STOPPED\"}}",
+    "stopping": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"id\":1,\"revision\":3,\"protocol\":\"GB28181\",\"deviceId\":\"34020000001320000011\",\"channelId\":\"34020000001320000001\",\"zoneId\":\"Asia/Shanghai\",\"days\":[6,7],\"start\":\"08:00\",\"end\":\"12:00\",\"enabled\":false,\"state\":\"STOPPING\"}}",
+    "disabled": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"id\":1,\"revision\":3,\"protocol\":\"GB28181\",\"deviceId\":\"34020000001320000011\",\"channelId\":\"34020000001320000001\",\"zoneId\":\"Asia/Shanghai\",\"days\":[6,7],\"start\":\"08:00\",\"end\":\"12:00\",\"enabled\":false,\"state\":\"STOPPED\"}}",
+    "page": "{\"code\":0,\"msg\":\"操作成功\",\"data\":[{\"id\":1,\"revision\":1,\"protocol\":\"GB28181\",\"deviceId\":\"34020000001320000011\",\"channelId\":\"34020000001320000001\",\"zoneId\":\"Asia/Shanghai\",\"days\":[1,2,3,4,5],\"start\":\"23:30\",\"end\":\"01:30\",\"enabled\":true,\"state\":\"STOPPED\"},{\"id\":2,\"revision\":1,\"protocol\":\"ONVIF\",\"deviceId\":\"camera-a\",\"channelId\":\"Profile1\",\"zoneId\":\"Asia/Shanghai\",\"days\":[1,2,3,4,5],\"start\":\"23:30\",\"end\":\"01:30\",\"enabled\":true,\"state\":\"STOPPED\"}]}",
+    "empty": "{\"code\":0,\"msg\":\"操作成功\",\"data\":[]}"
+  }
+}

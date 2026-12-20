@@ -43,6 +43,18 @@
 
 核对 `voglander.image.enabled`、`voglander.task.runtime-enabled` 和 `IMAGE_COLLECTION` 处理器的注册状态。区域规则另有调度开关。排查“规则已保存但未产图”时，依次检查调度、权限、区划绑定、设备与通道在线状态、取流租约和存储写入。
 
+## 长任务恢复与竞争排查
+
+用有权查询该任务的身份读取 `GET /api/v1/business-tasks/{taskId}` 和 `GET /api/v1/business-task-executions/{executionId}`。按执行编号关联父任务、尝试次数和事件顺序。自动重试沿用执行编号，重新领取后 `attemptCount` 增加。不要因为一次请求超时就重复提交。
+
+| 观察结果 | 判断和下一步 |
+| --- | --- |
+| `PENDING` 或 `RETRY_WAIT` 长时间不变 | 核对 `voglander.task.enabled`、`voglander.task.runtime-enabled`、父任务状态和 `nextAttemptTime`。查看 `voglander.business.queue.depth` 与执行器拒绝日志。队满会结束当前批次的投递，未领取项等待后续扫描。 |
+| 执行失租后回到 `RETRY_WAIT` | 对照 `LEASE_EXPIRED`、剩余尝试次数、重试时间与截止时间。可重试时父任务不累计失败。观察 `voglander.business.lease.recovery` 和随后的执行详情，确认只增加了一次领取。 |
+| 旧实例迟到、结果写入回滚 | 核对当前尝试、结果引用和成功事件。已成功的一次性任务应只有一条已提交的成功事件，执行为 `SUCCEEDED`，父任务为 `COMPLETED`。如补偿失败，按领域对账规则单独核实旧尝试的产物归属。不要清除当前结果或手改任务状态。 |
+
+新处理器须按任务类型和载荷版本注册，耗时步骤应校验心跳结果。把领域提交放入完成事务，给事务外部的临时产物设置按尝试隔离、可重复调用的补偿。可参考[竞争和恢复契约](../../voglander-web/src/test/java/io/github/lunasaw/voglander/service/task/TaskReplayContractTest.java)。该测试使用固定时钟、可控处理器和模拟存储，复建调度组件以验证恢复逻辑。实际进程重启、跨库事务和跨实例运行仍需单独验收。
+
 ## 定位采集与存储故障
 
 | 现象 | 检查入口 |

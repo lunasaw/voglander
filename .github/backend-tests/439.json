@@ -1,0 +1,15 @@
+{
+  "reason": "Refs #439. Read persisted attempts and parent through MockMvc during queue rejection, concurrent claims after lease recovery, journal rollback, late completion and access denial.",
+  "files": [
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/service/task/TaskReplayContractTest.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/service/task/TaskReplayExamples.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/service/task/TaskReplayStore.java"
+  ],
+  "tests": [
+    "io.github.lunasaw.voglander.service.task.TaskReplayContractTest#queueRejectionAndBackoffPreserveRunnableWorkAcrossRescan",
+    "io.github.lunasaw.voglander.service.task.TaskReplayContractTest#simultaneousWorkersReadingOneRetryVersionHaveASingleWinner",
+    "io.github.lunasaw.voglander.service.task.TaskReplayContractTest#rejectedJournalRollsBackThenCompensatesOnlyTheFirstAttempt",
+    "io.github.lunasaw.voglander.service.task.TaskReplayContractTest#staleSuccessCannotOverwriteAReclaimedExecution",
+    "io.github.lunasaw.voglander.service.task.TaskReplayContractTest#rejectedReadsDuringReexecutionCannotChangeOrExposeTheClaim"
+  ]
+}

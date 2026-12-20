@@ -1,0 +1,23 @@
+{
+  "files": [
+    "scripts/backend-regression/steps-475.json",
+    "scripts/backend-regression/test_issue_475.py",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/runtime/DeviceBindingContractTest.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/runtime/LabStateContractTest.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/runtime/MediaStateContractTest.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/runtime/StateContract.java"
+  ],
+  "tests": [
+    "io.github.lunasaw.voglander.web.api.runtime.DeviceBindingContractTest#registeredAssetIsRejectedBeforeWriting",
+    "io.github.lunasaw.voglander.web.api.runtime.DeviceBindingContractTest#bindEditSkipDuplicateAndRemoveOnlyThisBinding",
+    "io.github.lunasaw.voglander.web.api.runtime.LabStateContractTest#labDispatchesAndKeepsPushIdleWithoutAnInvite",
+    "io.github.lunasaw.voglander.web.api.runtime.LabStateContractTest#managedLabGuardsTimelinePlayStreamAndShutdown",
+    "io.github.lunasaw.voglander.web.api.runtime.MediaStateContractTest#stockKeepaliveUpdatesOnlyTheRegisteredLoopbackPeer",
+    "io.github.lunasaw.voglander.web.api.runtime.MediaStateContractTest#acceptedControlsIssueOneMatchingCommandEach",
+    "io.github.lunasaw.voglander.web.api.runtime.MediaStateContractTest#renewBothKeysAndNegotiateForThisLiveSession"
+  ],
+  "reason": "#475 续补 #287 的设备、级联、实验室、直播、代理控制 22 个状态点及两组补充场景。仅核验同版 Apifox 脱敏步骤与进程内鉴权、拒绝、写后回读、调度和媒体命令，不启动外部服务。",
+  "assets": [
+    "StateStepsTest.test_apifox_projection"
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "reason": "Refs #176. In-process catalog contract with synthetic permissions, map assets and camera bindings.",
+  "files": [
+    "voglander-service/src/main/java/io/github/lunasaw/voglander/service/image/AdministrativeRegionCoverage.java",
+    "voglander-service/src/main/java/io/github/lunasaw/voglander/service/image/AdministrativeRegionInventory.java",
+    "voglander-web/src/main/java/io/github/lunasaw/voglander/web/api/image/AdministrativeRegionController.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/image/AdministrativeRegionContractTest.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/image/RegionExamples.java"
+  ],
+  "tests": [
+    "io.github.lunasaw.voglander.web.api.image.AdministrativeRegionContractTest#approvedCoverage",
+    "io.github.lunasaw.voglander.web.api.image.AdministrativeRegionContractTest#bindsReviewedManifestToAllFourPins",
+    "io.github.lunasaw.voglander.web.api.image.AdministrativeRegionContractTest#deniesWithdrawnGrantsAndQueryToken",
+    "io.github.lunasaw.voglander.web.api.image.AdministrativeRegionContractTest#rejectsMalformedRequestsAndUnavailableDependencies",
+    "io.github.lunasaw.voglander.web.api.image.AdministrativeRegionContractTest#preservesHistoricalBindingsAndRejectsMixedRevisions",
+    "io.github.lunasaw.voglander.web.api.image.AdministrativeRegionContractTest#parentRegionIncludesExplicitDescendants",
+    "io.github.lunasaw.voglander.web.api.image.AdministrativeRegionContractTest#flagsMapWindowAndSeparatesAmbiguousDevicesFromBoundCameras",
+    "io.github.lunasaw.voglander.web.api.image.AdministrativeRegionContractTest#disabledByDefault"
+  ]
+}

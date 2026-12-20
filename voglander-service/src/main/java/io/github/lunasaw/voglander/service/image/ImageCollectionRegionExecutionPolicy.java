@@ -21,9 +21,18 @@ public class ImageCollectionRegionExecutionPolicy {
     private final boolean enabled;
 
     @Autowired
-    public ImageCollectionRegionExecutionPolicy(ImageCollectionRegionDispatchStore dispatch, ImageCollectionRegionRuleStore rules,
+    ImageCollectionRegionExecutionPolicy(ImageCollectionRegionDispatchStore dispatch, ImageCollectionRegionRuleStore rules,
         ImageCollectionRegionService regions, @Value("${voglander.image.region-rules.scheduler-enabled:false}") boolean enabled,
-        @Value("${voglander.task.runtime-enabled:false}") boolean taskRuntimeEnabled) {
+        @Value("${voglander.task.runtime-enabled:false}") boolean taskRuntimeEnabled,
+        @Value("${voglander.task.enabled:true}") String master,
+        @Value("${voglander.task.runtime-enabled:false}") String runtime) {
+        // Preserve the existing boolean conversion for aliases outside the explicit false/true combination.
+        this(dispatch, rules, regions, enabled, taskRuntimeEnabled
+            && !("false".equalsIgnoreCase(master) && "true".equalsIgnoreCase(runtime)));
+    }
+
+    public ImageCollectionRegionExecutionPolicy(ImageCollectionRegionDispatchStore dispatch, ImageCollectionRegionRuleStore rules,
+        ImageCollectionRegionService regions, boolean enabled, boolean taskRuntimeEnabled) {
         this(dispatch, rules, regions, enabled && taskRuntimeEnabled);
     }
 

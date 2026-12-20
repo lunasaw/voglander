@@ -182,6 +182,17 @@
           AND progress_revision &lt; #{progressRevision}
     </update>
 
+    <update id="applyImageCancellation">
+        UPDATE tb_biz_task
+        SET cancelled_count=cancelled_count+1,last_execution_id=#{executionId},last_execute_time=#{now},
+            state=#{state},update_time=#{now},version=version+1
+            <if test="state == 'CANCELLED'">,completed_time=#{now},next_plan_time=NULL</if>
+        WHERE task_id=#{taskId} AND version=#{version} AND state='CANCELLING'
+          AND task_type='IMAGE_COLLECTION' AND task_mode IN ('ONCE','FIXED_RATE')
+          AND success_count+failed_count+missed_count+cancelled_count&lt;planned_count
+          AND #{state} IN ('CANCELLING','CANCELLED')
+    </update>
+
     <update id="applyExecutionSuccess">
         UPDATE tb_biz_task
         SET success_count=success_count+1,last_execution_id=#{lastExecutionId},

@@ -533,6 +533,14 @@ class SqliteSchemaInitializerTest {
     }
 
     private static void removeIptvMigration(JdbcTemplate db) {
+        db.execute("DROP TABLE IF EXISTS tb_recording_storage");
+        db.update("DELETE FROM schema_migration_history WHERE migration_key=?", "1.0.46-recording-storage");
+        db.execute("DROP TABLE IF EXISTS tb_recording_run");
+        db.execute("DROP TABLE IF EXISTS tb_recording_plan");
+        db.update("DELETE FROM schema_migration_history WHERE migration_key=?", "1.0.45-recording-plans");
+        db.execute("DROP TABLE IF EXISTS tb_recording_archive_scan");
+        db.execute("DROP TABLE IF EXISTS tb_recording_archive");
+        db.update("DELETE FROM schema_migration_history WHERE migration_key=?", "1.0.44-recording-archives");
         db.execute("DROP TABLE IF EXISTS tb_device_export");
         db.update("DELETE FROM schema_migration_history WHERE migration_key=?", "1.0.40-device-export");
         for (String table : IPTV_TABLES) db.execute("DROP TABLE IF EXISTS " + table);

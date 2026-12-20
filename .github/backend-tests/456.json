@@ -1,0 +1,42 @@
+{
+  "files": [
+    "scripts/backend-regression/cascade-binding-456/add-request.json",
+    "scripts/backend-regression/cascade-binding-456/add.json",
+    "scripts/backend-regression/cascade-binding-456/batch-conflict.json",
+    "scripts/backend-regression/cascade-binding-456/batch-request.json",
+    "scripts/backend-regression/cascade-binding-456/batch1.json",
+    "scripts/backend-regression/cascade-binding-456/batch2.json",
+    "scripts/backend-regression/cascade-binding-456/conflict.json",
+    "scripts/backend-regression/cascade-binding-456/edit-error.json",
+    "scripts/backend-regression/cascade-binding-456/edit-request.json",
+    "scripts/backend-regression/cascade-binding-456/error.json",
+    "scripts/backend-regression/cascade-binding-456/missing.json",
+    "scripts/backend-regression/cascade-binding-456/onvif.json",
+    "scripts/backend-regression/cascade-binding-456/read.json",
+    "scripts/backend-regression/cascade-binding-456/unauth.json",
+    "scripts/backend-regression/test_issue_456.py",
+    "voglander-manager/src/main/java/io/github/lunasaw/voglander/manager/manager/CascadeChannelManager.java",
+    "voglander-repository/src/main/java/io/github/lunasaw/voglander/repository/cascade/CascadeBindingConflict.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/cascade/CascadeBindingSnapshotTest.java"
+  ],
+  "tests": [
+    "io.github.lunasaw.voglander.web.api.cascade.CascadeBindingSnapshotTest#retriesWholeAddAfterSnapshotAndReadsOnlyOwnPlatform",
+    "io.github.lunasaw.voglander.web.api.cascade.CascadeBindingSnapshotTest#refusesNewAliasCollisionWithoutOverwritingWinner",
+    "io.github.lunasaw.voglander.web.api.cascade.CascadeBindingSnapshotTest#rechecksOwnershipBeforeNewInsert",
+    "io.github.lunasaw.voglander.web.api.cascade.CascadeBindingSnapshotTest#batchRereadsConcurrentBindingAndSkipsOnlyThatRow",
+    "io.github.lunasaw.voglander.web.api.cascade.CascadeBindingSnapshotTest#secondItemCollisionRollsBackEntireRetriedBatch",
+    "io.github.lunasaw.voglander.web.api.cascade.CascadeBindingSnapshotTest#anonymousWritesDoNotRunAndOrdinaryBatchCommitsOnce",
+    "io.github.lunasaw.voglander.web.api.cascade.CascadeBindingSnapshotTest#snapshotRetryIsBoundedAndSecondFailureIsExposed",
+    "io.github.lunasaw.voglander.web.api.cascade.CascadeBindingSnapshotTest#editIsNotReplayedAfterSnapshotConflict",
+    "io.github.lunasaw.voglander.web.api.cascade.CascadeBindingSnapshotTest#ordinaryBusyAndOtherDriversAreNotRetried",
+    "io.github.lunasaw.voglander.web.api.cascade.CascadeBindingSnapshotTest#joinedTransactionBelongsToCaller",
+    "io.github.lunasaw.voglander.web.api.cascade.CascadeBindingSnapshotTest#noRetryWithoutSynchronizationOrAfterInterruption",
+    "io.github.lunasaw.voglander.web.api.cascade.CascadeBindingSnapshotTest#uncertainRollbackOrLateFailureCannotReplay",
+    "io.github.lunasaw.voglander.web.api.cascade.CascadeBindingSnapshotTest#failureDuringCommitIsNotAnInsertFailure",
+    "io.github.lunasaw.voglander.web.api.cascade.CascadeBindingSnapshotTest#afterCommitCannotRepeatACommittedInsert"
+  ],
+  "reason": "#456 级联新增在归属校验与保存间遇到 SQLite 快照失效。用 Apifox 脱敏样例和 Mock 存储核对单条及批量绑定、冲突回滚、重试条件、权限、回读及编辑保护。",
+  "assets": [
+    "CascadeContractTest.test_apifox_inputs_and_responses"
+  ]
+}

@@ -1,0 +1,426 @@
+{
+  "device-13": {
+    "method": "post",
+    "path": "/api/v1/device/insert",
+    "http": 200,
+    "count": 3,
+    "token": "qaToken",
+    "body": "{\"deviceId\":\"onvif-qa-{{qaStamp}}\",\"name\":\"QA Camera\",\"type\":1,\"protocol\":1,\"subType\":1,\"ip\":\"192.0.2.17\",\"port\":5060,\"serverIp\":\"127.0.0.1\"}",
+    "code": 409
+  },
+  "cascade-6": {
+    "method": "post",
+    "path": "/api/v1/cascade/channel",
+    "http": 200,
+    "count": 3,
+    "token": "qaToken",
+    "body": "{\"platformId\":\"3402004{{qaStamp}}\",\"localDeviceId\":\"3402000{{qaStamp}}\",\"localChannelId\":\"3402001{{qaStamp}}\",\"cascadeChannelId\":\"3402002{{qaStamp}}\",\"cascadeName\":\"QA Bind\"}",
+    "code": 0
+  },
+  "cascade-7": {
+    "method": "get",
+    "path": "/api/v1/cascade/channel/{{bindKey}}",
+    "http": 200,
+    "count": 3,
+    "token": "qaToken",
+    "code": 0
+  },
+  "cascade-8": {
+    "method": "put",
+    "path": "/api/v1/cascade/channel/{{bindKey}}",
+    "http": 200,
+    "count": 3,
+    "token": "qaToken",
+    "body": "{\"platformId\":\"3402004{{qaStamp}}\",\"localDeviceId\":\"3402000{{qaStamp}}\",\"localChannelId\":\"3402001{{qaStamp}}\",\"cascadeChannelId\":\"3402002{{qaStamp}}\",\"cascadeName\":\"QA Updated\"}",
+    "code": 0
+  },
+  "cascade-9": {
+    "method": "post",
+    "path": "/api/v1/cascade/channel/batchBind",
+    "http": 200,
+    "count": 3,
+    "token": "qaToken",
+    "body": "{\"platformId\":\"3402004{{qaStamp}}\",\"channels\":[{\"platformId\":\"3402004{{qaStamp}}\",\"localDeviceId\":\"3402000{{qaStamp}}\",\"localChannelId\":\"3402001{{qaStamp}}\",\"cascadeChannelId\":\"3402002{{qaStamp}}\",\"cascadeName\":\"QA Bind\"}]}",
+    "code": 0
+  },
+  "cascade-12": {
+    "method": "delete",
+    "path": "/api/v1/cascade/channel/{{bindKey}}",
+    "http": 200,
+    "count": 3,
+    "token": "qaToken",
+    "code": 0
+  },
+  "lab-3": {
+    "method": "post",
+    "path": "/api/v1/lab/client/register",
+    "http": 200,
+    "count": 3,
+    "token": "qaToken",
+    "body": "{\"expires\":300}",
+    "code": 0
+  },
+  "lab-4": {
+    "method": "post",
+    "path": "/api/v1/lab/client/keepalive",
+    "http": 200,
+    "count": 3,
+    "token": "qaToken",
+    "code": 0
+  },
+  "lab-5": {
+    "method": "post",
+    "path": "/api/v1/lab/client/keepalive/auto",
+    "http": 200,
+    "count": 4,
+    "token": "qaToken",
+    "body": "{\"enabled\":true,\"intervalSec\":30}",
+    "code": 0
+  },
+  "lab-6": {
+    "method": "post",
+    "path": "/api/v1/lab/client/keepalive/auto",
+    "http": 200,
+    "count": 4,
+    "token": "qaToken",
+    "body": "{\"enabled\":false,\"intervalSec\":30}",
+    "code": 0
+  },
+  "lab-7": {
+    "method": "post",
+    "path": "/api/v1/lab/client/catalog/push",
+    "http": 200,
+    "count": 3,
+    "token": "qaToken",
+    "body": "{\"channelCount\":1}",
+    "code": 0
+  },
+  "lab-8": {
+    "method": "post",
+    "path": "/api/v1/lab/client/device-info/push",
+    "http": 200,
+    "count": 3,
+    "token": "qaToken",
+    "body": "{}",
+    "code": 0
+  },
+  "lab-9": {
+    "method": "post",
+    "path": "/api/v1/lab/client/alarm/push",
+    "http": 200,
+    "count": 3,
+    "token": "qaToken",
+    "body": "{}",
+    "code": 0
+  },
+  "lab-11": {
+    "method": "get",
+    "path": "/api/v1/lab/client/push/config",
+    "http": 200,
+    "count": 3,
+    "token": "qaToken",
+    "code": 0
+  },
+  "lab-12": {
+    "method": "post",
+    "path": "/api/v1/lab/client/push/config",
+    "http": 200,
+    "count": 3,
+    "token": "qaToken",
+    "body": "{}",
+    "code": 0
+  },
+  "lab-13": {
+    "method": "post",
+    "path": "/api/v1/lab/client/push/start",
+    "http": 200,
+    "count": 3,
+    "token": "qaToken",
+    "body": "{}",
+    "code": 500
+  },
+  "lab-14": {
+    "method": "get",
+    "path": "/api/v1/lab/client/push/status",
+    "http": 200,
+    "count": 3,
+    "token": "qaToken",
+    "code": 0
+  },
+  "lab-15": {
+    "method": "post",
+    "path": "/api/v1/lab/client/push/stop",
+    "http": 200,
+    "count": 3,
+    "token": "qaToken",
+    "code": 0
+  },
+  "lab-16": {
+    "method": "post",
+    "path": "/api/v1/lab/client/unregister",
+    "http": 200,
+    "count": 3,
+    "token": "qaToken",
+    "code": 0
+  },
+  "live-3": {
+    "method": "get",
+    "path": "/api/v1/live/{{gbStream}}",
+    "http": 200,
+    "count": 3,
+    "token": "qaToken",
+    "code": 0
+  },
+  "live-7": {
+    "method": "post",
+    "path": "/api/v1/live/keepalive",
+    "http": 200,
+    "count": 3,
+    "token": "qaToken",
+    "body": "{\"streamId\":\"{{gbStream}}\"}",
+    "code": 0
+  },
+  "live-8": {
+    "method": "post",
+    "path": "/api/v1/live/{{gbStream}}/webrtc",
+    "http": 200,
+    "count": 3,
+    "token": "qaToken",
+    "body": "{\"sdp\":\"v=0\\r\\ns=fixture-offer\\r\\n\"}",
+    "code": 0,
+    "answer": "v=0\r\ns=synthetic-answer\r\n"
+  },
+  "proxy-12": {
+    "method": "get",
+    "path": "/api/v1/proxy-playback/{{medProxy}}",
+    "http": 200,
+    "count": 3,
+    "token": "qaToken",
+    "code": 0
+  },
+  "proxy-13": {
+    "method": "post",
+    "path": "/api/v1/proxy-playback/{{medProxy}}",
+    "http": 200,
+    "count": 3,
+    "token": "qaToken",
+    "body": "{\"action\":\"PAUSE\"}",
+    "code": 0
+  },
+  "proxy-14": {
+    "method": "post",
+    "path": "/api/v1/proxy-playback/{{medProxy}}",
+    "http": 200,
+    "count": 3,
+    "token": "qaToken",
+    "body": "{\"action\":\"RESUME\"}",
+    "code": 0
+  },
+  "proxy-15": {
+    "method": "post",
+    "path": "/api/v1/proxy-playback/{{medProxy}}",
+    "http": 200,
+    "count": 3,
+    "token": "qaToken",
+    "body": "{\"action\":\"SEEK\",\"positionSeconds\":45}",
+    "code": 0
+  },
+  "proxy-16": {
+    "method": "post",
+    "path": "/api/v1/proxy-playback/{{medProxy}}",
+    "http": 200,
+    "count": 3,
+    "token": "qaToken",
+    "body": "{\"action\":\"SPEED\",\"speed\":2}",
+    "code": 0
+  },
+  "stock-1": {
+    "method": "post",
+    "path": "/index/hook/on_stock_server_keepalive",
+    "http": 403,
+    "count": 4,
+    "body": "{\"mediaServerId\":\"unknown\",\"data\":{}}",
+    "code": -1
+  },
+  "stock-2": {
+    "method": "post",
+    "path": "/index/hook/on_stock_server_keepalive",
+    "http": 200,
+    "count": 3,
+    "body": "{\"mediaServerId\":\"zlm-product\",\"data\":{}}",
+    "code": 0
+  },
+  "stock-3": {
+    "method": "post",
+    "path": "/index/hook/on_stock_server_keepalive",
+    "http": 403,
+    "count": 4,
+    "body": "{\"mediaServerId\":\"unknown\",\"data\":{}}",
+    "code": -1
+  },
+  "managed-1": {
+    "method": "get",
+    "path": "/api/v1/lab/client/platform/timeline",
+    "http": 403,
+    "count": 4,
+    "code": 403
+  },
+  "managed-2": {
+    "method": "get",
+    "path": "/api/v1/lab/client/platform/timeline",
+    "http": 403,
+    "count": 4,
+    "token": "qaMemberToken",
+    "code": 403
+  },
+  "managed-3": {
+    "method": "post",
+    "path": "/api/v1/lab/client/platform/command",
+    "http": 403,
+    "count": 4,
+    "token": "qaMemberToken",
+    "body": "{\"action\":\"PLAY\"}",
+    "code": 403
+  },
+  "managed-4": {
+    "method": "get",
+    "path": "/api/v1/lab/client/platform/media.flv",
+    "http": 403,
+    "count": 4,
+    "token": "qaMemberToken",
+    "code": 403
+  },
+  "managed-5": {
+    "method": "get",
+    "path": "/api/v1/lab/client/platform/timeline",
+    "http": 400,
+    "count": 3,
+    "token": "qaToken",
+    "query": {
+      "after": "-1"
+    },
+    "code": 400
+  },
+  "managed-6": {
+    "method": "get",
+    "path": "/api/v1/lab/client/platform/media.flv",
+    "http": 404,
+    "count": 3,
+    "token": "qaToken",
+    "code": 404
+  },
+  "managed-7": {
+    "method": "post",
+    "path": "/api/v1/lab/client/platform/command",
+    "http": 400,
+    "count": 3,
+    "token": "qaToken",
+    "body": "{\"action\":\"PLAY\",\"deviceId\":\"other\"}",
+    "code": 400
+  },
+  "managed-8": {
+    "method": "post",
+    "path": "/api/v1/lab/client/platform/command",
+    "http": 400,
+    "count": 3,
+    "token": "qaToken",
+    "body": "{\"action\":\"UNKNOWN\"}",
+    "code": 400
+  },
+  "managed-9": {
+    "method": "get",
+    "path": "/api/v1/lab/client/platform/timeline",
+    "http": 200,
+    "count": 3,
+    "token": "qaToken",
+    "code": 0
+  },
+  "managed-10": {
+    "method": "get",
+    "path": "/api/v1/lab/client/platform/timeline",
+    "http": 200,
+    "count": 5,
+    "token": "qaToken",
+    "query": {
+      "after": "0"
+    },
+    "code": 0
+  },
+  "managed-11": {
+    "method": "get",
+    "path": "/api/v1/lab/client/platform/timeline",
+    "http": 200,
+    "count": 3,
+    "token": "qaToken",
+    "query": {
+      "after": "99999999"
+    },
+    "code": 0
+  },
+  "managed-12": {
+    "method": "post",
+    "path": "/api/v1/lab/client/platform/command",
+    "http": 202,
+    "count": 3,
+    "token": "qaToken",
+    "body": "{\"action\":\"PLAY\"}",
+    "code": 0
+  },
+  "managed-13": {
+    "method": "get",
+    "path": "/api/v1/lab/client/platform/media.flv",
+    "http": 200,
+    "count": 3,
+    "token": "qaToken"
+  },
+  "managed-14": {
+    "method": "post",
+    "path": "/api/v1/lab/client/platform/command",
+    "http": 202,
+    "count": 3,
+    "token": "qaToken",
+    "body": "{\"action\":\"STOP\"}",
+    "code": 0
+  },
+  "managed-15": {
+    "method": "get",
+    "path": "/api/v1/lab/client/platform/media.flv",
+    "http": 404,
+    "count": 3,
+    "token": "qaToken",
+    "code": 404
+  },
+  "managed-16": {
+    "method": "get",
+    "path": "/api/v1/lab/client/platform/timeline",
+    "http": 403,
+    "count": 4,
+    "token": "qaToken",
+    "code": 403
+  },
+  "managed-17": {
+    "method": "get",
+    "path": "/api/v1/lab/client/platform/media.flv",
+    "http": 403,
+    "count": 4,
+    "token": "qaToken",
+    "code": 403
+  },
+  "managed-18": {
+    "method": "post",
+    "path": "/api/v1/lab/client/platform/command",
+    "http": 403,
+    "count": 4,
+    "token": "qaToken",
+    "body": "{\"action\":\"PLAY\"}",
+    "code": 403
+  },
+  "managed-19": {
+    "method": "get",
+    "path": "/api/v1/lab/client/platform/timeline",
+    "http": 200,
+    "count": 3,
+    "token": "qaToken",
+    "code": 0
+  }
+}

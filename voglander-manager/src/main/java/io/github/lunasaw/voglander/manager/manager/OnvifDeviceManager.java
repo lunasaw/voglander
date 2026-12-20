@@ -148,7 +148,7 @@ public class OnvifDeviceManager {
         return row == null ? null : new Registration(row.id(), row.label(), row.serverId(), row.endpoint());
     }
 
-    private static String assetDeviceId(String cameraId) {
+    static String assetDeviceId(String cameraId) {
         return "onvif-" + cameraId;
     }
 
