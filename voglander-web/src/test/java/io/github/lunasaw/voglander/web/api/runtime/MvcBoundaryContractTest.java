@@ -709,4 +709,37 @@ class MvcBoundaryContractTest {
             assertEquals(expand(nickname), items.at("/1/nickname").asText());
         }
     }
+
+    /** Explicit offline replay of the byte-pinned private Apifox export. */
+    static class DeviceWorkflowIT {
+        @Test
+        void deviceReadAfterRenameAndDelete() throws Exception {
+            new DeviceWorkflow().deviceReadAfterRenameAndDelete();
+        }
+
+        @Test
+        void bulkMutationAndRegisteredAssetRefusal() throws Exception {
+            new DeviceWorkflow().bulkMutationAndRegisteredAssetRefusal();
+        }
+
+        @Test
+        void channelAliasesAndStaleNameDeletion() throws Exception {
+            new DeviceWorkflow().channelAliasesAndStaleNameDeletion();
+        }
+
+        @Test
+        void platformBindingDeduplicationAndRegistrationLifecycle() throws Exception {
+            new CascadeWorkflow().platformBindingDeduplicationAndRegistrationLifecycle();
+        }
+
+        @Test
+        void commandValidationAndProtocolRejections() throws Exception {
+            new CommandWorkflow().commandValidationAndProtocolRejections();
+        }
+
+        @Test
+        void missingAlarmAndInvalidSubscriptionDoNotWrite() throws Exception {
+            new CommandWorkflow().missingAlarmAndInvalidSubscriptionDoNotWrite();
+        }
+    }
 }

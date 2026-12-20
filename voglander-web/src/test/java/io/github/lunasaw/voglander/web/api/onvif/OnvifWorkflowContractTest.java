@@ -7,7 +7,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.lunasaw.onvif.client.EventClient;
 import io.github.lunasaw.onvif.client.OnvifClient;
+import io.github.lunasaw.onvif.client.RecordingClient;
 import io.github.lunasaw.onvif.client.PtzClient;
 import io.github.lunasaw.voglander.manager.domaon.dto.MediaNodeDTO;
 import io.github.lunasaw.voglander.manager.domaon.dto.UserDTO;
@@ -21,7 +23,10 @@ import io.github.lunasaw.voglander.repository.cache.redis.RedisCache;
 import io.github.lunasaw.voglander.repository.onvif.OnvifDeviceStore;
 import io.github.lunasaw.voglander.repository.onvif.OnvifDeviceStore.RegistrationRow;
 import io.github.lunasaw.voglander.repository.onvif.OnvifNetworkSettingsStore;
+import io.github.lunasaw.voglander.service.live.CloudRecordingService;
+import io.github.lunasaw.voglander.service.sse.SseEvent;
 import io.github.lunasaw.voglander.service.sse.SseEventBus;
+import io.github.lunasaw.voglander.web.api.live.controller.CloudRecordingController;
 import io.github.lunasaw.voglander.web.api.auth.AuthController;
 import io.github.lunasaw.voglander.web.api.medianode.MediaNodeController;
 import io.github.lunasaw.voglander.web.api.medianode.assembler.MediaNodeWebAssembler;
@@ -30,13 +35,20 @@ import io.github.lunasaw.voglander.web.config.ResourcesConfig;
 import io.github.lunasaw.voglander.web.exception.GlobalExceptionHandler;
 import io.github.lunasaw.voglander.web.interceptor.JwtAuthInterceptor;
 import io.github.lunasaw.voglander.web.interceptor.impl.SameUrlDataInterceptor;
+import java.io.BufferedReader;
+import java.io.ByteArrayInputStream;
+import java.io.StringReader;
 import java.net.URI;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -48,16 +60,23 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.mockito.MockedConstruction;
+import org.springframework.beans.BeanUtils;
+import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.converter.HttpMessageConverter;
+import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerMapping;
 import org.springframework.web.servlet.config.annotation.EnableWebMvc;
+import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 /** Apifox v4 ONVIF workflows. The SDK, camera, media server and persistence are in-memory peers. */
 class OnvifWorkflowContractTest {
@@ -67,6 +86,17 @@ class OnvifWorkflowContractTest {
     private static final String RTSP = "rtsp://127.0.0.1:18554/synth/";
     private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-01-02T12:00:00Z"), ZoneOffset.UTC);
     private final JsonNode cases;
+    private final SseEventBus sse = mock(SseEventBus.class);
+    private final List<Process> children = new ArrayList<>();
+    private Path labRoot;
+    private String simulator = "";
+    private URI replay = URI.create(RTSP + "archive");
+    private Path recordingFile;
+    private CloudRecordingService archive;
+    private final Set<String> recording = new HashSet<>();
+    private JsonNode segment;
+    private JsonNode notices;
+    private long expiry;
     private final Map<String, String> vars = new HashMap<>();
     private final Set<String> calls = new HashSet<>();
     private final Map<String, UserDTO> sessions = new HashMap<>();
@@ -86,11 +116,13 @@ class OnvifWorkflowContractTest {
     OnvifWorkflowContractTest() throws Exception {
         Path file = Path.of("scripts/backend-regression/onvif-287.json");
         byte[] bytes = Files.readAllBytes(Files.exists(file) ? file : Path.of("..").resolve(file));
-        assertEquals("f9fcdb305f7d16638abbdf172f50a0792deda9cd6703824dc0f0f82a8807d116",
+        assertEquals("926e14539022e03ad0852695fbe464f549e658db6f63e751234cf186ef4e93c7",
             HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes)));
         cases = JSON.readTree(bytes).required("cases");
         for (String key : List.of("qaCameraPassword", "qaPassword", "mockNode"))
             vars.put(key, UUID.randomUUID().toString());
+        vars.put("onFrom", CLOCK.instant().minusSeconds(120).toString());
+        vars.put("onTo", CLOCK.instant().plusSeconds(120).toString());
         configureAccounts();
         configureStorage();
         configureDevice();
@@ -180,6 +212,9 @@ class OnvifWorkflowContractTest {
             new OnvifClient.Profile("sub", "Sub", "H264", "320", "180", "10"));
         when(sdk.deviceInformation(eq(CAMERA), any())).thenAnswer(i -> {
             var credentials = i.getArgument(1, OnvifClient.Credentials.class);
+            if (labRoot != null && credentials == null)
+                return new OnvifClient.DeviceInfo(identity.manufacturer(), "ONVIF synthetic test camera",
+                    identity.firmware(), identity.serial(), identity.hardware());
             assertNotNull(credentials);
             assertEquals("synthetic", credentials.username());
             assertTrue(vars.get("qaCameraPassword").equals(credentials.password()));
@@ -188,7 +223,8 @@ class OnvifWorkflowContractTest {
         when(sdk.open(eq(CAMERA), any())).thenReturn(new OnvifClient.CameraSession(sdk, CAMERA, profiles));
         when(sdk.mediaService(eq(CAMERA), any())).thenReturn(CAMERA);
         when(sdk.streamUri(eq(CAMERA), anyString(), any())).thenAnswer(i -> URI.create(RTSP + i.getArgument(1, String.class)));
-        when(sdk.services(eq(CAMERA), any())).thenReturn(Map.of(PtzClient.SERVICE, CAMERA));
+        when(sdk.services(eq(CAMERA), any())).thenReturn(Map.of(PtzClient.SERVICE, CAMERA, EventClient.SERVICE, CAMERA,
+            RecordingClient.RECORDING_SERVICE, CAMERA, RecordingClient.SEARCH_SERVICE, CAMERA, RecordingClient.REPLAY_SERVICE, CAMERA));
     }
 
     private OnvifMedia media(OnvifNetwork network) {
@@ -217,13 +253,22 @@ class OnvifWorkflowContractTest {
             previews.remove(i.getArgument(1, String.class), i.getArgument(0, String.class));
             return null;
         }).when(media).stop(any(), any(), any());
+        when(media.labArchiveOnline(eq(NODE), anyString(), anyString())).thenReturn(true);
         return media;
     }
 
     @TestConfiguration(proxyBeanMethods = false)
     @EnableWebMvc
     @Import({ResourcesConfig.class, SameUrlDataInterceptor.class, JwtAuthInterceptor.class, GlobalExceptionHandler.class})
-    static class Routes {}
+    static class Routes implements WebMvcConfigurer {
+        @Override
+        public void extendMessageConverters(List<HttpMessageConverter<?>> converters) {
+            for (var converter : converters) {
+                if (converter instanceof MappingJackson2HttpMessageConverter jackson)
+                    jackson.getObjectMapper().disable(com.fasterxml.jackson.databind.SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
+            }
+        }
+    }
 
     private static Object advised(Object controller) {
         var proxy = new AspectJProxyFactory(controller);
@@ -248,20 +293,28 @@ class OnvifWorkflowContractTest {
         setField(presence, "clock", CLOCK);
         var events = new OnvifEventService(network, sdk, CLOCK);
         var recording = new OnvifDeviceRecording(network, registry, media);
+        setField(recording, "client", sdk);
+        var beans = new DefaultListableBeanFactory();
+        if (archive != null) beans.registerSingleton("archive", archive);
+        var provider = beans.getBeanProvider(CloudRecordingService.class);
+        var cloud = new OnvifLabCloudRecorder(provider);
         var enrollment = new OnvifEnrollment(network, media, soap, registry, "");
-        var lab = new OnvifLab(network, soap, mock(SseEventBus.class), ptz, events, media,
-            mock(OnvifLabCloudRecorder.class), NODE, "", "", "");
+        var lab = new OnvifLab(network, soap, sse, ptz, events, media,
+            cloud, NODE, simulator, RTSP + "main", RTSP + "sub");
+        var labArchive = new OnvifLabDeviceArchive(lab, recording, media, simulator, NODE,
+            labRoot == null ? "" : labRoot.toString(), 18554, 11935);
         var node = new MediaNodeController();
         setField(node, "mediaNodeManager", mediaNodes);
         setField(node, "mediaNodeWebAssembler", new MediaNodeWebAssembler());
         var login = new AuthController();
         setField(login, "authService", auth);
-        var controllers = List.of(advised(login), advised(node), new OnvifNetworkSettingsController(auth, policy), presence,
+        var controllers = new ArrayList<>(List.of(advised(login), advised(node), new OnvifNetworkSettingsController(auth, policy), presence,
             new OnvifController(network, registry, media, soap, lab, enrollment),
             new OnvifPtzController(registry, ptz), new OnvifDeviceRecordingController(recording),
             new OnvifEventController(registry, events),
             new OnvifCredentialDiscovery(credentials, media, network, registry, enrollment, soap),
-            new OnvifLabDeviceArchive(lab, recording, media, "", NODE, "", 18554, 11935));
+            labArchive, new OnvifLabCloudRecordingController(lab, cloud), new OnvifCloudRecordingController(registry, network, soap, provider)));
+        if (archive != null) controllers.add(new CloudRecordingController(archive));
         try {
             new WebApplicationContextRunner().withUserConfiguration(Routes.class).withPropertyValues("token.header=Authorization")
                 .withInitializer(ctx -> {
@@ -272,13 +325,17 @@ class OnvifWorkflowContractTest {
                 }).run(ctx -> {
                     var mvc = MockMvcBuilders.webAppContextSetup(ctx).build();
                     for (int scenario : scenarios) {
-                        for (JsonNode step : cases.required(Integer.toString(scenario))) requestStep(mvc, scenario, step);
+                        for (JsonNode step : cases.required(Integer.toString(scenario))) {
+                            requestStep(mvc, scenario, step);
+                            if (step.get("route").asText().equals("DELETE /api/v1/onvif/lab/server")) labArchive.expire();
+                        }
                         assertTrue(sessions.isEmpty());
                         assertTrue(nodes.isEmpty() && cameras.isEmpty() && assets.isEmpty());
                         assertTrue(previews.isEmpty() && rules.isEmpty() && trust.isEmpty());
                     }
                 });
         } finally {
+            labArchive.cleanup();
             enrollment.close();
             lab.shutdown();
         }
@@ -307,6 +364,19 @@ class OnvifWorkflowContractTest {
         assertEquals(step.get("http").intValue(), response.getStatus(), id + " " + route);
         assertTrue(calls.add(id));
         if (step.has("noStore")) assertTrue(response.getHeader("Cache-Control").contains("no-store"), id);
+        if (route.equals("GET /api/v1/cloud-recordings/file/{key}")) {
+            byte[] bytes = response.getContentAsByteArray();
+            if (response.getStatus() == 404) {
+                assertEquals(0, bytes.length);
+                return;
+            }
+            assertEquals("video/mp4", response.getContentType());
+            assertEquals("no-referrer", response.getHeader("Referrer-Policy"));
+            assertEquals(segment.required("bytes").asLong(), bytes.length);
+            assertEquals(Integer.toString(bytes.length), response.getHeader("Content-Length"));
+            assertEquals("ftyp", new String(bytes, 4, 4, StandardCharsets.US_ASCII));
+            return;
+        }
         var body = JSON.readTree(response.getContentAsByteArray());
         assertTrue(response.getContentType().startsWith("application/json"));
         assertEquals(step.required("code"), body.required("code"), id);
@@ -354,7 +424,16 @@ class OnvifWorkflowContractTest {
                 assertEquals(rules.size(), data.required("items").size());
                 if (!rules.isEmpty()) assertEquals(vars.get("onRule"), data.at("/items/0/id").asText());
             }
-            case "GET /api/v1/onvif/lab/server" -> assertFalse(data.required("running").asBoolean());
+            case "POST /api/v1/onvif/lab/server", "GET /api/v1/onvif/lab/server" -> {
+                boolean active = scenario >= 9148031 && (n == 6 || n == 7);
+                assertEquals(labRoot != null, data.required("configured").booleanValue());
+                assertEquals(active, data.required("running").booleanValue());
+                assertEquals(active, data.required("owned").booleanValue());
+                if (active) {
+                    assertEquals(CAMERA.toString(), data.required("endpoint").asText());
+                    vars.put("onLab", data.get("endpoint").asText());
+                } else assertTrue(data.required("endpoint").isNull());
+            }
             case "GET /api/v1/onvif/state" -> {
                 assertTrue(data.required("credentialManagement").asBoolean());
                 if (scenario == 9147926) assertFalse(data.required("discovery").asBoolean());
@@ -379,6 +458,26 @@ class OnvifWorkflowContractTest {
     }
 
     private void checkScenario(int scenario, int step, JsonNode data) {
+        if (scenario == 9148028 && step >= 7 && step <= 15) checkEvents(step, data);
+        if (scenario == 9148029 && step >= 7 && step <= 18) checkArchive(step, data);
+        if (scenario == 9148033 && step >= 8 && step <= 19) checkArchive(step - 1, data);
+        if (scenario == 9148030 && step >= 7 && step <= 17) checkCloud(step, data);
+        if (scenario == 9148032 && step >= 8 && step <= 17) checkCloud(step <= 15 ? step - 1 : step, data);
+        if (scenario == 9148031) switch (step) {
+            case 8 -> {
+                assertEquals("ONVIF synthetic test camera", data.required("model").asText());
+                assertEquals(2, data.required("profiles").intValue());
+                assertEquals("Main", data.required("selected").asText());
+                assertTrue(data.required("streamResolved").booleanValue());
+            }
+            case 9 -> {
+                assertTrue(data.required("ptzMovementAndStop").booleanValue());
+                assertTrue(data.required("presetLifecycle").booleanValue());
+                assertTrue(data.required("pullPointLifecycle").booleanValue());
+            }
+            case 10 -> preview(data);
+            case 11 -> assertTrue(previews.isEmpty());
+        }
         if (scenario == 9148025) switch (step) {
             case 6 -> {
                 assertEquals(1, data.size());
@@ -498,11 +597,9 @@ class OnvifWorkflowContractTest {
         assertEquals(25, calls.size());
     }
 
-    @Test
-    void moveStopRecallAndRemovePreset() {
+    private MockedConstruction<PtzClient> ptzPeer(Map<String, PtzClient.Preset> presets) {
         var position = new AtomicReference<>(new PtzClient.Vector(0.0, 0.0, 0.0));
-        Map<String, PtzClient.Preset> presets = new HashMap<>();
-        try (var clients = mockConstruction(PtzClient.class, (client, context) -> {
+        return mockConstruction(PtzClient.class, (client, context) -> {
             when(client.status(eq("main"), any())).thenAnswer(i ->
                 new PtzClient.Status(position.get(), "IDLE", "IDLE", CLOCK.instant().toString()));
             when(client.presets(eq("main"), any())).thenAnswer(i -> List.copyOf(presets.values()));
@@ -520,11 +617,305 @@ class OnvifWorkflowContractTest {
                 return null;
             }).when(client).gotoPreset(eq("main"), anyString(), any());
             doAnswer(i -> presets.remove(i.getArgument(1, String.class))).when(client).removePreset(eq("main"), anyString(), any());
-        })) {
+        });
+    }
+
+    @Test
+    void moveStopRecallAndRemovePreset() {
+        Map<String, PtzClient.Preset> presets = new HashMap<>();
+        try (var clients = ptzPeer(presets)) {
             run("127.0.0.1/32", true, 9148027);
             assertEquals(11, clients.constructed().size());
             assertTrue(presets.isEmpty());
         }
         assertEquals(23, calls.size());
+    }
+
+    private void preview(JsonNode data) {
+        var stream = data.required("stream").asText();
+        assertTrue(stream.matches("[0-9a-f]{32}"));
+        assertTrue(previews.containsKey(stream));
+        assertEquals(NODE, data.required("node").asText());
+        assertEquals("onvif-preview", data.required("app").asText());
+        assertEquals("__defaultVhost__", data.required("vhost").asText());
+        assertEquals(CLOCK.millis() + 300000, data.required("expiresAt").longValue());
+        vars.put("onStream", stream);
+    }
+
+    private MockedConstruction<EventClient> eventsPeer() {
+        return mockConstruction(EventClient.class, (client, context) -> {
+            var start = CLOCK.instant();
+            var lease = new EventClient.Subscription(CAMERA, start.toString(), start.plusSeconds(60).toString());
+            when(client.subscribe(any(), any())).thenReturn(lease);
+            var batch = List.of("true", "false").stream().map(value -> new EventClient.Notification(
+                "tns1:RuleEngine/CellMotionDetector/Motion", start.toString(), Map.of("IsMotion", value))).toList();
+            when(client.pull(eq(lease), any(), anyInt(), any()))
+                .thenReturn(new EventClient.PullResult(lease.currentTime(), lease.terminationTime(), batch));
+            when(client.renew(eq(lease), any(), any())).thenReturn(
+                new EventClient.Subscription(CAMERA, start.toString(), start.plusSeconds(120).toString()));
+        });
+    }
+
+    private void checkEvents(int step, JsonNode data) {
+        assertEquals(step == 7 ? "IDLE" : step >= 14 ? "CLOSED" : "ACTIVE", data.required("status").asText());
+        long until = data.required("expiresAt").longValue();
+        if (step == 7 || step >= 14) assertEquals(0L, until);
+        else {
+            assertTrue(until > CLOCK.millis());
+            if (step == 12) assertTrue(until > expiry);
+            else if (step != 8) assertEquals(expiry, until);
+            expiry = until;
+        }
+        if (step < 11) assertTrue(data.required("notices").isEmpty());
+        if (step == 11) {
+            notices = data.required("notices");
+            assertEquals(2, notices.size());
+            assertEquals(2L, notices.at("/0/sequence").longValue());
+            assertEquals(1L, notices.at("/1/sequence").longValue());
+            assertEquals("false", notices.at("/0/data/IsMotion").asText());
+            assertEquals("true", notices.at("/1/data/IsMotion").asText());
+            for (var notice : notices) {
+                assertEquals(data.get("lastPulledAt"), notice.required("receivedAt"));
+                assertEquals("tns1:RuleEngine/CellMotionDetector/Motion", notice.required("topic").asText());
+                assertEquals(CLOCK.instant(), Instant.parse(notice.required("sourceUtc").asText()));
+            }
+        }
+        if (step > 11) assertEquals(notices, data.required("notices"));
+    }
+
+    @Test
+    void pullPointRenewKeepNoticeOrderAndRelease() throws Exception {
+        try (var devices = eventsPeer()) {
+            run("127.0.0.1/32", true, 9148028);
+            assertEquals(1, devices.constructed().size());
+            verify(devices.constructed().get(0)).unsubscribe(any(), any());
+        }
+        assertEquals(22, calls.size());
+    }
+
+    private MockedConstruction<RecordingClient> archivePeer() {
+        var state = new AtomicReference<>("Idle");
+        var coverage = new ArrayList<RecordingClient.Coverage>();
+        String job = "lab-record-job";
+        String token = "lab-replay";
+        return mockConstruction(RecordingClient.class, (client, context) -> {
+            when(client.jobs(any())).thenAnswer(i -> List.of(new RecordingClient.Job(job, token, state.get())));
+            when(client.jobState(eq(job), any())).thenAnswer(i -> new RecordingClient.JobState(token, state.get()));
+            doAnswer(i -> {
+                String mode = i.getArgument(1, RecordingClient.Mode.class).name();
+                if ("Idle".equals(mode) && "Active".equals(state.get())) {
+                    coverage.add(new RecordingClient.Coverage(token, "Read-only archive", CLOCK.instant().minusSeconds(2),
+                        CLOCK.instant(), "Stopped"));
+                    if (recordingFile != null) Files.write(recordingFile, new byte[1024]);
+                }
+                state.set(mode);
+                return null;
+            }).when(client).setJobMode(eq(job), any(), any());
+            when(client.search(any(), any(), any(), any())).thenAnswer(i -> coverage.stream()
+                .filter(row -> row.latest().isAfter(i.getArgument(1)) && row.earliest().isBefore(i.getArgument(2))).toList());
+            when(client.replayUri(eq(token), any())).thenAnswer(i -> replay);
+        });
+    }
+
+    private void checkArchive(int step, JsonNode data) {
+        switch (step) {
+            case 7 -> {
+                for (String field : List.of("recording", "search", "replay")) assertTrue(data.required(field).booleanValue());
+            }
+            case 8 -> {
+                assertEquals(1, data.size());
+                assertEquals("lab-record-job", data.at("/0/token").asText());
+                assertEquals("lab-replay", data.at("/0/recordingToken").asText());
+                assertEquals("Idle", data.at("/0/mode").asText());
+                vars.put("onJob", data.at("/0/token").asText());
+            }
+            case 9, 11, 12, 13, 14 -> {
+                assertEquals("lab-replay", data.required("recordingToken").asText());
+                assertEquals(step == 11 || step == 12 ? "Active" : "Idle", data.required("state").asText());
+            }
+            case 10 -> assertTrue(data.isArray() && data.isEmpty());
+            case 15 -> {
+                assertEquals(1, data.size());
+                assertEquals("lab-replay", data.at("/0/token").asText());
+                assertEquals("Stopped", data.at("/0/status").asText());
+                assertEquals("Read-only archive", data.at("/0/content").asText());
+                Instant start = Instant.parse(data.at("/0/earliest").asText());
+                Instant end = Instant.parse(data.at("/0/latest").asText());
+                assertTrue(start.isAfter(Instant.parse(vars.get("onFrom"))) && start.isBefore(end)
+                    && end.isBefore(Instant.parse(vars.get("onTo"))));
+                vars.put("onRecording", data.at("/0/token").asText());
+            }
+            case 17 -> preview(data);
+            case 18 -> assertTrue(previews.isEmpty());
+        }
+    }
+
+    @Test
+    void deviceRecordingJobSearchAndPlayback() {
+        try (var devices = archivePeer()) {
+            run("127.0.0.1/32", true, 9148029);
+            assertFalse(devices.constructed().isEmpty());
+        }
+        assertEquals(24, calls.size());
+    }
+
+    private void checkCloud(int step, JsonNode data) {
+        switch (step) {
+            case 7, 8, 9, 10, 11, 12, 13 -> {
+                assertTrue(data.required("available").booleanValue());
+                assertEquals(step >= 8 && step <= 10, data.required("recording").booleanValue());
+                assertEquals("", data.required("reason").asText());
+            }
+            case 14 -> {
+                assertEquals(1, data.size());
+                segment = data.get(0);
+                assertEquals("2025-01-01T12:00:00Z", segment.required("startedAt").asText());
+                assertEquals("2025-01-01T12:00:02Z", segment.required("closedAt").asText());
+                assertTrue(segment.required("bytes").asLong() > 1000);
+                vars.put("onClip", segment.required("key").asText());
+            }
+            case 15 -> {
+                assertTrue(data.required("complete").booleanValue());
+                assertEquals(1, data.required("segments").size());
+                assertEquals(segment, data.at("/segments/0"));
+                assertTrue(data.required("gaps").isEmpty());
+            }
+            case 17 -> {
+                String ticket = data.required("ticket").asText();
+                assertTrue(ticket.matches("[0-9]{10}[.][a-zA-Z0-9_-]{43}"));
+                vars.put("onTicket", ticket);
+            }
+        }
+    }
+
+    // Only the recorder transport is substituted. The candidate scans, measures, grants and serves each file.
+    private void cloudPeer(Path root) throws Exception {
+        var ctor = CloudRecordingService.class.getDeclaredConstructor(Path.class, java.time.ZoneId.class, String.class, int.class);
+        archive = spy(BeanUtils.instantiateClass(ctor, root, ZoneOffset.UTC, UUID.randomUUID().toString(), 60));
+        doAnswer(i -> recording.contains(i.getArgument(0, String.class))).when(archive).onvifIsRecording(anyString());
+        doAnswer(i -> {
+            assertTrue(recording.add(i.getArgument(0)));
+            return null;
+        }).when(archive).startOnvif(anyString(), anyString());
+        doAnswer(i -> {
+            String stream = i.getArgument(0);
+            if (!recording.remove(stream)) return null;
+            String app = stream.startsWith("onvif_lab_") ? "onvif-cloud-lab" : "onvif-cloud";
+            var file = root.resolve("record").resolve(app).resolve(stream).resolve("2025-01-01/2025-01-01-12-00-00-1.mp4");
+            var binary = ByteBuffer.allocate(2048);
+            binary.putInt(16).put("ftypisom".getBytes(StandardCharsets.US_ASCII)).putInt(0);
+            binary.putInt(36).put("moov".getBytes(StandardCharsets.US_ASCII));
+            binary.putInt(28).put("mvhd".getBytes(StandardCharsets.US_ASCII)).put(new byte[12]);
+            binary.putInt(1000).putInt(2000);
+            Files.createDirectories(file.getParent());
+            Files.write(file, binary.array());
+            Files.setLastModifiedTime(file, java.nio.file.attribute.FileTime.from(Instant.parse("2025-01-01T12:00:02Z")));
+            return null;
+        }).when(archive).stopOnvif(anyString());
+    }
+
+    @Test
+    void cloudArchiveIsolatedByProfileAndTicket(@TempDir Path root) throws Exception {
+        cloudPeer(root);
+        try (var clock = mockStatic(Instant.class, CALLS_REAL_METHODS)) {
+            clock.when(Instant::now).thenReturn(CLOCK.instant());
+            run("127.0.0.1/32", true, 9148030);
+        }
+        verify(archive).startOnvif(anyString(), anyString());
+        assertTrue(recording.isEmpty());
+        assertEquals(25, calls.size());
+    }
+
+    // Never launch a simulator or publisher. Both readiness readers consume only a synthetic process pipe.
+    private MockedConstruction<ProcessBuilder> labPeers(Path root) throws Exception {
+        labRoot = root;
+        simulator = Files.createFile(root.resolve("simulator.stub")).toString();
+        var ready = JSON.writeValueAsString(Map.of("event", "ready", "endpoint", CAMERA.toString()));
+        return mockConstruction(ProcessBuilder.class, (builder, context) -> {
+            var input = context.arguments().get(0);
+            List<?> args = input instanceof String[] array ? Arrays.asList(array) : (List<?>) input;
+            assertTrue(args.contains(simulator) || args.get(0).equals("ffmpeg"));
+            if (args.contains("--record-directory")) {
+                Path path = Path.of(args.get(args.indexOf("--record-directory") + 1).toString());
+                assertTrue(path.normalize().startsWith(root));
+                recordingFile = path.resolve("onvif-device-archive.mp4");
+                replay = URI.create(args.get(args.indexOf("--replay-rtsp") + 1).toString());
+            }
+            var child = mock(Process.class);
+            var alive = new java.util.concurrent.atomic.AtomicBoolean(true);
+            when(child.getInputStream()).thenReturn(new ByteArrayInputStream(ready.getBytes(StandardCharsets.UTF_8)));
+            when(child.inputReader()).thenReturn(new BufferedReader(new StringReader(ready)));
+            when(child.isAlive()).thenAnswer(i -> alive.get());
+            doAnswer(i -> {
+                alive.set(false);
+                return null;
+            }).when(child).destroy();
+            when(child.waitFor(anyLong(), any())).thenAnswer(i -> !alive.get());
+            when(builder.environment()).thenReturn(new HashMap<>());
+            when(builder.redirectErrorStream(anyBoolean())).thenReturn(builder);
+            when(builder.start()).thenAnswer(i -> {
+                children.add(child);
+                return child;
+            });
+        });
+    }
+
+    private void assertLabStopped(int processes) {
+        assertEquals(processes, children.size());
+        for (var process : children) {
+            assertFalse(process.isAlive());
+            verify(process).destroy();
+        }
+        var events = org.mockito.ArgumentCaptor.forClass(SseEvent.class);
+        verify(sse, atLeast(2)).publish(events.capture());
+        var trace = events.getAllValues();
+        assertEquals("Start", JSON.valueToTree(trace.get(0).getData()).path("step").asText());
+        assertEquals("Stop", JSON.valueToTree(trace.get(trace.size() - 1).getData()).path("step").asText());
+        for (var event : trace) {
+            assertEquals("onviflab.trace", event.getTopic());
+            var data = JSON.valueToTree(event.getData());
+            assertEquals("1", data.path("actorId").asText());
+            assertTrue(data.required("success").booleanValue());
+        }
+    }
+
+    @Test
+    void labOwnershipClientControlPreviewAndStop(@TempDir Path root) throws Exception {
+        try (var processes = labPeers(root); var devices = eventsPeer(); var cams = ptzPeer(new HashMap<>())) {
+            run("127.0.0.1/32", true, 9148031);
+            assertEquals(1, processes.constructed().size());
+            assertEquals(1, devices.constructed().size());
+            assertFalse(cams.constructed().isEmpty());
+        }
+        assertLabStopped(1);
+        // The two person detection steps are outside this acceptance.
+        assertEquals(17, calls.size());
+    }
+
+    @Test
+    void labCloudArchiveReleaseAndTicket(@TempDir Path root) throws Exception {
+        cloudPeer(root);
+        try (var processes = labPeers(root); var clock = mockStatic(Instant.class, CALLS_REAL_METHODS)) {
+            clock.when(Instant::now).thenReturn(CLOCK.instant());
+            run("127.0.0.1/32", true, 9148032);
+            assertEquals(1, processes.constructed().size());
+        }
+        verify(archive).startOnvif(anyString(), anyString());
+        assertTrue(recording.isEmpty());
+        assertLabStopped(1);
+        assertEquals(25, calls.size());
+    }
+
+    @Test
+    void labLocalRecordingPublishPlaybackAndCleanUp(@TempDir Path root) throws Exception {
+        try (var processes = labPeers(root); var devices = archivePeer()) {
+            run("127.0.0.1/32", true, 9148033);
+            assertEquals(3, processes.constructed().size());
+            assertFalse(devices.constructed().isEmpty());
+        }
+        assertLabStopped(3);
+        assertNotNull(recordingFile);
+        assertFalse(Files.exists(recordingFile.getParent()));
+        assertEquals(25, calls.size());
     }
 }
