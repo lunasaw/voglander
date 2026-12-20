@@ -28,6 +28,7 @@ import io.github.lunasaw.voglander.web.filter.InternalAuthFilter;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpMethod;
 import org.springframework.mock.env.MockEnvironment;
@@ -51,7 +52,7 @@ class InternalProtocolContractTest {
         Path file = Path.of("scripts/backend-regression/internal-287.json");
         if (!Files.exists(file)) file = Path.of("..").resolve(file);
         var bytes = Files.readAllBytes(file);
-        assertEquals("c22a9d9dc43ba5949063dd5cb1f529c17fd8238bd3f80c796229c9474ca40215", hash(bytes));
+        assertEquals("f55af00072922907194cf2bd6416f297f9babeb0c382be7c17e65d5e1a36f19b", hash(bytes));
         steps = JSON.readTree(bytes).required("steps");
         when(cert.getEncoded()).thenReturn(new byte[] {8, 9, 10});
         pin = hash(cert.getEncoded());
@@ -83,6 +84,7 @@ class InternalProtocolContractTest {
         if (step.has("field")) {
             JsonNode body = JSON.readTree(response.getContentAsByteArray());
             assertEquals(step.required("value"), body.required(step.get("field").asText()));
+            if (step.has("message")) assertEquals(step.required("message"), body.required("msg"));
         }
     }
 
@@ -190,25 +192,7 @@ class InternalProtocolContractTest {
 
     @Test
     void registrationIsIdempotentAndReadableByTheOwner() throws Exception {
-        var rows = new HashMap<UUID, UUID>();
-        var store = mock(CascadePeerOfferStore.class);
-        var offers = new CascadePeerOfferManager(store);
-        var http = mvc(new ManagedCascadeAttemptController(offers, "south", "north", "LOWER", pin));
-        doAnswer(call -> {
-            if (rows.putIfAbsent(call.getArgument(0), call.getArgument(4)) != null) throw new DuplicateKeyException("id");
-            return null;
-        }).when(store).insert(any(), eq("south"), eq("north"), eq("UPPER"), any());
-        when(store.owner(any(), eq("south"), eq("north"), eq("UPPER")))
-            .thenAnswer(call -> Optional.ofNullable(rows.get(call.getArgument(0))));
-        // Unknown, first registration, duplicate, then read the same owner.
-        for (int i : List.of(1, 4, 5, 8)) {
-            var result = http.perform(peerStep(i)).andReturn();
-            check(steps.required("9186980-" + i), result);
-            assertEquals("no-store", result.getResponse().getHeader("Cache-Control"));
-            assertEquals(i < 4 ? 0 : 1, rows.size());
-        }
-        assertEquals(Set.of(UUID.fromString(JSON.readTree(steps.get("9186980-4").get("body").asText())
-            .get("peerOwnerEpoch").asText())), new HashSet<>(rows.values()));
+        verifyRegistration(List.of(1, 4, 5, 8));
     }
 
     private ManagedSettings settings(boolean upper, ManagedCascadeManager.Pair pair) {
@@ -276,5 +260,64 @@ class InternalProtocolContractTest {
         }
         verify(store, times(2)).prepare(eq(stored.get()));
         verify(node).proof(eq(stored.get().upper()));
+    }
+
+    /** #495. Reproduce with the controller aspect and global exception mapping present. */
+    @Test
+    void subscriptionRejectsMissingRoleBeforeRegistration() throws Exception {
+        var auth = mock(AuthService.class);
+        when(auth.getUserByToken("qaMemberToken")).thenReturn(member(2));
+        var bus = mock(SseEventBus.class);
+        var http = mvc(new SseController(bus, new AuthenticatedUserResolver(auth)));
+        for (int i = 1; i <= 2; i++) {
+            var step = steps.required("9186990-" + i);
+            var result = http.perform(input(step)).andReturn();
+            verifyNoInteractions(bus);
+            check(step, result);
+        }
+        var denied = steps.required("9186990-2");
+        var eventSource = http.perform(input(denied).accept("text/event-stream")).andReturn();
+        check(denied, eventSource);
+        assertTrue(eventSource.getResponse().getContentType().startsWith("application/json"));
+        verifyNoInteractions(bus);
+    }
+
+    /** #496. Run the entire sequence including readbacks even if one HTTP assertion fails. */
+    @Test
+    void registrationIsIdempotentAndSurvivesRejectedWrites() throws Exception {
+        verifyRegistration(List.of(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 18, 19));
+    }
+
+    private void verifyRegistration(List<Integer> sequence) throws Exception {
+        var rows = new HashMap<UUID, UUID>();
+        var store = mock(CascadePeerOfferStore.class);
+        var offers = new CascadePeerOfferManager(store);
+        var http = mvc(new ManagedCascadeAttemptController(offers, "south", "north", "LOWER", pin));
+        doAnswer(call -> {
+            if (rows.putIfAbsent(call.getArgument(0), call.getArgument(4)) != null) throw new DuplicateKeyException("id");
+            return null;
+        }).when(store).insert(any(), eq("south"), eq("north"), eq("UPPER"), any());
+        when(store.owner(any(), eq("south"), eq("north"), eq("UPPER")))
+            .thenAnswer(call -> Optional.ofNullable(rows.get(call.getArgument(0))));
+        var checks = new java.util.ArrayList<org.junit.jupiter.api.function.Executable>();
+        for (int i : sequence) {
+            if (i == 9 || i == 18) {
+                RuntimeException failure = i == 9 ? new DataAccessResourceFailureException("simulated outage")
+                    : new IllegalStateException("simulated unexpected fault");
+                doThrow(failure)
+                    .doAnswer(call -> Optional.ofNullable(rows.get(call.getArgument(0))))
+                    .when(store).owner(any(), anyString(), anyString(), anyString());
+            }
+            var result = http.perform(peerStep(i)).andReturn();
+            var step = steps.required("9186980-" + i);
+            checks.add(() -> check(step, result));
+            checks.add(() -> assertEquals("no-store", result.getResponse().getHeader("Cache-Control")));
+            int size = rows.size();
+            int expected = i < 4 ? 0 : 1;
+            checks.add(() -> assertEquals(expected, size));
+        }
+        checks.add(() -> assertEquals(Set.of(UUID.fromString(JSON.readTree(steps.get("9186980-4").get("body").asText())
+            .get("peerOwnerEpoch").asText())), new HashSet<>(rows.values())));
+        assertAll(checks);
     }
 }

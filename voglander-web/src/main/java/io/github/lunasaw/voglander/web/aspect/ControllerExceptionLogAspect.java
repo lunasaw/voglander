@@ -15,6 +15,7 @@ import com.alibaba.fastjson2.JSON;
 import io.github.lunasaw.voglander.common.domain.AjaxResult;
 import io.github.lunasaw.voglander.common.exception.ServiceException;
 import io.github.lunasaw.voglander.common.exception.ServiceExceptionEnum;
+import io.github.lunasaw.voglander.web.api.sse.controller.SseController;
 import io.github.lunasaw.voglander.web.exception.ControllerFailureMessage;
 import lombok.extern.slf4j.Slf4j;
 
@@ -47,6 +48,7 @@ public class ControllerExceptionLogAspect {
         + " && !within(io.github.lunasaw.voglander.web.api.business.sample..*)"
         + " && !within(io.github.lunasaw.voglander.web.api.business.runtime..*)"
         + " && !within(io.github.lunasaw.voglander.web.api.business.sip..*)"
+        + " && !within(io.github.lunasaw.voglander.web.api.cascade.ManagedCascadeAttemptController)"
         + " && !within(io.github.lunasaw.voglander.web.api.device.DeviceExportController)"
         + " && !within(io.github.lunasaw.voglander.web.api.device.map.AmapBusinessSettings)"
         + " && !within(io.github.lunasaw.voglander.web.api.device.map.AmapBusinessSettingsController)"
@@ -65,6 +67,10 @@ public class ControllerExceptionLogAspect {
             // 正常执行方法
             return joinPoint.proceed();
         } catch (Throwable throwable) {
+            // SSE has a typed return value. Let MVC render this rejection before the stream starts.
+            if (throwable instanceof SseController.TopicForbidden) {
+                throw throwable;
+            }
             // MVC handles these domain errors, including the region rule controller's local handler.
             // Do not log bearer headers or upload arguments while propagating them.
             if (throwable instanceof ServiceException) {
