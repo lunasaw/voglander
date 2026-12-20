@@ -243,6 +243,10 @@ class MockProjectionTest(unittest.TestCase):
         sdk = self.projection('external', 'bc5cf8bc7b507e2f7f8d2ee02ab23b2791504cb8527b99eca6a537da28bb0de1')
         self.assertEqual(mvc['sha256'], sdk['sha256'])
         self.assertEqual((6629203, 6336767), (sdk['projectId'], sdk['branchId']))
+        nodes = self.projection('node', 'ee9b9243e08375e028e41586527b67c89a4055414261aa180326b1e429882548')
+        self.assertEqual(mvc['sha256'], nodes['sha256'])
+        self.assertEqual({9147913: 14, 9147914: 12},
+                         {s['id']: len(s['steps']) for s in nodes['scenarioIndex']})
         rows = [row for group in mvc['groups'].values() for row in group]
         self.assertEqual(375, len({row['id'] for row in rows}))
         self.assertEqual(323, len({row['route'] for row in rows}))

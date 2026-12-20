@@ -1,0 +1,300 @@
+{
+  "version": "vog-paired-287-v4",
+  "sha256": "6dd606ff555837ffb26a1ff3d434a660cdc782e9073bd8035bc9e6038968d71f",
+  "scenarioIndex": [
+    {
+      "id": 9147913,
+      "steps": [
+        {
+          "number": 2,
+          "disable": false,
+          "customHttpRequest": {
+            "method": "post",
+            "path": "/api/v1/mediaNode/insert",
+            "requestBody": {
+              "data": "{\"serverId\": \"qa-reg-{{qaStamp}}\", \"name\": \"QA Region\", \"host\": \"http://127.0.0.1:19192\", \"secret\": \"synthetic\", \"enabled\": false, \"hookEnabled\": false, \"weight\": 1}"
+            }
+          },
+          "http": 200,
+          "code": 0
+        },
+        {
+          "number": 3,
+          "disable": false,
+          "customHttpRequest": {
+            "method": "get",
+            "path": "/api/v1/mediaNode/get?serverId=qa-reg-{{qaStamp}}"
+          },
+          "http": 200,
+          "code": 0
+        },
+        {
+          "number": 4,
+          "disable": false,
+          "customHttpRequest": {
+            "method": "get",
+            "path": "/api/v1/mediaNode/getByServerId/qa-reg-{{qaStamp}}"
+          },
+          "http": 200,
+          "code": 0
+        },
+        {
+          "number": 5,
+          "disable": false,
+          "customHttpRequest": {
+            "method": "get",
+            "path": "/api/v1/mediaNode/list?serverId=qa-reg-{{qaStamp}}"
+          },
+          "http": 200,
+          "code": 0
+        },
+        {
+          "number": 6,
+          "disable": false,
+          "customHttpRequest": {
+            "method": "get",
+            "path": "/api/v1/mediaNode/listEnabled"
+          },
+          "http": 200,
+          "code": 0
+        },
+        {
+          "number": 7,
+          "disable": false,
+          "customHttpRequest": {
+            "method": "get",
+            "path": "/api/v1/mediaNode/listOnline"
+          },
+          "http": 200,
+          "code": 0
+        },
+        {
+          "number": 8,
+          "disable": false,
+          "customHttpRequest": {
+            "method": "get",
+            "path": "/api/v1/mediaNode/pageList/1/1"
+          },
+          "http": 200,
+          "code": 0
+        },
+        {
+          "number": 9,
+          "disable": false,
+          "customHttpRequest": {
+            "method": "get",
+            "path": "/api/v1/mediaNode/pageListByEntity/1/1?serverId=qa-reg-{{qaStamp}}"
+          },
+          "http": 200,
+          "code": 0
+        },
+        {
+          "number": 10,
+          "disable": false,
+          "customHttpRequest": {
+            "method": "put",
+            "path": "/api/v1/mediaNode/update",
+            "requestBody": {
+              "data": "{\"serverId\": \"qa-reg-{{qaStamp}}\", \"name\": \"QA Edited\", \"host\": \"http://127.0.0.1:19192\", \"secret\": \"synthetic\", \"enabled\": false, \"hookEnabled\": false, \"weight\": 1, \"id\": \"{{qaAssetId}}\"}"
+            }
+          },
+          "http": 200,
+          "code": 0
+        },
+        {
+          "number": 11,
+          "disable": false,
+          "customHttpRequest": {
+            "method": "get",
+            "path": "/api/v1/mediaNode/get/{{qaAssetId}}"
+          },
+          "http": 200,
+          "code": 0
+        },
+        {
+          "number": 12,
+          "disable": false,
+          "customHttpRequest": {
+            "method": "put",
+            "path": "/api/v1/mediaNode/updateStatus/qa-reg-{{qaStamp}}?status=0"
+          },
+          "http": 200,
+          "code": 0
+        },
+        {
+          "number": 13,
+          "disable": false,
+          "customHttpRequest": {
+            "method": "get",
+            "path": "/api/v1/mediaNode/get/{{qaAssetId}}"
+          },
+          "http": 200,
+          "code": 0
+        },
+        {
+          "number": 14,
+          "disable": false,
+          "customHttpRequest": {
+            "method": "delete",
+            "path": "/api/v1/mediaNode/delete/{{qaAssetId}}"
+          },
+          "http": 200,
+          "code": 0
+        },
+        {
+          "number": 15,
+          "disable": false,
+          "customHttpRequest": {
+            "method": "get",
+            "path": "/api/v1/mediaNode/get/{{qaAssetId}}"
+          },
+          "http": 200,
+          "code": 500
+        }
+      ]
+    },
+    {
+      "id": 9147914,
+      "steps": [
+        {
+          "number": 2,
+          "disable": false,
+          "customHttpRequest": {
+            "method": "post",
+            "path": "/api/v1/mediaNode/insertBatch",
+            "requestBody": {
+              "data": "[{\"serverId\": \"qa-reg-{{qaStamp}}\", \"name\": \"QA Region\", \"host\": \"http://127.0.0.1:19192\", \"secret\": \"synthetic\", \"enabled\": false, \"hookEnabled\": false, \"weight\": 1}]"
+            }
+          },
+          "http": 200,
+          "code": 0
+        },
+        {
+          "number": 3,
+          "disable": false,
+          "customHttpRequest": {
+            "method": "get",
+            "path": "/api/v1/mediaNode/getByServerId/qa-reg-{{qaStamp}}"
+          },
+          "http": 200,
+          "code": 0
+        },
+        {
+          "number": 4,
+          "disable": false,
+          "customHttpRequest": {
+            "method": "put",
+            "path": "/api/v1/mediaNode/updateBatch",
+            "requestBody": {
+              "data": "[{\"serverId\": \"qa-reg-{{qaStamp}}\", \"name\": \"QA Edited\", \"host\": \"http://127.0.0.1:19192\", \"secret\": \"synthetic\", \"enabled\": false, \"hookEnabled\": false, \"weight\": 1, \"id\": \"{{qaAssetId}}\"}]"
+            }
+          },
+          "http": 200,
+          "code": 0
+        },
+        {
+          "number": 5,
+          "disable": false,
+          "customHttpRequest": {
+            "method": "get",
+            "path": "/api/v1/mediaNode/getByServerId/qa-reg-{{qaStamp}}"
+          },
+          "http": 200,
+          "code": 0
+        },
+        {
+          "number": 6,
+          "disable": false,
+          "customHttpRequest": {
+            "method": "delete",
+            "path": "/api/v1/mediaNode/deleteIds",
+            "requestBody": {
+              "data": "[\"{{qaAssetId}}\"]"
+            }
+          },
+          "http": 200,
+          "code": 0
+        },
+        {
+          "number": 7,
+          "disable": false,
+          "customHttpRequest": {
+            "method": "get",
+            "path": "/api/v1/mediaNode/getByServerId/qa-reg-{{qaStamp}}"
+          },
+          "http": 200,
+          "code": 500
+        },
+        {
+          "number": 8,
+          "disable": false,
+          "customHttpRequest": {
+            "method": "post",
+            "path": "/api/v1/mediaNode/insert",
+            "requestBody": {
+              "data": "{\"serverId\": \"qa-reg-{{qaStamp}}\", \"name\": \"QA Region\", \"host\": \"http://127.0.0.1:19192\", \"secret\": \"synthetic\", \"enabled\": false, \"hookEnabled\": false, \"weight\": 1}"
+            }
+          },
+          "http": 200,
+          "code": 0
+        },
+        {
+          "number": 9,
+          "disable": false,
+          "customHttpRequest": {
+            "method": "delete",
+            "path": "/api/v1/mediaNode/deleteByCondition",
+            "requestBody": {
+              "data": "{\"serverId\": \"qa-reg-{{qaStamp}}\"}"
+            }
+          },
+          "http": 200,
+          "code": 0
+        },
+        {
+          "number": 10,
+          "disable": false,
+          "customHttpRequest": {
+            "method": "get",
+            "path": "/api/v1/mediaNode/getByServerId/qa-reg-{{qaStamp}}"
+          },
+          "http": 200,
+          "code": 500
+        },
+        {
+          "number": 11,
+          "disable": false,
+          "customHttpRequest": {
+            "method": "post",
+            "path": "/api/v1/mediaNode/insert",
+            "requestBody": {
+              "data": "{\"serverId\": \"qa-reg-{{qaStamp}}\", \"name\": \"QA Region\", \"host\": \"http://127.0.0.1:19192\", \"secret\": \"synthetic\", \"enabled\": false, \"hookEnabled\": false, \"weight\": 1}"
+            }
+          },
+          "http": 200,
+          "code": 0
+        },
+        {
+          "number": 12,
+          "disable": false,
+          "customHttpRequest": {
+            "method": "delete",
+            "path": "/api/v1/mediaNode/deleteByServerId/qa-reg-{{qaStamp}}"
+          },
+          "http": 200,
+          "code": 0
+        },
+        {
+          "number": 13,
+          "disable": false,
+          "customHttpRequest": {
+            "method": "get",
+            "path": "/api/v1/mediaNode/getByServerId/qa-reg-{{qaStamp}}"
+          },
+          "http": 200,
+          "code": 500
+        }
+      ]
+    }
+  ]
+}

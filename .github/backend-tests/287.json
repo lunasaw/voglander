@@ -2,8 +2,10 @@
   "files": [
     "scripts/backend-regression/external-287.json",
     "scripts/backend-regression/mvc-287.json",
+    "scripts/backend-regression/node-287.json",
     "scripts/backend-regression/test_issue_287.py",
-    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/runtime/MediaNodeCrudContractIT.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/runtime/MediaNodeCrud.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/runtime/MediaNodeCrudContractTest.java",
     "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/runtime/MvcBoundaryContractTest.java",
     "voglander-web/src/test/java/io/github/lunasaw/voglander/web/config/ExternalApiMockContractIT.java",
     "voglander-web/src/test/java/io/github/lunasaw/voglander/web/config/ExternalApiMockContractTest.java",
@@ -11,6 +13,8 @@
     "voglander-web/src/test/java/io/github/lunasaw/voglander/web/config/SyntheticZlmNode.java"
   ],
   "tests": [
+    "io.github.lunasaw.voglander.web.api.runtime.MediaNodeCrudContractTest#createEditPageAndDelete",
+    "io.github.lunasaw.voglander.web.api.runtime.MediaNodeCrudContractTest#batchWritesAndThreeDeletionSelectorsReadBack",
     "io.github.lunasaw.voglander.web.api.runtime.MvcBoundaryContractTest#anonymousRequestsStopBeforeDispatchAcrossRegisteredGuards",
     "io.github.lunasaw.voglander.web.api.runtime.MvcBoundaryContractTest#rejectSettingsBeforeReadingOrReplacingConfiguration",
     "io.github.lunasaw.voglander.web.api.runtime.MvcBoundaryContractTest#checkPublicRedirectsHealthUnavailableMapsAndAnonymousEvents",

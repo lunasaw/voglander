@@ -19,7 +19,6 @@ import io.github.lunasaw.voglander.web.api.medianode.assembler.MediaNodeWebAssem
 import io.github.lunasaw.voglander.web.aspect.ControllerExceptionLogAspect;
 import io.github.lunasaw.voglander.web.exception.GlobalExceptionHandler;
 import io.github.lunasaw.voglander.web.interceptor.JwtAuthInterceptor;
-import org.junit.jupiter.api.Test;
 import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
 import org.springframework.cache.CacheManager;
 import org.springframework.http.HttpMethod;
@@ -31,18 +30,19 @@ import static org.mockito.Mockito.*;
 import static org.springframework.test.util.ReflectionTestUtils.setField;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 
-/** Private #287 v4 steps. Real MVC and manager, one synthetic node per isolated store. */
-class MediaNodeCrudContractIT {
+/** Generated #287 v4 steps. Real MVC and manager, one synthetic node per isolated store. */
+class MediaNodeCrud {
     private static final ObjectMapper JSON = new ObjectMapper();
-    private final MediaNodeService store = mock(MediaNodeService.class);
-    private final Map<Long, MediaNodeDO> rows = new LinkedHashMap<>();
+    final MediaNodeService store = mock(MediaNodeService.class);
+    final Map<Long, MediaNodeDO> rows = new LinkedHashMap<>();
     private final MockMvc mvc;
     private final JsonNode scenarios;
     private long key = 70;
 
-    MediaNodeCrudContractIT() throws Exception {
-        var bytes = Files.readAllBytes(Path.of(System.getenv("VOG_APIFOX_CONTRACT")));
-        assertEquals("6dd606ff555837ffb26a1ff3d434a660cdc782e9073bd8035bc9e6038968d71f",
+    MediaNodeCrud() throws Exception {
+        var file = Path.of("scripts/backend-regression/node-287.json");
+        var bytes = Files.readAllBytes(Files.exists(file) ? file : Path.of("..").resolve(file));
+        assertEquals("ee9b9243e08375e028e41586527b67c89a4055414261aa180326b1e429882548",
             HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes)));
         scenarios = JSON.readTree(bytes).required("scenarioIndex");
         var nodes = new MediaNodeManager();
@@ -83,10 +83,10 @@ class MediaNodeCrudContractIT {
         });
     }
 
-    private JsonNode call(int scenario, int number, String id) throws Exception {
+    JsonNode call(int scenario, int number, String id) throws Exception {
         var steps = StreamSupport.stream(scenarios.spliterator(), false).filter(s -> s.path("id").asInt() == scenario)
             .findFirst().orElseThrow().required("steps");
-        var step = steps.required(number - 1);
+        var step = steps.required(number - 2);
         assertFalse(step.required("disable").asBoolean());
         assertEquals(number, step.get("number").asInt());
         var q = step.required("customHttpRequest");
@@ -97,10 +97,9 @@ class MediaNodeCrudContractIT {
             .content(expand(q.at("/requestBody/data").asText(), id));
         var response = mvc.perform(req).andReturn().getResponse();
         var body = JSON.readTree(response.getContentAsByteArray());
-        var script = q.at("/postProcessors/0/data").asText();
-        assertTrue(script.contains("status(" + response.getStatus() + ")"));
+        assertEquals(step.required("http").intValue(), response.getStatus());
         assertTrue(body.required("code").isIntegralNumber());
-        assertTrue(script.contains("业务码 " + body.get("code").asText() + "\""), () -> "Step " + number);
+        assertEquals(step.required("code"), body.get("code"), "Step " + number);
         return body;
     }
 
@@ -110,47 +109,4 @@ class MediaNodeCrudContractIT {
         return value;
     }
 
-    @Test
-    void createEditPageAndDelete() throws Exception {
-        int s = 9147913;
-        var key = call(s, 2, "").required("data");
-        assertTrue(key.isIntegralNumber() && key.asLong() > 0);
-        var id = key.asText();
-        for (int i = 3; i <= 4; i++) assertEquals(key, call(s, i, id).at("/data/id"));
-        assertEquals(1, call(s, 5, id).at("/data").size());
-        when(store.list(any(Wrapper.class))).thenReturn(List.of());
-        for (int i = 6; i <= 7; i++) assertTrue(call(s, i, id).at("/data").isEmpty());
-        for (int i = 8; i <= 9; i++) {
-            var page = call(s, i, id).required("data");
-            assertEquals(1, page.required("total").asInt());
-            assertEquals(key, page.at("/items/0/id"));
-        }
-        assertEquals(key, call(s, 10, id).required("data"));
-        assertEquals("QA Edited", call(s, 11, id).at("/data/name").asText());
-        assertEquals("状态更新成功", call(s, 12, id).get("msg").asText());
-        var offline = call(s, 13, id).required("data");
-        assertEquals(0, offline.required("status").intValue());
-        assertEquals("qa-reg-287", offline.required("serverId").asText());
-        assertEquals(key, offline.required("id"));
-        assertEquals("删除成功", call(s, 14, id).get("msg").asText());
-        assertEquals("节点不存在", call(s, 15, id).get("msg").asText());
-        assertTrue(rows.isEmpty());
-    }
-
-    @Test
-    void batchWritesAndThreeDeletionSelectorsReadBack() throws Exception {
-        int s = 9147914;
-        call(s, 2, "");
-        var id = call(s, 3, "").at("/data/id").asText();
-        assertFalse(id.isBlank());
-        call(s, 4, id);
-        assertEquals("QA Edited", call(s, 5, id).at("/data/name").asText());
-        for (int i : List.of(6, 9, 12)) {
-            if (i > 6) id = call(s, i - 1, "").required("data").asText();
-            assertEquals(1, rows.size());
-            call(s, i, id);
-            assertEquals("节点不存在", call(s, i + 1, id).get("msg").asText());
-            assertTrue(rows.isEmpty());
-        }
-    }
 }
