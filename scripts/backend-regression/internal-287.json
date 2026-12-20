@@ -1,0 +1,213 @@
+{
+  "project": 6629203,
+  "branch": 6336767,
+  "version": "287-internal-v1",
+  "steps": {
+    "9186980-1": {
+      "id": 6056033,
+      "method": "get",
+      "path": "/internal/cascade/v1/attempts/12345678-aaaa-4111-8111-123456789abc",
+      "http": 200,
+      "field": "registration",
+      "value": "UNKNOWN"
+    },
+    "9186980-2": {
+      "id": 6056032,
+      "method": "post",
+      "path": "/internal/cascade/v1/attempts/12345678-aaaa-4111-8111-123456789abc",
+      "body": "{\"site\":\"north\",\"role\":\"UPPER\",\"peerOwnerEpoch\":\"aaaaaaaa-1111-4111-8111-111111111111\"}",
+      "http": 403,
+      "field": "rejection",
+      "value": "REJECTED"
+    },
+    "9186980-3": {
+      "id": 6056031,
+      "method": "get",
+      "path": "/internal/cascade/v1/attempts/12345678-aaaa-4111-8111-123456789abc",
+      "http": 200,
+      "field": "registration",
+      "value": "UNKNOWN"
+    },
+    "9186980-4": {
+      "id": 6056030,
+      "method": "post",
+      "path": "/internal/cascade/v1/attempts/12345678-aaaa-4111-8111-123456789abc",
+      "body": "{\"site\":\"north\",\"role\":\"UPPER\",\"peerOwnerEpoch\":\"aaaaaaaa-1111-4111-8111-111111111111\"}",
+      "http": 200,
+      "field": "registration",
+      "value": "REGISTERED"
+    },
+    "9186980-5": {
+      "id": 6056029,
+      "method": "post",
+      "path": "/internal/cascade/v1/attempts/12345678-aaaa-4111-8111-123456789abc",
+      "body": "{\"site\":\"north\",\"role\":\"UPPER\",\"peerOwnerEpoch\":\"aaaaaaaa-1111-4111-8111-111111111111\"}",
+      "http": 200,
+      "field": "registration",
+      "value": "REGISTERED"
+    },
+    "9186980-6": {
+      "id": 6056028,
+      "method": "post",
+      "path": "/internal/cascade/v1/attempts/12345678-aaaa-4111-8111-123456789abc",
+      "body": "{\"site\":\"north\",\"role\":\"UPPER\",\"peerOwnerEpoch\":\"bbbbbbbb-1111-4111-8111-111111111111\"}",
+      "http": 409,
+      "field": "rejection",
+      "value": "REJECTED"
+    },
+    "9186980-7": {
+      "id": 6056027,
+      "method": "post",
+      "path": "/internal/cascade/v1/attempts/12345678-aaaa-4111-8111-123456789abc",
+      "body": "{\"site\":\"other\",\"role\":\"UPPER\",\"peerOwnerEpoch\":\"aaaaaaaa-1111-4111-8111-111111111111\"}",
+      "http": 400,
+      "field": "rejection",
+      "value": "REJECTED"
+    },
+    "9186980-8": {
+      "id": 6056026,
+      "method": "get",
+      "path": "/internal/cascade/v1/attempts/12345678-aaaa-4111-8111-123456789abc",
+      "http": 200,
+      "field": "registration",
+      "value": "REGISTERED"
+    },
+    "9186980-9": {
+      "id": 6056025,
+      "method": "get",
+      "path": "/internal/cascade/v1/attempts/12345678-aaaa-4111-8111-123456789abc",
+      "http": 503,
+      "field": "rejection",
+      "value": "UNAVAILABLE"
+    },
+    "9186980-10": {
+      "id": 6056024,
+      "method": "get",
+      "path": "/internal/cascade/v1/attempts/12345678-aaaa-4111-8111-123456789abc",
+      "http": 200,
+      "field": "registration",
+      "value": "REGISTERED"
+    },
+    "9186980-11": {
+      "id": 6056023,
+      "method": "post",
+      "path": "/internal/cascade/v1/attempts/12345678-aaaa-4111-8111-123456789abc/identity",
+      "body": "{\"version\":1,\"sender\":\"north\",\"audience\":\"south\",\"nonce\":\"77777777-0000-4111-8111-000000000001\",\"issuedMs\":1770000000000,\"pair\":null}",
+      "http": 200,
+      "field": "status",
+      "value": "READY"
+    },
+    "9186980-12": {
+      "id": 6056022,
+      "method": "post",
+      "path": "/internal/cascade/v1/attempts/12345678-aaaa-4111-8111-123456789abc/identity",
+      "body": "{\"version\":1,\"sender\":\"north\",\"audience\":\"south\",\"nonce\":\"77777777-0000-4111-8111-000000000001\",\"issuedMs\":1770000000000,\"pair\":null}",
+      "http": 400
+    },
+    "9186980-13": {
+      "id": 6056021,
+      "method": "post",
+      "path": "/internal/cascade/v1/attempts/12345678-aaaa-4111-8111-123456789abc/prepare",
+      "body": "{\"version\":1,\"sender\":\"north\",\"audience\":\"south\",\"nonce\":\"77777777-0000-4111-8111-000000000002\",\"issuedMs\":1770000000000,\"pair\":{\"upper\":{\"attempt\":\"12345678-aaaa-4111-8111-123456789abc\",\"role\":\"UPPER\",\"site\":\"north\",\"peer\":\"south\",\"owner\":\"aaaaaaaa-1111-4111-8111-111111111111\",\"node\":\"relay-n\",\"generation\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"app\":\"rtp\",\"stream\":\"gb_managed_12345678aaaa41118111123456789abc\",\"lease\":\"managed:12345678-aaaa-4111-8111-123456789abc\"},\"lower\":{\"attempt\":\"12345678-aaaa-4111-8111-123456789abc\",\"role\":\"LOWER\",\"site\":\"south\",\"peer\":\"north\",\"owner\":\"bbbbbbbb-1111-4111-8111-111111111111\",\"node\":\"relay-s\",\"generation\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"app\":\"managed\",\"stream\":\"12345678aaaa41118111123456789abc\",\"lease\":\"managed:12345678-aaaa-4111-8111-123456789abc\"},\"invite\":{\"callId\":\"synthetic\",\"fromTag\":\"from-test\",\"platformId\":\"34020000002000000001\",\"channel\":\"34020000001320000011\",\"address\":\"192.0.2.10\",\"port\":19000,\"ssrc\":\"0100000011\",\"sdpHash\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\"}}}",
+      "http": 200,
+      "field": "status",
+      "value": "PREPARED"
+    },
+    "9186980-14": {
+      "id": 6056020,
+      "method": "post",
+      "path": "/internal/cascade/v1/attempts/12345678-aaaa-4111-8111-123456789abc/proof",
+      "body": "{\"version\":1,\"sender\":\"south\",\"audience\":\"north\",\"nonce\":\"77777777-0000-4111-8111-000000000003\",\"issuedMs\":1770000000000,\"pair\":{\"upper\":{\"attempt\":\"12345678-aaaa-4111-8111-123456789abc\",\"role\":\"UPPER\",\"site\":\"north\",\"peer\":\"south\",\"owner\":\"aaaaaaaa-1111-4111-8111-111111111111\",\"node\":\"relay-n\",\"generation\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"app\":\"rtp\",\"stream\":\"gb_managed_12345678aaaa41118111123456789abc\",\"lease\":\"managed:12345678-aaaa-4111-8111-123456789abc\"},\"lower\":{\"attempt\":\"12345678-aaaa-4111-8111-123456789abc\",\"role\":\"LOWER\",\"site\":\"south\",\"peer\":\"north\",\"owner\":\"bbbbbbbb-1111-4111-8111-111111111111\",\"node\":\"relay-s\",\"generation\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"app\":\"managed\",\"stream\":\"12345678aaaa41118111123456789abc\",\"lease\":\"managed:12345678-aaaa-4111-8111-123456789abc\"},\"invite\":{\"callId\":\"synthetic\",\"fromTag\":\"from-test\",\"platformId\":\"34020000002000000001\",\"channel\":\"34020000001320000011\",\"address\":\"192.0.2.10\",\"port\":19000,\"ssrc\":\"0100000011\",\"sdpHash\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\"}}}",
+      "http": 200,
+      "field": "status",
+      "value": "PRESENT"
+    },
+    "9186980-15": {
+      "id": 6056019,
+      "method": "post",
+      "path": "/internal/cascade/v1/attempts/12345678-aaaa-4111-8111-123456789abc/identity",
+      "body": "{\"version\":1,\"sender\":\"north\",\"audience\":\"south\",\"nonce\":\"77777777-0000-4111-8111-000000000001\",\"issuedMs\":1770000000000,\"pair\":null}",
+      "http": 403
+    },
+    "9186980-16": {
+      "id": 6056018,
+      "method": "post",
+      "path": "/internal/cascade/v1/attempts/12345678-aaaa-4111-8111-123456789abc/prepare",
+      "body": "{\"version\":1,\"sender\":\"north\",\"audience\":\"south\",\"nonce\":\"77777777-0000-4111-8111-000000000004\",\"issuedMs\":1770000000000,\"pair\":{\"upper\":{\"attempt\":\"12345678-aaaa-4111-8111-123456789abc\",\"role\":\"UPPER\",\"site\":\"north\",\"peer\":\"south\",\"owner\":\"aaaaaaaa-1111-4111-8111-111111111111\",\"node\":\"relay-n\",\"generation\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"app\":\"rtp\",\"stream\":\"gb_managed_12345678aaaa41118111123456789abc\",\"lease\":\"managed:12345678-aaaa-4111-8111-123456789abc\"},\"lower\":{\"attempt\":\"12345678-aaaa-4111-8111-123456789abc\",\"role\":\"LOWER\",\"site\":\"south\",\"peer\":\"north\",\"owner\":\"bbbbbbbb-1111-4111-8111-111111111111\",\"node\":\"relay-s\",\"generation\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"app\":\"managed\",\"stream\":\"12345678aaaa41118111123456789abc\",\"lease\":\"managed:12345678-aaaa-4111-8111-123456789abc\"},\"invite\":{\"callId\":\"synthetic\",\"fromTag\":\"from-test\",\"platformId\":\"34020000002000000001\",\"channel\":\"34020000001320000011\",\"address\":\"192.0.2.10\",\"port\":19000,\"ssrc\":\"0100000011\",\"sdpHash\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\"}}}",
+      "http": 409
+    },
+    "9186980-17": {
+      "id": 6056017,
+      "method": "post",
+      "path": "/internal/cascade/v1/attempts/12345678-aaaa-4111-8111-123456789abc/identity",
+      "body": "{\"version\":1}",
+      "http": 400
+    },
+    "9186981-1": {
+      "id": 6056039,
+      "method": "post",
+      "path": "/internal/sip/command",
+      "body": "{\"type\":\"TEST_QUERY\",\"deviceId\":\"34020000001320000011\",\"payload\":{\"channel\":\"34020000001320000011\",\"sequence\":17}}",
+      "http": 403
+    },
+    "9186981-2": {
+      "id": 6056038,
+      "method": "post",
+      "path": "/internal/sip/command",
+      "body": "{\"type\":\"TEST_QUERY\",\"deviceId\":\"34020000001320000011\",\"payload\":{\"channel\":\"34020000001320000011\",\"sequence\":17}}",
+      "http": 401
+    },
+    "9186981-3": {
+      "id": 6056037,
+      "method": "post",
+      "path": "/internal/sip/command",
+      "body": "{\"type\":\"TEST_QUERY\",\"deviceId\":\"34020000001320000011\",\"payload\":{\"channel\":\"34020000001320000011\",\"sequence\":17}}",
+      "http": 401
+    },
+    "9186981-4": {
+      "id": 6056036,
+      "method": "post",
+      "path": "/internal/sip/command",
+      "body": "{\"type\":\"TEST_QUERY\",\"deviceId\":\"34020000001320000011\",\"payload\":{\"channel\":\"34020000001320000011\",\"sequence\":17}}",
+      "http": 401
+    },
+    "9186981-5": {
+      "id": 6056035,
+      "method": "post",
+      "path": "/internal/sip/command",
+      "body": "{\"type\":\"TEST_QUERY\",\"deviceId\":\"34020000001320000011\",\"payload\":{\"channel\":\"34020000001320000011\",\"sequence\":17}}",
+      "http": 200
+    },
+    "9186981-6": {
+      "id": 6056034,
+      "method": "post",
+      "path": "/internal/sip/command",
+      "body": "{\"type\":\"TEST_QUERY\",\"deviceId\":\"34020000001320000011\",\"payload\":{\"channel\":\"34020000001320000011\",\"sequence\":17}}",
+      "http": 401
+    },
+    "9186990-1": {
+      "id": 6056043,
+      "method": "get",
+      "path": "/api/v1/stream/events",
+      "http": 401
+    },
+    "9186990-2": {
+      "id": 6056042,
+      "method": "get",
+      "path": "/api/v1/stream/events?topics=onviflab.trace&token=qaMemberToken",
+      "http": 403
+    },
+    "9186990-3": {
+      "id": 6056041,
+      "method": "get",
+      "path": "/api/v1/stream/events?topics=onviflab.trace&token=qaToken",
+      "http": 200
+    },
+    "9186990-4": {
+      "id": 6056040,
+      "method": "get",
+      "path": "/api/v1/stream/events?topics=device,live&token=qaMemberToken",
+      "http": 200
+    }
+  }
+}

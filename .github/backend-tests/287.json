@@ -1,51 +1,26 @@
 {
   "files": [
-    "scripts/backend-regression/onvif-287.json",
+    "scripts/backend-regression/internal-287.json",
+    "scripts/backend-regression/settings-287.json",
     "scripts/backend-regression/test_issue_287.py",
-    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/onvif/OnvifWorkflowContractTest.java",
-    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/runtime/CascadeWorkflow.java",
-    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/runtime/CommandWorkflow.java",
-    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/runtime/DeviceWorkflow.java",
-    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/runtime/MockScenario.java",
-    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/runtime/MvcBoundaryContractTest.java",
-    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/config/ExternalApiReplay.java",
-    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/config/MediaReplay.java",
-    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/config/MediaWorkflow.java",
-    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/config/ProxyMockContractTest.java"
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/cascade/InternalProtocolContractTest.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/runtime/OperationalSettingsContractTest.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/runtime/WorkflowReplay.java"
   ],
   "tests": [
-    "io.github.lunasaw.voglander.web.api.onvif.OnvifWorkflowContractTest#rejectMissingCameraInvalidInputAndUnavailableLab",
-    "io.github.lunasaw.voglander.web.api.onvif.OnvifWorkflowContractTest#saveNetworkPolicyRejectStaleVersionAndReadAfterRecreation",
-    "io.github.lunasaw.voglander.web.api.onvif.OnvifWorkflowContractTest#networkPolicyWithoutDeploymentCeilingStillRejectsPublicRanges",
-    "io.github.lunasaw.voglander.web.api.onvif.OnvifWorkflowContractTest#discoverApproveReuseTrustedRuleAndCleanUp",
-    "io.github.lunasaw.voglander.web.api.onvif.OnvifWorkflowContractTest#registerEditProbeAndReleasePreviewTwice",
-    "io.github.lunasaw.voglander.web.api.onvif.OnvifWorkflowContractTest#moveStopRecallAndRemovePreset",
-    "io.github.lunasaw.voglander.web.api.onvif.OnvifWorkflowContractTest#pullPointRenewKeepNoticeOrderAndRelease",
-    "io.github.lunasaw.voglander.web.api.onvif.OnvifWorkflowContractTest#deviceRecordingJobSearchAndPlayback",
-    "io.github.lunasaw.voglander.web.api.onvif.OnvifWorkflowContractTest#cloudArchiveIsolatedByProfileAndTicket",
-    "io.github.lunasaw.voglander.web.api.onvif.OnvifWorkflowContractTest#labOwnershipClientControlPreviewAndStop",
-    "io.github.lunasaw.voglander.web.api.onvif.OnvifWorkflowContractTest#labCloudArchiveReleaseAndTicket",
-    "io.github.lunasaw.voglander.web.api.onvif.OnvifWorkflowContractTest#labLocalRecordingPublishPlaybackAndCleanUp",
-    "io.github.lunasaw.voglander.web.api.runtime.MvcBoundaryContractTest#anonymousRequestsStopBeforeDispatchAcrossRegisteredGuards",
-    "io.github.lunasaw.voglander.web.api.runtime.MvcBoundaryContractTest#rejectSettingsBeforeReadingOrReplacingConfiguration",
-    "io.github.lunasaw.voglander.web.api.runtime.MvcBoundaryContractTest#checkPublicRedirectsHealthUnavailableMapsAndAnonymousEvents",
-    "io.github.lunasaw.voglander.web.api.runtime.MvcBoundaryContractTest#loginReadPermissionsAndEnumsThenLogout",
-    "io.github.lunasaw.voglander.web.api.runtime.MvcBoundaryContractTest#cloudRecordingTimelineGrantsAndByteRange",
-    "io.github.lunasaw.voglander.web.api.runtime.MvcBoundaryContractTest#departmentReadAfterCreateRenameAndDelete",
-    "io.github.lunasaw.voglander.web.api.runtime.MvcBoundaryContractTest#menuReadAfterCreateRenameAndDelete",
-    "io.github.lunasaw.voglander.web.api.runtime.MvcBoundaryContractTest#roleRequiresSeparateWriteGrantsAndReadsCurrentState",
-    "io.github.lunasaw.voglander.web.api.runtime.MvcBoundaryContractTest#userReadAfterWriteAndNameAvailability",
-    "io.github.lunasaw.voglander.web.config.ProxyMockContractTest#pullCrud",
-    "io.github.lunasaw.voglander.web.config.ProxyMockContractTest#pushCrud",
-    "io.github.lunasaw.voglander.web.config.ProxyMockContractTest#pullMissing",
-    "io.github.lunasaw.voglander.web.config.ProxyMockContractTest#pushMissing",
-    "io.github.lunasaw.voglander.web.config.ProxyMockContractTest#pullExtension",
-    "io.github.lunasaw.voglander.web.config.ProxyMockContractTest#pushEdit",
-    "io.github.lunasaw.voglander.web.config.ProxyMockContractTest#pullPlayback",
-    "io.github.lunasaw.voglander.web.config.ProxyMockContractTest#pushStop"
+    "io.github.lunasaw.voglander.web.api.cascade.InternalProtocolContractTest#sipDispatchIsAuthenticatedAndOccursExactlyOnce",
+    "io.github.lunasaw.voglander.web.api.cascade.InternalProtocolContractTest#anonymousSubscriptionIsRejectedBeforeRegistration",
+    "io.github.lunasaw.voglander.web.api.cascade.InternalProtocolContractTest#eventDeliveryPreservesOrderAndDisconnectReleasesSubscriber",
+    "io.github.lunasaw.voglander.web.api.cascade.InternalProtocolContractTest#registrationIsIdempotentAndReadableByTheOwner",
+    "io.github.lunasaw.voglander.web.api.cascade.InternalProtocolContractTest#mediaNegotiationChecksReplayAndReadbackAcrossPeers",
+    "io.github.lunasaw.voglander.web.api.runtime.OperationalSettingsContractTest#nodeCapabilityFilterProtocolCountsAndRemoval",
+    "io.github.lunasaw.voglander.web.api.runtime.OperationalSettingsContractTest#mediaPreviewStreamsAndForwardsOfferThenReleasesConnections",
+    "io.github.lunasaw.voglander.web.api.runtime.OperationalSettingsContractTest#sipRevisionRotationRestartAndDamageRecovery",
+    "io.github.lunasaw.voglander.web.api.runtime.OperationalSettingsContractTest#amapCredentialsPersistRotateAndClearIndependently",
+    "io.github.lunasaw.voglander.web.api.runtime.OperationalSettingsContractTest#positionHistoryAndFourProviderRoutesRespectConfiguredKey"
   ],
   "assets": [
-    "MockProjectionTest.test_proxy_onvif_and_iptv"
+    "MockProjectionTest.test_settings_and_internal"
   ],
   "reason": "按 #287 的同版 Apifox 输入核对 MockMvc 契约、授权、写入回读及来源，含私有输入的方法由开发与独立 QA 另验。"
 }
