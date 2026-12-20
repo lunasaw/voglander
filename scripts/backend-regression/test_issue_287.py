@@ -271,5 +271,17 @@ class MockProjectionTest(unittest.TestCase):
         self.assertEqual(11, len({r['endpoint'] for r in iptv['steps']}))
 
 
+    def test_settings_and_internal(self):
+        settings = self.projection('settings', '375f29c82de7fdb50330df7cb4b06eae91b61207dd2305c200ae45cb4a1a8ce0')
+        routes = [s for case in settings['cases'].values() for s in case]
+        self.assertEqual(190, len(routes))
+        self.assertEqual(25, len({s['route'] for s in routes}))
+        internal = self.projection('internal', 'c22a9d9dc43ba5949063dd5cb1f529c17fd8238bd3f80c796229c9474ca40215')
+        self.assertEqual((6629203, 6336767), (internal['project'], internal['branch']))
+        self.assertEqual({f'{case}-{i}' for case, n in [(9186980, 17), (9186981, 6), (9186990, 4)]
+                          for i in range(1, n + 1)}, set(internal['steps']))
+        self.assertEqual(27, len({r['id'] for r in internal['steps'].values()}))
+
+
 if __name__ == '__main__':
     unittest.main()
