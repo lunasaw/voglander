@@ -7,13 +7,11 @@ import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import org.springframework.web.server.ResponseStatusException;
 
 import io.github.lunasaw.voglander.common.constant.ApiConstant;
-import io.github.lunasaw.voglander.common.domain.AjaxResult;
 import io.github.lunasaw.voglander.manager.domaon.dto.UserDTO;
 import io.github.lunasaw.voglander.service.sse.SseEventBus;
 import io.github.lunasaw.voglander.service.sse.SseSubscriptionContext;
@@ -56,11 +54,5 @@ public class SseController {
         private TopicForbidden() {
             super(HttpStatus.FORBIDDEN, "无 ONVIF Lab 访问权限");
         }
-    }
-
-    @ExceptionHandler(TopicForbidden.class)
-    ResponseEntity<AjaxResult<Void>> topicForbidden(TopicForbidden denied) {
-        return ResponseEntity.status(HttpStatus.FORBIDDEN).contentType(MediaType.APPLICATION_JSON)
-            .body(AjaxResult.error(HttpStatus.FORBIDDEN.value(), denied.getReason()));
     }
 }
