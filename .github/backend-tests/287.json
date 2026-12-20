@@ -1,46 +1,12 @@
 {
   "files": [
-    "scripts/backend-regression/assets-287.json",
     "scripts/backend-regression/full-mock-287.json",
-    "scripts/backend-regression/full_mock.py",
-    "scripts/backend-regression/probes-287.json",
-    "scripts/backend-regression/regions-287.json",
-    "scripts/backend-regression/tasks-287.json",
-    "scripts/backend-regression/test_issue_287.py",
-    "voglander-web/src/test/java/io/github/lunasaw/voglander/service/task/CollectionTaskStoreMock.java",
-    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/runtime/CollectionRegionWorkflowContractTest.java",
-    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/runtime/CollectionWorkflowContractTest.java",
-    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/runtime/ImageAssetWorkflowContractTest.java",
-    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/runtime/StartupProbeWorkflowContractTest.java",
-    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/config/LabClientWorkflow.java",
-    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/config/LabRuntimeWorkflow.java",
-    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/config/MediaReplay.java",
-    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/config/ProxyMockContractTest.java"
-  ],
-  "tests": [
-    "io.github.lunasaw.voglander.web.api.runtime.CollectionRegionWorkflowContractTest#directoryReplayConflictAndDisableRule",
-    "io.github.lunasaw.voglander.web.api.runtime.CollectionRegionWorkflowContractTest#rejectInvalidBindingAndStaleDirectory",
-    "io.github.lunasaw.voglander.web.api.runtime.CollectionRegionWorkflowContractTest#confirmBindingFilterOfflineRejectStaleAndClear",
-    "io.github.lunasaw.voglander.web.api.runtime.CollectionWorkflowContractTest#taskQueryAndMissingTaskControls",
-    "io.github.lunasaw.voglander.web.api.runtime.CollectionWorkflowContractTest#collectionConstraintsAndMissingCamera",
-    "io.github.lunasaw.voglander.web.api.runtime.CollectionWorkflowContractTest#scheduleReplayVersionConflictRescheduleAndCancellation",
-    "io.github.lunasaw.voglander.web.api.runtime.CollectionWorkflowContractTest#rejectedExecutionAndIdempotentRetryKeepHistory",
-    "io.github.lunasaw.voglander.web.api.runtime.ImageAssetWorkflowContractTest#emptyPagesMissingAssetsAndInvalidUpload",
-    "io.github.lunasaw.voglander.web.api.runtime.ImageAssetWorkflowContractTest#uploadReplayStreamThumbnailsAndRecoverDelete",
-    "io.github.lunasaw.voglander.web.api.runtime.ImageAssetWorkflowContractTest#retryExistingFailureAndKeepCleanupIdempotent",
-    "io.github.lunasaw.voglander.web.api.runtime.StartupProbeWorkflowContractTest#passiveSnapshotsRespectAvailabilityAndNeverReprobeOnRead",
-    "io.github.lunasaw.voglander.web.config.ProxyMockContractTest#pullCrud",
-    "io.github.lunasaw.voglander.web.config.ProxyMockContractTest#pushCrud",
-    "io.github.lunasaw.voglander.web.config.ProxyMockContractTest#pullMissing",
-    "io.github.lunasaw.voglander.web.config.ProxyMockContractTest#pushMissing",
-    "io.github.lunasaw.voglander.web.config.ProxyMockContractTest#pullExtension",
-    "io.github.lunasaw.voglander.web.config.ProxyMockContractTest#pushEdit",
-    "io.github.lunasaw.voglander.web.config.ProxyMockContractTest#pullPlayback",
-    "io.github.lunasaw.voglander.web.config.ProxyMockContractTest#pushStop"
+    "scripts/backend-regression/internal-287.json",
+    "scripts/backend-regression/test_issue_287.py"
   ],
   "assets": [
-    "MockProjectionTest.test_asset_and_task_steps",
+    "MockProjectionTest.test_settings_and_internal",
     "MockProjectionTest.test_full_mock_inventory"
   ],
-  "reason": "按 #287 的同版 Apifox 输入核对 MockMvc 契约、授权、写入回读及来源，含私有输入的方法由开发与独立 QA 另验。"
+  "reason": "核对 #499 的 Apifox 匿名订阅步骤、请求头、拒绝契约和 #287 全量清单的输入摘要。"
 }

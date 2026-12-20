@@ -274,11 +274,21 @@ class MockProjectionTest(unittest.TestCase):
         routes = [s for case in settings['cases'].values() for s in case]
         self.assertEqual(190, len(routes))
         self.assertEqual(25, len({s['route'] for s in routes}))
-        internal = self.projection('internal', 'f55af00072922907194cf2bd6416f297f9babeb0c382be7c17e65d5e1a36f19b')
+        internal = self.projection('internal', 'f0ff288142243b8ec4029991155f751a624e1d58d2e0086cf8450cac0cd1eca0')
         self.assertEqual((6629203, 6336767), (internal['project'], internal['branch']))
-        self.assertEqual({f'{case}-{i}' for case, n in [(9186980, 19), (9186981, 6), (9186990, 4)]
+        self.assertEqual({f'{case}-{i}' for case, n in [(9186980, 19), (9186981, 6), (9186990, 7)]
                           for i in range(1, n + 1)}, set(internal['steps']))
-        self.assertEqual(29, len({r['id'] for r in internal['steps'].values()}))
+        self.assertEqual(32, len({r['id'] for r in internal['steps'].values()}))
+        anonymous = [internal['steps'][f'9186990-{i}'] for i in (1, 5, 6, 7)]
+        self.assertNotIn('accept', anonymous[0])
+        self.assertEqual(anonymous[0]['path'], anonymous[1]['path'])
+        self.assertEqual(3, len({s['path'] for s in anonymous[1:]}))
+        for step in anonymous[1:]:
+            self.assertEqual('text/event-stream', step['accept'])
+        for step in anonymous:
+            self.assertEqual((401, 'application/json', 'code', 600106),
+                             (step['http'], step['contentType'], step['field'], step['value']))
+            self.assertEqual(anonymous[0]['message'], step['message'])
 
     def test_asset_and_task_steps(self):
         assets = self.projection('assets', '3704c41174aac8047fb89a518875101fd929a6ff4b0d07aaf31daa80a206ed7c')
