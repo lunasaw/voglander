@@ -1,0 +1,12 @@
+{
+  "reason": "Refs #435. Compare the shared Apifox release with independent device export cases and MockMvc results for submit, readback, CSV download and errors.",
+  "files": [
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/service/task/DeviceExportContractTest.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/runtime/SharedApifox.java"
+  ],
+  "tests": [
+    "io.github.lunasaw.voglander.service.task.DeviceExportContractTest#submitsReplaysReadsAndDownloadsThroughMvc",
+    "io.github.lunasaw.voglander.service.task.DeviceExportContractTest#historicalNullAndNamedSubjectsKeepTheirListAndControlContracts",
+    "io.github.lunasaw.voglander.service.task.DeviceExportContractTest#rejectsClientOverridesConflictsMissingFilesAndStoreFailures"
+  ]
+}

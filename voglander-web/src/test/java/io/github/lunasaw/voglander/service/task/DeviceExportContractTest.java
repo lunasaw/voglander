@@ -33,6 +33,7 @@ import io.github.lunasaw.voglander.service.export.DeviceExportProperties;
 import io.github.lunasaw.voglander.service.export.DeviceExportService;
 import io.github.lunasaw.voglander.web.api.auth.AuthenticatedUserResolver;
 import io.github.lunasaw.voglander.web.api.device.DeviceExportController;
+import io.github.lunasaw.voglander.web.api.runtime.SharedApifox;
 import io.github.lunasaw.voglander.web.api.task.BusinessTaskController;
 import io.github.lunasaw.voglander.web.api.task.assembler.BusinessTaskWebAssembler;
 import io.github.lunasaw.voglander.web.aspect.ControllerExceptionLogAspect;
@@ -133,6 +134,9 @@ class DeviceExportContractTest {
             };
             var result = perform(step, who, pathId);
             if (i == 13) {
+                var csv = SharedApifox.response("preview:550016273", step.getString("method"), step.getString("path"));
+                assertEquals(csv.status(), result.getStatus());
+                assertArrayEquals(csv.body().getBytes(StandardCharsets.UTF_8), result.getContentAsByteArray());
                 assertCsv(result);
                 assertArrayEquals(resource("17919742.csv"), result.getContentAsByteArray());
                 continue;
@@ -759,7 +763,10 @@ class DeviceExportContractTest {
         for (JSONObject sample : JSON.parseArray(resource("responses.json")).toJavaList(JSONObject.class)) {
             if (!sample.getInteger("endpointId").equals(step.getInteger("bindId"))
                 || sample.getIntValue("httpCode") != response.getStatus()) continue;
-            var expected = JSON.parseObject(sample.getString("raw"));
+            var shared = SharedApifox.response(sample.getIntValue("mockId"), step.getString("method"), step.getString("path"));
+            assertEquals(response.getStatus(), shared.status());
+            assertEquals(sample.getString("raw"), shared.body());
+            var expected = JSON.parseObject(shared.body());
             if (expected.getIntValue("code") != step.getIntValue("code")) continue;
             var actual = JSON.parseObject(response.getContentAsByteArray());
             assertEquals(expected.keySet(), actual.keySet());
