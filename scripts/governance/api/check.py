@@ -1,5 +1,6 @@
 """API-01 compare the extraction from this build. The reviewed baseline is never written."""
 import copy
+import hashlib
 import json
 import pathlib
 import subprocess
@@ -58,7 +59,24 @@ def changes(before, after, path):
         yield 'BLOCK', path, f'{str(before)[:128]} -> {str(after)[:128]}'
 
 
+# API-01 decision for #287. Fingerprint both fully expanded routes together,
+# including non-body parameters, response and annotations. Only this forward
+# transition can be registered. After registration the old digest cannot match.
+MENU_WRITES = ('POST /system/menu', 'PUT /system/menu/{id}')
+MENU_TRANSITION = (
+    '3b7e3077183cf36f27ed27db396a02d8a86104572b4bdc90080da7d012dca5ac',
+    'b7012ef6caadb6fd5e1ba833f80775ac5d7c56f5b0024a0aeece31f5d45a1c77',
+)
+
+
+def menu_signature(doc):
+    routes = {key: expand(doc['routes'].get(key), doc['schemas']) for key in MENU_WRITES}
+    payload = json.dumps(routes, ensure_ascii=False, sort_keys=True, separators=(',', ':'))
+    return hashlib.sha256(payload.encode('utf-8')).hexdigest()
+
+
 def compare(old, new):
+    menu_migration = (menu_signature(old), menu_signature(new)) == MENU_TRANSITION
     for route in sorted(old['routes'].keys() | new['routes'].keys()):
         if route not in new['routes']:
             yield 'BLOCK', route, '删除路由或更改路径、方法、匹配条件'
@@ -70,6 +88,8 @@ def compare(old, new):
         before = expand(old['routes'][route], old['schemas'])
         for level, field, detail in changes(before, after, route):
             loc = new['locations'][route]
+            if menu_migration and route in MENU_WRITES and field.startswith(route + '/parameters/RequestBody/type/fields/'):
+                level, detail = 'EXTEND', '已核准的菜单请求迁移 #287，须登记完整清单'
             yield level, field, f"{loc['module']} {loc['controller']}#{loc['method']} {detail}"
     for group in ('errors', 'eventPayload'):
         for key, item in old[group].items():
@@ -186,6 +206,48 @@ class Calibration(unittest.TestCase):
         extra['type'] = 'java.lang.String'
         extra['annotations'] = {'jakarta.validation.constraints.NotBlank': {}}
         self.assertIn('BLOCK', self.levels())
+
+    def test_menu_write_decision_is_atomic_and_one_way(self):
+        post, put = 'POST /system/menu', 'PUT /system/menu/{id}'
+        for route in (post, put):
+            before = expand(self.old['routes'][route], self.old['schemas'])
+            self.old['routes'][route] = before
+            fields = before['parameters']['RequestBody']['type']['fields']
+            fields.pop('status', None)
+            fields['meta']['annotations'].clear()
+            fields['meta']['type']['fields']['title']['annotations'].clear()
+
+            after = self.new['routes'][route] = copy.deepcopy(before)
+            fields = after['parameters']['RequestBody']['type']['fields']
+            fields['status'] = {'type': 'java.lang.Integer', 'required': False, 'annotations': {
+                'jakarta.validation.constraints.' + rule: {'value': n, 'message': '菜单状态只能为0或1'}
+                for rule, n in [('Min', 0), ('Max', 1)]}}
+            fields['meta']['annotations'] = {
+                'jakarta.validation.Valid': {},
+                'jakarta.validation.constraints.NotNull': {'message': '菜单元数据不能为空'}}
+            fields['meta']['type']['fields']['title']['annotations'] = {
+                'jakarta.validation.constraints.NotBlank': {'message': '菜单标题不能为空'}}
+        self.assertEqual(['EXTEND'] * 8, [level for level, _, _ in compare(self.old, self.new)])
+        self.assertIn('BLOCK', {level for level, _, _ in compare(self.new, self.old)})
+        reviewed = self.new['routes'][put]
+        self.new['routes'][put] = self.old['routes'][put]
+        self.assertEqual({'BLOCK'}, self.levels())
+        for key in ('required', 'type', 'range', 'title', 'other'):
+            with self.subTest(key=key):
+                candidate = self.new['routes'][put] = copy.deepcopy(reviewed)
+                fields = candidate['parameters']['RequestBody']['type']['fields']
+                if key == 'range':
+                    fields['status']['annotations']['jakarta.validation.constraints.Max']['value'] = 2
+                elif key == 'title':
+                    fields['meta']['type']['fields']['title']['annotations'].clear()
+                elif key == 'other':
+                    fields['pid']['type'] = 'java.lang.Long'
+                else:
+                    fields['status'][key] = True if key == 'required' else 'java.lang.String'
+                self.assertEqual({'BLOCK'}, self.levels())
+        self.new['routes'][put] = reviewed
+        self.new['errors']['LOGIN_REQUIRED'][0] += 1
+        self.assertEqual({'EXTEND', 'BLOCK'}, self.levels())
 
     def test_global_handler_removal(self):
         self.new['advice'].clear()
