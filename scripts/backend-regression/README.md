@@ -1,5 +1,7 @@
 # 后端回归
 
+新需求先按[共享契约流程](../../docs/development/apifox-contract.md)定版。运行 `python3 -B scripts/backend-regression/shared_contract.py` 离线核对已安装的共享快照。契约一致性和实际接口行为分别验证。
+
 ## 日常 dev 选测
 
 小 Bug 每次只跑关联测试。按[验收门控](../../docs/development/workflow.md#5-阶段五验收门控)先登记原失败、影响范围、直接依赖和选例理由。开发、独立 QA、返修、提交、PR 与合入 `dev` 保持同一业务范围。测试缺失先补用例，影响变化只补新增项。天眼工作台和视觉任务业务继续暂缓，不计通过。
