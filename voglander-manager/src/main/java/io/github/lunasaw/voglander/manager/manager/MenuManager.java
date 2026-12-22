@@ -74,7 +74,8 @@ public class MenuManager {
      */
     public List<MenuDTO> getAllMenus() {
         LambdaQueryWrapper<MenuDO> queryWrapper = new LambdaQueryWrapper<>();
-        queryWrapper.eq(MenuDO::getStatus, 1)
+        // 管理树保留已禁用项供重新启用，用户导航仍由 UserManager 按启用状态查询。
+        queryWrapper.in(MenuDO::getStatus, 0, 1)
             .orderByAsc(MenuDO::getSortOrder)
             .orderByAsc(MenuDO::getId);
 
@@ -108,7 +109,7 @@ public class MenuManager {
         Assert.hasText(menuDTO.getMenuCode(), "菜单编码不能为空");
 
         // 检查菜单名称是否重复
-        if (isMenuNameExists(menuDTO.getMenuName(), null)) {
+        if (hasMenuConflict(menuDTO.getMenuCode(), menuDTO.getMenuName(), null)) {
             throw new ServiceException("菜单名称已存在");
         }
 
@@ -143,8 +144,7 @@ public class MenuManager {
         }
 
         // 检查菜单名称是否重复
-        if (StringUtils.isNotBlank(menuDTO.getMenuName()) &&
-            isMenuNameExists(menuDTO.getMenuName(), id)) {
+        if (hasMenuConflict(menuDTO.getMenuCode(), menuDTO.getMenuName(), id)) {
             throw new ServiceException("菜单名称已存在");
         }
 
@@ -289,12 +289,19 @@ public class MenuManager {
      * @return 是否存在
      */
     public boolean isMenuNameExists(String name, Long excludeId) {
-        if (StringUtils.isBlank(name)) {
+        return hasMenuConflict(name, null, excludeId);
+    }
+
+    // name-exists 校验路由名，保存时同时保留已有的标题重复检查。
+    private boolean hasMenuConflict(String code, String title, Long excludeId) {
+        boolean hasCode = StringUtils.isNotBlank(code);
+        boolean hasTitle = StringUtils.isNotBlank(title);
+        if (!hasCode && !hasTitle) {
             return false;
         }
-
         LambdaQueryWrapper<MenuDO> queryWrapper = new LambdaQueryWrapper<>();
-        queryWrapper.eq(MenuDO::getMenuName, name);
+        queryWrapper.and(group -> group.eq(hasCode, MenuDO::getMenuCode, code)
+            .or(hasCode && hasTitle).eq(hasTitle, MenuDO::getMenuName, title));
         if (excludeId != null) {
             queryWrapper.ne(MenuDO::getId, excludeId);
         }

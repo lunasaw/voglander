@@ -1,25 +1,20 @@
 {
   "files": [
-    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/LivePlayControllerTest.java",
-    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/device/map/DeviceMapHttpStatusTest.java",
-    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/onvif/OnvifRegistrationFailureTest.java",
-    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/runtime/LabStateContractTest.java",
-    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/runtime/SharedApifox.java",
-    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/runtime/StateContract.java",
-    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/exception/TaskImageHttpStatusTest.java"
+    "voglander-manager/src/main/java/io/github/lunasaw/voglander/manager/manager/MenuManager.java",
+    "voglander-web/src/main/java/io/github/lunasaw/voglander/web/api/menu/req/MenuReq.java",
+    "voglander-web/src/main/java/io/github/lunasaw/voglander/web/assembler/MenuWebAssembler.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/menu/MenuWriteContractTest.java"
   ],
   "tests": [
-    "io.github.lunasaw.voglander.web.api.device.map.DeviceMapHttpStatusTest#sharedMapPinsSurviveBaseMapRecovery",
-    "io.github.lunasaw.voglander.web.api.runtime.LabStateContractTest#sharedCatalogRejectsFailedDispatchThenAcceptsRetry",
-    "io.github.lunasaw.voglander.service.task.DeviceExportContractTest#submitsReplaysReadsAndDownloadsThroughMvc",
-    "io.github.lunasaw.voglander.service.task.DeviceExportContractTest#historicalNullAndNamedSubjectsKeepTheirListAndControlContracts",
-    "io.github.lunasaw.voglander.service.task.DeviceExportContractTest#rejectsClientOverridesConflictsMissingFilesAndStoreFailures",
-    "io.github.lunasaw.voglander.web.api.LivePlayControllerTest#sharedStartRequiresLivePermissionBeforeOpeningSession",
-    "io.github.lunasaw.voglander.web.api.onvif.OnvifRegistrationFailureTest#postAndPutRequireBothPermissionsAndPreserveRejections",
-    "io.github.lunasaw.voglander.web.api.onvif.OnvifRegistrationFailureTest#sharedNetworkFailureRejectsInformationAndLabPreviewBeforeSoap",
-    "io.github.lunasaw.voglander.web.exception.TaskImageHttpStatusTest#sharedImageContentReportsStorageReadFailure",
-    "io.github.lunasaw.voglander.web.exception.TaskImageHttpStatusTest#sharedRegionalCandidatesRequireCollectionPermission",
-    "io.github.lunasaw.voglander.web.exception.TaskImageHttpStatusTest#sharedOneTimeCollectionRejectsSchedule"
+    "io.github.lunasaw.voglander.web.api.menu.MenuWriteContractTest#writesDisabledMenuAndSeparatesRouteFromTitle",
+    "io.github.lunasaw.voglander.web.api.menu.MenuWriteContractTest#omissionStillEnablesOnBothWrites",
+    "io.github.lunasaw.voglander.web.api.menu.MenuWriteContractTest#invalidStatusAndDuplicateMenuNeverReachStorage",
+    "io.github.lunasaw.voglander.web.api.menu.MenuWriteContractTest#nameCheckUsesRouteCodeAndExcludesCurrentId",
+    "io.github.lunasaw.voglander.web.api.menu.MenuResponseDefaultsTest#partialMetadataPreservesListDefaultsAndOptionalFields",
+    "io.github.lunasaw.voglander.web.api.menu.MenuResponseDefaultsTest#childOverridesIncludeExplicitFalseAndZeroWithoutChangingParentDefaults",
+    "io.github.lunasaw.voglander.manager.manager.ManagerLockOwnershipTest#createMenuLeavesContendedLockAlone",
+    "io.github.lunasaw.voglander.web.api.menu.MenuControllerTopologyTest#adminSeesTwoGroupsWithoutReplacingExistingLeafAuthOrUrls",
+    "io.github.lunasaw.voglander.web.api.menu.MenuControllerTopologyTest#missingNodeGrantIsNotInventedEvenForAdminAndMissingMediaDoesNotHideOrchestration"
   ],
-  "reason": "Refs #287. 从共享契约核对国标目录拒绝与重试、设备地图恢复时的协议和示例标识。复验共用读取器的设备导出成功和拒绝分支。补验直播和 ONVIF 操作权限、ONVIF 网络设置不可用及图像读取、区域权限和计划校验错误。"
+  "reason": "Refs #287. 菜单状态 0 被写成 1，禁用后管理树缺行，名称与标题回读混用。按同版 Apifox 实测创建、更新、读回、默认值、拒绝及按路由名查重，复核原有层级、稀疏元数据和写锁争用。"
 }
