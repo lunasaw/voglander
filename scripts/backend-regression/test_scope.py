@@ -116,6 +116,42 @@ class Selection(Isolated):
         with self.assertRaisesRegex(ValueError, 'unmapped'):
             scope.plan('push', self.base, self.commit())
 
+    def test_collaboration_entry_is_one_regular_markdown_file(self):
+        path = '.agents/skills/contract-collaboration/SKILL.md'
+        write(path, 'first edition\n')
+        added = self.commit()
+        write(path, 'revised edition\n')
+        changed = self.commit()
+        for event in ('pull_request', 'push'):
+            self.assertEqual(scope.plan(event, added, changed), ('policy', {}))
+            self.assertEqual(scope.plan(event, self.base, changed), ('policy', {}))
+        for other in (SOURCE, '.agents/skills/contract-collaboration/run.sh',
+                      '.agents/skills/other/SKILL.md'):
+            with self.subTest(path=other):
+                write(other, 'unrelated\n')
+                with self.assertRaises(ValueError):
+                    scope.plan('push', self.base, self.commit())
+                git('restore', '--source', changed, '--', other)
+
+    def test_collaboration_entry_rejects_non_documentation(self):
+        path = Path('.agents/skills/contract-collaboration/SKILL.md')
+        write(str(path), 'original\n')
+        base = self.commit()
+        for content in (b'\0', b'bad\xff'):
+            path.write_bytes(content)
+            with self.assertRaises(ValueError):
+                scope.plan('push', base, self.commit())
+        write(str(path), 'executable\n')
+        path.chmod(0o755)
+        with self.assertRaises(ValueError):
+            scope.plan('push', self.base, self.commit())
+        path.unlink()
+        with self.assertRaises(ValueError):
+            scope.plan('push', base, self.commit())
+        path.symlink_to(Path(SOURCE).absolute())
+        with self.assertRaises(ValueError):
+            scope.plan('push', self.base, self.commit())
+
     def test_project_skill_review_is_bounded(self):
         skill = '.agents/skills/voglander-development/SKILL.md'
         impact = '.agents/skills/voglander-development/references/impact.md'

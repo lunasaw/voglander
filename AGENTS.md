@@ -4,9 +4,17 @@
 
 **严格保持已有 API 和外部集成协议兼容。** 内部重构用适配层保留路由、方法、入参及默认值、JSON 类型与空值、AjaxResult、分页、枚举、时间与编码、HTTP 和业务错误、认证授权、SSE/WebSocket、文件及媒体流行为。不得要求前端配合改造。若修复必然改变外部行为，列出旧值、新值和影响，单独等明确决策。保留业务语义、历史数据、部署配置和 GB28181、SIP、ONVIF、ZLM 兼容性。详见[接口规则](docs/development/api-rules.md)。
 
+## 协作入口
+
+接需求、改契约、开发、评审、验收或交接时，先读本仓的[公共协作 Skill](.agents/skills/contract-collaboration/SKILL.md)，再读[本仓专业 Skill](.agents/skills/voglander-development/SKILL.md)。即使工具未自动发现 Skill，也按相对路径读取。以当前候选为准，保留本仓兼容约束和必需检查。
+
+- **契约先行。** HTTP 接口与 JSON Mock 先在 Apifox 评审，协议与 SDK 先锁定版本化契约。受影响的提供方和消费方确认版本、场景及 SHA-256 后再独立开发。
+- **独立验收。** 使用本仓候选和隔离依赖，开发自验与独立 QA 分别留证。功能回放不做视觉验收，截图只供定位。仅用户明确要求时另做视觉复验。
+- **跨仓交接。** 按公共模板逐仓记录完整提交 SHA、输入摘要、兼容范围、实跑与未测项、关联 PR 和回退版本。合并前确认检查通过和自动发布影响。合入、联调、发包、部署分别核对授权。
+
 ## 开发入口
 
-项目内开发、修复、重构、补测、审查、工程文档、SIP 与日志排障、菜单维护、端到端验收及交付任务，先读[统一入口](.agents/skills/voglander-development/SKILL.md)，按命中行加载，已读不重复。可手动用 `$voglander-development`，技能未列出或未触发时按链接直接读取。专项请求可直达[门禁选测](.agents/skills/voglander-governance/SKILL.md)、[API 契约](.agents/skills/voglander-api-contract/SKILL.md)、[历史清退](.agents/skills/voglander-debt/SKILL.md)。
+项目内开发、修复、重构、补测、审查、工程文档、SIP 与日志排障、菜单维护、端到端验收及交付任务，按上述协作入口进入[后端开发流程](.agents/skills/voglander-development/SKILL.md)，按命中行加载，已读不重复。可手动用 `$voglander-development`，技能未列出或未触发时按链接直接读取。专项请求可直达[门禁选测](.agents/skills/voglander-governance/SKILL.md)、[API 契约](.agents/skills/voglander-api-contract/SKILL.md)、[历史清退](.agents/skills/voglander-debt/SKILL.md)。
 
 1. 从[规范总索引](docs/development/README.md)按影响选读。结构变化先读[架构总览](docs/architecture/overview.md)和[模块边界](docs/architecture/boundaries.md)。搜索同业务实现和模板，确认模型归属、调用链、数据与接口影响。功能开发按[工作流](docs/development/workflow.md)提出 **Check 关键点**，等待确认，再设计、自审、从底向上红绿重构。同一问题失败三次重新诊断。
 2. 简单 CRUD 由 Controller 经装配调用 Manager，复杂流程交给领域 Service。两者都不得直接使用持久化 Service、Mapper、JDBC 或 DO。复用[事务、缓存与锁入口](docs/development/data-rules.md)，禁止平行基础设施和临时生产路径。协议走 ProtocolEventHandler、DeviceCommandService 或 MediaProtocolHandler，保留分片顺序、callId 会话和事件驱动 SSE。禁用前缀猜测和实验约定识别生产设备。
@@ -32,5 +40,5 @@
 
 - 所有接口 JSON Mock 统一在 Apifox 的 Voglander 项目维护，覆盖页面、组件、共享登录、用户信息、权限、菜单、错误响应和脚本内联样例。新增或修订先更新 Apifox，仓库只保留可追溯的脱敏导出或生成物，禁止手写或修改本地接口样例。
 - 在私有交接记录中保存项目、分支、接口、示例或用例 ID 与场景 ID 的对应关系及导出版本。两端各持同版脱敏业务 JSON 的独立副本，按原始字节核对相同的 SHA-256。格式转换另记生成方式和产物摘要。
-- 前端离线按场景 ID 引用响应，本地维护操作、时序和视觉断言。后端将样例作为输入与断言依据，进程内核对候选接口的实际输出和状态变化。摘要不符时保留双方输入及失败证据，不手改期望或转跑真实环境。
+- 前端离线按场景 ID 引用响应，本地维护操作、时序和功能断言。后端将样例作为输入与断言依据，进程内核对候选接口的实际输出和状态变化。摘要不符时保留双方输入及失败证据，不手改期望或转跑真实环境。
 - 迁移存量样例前保留原输入和失败证据，逐项复核差异，在 Apifox 补齐并回读后再替换。未对齐项标明缺口，仅供历史复现，不能作为协议通过的依据。

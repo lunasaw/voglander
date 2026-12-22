@@ -21,7 +21,9 @@ POLICY = {
     'scripts/governance/api/check.py', 'scripts/governance/api/replay.py',
     'scripts/governance/api/baseline.json', 'scripts/governance/api/runtime-digests.json',
 }
+COLLABORATION_GUIDE = '.agents/skills/contract-collaboration/SKILL.md'
 SKILL_DOCS = {
+    COLLABORATION_GUIDE,
     '.agents/skills/voglander-development/SKILL.md',
     '.agents/skills/voglander-development/references/e2e.md',
     '.agents/skills/voglander-development/references/gates.md',
@@ -158,13 +160,18 @@ def plan(event, base, head):
             stats[path] = None if added == '-' else int(added) + int(removed)
     require(stats, 'empty change set')
     files = {p for p in stats if not DOC.fullmatch(p)}
-    # Only edits to existing guides qualify. Never subtract skills from a business diff.
+    # Never subtract skills from a business diff. Only the shared entry can be added.
     guides = files & SKILL_DOCS
     policy_files = {f for f in files if f in POLICY or WORKFLOW.fullmatch(f)}
     if guides and files <= POLICY | SKILL_DOCS:
         modified = set(git('diff', '--no-renames', '--diff-filter=M', '--name-only', '-z',
                            base, head, '--', *sorted(guides)).split('\0'))
-        require(guides <= modified and all(regular(p) and stats[p] is not None for p in guides),
+        if COLLABORATION_GUIDE in guides:
+            entry = git('ls-tree', head, '--', COLLABORATION_GUIDE)
+            require(entry.startswith('100644 blob '), 'expected non-executable collaboration guide')
+            check_reviewed_text(head, COLLABORATION_GUIDE)
+        require(guides - {COLLABORATION_GUIDE} <= modified
+                and all(regular(p) and stats[p] is not None for p in guides),
                 'project skill review requires existing regular Markdown files')
         git('diff', '--check', base, head)
         return 'policy', {}
