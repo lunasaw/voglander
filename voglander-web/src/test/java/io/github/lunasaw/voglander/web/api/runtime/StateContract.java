@@ -77,6 +77,10 @@ final class StateContract {
             .addInterceptors(guards).build();
     }
 
+    MockMvc mvc() {
+        return mvc;
+    }
+
     void bind(String variable, String value) {
         variables.put("{{" + variable + "}}", value);
     }

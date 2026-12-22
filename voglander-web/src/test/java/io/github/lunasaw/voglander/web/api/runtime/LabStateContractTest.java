@@ -1,6 +1,7 @@
 package io.github.lunasaw.voglander.web.api.runtime;
 
 import com.fasterxml.jackson.databind.node.BooleanNode;
+import com.luna.common.dto.ResultDTOUtils;
 import io.github.lunasaw.voglander.client.service.device.Gb28181DeviceCommandService;
 import io.github.lunasaw.voglander.common.event.SseRelayEvent;
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.config.properties.VoglanderSipClientProperties;
@@ -22,6 +23,7 @@ import java.net.Proxy;
 import java.net.URI;
 import java.net.URL;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ScheduledExecutorService;
@@ -32,12 +34,16 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.http.MediaType;
+import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import static io.github.lunasaw.voglander.manager.manager.RuntimeSettingsManager.Definition.PROTOCOL_LAB_ENABLED;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.util.ReflectionTestUtils.setField;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 class LabStateContractTest {
     private static final String DEVICE = "34020000001320000011";
@@ -122,6 +128,43 @@ class LabStateContractTest {
         var response = http.call("lab-" + step);
         assertEquals("操作成功", response.required("msg").textValue());
         assertFalse(response.has("data"));
+    }
+
+    @Test
+    void sharedCatalogRejectsFailedDispatchThenAcceptsRetry() throws Exception {
+        when(client.getClientId()).thenReturn(DEVICE);
+        var commands = mock(Gb28181DeviceCommandService.class);
+        var media = mock(MediaPlayService.class);
+        var mvc = setup(new ManagedGbPlatformController(commands, media, client, channels, push)).mvc();
+        var path = "/api/v1/lab/client/platform/command";
+        var body = SharedApifox.enumRequest(547579764, "action", "CATALOG");
+        var rejected = SharedApifox.response("pair:gb:reject", "POST", path);
+        var accepted = SharedApifox.response("preview:547579764", "POST", path);
+        assertEquals(409, rejected.status());
+        assertEquals(202, accepted.status());
+        // A 202 with accepted=false is a frontend fault injection, never a controller expectation.
+        var fault = assertThrows(AssertionError.class,
+            () -> SharedApifox.response("pair:gb:negativeFlag", "POST", path));
+        assertTrue(fault.getMessage().contains("Replay-only Mock"));
+
+        mvc.perform(post(path).servletPath(path).contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isForbidden());
+        verifyNoInteractions(commands, media);
+
+        when(commands.queryCatalog(DEVICE)).thenReturn(ResultDTOUtils.failure(500, "未发送", null))
+            .thenReturn(ResultDTOUtils.success(null));
+        int attempts = 0;
+        for (var expected : List.of(rejected, accepted)) {
+            mvc.perform(post(path).servletPath(path).header("Authorization", "Bearer qaToken")
+                    .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().is(expected.status()))
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(content().json(expected.body(), JsonCompareMode.STRICT));
+            attempts++;
+            verify(commands, times(attempts)).queryCatalog(DEVICE);
+        }
+        verifyNoMoreInteractions(commands, media);
     }
 
     @Test

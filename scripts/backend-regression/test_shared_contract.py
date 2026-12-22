@@ -63,6 +63,19 @@ class SharedContractTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'MockMvc'):
             shared.verify(self.changed(wrong_endpoint))
 
+    def test_replay_is_distinct_from_contract_evidence(self):
+        def promote_error(data):
+            mock_id = data['bindings']['page:Analytics:failed']
+            next(m for m in data['mocks'] if m['id'] == mock_id).pop('replayOnly', None)
+        with self.assertRaisesRegex(ValueError, 'Undeclared HTTP'):
+            shared.verify(self.changed(promote_error))
+
+    def test_reject_missing_business_route_even_if_not_in_runtime(self):
+        def omit_route(data):
+            next(e for e in data['endpoints'] if e['path'] == '/api/v1/recording-plans')['path'] += '/missing'
+        with self.assertRaisesRegex(ValueError, 'recording-plans'):
+            shared.verify(self.changed(omit_route))
+
     def test_rejected_install_preserves_previous_files(self):
         source = shared.SHARED
         with tempfile.TemporaryDirectory() as folder, patch.object(shared, 'SHARED', Path(folder)):

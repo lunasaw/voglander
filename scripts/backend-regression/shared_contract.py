@@ -87,6 +87,29 @@ def added_routes(base):
     return current['routes'].keys() - previous['routes'].keys()
 
 
+DEFERRED = re.compile(r'/(?:synthetic-vision|vision|vision-evidence|tianyan)(?:/|$)')
+
+
+def check_response_statuses(endpoints, spec, rules):
+    counts = {'contract': 0, 'replay': 0}
+    for mock_id, rule in rules.items():
+        endpoint = endpoints[rule['apiDetailId']]
+        if DEFERRED.search(endpoint['path']):
+            continue
+        if 'replayOnly' in rule:
+            require(rule['replayOnly'] in ('history', 'fault', 'legacy', 'preview'),
+                    f'Unknown replay category for Mock {mock_id}')
+            counts['replay'] += 1
+            continue
+        status = rule['response']['code']
+        responses = spec['operations'][str(endpoint['id'])]['responses']
+        require(any(r['code'] == status for r in responses),
+                f'Undeclared HTTP {status} for Mock {mock_id} on {endpoint["path"]}')
+        counts['contract'] += 1
+    require(counts['contract'], 'No contract responses')
+    print(counts['contract'], 'declared HTTP responses,', counts['replay'], 'UI-only replay rules')
+
+
 def verify(files, *, expected=None, base=None):
     raw, metadata = files
     lock = parse(metadata)
@@ -120,11 +143,18 @@ def verify(files, *, expected=None, base=None):
               if spec['operations'][str(i)]['status'] != 'obsolete'}
     require(routes, 'Empty backend route inventory')
     check_routes(active, routes)
+    # Conditional routes may be absent from the default runtime inventory.
+    baseline = parse((HERE.parent / 'governance/api/baseline.json').read_bytes())['routes']
+    scoped = {r for r in set(routes) | set(baseline) if not DEFERRED.search(r)}
+    require(scoped, 'Empty contract inventory')
+    check_routes(active, scoped)
+    print(len(scoped), 'non-deferred routes')
     if base:
         additions = added_routes(base)
         check_routes(active, additions)
         print(len(additions), 'new API baseline routes')
     check_device_export(rules)
+    check_response_statuses(endpoints, spec, rules)
     print(data['version'], digest, len(endpoints), 'operations,', len(rules), 'Mocks,',
           len(routes), 'runtime routes, 12 device export samples')
 
