@@ -6,7 +6,11 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.ToString;
 
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import java.io.Serializable;
 
 /**
@@ -63,9 +67,16 @@ public class MenuReq implements Serializable {
     @NotBlank(message = "菜单类型不能为空")
     private String            type;
 
+    /** 未传时保持历史默认值，0 禁用，1 启用。 */
+    @Min(value = 0, message = "菜单状态只能为0或1")
+    @Max(value = 1, message = "菜单状态只能为0或1")
+    private Integer           status;
+
     /**
      * 菜单元数据
      */
+    @Valid
+    @NotNull(message = "菜单元数据不能为空")
     private MetaReq           meta;
 
     @Getter
@@ -174,6 +185,7 @@ public class MenuReq implements Serializable {
         /**
          * 菜单标题
          */
+        @NotBlank(message = "菜单标题不能为空")
         private String            title;
     }
 }

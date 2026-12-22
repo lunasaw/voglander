@@ -1,8 +1,8 @@
 {
   "projectId": 6629203,
   "branchId": 6336767,
-  "version": "vog-shared-9aef465e52e8a6e1",
-  "exportSha256": "cad247911c0ba6a2a758d2cde34436d21e63144b189103914c37066854812122",
+  "version": "vog-shared-9f67b0684a1cc6bc",
+  "exportSha256": "ffa99c585f2fbee0ba75e027d8a8dcc1730102816041d77d9f042bcf26052ff4",
   "endpoints": [
     {
       "id": 468952793,
@@ -18763,6 +18763,7 @@
     {
       "id": 17900539,
       "apiDetailId": 468952893,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -30233,6 +30234,70 @@
           }
         ]
       }
+    },
+    {
+      "id": 17926688,
+      "apiDetailId": 468952893,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"更新成功\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17926689,
+      "apiDetailId": 468952889,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":[{\"name\":\"DemoZone\",\"type\":\"catalog\",\"path\":\"/demo-zone\",\"status\":0,\"meta\":{\"activeIcon\":null,\"activePath\":\"/fixture10\",\"affixTab\":false,\"affixTabOrder\":null,\"badge\":\"试用\",\"badgeType\":\"normal\",\"badgeVariants\":null,\"hideChildrenInMenu\":null,\"hideInBreadcrumb\":null,\"hideInMenu\":false,\"hideInTab\":null,\"icon\":\"carbon:settings\",\"iframeSrc\":null,\"keepAlive\":true,\"link\":null,\"maxNumOfOpenTab\":null,\"noBasicLayout\":null,\"openInNewWindow\":null,\"order\":0,\"title\":\"演示目录\"},\"id\":30,\"pid\":0,\"children\":null,\"component\":\"\",\"authCode\":\"QA:DemoZone\",\"redirect\":null}]}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17926690,
+      "apiDetailId": 468952892,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":500,\"msg\":\"菜单状态只能为0或1\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17926691,
+      "apiDetailId": 468952892,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":500,\"msg\":\"创建失败：菜单名称已存在\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
     }
   ],
   "bindings": {
@@ -32189,7 +32254,7 @@
     "preview:468952890": 17900167,
     "preview:468952891": 17900168,
     "preview:468952892": 17900568,
-    "preview:468952893": 17900539,
+    "preview:468952893": 17926688,
     "preview:468952894": 17900538,
     "preview:468952896": 17900493,
     "preview:468952897": 17900488,
@@ -32915,7 +32980,12 @@
     "history:17900120:preview:547547019": 17900120,
     "history:17900128:preview:547547021": 17900128,
     "history:17900329:preview:547547060": 17900329,
-    "history:17900061:preview:547579766": 17900061
+    "history:17900061:preview:547579766": 17900061,
+    "history:17900539:preview:468952893": 17900539,
+    "menu:updated": 17926688,
+    "menu:disabled": 17926689,
+    "menu:invalidStatus": 17926690,
+    "menu:duplicate": 17926691
   },
   "preview": {
     "login": "preview:468952853",
@@ -37347,7 +37417,10 @@
           "title": {
             "type": "string"
           }
-        }
+        },
+        "required": [
+          "title"
+        ]
       },
       "179919071": {
         "type": "object",
@@ -37375,6 +37448,15 @@
           },
           "meta": {
             "$ref": "#/definitions/179919070"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32",
+            "enum": [
+              0,
+              1
+            ],
+            "default": 1
           }
         },
         "required": [
@@ -37382,7 +37464,8 @@
           "name",
           "path",
           "pid",
-          "type"
+          "type",
+          "meta"
         ]
       },
       "179967951": {

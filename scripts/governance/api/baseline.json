@@ -3652,7 +3652,7 @@
       "rejected" : [ "ResponseEntity.status" ]
     },
     "io.github.lunasaw.voglander.web.api.sse.controller.SseController" : {
-      "subscribe" : [ "AuthenticatedUserResolver.resolveToken", "FORBIDDEN", "Media:Onvif:List" ]
+      "subscribe" : [ "AuthenticatedUserResolver.resolveToken", "Media:Onvif:List" ]
     },
     "io.github.lunasaw.voglander.web.api.task.BusinessTaskController" : {
       "getConstraints" : [ "AuthenticatedUserResolver.resolveBearer" ],
@@ -3800,7 +3800,8 @@
       "handleMissingRequestHeaderException" : [ "Authorization", "LOGIN_REQUIRED", "PARAM_ERROR" ],
       "handleNotFound" : [ "NOT_FOUND", "ResponseEntity.status" ],
       "handleRuntimeException" : [ "/api/v1/mediaNode/deleteByCondition", "/index/hook/on_flow_report", "/zlm/api/" ],
-      "handleServiceException" : [ "LOGIN_REQUIRED", "ResponseEntity.ok", "ResponseEntity.status", "TOKEN_EXPIRED", "TOKEN_INVALID", "UNAUTHORIZED" ]
+      "handleServiceException" : [ "/api/v1/stream/events", "LOGIN_REQUIRED", "ResponseEntity.ok", "ResponseEntity.status", "TOKEN_EXPIRED", "TOKEN_INVALID", "UNAUTHORIZED" ],
+      "renderRuntimeException" : [ "FORBIDDEN", "HttpServletResponse.setContentType", "HttpServletResponse.setStatus" ]
     },
     "io.github.lunasaw.voglander.web.interceptor.JwtAuthInterceptor" : {
       "<clinit>" : [ "/system/role(?:/list|/[0-9]+)?", "System:Role:Create", "System:Role:Delete", "System:Role:Edit" ],
@@ -18502,7 +18503,7 @@
           },
           "required" : true,
           "type" : {
-            "ref" : "fa66d73f28e6740797fe1c6da01cd1e5ef7d1bed7ada6840727b44eb9c1796fc"
+            "ref" : "849c8196f83af47bcc3651bb4250f74e0a90d1056a5f58c9e47a80dae60db142"
           }
         }
       },
@@ -20324,7 +20325,7 @@
           },
           "required" : true,
           "type" : {
-            "ref" : "fa66d73f28e6740797fe1c6da01cd1e5ef7d1bed7ada6840727b44eb9c1796fc"
+            "ref" : "849c8196f83af47bcc3651bb4250f74e0a90d1056a5f58c9e47a80dae60db142"
           }
         }
       },
@@ -25312,6 +25313,92 @@
         }
       }
     },
+    "849c8196f83af47bcc3651bb4250f74e0a90d1056a5f58c9e47a80dae60db142" : {
+      "annotations" : { },
+      "fields" : {
+        "authCode" : {
+          "annotations" : {
+            "jakarta.validation.constraints.NotBlank" : {
+              "message" : "权限标识不能为空"
+            }
+          },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "component" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "meta" : {
+          "annotations" : {
+            "jakarta.validation.Valid" : { },
+            "jakarta.validation.constraints.NotNull" : {
+              "message" : "菜单元数据不能为空"
+            }
+          },
+          "required" : false,
+          "type" : {
+            "ref" : "f211ad5d559b707f73361fa0b1fe5c22d08ec57df4db7d32b93e5806281c9dc1"
+          }
+        },
+        "name" : {
+          "annotations" : {
+            "jakarta.validation.constraints.NotBlank" : {
+              "message" : "菜单名称不能为空"
+            }
+          },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "path" : {
+          "annotations" : {
+            "jakarta.validation.constraints.NotBlank" : {
+              "message" : "路由路径不能为空"
+            }
+          },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "pid" : {
+          "annotations" : {
+            "jakarta.validation.constraints.NotBlank" : {
+              "message" : "父级ID不能为空"
+            }
+          },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "redirect" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "status" : {
+          "annotations" : {
+            "jakarta.validation.constraints.Max" : {
+              "message" : "菜单状态只能为0或1",
+              "value" : 1
+            },
+            "jakarta.validation.constraints.Min" : {
+              "message" : "菜单状态只能为0或1",
+              "value" : 0
+            }
+          },
+          "required" : false,
+          "type" : "java.lang.Integer"
+        },
+        "type" : {
+          "annotations" : {
+            "jakarta.validation.constraints.NotBlank" : {
+              "message" : "菜单类型不能为空"
+            }
+          },
+          "required" : false,
+          "type" : "java.lang.String"
+        }
+      }
+    },
     "870c8fec1f2002269419a79693e1910f7d3f130f1f107082cde6b2520e1f689c" : {
       "annotations" : { },
       "fields" : {
@@ -29306,6 +29393,115 @@
         }
       }
     },
+    "f211ad5d559b707f73361fa0b1fe5c22d08ec57df4db7d32b93e5806281c9dc1" : {
+      "annotations" : { },
+      "fields" : {
+        "activeIcon" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "activePath" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "affixTab" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.Boolean"
+        },
+        "affixTabOrder" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.Integer"
+        },
+        "badge" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "badgeType" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "badgeVariants" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "hideChildrenInMenu" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.Boolean"
+        },
+        "hideInBreadcrumb" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.Boolean"
+        },
+        "hideInMenu" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.Boolean"
+        },
+        "hideInTab" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.Boolean"
+        },
+        "icon" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "iframeSrc" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "keepAlive" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.Boolean"
+        },
+        "link" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "maxNumOfOpenTab" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.Integer"
+        },
+        "noBasicLayout" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.Boolean"
+        },
+        "openInNewWindow" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.Boolean"
+        },
+        "order" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.Integer"
+        },
+        "title" : {
+          "annotations" : {
+            "jakarta.validation.constraints.NotBlank" : {
+              "message" : "菜单标题不能为空"
+            }
+          },
+          "required" : false,
+          "type" : "java.lang.String"
+        }
+      }
+    },
     "f263311851b906e0ddb3001053709d23ecf437ab2ba611781c935e6e4bc44df4" : {
       "annotations" : { },
       "fields" : {
@@ -29901,73 +30097,6 @@
           "annotations" : { },
           "required" : false,
           "type" : "java.lang.Long"
-        }
-      }
-    },
-    "fa66d73f28e6740797fe1c6da01cd1e5ef7d1bed7ada6840727b44eb9c1796fc" : {
-      "annotations" : { },
-      "fields" : {
-        "authCode" : {
-          "annotations" : {
-            "jakarta.validation.constraints.NotBlank" : {
-              "message" : "权限标识不能为空"
-            }
-          },
-          "required" : false,
-          "type" : "java.lang.String"
-        },
-        "component" : {
-          "annotations" : { },
-          "required" : false,
-          "type" : "java.lang.String"
-        },
-        "meta" : {
-          "annotations" : { },
-          "required" : false,
-          "type" : {
-            "ref" : "fad15b4e3a5499c556b71fa5a96cd2888ba93b3bebc7607d16068de07fdb4b45"
-          }
-        },
-        "name" : {
-          "annotations" : {
-            "jakarta.validation.constraints.NotBlank" : {
-              "message" : "菜单名称不能为空"
-            }
-          },
-          "required" : false,
-          "type" : "java.lang.String"
-        },
-        "path" : {
-          "annotations" : {
-            "jakarta.validation.constraints.NotBlank" : {
-              "message" : "路由路径不能为空"
-            }
-          },
-          "required" : false,
-          "type" : "java.lang.String"
-        },
-        "pid" : {
-          "annotations" : {
-            "jakarta.validation.constraints.NotBlank" : {
-              "message" : "父级ID不能为空"
-            }
-          },
-          "required" : false,
-          "type" : "java.lang.String"
-        },
-        "redirect" : {
-          "annotations" : { },
-          "required" : false,
-          "type" : "java.lang.String"
-        },
-        "type" : {
-          "annotations" : {
-            "jakarta.validation.constraints.NotBlank" : {
-              "message" : "菜单类型不能为空"
-            }
-          },
-          "required" : false,
-          "type" : "java.lang.String"
         }
       }
     },
