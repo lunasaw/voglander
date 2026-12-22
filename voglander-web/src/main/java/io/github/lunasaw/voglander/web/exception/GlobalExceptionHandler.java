@@ -7,6 +7,7 @@ import io.github.lunasaw.voglander.common.exception.ServiceExceptionEnum;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.BindException;
@@ -21,7 +22,9 @@ import org.springframework.web.servlet.HandlerMapping;
 import org.springframework.web.servlet.NoHandlerFoundException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
+import io.github.lunasaw.voglander.web.api.sse.controller.SseController;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import java.nio.file.AccessDeniedException;
 import java.util.Objects;
 
@@ -81,7 +84,14 @@ public class GlobalExceptionHandler {
             if (code.equals(ServiceExceptionEnum.TOKEN_INVALID.getCode()) ||
                 code.equals(ServiceExceptionEnum.TOKEN_EXPIRED.getCode()) ||
                 code.equals(ServiceExceptionEnum.LOGIN_REQUIRED.getCode())) {
-                return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(result);
+                var response = ResponseEntity.status(HttpStatus.UNAUTHORIZED);
+                // EventSource requests accept only event streams, but authentication failed before streaming.
+                if (code.equals(ServiceExceptionEnum.LOGIN_REQUIRED.getCode()) && "GET".equals(request.getMethod())
+                    && (ApiConstant.API_INDEX_V1 + "/stream/events")
+                        .equals(request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE))) {
+                    response.contentType(MediaType.APPLICATION_JSON);
+                }
+                return response.body(result);
             }
             if (domainStatus != null) {
                 return ResponseEntity.status(domainStatus).body(result);
@@ -138,10 +148,17 @@ public class GlobalExceptionHandler {
         return AjaxResult.error(String.format("请求参数类型不匹配，参数[%s]要求类型为：'%s'，但输入值为：'%s'", e.getName(), e.getRequiredType().getName(), e.getValue()));
     }
 
-    /**
-     * 网络连接异常处理
-     */
     @ExceptionHandler(RuntimeException.class)
+    public AjaxResult renderRuntimeException(RuntimeException e, HttpServletRequest request, HttpServletResponse response) {
+        if (e instanceof SseController.TopicForbidden denied) {
+            // No stream has started. EventSource clients also need a JSON error representation.
+            response.setStatus(HttpStatus.FORBIDDEN.value());
+            response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+            return AjaxResult.error(HttpStatus.FORBIDDEN.value(), denied.getReason());
+        }
+        return handleRuntimeException(e, request);
+    }
+
     public AjaxResult handleRuntimeException(RuntimeException e, HttpServletRequest request) {
         String requestURI = request.getRequestURI();
 

@@ -10,6 +10,10 @@ POLICY = {
     '.github/workflows/backend-regression.yml', '.github/workflows/maven-build.yml',
     'scripts/backend-regression/scope.py', 'scripts/backend-regression/focused.py',
     'scripts/backend-regression/test_scope.py',
+    # The independent Apifox contract workflow validates these exact artifacts.
+    'scripts/backend-regression/shared_contract.py', 'scripts/backend-regression/test_shared_contract.py',
+    'voglander-web/src/test/resources/apifox/shared/contract.json',
+    'voglander-web/src/test/resources/apifox/shared/lock.json',
     # Exact governance assets run their own checks. Never absorb any Java business diff.
     'scripts/governance/gate.py', 'scripts/governance/test_gate.py', 'scripts/governance/Facts.java',
     'scripts/governance/source-debt.json', 'scripts/governance/exceptions.json',

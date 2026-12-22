@@ -101,6 +101,21 @@ class Selection(Isolated):
             write(path, 'updated\n')
             self.assertEqual(scope.plan('push', before, self.commit()), ('policy', {}))
 
+    def test_shared_contract_policy_is_exact_and_never_swallows_business_changes(self):
+        root = 'voglander-web/src/test/resources/apifox/shared/'
+        for path in (root + 'contract.json', root + 'lock.json',
+                     'scripts/backend-regression/shared_contract.py',
+                     'scripts/backend-regression/test_shared_contract.py'):
+            write(path, 'fixture\n')
+        self.assertEqual(scope.plan('pull_request', self.base, self.commit()), ('policy', {}))
+        write(SOURCE, 'business change\n')
+        with self.assertRaises(ValueError):
+            scope.plan('push', self.base, self.commit())
+        write(SOURCE, 'before\n')
+        write(root + 'unexpected.json', 'unreviewed\n')
+        with self.assertRaisesRegex(ValueError, 'unmapped'):
+            scope.plan('push', self.base, self.commit())
+
     def test_project_skill_review_is_bounded(self):
         skill = '.agents/skills/voglander-development/SKILL.md'
         impact = '.agents/skills/voglander-development/references/impact.md'

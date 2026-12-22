@@ -232,5 +232,88 @@ class PairedEvidenceTest(unittest.TestCase):
                     paired.check_steps(name, changed)
 
 
+class MockProjectionTest(unittest.TestCase):
+    def projection(self, name, digest):
+        path = STATE.parent / (name + '-287.json')
+        self.assertEqual(digest, sha(path))
+        return json.loads(path.read_bytes())
+
+    def test_mvc_and_sdk(self):
+        mvc = self.projection('mvc', 'fcc1c18a0ada793ff752c59020c9050b661c11d5b48c4be746bb3c20ca18423d')
+        sdk = self.projection('external', 'bc5cf8bc7b507e2f7f8d2ee02ab23b2791504cb8527b99eca6a537da28bb0de1')
+        self.assertEqual(mvc['sha256'], sdk['sha256'])
+        self.assertEqual((6629203, 6336767), (sdk['projectId'], sdk['branchId']))
+        nodes = self.projection('node', 'ee9b9243e08375e028e41586527b67c89a4055414261aa180326b1e429882548')
+        self.assertEqual(mvc['sha256'], nodes['sha256'])
+        self.assertEqual({9147913: 14, 9147914: 12},
+                         {s['id']: len(s['steps']) for s in nodes['scenarioIndex']})
+        rows = [row for group in mvc['groups'].values() for row in group]
+        self.assertEqual(375, len({row['id'] for row in rows}))
+        self.assertEqual(323, len({row['route'] for row in rows}))
+        self.assertEqual(115, len({(r['scenarioId'], r['number']) for r in sdk['steps']}))
+        # The two node creation steps seed the mock store.
+        external = [r for r in sdk['steps'] if r['route'] != 'post /api/v1/mediaNode/insert']
+        self.assertEqual(113, len(external))
+        self.assertEqual(103, len({r['route'] for r in external}))
+
+    def test_proxy_onvif_and_iptv(self):
+        proxy = self.projection('proxy', 'f15eec65f32b7df01a853272eeeba6a89e5701953d7d8140d9e522fbea4d5dad')
+        cameras = self.projection('onvif', '926e14539022e03ad0852695fbe464f549e658db6f63e751234cf186ef4e93c7')
+        iptv = self.projection('iptv', '75cb8278b33ebe35c89611e3dfc657b24e23b22368b7afe990bb89072a06b842')
+        self.assertEqual(proxy['sha256'], cameras['sha256'])
+        self.assertEqual(86, len({(s['scenarioId'], s['number']) for s in proxy['steps']}))
+        rows = [(case, step) for case, steps in cameras['cases'].items() for step in steps]
+        self.assertEqual(339, len({(case, step['step']) for case, step in rows}))
+        self.assertEqual(72, len({step['route'] for _, step in rows}))
+        self.assertEqual(9185263, iptv['scenario'])
+        self.assertEqual(27, len({r['id'] for r in iptv['steps']}))
+        self.assertEqual(11, len({r['endpoint'] for r in iptv['steps']}))
+
+    def test_settings_and_internal(self):
+        settings = self.projection('settings', '375f29c82de7fdb50330df7cb4b06eae91b61207dd2305c200ae45cb4a1a8ce0')
+        routes = [s for case in settings['cases'].values() for s in case]
+        self.assertEqual(190, len(routes))
+        self.assertEqual(25, len({s['route'] for s in routes}))
+        internal = self.projection('internal', 'f0ff288142243b8ec4029991155f751a624e1d58d2e0086cf8450cac0cd1eca0')
+        self.assertEqual((6629203, 6336767), (internal['project'], internal['branch']))
+        self.assertEqual({f'{case}-{i}' for case, n in [(9186980, 19), (9186981, 6), (9186990, 7)]
+                          for i in range(1, n + 1)}, set(internal['steps']))
+        self.assertEqual(32, len({r['id'] for r in internal['steps'].values()}))
+        anonymous = [internal['steps'][f'9186990-{i}'] for i in (1, 5, 6, 7)]
+        self.assertNotIn('accept', anonymous[0])
+        self.assertEqual(anonymous[0]['path'], anonymous[1]['path'])
+        self.assertEqual(3, len({s['path'] for s in anonymous[1:]}))
+        for step in anonymous[1:]:
+            self.assertEqual('text/event-stream', step['accept'])
+        for step in anonymous:
+            self.assertEqual((401, 'application/json', 'code', 600106),
+                             (step['http'], step['contentType'], step['field'], step['value']))
+            self.assertEqual(anonymous[0]['message'], step['message'])
+
+    def test_asset_and_task_steps(self):
+        assets = self.projection('assets', '3704c41174aac8047fb89a518875101fd929a6ff4b0d07aaf31daa80a206ed7c')
+        tasks = self.projection('tasks', '6854e1b8fae8932c74ed374aff21b9c831ca5471f0fdea3821e41c3c02067c04')
+        self.assertEqual(assets['sha256'], tasks['sha256'])
+        for doc, size, count in [(assets, 48, 13), (tasks, 61, 18)]:
+            rows = [s for group in doc['cases'].values() for s in group]
+            self.assertEqual(size, len(rows))
+            self.assertEqual(count, len({s['route'] for s in rows}))
+
+    def test_full_mock_inventory(self):
+        import full_mock
+        tests = full_mock.read_plan()
+        manifest = json.loads(full_mock.PLAN.read_bytes())
+        self.assertEqual((451, 516), (len(tests), sum(tests.values())))
+        self.assertEqual(125, sum(manifest['supplemental'].values()))
+        self.assertEqual(12, len(manifest['projections']))
+        self.assertFalse(any(k.endswith(('#privateVisionAndOrphansStayOffThePublicBus',
+                                         '#returnsStableSeparatedSampleRowsAndDoesNotAllowWrites')) for k in tests))
+        for file, n, routes in [('regions', 61, 14), ('probes', 13, 4)]:
+            doc = self.projection(file, manifest['projections'][file + '-287.json'])
+            entries = [s for group in doc['cases'].values() for s in group]
+            self.assertEqual(n, len(entries))
+            self.assertEqual(routes, len({v['route'] for v in entries}))
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -11,8 +11,11 @@ import io.github.lunasaw.voglander.manager.domaon.dto.UserDTO;
 import io.github.lunasaw.voglander.manager.manager.DeviceManager;
 import io.github.lunasaw.voglander.manager.manager.MediaNodeManager;
 import io.github.lunasaw.voglander.manager.manager.OnvifDeviceManager;
+import io.github.lunasaw.voglander.manager.manager.OnvifNetworkSettingsManager;
 import io.github.lunasaw.voglander.manager.service.AuthService;
 import io.github.lunasaw.voglander.repository.onvif.OnvifDeviceStore;
+import io.github.lunasaw.voglander.repository.onvif.OnvifNetworkSettingsStore;
+import io.github.lunasaw.voglander.web.api.runtime.SharedApifox;
 import io.github.lunasaw.voglander.web.exception.GlobalExceptionHandler;
 import io.github.lunasaw.voglander.web.interceptor.JwtAuthInterceptor;
 import java.net.URI;
@@ -32,6 +35,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
@@ -69,6 +73,10 @@ class OnvifRegistrationFailureTest {
         when(nodes.getDTOByServerId("node-b")).thenReturn(node);
         var media = new OnvifMedia(nodes, network, false);
         enrollment = new OnvifEnrollment(network, media, null, registry, "");
+        mvc = app(new OnvifController(network, registry, media, null, null, enrollment));
+    }
+
+    private MockMvc app(OnvifController controller) {
         var auth = mock(AuthService.class);
         var read = new UserDTO();
         read.setId(20L);
@@ -78,7 +86,7 @@ class OnvifRegistrationFailureTest {
         write.setPermissions(List.of("Media:Onvif:List", "Media:Onvif:Operate"));
         when(auth.getUserByToken("read")).thenReturn(read);
         when(auth.getUserByToken("write")).thenReturn(write);
-        mvc = MockMvcBuilders.standaloneSetup(new OnvifController(network, registry, media, null, null, enrollment))
+        return MockMvcBuilders.standaloneSetup(controller)
             .addInterceptors(new JwtAuthInterceptor(auth)).setControllerAdvice(new GlobalExceptionHandler()).build();
     }
 
@@ -104,6 +112,11 @@ class OnvifRegistrationFailureTest {
         assertEquals(message, parsed.path("msg").asText());
         assertEquals(status == 200, parsed.has("data"));
         assertFalse(body.contains("fixture_internal") || body.contains("tb_device") || body.contains("tb_onvif"));
+        if (id != null && status == 403) {
+            var expected = SharedApifox.response("page:MediaOnvif:reject", "PUT", PATH + "/{id}");
+            assertEquals(expected.status(), response.getStatus());
+            assertEquals(JSON.readTree(expected.body()), parsed);
+        }
         return parsed.path("data");
     }
 
@@ -152,6 +165,42 @@ class OnvifRegistrationFailureTest {
         }
         request("missing", "X", "node-b", B, "write", 404, "ONVIF 设备不存在");
         assertEquals(initial, snapshot());
+    }
+
+    @Test
+    void sharedNetworkFailureRejectsInformationAndLabPreviewBeforeSoap() throws Exception {
+        var store = mock(OnvifNetworkSettingsStore.class);
+        when(store.read()).thenThrow(new DataRetrievalFailureException("private storage failure"));
+        var network = new OnvifNetwork(new OnvifNetworkSettings(new OnvifNetworkSettingsManager(store), "", false));
+        var registry = mock(OnvifRegistry.class);
+        when(registry.get("camera")).thenReturn(new OnvifRegistry.Camera("camera", "Camera", "node-a", A));
+        var soap = mock(OnvifSoap.class);
+        var lab = new OnvifLab(network, soap, null, null, null, null, null, "node-a", "", "", "");
+        // Model an already running simulator owned by the authenticated writer, without creating a process.
+        var process = mock(Process.class);
+        when(process.isAlive()).thenReturn(true);
+        ReflectionTestUtils.setField(lab, "process", process);
+        ReflectionTestUtils.setField(lab, "owner", "21");
+        ReflectionTestUtils.setField(lab, "endpoint", A);
+        var client = app(new OnvifController(network, registry, null, soap, lab, null));
+        try {
+            assertNetworkFailure(client, "page:MediaOnvif:bad", PATH + "/{id}/information", "camera");
+            assertNetworkFailure(client, "page:ProtocolLabOnvif:fail", "/api/v1/onvif/lab/server/preview/{lane}", "main");
+            verify(store, times(2)).read();
+            verifyNoInteractions(soap);
+        } finally {
+            lab.shutdown();
+        }
+    }
+
+    private void assertNetworkFailure(MockMvc client, String binding, String route, String value) throws Exception {
+        var expected = SharedApifox.response(binding, "POST", route);
+        assertEquals(503, expected.status());
+        var response = client.perform(post(route, value).header("Authorization", "Bearer write")
+            .with(req -> { req.setServletPath(req.getRequestURI()); return req; })
+            .contentType(MediaType.APPLICATION_JSON).content("{}")).andReturn().getResponse();
+        assertEquals(expected.status(), response.getStatus());
+        assertEquals(JSON.readTree(expected.body()), JSON.readTree(response.getContentAsString(StandardCharsets.UTF_8)));
     }
 
     @Test

@@ -4,12 +4,14 @@ import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
+import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.annotation.DirtiesContext;
@@ -28,11 +30,15 @@ import io.github.lunasaw.voglander.web.api.business.startup.StartupAnalysis;
 @DirtiesContext
 class MediaNodeFlagIntegrationTest extends BaseAsyncTest {
 
+    @TempDir
+    static Path directory;
+
     @DynamicPropertySource
     static void isolateDefaultDatabase(DynamicPropertyRegistry properties) {
         String url = "spring.datasource.dynamic.datasource.master.url";
         if (System.getProperty(url) == null && System.getenv("SPRING_DATASOURCE_DYNAMIC_DATASOURCE_MASTER_URL") == null) {
-            properties.add(url, () -> "jdbc:sqlite:file:media-node-flags?mode=memory&cache=shared");
+            // 探测线程和测试线程共用本类临时文件，允许 CacheTestConfig 启用 WAL，避免共享内存库的 schema 锁。
+            properties.add(url, () -> "jdbc:sqlite:" + directory.resolve("media-node-flags.db") + "?busy_timeout=10000");
         }
     }
 
