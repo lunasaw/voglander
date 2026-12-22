@@ -76,6 +76,24 @@ class SharedContractTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'recording-plans'):
             shared.verify(self.changed(omit_route))
 
+    def test_partial_page_cannot_be_used_as_a_full_response(self):
+        def promote(data):
+            mock_id = data['bindings']['pair:role:list']
+            next(m for m in data['mocks'] if m['id'] == mock_id).pop('replayOnly', None)
+        with self.assertRaisesRegex(ValueError, 'total'):
+            shared.verify(self.changed(promote))
+
+    def test_reject_incorrect_field_type_and_null(self):
+        for replacement in (None, 'integer'):
+            def change(data):
+                mock_id = data['bindings']['page:SystemRole:list']
+                rule = next(m for m in data['mocks'] if m['id'] == mock_id)
+                body = json.loads(rule['response']['bodyData'])
+                body['data']['total'] = replacement
+                rule['response']['bodyData'] = json.dumps(body)
+            with self.assertRaisesRegex(ValueError, 'total'):
+                shared.verify(self.changed(change))
+
     def test_rejected_install_preserves_previous_files(self):
         source = shared.SHARED
         with tempfile.TemporaryDirectory() as folder, patch.object(shared, 'SHARED', Path(folder)):

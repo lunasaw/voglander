@@ -1,8 +1,8 @@
 {
   "projectId": 6629203,
   "branchId": 6336767,
-  "version": "vog-shared-deaf258b0a1f541f",
-  "exportSha256": "f911221d6250366f0b036a30b4def993539762cff880d86d7e7e05d0644c7d1e",
+  "version": "vog-shared-9f3515e78e1c18c8",
+  "exportSha256": "e02222c3532e2e70f6776a9bc6ae4f5bccdd198452589aa87d714fdf7773e9e6",
   "endpoints": [
     {
       "id": 468952793,
@@ -15740,6 +15740,7 @@
     {
       "id": 17900351,
       "apiDetailId": 547547065,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -16817,6 +16818,7 @@
     {
       "id": 17900418,
       "apiDetailId": 547547042,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -17059,6 +17061,7 @@
     {
       "id": 17900433,
       "apiDetailId": 468952877,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -17862,6 +17865,7 @@
     {
       "id": 17900483,
       "apiDetailId": 547546759,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -18791,6 +18795,7 @@
     {
       "id": 17900541,
       "apiDetailId": 468952829,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -19047,6 +19052,7 @@
     {
       "id": 17900557,
       "apiDetailId": 468952822,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -19095,6 +19101,7 @@
     {
       "id": 17900560,
       "apiDetailId": 468965180,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -19111,6 +19118,7 @@
     {
       "id": 17900561,
       "apiDetailId": 468965181,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -19481,6 +19489,7 @@
     {
       "id": 17900595,
       "apiDetailId": 547546752,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -19693,6 +19702,7 @@
     {
       "id": 17900694,
       "apiDetailId": 468952829,
+      "replayOnly": "projection",
       "conditions": [],
       "response": {
         "code": 200,
@@ -19725,6 +19735,7 @@
     {
       "id": 17900696,
       "apiDetailId": 468952829,
+      "replayOnly": "projection",
       "conditions": [],
       "response": {
         "code": 200,
@@ -19757,6 +19768,7 @@
     {
       "id": 17900698,
       "apiDetailId": 468952829,
+      "replayOnly": "projection",
       "conditions": [],
       "response": {
         "code": 200,
@@ -19789,6 +19801,7 @@
     {
       "id": 17900700,
       "apiDetailId": 468952829,
+      "replayOnly": "projection",
       "conditions": [],
       "response": {
         "code": 200,
@@ -19821,6 +19834,7 @@
     {
       "id": 17900702,
       "apiDetailId": 468952829,
+      "replayOnly": "projection",
       "conditions": [],
       "response": {
         "code": 200,
@@ -19853,6 +19867,7 @@
     {
       "id": 17900704,
       "apiDetailId": 468952829,
+      "replayOnly": "projection",
       "conditions": [],
       "response": {
         "code": 200,
@@ -19885,6 +19900,7 @@
     {
       "id": 17900706,
       "apiDetailId": 468952829,
+      "replayOnly": "projection",
       "conditions": [],
       "response": {
         "code": 200,
@@ -22309,6 +22325,7 @@
     {
       "id": 17900860,
       "apiDetailId": 468952876,
+      "replayOnly": "projection",
       "conditions": [],
       "response": {
         "code": 200,
@@ -22325,6 +22342,7 @@
     {
       "id": 17900861,
       "apiDetailId": 468952876,
+      "replayOnly": "projection",
       "conditions": [],
       "response": {
         "code": 200,
@@ -22341,6 +22359,7 @@
     {
       "id": 17900862,
       "apiDetailId": 468952876,
+      "replayOnly": "projection",
       "conditions": [],
       "response": {
         "code": 200,
@@ -22357,6 +22376,7 @@
     {
       "id": 17900863,
       "apiDetailId": 468952876,
+      "replayOnly": "projection",
       "conditions": [],
       "response": {
         "code": 200,
@@ -22373,6 +22393,7 @@
     {
       "id": 17900864,
       "apiDetailId": 468952876,
+      "replayOnly": "projection",
       "conditions": [],
       "response": {
         "code": 200,
@@ -24086,6 +24107,7 @@
     {
       "id": 17900971,
       "apiDetailId": 468952829,
+      "replayOnly": "projection",
       "conditions": [],
       "response": {
         "code": 200,
@@ -24102,6 +24124,7 @@
     {
       "id": 17900972,
       "apiDetailId": 468952829,
+      "replayOnly": "projection",
       "conditions": [],
       "response": {
         "code": 200,
@@ -24118,6 +24141,7 @@
     {
       "id": 17900973,
       "apiDetailId": 468952829,
+      "replayOnly": "projection",
       "conditions": [],
       "response": {
         "code": 200,
@@ -24134,6 +24158,7 @@
     {
       "id": 17900974,
       "apiDetailId": 468952829,
+      "replayOnly": "projection",
       "conditions": [],
       "response": {
         "code": 200,
@@ -24150,6 +24175,7 @@
     {
       "id": 17900975,
       "apiDetailId": 468952821,
+      "replayOnly": "projection",
       "conditions": [],
       "response": {
         "code": 200,
@@ -24166,6 +24192,7 @@
     {
       "id": 17900976,
       "apiDetailId": 468952821,
+      "replayOnly": "projection",
       "conditions": [],
       "response": {
         "code": 200,
@@ -24182,6 +24209,7 @@
     {
       "id": 17900977,
       "apiDetailId": 468952821,
+      "replayOnly": "projection",
       "conditions": [],
       "response": {
         "code": 200,
@@ -24214,6 +24242,7 @@
     {
       "id": 17900979,
       "apiDetailId": 468952821,
+      "replayOnly": "projection",
       "conditions": [],
       "response": {
         "code": 200,
@@ -25062,6 +25091,7 @@
     {
       "id": 17901037,
       "apiDetailId": 468952829,
+      "replayOnly": "projection",
       "conditions": [],
       "response": {
         "code": 200,
@@ -30091,6 +30121,118 @@
           }
         ]
       }
+    },
+    {
+      "id": 17926662,
+      "apiDetailId": 468952829,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"items\":[{\"status\":0,\"createTime\":1767319200000,\"id\":21,\"name\":\"巡检专员\",\"permissions\":[11],\"remark\":\"东区\",\"updateTime\":1767319201000}],\"total\":1}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17926663,
+      "apiDetailId": 468952829,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"items\":[{\"status\":1,\"createTime\":1767319200000,\"id\":21,\"name\":\"巡检专员\",\"permissions\":[11],\"remark\":\"东区\",\"updateTime\":1767319200000}],\"total\":1}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17926664,
+      "apiDetailId": 468952829,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"items\":[{\"status\":1,\"createTime\":1767319200000,\"id\":21,\"name\":\"巡检主管\",\"permissions\":[11,12],\"remark\":\"东区\",\"updateTime\":1767319203000}],\"total\":1}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17926665,
+      "apiDetailId": 468952829,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"items\":[{\"status\":1,\"createTime\":1767319200000,\"id\":21,\"name\":\"巡检主管\",\"permissions\":[11],\"remark\":\"东区\",\"updateTime\":1767319202000}],\"total\":1}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17926666,
+      "apiDetailId": 468952829,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"items\":[{\"status\":1,\"createTime\":1767319200000,\"id\":21,\"name\":\"巡检主管\",\"permissions\":[],\"remark\":\"东区\",\"updateTime\":1767319205000}],\"total\":1}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17926667,
+      "apiDetailId": 468952829,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"items\":[{\"status\":1,\"createTime\":1767319200000,\"id\":21,\"name\":\"巡检主管\",\"permissions\":[12],\"remark\":\"东区\",\"updateTime\":1767319204000}],\"total\":1}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17926668,
+      "apiDetailId": 468952829,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"items\":[{\"status\":1,\"createTime\":1767319200000,\"id\":21,\"name\":\"北区巡检\",\"permissions\":[],\"remark\":\"东区\",\"updateTime\":1767319206000}],\"total\":1}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
     }
   ],
   "bindings": {
@@ -31998,14 +32140,14 @@
     "pair:vision:workspaceOff": 17900779,
     "preview:468952820": 17899756,
     "preview:468952821": 17900179,
-    "preview:468952822": 17900557,
+    "preview:468952822": 17901010,
     "preview:468952823": 17900552,
     "preview:468952824": 17900185,
     "preview:468952825": 17900556,
     "preview:468952826": 17900555,
     "preview:468952827": 17900553,
     "preview:468952828": 17900554,
-    "preview:468952829": 17900541,
+    "preview:468952829": 17926566,
     "preview:468952831": 17900540,
     "preview:468952832": 17900569,
     "preview:468952833": 17900542,
@@ -32031,7 +32173,7 @@
     "preview:468952874": 17899978,
     "preview:468952875": 17900432,
     "preview:468952876": 17899986,
-    "preview:468952877": 17900433,
+    "preview:468952877": 17901092,
     "preview:468952878": 17900429,
     "preview:468952879": 17900430,
     "preview:468952880": 17899992,
@@ -32096,8 +32238,8 @@
     "preview:468965177": 17899979,
     "preview:468965178": 17900558,
     "preview:468965179": 17900559,
-    "preview:468965180": 17900560,
-    "preview:468965181": 17900561,
+    "preview:468965180": 17901013,
+    "preview:468965181": 17901014,
     "preview:468965182": 17899981,
     "preview:468965183": 17899982,
     "preview:468965205": 17900565,
@@ -32152,7 +32294,7 @@
     "preview:547546755": 17900082,
     "preview:547546756": 17900087,
     "preview:547546757": 17900482,
-    "preview:547546759": 17900483,
+    "preview:547546759": 17901009,
     "preview:547546760": 17900481,
     "preview:547546761": 17900478,
     "preview:547546762": 17900477,
@@ -32254,7 +32396,7 @@
     "preview:547547039": 17900038,
     "preview:547547040": 17900039,
     "preview:547547041": 17899997,
-    "preview:547547042": 17900418,
+    "preview:547547042": 17901008,
     "preview:547547043": 17900415,
     "preview:547547044": 17900414,
     "preview:547547045": 17900413,
@@ -32276,7 +32418,7 @@
     "preview:547547062": 17900366,
     "preview:547547063": 17900353,
     "preview:547547064": 17899960,
-    "preview:547547065": 17900351,
+    "preview:547547065": 17901005,
     "preview:547547066": 17899967,
     "preview:547547067": 17899970,
     "preview:547547072": 17900088,
@@ -32347,7 +32489,7 @@
     "preview:547581539": 17900407,
     "sample:468952820": 17900599,
     "sample:468965205": 17900600,
-    "sample:547546752": 17900595,
+    "sample:547546752": 17901018,
     "sample:547546761": 17900594,
     "sample:547546775": 17900593,
     "sample:547546898": 17900592,
@@ -32723,7 +32865,24 @@
     "history:17899949:page:ImageCollection:offline": 17899949,
     "history:17900051:page:MediaOnvif:bad": 17900051,
     "history:17900084:page:ProtocolLabOnvif:fail": 17900084,
-    "history:17900183:page:SystemUser:roles": 17900183
+    "history:17900183:page:SystemUser:roles": 17900183,
+    "history:17900351:preview:547547065": 17900351,
+    "history:17900418:preview:547547042": 17900418,
+    "history:17900433:preview:468952877": 17900433,
+    "history:17900483:preview:547546759": 17900483,
+    "history:17900541:preview:468952829": 17900541,
+    "history:17900557:preview:468952822": 17900557,
+    "history:17900560:preview:468965180": 17900560,
+    "history:17900561:preview:468965181": 17900561,
+    "history:17900595:sample:547546752": 17900595,
+    "filtered:role:list": 17926663,
+    "filtered:role:disabled": 17926662,
+    "filtered:role:renamed": 17926665,
+    "filtered:role:added": 17926664,
+    "filtered:role:replaced": 17926667,
+    "filtered:role:cleared": 17926666,
+    "filtered:role:emptyRenamed": 17926668,
+    "filtered:role:empty": 17926571
   },
   "preview": {
     "login": "preview:468952853",
@@ -42385,6 +42544,7 @@
           {
             "code": 200,
             "contentType": "json",
+            "mediaType": "",
             "headers": [],
             "schema": {
               "properties": {
@@ -42396,11 +42556,13 @@
                   "properties": {
                     "channelCount": {
                       "format": "int32",
-                      "type": "integer"
+                      "type": "integer",
+                      "nullable": true
                     },
                     "createTime": {
                       "format": "int64",
-                      "type": "integer"
+                      "type": "integer",
+                      "nullable": true
                     },
                     "deviceId": {
                       "type": "string"
@@ -42414,29 +42576,36 @@
                           "type": "string"
                         },
                         "config": {
-                          "type": "string"
+                          "type": "string",
+                          "nullable": true
                         },
                         "configDownload": {
-                          "type": "string"
+                          "type": "string",
+                          "nullable": true
                         },
                         "deviceInfo": {
-                          "type": "string"
+                          "type": "string",
+                          "nullable": true
                         },
                         "deviceStatus": {
-                          "type": "string"
+                          "type": "string",
+                          "nullable": true
                         },
                         "expires": {
                           "format": "int32",
                           "type": "integer"
                         },
                         "presets": {
-                          "type": "string"
+                          "type": "string",
+                          "nullable": true
                         },
                         "ptzPosition": {
-                          "type": "string"
+                          "type": "string",
+                          "nullable": true
                         },
                         "sdCardStatus": {
-                          "type": "string"
+                          "type": "string",
+                          "nullable": true
                         },
                         "serialNumber": {
                           "type": "string"
@@ -42445,10 +42614,12 @@
                           "type": "string"
                         },
                         "transport": {
-                          "type": "string"
+                          "type": "string",
+                          "nullable": true
                         },
                         "password": {
-                          "type": "string"
+                          "type": "string",
+                          "nullable": true
                         }
                       },
                       "type": "object"
@@ -42458,18 +42629,21 @@
                       "type": "integer"
                     },
                     "ip": {
-                      "type": "string"
+                      "type": "string",
+                      "nullable": true
                     },
                     "keepaliveTime": {
                       "format": "int64",
-                      "type": "integer"
+                      "type": "integer",
+                      "nullable": true
                     },
                     "name": {
                       "type": "string"
                     },
                     "port": {
                       "format": "int32",
-                      "type": "integer"
+                      "type": "integer",
+                      "nullable": true
                     },
                     "protocol": {
                       "format": "int32",
@@ -42480,13 +42654,16 @@
                     },
                     "registerTime": {
                       "format": "int64",
-                      "type": "integer"
+                      "type": "integer",
+                      "nullable": true
                     },
                     "serverIp": {
-                      "type": "string"
+                      "type": "string",
+                      "nullable": true
                     },
                     "startupExample": {
-                      "type": "boolean"
+                      "type": "boolean",
+                      "nullable": true
                     },
                     "startupHistory": {
                       "items": {
@@ -42503,7 +42680,8 @@
                         },
                         "type": "object"
                       },
-                      "type": "array"
+                      "type": "array",
+                      "nullable": true
                     },
                     "status": {
                       "format": "int32",
@@ -42531,7 +42709,8 @@
                           "type": "boolean"
                         }
                       },
-                      "type": "object"
+                      "type": "object",
+                      "nullable": true
                     },
                     "type": {
                       "format": "int32",
@@ -42542,7 +42721,8 @@
                     },
                     "updateTime": {
                       "format": "int64",
-                      "type": "integer"
+                      "type": "integer",
+                      "nullable": true
                     }
                   },
                   "type": "object"
@@ -42552,11 +42732,13 @@
                 }
               },
               "type": "object"
-            }
+            },
+            "itemSchema": {}
           },
           {
             "code": 401,
             "contentType": "json",
+            "mediaType": "",
             "headers": [],
             "schema": {
               "type": "object",
@@ -42569,7 +42751,8 @@
                   "type": "string"
                 }
               }
-            }
+            },
+            "itemSchema": {}
           }
         ]
       },
@@ -52405,6 +52588,7 @@
           {
             "code": 200,
             "contentType": "json",
+            "mediaType": "",
             "headers": [],
             "schema": {
               "properties": {
@@ -52423,7 +52607,8 @@
                           },
                           "alarmLevel": {
                             "format": "int32",
-                            "type": "integer"
+                            "type": "integer",
+                            "nullable": true
                           },
                           "alarmTime": {
                             "format": "int64",
@@ -52463,11 +52648,13 @@
                 }
               },
               "type": "object"
-            }
+            },
+            "itemSchema": {}
           },
           {
             "code": 401,
             "contentType": "json",
+            "mediaType": "",
             "headers": [],
             "schema": {
               "type": "object",
@@ -52480,7 +52667,8 @@
                   "type": "string"
                 }
               }
-            }
+            },
+            "itemSchema": {}
           }
         ]
       },
@@ -52509,6 +52697,7 @@
           {
             "code": 200,
             "contentType": "json",
+            "mediaType": "",
             "headers": [],
             "schema": {
               "properties": {
@@ -52524,7 +52713,8 @@
                     },
                     "alarmLevel": {
                       "format": "int32",
-                      "type": "integer"
+                      "type": "integer",
+                      "nullable": true
                     },
                     "alarmTime": {
                       "format": "int64",
@@ -52555,11 +52745,13 @@
                 }
               },
               "type": "object"
-            }
+            },
+            "itemSchema": {}
           },
           {
             "code": 401,
             "contentType": "json",
+            "mediaType": "",
             "headers": [],
             "schema": {
               "type": "object",
@@ -52572,7 +52764,8 @@
                   "type": "string"
                 }
               }
-            }
+            },
+            "itemSchema": {}
           }
         ]
       },
@@ -53448,31 +53641,39 @@
                     "playUrls": {
                       "properties": {
                         "hls": {
-                          "type": "string"
+                          "type": "string",
+                          "nullable": true
                         },
                         "httpFlv": {
-                          "type": "string"
+                          "type": "string",
+                          "nullable": true
                         },
                         "httpFmp4": {
-                          "type": "string"
+                          "type": "string",
+                          "nullable": true
                         },
                         "httpTs": {
-                          "type": "string"
+                          "type": "string",
+                          "nullable": true
                         },
                         "rtmp": {
-                          "type": "string"
+                          "type": "string",
+                          "nullable": true
                         },
                         "rtsp": {
                           "type": "string"
                         },
                         "wsFlv": {
-                          "type": "string"
+                          "type": "string",
+                          "nullable": true
                         },
                         "wsFmp4": {
-                          "type": "string"
+                          "type": "string",
+                          "nullable": true
                         },
                         "wsTs": {
-                          "type": "string"
+                          "type": "string",
+                          "nullable": true
                         }
                       },
                       "type": "object"
@@ -53521,6 +53722,7 @@
           {
             "code": 403,
             "contentType": "json",
+            "mediaType": "",
             "headers": [],
             "schema": {
               "type": "object",
@@ -53533,7 +53735,8 @@
                   "type": "string"
                 }
               }
-            }
+            },
+            "itemSchema": {}
           }
         ]
       },
@@ -80755,10 +80958,12 @@
                           "type": "string"
                         }
                       },
-                      "type": "object"
+                      "type": "object",
+                      "nullable": true
                     },
                     "bizKey": {
-                      "type": "string"
+                      "type": "string",
+                      "nullable": true
                     },
                     "cancelledCount": {
                       "format": "int32",
@@ -80772,14 +80977,16 @@
                     },
                     "completedTime": {
                       "format": "int64",
-                      "type": "integer"
+                      "type": "integer",
+                      "nullable": true
                     },
                     "createTime": {
                       "format": "int64",
                       "type": "integer"
                     },
                     "description": {
-                      "type": "string"
+                      "type": "string",
+                      "nullable": true
                     },
                     "failedCount": {
                       "format": "int32",
@@ -80787,7 +80994,8 @@
                     },
                     "intervalSeconds": {
                       "format": "int64",
-                      "type": "integer"
+                      "type": "integer",
+                      "nullable": true
                     },
                     "lastExecuteTime": {
                       "format": "int64",
@@ -80797,10 +81005,12 @@
                       "type": "string"
                     },
                     "lastFailureCode": {
-                      "type": "string"
+                      "type": "string",
+                      "nullable": true
                     },
                     "lastFailureMessage": {
-                      "type": "string"
+                      "type": "string",
+                      "nullable": true
                     },
                     "missedCount": {
                       "format": "int32",
@@ -80808,16 +81018,20 @@
                     },
                     "nextPlanTime": {
                       "format": "int64",
-                      "type": "integer"
+                      "type": "integer",
+                      "nullable": true
                     },
                     "organizationId": {
-                      "type": "string"
+                      "type": "string",
+                      "nullable": true
                     },
                     "originExecutionId": {
-                      "type": "string"
+                      "type": "string",
+                      "nullable": true
                     },
                     "originTaskId": {
-                      "type": "string"
+                      "type": "string",
+                      "nullable": true
                     },
                     "ownerId": {
                       "type": "string"
@@ -80838,7 +81052,8 @@
                       "type": "integer"
                     },
                     "progressMessage": {
-                      "type": "string"
+                      "type": "string",
+                      "nullable": true
                     },
                     "progressRevision": {
                       "format": "int64",
@@ -80849,21 +81064,26 @@
                       "type": "integer"
                     },
                     "resultRefId": {
-                      "type": "string"
+                      "type": "string",
+                      "nullable": true
                     },
                     "resultRefType": {
-                      "type": "string"
+                      "type": "string",
+                      "nullable": true
                     },
                     "resultSummary": {
-                      "type": "string"
+                      "type": "string",
+                      "nullable": true
                     },
                     "scheduleEndTime": {
                       "format": "int64",
-                      "type": "integer"
+                      "type": "integer",
+                      "nullable": true
                     },
                     "scheduleStartTime": {
                       "format": "int64",
-                      "type": "integer"
+                      "type": "integer",
+                      "nullable": true
                     },
                     "scheduleVersion": {
                       "format": "int32",
@@ -80954,6 +81174,7 @@
           {
             "code": 409,
             "contentType": "json",
+            "mediaType": "",
             "headers": [],
             "schema": {
               "type": "object",
@@ -80966,11 +81187,13 @@
                   "type": "string"
                 }
               }
-            }
+            },
+            "itemSchema": {}
           },
           {
             "code": 403,
             "contentType": "json",
+            "mediaType": "",
             "headers": [],
             "schema": {
               "type": "object",
@@ -80983,7 +81206,8 @@
                   "type": "string"
                 }
               }
-            }
+            },
+            "itemSchema": {}
           }
         ]
       },
@@ -87734,10 +87958,12 @@
                           "type": "string"
                         }
                       },
-                      "type": "object"
+                      "type": "object",
+                      "nullable": true
                     },
                     "bizKey": {
-                      "type": "string"
+                      "type": "string",
+                      "nullable": true
                     },
                     "cancelledCount": {
                       "format": "int32",
@@ -87751,14 +87977,16 @@
                     },
                     "completedTime": {
                       "format": "int64",
-                      "type": "integer"
+                      "type": "integer",
+                      "nullable": true
                     },
                     "createTime": {
                       "format": "int64",
                       "type": "integer"
                     },
                     "description": {
-                      "type": "string"
+                      "type": "string",
+                      "nullable": true
                     },
                     "failedCount": {
                       "format": "int32",
@@ -87766,7 +87994,8 @@
                     },
                     "intervalSeconds": {
                       "format": "int64",
-                      "type": "integer"
+                      "type": "integer",
+                      "nullable": true
                     },
                     "lastExecuteTime": {
                       "format": "int64",
@@ -87776,10 +88005,12 @@
                       "type": "string"
                     },
                     "lastFailureCode": {
-                      "type": "string"
+                      "type": "string",
+                      "nullable": true
                     },
                     "lastFailureMessage": {
-                      "type": "string"
+                      "type": "string",
+                      "nullable": true
                     },
                     "missedCount": {
                       "format": "int32",
@@ -87787,16 +88018,20 @@
                     },
                     "nextPlanTime": {
                       "format": "int64",
-                      "type": "integer"
+                      "type": "integer",
+                      "nullable": true
                     },
                     "organizationId": {
-                      "type": "string"
+                      "type": "string",
+                      "nullable": true
                     },
                     "originExecutionId": {
-                      "type": "string"
+                      "type": "string",
+                      "nullable": true
                     },
                     "originTaskId": {
-                      "type": "string"
+                      "type": "string",
+                      "nullable": true
                     },
                     "ownerId": {
                       "type": "string"
@@ -87817,7 +88052,8 @@
                       "type": "integer"
                     },
                     "progressMessage": {
-                      "type": "string"
+                      "type": "string",
+                      "nullable": true
                     },
                     "progressRevision": {
                       "format": "int64",
@@ -87828,21 +88064,26 @@
                       "type": "integer"
                     },
                     "resultRefId": {
-                      "type": "string"
+                      "type": "string",
+                      "nullable": true
                     },
                     "resultRefType": {
-                      "type": "string"
+                      "type": "string",
+                      "nullable": true
                     },
                     "resultSummary": {
-                      "type": "string"
+                      "type": "string",
+                      "nullable": true
                     },
                     "scheduleEndTime": {
                       "format": "int64",
-                      "type": "integer"
+                      "type": "integer",
+                      "nullable": true
                     },
                     "scheduleStartTime": {
                       "format": "int64",
-                      "type": "integer"
+                      "type": "integer",
+                      "nullable": true
                     },
                     "scheduleVersion": {
                       "format": "int32",
@@ -87933,6 +88174,7 @@
           {
             "code": 403,
             "contentType": "json",
+            "mediaType": "",
             "headers": [],
             "schema": {
               "type": "object",
@@ -87945,7 +88187,8 @@
                   "type": "string"
                 }
               }
-            }
+            },
+            "itemSchema": {}
           }
         ]
       },
@@ -88204,10 +88447,12 @@
                       "items": {
                         "properties": {
                           "actorId": {
-                            "type": "string"
+                            "type": "string",
+                            "nullable": true
                           },
                           "actorType": {
-                            "type": "string"
+                            "type": "string",
+                            "nullable": true
                           },
                           "attemptNo": {
                             "format": "int32",
@@ -88226,10 +88471,12 @@
                             "type": "string"
                           },
                           "failureCode": {
-                            "type": "string"
+                            "type": "string",
+                            "nullable": true
                           },
                           "failureMessage": {
-                            "type": "string"
+                            "type": "string",
+                            "nullable": true
                           },
                           "fromState": {
                             "type": "string"
@@ -88240,14 +88487,17 @@
                           },
                           "progressCurrent": {
                             "format": "int64",
-                            "type": "integer"
+                            "type": "integer",
+                            "nullable": true
                           },
                           "progressMessage": {
-                            "type": "string"
+                            "type": "string",
+                            "nullable": true
                           },
                           "progressTotal": {
                             "format": "int64",
-                            "type": "integer"
+                            "type": "integer",
+                            "nullable": true
                           },
                           "taskId": {
                             "type": "string"
@@ -88264,7 +88514,8 @@
                       "type": "string"
                     },
                     "failureCode": {
-                      "type": "string"
+                      "type": "string",
+                      "nullable": true
                     },
                     "failureMessage": {
                       "type": "string",
@@ -88272,7 +88523,8 @@
                     },
                     "finishedAt": {
                       "format": "int64",
-                      "type": "integer"
+                      "type": "integer",
+                      "nullable": true
                     },
                     "heartbeatAt": {
                       "format": "int64",
@@ -88306,7 +88558,8 @@
                     },
                     "progressTotal": {
                       "format": "int64",
-                      "type": "integer"
+                      "type": "integer",
+                      "nullable": true
                     },
                     "resultRefId": {
                       "type": "string",
@@ -88333,7 +88586,8 @@
                     },
                     "startedAt": {
                       "format": "int64",
-                      "type": "integer"
+                      "type": "integer",
+                      "nullable": true
                     },
                     "state": {
                       "type": "string"
@@ -88393,6 +88647,7 @@
           {
             "code": 403,
             "contentType": "json",
+            "mediaType": "",
             "headers": [],
             "schema": {
               "type": "object",
@@ -88405,7 +88660,8 @@
                   "type": "string"
                 }
               }
-            }
+            },
+            "itemSchema": {}
           }
         ]
       },

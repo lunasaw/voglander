@@ -90,24 +90,58 @@ def added_routes(base):
 DEFERRED = re.compile(r'/(?:synthetic-vision|vision|vision-evidence|tianyan)(?:/|$)')
 
 
-def check_response_statuses(endpoints, spec, rules):
+def check_fields(value, schema, definitions, path):
+    """Check the declared JSON fields without printing data from the response."""
+    if '$ref' in schema:
+        name = schema['$ref'].removeprefix('#/definitions/')
+        require(name in definitions, f'{path}: unresolved schema reference')
+        schema = definitions[name]
+    kind = schema.get('type')
+    if value is None:
+        require(not kind or schema.get('nullable'), f'{path}: unexpected null')
+        return
+    types = {'integer': (int,), 'number': (int, float), 'boolean': (bool,),
+             'object': (dict,), 'string': (str,), 'array': (list,)}
+    if kind in types:
+        require(type(value) in types[kind], f'{path}: expected {kind}')
+    if 'enum' in schema:
+        require(value in schema['enum'], f'{path}: unexpected enum member')
+    if isinstance(value, dict):
+        for key in schema.get('required', []):
+            require(key in value, f'{path}.{key}: missing required field')
+        for key, child in schema.get('properties', {}).items():
+            if key in value:
+                check_fields(value[key], child, definitions, f'{path}.{key}')
+    if isinstance(value, list) and 'items' in schema:
+        for item in value:
+            check_fields(item, schema['items'], definitions, path + '[]')
+
+
+def check_response_statuses(endpoints, spec, rules, bindings):
+    # Deferred pages also use shared endpoints, notably the device map.
+    active = {v for k, v in bindings.items() if not re.match(
+        r'^(?:page:(?:SyntheticFaceRoute|Vision\w+|TianyanWorkbench)|legacy:vision-tasks-smoke):', k)}
     counts = {'contract': 0, 'replay': 0}
     for mock_id, rule in rules.items():
         endpoint = endpoints[rule['apiDetailId']]
-        if DEFERRED.search(endpoint['path']):
+        if mock_id not in active or DEFERRED.search(endpoint['path']):
             continue
         if 'replayOnly' in rule:
-            require(rule['replayOnly'] in ('history', 'fault', 'legacy', 'preview'),
+            require(rule['replayOnly'] in ('history', 'fault', 'legacy', 'preview', 'projection'),
                     f'Unknown replay category for Mock {mock_id}')
             counts['replay'] += 1
             continue
         status = rule['response']['code']
         responses = spec['operations'][str(endpoint['id'])]['responses']
-        require(any(r['code'] == status for r in responses),
+        matched = next((row for row in responses if row['code'] == status), None)
+        require(matched is not None,
                 f'Undeclared HTTP {status} for Mock {mock_id} on {endpoint["path"]}')
+        if rule['response']['bodyType'] == 'json':
+            value = parse(rule['response']['bodyData'])
+            check_fields(value, matched['schema'], spec['definitions'], f'Mock {mock_id}')
         counts['contract'] += 1
     require(counts['contract'], 'No contract responses')
-    print(counts['contract'], 'declared HTTP responses,', counts['replay'], 'UI-only replay rules')
+    print(counts['contract'], 'declared HTTP responses,', counts['replay'], 'replay or projection rules')
 
 
 def verify(files, *, expected=None, base=None):
@@ -154,7 +188,7 @@ def verify(files, *, expected=None, base=None):
         check_routes(active, additions)
         print(len(additions), 'new API baseline routes')
     check_device_export(rules)
-    check_response_statuses(endpoints, spec, rules)
+    check_response_statuses(endpoints, spec, rules, data['bindings'])
     print(data['version'], digest, len(endpoints), 'operations,', len(rules), 'Mocks,',
           len(routes), 'runtime routes, 12 device export samples')
 
