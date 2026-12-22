@@ -5,6 +5,10 @@ description: Voglander 后端开发与交验入口。用于功能、修复、重
 
 # 从一句需求到验收
 
+先按[公共协作 Skill](../contract-collaboration/SKILL.md)识别提供方和消费方。新接口先按[共享契约流程](../../../docs/development/apifox-contract.md)评审并交接，冻结输入与生产实现分开提交。前端、后端分别合入同版快照后独立开发，运行 `python3 -B scripts/backend-regression/shared_contract.py` 核对本仓锁、路由与样例，随后用进程内用例核对实际行为。功能回放不做视觉验收。
+
+跨仓变更在[交接单](references/operations.md)逐项列出实际依赖。国标、ONVIF 及媒体封装分别核对 Sip-Proxy、Onvif-Proxy 和 zlm-spring-boot-starter 的 Maven 坐标、版本及调用方向。与模拟器按设备行为和场景 ID 对应，独立验收用本仓隔离替身，不依赖模拟器启动。需要上游修复时把最小复现交给对应仓库，在本仓另测适配和失败回读。保持 API-01 的独立决策与兼容要求。
+
 从仓库根目录看 AGENTS.md、git status --short -uall 和[规范索引](../../../docs/development/README.md)。区分已有修改和本单增量。按下表匹配意图及实际调用链，合并命中行，同阶段、同候选、同执行者和输入下去重，保留红绿复验与独立 QA。专项可直接进入，完成后交回当前任务，不递归路由。
 
 纯文档直接走末行。仅排障、交接或独立验收时按下文的验收范围选专项，不加载无关架构资料。业务改动和审查先按[架构分析](references/impact.md)查源码。按[工作流](../../../docs/development/workflow.md)调研，功能开发给出 Check（范围、已核实的类#方法、外部行为、拟选门禁与场景、风险与待决项），等确认再设计、自审、从底向上红绿重构。沿用已确认决定。未指定的上限、权限、空值等先查同域约定，区分建议和既有事实，不凭空设默认值。小 Bug 先锁定原失败和影响。审查只按真实差异列位置、严重度、复现和测试缺口，不擅改。只读任务给出拟执行项，不能记作实跑。
