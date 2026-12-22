@@ -162,8 +162,7 @@ public class MenuWebAssembler {
         }
         dto.setMeta(meta);
 
-        // 默认启用状态
-        dto.setStatus(1);
+        dto.setStatus(menuReq.getStatus() == null ? 1 : menuReq.getStatus());
 
         return dto;
     }
@@ -182,7 +181,7 @@ public class MenuWebAssembler {
         MenuResp resp = new MenuResp();
         resp.setId(menuDTO.getId());
         resp.setAuthCode(menuDTO.getPermission());
-        resp.setName(menuDTO.getMenuName());
+        resp.setName(StringUtils.defaultIfBlank(menuDTO.getMenuCode(), menuDTO.getMenuName()));
         resp.setPath(menuDTO.getPath());
         resp.setComponent(menuDTO.getComponent());
         resp.setPid(menuDTO.getParentId() != null ? menuDTO.getParentId() : 0L);
