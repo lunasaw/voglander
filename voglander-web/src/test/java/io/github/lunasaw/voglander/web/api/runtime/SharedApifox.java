@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
+import java.util.stream.StreamSupport;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -25,11 +26,29 @@ public final class SharedApifox {
 
     public static Response response(int mockId, String method, String path) {
         JsonNode rule = find("mocks", mockId);
-        JsonNode endpoint = find("endpoints", rule.required("apiDetailId").intValue());
+        assertFalse(rule.has("replayOnly"), "Replay-only Mock cannot establish a contract: " + mockId);
+        int endpointId = rule.required("apiDetailId").intValue();
+        JsonNode endpoint = find("endpoints", endpointId);
         assertTrue(method.equalsIgnoreCase(endpoint.required("method").textValue()), "Apifox method mismatch");
         assertEquals(path, endpoint.required("path").textValue(), "Apifox route mismatch");
         JsonNode response = rule.required("response");
-        return new Response(response.required("code").intValue(), response.required("bodyData").textValue());
+        JsonNode status = response.required("code");
+        JsonNode responses = CONTRACT.requiredAt("/spec/operations/" + endpointId + "/responses");
+        assertTrue(StreamSupport.stream(responses.spliterator(), false)
+            .anyMatch(entry -> entry.required("code").equals(status)), "Undeclared HTTP status for Mock " + mockId);
+        return new Response(status.intValue(), response.required("bodyData").textValue());
+    }
+
+    static byte[] enumRequest(int endpointId, String field, String value) throws IOException {
+        JsonNode options = CONTRACT.requiredAt("/spec/operations/" + endpointId
+            + "/requestBody/schema/properties/" + field + "/enum");
+        var mapper = new ObjectMapper();
+        for (JsonNode option : options) {
+            if (value.equals(option.textValue())) {
+                return mapper.writeValueAsBytes(mapper.createObjectNode().set(field, option));
+            }
+        }
+        throw new AssertionError("Missing Apifox request option " + field + "=" + value);
     }
 
     private static JsonNode find(String collection, int id) {

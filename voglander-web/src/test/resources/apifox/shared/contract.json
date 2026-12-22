@@ -1,8 +1,8 @@
 {
   "projectId": 6629203,
   "branchId": 6336767,
-  "version": "vog-shared-fd5ef3f91474d686",
-  "exportSha256": "472d2f4537137e7d59dcfb57204a758e4bfdcc52392df2cf36dea45aa4f0631a",
+  "version": "vog-shared-deaf258b0a1f541f",
+  "exportSha256": "f911221d6250366f0b036a30b4def993539762cff880d86d7e7e05d0644c7d1e",
   "endpoints": [
     {
       "id": 468952793,
@@ -8197,6 +8197,7 @@
     {
       "id": 17899889,
       "apiDetailId": 547546952,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 403,
@@ -8325,6 +8326,7 @@
     {
       "id": 17899897,
       "apiDetailId": 547546724,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 500,
@@ -8469,6 +8471,7 @@
     {
       "id": 17899906,
       "apiDetailId": 468952934,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 403,
@@ -8533,6 +8536,7 @@
     {
       "id": 17899910,
       "apiDetailId": 468952862,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -8757,6 +8761,7 @@
     {
       "id": 17899924,
       "apiDetailId": 468952926,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -8981,6 +8986,7 @@
     {
       "id": 17899938,
       "apiDetailId": 547547052,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 503,
@@ -9157,6 +9163,7 @@
     {
       "id": 17899949,
       "apiDetailId": 547547056,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 403,
@@ -9237,6 +9244,7 @@
     {
       "id": 17899954,
       "apiDetailId": 547546926,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 400,
@@ -9301,6 +9309,7 @@
     {
       "id": 17899958,
       "apiDetailId": 547561423,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -9317,6 +9326,7 @@
     {
       "id": 17899959,
       "apiDetailId": 547561423,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -9733,6 +9743,7 @@
     {
       "id": 17899985,
       "apiDetailId": 468965183,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -9829,6 +9840,7 @@
     {
       "id": 17899991,
       "apiDetailId": 468952876,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -9861,6 +9873,7 @@
     {
       "id": 17899993,
       "apiDetailId": 468952880,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -9941,6 +9954,7 @@
     {
       "id": 17899998,
       "apiDetailId": 468965171,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -9957,6 +9971,7 @@
     {
       "id": 17899999,
       "apiDetailId": 468965173,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -10037,6 +10052,7 @@
     {
       "id": 17900004,
       "apiDetailId": 468965171,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -10053,6 +10069,7 @@
     {
       "id": 17900005,
       "apiDetailId": 468965173,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -10117,6 +10134,7 @@
     {
       "id": 17900009,
       "apiDetailId": 547547041,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -10261,6 +10279,7 @@
     {
       "id": 17900018,
       "apiDetailId": 468952916,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -10405,6 +10424,7 @@
     {
       "id": 17900027,
       "apiDetailId": 468952903,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -10549,6 +10569,7 @@
     {
       "id": 17900036,
       "apiDetailId": 547546720,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -10565,6 +10586,7 @@
     {
       "id": 17900037,
       "apiDetailId": 547547037,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -10789,6 +10811,7 @@
     {
       "id": 17900051,
       "apiDetailId": 547546900,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 503,
@@ -10853,6 +10876,7 @@
     {
       "id": 17900055,
       "apiDetailId": 547546714,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 403,
@@ -10917,6 +10941,7 @@
     {
       "id": 17900059,
       "apiDetailId": 469366482,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 404,
@@ -10949,6 +10974,7 @@
     {
       "id": 17900061,
       "apiDetailId": 547579766,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -10981,6 +11007,7 @@
     {
       "id": 17900063,
       "apiDetailId": 547579764,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -10997,6 +11024,7 @@
     {
       "id": 17900064,
       "apiDetailId": 547579764,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -11077,6 +11105,7 @@
     {
       "id": 17900069,
       "apiDetailId": 468952926,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -11125,6 +11154,7 @@
     {
       "id": 17900072,
       "apiDetailId": 547546722,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 403,
@@ -11157,6 +11187,7 @@
     {
       "id": 17900074,
       "apiDetailId": 547546686,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -11173,6 +11204,7 @@
     {
       "id": 17900075,
       "apiDetailId": 547546709,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -11189,6 +11221,7 @@
     {
       "id": 17900076,
       "apiDetailId": 547546678,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -11205,6 +11238,7 @@
     {
       "id": 17900077,
       "apiDetailId": 547546681,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -11317,6 +11351,7 @@
     {
       "id": 17900084,
       "apiDetailId": 547546756,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 503,
@@ -11397,6 +11432,7 @@
     {
       "id": 17900089,
       "apiDetailId": 547547018,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -11413,6 +11449,7 @@
     {
       "id": 17900090,
       "apiDetailId": 547547018,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -11429,6 +11466,7 @@
     {
       "id": 17900091,
       "apiDetailId": 547546678,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -11445,6 +11483,7 @@
     {
       "id": 17900092,
       "apiDetailId": 547547017,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -11461,6 +11500,7 @@
     {
       "id": 17900093,
       "apiDetailId": 547547018,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 503,
@@ -11493,6 +11533,7 @@
     {
       "id": 17900095,
       "apiDetailId": 468952853,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -11573,6 +11614,7 @@
     {
       "id": 17900100,
       "apiDetailId": 547547018,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -11589,6 +11631,7 @@
     {
       "id": 17900101,
       "apiDetailId": 547547018,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -11605,6 +11648,7 @@
     {
       "id": 17900102,
       "apiDetailId": 547546678,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -11621,6 +11665,7 @@
     {
       "id": 17900103,
       "apiDetailId": 547547017,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -11637,6 +11682,7 @@
     {
       "id": 17900104,
       "apiDetailId": 547547018,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 503,
@@ -11669,6 +11715,7 @@
     {
       "id": 17900106,
       "apiDetailId": 468952820,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -11685,6 +11732,7 @@
     {
       "id": 17900107,
       "apiDetailId": 468952820,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -11717,6 +11765,7 @@
     {
       "id": 17900109,
       "apiDetailId": 547546686,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -11733,6 +11782,7 @@
     {
       "id": 17900110,
       "apiDetailId": 547546709,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -11749,6 +11799,7 @@
     {
       "id": 17900111,
       "apiDetailId": 547546678,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -11765,6 +11816,7 @@
     {
       "id": 17900112,
       "apiDetailId": 547546681,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -11781,6 +11833,7 @@
     {
       "id": 17900113,
       "apiDetailId": 547546686,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -11797,6 +11850,7 @@
     {
       "id": 17900114,
       "apiDetailId": 547546709,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -11813,6 +11867,7 @@
     {
       "id": 17900115,
       "apiDetailId": 547546708,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -11829,6 +11884,7 @@
     {
       "id": 17900116,
       "apiDetailId": 547546710,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -11845,6 +11901,7 @@
     {
       "id": 17900117,
       "apiDetailId": 547546679,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -11861,6 +11918,7 @@
     {
       "id": 17900118,
       "apiDetailId": 547546679,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -11877,6 +11935,7 @@
     {
       "id": 17900119,
       "apiDetailId": 547546680,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -11893,6 +11952,7 @@
     {
       "id": 17900120,
       "apiDetailId": 547547019,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -11925,6 +11985,7 @@
     {
       "id": 17900122,
       "apiDetailId": 547547019,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -11941,6 +12002,7 @@
     {
       "id": 17900123,
       "apiDetailId": 547546676,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -11957,6 +12019,7 @@
     {
       "id": 17900124,
       "apiDetailId": 547546677,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -11973,6 +12036,7 @@
     {
       "id": 17900125,
       "apiDetailId": 547546684,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -12005,6 +12069,7 @@
     {
       "id": 17900127,
       "apiDetailId": 547546684,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -12021,6 +12086,7 @@
     {
       "id": 17900128,
       "apiDetailId": 547547021,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -12037,6 +12103,7 @@
     {
       "id": 17900129,
       "apiDetailId": 547547021,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -12069,6 +12136,7 @@
     {
       "id": 17900131,
       "apiDetailId": 547546685,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -12101,6 +12169,7 @@
     {
       "id": 17900133,
       "apiDetailId": 547546684,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -12117,6 +12186,7 @@
     {
       "id": 17900134,
       "apiDetailId": 547546684,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -12149,6 +12219,7 @@
     {
       "id": 17900136,
       "apiDetailId": 547546678,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -12165,6 +12236,7 @@
     {
       "id": 17900137,
       "apiDetailId": 547546678,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -12181,6 +12253,7 @@
     {
       "id": 17900138,
       "apiDetailId": 547546678,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -12197,6 +12270,7 @@
     {
       "id": 17900139,
       "apiDetailId": 547546677,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 503,
@@ -12213,6 +12287,7 @@
     {
       "id": 17900140,
       "apiDetailId": 547546677,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -12229,6 +12304,7 @@
     {
       "id": 17900141,
       "apiDetailId": 547546677,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -12261,6 +12337,7 @@
     {
       "id": 17900143,
       "apiDetailId": 547546681,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -12277,6 +12354,7 @@
     {
       "id": 17900144,
       "apiDetailId": 547546681,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -12293,6 +12371,7 @@
     {
       "id": 17900145,
       "apiDetailId": 547546681,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -12341,6 +12420,7 @@
     {
       "id": 17900148,
       "apiDetailId": 547546683,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -12357,6 +12437,7 @@
     {
       "id": 17900149,
       "apiDetailId": 547546682,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -12373,6 +12454,7 @@
     {
       "id": 17900150,
       "apiDetailId": 547546686,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -12389,6 +12471,7 @@
     {
       "id": 17900151,
       "apiDetailId": 547546709,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -12405,6 +12488,7 @@
     {
       "id": 17900152,
       "apiDetailId": 547547019,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -12421,6 +12505,7 @@
     {
       "id": 17900153,
       "apiDetailId": 547546679,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -12453,6 +12538,7 @@
     {
       "id": 17900155,
       "apiDetailId": 547546681,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 503,
@@ -12469,6 +12555,7 @@
     {
       "id": 17900156,
       "apiDetailId": 547546683,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 503,
@@ -12485,6 +12572,7 @@
     {
       "id": 17900157,
       "apiDetailId": 468952848,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -12533,6 +12621,7 @@
     {
       "id": 17900160,
       "apiDetailId": 468952848,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -12549,6 +12638,7 @@
     {
       "id": 17900161,
       "apiDetailId": 468952849,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -12613,6 +12703,7 @@
     {
       "id": 17900165,
       "apiDetailId": 468952892,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -12677,6 +12768,7 @@
     {
       "id": 17900169,
       "apiDetailId": 468952829,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -12693,6 +12785,7 @@
     {
       "id": 17900170,
       "apiDetailId": 468952829,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -12709,6 +12802,7 @@
     {
       "id": 17900171,
       "apiDetailId": 468952829,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -12725,6 +12819,7 @@
     {
       "id": 17900172,
       "apiDetailId": 468952829,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -12741,6 +12836,7 @@
     {
       "id": 17900173,
       "apiDetailId": 468952889,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -12757,6 +12853,7 @@
     {
       "id": 17900174,
       "apiDetailId": 468952829,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -12773,6 +12870,7 @@
     {
       "id": 17900175,
       "apiDetailId": 468952829,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -12805,6 +12903,7 @@
     {
       "id": 17900177,
       "apiDetailId": 468952832,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -12837,6 +12936,7 @@
     {
       "id": 17900179,
       "apiDetailId": 468952821,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -12869,6 +12969,7 @@
     {
       "id": 17900181,
       "apiDetailId": 468952821,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -12885,6 +12986,7 @@
     {
       "id": 17900182,
       "apiDetailId": 468952821,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -12901,6 +13003,7 @@
     {
       "id": 17900183,
       "apiDetailId": 468952829,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -12949,6 +13052,7 @@
     {
       "id": 17900186,
       "apiDetailId": 468952821,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -13205,6 +13309,7 @@
     {
       "id": 17900202,
       "apiDetailId": 547546710,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 503,
@@ -13269,6 +13374,7 @@
     {
       "id": 17900206,
       "apiDetailId": 547546681,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -13285,6 +13391,7 @@
     {
       "id": 17900207,
       "apiDetailId": 547546681,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -13301,6 +13408,7 @@
     {
       "id": 17900208,
       "apiDetailId": 547546681,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -13317,6 +13425,7 @@
     {
       "id": 17900209,
       "apiDetailId": 547546681,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -13381,6 +13490,7 @@
     {
       "id": 17900213,
       "apiDetailId": 547546683,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -13397,6 +13507,7 @@
     {
       "id": 17900214,
       "apiDetailId": 547546682,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -13445,6 +13556,7 @@
     {
       "id": 17900217,
       "apiDetailId": 547546679,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 503,
@@ -14645,6 +14757,7 @@
     {
       "id": 17900292,
       "apiDetailId": 468952853,
+      "replayOnly": "legacy",
       "conditions": [],
       "response": {
         "code": 200,
@@ -14661,6 +14774,7 @@
     {
       "id": 17900293,
       "apiDetailId": 468952856,
+      "replayOnly": "legacy",
       "conditions": [],
       "response": {
         "code": 200,
@@ -14677,6 +14791,7 @@
     {
       "id": 17900294,
       "apiDetailId": 468952820,
+      "replayOnly": "legacy",
       "conditions": [],
       "response": {
         "code": 200,
@@ -14693,6 +14808,7 @@
     {
       "id": 17900295,
       "apiDetailId": 468952888,
+      "replayOnly": "legacy",
       "conditions": [],
       "response": {
         "code": 200,
@@ -14869,6 +14985,7 @@
     {
       "id": 17900306,
       "apiDetailId": 547547057,
+      "replayOnly": "legacy",
       "conditions": [],
       "response": {
         "code": 200,
@@ -14885,6 +15002,7 @@
     {
       "id": 17900307,
       "apiDetailId": 547561423,
+      "replayOnly": "legacy",
       "conditions": [],
       "response": {
         "code": 200,
@@ -14933,6 +15051,7 @@
     {
       "id": 17900310,
       "apiDetailId": 468952853,
+      "replayOnly": "legacy",
       "conditions": [],
       "response": {
         "code": 200,
@@ -14949,6 +15068,7 @@
     {
       "id": 17900311,
       "apiDetailId": 468952856,
+      "replayOnly": "legacy",
       "conditions": [],
       "response": {
         "code": 200,
@@ -14965,6 +15085,7 @@
     {
       "id": 17900312,
       "apiDetailId": 468952820,
+      "replayOnly": "legacy",
       "conditions": [],
       "response": {
         "code": 200,
@@ -14981,6 +15102,7 @@
     {
       "id": 17900313,
       "apiDetailId": 468952888,
+      "replayOnly": "legacy",
       "conditions": [],
       "response": {
         "code": 200,
@@ -14997,6 +15119,7 @@
     {
       "id": 17900314,
       "apiDetailId": 547547059,
+      "replayOnly": "legacy",
       "conditions": [],
       "response": {
         "code": 200,
@@ -15013,6 +15136,7 @@
     {
       "id": 17900315,
       "apiDetailId": 547547057,
+      "replayOnly": "legacy",
       "conditions": [],
       "response": {
         "code": 200,
@@ -15029,6 +15153,7 @@
     {
       "id": 17900316,
       "apiDetailId": 547547056,
+      "replayOnly": "legacy",
       "conditions": [],
       "response": {
         "code": 200,
@@ -15045,6 +15170,7 @@
     {
       "id": 17900317,
       "apiDetailId": 547546928,
+      "replayOnly": "legacy",
       "conditions": [],
       "response": {
         "code": 200,
@@ -15061,6 +15187,7 @@
     {
       "id": 17900318,
       "apiDetailId": 547546926,
+      "replayOnly": "legacy",
       "conditions": [],
       "response": {
         "code": 200,
@@ -15077,6 +15204,7 @@
     {
       "id": 17900319,
       "apiDetailId": 547547061,
+      "replayOnly": "legacy",
       "conditions": [],
       "response": {
         "code": 200,
@@ -15093,6 +15221,7 @@
     {
       "id": 17900320,
       "apiDetailId": 547547061,
+      "replayOnly": "legacy",
       "conditions": [],
       "response": {
         "code": 403,
@@ -15109,6 +15238,7 @@
     {
       "id": 17900321,
       "apiDetailId": 547547061,
+      "replayOnly": "legacy",
       "conditions": [],
       "response": {
         "code": 404,
@@ -15125,6 +15255,7 @@
     {
       "id": 17900322,
       "apiDetailId": 547547061,
+      "replayOnly": "legacy",
       "conditions": [],
       "response": {
         "code": 401,
@@ -15141,6 +15272,7 @@
     {
       "id": 17900323,
       "apiDetailId": 547547061,
+      "replayOnly": "legacy",
       "conditions": [],
       "response": {
         "code": 200,
@@ -15157,6 +15289,7 @@
     {
       "id": 17900324,
       "apiDetailId": 547546929,
+      "replayOnly": "legacy",
       "conditions": [],
       "response": {
         "code": 200,
@@ -15173,6 +15306,7 @@
     {
       "id": 17900325,
       "apiDetailId": 547546930,
+      "replayOnly": "legacy",
       "conditions": [],
       "response": {
         "code": 503,
@@ -15189,6 +15323,7 @@
     {
       "id": 17900326,
       "apiDetailId": 547546930,
+      "replayOnly": "legacy",
       "conditions": [],
       "response": {
         "code": 200,
@@ -15205,6 +15340,7 @@
     {
       "id": 17900327,
       "apiDetailId": 547546929,
+      "replayOnly": "legacy",
       "conditions": [],
       "response": {
         "code": 200,
@@ -15221,6 +15357,7 @@
     {
       "id": 17900328,
       "apiDetailId": 547546929,
+      "replayOnly": "legacy",
       "conditions": [],
       "response": {
         "code": 200,
@@ -15237,6 +15374,7 @@
     {
       "id": 17900329,
       "apiDetailId": 547547060,
+      "replayOnly": "legacy",
       "conditions": [],
       "response": {
         "code": 200,
@@ -15253,6 +15391,7 @@
     {
       "id": 17900330,
       "apiDetailId": 547546931,
+      "replayOnly": "legacy",
       "conditions": [],
       "response": {
         "code": 200,
@@ -15269,6 +15408,7 @@
     {
       "id": 17900331,
       "apiDetailId": 547546929,
+      "replayOnly": "legacy",
       "conditions": [],
       "response": {
         "code": 200,
@@ -15285,6 +15425,7 @@
     {
       "id": 17900332,
       "apiDetailId": 547547036,
+      "replayOnly": "legacy",
       "conditions": [],
       "response": {
         "code": 200,
@@ -15301,6 +15442,7 @@
     {
       "id": 17900333,
       "apiDetailId": 547547037,
+      "replayOnly": "legacy",
       "conditions": [],
       "response": {
         "code": 200,
@@ -15317,6 +15459,7 @@
     {
       "id": 17900334,
       "apiDetailId": 547547036,
+      "replayOnly": "legacy",
       "conditions": [],
       "response": {
         "code": 200,
@@ -15333,6 +15476,7 @@
     {
       "id": 17900335,
       "apiDetailId": 547546719,
+      "replayOnly": "legacy",
       "conditions": [],
       "response": {
         "code": 200,
@@ -15349,6 +15493,7 @@
     {
       "id": 17900336,
       "apiDetailId": 547546720,
+      "replayOnly": "legacy",
       "conditions": [],
       "response": {
         "code": 409,
@@ -15365,6 +15510,7 @@
     {
       "id": 17900337,
       "apiDetailId": 547546719,
+      "replayOnly": "legacy",
       "conditions": [],
       "response": {
         "code": 200,
@@ -15381,6 +15527,7 @@
     {
       "id": 17900338,
       "apiDetailId": 547546720,
+      "replayOnly": "legacy",
       "conditions": [],
       "response": {
         "code": 200,
@@ -15397,6 +15544,7 @@
     {
       "id": 17900339,
       "apiDetailId": 547546719,
+      "replayOnly": "legacy",
       "conditions": [],
       "response": {
         "code": 200,
@@ -15413,6 +15561,7 @@
     {
       "id": 17900340,
       "apiDetailId": 547547036,
+      "replayOnly": "legacy",
       "conditions": [],
       "response": {
         "code": 200,
@@ -15429,6 +15578,7 @@
     {
       "id": 17900341,
       "apiDetailId": 547547040,
+      "replayOnly": "legacy",
       "conditions": [],
       "response": {
         "code": 200,
@@ -15445,6 +15595,7 @@
     {
       "id": 17900342,
       "apiDetailId": 547547039,
+      "replayOnly": "legacy",
       "conditions": [],
       "response": {
         "code": 200,
@@ -15845,6 +15996,7 @@
     {
       "id": 17900367,
       "apiDetailId": 547557941,
+      "replayOnly": "preview",
       "conditions": [],
       "response": {
         "code": 503,
@@ -16485,6 +16637,7 @@
     {
       "id": 17900407,
       "apiDetailId": 547581539,
+      "replayOnly": "preview",
       "conditions": [],
       "response": {
         "code": 503,
@@ -16565,6 +16718,7 @@
     {
       "id": 17900412,
       "apiDetailId": 547546916,
+      "replayOnly": "preview",
       "conditions": [],
       "response": {
         "code": 503,
@@ -16613,6 +16767,7 @@
     {
       "id": 17900415,
       "apiDetailId": 547547043,
+      "replayOnly": "preview",
       "conditions": [],
       "response": {
         "code": 503,
@@ -16629,6 +16784,7 @@
     {
       "id": 17900416,
       "apiDetailId": 547546917,
+      "replayOnly": "preview",
       "conditions": [],
       "response": {
         "code": 503,
@@ -16693,6 +16849,7 @@
     {
       "id": 17900420,
       "apiDetailId": 547547035,
+      "replayOnly": "preview",
       "conditions": [],
       "response": {
         "code": 503,
@@ -16709,6 +16866,7 @@
     {
       "id": 17900421,
       "apiDetailId": 547546914,
+      "replayOnly": "preview",
       "conditions": [],
       "response": {
         "code": 503,
@@ -17237,6 +17395,7 @@
     {
       "id": 17900454,
       "apiDetailId": 547546898,
+      "replayOnly": "preview",
       "conditions": [],
       "response": {
         "code": 503,
@@ -17429,6 +17588,7 @@
     {
       "id": 17900466,
       "apiDetailId": 547546775,
+      "replayOnly": "preview",
       "conditions": [],
       "response": {
         "code": 503,
@@ -17621,6 +17781,7 @@
     {
       "id": 17900478,
       "apiDetailId": 547546761,
+      "replayOnly": "preview",
       "conditions": [],
       "response": {
         "code": 503,
@@ -17733,6 +17894,7 @@
     {
       "id": 17900485,
       "apiDetailId": 547546752,
+      "replayOnly": "preview",
       "conditions": [],
       "response": {
         "code": 503,
@@ -19013,6 +19175,7 @@
     {
       "id": 17900565,
       "apiDetailId": 468965205,
+      "replayOnly": "preview",
       "conditions": [],
       "response": {
         "code": 503,
@@ -19141,6 +19304,7 @@
     {
       "id": 17900573,
       "apiDetailId": 468952854,
+      "replayOnly": "fault",
       "conditions": [],
       "response": {
         "code": 401,
@@ -19846,6 +20010,7 @@
     {
       "id": 17900711,
       "apiDetailId": 547579764,
+      "replayOnly": "fault",
       "conditions": [],
       "response": {
         "code": 202,
@@ -20246,6 +20411,7 @@
     {
       "id": 17900736,
       "apiDetailId": 468952829,
+      "replayOnly": "fault",
       "conditions": [],
       "response": {
         "code": 200,
@@ -20262,6 +20428,7 @@
     {
       "id": 17900737,
       "apiDetailId": 468952889,
+      "replayOnly": "fault",
       "conditions": [],
       "response": {
         "code": 503,
@@ -23406,6 +23573,7 @@
     {
       "id": 17900939,
       "apiDetailId": 468952888,
+      "replayOnly": "fault",
       "conditions": [],
       "response": {
         "code": 200,
@@ -25230,6 +25398,7 @@
     {
       "id": 17901098,
       "apiDetailId": 468952853,
+      "replayOnly": "fault",
       "conditions": [],
       "response": {
         "code": 503,
@@ -29634,6 +29803,294 @@
           }
         ]
       }
+    },
+    {
+      "id": 17926565,
+      "apiDetailId": 547579766,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"items\":[],\"nextAfter\":0,\"reset\":false}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17926566,
+      "apiDetailId": 468952829,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"items\":[{\"status\":1,\"createTime\":1767319200000,\"id\":21,\"name\":\"巡检专员\",\"permissions\":[11],\"remark\":\"东区\",\"updateTime\":1767319200000},{\"status\":1,\"createTime\":1767319200000,\"id\":22,\"name\":\"报表专员\",\"permissions\":[12],\"remark\":\"西区\",\"updateTime\":1767319200000}],\"total\":2}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17926567,
+      "apiDetailId": 468952829,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"items\":[{\"status\":1,\"createTime\":1767319200000,\"id\":21,\"name\":\"巡检专员\",\"permissions\":[],\"remark\":\"东区\",\"updateTime\":1767319200000},{\"status\":1,\"createTime\":1767319200000,\"id\":22,\"name\":\"报表专员\",\"permissions\":[12],\"remark\":\"西区\",\"updateTime\":1767319200000}],\"total\":2}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17926568,
+      "apiDetailId": 468952829,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"items\":[{\"status\":1,\"createTime\":1767319200000,\"id\":21,\"name\":\"北区巡检\",\"permissions\":[],\"remark\":\"东区\",\"updateTime\":1767319200000},{\"status\":1,\"createTime\":1767319200000,\"id\":22,\"name\":\"报表专员\",\"permissions\":[12],\"remark\":\"西区\",\"updateTime\":1767319200000}],\"total\":2}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17926569,
+      "apiDetailId": 468952821,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"items\":[{\"status\":1,\"createTime\":1767319200000,\"id\":31,\"username\":\"alpha\",\"nickname\":\"东区巡检\",\"email\":\"alpha@example.invalid\",\"roleIds\":[21],\"roles\":[{\"id\":21,\"name\":\"巡检专员\"}],\"updateTime\":1767319200000,\"phone\":\"\",\"avatar\":\"\",\"lastLoginTime\":null},{\"status\":1,\"createTime\":1767319200000,\"id\":32,\"username\":\"beta\",\"nickname\":\"西区巡检\",\"email\":\"beta@example.invalid\",\"roleIds\":[21],\"roles\":[{\"id\":21,\"name\":\"巡检专员\"}],\"updateTime\":1767319200000,\"phone\":\"\",\"avatar\":\"\",\"lastLoginTime\":null}],\"total\":2}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17926570,
+      "apiDetailId": 468952821,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"items\":[{\"status\":1,\"createTime\":1767319200000,\"id\":31,\"username\":\"alpha\",\"nickname\":\"东区复核\",\"email\":\"alpha@example.invalid\",\"roleIds\":[21],\"roles\":[{\"id\":21,\"name\":\"巡检专员\"}],\"updateTime\":1767319200000,\"phone\":\"\",\"avatar\":\"\",\"lastLoginTime\":null},{\"status\":1,\"createTime\":1767319200000,\"id\":32,\"username\":\"beta\",\"nickname\":\"西区巡检\",\"email\":\"beta@example.invalid\",\"roleIds\":[21],\"roles\":[{\"id\":21,\"name\":\"巡检专员\"}],\"updateTime\":1767319200000,\"phone\":\"\",\"avatar\":\"\",\"lastLoginTime\":null}],\"total\":2}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17926571,
+      "apiDetailId": 468952829,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"items\":[],\"total\":0}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17926572,
+      "apiDetailId": 468952829,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"items\":[{\"status\":1,\"createTime\":1767319200000,\"id\":21,\"name\":\"巡检专员\",\"permissions\":[11],\"remark\":\"东区\",\"updateTime\":1767319200000},{\"status\":1,\"createTime\":1767319200000,\"id\":22,\"name\":\"验收角色02\",\"permissions\":[11],\"remark\":\"东区\",\"updateTime\":1767319200000},{\"status\":1,\"createTime\":1767319200000,\"id\":23,\"name\":\"验收角色03\",\"permissions\":[11],\"remark\":\"东区\",\"updateTime\":1767319200000},{\"status\":1,\"createTime\":1767319200000,\"id\":24,\"name\":\"验收角色04\",\"permissions\":[11],\"remark\":\"东区\",\"updateTime\":1767319200000},{\"status\":1,\"createTime\":1767319200000,\"id\":25,\"name\":\"验收角色05\",\"permissions\":[11],\"remark\":\"东区\",\"updateTime\":1767319200000},{\"status\":1,\"createTime\":1767319200000,\"id\":26,\"name\":\"验收角色06\",\"permissions\":[11],\"remark\":\"东区\",\"updateTime\":1767319200000},{\"status\":1,\"createTime\":1767319200000,\"id\":27,\"name\":\"验收角色07\",\"permissions\":[11],\"remark\":\"东区\",\"updateTime\":1767319200000},{\"status\":1,\"createTime\":1767319200000,\"id\":28,\"name\":\"验收角色08\",\"permissions\":[11],\"remark\":\"东区\",\"updateTime\":1767319200000},{\"status\":1,\"createTime\":1767319200000,\"id\":29,\"name\":\"验收角色09\",\"permissions\":[11],\"remark\":\"东区\",\"updateTime\":1767319200000},{\"status\":1,\"createTime\":1767319200000,\"id\":30,\"name\":\"验收角色10\",\"permissions\":[11],\"remark\":\"东区\",\"updateTime\":1767319200000},{\"status\":1,\"createTime\":1767319200000,\"id\":31,\"name\":\"验收角色11\",\"permissions\":[11],\"remark\":\"东区\",\"updateTime\":1767319200000},{\"status\":1,\"createTime\":1767319200000,\"id\":32,\"name\":\"验收角色12\",\"permissions\":[11],\"remark\":\"东区\",\"updateTime\":1767319200000},{\"status\":1,\"createTime\":1767319200000,\"id\":33,\"name\":\"验收角色13\",\"permissions\":[11],\"remark\":\"东区\",\"updateTime\":1767319200000},{\"status\":1,\"createTime\":1767319200000,\"id\":34,\"name\":\"验收角色14\",\"permissions\":[11],\"remark\":\"东区\",\"updateTime\":1767319200000},{\"status\":1,\"createTime\":1767319200000,\"id\":35,\"name\":\"验收角色15\",\"permissions\":[11],\"remark\":\"东区\",\"updateTime\":1767319200000},{\"status\":1,\"createTime\":1767319200000,\"id\":36,\"name\":\"验收角色16\",\"permissions\":[11],\"remark\":\"东区\",\"updateTime\":1767319200000},{\"status\":1,\"createTime\":1767319200000,\"id\":37,\"name\":\"验收角色17\",\"permissions\":[11],\"remark\":\"东区\",\"updateTime\":1767319200000},{\"status\":1,\"createTime\":1767319200000,\"id\":38,\"name\":\"验收角色18\",\"permissions\":[11],\"remark\":\"东区\",\"updateTime\":1767319200000},{\"status\":1,\"createTime\":1767319200000,\"id\":39,\"name\":\"验收角色19\",\"permissions\":[11],\"remark\":\"东区\",\"updateTime\":1767319200000},{\"status\":1,\"createTime\":1767319200000,\"id\":40,\"name\":\"报表专员\",\"permissions\":[12],\"remark\":\"西区\",\"updateTime\":1767319200000}],\"total\":21}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17926573,
+      "apiDetailId": 468952829,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"items\":[{\"status\":1,\"createTime\":1767319200000,\"id\":61,\"name\":\"夜班专员\",\"permissions\":[12],\"remark\":\"西区\",\"updateTime\":1767319200000}],\"total\":21}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17926574,
+      "apiDetailId": 468952821,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"items\":[{\"status\":1,\"createTime\":1767319200000,\"id\":31,\"username\":\"alpha\",\"nickname\":\"东区巡检\",\"email\":\"alpha@example.invalid\",\"roleIds\":[21],\"roles\":[{\"id\":21,\"name\":\"巡检专员\"}],\"updateTime\":1767319200000,\"phone\":\"\",\"avatar\":\"\",\"lastLoginTime\":null},{\"status\":1,\"createTime\":1767319200000,\"id\":32,\"username\":\"qa297user02\",\"nickname\":\"验收用户02\",\"email\":\"qa297-02@example.invalid\",\"roleIds\":[21],\"roles\":[{\"id\":21,\"name\":\"巡检专员\"}],\"updateTime\":1767319200000,\"phone\":\"\",\"avatar\":\"\",\"lastLoginTime\":null},{\"status\":1,\"createTime\":1767319200000,\"id\":33,\"username\":\"qa297user03\",\"nickname\":\"验收用户03\",\"email\":\"qa297-03@example.invalid\",\"roleIds\":[21],\"roles\":[{\"id\":21,\"name\":\"巡检专员\"}],\"updateTime\":1767319200000,\"phone\":\"\",\"avatar\":\"\",\"lastLoginTime\":null},{\"status\":1,\"createTime\":1767319200000,\"id\":34,\"username\":\"qa297user04\",\"nickname\":\"验收用户04\",\"email\":\"qa297-04@example.invalid\",\"roleIds\":[21],\"roles\":[{\"id\":21,\"name\":\"巡检专员\"}],\"updateTime\":1767319200000,\"phone\":\"\",\"avatar\":\"\",\"lastLoginTime\":null},{\"status\":1,\"createTime\":1767319200000,\"id\":35,\"username\":\"qa297user05\",\"nickname\":\"验收用户05\",\"email\":\"qa297-05@example.invalid\",\"roleIds\":[21],\"roles\":[{\"id\":21,\"name\":\"巡检专员\"}],\"updateTime\":1767319200000,\"phone\":\"\",\"avatar\":\"\",\"lastLoginTime\":null},{\"status\":1,\"createTime\":1767319200000,\"id\":36,\"username\":\"qa297user06\",\"nickname\":\"验收用户06\",\"email\":\"qa297-06@example.invalid\",\"roleIds\":[21],\"roles\":[{\"id\":21,\"name\":\"巡检专员\"}],\"updateTime\":1767319200000,\"phone\":\"\",\"avatar\":\"\",\"lastLoginTime\":null},{\"status\":1,\"createTime\":1767319200000,\"id\":37,\"username\":\"qa297user07\",\"nickname\":\"验收用户07\",\"email\":\"qa297-07@example.invalid\",\"roleIds\":[21],\"roles\":[{\"id\":21,\"name\":\"巡检专员\"}],\"updateTime\":1767319200000,\"phone\":\"\",\"avatar\":\"\",\"lastLoginTime\":null},{\"status\":1,\"createTime\":1767319200000,\"id\":38,\"username\":\"qa297user08\",\"nickname\":\"验收用户08\",\"email\":\"qa297-08@example.invalid\",\"roleIds\":[21],\"roles\":[{\"id\":21,\"name\":\"巡检专员\"}],\"updateTime\":1767319200000,\"phone\":\"\",\"avatar\":\"\",\"lastLoginTime\":null},{\"status\":1,\"createTime\":1767319200000,\"id\":39,\"username\":\"qa297user09\",\"nickname\":\"验收用户09\",\"email\":\"qa297-09@example.invalid\",\"roleIds\":[21],\"roles\":[{\"id\":21,\"name\":\"巡检专员\"}],\"updateTime\":1767319200000,\"phone\":\"\",\"avatar\":\"\",\"lastLoginTime\":null},{\"status\":1,\"createTime\":1767319200000,\"id\":40,\"username\":\"qa297user10\",\"nickname\":\"验收用户10\",\"email\":\"qa297-10@example.invalid\",\"roleIds\":[21],\"roles\":[{\"id\":21,\"name\":\"巡检专员\"}],\"updateTime\":1767319200000,\"phone\":\"\",\"avatar\":\"\",\"lastLoginTime\":null},{\"status\":1,\"createTime\":1767319200000,\"id\":41,\"username\":\"qa297user11\",\"nickname\":\"验收用户11\",\"email\":\"qa297-11@example.invalid\",\"roleIds\":[21],\"roles\":[{\"id\":21,\"name\":\"巡检专员\"}],\"updateTime\":1767319200000,\"phone\":\"\",\"avatar\":\"\",\"lastLoginTime\":null},{\"status\":1,\"createTime\":1767319200000,\"id\":42,\"username\":\"qa297user12\",\"nickname\":\"验收用户12\",\"email\":\"qa297-12@example.invalid\",\"roleIds\":[21],\"roles\":[{\"id\":21,\"name\":\"巡检专员\"}],\"updateTime\":1767319200000,\"phone\":\"\",\"avatar\":\"\",\"lastLoginTime\":null},{\"status\":1,\"createTime\":1767319200000,\"id\":43,\"username\":\"qa297user13\",\"nickname\":\"验收用户13\",\"email\":\"qa297-13@example.invalid\",\"roleIds\":[21],\"roles\":[{\"id\":21,\"name\":\"巡检专员\"}],\"updateTime\":1767319200000,\"phone\":\"\",\"avatar\":\"\",\"lastLoginTime\":null},{\"status\":1,\"createTime\":1767319200000,\"id\":44,\"username\":\"qa297user14\",\"nickname\":\"验收用户14\",\"email\":\"qa297-14@example.invalid\",\"roleIds\":[21],\"roles\":[{\"id\":21,\"name\":\"巡检专员\"}],\"updateTime\":1767319200000,\"phone\":\"\",\"avatar\":\"\",\"lastLoginTime\":null},{\"status\":1,\"createTime\":1767319200000,\"id\":45,\"username\":\"qa297user15\",\"nickname\":\"验收用户15\",\"email\":\"qa297-15@example.invalid\",\"roleIds\":[21],\"roles\":[{\"id\":21,\"name\":\"巡检专员\"}],\"updateTime\":1767319200000,\"phone\":\"\",\"avatar\":\"\",\"lastLoginTime\":null},{\"status\":1,\"createTime\":1767319200000,\"id\":46,\"username\":\"qa297user16\",\"nickname\":\"验收用户16\",\"email\":\"qa297-16@example.invalid\",\"roleIds\":[21],\"roles\":[{\"id\":21,\"name\":\"巡检专员\"}],\"updateTime\":1767319200000,\"phone\":\"\",\"avatar\":\"\",\"lastLoginTime\":null},{\"status\":1,\"createTime\":1767319200000,\"id\":47,\"username\":\"qa297user17\",\"nickname\":\"验收用户17\",\"email\":\"qa297-17@example.invalid\",\"roleIds\":[21],\"roles\":[{\"id\":21,\"name\":\"巡检专员\"}],\"updateTime\":1767319200000,\"phone\":\"\",\"avatar\":\"\",\"lastLoginTime\":null},{\"status\":1,\"createTime\":1767319200000,\"id\":48,\"username\":\"qa297user18\",\"nickname\":\"验收用户18\",\"email\":\"qa297-18@example.invalid\",\"roleIds\":[21],\"roles\":[{\"id\":21,\"name\":\"巡检专员\"}],\"updateTime\":1767319200000,\"phone\":\"\",\"avatar\":\"\",\"lastLoginTime\":null},{\"status\":1,\"createTime\":1767319200000,\"id\":49,\"username\":\"qa297user19\",\"nickname\":\"验收用户19\",\"email\":\"qa297-19@example.invalid\",\"roleIds\":[21],\"roles\":[{\"id\":21,\"name\":\"巡检专员\"}],\"updateTime\":1767319200000,\"phone\":\"\",\"avatar\":\"\",\"lastLoginTime\":null},{\"status\":1,\"createTime\":1767319200000,\"id\":50,\"username\":\"beta\",\"nickname\":\"西区巡检\",\"email\":\"beta@example.invalid\",\"roleIds\":[21],\"roles\":[{\"id\":21,\"name\":\"巡检专员\"}],\"updateTime\":1767319200000,\"phone\":\"\",\"avatar\":\"\",\"lastLoginTime\":null}],\"total\":21}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17926575,
+      "apiDetailId": 468952821,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"items\":[{\"status\":1,\"createTime\":1767319200000,\"id\":61,\"username\":\"gamma\",\"nickname\":\"夜班巡检\",\"email\":\"gamma@example.invalid\",\"roleIds\":[21],\"roles\":[{\"id\":21,\"name\":\"巡检专员\"}],\"updateTime\":1767319200000,\"phone\":\"\",\"avatar\":\"\",\"lastLoginTime\":null}],\"total\":21}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17926576,
+      "apiDetailId": 468952934,
+      "conditions": [],
+      "response": {
+        "code": 403,
+        "bodyType": "json",
+        "bodyData": "{\"code\":403,\"msg\":\"无权限执行此操作\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17926581,
+      "apiDetailId": 547547052,
+      "conditions": [],
+      "response": {
+        "code": 503,
+        "bodyType": "json",
+        "bodyData": "{\"code\":710007,\"msg\":\"图像存储读取失败\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17926582,
+      "apiDetailId": 547546714,
+      "conditions": [],
+      "response": {
+        "code": 403,
+        "bodyType": "json",
+        "bodyData": "{\"code\":403,\"msg\":\"无权限执行此操作\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17926583,
+      "apiDetailId": 547547056,
+      "conditions": [],
+      "response": {
+        "code": 403,
+        "bodyType": "json",
+        "bodyData": "{\"code\":710018,\"msg\":\"没有图像资源操作权限\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17926584,
+      "apiDetailId": 547546926,
+      "conditions": [],
+      "response": {
+        "code": 400,
+        "bodyType": "json",
+        "bodyData": "{\"code\":710011,\"msg\":\"图像采集计划不合法\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17926585,
+      "apiDetailId": 547546900,
+      "conditions": [],
+      "response": {
+        "code": 503,
+        "bodyType": "json",
+        "bodyData": "{\"code\":503,\"msg\":\"ONVIF 网络设置暂不可用\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17926586,
+      "apiDetailId": 547546756,
+      "conditions": [],
+      "response": {
+        "code": 503,
+        "bodyType": "json",
+        "bodyData": "{\"code\":503,\"msg\":\"ONVIF 网络设置暂不可用\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
     }
   ],
   "bindings": {
@@ -30831,58 +31288,58 @@
     "legacy:regional-workbench-contract:save": 17900338,
     "legacy:regional-workbench-contract:saved": 17900339,
     "legacy:vision-tasks-smoke:map": 17899755,
-    "page:Analytics:after": 17900090,
-    "page:Analytics:before": 17900089,
+    "page:Analytics:after": 17900933,
+    "page:Analytics:before": 17900932,
     "page:Analytics:failed": 17900093,
-    "page:Analytics:history": 17900092,
-    "page:Analytics:lab": 17900091,
-    "page:BusinessSettings:configured": 17900125,
-    "page:BusinessSettings:default": 17900134,
-    "page:BusinessSettings:defaults": 17900117,
-    "page:BusinessSettings:enable": 17900123,
+    "page:Analytics:history": 17900935,
+    "page:Analytics:lab": 17900934,
+    "page:BusinessSettings:configured": 17900947,
+    "page:BusinessSettings:default": 17900951,
+    "page:BusinessSettings:defaults": 17900215,
+    "page:BusinessSettings:enable": 17900224,
     "page:BusinessSettings:failure": 17900132,
     "page:BusinessSettings:forbidden": 17900126,
-    "page:BusinessSettings:lab": 17900111,
+    "page:BusinessSettings:lab": 17900934,
     "page:BusinessSettings:labDenied": 17900135,
-    "page:BusinessSettings:labDisable": 17900141,
-    "page:BusinessSettings:labEnable": 17900140,
+    "page:BusinessSettings:labDisable": 17900953,
+    "page:BusinessSettings:labEnable": 17900946,
     "page:BusinessSettings:labFailure": 17900139,
-    "page:BusinessSettings:labMissing": 17900136,
-    "page:BusinessSettings:labOff": 17900137,
-    "page:BusinessSettings:labOn": 17900138,
-    "page:BusinessSettings:labPlugins": 17900152,
-    "page:BusinessSettings:labWrite": 17900124,
-    "page:BusinessSettings:map": 17900109,
-    "page:BusinessSettings:mapSaved": 17900113,
-    "page:BusinessSettings:mapWrite": 17900115,
+    "page:BusinessSettings:labMissing": 17900952,
+    "page:BusinessSettings:labOff": 17900934,
+    "page:BusinessSettings:labOn": 17900920,
+    "page:BusinessSettings:labPlugins": 17900959,
+    "page:BusinessSettings:labWrite": 17900946,
+    "page:BusinessSettings:map": 17900919,
+    "page:BusinessSettings:mapSaved": 17900942,
+    "page:BusinessSettings:mapWrite": 17900943,
     "page:BusinessSettings:missing": 17900133,
-    "page:BusinessSettings:networkSaved": 17900118,
-    "page:BusinessSettings:networkWrite": 17900119,
-    "page:BusinessSettings:off": 17900120,
-    "page:BusinessSettings:on": 17900122,
-    "page:BusinessSettings:pending": 17900127,
+    "page:BusinessSettings:networkSaved": 17900944,
+    "page:BusinessSettings:networkWrite": 17900945,
+    "page:BusinessSettings:off": 17900223,
+    "page:BusinessSettings:on": 17900225,
+    "page:BusinessSettings:pending": 17900948,
     "page:BusinessSettings:refused": 17900121,
-    "page:BusinessSettings:regionBound": 17900144,
+    "page:BusinessSettings:regionBound": 17900954,
     "page:BusinessSettings:regionCatalog": 17900146,
-    "page:BusinessSettings:regionClear": 17900149,
-    "page:BusinessSettings:regionCleared": 17900145,
+    "page:BusinessSettings:regionClear": 17900958,
+    "page:BusinessSettings:regionCleared": 17900955,
     "page:BusinessSettings:regionConflict": 17900147,
     "page:BusinessSettings:regionDenied": 17900142,
-    "page:BusinessSettings:regionEmpty": 17900143,
-    "page:BusinessSettings:regionMap": 17900150,
-    "page:BusinessSettings:regionNetwork": 17900153,
+    "page:BusinessSettings:regionEmpty": 17900921,
+    "page:BusinessSettings:regionMap": 17900919,
+    "page:BusinessSettings:regionNetwork": 17900215,
     "page:BusinessSettings:regionReadError": 17900155,
-    "page:BusinessSettings:regionRoute": 17900151,
-    "page:BusinessSettings:regionSave": 17900148,
+    "page:BusinessSettings:regionRoute": 17900198,
+    "page:BusinessSettings:regionSave": 17900957,
     "page:BusinessSettings:regionStaleCatalog": 17900154,
     "page:BusinessSettings:regionWriteError": 17900156,
-    "page:BusinessSettings:regions": 17900112,
-    "page:BusinessSettings:retry": 17900131,
-    "page:BusinessSettings:reveal": 17900128,
-    "page:BusinessSettings:route": 17900110,
-    "page:BusinessSettings:routeSaved": 17900114,
-    "page:BusinessSettings:routeWrite": 17900116,
-    "page:BusinessSettings:sipRevealHeld": 17900129,
+    "page:BusinessSettings:regions": 17900941,
+    "page:BusinessSettings:retry": 17900950,
+    "page:BusinessSettings:reveal": 17900949,
+    "page:BusinessSettings:route": 17900198,
+    "page:BusinessSettings:routeSaved": 17900199,
+    "page:BusinessSettings:routeWrite": 17900203,
+    "page:BusinessSettings:sipRevealHeld": 17900949,
     "page:BusinessSettings:unreadable": 17900130,
     "page:CascadeChannel:bind": 17899890,
     "page:CascadeChannel:empty": 17899893,
@@ -30915,7 +31372,7 @@
     "page:DeviceChannelList:offline": 17899904,
     "page:DeviceChannelList:online": 17899903,
     "page:DeviceChannelList:paged": 17899911,
-    "page:DeviceChannelList:preview": 17899906,
+    "page:DeviceChannelList:preview": 17926576,
     "page:DeviceChannelList:startOne": 17899914,
     "page:DeviceChannelList:startTwo": 17899917,
     "page:DeviceChannelList:stopOne": 17899916,
@@ -30933,7 +31390,7 @@
     "page:DeviceList:stop": 17899927,
     "page:DeviceList:up": 17899926,
     "page:ImageAssets:detail": 17899939,
-    "page:ImageAssets:failed": 17899938,
+    "page:ImageAssets:failed": 17926581,
     "page:ImageAssets:list": 17899935,
     "page:ImageAssets:none": 17899937,
     "page:ImageAssets:page1": 17899940,
@@ -30945,7 +31402,7 @@
     "page:ImageCollection:constraints": 17899946,
     "page:ImageCollection:list": 17899943,
     "page:ImageCollection:north": 17899957,
-    "page:ImageCollection:offline": 17899949,
+    "page:ImageCollection:offline": 17926583,
     "page:ImageCollection:page1": 17899955,
     "page:ImageCollection:page2": 17899956,
     "page:ImageCollection:read0": 17899951,
@@ -30985,16 +31442,16 @@
     "page:MediaNodeDetail:nodes": 17899995,
     "page:MediaNodeDetail:statsA": 17900000,
     "page:MediaNodeDetail:statsB": 17900006,
-    "page:MediaNodeDetail:threadsA": 17899998,
-    "page:MediaNodeDetail:threadsB": 17900004,
+    "page:MediaNodeDetail:threadsA": 17900868,
+    "page:MediaNodeDetail:threadsB": 17900868,
     "page:MediaNodeDetail:versionA": 17899996,
     "page:MediaNodeDetail:versionB": 17900002,
-    "page:MediaNodeDetail:workA": 17899999,
-    "page:MediaNodeDetail:workB": 17900005,
+    "page:MediaNodeDetail:workA": 17900869,
+    "page:MediaNodeDetail:workB": 17900869,
     "page:MediaOnvif:admin": 17900041,
     "page:MediaOnvif:alpha": 17900047,
     "page:MediaOnvif:alphaEvents": 17900048,
-    "page:MediaOnvif:bad": 17900051,
+    "page:MediaOnvif:bad": 17926585,
     "page:MediaOnvif:beta": 17900049,
     "page:MediaOnvif:betaEvents": 17900050,
     "page:MediaOnvif:cloud": 17900054,
@@ -31004,7 +31461,7 @@
     "page:MediaOnvif:list": 17900043,
     "page:MediaOnvif:nodes": 17900042,
     "page:MediaOnvif:paged": 17900044,
-    "page:MediaOnvif:reject": 17900055,
+    "page:MediaOnvif:reject": 17926582,
     "page:MediaOnvif:rules": 17900046,
     "page:MediaOnvif:save": 17900056,
     "page:MediaOnvif:state": 17900040,
@@ -31029,35 +31486,35 @@
     "page:MediaStreamProxy:saved": 17900025,
     "page:MediaStreamProxy:second": 17900024,
     "page:MediaStreamProxy:write": 17900026,
-    "page:NationalDeviceMap:loaded": 17899959,
-    "page:NationalDeviceMap:missing": 17899958,
+    "page:NationalDeviceMap:loaded": 17900842,
+    "page:NationalDeviceMap:missing": 17900841,
     "page:NotFound:aboutMenu": 17900098,
     "page:NotFound:forbiddenMenu": 17900099,
     "page:NotFound:menu": 17900097,
     "page:ProtocolLabGb28181:STOP": 17900071,
     "page:ProtocolLabGb28181:UP": 17900070,
-    "page:ProtocolLabGb28181:catalog": 17900069,
+    "page:ProtocolLabGb28181:catalog": 17900916,
     "page:ProtocolLabGb28181:config": 17900058,
     "page:ProtocolLabGb28181:deny": 17900072,
     "page:ProtocolLabGb28181:enable": 17900073,
     "page:ProtocolLabGb28181:events": 17900066,
     "page:ProtocolLabGb28181:first": 17900067,
-    "page:ProtocolLabGb28181:labOn": 17900076,
+    "page:ProtocolLabGb28181:labOn": 17900920,
     "page:ProtocolLabGb28181:managed": 17900060,
     "page:ProtocolLabGb28181:off": 17900059,
     "page:ProtocolLabGb28181:push": 17900065,
-    "page:ProtocolLabGb28181:regionEmpty": 17900077,
-    "page:ProtocolLabGb28181:regionMap": 17900074,
-    "page:ProtocolLabGb28181:regionRoute": 17900075,
+    "page:ProtocolLabGb28181:regionEmpty": 17900921,
+    "page:ProtocolLabGb28181:regionMap": 17900919,
+    "page:ProtocolLabGb28181:regionRoute": 17900198,
     "page:ProtocolLabGb28181:register": 17900062,
-    "page:ProtocolLabGb28181:reject": 17900063,
-    "page:ProtocolLabGb28181:retry": 17900064,
+    "page:ProtocolLabGb28181:reject": 17900715,
+    "page:ProtocolLabGb28181:retry": 17900566,
     "page:ProtocolLabGb28181:second": 17900068,
-    "page:ProtocolLabGb28181:timeline": 17900061,
+    "page:ProtocolLabGb28181:timeline": 17926565,
     "page:ProtocolLabOnvif:active": 17900080,
     "page:ProtocolLabOnvif:client": 17900085,
     "page:ProtocolLabOnvif:cloud": 17900086,
-    "page:ProtocolLabOnvif:fail": 17900084,
+    "page:ProtocolLabOnvif:fail": 17926586,
     "page:ProtocolLabOnvif:idle": 17900078,
     "page:ProtocolLabOnvif:off": 17900079,
     "page:ProtocolLabOnvif:person": 17900083,
@@ -31076,11 +31533,11 @@
     "page:RegionalMediaWorkbench:reject": 17900036,
     "page:RegionalMediaWorkbench:save": 17900034,
     "page:RegionalMediaWorkbench:status": 17900029,
-    "page:StartupSamples:after": 17900101,
-    "page:StartupSamples:before": 17900100,
+    "page:StartupSamples:after": 17900933,
+    "page:StartupSamples:before": 17900932,
     "page:StartupSamples:failed": 17900104,
-    "page:StartupSamples:history": 17900103,
-    "page:StartupSamples:lab": 17900102,
+    "page:StartupSamples:history": 17900935,
+    "page:StartupSamples:lab": 17900934,
     "page:SyntheticFaceRoute:actors": 17900248,
     "page:SyntheticFaceRoute:cap": 17900245,
     "page:SyntheticFaceRoute:channels": 17900246,
@@ -31094,35 +31551,35 @@
     "page:SyntheticFaceRoute:route": 17900253,
     "page:SyntheticFaceRoute:search": 17900251,
     "page:SystemDept:empty": 17900158,
-    "page:SystemDept:list": 17900157,
+    "page:SystemDept:list": 17900961,
     "page:SystemDept:reject": 17900159,
-    "page:SystemDept:save": 17900161,
-    "page:SystemDept:updated": 17900160,
+    "page:SystemDept:save": 17900964,
+    "page:SystemDept:updated": 17900963,
     "page:SystemMenu:empty": 17900163,
     "page:SystemMenu:list": 17900162,
     "page:SystemMenu:name": 17900167,
     "page:SystemMenu:path": 17900168,
     "page:SystemMenu:reject": 17900164,
-    "page:SystemMenu:save": 17900165,
+    "page:SystemMenu:save": 17900967,
     "page:SystemMenu:updated": 17900166,
-    "page:SystemRole:empty": 17900170,
-    "page:SystemRole:list": 17900169,
-    "page:SystemRole:many": 17900171,
-    "page:SystemRole:menus": 17900173,
+    "page:SystemRole:empty": 17926571,
+    "page:SystemRole:list": 17926566,
+    "page:SystemRole:many": 17926572,
+    "page:SystemRole:menus": 17900707,
     "page:SystemRole:nameError": 17900176,
-    "page:SystemRole:rename": 17900177,
-    "page:SystemRole:renamed": 17900175,
-    "page:SystemRole:second": 17900172,
+    "page:SystemRole:rename": 17900688,
+    "page:SystemRole:renamed": 17926568,
+    "page:SystemRole:second": 17926573,
     "page:SystemRole:selectionError": 17900178,
-    "page:SystemRole:unassigned": 17900174,
+    "page:SystemRole:unassigned": 17926567,
     "page:SystemUser:empty": 17900180,
-    "page:SystemUser:list": 17900179,
-    "page:SystemUser:many": 17900181,
+    "page:SystemUser:list": 17926569,
+    "page:SystemUser:many": 17926574,
     "page:SystemUser:reject": 17900184,
-    "page:SystemUser:roles": 17900183,
+    "page:SystemUser:roles": 17926566,
     "page:SystemUser:save": 17900185,
-    "page:SystemUser:second": 17900182,
-    "page:SystemUser:updated": 17900186,
+    "page:SystemUser:second": 17926575,
+    "page:SystemUser:updated": 17926570,
     "page:TaskCenter:empty": 17899966,
     "page:TaskCenter:event": 17899967,
     "page:TaskCenter:fail": 17899965,
@@ -31197,7 +31654,7 @@
     "page:VisionTasks:rows": 17900280,
     "page:Workspace:accepted": 17900105,
     "page:Workspace:codes": 17900108,
-    "page:Workspace:restored": 17900107,
+    "page:Workspace:restored": 17900940,
     "page:Workspace:unavailable": 17900106,
     "pair:align:17899755": 17900821,
     "pair:align:17899934": 17900822,
@@ -32184,7 +32641,89 @@
     "mock:17920838": 17920838,
     "mock:17920839": 17920839,
     "mock:17920840": 17920840,
-    "mock:17921616": 17921616
+    "mock:17921616": 17921616,
+    "history:17899958:page:NationalDeviceMap:missing": 17899958,
+    "history:17899959:page:NationalDeviceMap:loaded": 17899959,
+    "history:17900075:page:ProtocolLabGb28181:regionRoute": 17900075,
+    "history:17900076:page:ProtocolLabGb28181:labOn": 17900076,
+    "history:17900077:page:ProtocolLabGb28181:regionEmpty": 17900077,
+    "history:17900089:page:Analytics:before": 17900089,
+    "history:17900090:page:Analytics:after": 17900090,
+    "history:17900091:page:Analytics:lab": 17900091,
+    "history:17900092:page:Analytics:history": 17900092,
+    "history:17900100:page:StartupSamples:before": 17900100,
+    "history:17900101:page:StartupSamples:after": 17900101,
+    "history:17900102:page:StartupSamples:lab": 17900102,
+    "history:17900103:page:StartupSamples:history": 17900103,
+    "history:17900110:page:BusinessSettings:route": 17900110,
+    "history:17900114:page:BusinessSettings:routeSaved": 17900114,
+    "history:17900117:page:BusinessSettings:defaults": 17900117,
+    "history:17900124:page:BusinessSettings:labWrite": 17900124,
+    "history:17900125:page:BusinessSettings:configured": 17900125,
+    "history:17900127:page:BusinessSettings:pending": 17900127,
+    "history:17900128:page:BusinessSettings:reveal": 17900128,
+    "history:17900129:page:BusinessSettings:sipRevealHeld": 17900129,
+    "history:17900131:page:BusinessSettings:retry": 17900131,
+    "history:17900134:page:BusinessSettings:default": 17900134,
+    "history:17900136:page:BusinessSettings:labMissing": 17900136,
+    "history:17900137:page:BusinessSettings:labOff": 17900137,
+    "history:17900138:page:BusinessSettings:labOn": 17900138,
+    "history:17900140:page:BusinessSettings:labEnable": 17900140,
+    "history:17900141:page:BusinessSettings:labDisable": 17900141,
+    "history:17900143:page:BusinessSettings:regionEmpty": 17900143,
+    "history:17900144:page:BusinessSettings:regionBound": 17900144,
+    "history:17900145:page:BusinessSettings:regionCleared": 17900145,
+    "history:17900148:page:BusinessSettings:regionSave": 17900148,
+    "history:17900149:page:BusinessSettings:regionClear": 17900149,
+    "history:17900151:page:BusinessSettings:regionRoute": 17900151,
+    "history:17900152:page:BusinessSettings:labPlugins": 17900152,
+    "history:17900153:page:BusinessSettings:regionNetwork": 17900153,
+    "history:17900063:page:ProtocolLabGb28181:reject": 17900063,
+    "history:17900064:page:ProtocolLabGb28181:retry": 17900064,
+    "history:17900074:page:ProtocolLabGb28181:regionMap": 17900074,
+    "history:17900109:page:BusinessSettings:map": 17900109,
+    "history:17900150:page:BusinessSettings:regionMap": 17900150,
+    "history:17900112:page:BusinessSettings:regions": 17900112,
+    "history:17900113:page:BusinessSettings:mapSaved": 17900113,
+    "history:17900115:page:BusinessSettings:mapWrite": 17900115,
+    "history:17900116:page:BusinessSettings:routeWrite": 17900116,
+    "history:17900118:page:BusinessSettings:networkSaved": 17900118,
+    "history:17900119:page:BusinessSettings:networkWrite": 17900119,
+    "history:17900069:page:ProtocolLabGb28181:catalog": 17900069,
+    "history:17900111:page:BusinessSettings:lab": 17900111,
+    "history:17899998:page:MediaNodeDetail:threadsA": 17899998,
+    "history:17899999:page:MediaNodeDetail:workA": 17899999,
+    "history:17900004:page:MediaNodeDetail:threadsB": 17900004,
+    "history:17900005:page:MediaNodeDetail:workB": 17900005,
+    "pair:image:invalidSchedule": 17926584,
+    "history:17900107:page:Workspace:restored": 17900107,
+    "history:17900157:page:SystemDept:list": 17900157,
+    "history:17900160:page:SystemDept:updated": 17900160,
+    "history:17900161:page:SystemDept:save": 17900161,
+    "history:17900165:page:SystemMenu:save": 17900165,
+    "history:17900120:page:BusinessSettings:off": 17900120,
+    "history:17900122:page:BusinessSettings:on": 17900122,
+    "history:17900123:page:BusinessSettings:enable": 17900123,
+    "history:17900173:page:SystemRole:menus": 17900173,
+    "history:17900177:page:SystemRole:rename": 17900177,
+    "history:17900061:page:ProtocolLabGb28181:timeline": 17900061,
+    "history:17900169:page:SystemRole:list": 17900169,
+    "history:17900174:page:SystemRole:unassigned": 17900174,
+    "history:17900175:page:SystemRole:renamed": 17900175,
+    "history:17900179:page:SystemUser:list": 17900179,
+    "history:17900186:page:SystemUser:updated": 17900186,
+    "history:17900170:page:SystemRole:empty": 17900170,
+    "history:17900171:page:SystemRole:many": 17900171,
+    "history:17900172:page:SystemRole:second": 17900172,
+    "history:17900181:page:SystemUser:many": 17900181,
+    "history:17900182:page:SystemUser:second": 17900182,
+    "history:17899906:page:DeviceChannelList:preview": 17899906,
+    "history:17900055:page:MediaOnvif:reject": 17900055,
+    "history:17899938:page:ImageAssets:failed": 17899938,
+    "history:17899949:page:ImageCollection:offline": 17899949,
+    "history:17900051:page:MediaOnvif:bad": 17900051,
+    "history:17900084:page:ProtocolLabOnvif:fail": 17900084,
+    "history:17900183:page:SystemUser:roles": 17900183
   },
   "preview": {
     "login": "preview:468952853",
@@ -52700,6 +53239,7 @@
           {
             "code": 200,
             "contentType": "json",
+            "mediaType": "",
             "headers": [],
             "schema": {
               "properties": {
@@ -52763,11 +53303,13 @@
                 }
               },
               "type": "object"
-            }
+            },
+            "itemSchema": {}
           },
           {
             "code": 401,
             "contentType": "json",
+            "mediaType": "",
             "headers": [],
             "schema": {
               "type": "object",
@@ -52780,7 +53322,31 @@
                   "type": "string"
                 }
               }
-            }
+            },
+            "itemSchema": {}
+          },
+          {
+            "code": 403,
+            "contentType": "json",
+            "mediaType": "",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "format": "int32"
+                },
+                "msg": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ]
+            },
+            "itemSchema": {}
           }
         ]
       },
@@ -65084,6 +65650,29 @@
               }
             },
             "itemSchema": {}
+          },
+          {
+            "code": 403,
+            "contentType": "json",
+            "mediaType": "",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "format": "int32"
+                },
+                "msg": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ]
+            },
+            "itemSchema": {}
           }
         ]
       },
@@ -69162,6 +69751,7 @@
           {
             "code": 200,
             "contentType": "json",
+            "mediaType": "",
             "headers": [],
             "schema": {
               "properties": {
@@ -69195,11 +69785,13 @@
                 }
               },
               "type": "object"
-            }
+            },
+            "itemSchema": {}
           },
           {
             "code": 401,
             "contentType": "json",
+            "mediaType": "",
             "headers": [],
             "schema": {
               "type": "object",
@@ -69212,11 +69804,13 @@
                   "type": "string"
                 }
               }
-            }
+            },
+            "itemSchema": {}
           },
           {
             "code": 404,
             "contentType": "json",
+            "mediaType": "",
             "headers": [],
             "schema": {
               "type": "object",
@@ -69229,7 +69823,31 @@
                   "type": "string"
                 }
               }
-            }
+            },
+            "itemSchema": {}
+          },
+          {
+            "code": 503,
+            "contentType": "json",
+            "mediaType": "",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "format": "int32"
+                },
+                "msg": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ]
+            },
+            "itemSchema": {}
           }
         ]
       },
@@ -72696,6 +73314,7 @@
           {
             "code": 200,
             "contentType": "json",
+            "mediaType": "",
             "headers": [],
             "schema": {
               "properties": {
@@ -72751,11 +73370,13 @@
                 }
               },
               "type": "object"
-            }
+            },
+            "itemSchema": {}
           },
           {
             "code": 401,
             "contentType": "json",
+            "mediaType": "",
             "headers": [],
             "schema": {
               "type": "object",
@@ -72768,11 +73389,13 @@
                   "type": "string"
                 }
               }
-            }
+            },
+            "itemSchema": {}
           },
           {
             "code": 404,
             "contentType": "json",
+            "mediaType": "",
             "headers": [],
             "schema": {
               "type": "object",
@@ -72785,7 +73408,31 @@
                   "type": "string"
                 }
               }
-            }
+            },
+            "itemSchema": {}
+          },
+          {
+            "code": 503,
+            "contentType": "json",
+            "mediaType": "",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "format": "int32"
+                },
+                "msg": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ]
+            },
+            "itemSchema": {}
           }
         ]
       },
@@ -75848,6 +76495,29 @@
                   "type": "string"
                 }
               }
+            },
+            "itemSchema": {}
+          },
+          {
+            "code": 400,
+            "contentType": "json",
+            "mediaType": "",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "format": "int32"
+                },
+                "msg": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ]
             },
             "itemSchema": {}
           }
@@ -85614,6 +86284,7 @@
           {
             "code": 200,
             "contentType": "binary",
+            "mediaType": "",
             "headers": [
               {
                 "name": "Content-Type",
@@ -85627,17 +86298,21 @@
             "schema": {
               "format": "binary",
               "type": "string"
-            }
+            },
+            "itemSchema": {}
           },
           {
             "code": 304,
             "contentType": "noContent",
+            "mediaType": "",
             "headers": [],
-            "schema": {}
+            "schema": {},
+            "itemSchema": {}
           },
           {
             "code": 401,
             "contentType": "json",
+            "mediaType": "",
             "headers": [],
             "schema": {
               "type": "object",
@@ -85650,11 +86325,13 @@
                   "type": "string"
                 }
               }
-            }
+            },
+            "itemSchema": {}
           },
           {
             "code": 404,
             "contentType": "json",
+            "mediaType": "",
             "headers": [],
             "schema": {
               "type": "object",
@@ -85667,11 +86344,13 @@
                   "type": "string"
                 }
               }
-            }
+            },
+            "itemSchema": {}
           },
           {
             "code": 410,
             "contentType": "json",
+            "mediaType": "",
             "headers": [],
             "schema": {
               "type": "object",
@@ -85684,7 +86363,31 @@
                   "type": "string"
                 }
               }
-            }
+            },
+            "itemSchema": {}
+          },
+          {
+            "code": 503,
+            "contentType": "json",
+            "mediaType": "",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "format": "int32"
+                },
+                "msg": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ]
+            },
+            "itemSchema": {}
           }
         ]
       },
@@ -86146,6 +86849,7 @@
           {
             "code": 200,
             "contentType": "json",
+            "mediaType": "",
             "headers": [],
             "schema": {
               "properties": {
@@ -86195,11 +86899,13 @@
                 }
               },
               "type": "object"
-            }
+            },
+            "itemSchema": {}
           },
           {
             "code": 401,
             "contentType": "json",
+            "mediaType": "",
             "headers": [],
             "schema": {
               "type": "object",
@@ -86212,7 +86918,31 @@
                   "type": "string"
                 }
               }
-            }
+            },
+            "itemSchema": {}
+          },
+          {
+            "code": 403,
+            "contentType": "json",
+            "mediaType": "",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "format": "int32"
+                },
+                "msg": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ]
+            },
+            "itemSchema": {}
           }
         ]
       },

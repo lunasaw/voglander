@@ -1,12 +1,25 @@
 {
   "files": [
-    "scripts/backend-regression/full-mock-287.json",
-    "scripts/backend-regression/internal-287.json",
-    "scripts/backend-regression/test_issue_287.py"
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/LivePlayControllerTest.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/device/map/DeviceMapHttpStatusTest.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/onvif/OnvifRegistrationFailureTest.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/runtime/LabStateContractTest.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/runtime/SharedApifox.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/runtime/StateContract.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/exception/TaskImageHttpStatusTest.java"
   ],
-  "assets": [
-    "MockProjectionTest.test_settings_and_internal",
-    "MockProjectionTest.test_full_mock_inventory"
+  "tests": [
+    "io.github.lunasaw.voglander.web.api.device.map.DeviceMapHttpStatusTest#sharedMapPinsSurviveBaseMapRecovery",
+    "io.github.lunasaw.voglander.web.api.runtime.LabStateContractTest#sharedCatalogRejectsFailedDispatchThenAcceptsRetry",
+    "io.github.lunasaw.voglander.service.task.DeviceExportContractTest#submitsReplaysReadsAndDownloadsThroughMvc",
+    "io.github.lunasaw.voglander.service.task.DeviceExportContractTest#historicalNullAndNamedSubjectsKeepTheirListAndControlContracts",
+    "io.github.lunasaw.voglander.service.task.DeviceExportContractTest#rejectsClientOverridesConflictsMissingFilesAndStoreFailures",
+    "io.github.lunasaw.voglander.web.api.LivePlayControllerTest#sharedStartRequiresLivePermissionBeforeOpeningSession",
+    "io.github.lunasaw.voglander.web.api.onvif.OnvifRegistrationFailureTest#postAndPutRequireBothPermissionsAndPreserveRejections",
+    "io.github.lunasaw.voglander.web.api.onvif.OnvifRegistrationFailureTest#sharedNetworkFailureRejectsInformationAndLabPreviewBeforeSoap",
+    "io.github.lunasaw.voglander.web.exception.TaskImageHttpStatusTest#sharedImageContentReportsStorageReadFailure",
+    "io.github.lunasaw.voglander.web.exception.TaskImageHttpStatusTest#sharedRegionalCandidatesRequireCollectionPermission",
+    "io.github.lunasaw.voglander.web.exception.TaskImageHttpStatusTest#sharedOneTimeCollectionRejectsSchedule"
   ],
-  "reason": "核对 #499 的 Apifox 匿名订阅步骤、请求头、拒绝契约和 #287 全量清单的输入摘要。"
+  "reason": "Refs #287. 从共享契约核对国标目录拒绝与重试、设备地图恢复时的协议和示例标识。复验共用读取器的设备导出成功和拒绝分支。补验直播和 ONVIF 操作权限、ONVIF 网络设置不可用及图像读取、区域权限和计划校验错误。"
 }

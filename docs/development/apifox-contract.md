@@ -21,6 +21,12 @@ python3 -B scripts/backend-regression/test_shared_contract.py
 
 双方各自合入同版契约后再分别提交业务实现。开发用本仓资源，无需前端工程、前端服务或 Apifox 在线连接。用 [SharedApifox](../../voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/runtime/SharedApifox.java) 按场景键或 Mock ID 和方法、模板路径读取期望。示例可查 [DeviceExportContractTest](../../voglander-web/src/test/java/io/github/lunasaw/voglander/service/task/DeviceExportContractTest.java)。调用 MockMvc 验证真实控制器输出和写后状态，遵循[独立验收](workflow.md#后端独立验收)和原有选测清单。样例不能直接作为被测响应。
 
+## 区分正式响应和界面回放
+
+正式样例的 HTTP 状态必须在同一接口的响应定义中声明。历史差异、故障注入、旧脚本和不可用的预览占位响应带有 `replayOnly` 标记，只用于复现界面行为。后端读取器拒绝把这些响应作为契约断言。前端在回放报告中单列这类规则。覆盖路由和核对状态码不能代替实际请求、权限、业务字段和写后状态的验收。
+
+页面切换到同一接口的正式样例时，冻结工具保留 `history:<旧 Mock ID>:<原场景键>`。例如，国标目录下发失败用 `page:ProtocolLabGb28181:reject` 核对 HTTP 409，重试用 `page:ProtocolLabGb28181:retry` 核对 HTTP 202。图像采集用 `pair:image:invalidSchedule` 核对单次采集携带计划时间的拒绝响应。原有的任务重名提示只作界面回放。
+
 ## 跨仓检查
 
 两端在各自仓库推送同名 `contract/<lock.json 中的 version>` 分支，分别向 `dev` 提契约 PR。两份 PR 都完成前保留两个分支。契约 PR 可携带契约测试和工具，不能混入生产实现或 SQL。变更前先保留旧输入和失败证据，发现不一致时回到 Apifox 核对。
