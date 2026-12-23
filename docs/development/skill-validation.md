@@ -2,9 +2,11 @@
 
 ## 日常用法
 
+跨阶段任务从 [`$voglander-workflow`](../../.agents/skills/voglander-workflow/SKILL.md) 开始。在仓库中输入 `$voglander-workflow 开发设备批量导入`，首轮会调研现状并列出 Check 关键点。接续任务时带上原 Issue、PR 或上次交接摘要，例如 `$voglander-workflow 继续设备批量导入，核对两仓的契约 PR`。仅改交互且场景齐全时复用已有契约。
+
 在当前仓库打开新的 Codex 会话，直接说“新增一个设备管理接口”“修复 ONVIF 设备修改后缓存未更新”“重构 OnvifRegistry”或“检查这个 PR 有没有违反项目规范”。只改说明时说“只更新开发文档并核对链接”。按 [AGENTS](../../AGENTS.md) 进入[任务、18 组规则与选测矩阵](../../.agents/skills/voglander-development/SKILL.md)，再按影响查[架构](../../.agents/skills/voglander-development/references/impact.md)、[门禁命令](../../.agents/skills/voglander-governance/SKILL.md)、[API 保护](../../.agents/skills/voglander-api-contract/SKILL.md)或[技术债](../../.agents/skills/voglander-debt/SKILL.md)。手动可说“$voglander-debt 查 V19，先只读”。未触发时直接读入口文件。
 
-只在仓库 .agents/skills 注册四个入口。原五个独立 Skill 已删除，专项按需读取，原菜单维护、SIP、日志、交付闭环、E2E 分别迁为 [menu](../../.agents/skills/voglander-development/references/menu.md)、[sip](../../.agents/skills/voglander-development/references/sip.md)、[logs](../../.agents/skills/voglander-development/references/logs.md)、[delivery](../../.agents/skills/voglander-development/references/delivery.md)、[e2e](../../.agents/skills/voglander-development/references/e2e.md)。E2E 的三个脚本改用 .agents/skills/voglander-development/scripts/。原始盘点及历史规格中的旧名仅供追溯。
+各仓按[公共协作规范](../../.agents/skills/contract-collaboration/SKILL.md)交接，具体操作按需读 [menu](../../.agents/skills/voglander-development/references/menu.md)、[sip](../../.agents/skills/voglander-development/references/sip.md)、[logs](../../.agents/skills/voglander-development/references/logs.md)、[delivery](../../.agents/skills/voglander-development/references/delivery.md)、[e2e](../../.agents/skills/voglander-development/references/e2e.md)。E2E 的三个脚本改用 .agents/skills/voglander-development/scripts/。原始盘点及历史规格中的旧名仅供追溯。
 
 ## 故障对照
 

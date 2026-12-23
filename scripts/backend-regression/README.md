@@ -11,7 +11,7 @@
 | 变更 | 检查 |
 | --- | --- |
 | 仅文档 | 核对差异和空白。开发和 QA 另核对说明、链接与示例。 |
-| 项目 Skill 和协作入口 | 只修改 `scope.py` 的 `SKILL_DOCS` 明列的现有指南时，按 policy 验选测器和项目链接。允许首次加入 `.agents/skills/contract-collaboration/SKILL.md` 这一份普通、不可执行的 UTF-8 文件。可同时修改文档与已登记的检查器。其他新建项、删除、链接替换、脚本和混合业务差异均不能按指南放行。 |
+| 项目 Skill 和协作入口 | 只修改 `scope.py` 的 `SKILL_DOCS` 明列的现有指南时，按 policy 验选测器和项目链接。仅 `SKILL_ENTRIES` 中 `contract-collaboration` 和 `voglander-workflow` 的 `SKILL.md` 允许首次加入，须为普通、不可执行的 UTF-8 文件。可同时修改文档与已登记的检查器。其他新建项、删除、链接替换、脚本和混合业务差异均不能按指南放行。 |
 | 选测规则或上述两份工作流 | 运行 `python3 -B scripts/backend-regression/test_scope.py -v`。混合改动另验清单。 |
 | 日常 Java、Mapper 小改动 | `full` 依清单按环境合并去重，执行指定方法。`build` 复核相同选例，保留跳过测试的编译打包，不重复执行方法。 |
 | 独立验收资产 | `full` 只执行指定的离线检查，`build` 仍编译打包。私有业务场景由开发与 QA 各自在隔离环境运行并单独交验。 |
