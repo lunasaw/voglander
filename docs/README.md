@@ -9,7 +9,7 @@
 | 要做的事 | 推荐入口 |
 | --- | --- |
 | 修改后端或补测试 | [开发工作流](development/workflow.md) · [测试选型与排错](development/testing/README.md) · [项目经验](development/project-experience.md) |
-| 评审协议实验室与设备诊断的产品边界 | [Device Simulator 协议实验室、Voglander 设备诊断与联合调试 PRD（评审稿）](product/protocol-lab-and-device-diagnostics-prd.md) |
+| 了解协议实验室、设备诊断与旧功能迁移范围 | [Device Simulator 与 Voglander 产品需求文档](product/protocol-lab-and-device-diagnostics-prd.md) |
 | 诊断启动状态、调整业务开关 | [运行设置与启动诊断](architecture/business-runtime-and-startup-analysis.md) · [本机启动与集群验收](acceptance/mac-startup-cluster-20261208.md) |
 | 接入设备或排查播放 | [国标协议验证台](../scripts/lab-e2e/README.md) · [ONVIF 设备与实验室](acceptance/onvif/README.md) · [区域媒体选路](architecture/regional-media-workbench.md) · [双平台级联](../scripts/cascade-e2e/README.md) |
 | 管理长任务和图像采集 | [任务分层](architecture/overview.md#业务长任务内核分层) · [迁移与运维](architecture/task-and-image-operations.md) · [区划与通道绑定](image-collection-regions.md) · [区域采集规则](architecture/image-collection-region-rules.md) |
