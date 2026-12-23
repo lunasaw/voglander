@@ -6,6 +6,8 @@
 
 ## 协作入口
 
+从需求推进到交付或接续已有任务时，用 [`$voglander-workflow`](.agents/skills/voglander-workflow/SKILL.md) 判断当前阶段、待确认项和下一步。单项任务直接按下方入口执行。
+
 接需求、改契约、开发、评审、验收或交接时，先读本仓的[公共协作 Skill](.agents/skills/contract-collaboration/SKILL.md)，再读[本仓专业 Skill](.agents/skills/voglander-development/SKILL.md)。即使工具未自动发现 Skill，也按相对路径读取。以当前候选为准，保留本仓兼容约束和必需检查。
 
 - **契约先行。** HTTP 接口与 JSON Mock 先在 Apifox 评审，协议与 SDK 先锁定版本化契约。受影响的提供方和消费方确认版本、场景及 SHA-256 后再独立开发。
