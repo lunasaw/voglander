@@ -18,9 +18,18 @@ description: Use when a user starts or resumes a Voglander feature, fix or cross
 | 设备行为与控制 | `device-simulator` | `device-simulator` |
 | SIP、GB28181 | `Sip-Proxy` | `sip-proxy` |
 | ONVIF | `Onvif-Proxy` | `onvif-proxy` |
-| ZLM 媒体封装 | `zlm-spring-boot-starter` | 按该仓 `AGENTS.md` 查入口 |
+| ZLM 媒体封装 | `zlm-spring-boot-starter` | `zlm-spring-boot-starter` |
 
 查任务记录、分支、完整提交 SHA、工作树差异和实际调用方向。标明谁提供、谁消费、哪些仓只需交接。缺少对端仓库时先做本仓可独立验证的工作，列出缺失证据。只读、仅方案、仅验收等请求在指定范围内结束。
+
+## 新环境预检与补齐
+
+首次进入全新云端或本机环境推进任务前，先做一次轻量自检；已具备的工具与 Skill 直接跳过，不重复安装。所有补装动作使用非交互参数，外部 Skill 一律注册到用户级目录，**禁止污染仓库工作树**。
+
+1. **本仓运行时与基线。** 读受影响仓库专业 Skill 的「新环境依赖与基线」小节，补齐缺失的运行时或校验包。默认执行离线/Mock 基线验证，不启动外部服务、真实设备或联调环境。
+2. **Apifox CLI 与官方 Skill。** 本轮涉及 HTTP 接口或 JSON Mock 评审、分支同步、导出或回归时，检查 `apifox --version`（缺失则 `npm install -g apifox-cli@2.2.12`），并在临时目录运行 `npx -y skills add https://apifox.com --all -y` 将官方 `apifox-*` 系列 Skill 注册到用户级目录。
+3. **通用流程与设计 Skill。** 若当前 Agent 尚未加载 `superpowers` 流程 Skill（`obra/superpowers` 的 `brainstorming`、`writing-plans`、`executing-plans`、`test-driven-development`、`verification-before-completion`、`requesting-code-review`、`receiving-code-review`、`systematic-debugging`），可从上游拉取并注册到用户级目录；涉及新页面交互实现时另按对应仓 PRD/规范核对是否需要 `apple-design`（有锁定提交时按指定 SHA 拉取）。缺少外部 Skill 时仍按本流程和仓库规范执行，并标明未调用项。
+4. **Apifox 鉴权门禁与防泄漏。** 在线读写或导出 Apifox 前，检查环境变量 `APIFOX_CLI_ACCESS_TOKEN` 或 `apifox auth status`。未鉴权时暂停并请求用户通过安全凭据方式提供令牌，禁止硬编码进脚本或仓库，禁止在日志与回复中打印令牌。使用 `apifox auth login` 时确保 `~/.apifox/config.toml` 权限为 `0600`；执行 `apifox` 命令时在仓库外目录运行或及时清理仓内自动生成的 `.apifox/` 目录。仅做离线编码或复跑仓内冻结快照时，不阻塞于 Apifox 鉴权。
 
 ## 推进与续接
 
@@ -55,3 +64,7 @@ description: Use when a user starts or resumes a Voglander feature, fix or cross
 `$voglander-workflow 开发设备批量导入，失败行需要能重试。`
 
 首轮先查已有批量接口和页面，列出重复行、权限、部分失败与重试的验收场景，请用户确认未决的业务规则。确认后再判断是否需要新契约。
+
+## 同步维护
+
+此文件在六仓使用相同相对路径和相同字节，以 `lunasaw/voglander` 主分支为维护入口，各仓运行时只读本地副本。同步后用 `git show HEAD:.agents/skills/voglander-workflow/SKILL.md | sha256sum` 核对六个副本一致。
