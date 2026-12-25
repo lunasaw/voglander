@@ -217,6 +217,15 @@ class DeviceEventCanonicalCodecTest {
                 "a/b/c/d/e/f/g/h/i", "IsMotion"));
         assertEquals(DeviceEventDiagnosticCode.OVERSIZE, overSegs.diagnosticCode());
 
+        // Full topic (namespaceUri + "/" + localPath) > 512 chars where localPath alone is <= 512 -> OVERSIZE (not UNKNOWN_TOPIC)
+        String local490 = "RuleEngine/" + "x".repeat(479);
+        assertTrue(local490.length() <= 512);
+        assertTrue((DeviceEventCanonicalCodec.ONVIF_TOPICS_NAMESPACE + "/" + local490).length() > 512);
+        CodecValidationException overFullTopic = assertThrows(CodecValidationException.class,
+            () -> codec.validateOnvifTopicAndProperty(DeviceEventCanonicalCodec.ONVIF_TOPICS_NAMESPACE,
+                local490, "IsMotion"));
+        assertEquals(DeviceEventDiagnosticCode.OVERSIZE, overFullTopic.diagnosticCode());
+
         // > 128 diagnostic attributes -> OVERSIZE
         List<NameValuePair> tooManyAttrs = new ArrayList<>();
         for (int i = 0; i < 129; i++) {

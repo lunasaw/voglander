@@ -38,7 +38,7 @@ public class DeviceEventStateMachine {
         this.codec = Objects.requireNonNull(codec, "codec must not be null");
     }
 
-    public record ValidatedSignal(
+    record ValidatedSignal(
         String signalId,
         DeviceEventProtocolEnum protocol,
         String siteId,
@@ -73,7 +73,7 @@ public class DeviceEventStateMachine {
         DeviceEventDiagnosticCode warningCode,
         String warningReason
     ) {
-        public Integer activeAsBit() {
+        Integer activeAsBit() {
             if (active == null) {
                 return null;
             }
@@ -81,19 +81,19 @@ public class DeviceEventStateMachine {
         }
     }
 
-    public enum SourceAction {
+    enum SourceAction {
         INSERT,
         UPDATE,
         NONE
     }
 
-    public enum EventAction {
+    enum EventAction {
         INSERT,
         UPDATE,
         NONE
     }
 
-    public record TransitionPlan(
+    record TransitionPlan(
         boolean accepted,
         boolean duplicate,
         DeviceEventDiagnosticCode diagnosticCode,
@@ -110,12 +110,12 @@ public class DeviceEventStateMachine {
         DeviceEventDiagnosticCode postCommitWarningCode,
         String postCommitWarningReason
     ) {
-        public static TransitionPlan rejected(DeviceEventDiagnosticCode code, String reason) {
+        static TransitionPlan rejected(DeviceEventDiagnosticCode code, String reason) {
             return new TransitionPlan(false, false, code, reason,
                 SourceAction.NONE, null, EventAction.NONE, null, null, null, null, null, null, null, null);
         }
 
-        public static TransitionPlan duplicateGap(long captureEpoch) {
+        static TransitionPlan duplicateGap(long captureEpoch) {
             return new TransitionPlan(false, true, null, null,
                 SourceAction.NONE, null, EventAction.NONE, null, null, null, null, null, null, null, null);
         }
@@ -131,10 +131,10 @@ public class DeviceEventStateMachine {
     /**
      * Evaluates the state transition for a validated, non-duplicate signal.
      */
-    public TransitionPlan evaluateSignal(ValidatedSignal sig,
-                                         EventSourceStateRow existingSource,
-                                         EventRow activeEvent,
-                                         List<EventRow> correlatedEvents) {
+    TransitionPlan evaluateSignal(ValidatedSignal sig,
+                                  EventSourceStateRow existingSource,
+                                  EventRow activeEvent,
+                                  List<EventRow> correlatedEvents) {
         if (sig.protocol() == DeviceEventProtocolEnum.GB28181) {
             return evaluateGb28181(sig, existingSource);
         }
@@ -145,11 +145,11 @@ public class DeviceEventStateMachine {
      * Evaluates an independent gap control transition ({@code OFFLINE}, {@code DELETED},
      * {@code SUBSCRIPTION_LOST}, {@code OBSERVATION_GAP}). Never produces a {@code tb_event_signal} row.
      */
-    public TransitionPlan evaluateGap(EventSourceStateRow existingSource,
-                                      EventRow activeEvent,
-                                      long expectedCaptureEpoch,
-                                      DeviceEventGapReasonEnum gapReason,
-                                      String gapAt) {
+    TransitionPlan evaluateGap(EventSourceStateRow existingSource,
+                               EventRow activeEvent,
+                               long expectedCaptureEpoch,
+                               DeviceEventGapReasonEnum gapReason,
+                               String gapAt) {
         if (existingSource == null) {
             return TransitionPlan.rejected(DeviceEventDiagnosticCode.SOURCE_DRIFT, "event source does not exist");
         }
@@ -326,11 +326,17 @@ public class DeviceEventStateMachine {
                 "ambiguous multiple UNKNOWN events for correlation_key");
         }
         EventRow correlatedUnknown = correlatedUnknowns.isEmpty() ? null : correlatedUnknowns.get(0);
+        boolean hasCorrelatedActive = correlatedEvents.stream()
+            .anyMatch(e -> DeviceEventStatusEnum.ACTIVE.name().equals(e.status()));
+        boolean hasCorrelatedEnded = correlatedEvents.stream()
+            .anyMatch(e -> DeviceEventStatusEnum.ENDED.name().equals(e.status()));
 
         return switch (sig.signalType()) {
             case SNAPSHOT -> evaluateOnvifSnapshot(sig, existingSource, activeEvent);
-            case ACTIVE -> evaluateOnvifActive(sig, existingSource, activeEvent, correlatedUnknown);
-            case INACTIVE -> evaluateOnvifInactive(sig, existingSource, activeEvent, correlatedUnknown);
+            case ACTIVE -> evaluateOnvifActive(sig, existingSource, activeEvent, correlatedUnknown,
+                hasCorrelatedActive, hasCorrelatedEnded);
+            case INACTIVE -> evaluateOnvifInactive(sig, existingSource, activeEvent, correlatedUnknown,
+                hasCorrelatedActive, hasCorrelatedEnded);
             case TRIGGER -> TransitionPlan.rejected(DeviceEventDiagnosticCode.INVALID_PROPERTY_OPERATION,
                 "ONVIF does not accept TRIGGER signalType");
         };
@@ -342,6 +348,10 @@ public class DeviceEventStateMachine {
         if (sig.active() == null) {
             return TransitionPlan.rejected(DeviceEventDiagnosticCode.INVALID_BOOLEAN,
                 "ONVIF SNAPSHOT requires boolean active state");
+        }
+        if (isStaleSameScopeAfterGap(existingSource, sig)) {
+            return TransitionPlan.rejected(DeviceEventDiagnosticCode.UNORDERED_INPUT,
+                "SNAPSHOT carries stale pre-gap sequence in same sequence_scope");
         }
         if (existingSource != null && CONTINUITY_LIVE.equals(existingSource.continuity())) {
             OrderComparison cmp = compareAgainstWatermark(
@@ -377,7 +387,9 @@ public class DeviceEventStateMachine {
     private TransitionPlan evaluateOnvifActive(ValidatedSignal sig,
                                                EventSourceStateRow existingSource,
                                                EventRow activeEvent,
-                                               EventRow correlatedUnknown) {
+                                               EventRow correlatedUnknown,
+                                               boolean hasCorrelatedActive,
+                                               boolean hasCorrelatedEnded) {
         if (!Boolean.TRUE.equals(sig.active())) {
             return TransitionPlan.rejected(DeviceEventDiagnosticCode.INVALID_BOOLEAN,
                 "ACTIVE signal requires active=true");
@@ -387,6 +399,12 @@ public class DeviceEventStateMachine {
         if (correlatedUnknown != null && activeEvent != null) {
             return TransitionPlan.rejected(DeviceEventDiagnosticCode.MULTIPLE_ACTIVE,
                 "cannot resume UNKNOWN event A while another event B is ACTIVE on the same source");
+        }
+
+        // P1-3: Late ACTIVE referencing an already-ENDED correlation_key must be rejected with zero DB mutations.
+        if (correlatedUnknown == null && !hasCorrelatedActive && hasCorrelatedEnded) {
+            return TransitionPlan.rejected(DeviceEventDiagnosticCode.UNORDERED_INPUT,
+                "late ACTIVE references an already-ENDED correlation_key");
         }
 
         // Case 2b: Resume UNKNOWN event A (no active event B).
@@ -428,12 +446,20 @@ public class DeviceEventStateMachine {
                 observed.effectiveOrderAt()
             );
 
+            // P2-4: Guard source watermark so resuming A never regresses a newer post-gap SNAPSHOT watermark.
+            boolean shouldAdvanceWatermark = CONTINUITY_GAP.equals(existingSource.continuity())
+                || compareAgainstWatermark(
+                    existingSource.lastSequence(), existingSource.sequenceScope(), existingSource.lastOrderAt(),
+                    sig.sourceSequence(), sig.sequenceScope(), observed.effectiveOrderAt()) == OrderComparison.NEWER;
             EventSourceStateRow nextSource = buildLiveSource(
                 sig, existingSource, sourceId, 1,
-                sig.sourceSequence(), sig.sequenceScope(), observed.effectiveOrderAt());
+                shouldAdvanceWatermark ? sig.sourceSequence() : existingSource.lastSequence(),
+                shouldAdvanceWatermark ? sig.sequenceScope() : existingSource.sequenceScope(),
+                shouldAdvanceWatermark ? observed.effectiveOrderAt() : existingSource.lastOrderAt());
+            // P1-1: Preserve signal's own clock-validated sig.occurredAt() in tb_event_signal.occurred_at.
             EventSignalRow signalRow = buildSignalRow(
                 sig, sourceId, DeviceEventSignalOutcomeEnum.UPDATED, resumed.eventId(), resumed.revision(),
-                observed.effectiveOrderAt());
+                sig.occurredAt());
 
             return new TransitionPlan(
                 true, false, null, null,
@@ -514,9 +540,10 @@ public class DeviceEventStateMachine {
             EventSourceStateRow nextSource = buildLiveSource(
                 sig, existingSource, existingSource.sourceId(), 1,
                 sig.sourceSequence(), sig.sequenceScope(), observed.effectiveOrderAt());
+            // P1-1: Preserve signal's own clock-validated sig.occurredAt() in tb_event_signal.occurred_at.
             EventSignalRow signalRow = buildSignalRow(
                 sig, existingSource.sourceId(), outcome, updatedEvent.eventId(), nextRevision,
-                observed.effectiveOrderAt());
+                sig.occurredAt());
 
             return new TransitionPlan(
                 true, false, null, null,
@@ -529,6 +556,10 @@ public class DeviceEventStateMachine {
         }
 
         // Case 2d: No active event and no correlated UNKNOWN event.
+        if (isStaleSameScopeAfterGap(existingSource, sig)) {
+            return TransitionPlan.rejected(DeviceEventDiagnosticCode.UNORDERED_INPUT,
+                "ACTIVE carries stale pre-gap sequence in same sequence_scope");
+        }
         if (existingSource != null && CONTINUITY_LIVE.equals(existingSource.continuity())) {
             OrderComparison cmp = compareAgainstWatermark(
                 existingSource.lastSequence(), existingSource.sequenceScope(), existingSource.lastOrderAt(),
@@ -595,10 +626,18 @@ public class DeviceEventStateMachine {
     private TransitionPlan evaluateOnvifInactive(ValidatedSignal sig,
                                                  EventSourceStateRow existingSource,
                                                  EventRow activeEvent,
-                                                 EventRow correlatedUnknown) {
+                                                 EventRow correlatedUnknown,
+                                                 boolean hasCorrelatedActive,
+                                                 boolean hasCorrelatedEnded) {
         if (!Boolean.FALSE.equals(sig.active())) {
             return TransitionPlan.rejected(DeviceEventDiagnosticCode.INVALID_BOOLEAN,
                 "INACTIVE signal requires active=false");
+        }
+
+        // P1-3: Late INACTIVE referencing an already-ENDED correlation_key must be rejected with zero DB mutations.
+        if (correlatedUnknown == null && !hasCorrelatedActive && hasCorrelatedEnded) {
+            return TransitionPlan.rejected(DeviceEventDiagnosticCode.UNMATCHED_RECOVERY,
+                "late INACTIVE references an already-ENDED correlation_key");
         }
 
         // Case 3a (E20 & E26): Correlated UNKNOWN event A matched via correlation_key!
@@ -673,9 +712,10 @@ public class DeviceEventStateMachine {
                 );
             }
 
+            // P1-1: Preserve signal's own clock-validated sig.occurredAt() in tb_event_signal.occurred_at.
             EventSignalRow signalRow = buildSignalRow(
                 sig, existingSource.sourceId(), DeviceEventSignalOutcomeEnum.UPDATED, endedA.eventId(), endedA.revision(),
-                endOutcome.effectiveOrderAt());
+                sig.occurredAt());
 
             return new TransitionPlan(
                 true, false, null, null,
@@ -746,9 +786,10 @@ public class DeviceEventStateMachine {
             EventSourceStateRow nextSource = buildLiveSource(
                 sig, existingSource, existingSource.sourceId(), 0,
                 sig.sourceSequence(), sig.sequenceScope(), endOutcome.effectiveOrderAt());
+            // P1-1: Preserve signal's own clock-validated sig.occurredAt() in tb_event_signal.occurred_at.
             EventSignalRow signalRow = buildSignalRow(
                 sig, existingSource.sourceId(), DeviceEventSignalOutcomeEnum.UPDATED, ended.eventId(), ended.revision(),
-                endOutcome.effectiveOrderAt());
+                sig.occurredAt());
 
             return new TransitionPlan(
                 true, false, null, null,
@@ -762,6 +803,10 @@ public class DeviceEventStateMachine {
         }
 
         // Case 3c: Unmatched recovery with no conflicting ACTIVE event -> update baseline to 0 & log UNMATCHED_RECOVERY.
+        if (isStaleSameScopeAfterGap(existingSource, sig)) {
+            return TransitionPlan.rejected(DeviceEventDiagnosticCode.UNORDERED_INPUT,
+                "INACTIVE carries stale pre-gap sequence in same sequence_scope");
+        }
         if (existingSource != null && CONTINUITY_LIVE.equals(existingSource.continuity())) {
             OrderComparison cmp = compareAgainstWatermark(
                 existingSource.lastSequence(), existingSource.sequenceScope(), existingSource.lastOrderAt(),
@@ -794,6 +839,22 @@ public class DeviceEventStateMachine {
     // Ordering & monotonic timestamp helpers
     // -------------------------------------------------------------------------
 
+    private boolean isStaleSameScopeAfterGap(EventSourceStateRow existingSource, ValidatedSignal sig) {
+        if (existingSource == null || !CONTINUITY_GAP.equals(existingSource.continuity())) {
+            return false;
+        }
+        if (existingSource.lastSequence() == null || existingSource.sequenceScope() == null) {
+            return false;
+        }
+        if (sig.sourceSequence() == null || sig.sequenceScope() == null) {
+            return false;
+        }
+        if (!existingSource.sequenceScope().equals(sig.sequenceScope())) {
+            return false;
+        }
+        return codec.compareCanonicalSequences(sig.sourceSequence(), existingSource.lastSequence()) <= 0;
+    }
+
     private boolean canResumeUnknownByCrossGapSequence(EventRow unknownEvent, ValidatedSignal sig) {
         if (!sig.crossGapResetSafeSequence()) {
             return false;
@@ -804,11 +865,10 @@ public class DeviceEventStateMachine {
         if (unknownEvent.lastSequence() == null || unknownEvent.sequenceScope() == null) {
             return false;
         }
-        if (unknownEvent.sequenceScope().equals(sig.sequenceScope())) {
-            return codec.compareCanonicalSequences(sig.sourceSequence(), unknownEvent.lastSequence()) > 0;
+        if (!unknownEvent.sequenceScope().equals(sig.sequenceScope())) {
+            return false;
         }
-        // Reset-safe cross-gap scope explicitly verified by caller/protocol layer.
-        return true;
+        return codec.compareCanonicalSequences(sig.sourceSequence(), unknownEvent.lastSequence()) > 0;
     }
 
     private OrderComparison compareAgainstWatermark(String wmSeq,

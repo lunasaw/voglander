@@ -217,6 +217,12 @@ public class Gb28181MotionSignalNormalizer {
                         parentDeviceIds.add(ch.getDeviceId());
                     }
                 }
+                if (parentDeviceIds.size() > 1) {
+                    diagnostics.record(DeviceEventDiagnosticCode.SOURCE_DRIFT,
+                        siteId, null, DeviceEventProtocolEnum.GB28181, receivedMs,
+                        null, null, null, "ambiguous GB28181 channel ownership across multiple parent devices");
+                    return Optional.empty();
+                }
                 for (String parentDeviceId : parentDeviceIds) {
                     eventSourceRegistry.resolveCurrentEventSource(
                             DeviceEventProtocolEnum.GB28181.name(), parentDeviceId, packetDeviceId)

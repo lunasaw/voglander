@@ -287,6 +287,30 @@ class Gb28181MotionSignalIntegrationTest {
     }
 
     @Test
+    @DisplayName("P2-7 — tb_device_channel 存在多父设备时，即使仅一个父设备在登记表 ACTIVE 仍须拒收 SOURCE_DRIFT")
+    void ambiguousChannelInDbRejectedEvenWhenOnlyOneParentHasActiveRegistration() {
+        // NVR_ID is registered in EventSourceRegistry; NVR_ID_2 is NOT registered, but both own CH_GB_ID in tb_device_channel.
+        DeviceChannelDTO owner1 = new DeviceChannelDTO();
+        owner1.setDeviceId(NVR_ID);
+        owner1.setChannelId(CH_GB_ID);
+        DeviceChannelDTO owner2 = new DeviceChannelDTO();
+        owner2.setDeviceId(NVR_ID_2);
+        owner2.setChannelId(CH_GB_ID);
+        when(deviceChannelManager.listByChannelId(CH_GB_ID)).thenReturn(List.of(owner1, owner2));
+
+        Map<String, Object> payload = Map.of(
+            "cmdType", "Alarm", "sn", "89", "deviceId", CH_GB_ID,
+            "alarmMethod", "5", "alarmTime", "2026-12-25T18:00:00",
+            "info", Map.of("alarmType", "2")
+        );
+        handler.handle(new DeviceEvent("gb28181", "Notify", "Alarm", CH_GB_ID, null, NOW.toEpochMilli(), payload, "node-1"));
+
+        assertEquals(0L, queryAllInSite().total());
+        assertEquals(1L, diagnostics.count(DeviceEventDiagnosticCode.SOURCE_DRIFT));
+        verify(alarmManager, times(1)).add(any(AlarmDTO.class));
+    }
+
+    @Test
     @DisplayName("E15 故障隔离 — V1 异常不阻断旧告警；旧告警异常重试不重复入账 V1 事件")
     void e15FaultIsolationBetweenLegacyAlarmAndV1Event() {
         Map<String, Object> payload = Map.of(

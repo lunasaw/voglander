@@ -309,9 +309,10 @@ public class DeviceEventCanonicalCodec {
                 "ONVIF topic local path is missing");
         }
         validateNoNul(localPath, DeviceEventDiagnosticCode.UNKNOWN_TOPIC, "topicLocalPath");
-        if (localPath.codePointCount(0, localPath.length()) > MAX_ONVIF_TOPIC_LENGTH) {
+        String fullTopic = namespaceUri + "/" + localPath;
+        if (fullTopic.codePointCount(0, fullTopic.length()) > MAX_ONVIF_TOPIC_LENGTH) {
             throw new CodecValidationException(DeviceEventDiagnosticCode.OVERSIZE,
-                "ONVIF topic local path exceeds 512 characters");
+                "ONVIF full topic exceeds 512 characters");
         }
         String[] segments = localPath.split("/", -1);
         if (segments.length > MAX_ONVIF_TOPIC_SEGMENTS) {

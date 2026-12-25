@@ -179,6 +179,12 @@ public class DeviceEventManager implements DeviceSignalIngestPort {
             return reject(DeviceEventDiagnosticCode.SOURCE_DRIFT, gapControl.siteId(), gapControl.registrationId(),
                 gapControl.protocol(), gapMs, null, null, null, "gap control applies only to ONVIF sources");
         }
+        try {
+            validateOptionalText(gapControl.subscriptionEpoch(), 128, "subscriptionEpoch");
+        } catch (CodecValidationException ex) {
+            return reject(ex.diagnosticCode(), gapControl.siteId(), gapControl.registrationId(),
+                gapControl.protocol(), gapMs, null, null, null, ex.safeReason());
+        }
 
         String targetSourceId = gapControl.sourceId();
         String targetFingerprint = null;
@@ -311,6 +317,8 @@ public class DeviceEventManager implements DeviceSignalIngestPort {
             validateOptionalText(signal.description(), 1024, "description");
             validateOptionalText(signal.sourceLevel(), 64, "sourceLevel");
             validateOptionalText(signal.subscriptionEpoch(), 128, "subscriptionEpoch");
+            validateOptionalText(signal.sourceNotificationId(), 256, "sourceNotificationId");
+            validateOptionalText(signal.sourceNotificationScope(), 128, "sourceNotificationScope");
         } catch (CodecValidationException ex) {
             return PrecheckResult.fail(ex.diagnosticCode(), ex.safeReason(), receivedMs, null, null);
         }
@@ -596,9 +604,10 @@ public class DeviceEventManager implements DeviceSignalIngestPort {
             throw new ConditionalUpdateZeroRowsException("insertSignal affected " + sigRows + " rows");
         }
 
-        // 12. Emit non-blocking diagnostic warning (e.g. UNTRUSTED_DEVICE_TIME under id1 or UNMATCHED_RECOVERY).
+        // 12. Emit non-blocking diagnostic warning strictly afterCommit (prevents retry double-counting).
         if (plan.postCommitWarningCode() != null) {
-            diagnostics.record(plan.postCommitWarningCode(), signal.siteId(), signal.registrationId(),
+            registerAfterCommitWarning(
+                plan.postCommitWarningCode(), signal.siteId(), signal.registrationId(),
                 signal.protocol(), pre.receivedTimeMs(), dedupKey, pre.normalizedSequence(), pre.sequenceScope(),
                 plan.postCommitWarningReason());
         }
@@ -671,6 +680,17 @@ public class DeviceEventManager implements DeviceSignalIngestPort {
                 return reject(DeviceEventDiagnosticCode.SOURCE_DRIFT,
                     gapControl.siteId(), gapControl.registrationId(), gapControl.protocol(), gapMs,
                     null, null, null, "registration is not ACTIVE or authVersion drifted");
+            }
+        }
+        // P2-8c: Reject stale gap control when an active newer subscription lease is already held.
+        if (gapControl.subscriptionEpoch() != null) {
+            Optional<ActiveSubscription> currentSub = sourceRegistry.currentSubscription(existingSource.sourceId());
+            if (currentSub.isPresent()
+                    && !currentSub.get().leaseExpiresAt().isBefore(gapInstant)
+                    && !currentSub.get().subscriptionEpoch().equals(gapControl.subscriptionEpoch())) {
+                return reject(DeviceEventDiagnosticCode.STALE_SUBSCRIPTION,
+                    gapControl.siteId(), gapControl.registrationId(), gapControl.protocol(), gapMs,
+                    null, null, null, "gap control subscriptionEpoch is stale relative to active subscription lease");
             }
         }
 
@@ -856,6 +876,29 @@ public class DeviceEventManager implements DeviceSignalIngestPort {
                     }
                 }
             });
+        }
+    }
+
+    private void registerAfterCommitWarning(DeviceEventDiagnosticCode code,
+                                            String siteId,
+                                            String registrationId,
+                                            DeviceEventProtocolEnum protocol,
+                                            long receivedTimeMs,
+                                            String dedupKey,
+                                            String sourceSequence,
+                                            String sequenceScope,
+                                            String reason) {
+        Runnable emit = () -> diagnostics.record(
+            code, siteId, registrationId, protocol, receivedTimeMs, dedupKey, sourceSequence, sequenceScope, reason);
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    emit.run();
+                }
+            });
+        } else {
+            emit.run();
         }
     }
 

@@ -864,6 +864,272 @@ class DeviceEventStateMachineAndTxTest {
         assertEquals(devEvt.eventId(), fullPage.items().get(1).eventId());
     }
 
+    @Test
+    @DisplayName("P1-1 — 回拨时间的 on1-seq ACTIVE/INACTIVE 重放保留 tb_event_signal.occurred_at 并返回 DUPLICATE（非 DEDUP_FACT_CONFLICT）")
+    void p1RolledBackOn1SeqActiveAndInactiveReplayReturnsDuplicateNotFactConflict() {
+        List<NameValuePair> rule = List.of(new NameValuePair("Rule", "RuleP1Replay"));
+        DeviceSignalIngestResult act1 = manager.ingest(onvifSignal(
+            DeviceEventCanonicalCodec.ONVIF_TOPIC_CELL_MOTION, "IsMotion", rule,
+            DeviceSignalTypeEnum.ACTIVE, true, "Changed", DeviceEventDedupStrategyEnum.ON1_SEQ,
+            "10", "p1-scope", "2026-12-25T10:00:10Z", "2026-12-25T10:00:10.000000000Z", 1L, "sub-epoch-1", null, false));
+        assertEquals(DeviceSignalIngestResult.Status.ACCEPTED, act1.status());
+
+        // Rolled-back ACTIVE (seq=11, time=10:00:08 < 10:00:10) -> OBSERVED, last_observed_at stays 10:00:10, signal.occurred_at preserves 10:00:08!
+        DeviceSignal rolledBackActive = onvifSignal(
+            DeviceEventCanonicalCodec.ONVIF_TOPIC_CELL_MOTION, "IsMotion", rule,
+            DeviceSignalTypeEnum.ACTIVE, true, "Changed", DeviceEventDedupStrategyEnum.ON1_SEQ,
+            "11", "p1-scope", "2026-12-25T10:00:08Z", "2026-12-25T10:00:11.000000000Z", 1L, "sub-epoch-1", null, false);
+        DeviceSignalIngestResult actRb = manager.ingest(rolledBackActive);
+        assertEquals(DeviceSignalIngestResult.Status.ACCEPTED, actRb.status());
+        assertEquals(DeviceEventSignalOutcomeEnum.OBSERVED, actRb.outcome());
+        assertEquals(DeviceEventDiagnosticCode.UNTRUSTED_DEVICE_TIME, actRb.diagnosticCode());
+
+        // Exact replay of rolled-back ACTIVE before detail clear MUST return DUPLICATE (NOT DEDUP_FACT_CONFLICT)!
+        DeviceSignalIngestResult actRbReplay = manager.ingest(rolledBackActive);
+        assertEquals(DeviceSignalIngestResult.Status.DUPLICATE, actRbReplay.status());
+        assertEquals(act1.eventId(), actRbReplay.eventId());
+
+        // Rolled-back INACTIVE (seq=12, time=10:00:05 < 10:00:10) -> ENDED with ended_at=null, last_observed_at=10:00:10
+        DeviceSignal rolledBackInactive = onvifSignal(
+            DeviceEventCanonicalCodec.ONVIF_TOPIC_CELL_MOTION, "IsMotion", rule,
+            DeviceSignalTypeEnum.INACTIVE, false, "Changed", DeviceEventDedupStrategyEnum.ON1_SEQ,
+            "12", "p1-scope", "2026-12-25T10:00:05Z", "2026-12-25T10:00:12.000000000Z", 1L, "sub-epoch-1", null, false);
+        DeviceSignalIngestResult endRb = manager.ingest(rolledBackInactive);
+        assertEquals(DeviceSignalIngestResult.Status.ACCEPTED, endRb.status());
+        assertEquals("ENDED", endRb.eventStatus());
+        assertEquals(DeviceEventDiagnosticCode.UNTRUSTED_DEVICE_TIME, endRb.diagnosticCode());
+        EventRow endedEvent = store.findEventById(act1.eventId()).orElseThrow();
+        assertNull(endedEvent.endedAt());
+        assertEquals("2026-12-25T10:00:10.000000000Z", endedEvent.lastObservedAt());
+        EventSignalRow sigRow = store.findSignalByDedupKey(
+            act1.sourceId(), codec.encodeOn1Seq("Changed", false, "p1-scope", "12").sha256Hex()).orElseThrow();
+        assertEquals("2026-12-25T10:00:05.000000000Z", sigRow.occurredAt());
+
+        // Exact replay of rolled-back INACTIVE before detail clear MUST return DUPLICATE (NOT DEDUP_FACT_CONFLICT)!
+        DeviceSignalIngestResult endRbReplay = manager.ingest(rolledBackInactive);
+        assertEquals(DeviceSignalIngestResult.Status.DUPLICATE, endRbReplay.status());
+        assertEquals(act1.eventId(), endRbReplay.eventId());
+        assertEquals(2L, endRbReplay.eventRevision());
+    }
+
+    @Test
+    @DisplayName("P1-2 / P2-4 / P2-6 — 跨 GAP 不同 sequence_scope 不可续接 UNKNOWN、续接 A 不回退新 SNAPSHOT 水位、同 scope 过时序号拒收")
+    void p1DiffScopeCannotResumeUnknownP2Case2bWatermarkAndGapStaleSameScope() {
+        List<NameValuePair> rule = List.of(new NameValuePair("Rule", "RuleP1Scope"));
+        DeviceSignalIngestResult a = manager.ingest(onvifSignal(
+            DeviceEventCanonicalCodec.ONVIF_TOPIC_CELL_MOTION, "IsMotion", rule,
+            DeviceSignalTypeEnum.ACTIVE, true, "Changed", DeviceEventDedupStrategyEnum.ON1_SEQ,
+            "10", "scope-A", "2026-12-25T10:00:01Z", "2026-12-25T10:00:01.000000000Z",
+            1L, "sub-epoch-1", "move-p1-2", false));
+        String sourceId = a.sourceId();
+
+        manager.recordGap(DeviceSignalGapControl.builder()
+            .siteId(SITE_ID).protocol(DeviceEventProtocolEnum.ONVIF)
+            .deviceId(ONVIF_DEV).channelId(ONVIF_CH)
+            .registrationId(onvifChannelReg.registrationId()).channelRegistrationId(onvifChannelReg.channelRegistrationId())
+            .authVersion(onvifChannelReg.authVersion())
+            .sourceId(sourceId).expectedCaptureEpoch(1L)
+            .gapReason(DeviceEventGapReasonEnum.OBSERVATION_GAP)
+            .gapAt("2026-12-25T10:00:02.000000000Z").build());
+        registry.setLease(sourceId, "sub-epoch-2", BASE_NOW.plusSeconds(3600));
+
+        // P2-6: GAP -> LIVE stale same-scope sequence (seq 10 <= pre-gap 10) rejected on SNAPSHOT/ACTIVE/INACTIVE
+        DeviceSignalIngestResult staleGapSnap = manager.ingest(onvifSignal(
+            DeviceEventCanonicalCodec.ONVIF_TOPIC_CELL_MOTION, "IsMotion", rule,
+            DeviceSignalTypeEnum.SNAPSHOT, false, "Initialized", DeviceEventDedupStrategyEnum.ON1_SEQ,
+            "10", "scope-A", "2026-12-25T10:00:03Z", "2026-12-25T10:00:03.000000000Z",
+            2L, "sub-epoch-2", null, false));
+        assertEquals(DeviceSignalIngestResult.Status.REJECTED, staleGapSnap.status());
+        assertEquals(DeviceEventDiagnosticCode.UNORDERED_INPUT, staleGapSnap.diagnosticCode());
+
+        // P1-2: Different sequence_scope ("scope-B") CANNOT resume UNKNOWN A even with crossGapResetSafeSequence=true!
+        DeviceSignalIngestResult diffScopeEnd = manager.ingest(onvifSignal(
+            DeviceEventCanonicalCodec.ONVIF_TOPIC_CELL_MOTION, "IsMotion", rule,
+            DeviceSignalTypeEnum.INACTIVE, false, "Changed", DeviceEventDedupStrategyEnum.ON1_SEQ,
+            "99", "scope-B", "2026-12-25T10:00:04Z", "2026-12-25T10:00:04.000000000Z",
+            2L, "sub-epoch-2", "move-p1-2", true));
+        assertEquals(DeviceSignalIngestResult.Status.REJECTED, diffScopeEnd.status());
+        assertEquals(DeviceEventDiagnosticCode.UNORDERED_INPUT, diffScopeEnd.diagnosticCode());
+        assertEquals("UNKNOWN", store.findEventById(a.eventId()).orElseThrow().status());
+
+        DeviceSignalIngestResult diffScopeResume = manager.ingest(onvifSignal(
+            DeviceEventCanonicalCodec.ONVIF_TOPIC_CELL_MOTION, "IsMotion", rule,
+            DeviceSignalTypeEnum.ACTIVE, true, "Changed", DeviceEventDedupStrategyEnum.ON1_SEQ,
+            "100", "scope-B", "2026-12-25T10:00:04Z", "2026-12-25T10:00:04.100000000Z",
+            2L, "sub-epoch-2", "move-p1-2", true));
+        assertEquals(DeviceSignalIngestResult.Status.REJECTED, diffScopeResume.status());
+        assertEquals(DeviceEventDiagnosticCode.UNORDERED_INPUT, diffScopeResume.diagnosticCode());
+        assertEquals("UNKNOWN", store.findEventById(a.eventId()).orElseThrow().status());
+
+        // P2-6 & P2-4: New sequence_scope SNAPSHOT(false) after GAP IS accepted (E25), establishing a newer watermark (T=10:00:09)...
+        assertEquals(DeviceSignalIngestResult.Status.ACCEPTED, manager.ingest(onvifSignal(
+            DeviceEventCanonicalCodec.ONVIF_TOPIC_CELL_MOTION, "IsMotion", rule,
+            DeviceSignalTypeEnum.SNAPSHOT, false, "Initialized", DeviceEventDedupStrategyEnum.ON1_SEQ,
+            "500", "scope-NEW", "2026-12-25T10:00:09Z", "2026-12-25T10:00:09.000000000Z",
+            2L, "sub-epoch-2", null, false)).status());
+
+        // ...then resuming A with matching scope-A seq=11 and earlier T=10:00:05 resumes A to ACTIVE WITHOUT regressing source watermark!
+        DeviceSignalIngestResult resumedA = manager.ingest(onvifSignal(
+            DeviceEventCanonicalCodec.ONVIF_TOPIC_CELL_MOTION, "IsMotion", rule,
+            DeviceSignalTypeEnum.ACTIVE, true, "Changed", DeviceEventDedupStrategyEnum.ON1_SEQ,
+            "11", "scope-A", "2026-12-25T10:00:05Z", "2026-12-25T10:00:10.000000000Z",
+            2L, "sub-epoch-2", "move-p1-2", true));
+        assertEquals(DeviceSignalIngestResult.Status.ACCEPTED, resumedA.status());
+        assertEquals("ACTIVE", resumedA.eventStatus());
+        EventSourceStateRow srcAfterResume = store.findSourceById(sourceId).orElseThrow();
+        assertEquals(1, srcAfterResume.baselineActive());
+        assertEquals("500", srcAfterResume.lastSequence(), "Case 2b resume must not regress newer post-gap SNAPSHOT watermark");
+        assertEquals("scope-NEW", srcAfterResume.sequenceScope());
+    }
+
+    @Test
+    @DisplayName("P1-3 — 指向已 ENDED correlation_key 的迟到 ACTIVE/INACTIVE 零写拒收，不得误关/劫持无关 ACTIVE B 或新建事件")
+    void p1LateActiveAndInactiveForEndedCorrelationKeyRejectedWithZeroMutations() {
+        List<NameValuePair> rule = List.of(new NameValuePair("Rule", "RuleP1Ended"));
+        // 1. Create and end event A with correlation "move-ended"
+        DeviceSignalIngestResult aStart = manager.ingest(onvifSignal(
+            DeviceEventCanonicalCodec.ONVIF_TOPIC_CELL_MOTION, "IsMotion", rule,
+            DeviceSignalTypeEnum.ACTIVE, true, "Changed", DeviceEventDedupStrategyEnum.ON1_SEQ,
+            "1", "s-end", "2026-12-25T10:00:01Z", "2026-12-25T10:00:01.000000000Z",
+            1L, "sub-epoch-1", "move-ended", false));
+        DeviceSignalIngestResult aEnd = manager.ingest(onvifSignal(
+            DeviceEventCanonicalCodec.ONVIF_TOPIC_CELL_MOTION, "IsMotion", rule,
+            DeviceSignalTypeEnum.INACTIVE, false, "Changed", DeviceEventDedupStrategyEnum.ON1_SEQ,
+            "2", "s-end", "2026-12-25T10:00:02Z", "2026-12-25T10:00:02.000000000Z",
+            1L, "sub-epoch-1", "move-ended", false));
+        assertEquals("ENDED", aEnd.eventStatus());
+        String sourceId = aStart.sourceId();
+
+        // 2. With NO active event: late ACTIVE & late INACTIVE with "move-ended" -> rejected, 0 DB mutations!
+        int sigCountNoActive = jdbc.queryForObject("SELECT COUNT(*) FROM tb_event_signal WHERE source_id = ?", Integer.class, sourceId);
+        int evtCountNoActive = jdbc.queryForObject("SELECT COUNT(*) FROM tb_event WHERE source_id = ?", Integer.class, sourceId);
+
+        DeviceSignalIngestResult lateActiveNoB = manager.ingest(onvifSignal(
+            DeviceEventCanonicalCodec.ONVIF_TOPIC_CELL_MOTION, "IsMotion", rule,
+            DeviceSignalTypeEnum.ACTIVE, true, "Changed", DeviceEventDedupStrategyEnum.ON1_SEQ,
+            "3", "s-end", "2026-12-25T10:00:03Z", "2026-12-25T10:00:03.000000000Z",
+            1L, "sub-epoch-1", "move-ended", false));
+        assertEquals(DeviceSignalIngestResult.Status.REJECTED, lateActiveNoB.status());
+        assertEquals(DeviceEventDiagnosticCode.UNORDERED_INPUT, lateActiveNoB.diagnosticCode());
+
+        DeviceSignalIngestResult lateInactiveNoB = manager.ingest(onvifSignal(
+            DeviceEventCanonicalCodec.ONVIF_TOPIC_CELL_MOTION, "IsMotion", rule,
+            DeviceSignalTypeEnum.INACTIVE, false, "Changed", DeviceEventDedupStrategyEnum.ON1_SEQ,
+            "4", "s-end", "2026-12-25T10:00:04Z", "2026-12-25T10:00:04.000000000Z",
+            1L, "sub-epoch-1", "move-ended", false));
+        assertEquals(DeviceSignalIngestResult.Status.REJECTED, lateInactiveNoB.status());
+        assertEquals(DeviceEventDiagnosticCode.UNMATCHED_RECOVERY, lateInactiveNoB.diagnosticCode());
+        assertEquals(sigCountNoActive, jdbc.queryForObject("SELECT COUNT(*) FROM tb_event_signal WHERE source_id = ?", Integer.class, sourceId));
+        assertEquals(evtCountNoActive, jdbc.queryForObject("SELECT COUNT(*) FROM tb_event WHERE source_id = ?", Integer.class, sourceId));
+
+        // 3. Start unrelated ACTIVE event B (WITHOUT correlation_key, to prove B cannot be hijacked or closed!)
+        DeviceSignalIngestResult bStart = manager.ingest(onvifSignal(
+            DeviceEventCanonicalCodec.ONVIF_TOPIC_CELL_MOTION, "IsMotion", rule,
+            DeviceSignalTypeEnum.ACTIVE, true, "Changed", DeviceEventDedupStrategyEnum.ON1_SEQ,
+            "5", "s-end", "2026-12-25T10:00:05Z", "2026-12-25T10:00:05.000000000Z",
+            1L, "sub-epoch-1", null, false));
+        assertEquals(DeviceSignalIngestResult.Status.ACCEPTED, bStart.status());
+        String eventBId = bStart.eventId();
+        int sigCountWithB = jdbc.queryForObject("SELECT COUNT(*) FROM tb_event_signal WHERE source_id = ?", Integer.class, sourceId);
+
+        // Late ACTIVE with A's ended correlation_key must NOT hijack B's correlation_key!
+        DeviceSignalIngestResult lateActiveWithB = manager.ingest(onvifSignal(
+            DeviceEventCanonicalCodec.ONVIF_TOPIC_CELL_MOTION, "IsMotion", rule,
+            DeviceSignalTypeEnum.ACTIVE, true, "Changed", DeviceEventDedupStrategyEnum.ON1_SEQ,
+            "6", "s-end", "2026-12-25T10:00:06Z", "2026-12-25T10:00:06.000000000Z",
+            1L, "sub-epoch-1", "move-ended", false));
+        assertEquals(DeviceSignalIngestResult.Status.REJECTED, lateActiveWithB.status());
+        assertEquals(DeviceEventDiagnosticCode.UNORDERED_INPUT, lateActiveWithB.diagnosticCode());
+
+        // Late INACTIVE with A's ended correlation_key must NOT close unrelated ACTIVE B!
+        DeviceSignalIngestResult lateInactiveWithB = manager.ingest(onvifSignal(
+            DeviceEventCanonicalCodec.ONVIF_TOPIC_CELL_MOTION, "IsMotion", rule,
+            DeviceSignalTypeEnum.INACTIVE, false, "Changed", DeviceEventDedupStrategyEnum.ON1_SEQ,
+            "7", "s-end", "2026-12-25T10:00:07Z", "2026-12-25T10:00:07.000000000Z",
+            1L, "sub-epoch-1", "move-ended", false));
+        assertEquals(DeviceSignalIngestResult.Status.REJECTED, lateInactiveWithB.status());
+        assertEquals(DeviceEventDiagnosticCode.UNMATCHED_RECOVERY, lateInactiveWithB.diagnosticCode());
+
+        EventRow rowB = store.findEventById(eventBId).orElseThrow();
+        assertEquals("ACTIVE", rowB.status());
+        assertEquals(1L, rowB.revision());
+        assertNull(rowB.correlationKey(), "Unrelated ACTIVE event B must not have its correlation_key hijacked");
+        assertEquals(sigCountWithB, jdbc.queryForObject("SELECT COUNT(*) FROM tb_event_signal WHERE source_id = ?", Integer.class, sourceId));
+    }
+
+    @Test
+    @DisplayName("P2-5 / P2-8c — 非 id1 策略校验 sourceNotificationId/Scope；Gap 校验 subscriptionEpoch 与新活跃租约防呆")
+    void p2NotificationIdAppGateAndGapSubscriptionEpochValidation() {
+        // P2-5: NUL / blank / >256 in sourceNotificationId or >128 in sourceNotificationScope rejected even under GB1!
+        DeviceSignal badNotifId = DeviceSignal.builder()
+            .protocol(DeviceEventProtocolEnum.GB28181)
+            .siteId(SITE_ID).deviceId(GB_DEV).channelId(GB_CH)
+            .registrationId(gbChannelReg.registrationId()).channelRegistrationId(gbChannelReg.channelRegistrationId())
+            .authVersion(gbChannelReg.authVersion())
+            .originalType(DeviceEventCanonicalCodec.GB_ORIGINAL_TYPE)
+            .signalType(DeviceSignalTypeEnum.TRIGGER).active(null)
+            .dedupStrategy(DeviceEventDedupStrategyEnum.GB1)
+            .sourceNotificationId("bad\0id")
+            .captureEpoch(1L).receivedAt("2026-12-25T10:00:00.000000000Z")
+            .rawOccurredAt("2026-12-25T18:00:00")
+            .topicLocalPath(DeviceEventCanonicalCodec.GB_TOPIC_LOCAL_PATH)
+            .gbPacketDeviceId(GB_CH).gbSn("9901").gbAlarmMethod("5").gbAlarmType("2")
+            .build();
+        assertEquals(DeviceSignalIngestResult.Status.REJECTED, manager.ingest(badNotifId).status());
+
+        DeviceSignal overScope = DeviceSignal.builder()
+            .protocol(DeviceEventProtocolEnum.GB28181)
+            .siteId(SITE_ID).deviceId(GB_DEV).channelId(GB_CH)
+            .registrationId(gbChannelReg.registrationId()).channelRegistrationId(gbChannelReg.channelRegistrationId())
+            .authVersion(gbChannelReg.authVersion())
+            .originalType(DeviceEventCanonicalCodec.GB_ORIGINAL_TYPE)
+            .signalType(DeviceSignalTypeEnum.TRIGGER).active(null)
+            .dedupStrategy(DeviceEventDedupStrategyEnum.GB1)
+            .sourceNotificationScope("s".repeat(129))
+            .captureEpoch(1L).receivedAt("2026-12-25T10:00:00.000000000Z")
+            .rawOccurredAt("2026-12-25T18:00:00")
+            .topicLocalPath(DeviceEventCanonicalCodec.GB_TOPIC_LOCAL_PATH)
+            .gbPacketDeviceId(GB_CH).gbSn("9902").gbAlarmMethod("5").gbAlarmType("2")
+            .build();
+        DeviceSignalIngestResult overScopeRes = manager.ingest(overScope);
+        assertEquals(DeviceSignalIngestResult.Status.REJECTED, overScopeRes.status());
+        assertEquals(DeviceEventDiagnosticCode.OVERSIZE, overScopeRes.diagnosticCode());
+
+        // P2-8c: Gap control validates subscriptionEpoch (NUL/oversize) and rejects stale subscriptionEpoch when newer active lease exists!
+        List<NameValuePair> rule = List.of(new NameValuePair("Rule", "RuleP2GapSub"));
+        DeviceSignalIngestResult act = manager.ingest(onvifSignal(
+            DeviceEventCanonicalCodec.ONVIF_TOPIC_CELL_MOTION, "IsMotion", rule,
+            DeviceSignalTypeEnum.ACTIVE, true, "Changed", DeviceEventDedupStrategyEnum.ON1_SEQ,
+            "1", "s-gap", "2026-12-25T10:00:01Z", "2026-12-25T10:00:01.000000000Z",
+            1L, "sub-epoch-1", null, false));
+        registry.setLease(act.sourceId(), "sub-epoch-newer", BASE_NOW.plusSeconds(3600));
+
+        DeviceSignalGapControl badSubGap = DeviceSignalGapControl.builder()
+            .siteId(SITE_ID).protocol(DeviceEventProtocolEnum.ONVIF)
+            .deviceId(ONVIF_DEV).channelId(ONVIF_CH)
+            .registrationId(onvifChannelReg.registrationId()).channelRegistrationId(onvifChannelReg.channelRegistrationId())
+            .authVersion(onvifChannelReg.authVersion())
+            .sourceId(act.sourceId()).expectedCaptureEpoch(1L)
+            .subscriptionEpoch("bad\0epoch")
+            .gapReason(DeviceEventGapReasonEnum.SUBSCRIPTION_LOST)
+            .gapAt("2026-12-25T10:00:02.000000000Z").build();
+        assertEquals(DeviceSignalIngestResult.Status.REJECTED, manager.recordGap(badSubGap).status());
+
+        DeviceSignalGapControl staleSubGap = DeviceSignalGapControl.builder()
+            .siteId(SITE_ID).protocol(DeviceEventProtocolEnum.ONVIF)
+            .deviceId(ONVIF_DEV).channelId(ONVIF_CH)
+            .registrationId(onvifChannelReg.registrationId()).channelRegistrationId(onvifChannelReg.channelRegistrationId())
+            .authVersion(onvifChannelReg.authVersion())
+            .sourceId(act.sourceId()).expectedCaptureEpoch(1L)
+            .subscriptionEpoch("sub-epoch-1")
+            .gapReason(DeviceEventGapReasonEnum.SUBSCRIPTION_LOST)
+            .gapAt("2026-12-25T10:00:02.000000000Z").build();
+        DeviceSignalIngestResult staleSubRes = manager.recordGap(staleSubGap);
+        assertEquals(DeviceSignalIngestResult.Status.REJECTED, staleSubRes.status());
+        assertEquals(DeviceEventDiagnosticCode.STALE_SUBSCRIPTION, staleSubRes.diagnosticCode());
+        assertEquals("ACTIVE", store.findEventById(act.eventId()).orElseThrow().status());
+    }
+
     // -------------------------------------------------------------------------
     // Signal builders
     // -------------------------------------------------------------------------
