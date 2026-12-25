@@ -46,3 +46,10 @@ python3 -B scripts/governance/api/replay.py "$BASE_SHA" "$CANDIDATE_SHA"
 [#287](https://github.com/lunasaw/voglander/issues/287) 的独立决策适用于 Apifox 6629203 主分支 6336767，版本 `vog-shared-9f67b0684a1cc6bc`。范围限于 `POST /system/menu` 与 `PUT /system/menu/{id}` 同时迁移。旧实现忽略状态并写入启用值。新请求支持可选整型 `status`，0 表示禁用，1 表示启用，省略时保持启用。原先写入流程依赖的 `meta` 和 `meta.title` 在绑定时显式校验。调用方应分别提交路由名 `name` 和显示标题 `meta.title`。越界状态和缺失标题会被拒绝，不执行写操作。
 
 差分器将两条路由解引用并按键排序，使用 UTF-8 的紧凑 JSON 计算 SHA-256。只有已评审的旧、新摘要按顺序同时匹配，才将这两条路由的请求体变更逐项列为 EXTEND。完整登记和受信任基准比较照常执行。只改一个入口、反向变更、增删其他字段、改类型、放宽取值范围、改响应均不符合该决定。登记后旧摘要不再匹配。后续新增声明仍需独立评审。
+
+## 协议实验室路由的单次退役决策
+
+内置协议实验室（Protocol Lab）由独立的 `lunasaw/device-simulator` 承接，经 API-01 显式决策批准退役，对应 Apifox `6629203` 主分支 `6336767` 共享契约 `vog-shared-2bb23d7e933bc2a1`（41 条专属路由标为 `deprecated`，保留历史定义与回放证据）。范围严格限定为以下 41 条路由的原子性一次性退役：17 条 `/api/v1/lab/client/**`、21 条 `/api/v1/onvif/lab/**` 与 3 条 `/business-settings/protocol-lab*`。
+
+差分器对退役前的 41 条完整解引用路由按 UTF-8 紧凑 JSON 计算 SHA-256（`7d26d9e34f4c03f576be9c76085881a05300ec13c5ff8866ceca68f8d8dae802`）。仅当旧基线精确匹配该摘要且候选清单同时移除全部 41 条路由时，才将其标为 EXTEND 并要求同步登记完整 `baseline.json`。任何部分移除、夹带移除生产路由或登记后再次删除路由均继续触发 BLOCK。
+
