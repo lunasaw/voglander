@@ -1,8 +1,8 @@
 {
   "projectId": 6629203,
   "branchId": 6336767,
-  "version": "vog-shared-c73f1b0ce95a7337",
-  "exportSha256": "076ce572de45f485a0f088f043a47430ca73477efe15ff62c738047c622e5ce2",
+  "version": "vog-shared-2cc17605c90074e8",
+  "exportSha256": "c758e8224a98422734444ac0f77be237c1ea8e8dc87d4bd539f2765f252586ba",
   "endpoints": [
     {
       "id": 468952793,
@@ -30681,6 +30681,182 @@
           }
         ]
       }
+    },
+    {
+      "id": 17932076,
+      "apiDetailId": 552102619,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"eventId\":\"6f5a0e2b49d246a0b6ebf5f8899b3a11\",\"eventType\":\"motion.detected\",\"eventName\":\"移动侦测\",\"eventMode\":\"DURATION\",\"status\":\"ENDED\",\"revision\":\"3\",\"sourceType\":\"DEVICE\",\"protocol\":\"ONVIF\",\"deviceId\":\"34020000001320000011\",\"channelId\":\"34020000001320000001\",\"deviceName\":\"门口摄像机\",\"channelName\":\"主码流\",\"sourceKey\":\"3f497f295c1720f7ef33210db5bba8fd8ce1a124ac287a7c04f2c92051ffbb39\",\"originalType\":\"ONVIF/http://www.onvif.org/ver10/topics/RuleEngine/CellMotionDetector/Motion\",\"occurredTime\":1767258003000,\"timeSource\":\"DEVICE\",\"receivedTime\":1767258003050,\"updatedTime\":1767258009000,\"lastObservedTime\":1767258009000,\"endedTime\":1767258009000,\"durationMs\":6000,\"description\":null,\"sourceLevel\":null}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17932077,
+      "apiDetailId": 552102619,
+      "conditions": [],
+      "response": {
+        "code": 404,
+        "bodyType": "json",
+        "bodyData": "{\"code\":404,\"msg\":\"事件不存在\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17932078,
+      "apiDetailId": 552102476,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"items\":[],\"total\":0,\"page\":1,\"size\":20}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17932079,
+      "apiDetailId": 468952922,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "raw",
+        "bodyData": "event: ping\ndata:\n\nevent: event.updated\nid: 6f5a0e2b49d246a0b6ebf5f8899b3a11:3\ndata: {\"eventId\":\"6f5a0e2b49d246a0b6ebf5f8899b3a11\",\"eventType\":\"motion.detected\",\"revision\":\"3\"}\n\n",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "text/event-stream"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17932080,
+      "apiDetailId": 468952820,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"id\":1,\"username\":\"admin\",\"roles\":[\"admin\"],\"homePath\":\"/device/events\"}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17932081,
+      "apiDetailId": 468952820,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"id\":1,\"username\":\"admin\",\"roles\":[\"viewer\"],\"homePath\":\"/device/events\"}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17932082,
+      "apiDetailId": 552102476,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"items\":[{\"eventId\":\"6f5a0e2b49d246a0b6ebf5f8899b3a11\",\"eventType\":\"motion.detected\",\"eventName\":\"移动侦测\",\"eventMode\":\"DURATION\",\"status\":\"ENDED\",\"revision\":\"3\",\"sourceType\":\"DEVICE\",\"protocol\":\"ONVIF\",\"deviceId\":\"34020000001320000011\",\"channelId\":\"34020000001320000001\",\"deviceName\":\"门口摄像机\",\"channelName\":\"主码流\",\"sourceKey\":\"3f497f295c1720f7ef33210db5bba8fd8ce1a124ac287a7c04f2c92051ffbb39\",\"originalType\":\"ONVIF/http://www.onvif.org/ver10/topics/RuleEngine/CellMotionDetector/Motion\",\"occurredTime\":1767258003000,\"timeSource\":\"DEVICE\",\"receivedTime\":1767258003050,\"updatedTime\":1767258009000,\"lastObservedTime\":1767258009000,\"endedTime\":1767258009000,\"durationMs\":6000,\"description\":null,\"sourceLevel\":null}],\"total\":1,\"page\":1,\"size\":20}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17932083,
+      "apiDetailId": 552102476,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"items\":[{\"eventId\":\"6f5a0e2b49d246a0b6ebf5f8899b3a11\",\"eventType\":\"motion.detected\",\"eventName\":\"移动侦测\",\"eventMode\":\"DURATION\",\"status\":\"ACTIVE\",\"revision\":\"2\",\"sourceType\":\"DEVICE\",\"protocol\":\"ONVIF\",\"deviceId\":\"34020000001320000011\",\"channelId\":\"34020000001320000001\",\"deviceName\":\"门口摄像机\",\"channelName\":\"主码流\",\"sourceKey\":\"3f497f295c1720f7ef33210db5bba8fd8ce1a124ac287a7c04f2c92051ffbb39\",\"originalType\":\"ONVIF/http://www.onvif.org/ver10/topics/RuleEngine/CellMotionDetector/Motion\",\"occurredTime\":1767258003000,\"timeSource\":\"DEVICE\",\"receivedTime\":1767258003050,\"updatedTime\":1767258006000,\"lastObservedTime\":1767258006000,\"endedTime\":null,\"durationMs\":null,\"description\":null,\"sourceLevel\":null}],\"total\":1,\"page\":1,\"size\":20}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17932084,
+      "apiDetailId": 468952888,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":[{\"component\":\"/device-event/list\",\"meta\":{\"title\":\"设备事件\"},\"name\":\"DeviceEventList\",\"path\":\"/device/events\"}]}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17932085,
+      "apiDetailId": 468952888,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":[{\"component\":\"\",\"name\":\"Dashboard\",\"path\":\"/dashboard\",\"meta\":{\"title\":\"概览\"},\"children\":[{\"component\":\"/dashboard/analytics/index\",\"meta\":{\"title\":\"分析页\"},\"name\":\"Analytics\",\"path\":\"/analytics\"}]},{\"component\":\"\",\"name\":\"Device\",\"path\":\"/device\",\"meta\":{\"title\":\"设备管理\"},\"children\":[{\"component\":\"/device-event/list\",\"meta\":{\"title\":\"设备事件\"},\"name\":\"DeviceEventList\",\"path\":\"/device/events\"}]}]}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17932086,
+      "apiDetailId": 552102655,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"items\":[{\"eventType\":\"motion.detected\",\"eventName\":\"移动侦测\",\"modes\":[\"INSTANT\",\"DURATION\"]}]}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
     }
   ],
   "bindings": {
@@ -33396,7 +33572,43 @@
     "device-event.v1.types.invalid": 17932009,
     "device-event.v1.types.unauthorized": 17932010,
     "device-event.v1.types.forbidden": 17932011,
-    "device-event.v1.types.error": 17932012
+    "device-event.v1.types.error": 17932012,
+    "bootstrap:DeviceEventList:access-menu:POST /api/auth/login": 17899754,
+    "bootstrap:DeviceEventList:access-menu:GET /api/user/info": 17899756,
+    "bootstrap:DeviceEventList:access-menu:GET /api/auth/codes": 17899823,
+    "bootstrap:DeviceEventList:access-menu:GET /api/system/menu/permissions": 17932085,
+    "bootstrap:DeviceEventList:access-denied:POST /api/auth/login": 17899754,
+    "bootstrap:DeviceEventList:access-denied:GET /api/user/info": 17899768,
+    "bootstrap:DeviceEventList:access-denied:GET /api/auth/codes": 17899757,
+    "bootstrap:DeviceEventList:access-denied:GET /api/system/menu/permissions": 17899769,
+    "bootstrap:DeviceEventList:browse:POST /api/auth/login": 17899754,
+    "bootstrap:DeviceEventList:browse:GET /api/user/info": 17932080,
+    "bootstrap:DeviceEventList:browse:GET /api/auth/codes": 17899823,
+    "bootstrap:DeviceEventList:browse:GET /api/system/menu/permissions": 17932084,
+    "bootstrap:DeviceEventList:filter-empty:POST /api/auth/login": 17899754,
+    "bootstrap:DeviceEventList:filter-empty:GET /api/user/info": 17932080,
+    "bootstrap:DeviceEventList:filter-empty:GET /api/auth/codes": 17899823,
+    "bootstrap:DeviceEventList:filter-empty:GET /api/system/menu/permissions": 17932084,
+    "bootstrap:DeviceEventList:sse-live:POST /api/auth/login": 17899754,
+    "bootstrap:DeviceEventList:sse-live:GET /api/user/info": 17932080,
+    "bootstrap:DeviceEventList:sse-live:GET /api/auth/codes": 17899823,
+    "bootstrap:DeviceEventList:sse-live:GET /api/system/menu/permissions": 17932084,
+    "bootstrap:DeviceEventList:detail-missing:POST /api/auth/login": 17899754,
+    "bootstrap:DeviceEventList:detail-missing:GET /api/user/info": 17932080,
+    "bootstrap:DeviceEventList:detail-missing:GET /api/auth/codes": 17899823,
+    "bootstrap:DeviceEventList:detail-missing:GET /api/system/menu/permissions": 17932084,
+    "bootstrap:DeviceEventList:no-query-permission:POST /api/auth/login": 17899754,
+    "bootstrap:DeviceEventList:no-query-permission:GET /api/user/info": 17932081,
+    "bootstrap:DeviceEventList:no-query-permission:GET /api/auth/codes": 17899757,
+    "bootstrap:DeviceEventList:no-query-permission:GET /api/system/menu/permissions": 17932084,
+    "page:DeviceEventList:types": 17932086,
+    "page:DeviceEventList:list": 17932082,
+    "page:DeviceEventList:listActive": 17932083,
+    "page:DeviceEventList:empty": 17932078,
+    "page:DeviceEventList:detail": 17932076,
+    "page:DeviceEventList:detailNotFound": 17932077,
+    "page:DeviceEventList:events": 17932079,
+    "device-event.v1.stream.events": 17932079
   },
   "preview": {
     "login": "preview:468952853",
