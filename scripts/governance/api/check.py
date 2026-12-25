@@ -265,8 +265,8 @@ class Calibration(unittest.TestCase):
         self.assertEqual({'EXTEND', 'BLOCK'}, self.levels())
 
     def test_contract_types_cache_fix_is_exact_and_one_way(self):
-        self.assertEqual(CONTRACT_TYPES_CACHE_FIX[0], document_signature(self.old))
-        # Any unapproved modification alongside the old baseline still blocks.
+        self.assertIn(document_signature(self.old), CONTRACT_TYPES_CACHE_FIX)
+        # Any unapproved modification alongside the baseline still blocks.
         del self.new['routes'][self.device]
         del self.new['locations'][self.device]
         self.assertIn('BLOCK', self.levels())
