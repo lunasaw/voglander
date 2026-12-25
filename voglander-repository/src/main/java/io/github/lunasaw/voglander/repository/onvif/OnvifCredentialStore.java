@@ -62,6 +62,14 @@ public class OnvifCredentialStore {
                 rs.getString(4), rs.getString(5)), cameraId, node, endpoint).stream().findFirst();
     }
 
+    public Optional<TrustRow> findTrustByCameraId(String cameraId) {
+        return jdbc.query("""
+            SELECT camera_id, node_id, endpoint, vendor, serial_number FROM tb_onvif_credential_trust
+            WHERE camera_id = ?
+            """, (rs, i) -> new TrustRow(rs.getString(1), rs.getString(2), rs.getString(3),
+                rs.getString(4), rs.getString(5)), cameraId).stream().findFirst();
+    }
+
     public int deleteTrust(String cameraId) {
         return jdbc.update("DELETE FROM tb_onvif_credential_trust WHERE camera_id = ?", cameraId);
     }

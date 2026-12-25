@@ -1,0 +1,212 @@
+package io.github.lunasaw.voglander.repository.event;
+
+import java.util.List;
+import java.util.Optional;
+
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
+import org.springframework.stereotype.Repository;
+
+/**
+ * Tri-dialect JDBC store for generational device and channel registration identities and frozen device timezones.
+ * Uses explicit conditional updates with {@code auth_version} optimistic fencing; historical rows are never deleted.
+ */
+@Repository
+public class EventRegistrationIdentityStore {
+
+    public record DeviceRegistrationRow(
+        String registrationId,
+        String siteId,
+        String protocol,
+        String deviceId,
+        String endpointFingerprint,
+        String timeZone,
+        String status,
+        long authVersion,
+        String createdAt,
+        String updatedAt,
+        String retiredAt
+    ) {}
+
+    public record ChannelRegistrationRow(
+        String channelRegistrationId,
+        String siteId,
+        String registrationId,
+        String protocol,
+        String deviceId,
+        String channelId,
+        String channelFingerprint,
+        String status,
+        long authVersion,
+        String createdAt,
+        String updatedAt,
+        String retiredAt
+    ) {}
+
+    private static final String SELECT_DEVICE = """
+        SELECT registration_id, site_id, protocol, device_id, endpoint_fingerprint, time_zone,
+               status, auth_version, created_at, updated_at, retired_at
+        FROM tb_device_registration_identity
+        """;
+
+    private static final String SELECT_CHANNEL = """
+        SELECT channel_registration_id, site_id, registration_id, protocol, device_id, channel_id,
+               channel_fingerprint, status, auth_version, created_at, updated_at, retired_at
+        FROM tb_channel_registration_identity
+        """;
+
+    private static final RowMapper<DeviceRegistrationRow> DEVICE_MAPPER = (rs, i) -> new DeviceRegistrationRow(
+        rs.getString(1),
+        rs.getString(2),
+        rs.getString(3),
+        rs.getString(4),
+        rs.getString(5),
+        rs.getString(6),
+        rs.getString(7),
+        rs.getLong(8),
+        rs.getString(9),
+        rs.getString(10),
+        rs.getString(11)
+    );
+
+    private static final RowMapper<ChannelRegistrationRow> CHANNEL_MAPPER = (rs, i) -> new ChannelRegistrationRow(
+        rs.getString(1),
+        rs.getString(2),
+        rs.getString(3),
+        rs.getString(4),
+        rs.getString(5),
+        rs.getString(6),
+        rs.getString(7),
+        rs.getString(8),
+        rs.getLong(9),
+        rs.getString(10),
+        rs.getString(11),
+        rs.getString(12)
+    );
+
+    private final JdbcTemplate jdbc;
+
+    public EventRegistrationIdentityStore(JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    public Optional<DeviceRegistrationRow> findActiveDevice(String siteId, String protocol, String deviceId) {
+        return jdbc.query(
+            SELECT_DEVICE + " WHERE site_id = ? AND protocol = ? AND device_id = ? AND status = 'ACTIVE'",
+            DEVICE_MAPPER, siteId, protocol, deviceId
+        ).stream().findFirst();
+    }
+
+    public List<DeviceRegistrationRow> findActiveDevicesByDeviceId(String siteId, String deviceId) {
+        return jdbc.query(
+            SELECT_DEVICE + " WHERE site_id = ? AND device_id = ? AND status = 'ACTIVE' ORDER BY protocol, registration_id",
+            DEVICE_MAPPER, siteId, deviceId
+        );
+    }
+
+    public List<DeviceRegistrationRow> findActiveDevicesByProtocol(String siteId, String protocol) {
+        return jdbc.query(
+            SELECT_DEVICE + " WHERE site_id = ? AND protocol = ? AND status = 'ACTIVE' ORDER BY device_id, registration_id",
+            DEVICE_MAPPER, siteId, protocol
+        );
+    }
+
+    public Optional<DeviceRegistrationRow> findDeviceByRegistrationId(String siteId, String registrationId) {
+        return jdbc.query(
+            SELECT_DEVICE + " WHERE site_id = ? AND registration_id = ?",
+            DEVICE_MAPPER, siteId, registrationId
+        ).stream().findFirst();
+    }
+
+    public List<DeviceRegistrationRow> findAllDevices(String siteId, String protocol, String deviceId) {
+        return jdbc.query(
+            SELECT_DEVICE + " WHERE site_id = ? AND protocol = ? AND device_id = ? ORDER BY created_at, registration_id",
+            DEVICE_MAPPER, siteId, protocol, deviceId
+        );
+    }
+
+    public int insertDevice(DeviceRegistrationRow row) {
+        return jdbc.update("""
+            INSERT INTO tb_device_registration_identity (
+                registration_id, site_id, protocol, device_id, endpoint_fingerprint, time_zone,
+                status, auth_version, created_at, updated_at, retired_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            row.registrationId(), row.siteId(), row.protocol(), row.deviceId(),
+            row.endpointFingerprint(), row.timeZone(), row.status(), row.authVersion(),
+            row.createdAt(), row.updatedAt(), row.retiredAt());
+    }
+
+    public int updateDeviceStatus(String siteId, String registrationId, String expectedStatus, long expectedAuthVersion,
+                                  String newStatus, String updatedAt, String retiredAt) {
+        return jdbc.update("""
+            UPDATE tb_device_registration_identity
+            SET status = ?, auth_version = auth_version + 1, updated_at = ?, retired_at = ?
+            WHERE site_id = ? AND registration_id = ? AND status = ? AND auth_version = ?
+            """,
+            newStatus, updatedAt, retiredAt, siteId, registrationId, expectedStatus, expectedAuthVersion);
+    }
+
+    public int freezeDeviceTimeZoneInPlace(String siteId, String registrationId, long expectedAuthVersion,
+                                           String timeZone, String updatedAt) {
+        return jdbc.update("""
+            UPDATE tb_device_registration_identity
+            SET time_zone = ?, auth_version = auth_version + 1, updated_at = ?
+            WHERE site_id = ? AND registration_id = ? AND status = 'ACTIVE' AND time_zone IS NULL AND auth_version = ?
+            """,
+            timeZone, updatedAt, siteId, registrationId, expectedAuthVersion);
+    }
+
+    public Optional<ChannelRegistrationRow> findActiveChannel(String siteId, String registrationId, String channelId) {
+        return jdbc.query(
+            SELECT_CHANNEL + " WHERE site_id = ? AND registration_id = ? AND channel_id = ? AND status = 'ACTIVE'",
+            CHANNEL_MAPPER, siteId, registrationId, channelId
+        ).stream().findFirst();
+    }
+
+    public Optional<ChannelRegistrationRow> findChannelByRegistrationId(String siteId, String channelRegistrationId) {
+        return jdbc.query(
+            SELECT_CHANNEL + " WHERE site_id = ? AND channel_registration_id = ?",
+            CHANNEL_MAPPER, siteId, channelRegistrationId
+        ).stream().findFirst();
+    }
+
+    public List<ChannelRegistrationRow> findAllChannels(String siteId, String registrationId, String channelId) {
+        return jdbc.query(
+            SELECT_CHANNEL + " WHERE site_id = ? AND registration_id = ? AND channel_id = ? ORDER BY created_at, channel_registration_id",
+            CHANNEL_MAPPER, siteId, registrationId, channelId
+        );
+    }
+
+    public int insertChannel(ChannelRegistrationRow row) {
+        return jdbc.update("""
+            INSERT INTO tb_channel_registration_identity (
+                channel_registration_id, site_id, registration_id, protocol, device_id, channel_id,
+                channel_fingerprint, status, auth_version, created_at, updated_at, retired_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            row.channelRegistrationId(), row.siteId(), row.registrationId(), row.protocol(),
+            row.deviceId(), row.channelId(), row.channelFingerprint(), row.status(),
+            row.authVersion(), row.createdAt(), row.updatedAt(), row.retiredAt());
+    }
+
+    public int updateChannelStatus(String siteId, String channelRegistrationId, String expectedStatus,
+                                   long expectedAuthVersion, String newStatus, String updatedAt, String retiredAt) {
+        return jdbc.update("""
+            UPDATE tb_channel_registration_identity
+            SET status = ?, auth_version = auth_version + 1, updated_at = ?, retired_at = ?
+            WHERE site_id = ? AND channel_registration_id = ? AND status = ? AND auth_version = ?
+            """,
+            newStatus, updatedAt, retiredAt, siteId, channelRegistrationId, expectedStatus, expectedAuthVersion);
+    }
+
+    public int transitionActiveChannelsForDevice(String siteId, String registrationId, String newStatus,
+                                                 String updatedAt, String retiredAt) {
+        return jdbc.update("""
+            UPDATE tb_channel_registration_identity
+            SET status = ?, auth_version = auth_version + 1, updated_at = ?, retired_at = ?
+            WHERE site_id = ? AND registration_id = ? AND status = 'ACTIVE'
+            """,
+            newStatus, updatedAt, retiredAt, siteId, registrationId);
+    }
+}
