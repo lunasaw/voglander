@@ -85,8 +85,9 @@ final class SqliteTestSchema {
             "db/migration/sqlite/1.0.44-recording-archives.sql",
             "db/migration/sqlite/1.0.45-recording-plans.sql",
             "db/migration/sqlite/1.0.46-recording-storage.sql",
-            "db/migration/sqlite/1.0.48-event-platform-prerequisites.sql");
-        assertEquals(56, names.size(), "新增或移除权威业务表时须复核迁移范围");
+            "db/migration/sqlite/1.0.48-event-platform-prerequisites.sql",
+            "db/migration/sqlite/1.0.49-device-events.sql");
+        assertEquals(59, names.size(), "新增或移除权威业务表时须复核迁移范围");
         return names;
     }
 }
