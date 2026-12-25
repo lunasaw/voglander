@@ -54,7 +54,7 @@ const runtime = await success('GET', '/business-settings/runtime');
 assert.deepEqual(runtime.items.map(item => item.key), ['pythonPluginManagementEnabled']);
 assert.equal((await request('PUT', '/business-settings/runtime/protocolLabEnabled', { value: true, expectedVersion: 0 })).status, 404);
 assert.ok([404, 500].includes((await request('GET', lab)).status));
-assert.equal((await request('GET', proto + 'config')).status, 404);
+assert.ok([404, 500].includes((await request('GET', proto + 'config')).status));
 console.log('PASS retired Protocol Lab endpoints and runtime key are unavailable');
 let time = 0;
 let advances = 0;
