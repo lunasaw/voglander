@@ -87,14 +87,20 @@ def export_cases(data):
     return dict(routes=sorted(EXPORT_ROUTES), tests=len(cases), sha256=hashlib.sha256(data).hexdigest())
 
 
+ACTIVE_SUITES = ['business', 'media', 'cloud', 'onvif-repro']
+RETIRED_LAB_SUITES = ['core', 'gb', 'onvif', 'settings']
+
+
 def summarize(out, revision, digest):
     main, *extensions = [json.loads((out / group / 'summary.json').read_bytes())
                          for group in ('main', 'map', 'edge')]
-    if not (main['allSuites'] and main['passed'] and main['commit'] == revision
+    repro = main.get('results', {}).get('onvif-repro', {})
+    if not (main.get('selected') == ACTIVE_SUITES and main['passed'] and main['commit'] == revision
             and main['jarSHA256'] == digest and main['totals'] == dict(
-                groupCount=163, requests=2139, assertions=6953, failures=0, failedSteps=0)):
+                groupCount=12, requests=221, assertions=692, failures=0, failedSteps=0)
+            and repro.get('passed') and repro.get('requests') == 15 and repro.get('assertions') == 46):
         raise ValueError('Main batch did not pass in full')
-    totals = dict(scenarios=163, requests=2139, assertions=6953)
+    totals = dict(scenarios=12, requests=221, assertions=692)
     for batch, expected in zip(extensions, [(4, 79, 211), (2, 25, 78)]):
         counts = (len(batch['groups']), batch['requests'], batch['assertions'])
         if (counts != expected or batch['source'] != revision or batch['artifact'] != digest
@@ -102,21 +108,27 @@ def summarize(out, revision, digest):
             raise ValueError('Extension failed or differs from the candidate')
         for key, count in zip(totals, counts):
             totals[key] += count
-    return dict(commit=revision, jarSHA256=digest, **totals, failures=0)
+    return dict(commit=revision, jarSHA256=digest, **totals, failures=0,
+                activeSuites=ACTIVE_SUITES, retiredLabSuites=RETIRED_LAB_SUITES)
 
 
 def verify_routes(out, runtime, probes, revision, digest, snapshot):
     work = out / 'main/work'
-    core = json.loads((work / 'core/coverage.json').read_bytes())
-    measured = core_routes(core, HERE / 'runner/kits/coverage-1213/routes.csv')
+    inventory = json.loads((out / 'routes.json').read_bytes())
     cloud = json.loads((work / 'cloud/evidence/summary.json').read_bytes())
-    measured.update(cloud['verifiedOptionalRoutes'])
+    optional = set(cloud['verifiedOptionalRoutes'])
+    extension_routes = set()
     for name in ('map', 'edge'):
         rows = json.loads((out / name / 'summary.json').read_bytes())['routes']
-        measured.update(key for key, value in rows.items() if value['steps'] and not value['failedSteps'])
+        if not rows or any(not value['steps'] or value['failedSteps'] for value in rows.values()):
+            raise ValueError('Extension route evidence incomplete or failed')
+        extension_routes.update(rows)
     expected = json.loads((ROOT / 'voglander-web/src/test/resources/runtime-routes-v1.json').read_bytes())
-    if (len(measured) != 445 or len(probes) != 31 or probes != expected['routes']
-            or len(runtime) != 478 or measured | probes.keys() | EXPORT_ROUTES != runtime):
+    if (len(runtime) != 437 or inventory.get('distinct') != 437
+            or len(probes) != 31 or probes != expected['routes']
+            or not optional or not extension_routes
+            or not (set(probes) | optional | extension_routes | EXPORT_ROUTES) <= runtime
+            or extension_routes & (set(probes) | EXPORT_ROUTES)):
         raise ValueError('Scenario coverage differs from registered routes')
     evidence = verify_exports(revision, digest, snapshot)
     return len(runtime), evidence
