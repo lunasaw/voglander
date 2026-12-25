@@ -3114,11 +3114,13 @@
       "warn" : [ "possible status 300" ]
     },
     "io.github.lunasaw.voglander.service.sse.LocalSseEventBus" : {
+      "disconnectEmitter" : [ "SseEmitter.complete" ],
       "lambda$heartbeat$3" : [ "SseEmitter.event", "SseEmitter.send" ],
       "lambda$publishLocal$2" : [ "SseEmitter.event", "SseEmitter.send" ],
       "register" : [ "SSE_CONNECTION_LIMIT", "SSE_TOPIC_INVALID", "SseEmitter.<init>", "SseEmitter.onCompletion", "SseEmitter.onError", "SseEmitter.onTimeout" ]
     },
     "io.github.lunasaw.voglander.service.sse.RedisBackedSseEventBus" : {
+      "disconnectEmitter" : [ "SseEmitter.complete" ],
       "lambda$destroy$5" : [ "SseEmitter.complete" ],
       "lambda$heartbeat$3" : [ "SseEmitter.event", "SseEmitter.send" ],
       "lambda$publishLocal$2" : [ "SseEmitter.event", "SseEmitter.send" ],
@@ -3343,7 +3345,9 @@
       "rejected" : [ "ResponseEntity.status" ]
     },
     "io.github.lunasaw.voglander.web.api.sse.controller.SseController" : {
-      "subscribe" : [ "AuthenticatedUserResolver.resolveToken" ]
+      "resolveRawToken" : [ "Authorization" ],
+      "subscribe" : [ "AuthenticatedUserResolver.resolveToken", "HttpServletResponse.setCharacterEncoding", "HttpServletResponse.setContentType", "HttpServletResponse.setHeader", "Last-Event-ID", "possible status 403", "possible status 503", "text/event-stream;charset=UTF-8" ],
+      "writeJsonRejection" : [ "HttpServletResponse.getWriter", "HttpServletResponse.setCharacterEncoding", "HttpServletResponse.setContentType", "HttpServletResponse.setHeader", "HttpServletResponse.setStatus" ]
     },
     "io.github.lunasaw.voglander.web.api.task.BusinessTaskController" : {
       "getConstraints" : [ "AuthenticatedUserResolver.resolveBearer" ],
