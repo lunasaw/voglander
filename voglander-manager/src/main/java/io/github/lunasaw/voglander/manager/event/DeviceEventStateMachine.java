@@ -1,0 +1,961 @@
+package io.github.lunasaw.voglander.manager.event;
+
+import java.util.List;
+import java.util.Objects;
+
+import org.springframework.stereotype.Component;
+
+import io.github.lunasaw.voglander.common.enums.event.DeviceEventDedupStrategyEnum;
+import io.github.lunasaw.voglander.common.enums.event.DeviceEventDiagnosticCode;
+import io.github.lunasaw.voglander.common.enums.event.DeviceEventGapReasonEnum;
+import io.github.lunasaw.voglander.common.enums.event.DeviceEventModeEnum;
+import io.github.lunasaw.voglander.common.enums.event.DeviceEventProtocolEnum;
+import io.github.lunasaw.voglander.common.enums.event.DeviceEventSignalOutcomeEnum;
+import io.github.lunasaw.voglander.common.enums.event.DeviceEventStatusEnum;
+import io.github.lunasaw.voglander.common.enums.event.DeviceSignalTypeEnum;
+import io.github.lunasaw.voglander.common.event.DeviceEventCommittedAppEvent;
+import io.github.lunasaw.voglander.repository.event.DeviceEventStore.EventRow;
+import io.github.lunasaw.voglander.repository.event.DeviceEventStore.EventSignalRow;
+import io.github.lunasaw.voglander.repository.event.DeviceEventStore.EventSourceStateRow;
+
+/**
+ * Pure deterministic state machine for Device Perception Events V1.0 (§04, §05, §10–§15, E01–E26).
+ * <p>
+ * Evaluates source state, target event selection (correlation-first including E26 A/B coexistence),
+ * monotonic {@code last_observed_at} guard, wholesale order watermark replacement, and gap control
+ * without performing any direct I/O.
+ */
+@Component
+public class DeviceEventStateMachine {
+
+    public static final String CONTINUITY_PULSE = "PULSE";
+    public static final String CONTINUITY_LIVE = "LIVE";
+    public static final String CONTINUITY_GAP = "GAP";
+
+    private final DeviceEventCanonicalCodec codec;
+
+    public DeviceEventStateMachine(DeviceEventCanonicalCodec codec) {
+        this.codec = Objects.requireNonNull(codec, "codec must not be null");
+    }
+
+    public record ValidatedSignal(
+        String signalId,
+        DeviceEventProtocolEnum protocol,
+        String siteId,
+        String deviceId,
+        String channelId,
+        String registrationId,
+        String channelRegistrationId,
+        String deviceName,
+        String channelName,
+        String eventType,
+        String sourceFingerprint,
+        String sourceIdentity,
+        String sourceKey,
+        String originalType,
+        DeviceSignalTypeEnum signalType,
+        Boolean active,
+        DeviceEventDedupStrategyEnum dedupStrategy,
+        String dedupKey,
+        long captureEpoch,
+        String subscriptionEpoch,
+        String receivedAt,
+        String occurredAt,
+        String sourceNotificationId,
+        String sourceEventId,
+        String correlationKey,
+        String sourceSequence,
+        String sequenceScope,
+        boolean crossGapResetSafeSequence,
+        String description,
+        String sourceLevel,
+        String attributesText,
+        DeviceEventDiagnosticCode warningCode,
+        String warningReason
+    ) {
+        public Integer activeAsBit() {
+            if (active == null) {
+                return null;
+            }
+            return active ? 1 : 0;
+        }
+    }
+
+    public enum SourceAction {
+        INSERT,
+        UPDATE,
+        NONE
+    }
+
+    public enum EventAction {
+        INSERT,
+        UPDATE,
+        NONE
+    }
+
+    public record TransitionPlan(
+        boolean accepted,
+        boolean duplicate,
+        DeviceEventDiagnosticCode diagnosticCode,
+        String reason,
+        SourceAction sourceAction,
+        EventSourceStateRow nextSource,
+        EventAction eventAction,
+        String expectedEventStatus,
+        Long expectedEventRevision,
+        EventRow nextEvent,
+        EventSignalRow signalToInsert,
+        DeviceEventSignalOutcomeEnum outcome,
+        DeviceEventCommittedAppEvent.ChangeType publicChangeType,
+        DeviceEventDiagnosticCode postCommitWarningCode,
+        String postCommitWarningReason
+    ) {
+        public static TransitionPlan rejected(DeviceEventDiagnosticCode code, String reason) {
+            return new TransitionPlan(false, false, code, reason,
+                SourceAction.NONE, null, EventAction.NONE, null, null, null, null, null, null, null, null);
+        }
+
+        public static TransitionPlan duplicateGap(long captureEpoch) {
+            return new TransitionPlan(false, true, null, null,
+                SourceAction.NONE, null, EventAction.NONE, null, null, null, null, null, null, null, null);
+        }
+    }
+
+    private enum OrderComparison {
+        NEWER,
+        EQUAL_TIME_NO_SEQ,
+        STALE,
+        UNORDERABLE
+    }
+
+    /**
+     * Evaluates the state transition for a validated, non-duplicate signal.
+     */
+    public TransitionPlan evaluateSignal(ValidatedSignal sig,
+                                         EventSourceStateRow existingSource,
+                                         EventRow activeEvent,
+                                         List<EventRow> correlatedEvents) {
+        if (sig.protocol() == DeviceEventProtocolEnum.GB28181) {
+            return evaluateGb28181(sig, existingSource);
+        }
+        return evaluateOnvif(sig, existingSource, activeEvent, correlatedEvents == null ? List.of() : correlatedEvents);
+    }
+
+    /**
+     * Evaluates an independent gap control transition ({@code OFFLINE}, {@code DELETED},
+     * {@code SUBSCRIPTION_LOST}, {@code OBSERVATION_GAP}). Never produces a {@code tb_event_signal} row.
+     */
+    public TransitionPlan evaluateGap(EventSourceStateRow existingSource,
+                                      EventRow activeEvent,
+                                      long expectedCaptureEpoch,
+                                      DeviceEventGapReasonEnum gapReason,
+                                      String gapAt) {
+        if (existingSource == null) {
+            return TransitionPlan.rejected(DeviceEventDiagnosticCode.SOURCE_DRIFT, "event source does not exist");
+        }
+        if (!DeviceEventProtocolEnum.ONVIF.name().equals(existingSource.protocol())) {
+            return TransitionPlan.rejected(DeviceEventDiagnosticCode.SOURCE_DRIFT, "gap control applies only to ONVIF sources");
+        }
+        if (gapReason == null || gapAt == null) {
+            return TransitionPlan.rejected(DeviceEventDiagnosticCode.SOURCE_DRIFT, "gapReason and gapAt are required");
+        }
+        // Idempotent duplicate check: already transitioned from expectedCaptureEpoch into GAP with same reason.
+        if (CONTINUITY_GAP.equals(existingSource.continuity())
+                && existingSource.captureEpoch() == expectedCaptureEpoch + 1
+                && gapReason.name().equals(existingSource.gapReason())) {
+            return TransitionPlan.duplicateGap(existingSource.captureEpoch());
+        }
+        if (existingSource.captureEpoch() != expectedCaptureEpoch) {
+            return TransitionPlan.rejected(DeviceEventDiagnosticCode.STALE_SUBSCRIPTION,
+                "stale capture_epoch on gap control");
+        }
+        if (CONTINUITY_GAP.equals(existingSource.continuity())) {
+            return TransitionPlan.rejected(DeviceEventDiagnosticCode.STALE_SUBSCRIPTION,
+                "source is already in GAP for current epoch");
+        }
+
+        EventSourceStateRow nextSource = new EventSourceStateRow(
+            existingSource.sourceId(),
+            existingSource.siteId(),
+            existingSource.protocol(),
+            existingSource.eventType(),
+            existingSource.deviceId(),
+            existingSource.channelId(),
+            existingSource.channelRef(),
+            existingSource.registrationId(),
+            existingSource.channelRegistrationId(),
+            existingSource.sourceFingerprint(),
+            existingSource.sourceIdentity(),
+            existingSource.dedupStrategy(),
+            CONTINUITY_GAP,
+            null,
+            existingSource.captureEpoch() + 1,
+            existingSource.lastSequence(),
+            existingSource.sequenceScope(),
+            existingSource.lastOrderAt(),
+            gapReason.name(),
+            gapAt,
+            existingSource.stateVersion() + 1,
+            gapAt
+        );
+
+        EventAction eventAction = EventAction.NONE;
+        String expectedStatus = null;
+        Long expectedRevision = null;
+        EventRow nextEvent = null;
+        DeviceEventCommittedAppEvent.ChangeType publicChange = null;
+
+        if (activeEvent != null) {
+            eventAction = EventAction.UPDATE;
+            expectedStatus = activeEvent.status();
+            expectedRevision = activeEvent.revision();
+            nextEvent = new EventRow(
+                activeEvent.eventId(),
+                activeEvent.sourceId(),
+                activeEvent.siteId(),
+                activeEvent.protocol(),
+                activeEvent.eventType(),
+                activeEvent.deviceId(),
+                activeEvent.channelId(),
+                activeEvent.channelRef(),
+                activeEvent.deviceName(),
+                activeEvent.channelName(),
+                activeEvent.sourceKey(),
+                activeEvent.originalType(),
+                activeEvent.eventMode(),
+                DeviceEventStatusEnum.UNKNOWN.name(),
+                activeEvent.revision() + 1,
+                null,
+                activeEvent.occurredAt(),
+                activeEvent.receivedAt(),
+                gapAt,
+                activeEvent.lastObservedAt(),
+                null,
+                activeEvent.searchAt(),
+                activeEvent.description(),
+                activeEvent.sourceLevel(),
+                activeEvent.correlationKey(),
+                activeEvent.lastSequence(),
+                activeEvent.sequenceScope(),
+                activeEvent.lastOrderAt()
+            );
+            publicChange = DeviceEventCommittedAppEvent.ChangeType.UPDATED;
+        }
+
+        return new TransitionPlan(
+            true, false, null, null,
+            SourceAction.UPDATE, nextSource,
+            eventAction, expectedStatus, expectedRevision, nextEvent,
+            null, null, publicChange, null, null
+        );
+    }
+
+    // -------------------------------------------------------------------------
+    // GB28181 (INSTANT / OCCURRED, rev=1)
+    // -------------------------------------------------------------------------
+
+    private TransitionPlan evaluateGb28181(ValidatedSignal sig, EventSourceStateRow existingSource) {
+        if (sig.signalType() != DeviceSignalTypeEnum.TRIGGER || sig.active() != null) {
+            return TransitionPlan.rejected(DeviceEventDiagnosticCode.INVALID_PROPERTY_OPERATION,
+                "GB28181 accepts TRIGGER without boolean active flag");
+        }
+
+        String sourceId = existingSource != null ? existingSource.sourceId() : EventUtcTimestamps.newId32();
+        SourceAction sourceAction = existingSource == null ? SourceAction.INSERT : SourceAction.UPDATE;
+        EventSourceStateRow nextSource = existingSource == null
+            ? new EventSourceStateRow(
+                sourceId, sig.siteId(), sig.protocol().name(), sig.eventType(),
+                sig.deviceId(), sig.channelId(), sig.channelId() == null ? "" : sig.channelId(),
+                sig.registrationId(), sig.channelRegistrationId(),
+                sig.sourceFingerprint(), sig.sourceIdentity(),
+                sig.dedupStrategy().wireValue(), CONTINUITY_PULSE, null,
+                sig.captureEpoch(), null, null, null, null, null,
+                1L, sig.receivedAt())
+            : new EventSourceStateRow(
+                existingSource.sourceId(), existingSource.siteId(), existingSource.protocol(), existingSource.eventType(),
+                existingSource.deviceId(), existingSource.channelId(), existingSource.channelRef(),
+                existingSource.registrationId(), existingSource.channelRegistrationId(),
+                existingSource.sourceFingerprint(), existingSource.sourceIdentity(),
+                existingSource.dedupStrategy(), CONTINUITY_PULSE, null,
+                existingSource.captureEpoch(), null, null, null, null, null,
+                existingSource.stateVersion() + 1, sig.receivedAt());
+
+        String eventId = EventUtcTimestamps.newId32();
+        EventRow nextEvent = new EventRow(
+            eventId, sourceId, sig.siteId(), sig.protocol().name(), sig.eventType(),
+            sig.deviceId(), sig.channelId(), sig.channelId() == null ? "" : sig.channelId(),
+            sig.deviceName(), sig.channelId() == null ? null : sig.channelName(),
+            null, sig.originalType(),
+            DeviceEventModeEnum.INSTANT.name(), DeviceEventStatusEnum.OCCURRED.name(), 1L, null,
+            sig.occurredAt(), sig.receivedAt(), sig.receivedAt(),
+            null, null, sig.occurredAt() != null ? sig.occurredAt() : sig.receivedAt(),
+            sig.description(), sig.sourceLevel(),
+            null, null, null, null
+        );
+
+        EventSignalRow signalRow = buildSignalRow(sig, sourceId, DeviceEventSignalOutcomeEnum.CREATED, eventId, 1L, sig.occurredAt());
+
+        return new TransitionPlan(
+            true, false, null, null,
+            sourceAction, nextSource,
+            EventAction.INSERT, null, null, nextEvent,
+            signalRow, DeviceEventSignalOutcomeEnum.CREATED,
+            DeviceEventCommittedAppEvent.ChangeType.CREATED,
+            sig.warningCode(), sig.warningReason()
+        );
+    }
+
+    // -------------------------------------------------------------------------
+    // ONVIF (DURATION / SNAPSHOT / ACTIVE / INACTIVE / E26)
+    // -------------------------------------------------------------------------
+
+    private TransitionPlan evaluateOnvif(ValidatedSignal sig,
+                                         EventSourceStateRow existingSource,
+                                         EventRow activeEvent,
+                                         List<EventRow> correlatedEvents) {
+        if (existingSource != null && sig.captureEpoch() != existingSource.captureEpoch()) {
+            return TransitionPlan.rejected(DeviceEventDiagnosticCode.STALE_SUBSCRIPTION,
+                "signal capture_epoch does not match current source capture_epoch");
+        }
+
+        List<EventRow> correlatedUnknowns = correlatedEvents.stream()
+            .filter(e -> DeviceEventStatusEnum.UNKNOWN.name().equals(e.status()))
+            .toList();
+        if (correlatedUnknowns.size() > 1) {
+            return TransitionPlan.rejected(DeviceEventDiagnosticCode.UNORDERED_INPUT,
+                "ambiguous multiple UNKNOWN events for correlation_key");
+        }
+        EventRow correlatedUnknown = correlatedUnknowns.isEmpty() ? null : correlatedUnknowns.get(0);
+
+        return switch (sig.signalType()) {
+            case SNAPSHOT -> evaluateOnvifSnapshot(sig, existingSource, activeEvent);
+            case ACTIVE -> evaluateOnvifActive(sig, existingSource, activeEvent, correlatedUnknown);
+            case INACTIVE -> evaluateOnvifInactive(sig, existingSource, activeEvent, correlatedUnknown);
+            case TRIGGER -> TransitionPlan.rejected(DeviceEventDiagnosticCode.INVALID_PROPERTY_OPERATION,
+                "ONVIF does not accept TRIGGER signalType");
+        };
+    }
+
+    private TransitionPlan evaluateOnvifSnapshot(ValidatedSignal sig,
+                                                 EventSourceStateRow existingSource,
+                                                 EventRow activeEvent) {
+        if (sig.active() == null) {
+            return TransitionPlan.rejected(DeviceEventDiagnosticCode.INVALID_BOOLEAN,
+                "ONVIF SNAPSHOT requires boolean active state");
+        }
+        if (existingSource != null && CONTINUITY_LIVE.equals(existingSource.continuity())) {
+            OrderComparison cmp = compareAgainstWatermark(
+                existingSource.lastSequence(), existingSource.sequenceScope(), existingSource.lastOrderAt(),
+                sig.sourceSequence(), sig.sequenceScope(), sig.occurredAt());
+            if (cmp != OrderComparison.NEWER) {
+                return TransitionPlan.rejected(DeviceEventDiagnosticCode.UNORDERED_INPUT,
+                    "SNAPSHOT does not advance LIVE source watermark");
+            }
+            if (activeEvent != null && !sig.active()) {
+                return TransitionPlan.rejected(DeviceEventDiagnosticCode.UNORDERED_INPUT,
+                    "SNAPSHOT(false) conflicts with ACTIVE event without confirmed gap");
+            }
+        }
+
+        String sourceId = existingSource != null ? existingSource.sourceId() : EventUtcTimestamps.newId32();
+        SourceAction sourceAction = existingSource == null ? SourceAction.INSERT : SourceAction.UPDATE;
+        EventSourceStateRow nextSource = buildLiveSource(
+            sig, existingSource, sourceId, sig.activeAsBit(),
+            sig.sourceSequence(), sig.sequenceScope(), sig.occurredAt());
+
+        EventSignalRow signalRow = buildSignalRow(sig, sourceId, DeviceEventSignalOutcomeEnum.BASELINE, null, null, sig.occurredAt());
+
+        return new TransitionPlan(
+            true, false, null, null,
+            sourceAction, nextSource,
+            EventAction.NONE, null, null, null,
+            signalRow, DeviceEventSignalOutcomeEnum.BASELINE, null,
+            sig.warningCode(), sig.warningReason()
+        );
+    }
+
+    private TransitionPlan evaluateOnvifActive(ValidatedSignal sig,
+                                               EventSourceStateRow existingSource,
+                                               EventRow activeEvent,
+                                               EventRow correlatedUnknown) {
+        if (!Boolean.TRUE.equals(sig.active())) {
+            return TransitionPlan.rejected(DeviceEventDiagnosticCode.INVALID_BOOLEAN,
+                "ACTIVE signal requires active=true");
+        }
+
+        // E26: Correlated UNKNOWN event A + existing ACTIVE event B -> reject MULTIPLE_ACTIVE with zero mutations.
+        if (correlatedUnknown != null && activeEvent != null) {
+            return TransitionPlan.rejected(DeviceEventDiagnosticCode.MULTIPLE_ACTIVE,
+                "cannot resume UNKNOWN event A while another event B is ACTIVE on the same source");
+        }
+
+        // Case 2b: Resume UNKNOWN event A (no active event B).
+        if (correlatedUnknown != null) {
+            if (!canResumeUnknownByCrossGapSequence(correlatedUnknown, sig)) {
+                return TransitionPlan.rejected(DeviceEventDiagnosticCode.UNORDERED_INPUT,
+                    "resuming UNKNOWN event requires correlation_key and cross-gap reset-safe sequence");
+            }
+            String sourceId = existingSource.sourceId();
+            TimeAdvance observed = computeActiveTimeAdvance(correlatedUnknown, sig.occurredAt());
+            EventRow resumed = new EventRow(
+                correlatedUnknown.eventId(),
+                correlatedUnknown.sourceId(),
+                correlatedUnknown.siteId(),
+                correlatedUnknown.protocol(),
+                correlatedUnknown.eventType(),
+                correlatedUnknown.deviceId(),
+                correlatedUnknown.channelId(),
+                correlatedUnknown.channelRef(),
+                correlatedUnknown.deviceName(),
+                correlatedUnknown.channelName(),
+                correlatedUnknown.sourceKey(),
+                correlatedUnknown.originalType(),
+                correlatedUnknown.eventMode(),
+                DeviceEventStatusEnum.ACTIVE.name(),
+                correlatedUnknown.revision() + 1,
+                1,
+                correlatedUnknown.occurredAt(),
+                correlatedUnknown.receivedAt(),
+                sig.receivedAt(),
+                observed.newLastObservedAt(),
+                null,
+                correlatedUnknown.searchAt(),
+                correlatedUnknown.description(),
+                correlatedUnknown.sourceLevel(),
+                correlatedUnknown.correlationKey(),
+                sig.sourceSequence(),
+                sig.sequenceScope(),
+                observed.effectiveOrderAt()
+            );
+
+            EventSourceStateRow nextSource = buildLiveSource(
+                sig, existingSource, sourceId, 1,
+                sig.sourceSequence(), sig.sequenceScope(), observed.effectiveOrderAt());
+            EventSignalRow signalRow = buildSignalRow(
+                sig, sourceId, DeviceEventSignalOutcomeEnum.UPDATED, resumed.eventId(), resumed.revision(),
+                observed.effectiveOrderAt());
+
+            return new TransitionPlan(
+                true, false, null, null,
+                SourceAction.UPDATE, nextSource,
+                EventAction.UPDATE, correlatedUnknown.status(), correlatedUnknown.revision(), resumed,
+                signalRow, DeviceEventSignalOutcomeEnum.UPDATED,
+                DeviceEventCommittedAppEvent.ChangeType.UPDATED,
+                firstWarningCode(sig.warningCode(), observed.warningCode()),
+                firstWarningReason(sig.warningReason(), observed.warningReason())
+            );
+        }
+
+        // Case 2c: Update existing ACTIVE event.
+        if (activeEvent != null) {
+            if (sig.correlationKey() != null
+                    && activeEvent.correlationKey() != null
+                    && !sig.correlationKey().equals(activeEvent.correlationKey())) {
+                return TransitionPlan.rejected(DeviceEventDiagnosticCode.MULTIPLE_ACTIVE,
+                    "ACTIVE signal correlation_key conflicts with currently ACTIVE event");
+            }
+            OrderComparison sourceCmp = compareAgainstWatermark(
+                existingSource.lastSequence(), existingSource.sequenceScope(), existingSource.lastOrderAt(),
+                sig.sourceSequence(), sig.sequenceScope(), sig.occurredAt());
+            if (sourceCmp != OrderComparison.NEWER) {
+                return TransitionPlan.rejected(DeviceEventDiagnosticCode.UNORDERED_INPUT,
+                    "ACTIVE signal does not advance source order watermark");
+            }
+            OrderComparison eventCmp = compareAgainstWatermark(
+                activeEvent.lastSequence(), activeEvent.sequenceScope(), activeEvent.lastOrderAt(),
+                sig.sourceSequence(), sig.sequenceScope(), sig.occurredAt());
+            if (eventCmp != OrderComparison.NEWER) {
+                return TransitionPlan.rejected(DeviceEventDiagnosticCode.UNORDERED_INPUT,
+                    "ACTIVE signal does not advance active event order watermark");
+            }
+
+            TimeAdvance observed = computeActiveTimeAdvance(activeEvent, sig.occurredAt());
+            boolean publicTimeAdvanced = observed.advanced();
+            long nextRevision = publicTimeAdvanced ? activeEvent.revision() + 1 : activeEvent.revision();
+            String nextUpdatedAt = publicTimeAdvanced ? sig.receivedAt() : activeEvent.updatedAt();
+            DeviceEventSignalOutcomeEnum outcome = publicTimeAdvanced
+                ? DeviceEventSignalOutcomeEnum.UPDATED : DeviceEventSignalOutcomeEnum.OBSERVED;
+            DeviceEventCommittedAppEvent.ChangeType changeType = publicTimeAdvanced
+                ? DeviceEventCommittedAppEvent.ChangeType.UPDATED : null;
+
+            String nextCorrelationKey = activeEvent.correlationKey() != null
+                ? activeEvent.correlationKey() : sig.correlationKey();
+            EventRow updatedEvent = new EventRow(
+                activeEvent.eventId(),
+                activeEvent.sourceId(),
+                activeEvent.siteId(),
+                activeEvent.protocol(),
+                activeEvent.eventType(),
+                activeEvent.deviceId(),
+                activeEvent.channelId(),
+                activeEvent.channelRef(),
+                activeEvent.deviceName(),
+                activeEvent.channelName(),
+                activeEvent.sourceKey(),
+                activeEvent.originalType(),
+                activeEvent.eventMode(),
+                DeviceEventStatusEnum.ACTIVE.name(),
+                nextRevision,
+                1,
+                activeEvent.occurredAt(),
+                activeEvent.receivedAt(),
+                nextUpdatedAt,
+                observed.newLastObservedAt(),
+                null,
+                activeEvent.searchAt(),
+                activeEvent.description(),
+                activeEvent.sourceLevel(),
+                nextCorrelationKey,
+                sig.sourceSequence(),
+                sig.sequenceScope(),
+                observed.effectiveOrderAt()
+            );
+
+            EventSourceStateRow nextSource = buildLiveSource(
+                sig, existingSource, existingSource.sourceId(), 1,
+                sig.sourceSequence(), sig.sequenceScope(), observed.effectiveOrderAt());
+            EventSignalRow signalRow = buildSignalRow(
+                sig, existingSource.sourceId(), outcome, updatedEvent.eventId(), nextRevision,
+                observed.effectiveOrderAt());
+
+            return new TransitionPlan(
+                true, false, null, null,
+                SourceAction.UPDATE, nextSource,
+                EventAction.UPDATE, activeEvent.status(), activeEvent.revision(), updatedEvent,
+                signalRow, outcome, changeType,
+                firstWarningCode(sig.warningCode(), observed.warningCode()),
+                firstWarningReason(sig.warningReason(), observed.warningReason())
+            );
+        }
+
+        // Case 2d: No active event and no correlated UNKNOWN event.
+        if (existingSource != null && CONTINUITY_LIVE.equals(existingSource.continuity())) {
+            OrderComparison cmp = compareAgainstWatermark(
+                existingSource.lastSequence(), existingSource.sequenceScope(), existingSource.lastOrderAt(),
+                sig.sourceSequence(), sig.sequenceScope(), sig.occurredAt());
+            if (cmp != OrderComparison.NEWER) {
+                return TransitionPlan.rejected(DeviceEventDiagnosticCode.UNORDERED_INPUT,
+                    "ACTIVE signal does not advance LIVE source watermark");
+            }
+            // Known baseline is already true (e.g., after SNAPSHOT(true)): repeated true is BASELINE, not a new event.
+            if (Integer.valueOf(1).equals(existingSource.baselineActive())) {
+                EventSourceStateRow nextSource = buildLiveSource(
+                    sig, existingSource, existingSource.sourceId(), 1,
+                    sig.sourceSequence(), sig.sequenceScope(), sig.occurredAt());
+                EventSignalRow signalRow = buildSignalRow(
+                    sig, existingSource.sourceId(), DeviceEventSignalOutcomeEnum.BASELINE, null, null, sig.occurredAt());
+                return new TransitionPlan(
+                    true, false, null, null,
+                    SourceAction.UPDATE, nextSource,
+                    EventAction.NONE, null, null, null,
+                    signalRow, DeviceEventSignalOutcomeEnum.BASELINE, null,
+                    sig.warningCode(), sig.warningReason()
+                );
+            }
+        }
+
+        // Must have at least one ordering basis (last_sequence or last_order_at) for ONVIF DURATION event (ck_ev_mode).
+        if (sig.sourceSequence() == null && sig.occurredAt() == null) {
+            return TransitionPlan.rejected(DeviceEventDiagnosticCode.UNORDERED_INPUT,
+                "ONVIF DURATION event requires at least a reliable sequence or trusted source timestamp");
+        }
+
+        String sourceId = existingSource != null ? existingSource.sourceId() : EventUtcTimestamps.newId32();
+        SourceAction sourceAction = existingSource == null ? SourceAction.INSERT : SourceAction.UPDATE;
+        EventSourceStateRow nextSource = buildLiveSource(
+            sig, existingSource, sourceId, 1,
+            sig.sourceSequence(), sig.sequenceScope(), sig.occurredAt());
+
+        String eventId = EventUtcTimestamps.newId32();
+        EventRow newEvent = new EventRow(
+            eventId, sourceId, sig.siteId(), sig.protocol().name(), sig.eventType(),
+            sig.deviceId(), sig.channelId(), sig.channelId() == null ? "" : sig.channelId(),
+            sig.deviceName(), sig.channelId() == null ? null : sig.channelName(),
+            sig.sourceKey(), sig.originalType(),
+            DeviceEventModeEnum.DURATION.name(), DeviceEventStatusEnum.ACTIVE.name(), 1L, 1,
+            sig.occurredAt(), sig.receivedAt(), sig.receivedAt(),
+            sig.occurredAt(), null,
+            sig.occurredAt() != null ? sig.occurredAt() : sig.receivedAt(),
+            sig.description(), sig.sourceLevel(),
+            sig.correlationKey(), sig.sourceSequence(), sig.sequenceScope(), sig.occurredAt()
+        );
+        EventSignalRow signalRow = buildSignalRow(
+            sig, sourceId, DeviceEventSignalOutcomeEnum.CREATED, eventId, 1L, sig.occurredAt());
+
+        return new TransitionPlan(
+            true, false, null, null,
+            sourceAction, nextSource,
+            EventAction.INSERT, null, null, newEvent,
+            signalRow, DeviceEventSignalOutcomeEnum.CREATED,
+            DeviceEventCommittedAppEvent.ChangeType.CREATED,
+            sig.warningCode(), sig.warningReason()
+        );
+    }
+
+    private TransitionPlan evaluateOnvifInactive(ValidatedSignal sig,
+                                                 EventSourceStateRow existingSource,
+                                                 EventRow activeEvent,
+                                                 EventRow correlatedUnknown) {
+        if (!Boolean.FALSE.equals(sig.active())) {
+            return TransitionPlan.rejected(DeviceEventDiagnosticCode.INVALID_BOOLEAN,
+                "INACTIVE signal requires active=false");
+        }
+
+        // Case 3a (E20 & E26): Correlated UNKNOWN event A matched via correlation_key!
+        if (correlatedUnknown != null) {
+            if (!canResumeUnknownByCrossGapSequence(correlatedUnknown, sig)) {
+                return TransitionPlan.rejected(DeviceEventDiagnosticCode.UNORDERED_INPUT,
+                    "closing UNKNOWN event requires correlation_key and cross-gap reset-safe sequence");
+            }
+            EndTimeOutcome endOutcome = computeEndTime(correlatedUnknown, sig.occurredAt());
+            EventRow endedA = new EventRow(
+                correlatedUnknown.eventId(),
+                correlatedUnknown.sourceId(),
+                correlatedUnknown.siteId(),
+                correlatedUnknown.protocol(),
+                correlatedUnknown.eventType(),
+                correlatedUnknown.deviceId(),
+                correlatedUnknown.channelId(),
+                correlatedUnknown.channelRef(),
+                correlatedUnknown.deviceName(),
+                correlatedUnknown.channelName(),
+                correlatedUnknown.sourceKey(),
+                correlatedUnknown.originalType(),
+                correlatedUnknown.eventMode(),
+                DeviceEventStatusEnum.ENDED.name(),
+                correlatedUnknown.revision() + 1,
+                null,
+                correlatedUnknown.occurredAt(),
+                correlatedUnknown.receivedAt(),
+                sig.receivedAt(),
+                endOutcome.newLastObservedAt(),
+                endOutcome.newEndedAt(),
+                correlatedUnknown.searchAt(),
+                correlatedUnknown.description(),
+                correlatedUnknown.sourceLevel(),
+                correlatedUnknown.correlationKey(),
+                sig.sourceSequence(),
+                sig.sequenceScope(),
+                endOutcome.effectiveOrderAt()
+            );
+
+            EventSourceStateRow nextSource;
+            if (activeEvent != null) {
+                // E26: Event B is still ACTIVE! Keep baseline_active = 1, continuity = LIVE, and DO NOT regress source watermark!
+                nextSource = new EventSourceStateRow(
+                    existingSource.sourceId(), existingSource.siteId(), existingSource.protocol(), existingSource.eventType(),
+                    existingSource.deviceId(), existingSource.channelId(), existingSource.channelRef(),
+                    existingSource.registrationId(), existingSource.channelRegistrationId(),
+                    existingSource.sourceFingerprint(), existingSource.sourceIdentity(),
+                    existingSource.dedupStrategy(),
+                    CONTINUITY_LIVE,
+                    1,
+                    existingSource.captureEpoch(),
+                    existingSource.lastSequence(),
+                    existingSource.sequenceScope(),
+                    existingSource.lastOrderAt(),
+                    existingSource.gapReason(),
+                    existingSource.gapAt(),
+                    existingSource.stateVersion() + 1,
+                    sig.receivedAt()
+                );
+            } else {
+                // E20: No other active event B. Set baseline_active = 0, advance source watermark only if newer (never regress!).
+                boolean shouldAdvanceWatermark = CONTINUITY_GAP.equals(existingSource.continuity())
+                    || compareAgainstWatermark(
+                        existingSource.lastSequence(), existingSource.sequenceScope(), existingSource.lastOrderAt(),
+                        sig.sourceSequence(), sig.sequenceScope(), endOutcome.effectiveOrderAt()) == OrderComparison.NEWER;
+                nextSource = buildLiveSource(
+                    sig, existingSource, existingSource.sourceId(), 0,
+                    shouldAdvanceWatermark ? sig.sourceSequence() : existingSource.lastSequence(),
+                    shouldAdvanceWatermark ? sig.sequenceScope() : existingSource.sequenceScope(),
+                    shouldAdvanceWatermark ? endOutcome.effectiveOrderAt() : existingSource.lastOrderAt()
+                );
+            }
+
+            EventSignalRow signalRow = buildSignalRow(
+                sig, existingSource.sourceId(), DeviceEventSignalOutcomeEnum.UPDATED, endedA.eventId(), endedA.revision(),
+                endOutcome.effectiveOrderAt());
+
+            return new TransitionPlan(
+                true, false, null, null,
+                SourceAction.UPDATE, nextSource,
+                EventAction.UPDATE, correlatedUnknown.status(), correlatedUnknown.revision(), endedA,
+                signalRow, DeviceEventSignalOutcomeEnum.UPDATED,
+                DeviceEventCommittedAppEvent.ChangeType.UPDATED,
+                firstWarningCode(sig.warningCode(), endOutcome.warningCode()),
+                firstWarningReason(sig.warningReason(), endOutcome.warningReason())
+            );
+        }
+
+        // Case 3b: End current ACTIVE event.
+        if (activeEvent != null) {
+            if (sig.correlationKey() != null
+                    && activeEvent.correlationKey() != null
+                    && !sig.correlationKey().equals(activeEvent.correlationKey())) {
+                return TransitionPlan.rejected(DeviceEventDiagnosticCode.UNMATCHED_RECOVERY,
+                    "INACTIVE correlation_key does not match currently ACTIVE event");
+            }
+            OrderComparison sourceCmp = compareAgainstWatermark(
+                existingSource.lastSequence(), existingSource.sequenceScope(), existingSource.lastOrderAt(),
+                sig.sourceSequence(), sig.sequenceScope(), sig.occurredAt());
+            if (sourceCmp != OrderComparison.NEWER) {
+                return TransitionPlan.rejected(DeviceEventDiagnosticCode.UNORDERED_INPUT,
+                    "INACTIVE signal does not advance source order watermark");
+            }
+            OrderComparison eventCmp = compareAgainstWatermark(
+                activeEvent.lastSequence(), activeEvent.sequenceScope(), activeEvent.lastOrderAt(),
+                sig.sourceSequence(), sig.sequenceScope(), sig.occurredAt());
+            if (eventCmp != OrderComparison.NEWER) {
+                return TransitionPlan.rejected(DeviceEventDiagnosticCode.UNORDERED_INPUT,
+                    "INACTIVE signal does not advance active event order watermark");
+            }
+
+            EndTimeOutcome endOutcome = computeEndTime(activeEvent, sig.occurredAt());
+            EventRow ended = new EventRow(
+                activeEvent.eventId(),
+                activeEvent.sourceId(),
+                activeEvent.siteId(),
+                activeEvent.protocol(),
+                activeEvent.eventType(),
+                activeEvent.deviceId(),
+                activeEvent.channelId(),
+                activeEvent.channelRef(),
+                activeEvent.deviceName(),
+                activeEvent.channelName(),
+                activeEvent.sourceKey(),
+                activeEvent.originalType(),
+                activeEvent.eventMode(),
+                DeviceEventStatusEnum.ENDED.name(),
+                activeEvent.revision() + 1,
+                null,
+                activeEvent.occurredAt(),
+                activeEvent.receivedAt(),
+                sig.receivedAt(),
+                endOutcome.newLastObservedAt(),
+                endOutcome.newEndedAt(),
+                activeEvent.searchAt(),
+                activeEvent.description(),
+                activeEvent.sourceLevel(),
+                activeEvent.correlationKey(),
+                sig.sourceSequence(),
+                sig.sequenceScope(),
+                endOutcome.effectiveOrderAt()
+            );
+
+            EventSourceStateRow nextSource = buildLiveSource(
+                sig, existingSource, existingSource.sourceId(), 0,
+                sig.sourceSequence(), sig.sequenceScope(), endOutcome.effectiveOrderAt());
+            EventSignalRow signalRow = buildSignalRow(
+                sig, existingSource.sourceId(), DeviceEventSignalOutcomeEnum.UPDATED, ended.eventId(), ended.revision(),
+                endOutcome.effectiveOrderAt());
+
+            return new TransitionPlan(
+                true, false, null, null,
+                SourceAction.UPDATE, nextSource,
+                EventAction.UPDATE, activeEvent.status(), activeEvent.revision(), ended,
+                signalRow, DeviceEventSignalOutcomeEnum.UPDATED,
+                DeviceEventCommittedAppEvent.ChangeType.UPDATED,
+                firstWarningCode(sig.warningCode(), endOutcome.warningCode()),
+                firstWarningReason(sig.warningReason(), endOutcome.warningReason())
+            );
+        }
+
+        // Case 3c: Unmatched recovery with no conflicting ACTIVE event -> update baseline to 0 & log UNMATCHED_RECOVERY.
+        if (existingSource != null && CONTINUITY_LIVE.equals(existingSource.continuity())) {
+            OrderComparison cmp = compareAgainstWatermark(
+                existingSource.lastSequence(), existingSource.sequenceScope(), existingSource.lastOrderAt(),
+                sig.sourceSequence(), sig.sequenceScope(), sig.occurredAt());
+            if (cmp != OrderComparison.NEWER) {
+                return TransitionPlan.rejected(DeviceEventDiagnosticCode.UNORDERED_INPUT,
+                    "INACTIVE signal does not advance LIVE source watermark");
+            }
+        }
+
+        String sourceId = existingSource != null ? existingSource.sourceId() : EventUtcTimestamps.newId32();
+        SourceAction sourceAction = existingSource == null ? SourceAction.INSERT : SourceAction.UPDATE;
+        EventSourceStateRow nextSource = buildLiveSource(
+            sig, existingSource, sourceId, 0,
+            sig.sourceSequence(), sig.sequenceScope(), sig.occurredAt());
+        EventSignalRow signalRow = buildSignalRow(
+            sig, sourceId, DeviceEventSignalOutcomeEnum.BASELINE, null, null, sig.occurredAt());
+
+        return new TransitionPlan(
+            true, false, null, null,
+            sourceAction, nextSource,
+            EventAction.NONE, null, null, null,
+            signalRow, DeviceEventSignalOutcomeEnum.BASELINE, null,
+            DeviceEventDiagnosticCode.UNMATCHED_RECOVERY,
+            "recovery signal without matching ACTIVE or correlated UNKNOWN event updated source baseline"
+        );
+    }
+
+    // -------------------------------------------------------------------------
+    // Ordering & monotonic timestamp helpers
+    // -------------------------------------------------------------------------
+
+    private boolean canResumeUnknownByCrossGapSequence(EventRow unknownEvent, ValidatedSignal sig) {
+        if (!sig.crossGapResetSafeSequence()) {
+            return false;
+        }
+        if (sig.sourceSequence() == null || sig.sequenceScope() == null) {
+            return false;
+        }
+        if (unknownEvent.lastSequence() == null || unknownEvent.sequenceScope() == null) {
+            return false;
+        }
+        if (unknownEvent.sequenceScope().equals(sig.sequenceScope())) {
+            return codec.compareCanonicalSequences(sig.sourceSequence(), unknownEvent.lastSequence()) > 0;
+        }
+        // Reset-safe cross-gap scope explicitly verified by caller/protocol layer.
+        return true;
+    }
+
+    private OrderComparison compareAgainstWatermark(String wmSeq,
+                                                    String wmScope,
+                                                    String wmOrderAt,
+                                                    String inSeq,
+                                                    String inScope,
+                                                    String inOrderAt) {
+        if (wmSeq == null && wmOrderAt == null) {
+            return (inSeq != null || inOrderAt != null) ? OrderComparison.NEWER : OrderComparison.UNORDERABLE;
+        }
+        if (wmSeq != null && inSeq != null && wmScope != null && wmScope.equals(inScope)) {
+            int cmp = codec.compareCanonicalSequences(inSeq, wmSeq);
+            return cmp > 0 ? OrderComparison.NEWER : OrderComparison.STALE;
+        }
+        if (wmOrderAt != null && inOrderAt != null) {
+            int cmp = inOrderAt.compareTo(wmOrderAt);
+            if (cmp > 0) {
+                return OrderComparison.NEWER;
+            }
+            if (cmp < 0) {
+                return OrderComparison.STALE;
+            }
+            return OrderComparison.EQUAL_TIME_NO_SEQ;
+        }
+        return OrderComparison.UNORDERABLE;
+    }
+
+    private record TimeAdvance(
+        String newLastObservedAt,
+        boolean advanced,
+        String effectiveOrderAt,
+        DeviceEventDiagnosticCode warningCode,
+        String warningReason
+    ) {}
+
+    private static TimeAdvance computeActiveTimeAdvance(EventRow event, String incomingOccurredAt) {
+        if (incomingOccurredAt == null) {
+            return new TimeAdvance(event.lastObservedAt(), false, null, null, null);
+        }
+        boolean rolledBackBeforeOccurred = event.occurredAt() != null
+            && incomingOccurredAt.compareTo(event.occurredAt()) < 0;
+        boolean rolledBackBeforeObserved = event.lastObservedAt() != null
+            && incomingOccurredAt.compareTo(event.lastObservedAt()) < 0;
+        if (rolledBackBeforeOccurred || rolledBackBeforeObserved) {
+            return new TimeAdvance(
+                event.lastObservedAt(), false, null,
+                DeviceEventDiagnosticCode.UNTRUSTED_DEVICE_TIME,
+                "device timestamp rolled back behind existing event timestamps"
+            );
+        }
+        boolean strictlyAdvanced = event.lastObservedAt() == null
+            || incomingOccurredAt.compareTo(event.lastObservedAt()) > 0;
+        String nextObserved = strictlyAdvanced ? incomingOccurredAt : event.lastObservedAt();
+        return new TimeAdvance(nextObserved, strictlyAdvanced, incomingOccurredAt, null, null);
+    }
+
+    private record EndTimeOutcome(
+        String newLastObservedAt,
+        String newEndedAt,
+        String effectiveOrderAt,
+        DeviceEventDiagnosticCode warningCode,
+        String warningReason
+    ) {}
+
+    private static EndTimeOutcome computeEndTime(EventRow event, String incomingOccurredAt) {
+        if (incomingOccurredAt == null) {
+            return new EndTimeOutcome(event.lastObservedAt(), null, null, null, null);
+        }
+        boolean rolledBackBeforeOccurred = event.occurredAt() != null
+            && incomingOccurredAt.compareTo(event.occurredAt()) < 0;
+        boolean rolledBackBeforeObserved = event.lastObservedAt() != null
+            && incomingOccurredAt.compareTo(event.lastObservedAt()) < 0;
+        if (rolledBackBeforeOccurred || rolledBackBeforeObserved) {
+            return new EndTimeOutcome(
+                event.lastObservedAt(), null, null,
+                DeviceEventDiagnosticCode.UNTRUSTED_DEVICE_TIME,
+                "recovery device timestamp rolled back behind event start or last observation"
+            );
+        }
+        return new EndTimeOutcome(incomingOccurredAt, incomingOccurredAt, incomingOccurredAt, null, null);
+    }
+
+    private static EventSourceStateRow buildLiveSource(ValidatedSignal sig,
+                                                       EventSourceStateRow existingSource,
+                                                       String sourceId,
+                                                       int baselineActive,
+                                                       String nextSeq,
+                                                       String nextScope,
+                                                       String nextOrderAt) {
+        if (existingSource == null) {
+            return new EventSourceStateRow(
+                sourceId, sig.siteId(), sig.protocol().name(), sig.eventType(),
+                sig.deviceId(), sig.channelId(), sig.channelId() == null ? "" : sig.channelId(),
+                sig.registrationId(), sig.channelRegistrationId(),
+                sig.sourceFingerprint(), sig.sourceIdentity(),
+                sig.dedupStrategy().wireValue(), CONTINUITY_LIVE, baselineActive,
+                sig.captureEpoch(), nextSeq, nextScope, nextOrderAt,
+                null, null, 1L, sig.receivedAt()
+            );
+        }
+        return new EventSourceStateRow(
+            existingSource.sourceId(), existingSource.siteId(), existingSource.protocol(), existingSource.eventType(),
+            existingSource.deviceId(), existingSource.channelId(), existingSource.channelRef(),
+            existingSource.registrationId(), existingSource.channelRegistrationId(),
+            existingSource.sourceFingerprint(), existingSource.sourceIdentity(),
+            existingSource.dedupStrategy(), CONTINUITY_LIVE, baselineActive,
+            existingSource.captureEpoch(), nextSeq, nextScope, nextOrderAt,
+            existingSource.gapReason(), existingSource.gapAt(),
+            existingSource.stateVersion() + 1, sig.receivedAt()
+        );
+    }
+
+    private static EventSignalRow buildSignalRow(ValidatedSignal sig,
+                                                 String sourceId,
+                                                 DeviceEventSignalOutcomeEnum outcome,
+                                                 String eventId,
+                                                 Long eventRevision,
+                                                 String effectiveOccurredAt) {
+        return new EventSignalRow(
+            sig.signalId(),
+            sourceId,
+            sig.dedupKey(),
+            sig.receivedAt(),
+            outcome.name(),
+            eventId,
+            eventRevision,
+            null,
+            sig.signalType().name(),
+            sig.activeAsBit(),
+            sig.originalType(),
+            effectiveOccurredAt,
+            sig.subscriptionEpoch(),
+            sig.sourceNotificationId(),
+            sig.sourceEventId(),
+            sig.sourceSequence(),
+            sig.sequenceScope(),
+            sig.attributesText()
+        );
+    }
+
+    private static DeviceEventDiagnosticCode firstWarningCode(DeviceEventDiagnosticCode a,
+                                                              DeviceEventDiagnosticCode b) {
+        return a != null ? a : b;
+    }
+
+    private static String firstWarningReason(String a, String b) {
+        return a != null ? a : b;
+    }
+}

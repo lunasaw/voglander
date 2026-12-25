@@ -166,6 +166,21 @@ public class DeviceChannelManager {
     }
 
     /**
+     * Lists all channel records matching {@code channelId} across parent devices (used for Sip-Proxy 1.8.10
+     * NVR sub-channel disambiguation where only XML {@code <DeviceID>} is forwarded).
+     */
+    public List<DeviceChannelDTO> listByChannelId(String channelId) {
+        if (channelId == null || channelId.isBlank()) {
+            return List.of();
+        }
+        LambdaQueryWrapper<DeviceChannelDO> query = new LambdaQueryWrapper<DeviceChannelDO>()
+            .eq(DeviceChannelDO::getChannelId, channelId);
+        return deviceChannelService.list(query).stream()
+            .map(DeviceChannelAssembler::fromEntity)
+            .collect(Collectors.toList());
+    }
+
+    /**
      * 根据ID获取设备通道DTO
      */
     public DeviceChannelDTO getDeviceChannelDTOById(Long id) {

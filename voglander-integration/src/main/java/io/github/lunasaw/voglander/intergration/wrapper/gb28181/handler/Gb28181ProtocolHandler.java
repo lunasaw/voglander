@@ -102,6 +102,12 @@ public class Gb28181ProtocolHandler implements ProtocolEventHandler {
     @Autowired(required = false)
     private GbTalkService talk;
 
+    @Autowired(required = false)
+    private Gb28181MotionSignalNormalizer motionSignalNormalizer;
+
+    @Autowired(required = false)
+    private io.github.lunasaw.voglander.client.service.event.DeviceSignalIngestPort deviceSignalIngestPort;
+
     /** 心跳 SSE 节流：deviceId → 上次推送的毫秒时间戳（≥5s 才推） */
     private final ConcurrentHashMap<String, Long> keepaliveLastSseMs = new ConcurrentHashMap<>();
     private static final long KEEPALIVE_SSE_THROTTLE_MS = 5_000L;
@@ -612,6 +618,20 @@ public class Gb28181ProtocolHandler implements ProtocolEventHandler {
     }
 
     private void handleAlarm(DeviceEvent event) {
+        RuntimeException legacyFailure = null;
+        try {
+            handleLegacyAlarm(event);
+        } catch (RuntimeException ex) {
+            legacyFailure = ex;
+            log.warn("旧告警分支处理异常, deviceId={}, 错误={}", event.deviceId(), ex.getMessage());
+        }
+        handleMotionEventV1(event);
+        if (legacyFailure != null) {
+            throw legacyFailure;
+        }
+    }
+
+    private void handleLegacyAlarm(DeviceEvent event) {
         Map<String, Object> ap = event.payload() != null ? event.payload() : java.util.Collections.emptyMap();
         AlarmDTO dto = new AlarmDTO();
         dto.setDeviceId(event.deviceId());
@@ -625,6 +645,18 @@ public class Gb28181ProtocolHandler implements ProtocolEventHandler {
         log.info("告警落库, deviceId={}, id={}", event.deviceId(), id);
         // 推 SSE alarm.new（通过 ApplicationEventPublisher 解耦）
         eventPublisher.publishEvent(new io.github.lunasaw.voglander.common.event.AlarmCreatedEvent(event.deviceId(), ap));
+    }
+
+    private void handleMotionEventV1(DeviceEvent event) {
+        if (motionSignalNormalizer == null || deviceSignalIngestPort == null) {
+            return;
+        }
+        try {
+            motionSignalNormalizer.normalize(event).ifPresent(deviceSignalIngestPort::ingest);
+        } catch (Exception ex) {
+            log.warn("V1 移动侦测事件处理异常（已与旧告警隔离）, deviceId={}, 错误={}",
+                event.deviceId(), ex.getMessage());
+        }
     }
 
     /**
