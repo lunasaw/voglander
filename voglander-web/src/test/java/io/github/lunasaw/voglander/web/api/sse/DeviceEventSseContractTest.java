@@ -94,6 +94,7 @@ import io.github.lunasaw.voglander.service.sse.LocalSseEventBus;
 import io.github.lunasaw.voglander.service.sse.RedisBackedSseEventBus;
 import io.github.lunasaw.voglander.service.sse.SseDeliveryAuthorizer;
 import io.github.lunasaw.voglander.service.sse.SseDeliveryAuthorizer.DeliveryDecision;
+import io.github.lunasaw.voglander.service.sse.SseDomainMetrics;
 import io.github.lunasaw.voglander.service.sse.SseEvent;
 import io.github.lunasaw.voglander.service.sse.SseEventBus;
 import io.github.lunasaw.voglander.service.sse.SseSubscriptionContext;
@@ -102,6 +103,7 @@ import io.github.lunasaw.voglander.web.api.runtime.SharedApifox;
 import io.github.lunasaw.voglander.web.api.sse.controller.SseController;
 import io.github.lunasaw.voglander.web.aspect.ControllerExceptionLogAspect;
 import io.github.lunasaw.voglander.web.exception.GlobalExceptionHandler;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 
 @DisplayName("PR-6 Device Event V1.0 SSE Upgrades, Bridge & Multi-Node Deployment Guard (E13/E27/E28/E30)")
 class DeviceEventSseContractTest {
@@ -692,12 +694,18 @@ class DeviceEventSseContractTest {
         SseEmitterTestCapture legacyCapture = new SseEmitterTestCapture();
         legacyCapture.attach(legacyEmitter);
 
+        // Persist a real source row so SseDeliveryAuthorizer's DB-authoritative lookup is exercised
+        DeviceSignalIngestResult seeded = ingestGbSignal(gbChannel1Reg,
+            useLocalBus ? "9501" : "9502", now.minusSeconds(3));
+        assertEquals(DeviceSignalIngestResult.Status.ACCEPTED, seeded.status(), seeded.reason());
+
         revokedSessions.add(revokedSid);
         SseEvent deviceEvent = new SseEvent(
             "event.created",
-            "6f5a0e2b49d246a0b6ebf5f8899b3a11:1",
-            Map.of("eventId", "6f5a0e2b49d246a0b6ebf5f8899b3a11", "eventType", "motion.detected", "revision", "1"),
-            new SseEvent.EventAuthTarget(null, SITE_ID, gbChannel1Reg.registrationId(), gbChannel1Reg.channelRegistrationId())
+            seeded.eventId() + ":1",
+            Map.of("eventId", seeded.eventId(), "eventType", "motion.detected", "revision", "1"),
+            new SseEvent.EventAuthTarget(seeded.sourceId(), SITE_ID,
+                gbChannel1Reg.registrationId(), gbChannel1Reg.channelRegistrationId())
         );
 
         assertEquals(DeliveryDecision.DISCONNECT, authorizer.decide(revokedCtx, deviceEvent));
@@ -733,6 +741,218 @@ class DeviceEventSseContractTest {
         assertFalse(legacyCapture.isCompleted(), "Legacy emitter must remain open across heartbeat");
         assertTrue(legacyCapture.dump().contains("ping"), "Legacy emitter must still receive ping");
         assertEquals(1, emitterCount(bus));
+    }
+
+    @Test
+    @DisplayName("P1-1: SseDeliveryAuthorizer fails closed when authTarget/sourceId/DB-source or deviceEventManager is missing")
+    void authorizerFailsClosedOnMissingSourceIdOrUnknownSourceOrNullManager() {
+        Instant now = clock.instant();
+        SseSubscriptionContext adminCtx = SseSubscriptionContext.authorized(
+            "101", Set.of("event.created"), siteAdminSid, now.plus(Duration.ofHours(1)));
+
+        DeviceSignalIngestResult seeded = ingestGbSignal(gbChannel1Reg, "9601", now.minusSeconds(2));
+        assertEquals(DeviceSignalIngestResult.Status.ACCEPTED, seeded.status(), seeded.reason());
+
+        Map<String, String> payload = Map.of(
+            "eventId", seeded.eventId(),
+            "eventType", DeviceEventCommittedAppEvent.MOTION_DETECTED_EVENT_TYPE,
+            "revision", "1"
+        );
+
+        // Sanity check: real DB-backed sourceId -> ALLOW
+        SseEvent validEvent = new SseEvent("event.created", seeded.eventId() + ":1", payload,
+            new SseEvent.EventAuthTarget(seeded.sourceId(), SITE_ID,
+                gbChannel1Reg.registrationId(), gbChannel1Reg.channelRegistrationId()));
+        assertEquals(DeliveryDecision.ALLOW, authorizer.decide(adminCtx, validEvent));
+
+        // 1. authTarget == null -> DROP
+        SseEvent nullTarget = new SseEvent("event.created", seeded.eventId() + ":1", payload, null);
+        assertEquals(DeliveryDecision.DROP, authorizer.decide(adminCtx, nullTarget));
+
+        // 2. authTarget.sourceId == null or blank (even with forged valid siteId & registrationId) -> DROP
+        SseEvent nullSourceId = new SseEvent("event.created", seeded.eventId() + ":1", payload,
+            new SseEvent.EventAuthTarget(null, SITE_ID,
+                gbChannel1Reg.registrationId(), gbChannel1Reg.channelRegistrationId()));
+        assertEquals(DeliveryDecision.DROP, authorizer.decide(adminCtx, nullSourceId));
+
+        SseEvent blankSourceId = new SseEvent("event.created", seeded.eventId() + ":1", payload,
+            new SseEvent.EventAuthTarget("   ", SITE_ID,
+                gbChannel1Reg.registrationId(), gbChannel1Reg.channelRegistrationId()));
+        assertEquals(DeliveryDecision.DROP, authorizer.decide(adminCtx, blankSourceId));
+
+        // 3. authTarget.sourceId does not exist in tb_event_source_state -> DROP
+        SseEvent missingDbSource = new SseEvent("event.created", seeded.eventId() + ":1", payload,
+            new SseEvent.EventAuthTarget("ffffffffffffffffffffffffffffffff", SITE_ID,
+                gbChannel1Reg.registrationId(), gbChannel1Reg.channelRegistrationId()));
+        assertEquals(DeliveryDecision.DROP, authorizer.decide(adminCtx, missingDbSource));
+
+        // 4. deviceEventManager == null -> DROP even when sourceId + siteId + registrationId are populated
+        SseDeliveryAuthorizer noManagerAuthorizer = new SseDeliveryAuthorizer(aclManager, clock);
+        assertEquals(DeliveryDecision.DROP, noManagerAuthorizer.decide(adminCtx, validEvent));
+    }
+
+    @Test
+    @DisplayName("P1-2: authorizer RuntimeException on emitter #1 is isolated and never starves emitter #2 or Redis broadcast")
+    void authorizerExceptionIsIsolatedPerEmitterOnDeliveryAndHeartbeatForBothBuses() {
+        verifyAuthorizerExceptionIsolation(true);
+        verifyAuthorizerExceptionIsolation(false);
+    }
+
+    private void verifyAuthorizerExceptionIsolation(boolean useLocalBus) {
+        SseDeliveryAuthorizer flakyAuthorizer = mock(SseDeliveryAuthorizer.class);
+        SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
+        SseDomainMetrics metrics = new SseDomainMetrics(meterRegistry);
+
+        SseEventBus bus;
+        StringRedisTemplate redisTemplate = null;
+        if (useLocalBus) {
+            bus = new LocalSseEventBus(flakyAuthorizer, metrics);
+        } else {
+            RedisBackedSseEventBus redisBus = new RedisBackedSseEventBus(flakyAuthorizer, metrics);
+            redisTemplate = mock(StringRedisTemplate.class);
+            ReflectionTestUtils.setField(redisBus, "stringRedisTemplate", redisTemplate);
+            bus = redisBus;
+        }
+
+        SseSubscriptionContext failingCtx = SseSubscriptionContext.authorized("101", Set.of("event.created"));
+        SseSubscriptionContext healthyCtx = SseSubscriptionContext.authorized("102", Set.of("event.created"));
+        SseEmitter failingEmitter = bus.register(failingCtx);
+        SseEmitter healthyEmitter = bus.register(healthyCtx);
+        SseEmitterTestCapture failingCapture = new SseEmitterTestCapture();
+        SseEmitterTestCapture healthyCapture = new SseEmitterTestCapture();
+        failingCapture.attach(failingEmitter);
+        healthyCapture.attach(healthyEmitter);
+
+        when(flakyAuthorizer.decide(eq(failingCtx), any(SseEvent.class)))
+            .thenThrow(new RuntimeException("transient DB hiccup"));
+        when(flakyAuthorizer.decide(eq(healthyCtx), any(SseEvent.class)))
+            .thenReturn(DeliveryDecision.ALLOW);
+        when(flakyAuthorizer.shouldDisconnectOnHeartbeat(eq(failingCtx)))
+            .thenThrow(new RuntimeException("transient session lookup failure"));
+        when(flakyAuthorizer.shouldDisconnectOnHeartbeat(eq(healthyCtx)))
+            .thenReturn(false);
+
+        SseEvent event = new SseEvent("event.created", "6f5a0e2b49d246a0b6ebf5f8899b3a11:1",
+            Map.of("eventId", "6f5a0e2b49d246a0b6ebf5f8899b3a11", "eventType", "motion.detected", "revision", "1"),
+            null);
+
+        assertDoesNotThrow(() -> bus.publish(event));
+
+        assertEquals("", failingCapture.dump(), "Failing emitter must fail closed (drop frame)");
+        assertFalse(failingCapture.isCompleted(), "Transient authorizer error must not spuriously disconnect emitter");
+        assertTrue(healthyCapture.dump().contains("6f5a0e2b49d246a0b6ebf5f8899b3a11"),
+            "Healthy emitter #2 must still receive delivery when emitter #1 throws");
+        assertEquals(1.0, meterRegistry.get("sse_delivery_filtered_total")
+            .tag("bus_type", useLocalBus ? "LOCAL" : "REDIS").counter().count());
+        if (redisTemplate != null) {
+            verify(redisTemplate).convertAndSend(eq("sse:broadcast"), anyString());
+        }
+
+        assertDoesNotThrow(() -> triggerHeartbeat(bus));
+        assertFalse(failingCapture.isCompleted(), "Heartbeat authorizer exception must not spuriously disconnect emitter #1");
+        assertTrue(healthyCapture.dump().contains("ping"), "Healthy emitter #2 must still receive heartbeat ping");
+        assertEquals(2, emitterCount(bus));
+    }
+
+    @Test
+    @DisplayName("P2-1: non-event topics structurally omit SSE id: line even if SseEvent.id is populated")
+    void nonEventTopicsNeverEmitSseIdLineEvenWhenEventIdFieldIsSet() {
+        for (boolean useLocal : new boolean[] {true, false}) {
+            SseEventBus bus = useLocal ? new LocalSseEventBus(authorizer) : newRedisBus(authorizer);
+            SseEmitter emitter = bus.register(SseSubscriptionContext.authorized("101", Set.of("device")));
+            SseEmitterTestCapture capture = new SseEmitterTestCapture();
+            capture.attach(emitter);
+
+            SseEvent legacyWithId = new SseEvent("device.online", Map.of("deviceId", DEVICE_ID));
+            legacyWithId.setId("should-never-appear:1");
+            bus.publishLocal(legacyWithId);
+
+            String delivered = capture.dump();
+            assertTrue(delivered.contains("event:device.online"), delivered);
+            assertTrue(delivered.contains(DEVICE_ID), delivered);
+            assertFalse(delivered.contains("id:"), "Non-event topics must NEVER emit id: line; actual=" + delivered);
+        }
+    }
+
+    @Test
+    @DisplayName("P2-2: topics edge cases, non-JWT event disconnect, and Last-Event-ID sanitization")
+    void edgeCasesForTopicsNonJwtEventDisconnectAndLastEventIdSanitization() throws Exception {
+        // 1. "event," -> rejected 403 / 403 JSON
+        MvcResult trailingComma = mvc.perform(get("/api/v1/stream/events")
+                .param("topics", "event,")
+                .header("Authorization", "Bearer " + siteAdminToken)
+                .header("Accept", "text/event-stream"))
+            .andReturn();
+        assertEquals(403, trailingComma.getResponse().getStatus());
+        assertEquals("application/json;charset=UTF-8", trailingComma.getResponse().getContentType());
+        assertEquals(403, JACKSON.readTree(trailingComma.getResponse().getContentAsByteArray()).required("code").asInt());
+
+        // 2. "event.created " (trailing space) -> accepted 200 and receives event.created
+        MvcResult trimmedEvent = mvc.perform(get("/api/v1/stream/events")
+                .param("topics", "event.created ")
+                .header("Authorization", "Bearer " + siteAdminToken)
+                .header("Accept", "text/event-stream"))
+            .andReturn();
+        assertEquals(200, trimmedEvent.getResponse().getStatus());
+
+        // 3. "EVENT" (uppercase) -> accepted 200, NEVER receives event.created / event.updated
+        MvcResult uppercaseEvent = mvc.perform(get("/api/v1/stream/events")
+                .param("topics", "EVENT")
+                .header("Authorization", "Bearer " + siteAdminToken)
+                .header("Accept", "text/event-stream"))
+            .andReturn();
+        assertEquals(200, uppercaseEvent.getResponse().getStatus());
+
+        DeviceSignalIngestResult created = ingestGbSignal(gbChannel1Reg, "9701", clock.instant().minusSeconds(3));
+        assertEquals(DeviceSignalIngestResult.Status.ACCEPTED, created.status(), created.reason());
+        assertTrue(trimmedEvent.getResponse().getContentAsString(StandardCharsets.UTF_8).contains(created.eventId()),
+            "Trimmed 'event.created ' must receive committed event.created");
+        assertEquals("", uppercaseEvent.getResponse().getContentAsString(StandardCharsets.UTF_8),
+            "Uppercase 'EVENT' must never receive event.created or event.updated");
+
+        // 4. Non-JWT token (sessionId == null / expiresAt == null) subscribing to event.created -> fail-closed DISCONNECT
+        //    on delivery & heartbeat, while non-JWT legacy 'device' subscription stays open
+        LocalSseEventBus isolatedBus = new LocalSseEventBus(authorizer);
+        SseSubscriptionContext nonJwtEventDeliveryCtx = SseSubscriptionContext.authorized("101", Set.of("event.created"));
+        SseEmitter nonJwtEventDeliveryEmitter = isolatedBus.register(nonJwtEventDeliveryCtx);
+        SseEmitterTestCapture nonJwtEventDeliveryCapture = new SseEmitterTestCapture();
+        nonJwtEventDeliveryCapture.attach(nonJwtEventDeliveryEmitter);
+
+        SseSubscriptionContext nonJwtEventHbCtx = SseSubscriptionContext.authorized("101", Set.of("event.updated"));
+        SseEmitter nonJwtEventHbEmitter = isolatedBus.register(nonJwtEventHbCtx);
+        SseEmitterTestCapture nonJwtEventHbCapture = new SseEmitterTestCapture();
+        nonJwtEventHbCapture.attach(nonJwtEventHbEmitter);
+
+        SseSubscriptionContext nonJwtLegacyCtx = SseSubscriptionContext.authorized("101", Set.of("device"));
+        SseEmitter nonJwtLegacyEmitter = isolatedBus.register(nonJwtLegacyCtx);
+        SseEmitterTestCapture nonJwtLegacyCapture = new SseEmitterTestCapture();
+        nonJwtLegacyCapture.attach(nonJwtLegacyEmitter);
+
+        SseEvent createdSse = new SseEvent("event.created", created.eventId() + ":1",
+            Map.of("eventId", created.eventId(), "eventType", "motion.detected", "revision", "1"),
+            new SseEvent.EventAuthTarget(created.sourceId(), SITE_ID,
+                gbChannel1Reg.registrationId(), gbChannel1Reg.channelRegistrationId()));
+        isolatedBus.publishLocal(createdSse);
+        assertTrue(nonJwtEventDeliveryCapture.isCompleted(), "Non-JWT event.created subscriber must DISCONNECT on delivery");
+        assertEquals("", nonJwtEventDeliveryCapture.dump());
+        assertFalse(nonJwtLegacyCapture.isCompleted());
+
+        isolatedBus.heartbeat();
+        assertTrue(nonJwtEventHbCapture.isCompleted(), "Non-JWT event.updated subscriber must DISCONNECT on heartbeat");
+        assertFalse(nonJwtEventHbCapture.dump().contains("ping"));
+        assertFalse(nonJwtLegacyCapture.isCompleted(), "Non-JWT legacy device subscriber must remain open on heartbeat");
+        assertTrue(nonJwtLegacyCapture.dump().contains("ping"));
+        assertEquals(1, isolatedBus.emitterCount());
+
+        // 5. Last-Event-ID containing CR/LF control chars and length > 128 -> control chars stripped and capped at 128
+        String maliciousHeader = "abc\r\nforged-log-line\t" + "x".repeat(200);
+        String sanitized = ReflectionTestUtils.invokeMethod(SseController.class, "sanitizeLastEventId", maliciousHeader);
+        assertNotNull(sanitized);
+        assertEquals(128, sanitized.length());
+        assertFalse(sanitized.contains("\r"));
+        assertFalse(sanitized.contains("\n"));
+        assertFalse(sanitized.contains("\t"));
+        assertTrue(sanitized.startsWith("abcforged-log-linex"));
     }
 
     // =========================================================================
@@ -816,7 +1036,7 @@ class DeviceEventSseContractTest {
     // =========================================================================
 
     @Test
-    @DisplayName("E30: DeviceEventSseDeploymentGuard blocks multi-node+local and permits single-node+local and multi-node+redis")
+    @DisplayName("E30: DeviceEventSseDeploymentGuard blocks multi-node+local/null-bus and permits single-node+local and multi-node+redis")
     void deploymentGuardEnforcesMultiNodeRedisRequirement() throws Exception {
         // 1. Single-node + local -> allowed
         DeviceEventSseDeploymentGuard singleLocal = new DeviceEventSseDeploymentGuard(
@@ -843,6 +1063,12 @@ class DeviceEventSseContractTest {
             "multi-node", "redis", true, localBus);
         assertThrows(IllegalStateException.class, mismatchedBus::afterPropertiesSet);
         assertFalse(mismatchedBus.isEventSsePermitted());
+
+        // 4b. P1-3: Multi-node + sse.type=redis but SseEventBus == null (e.g. RedisConnectionFactory absent) -> BLOCKED
+        DeviceEventSseDeploymentGuard nullBusMultiNode = new DeviceEventSseDeploymentGuard(
+            "multi-node", "redis", true, null);
+        assertThrows(IllegalStateException.class, nullBusMultiNode::afterPropertiesSet);
+        assertFalse(nullBusMultiNode.isEventSsePermitted());
 
         // 5. Invalid deployment mode -> BLOCKED
         DeviceEventSseDeploymentGuard invalidMode = new DeviceEventSseDeploymentGuard(

@@ -58,8 +58,8 @@ public class DeviceEventSseDeploymentGuard implements InitializingBean {
         }
         if (multiNode && eventSseEnabled) {
             boolean redisConfigured = SSE_TYPE_REDIS.equalsIgnoreCase(sseType);
-            boolean nonRedisBusActive = sseEventBus != null && !(sseEventBus instanceof RedisBackedSseEventBus);
-            if (!redisConfigured || nonRedisBusActive) {
+            boolean redisBusActive = sseEventBus instanceof RedisBackedSseEventBus;
+            if (!redisConfigured || !redisBusActive) {
                 throw new IllegalStateException(
                     "Multi-node deployment with device event SSE enabled requires sse.type=redis "
                         + "(RedisBackedSseEventBus); refused unsafe configuration: "
@@ -77,7 +77,7 @@ public class DeviceEventSseDeploymentGuard implements InitializingBean {
         }
         if (MODE_MULTI_NODE.equalsIgnoreCase(deploymentMode)) {
             return SSE_TYPE_REDIS.equalsIgnoreCase(sseType)
-                && (sseEventBus == null || sseEventBus instanceof RedisBackedSseEventBus);
+                && sseEventBus instanceof RedisBackedSseEventBus;
         }
         return MODE_SINGLE_NODE.equalsIgnoreCase(deploymentMode);
     }

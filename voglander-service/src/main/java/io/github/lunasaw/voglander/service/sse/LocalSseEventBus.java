@@ -93,7 +93,15 @@ public class LocalSseEventBus implements SseEventBus {
         }
         String data = JSON.toJSONString(event.getData());
         emitters.forEach((id, holder) -> {
-            DeliveryDecision decision = authorizer.decide(holder.context, event);
+            DeliveryDecision decision;
+            try {
+                decision = authorizer.decide(holder.context, event);
+            } catch (RuntimeException e) {
+                if (metrics != null) metrics.deliveryFiltered("LOCAL");
+                log.warn("SSE 投递授权判定异常，已安全丢弃本帧 (本地模式), emitterId={}, topic={}, error={}",
+                    id, event.getTopic(), e.getClass().getSimpleName());
+                return;
+            }
             if (decision == DeliveryDecision.DISCONNECT) {
                 if (metrics != null) metrics.deliveryFiltered("LOCAL");
                 disconnectEmitter(id, holder);
@@ -105,7 +113,7 @@ public class LocalSseEventBus implements SseEventBus {
             }
             try {
                 SseEmitter.SseEventBuilder builder = SseEmitter.event().name(event.getTopic());
-                if (StringUtils.hasText(event.getId())) {
+                if (SseDeliveryAuthorizer.isDeviceEventTopic(event.getTopic()) && StringUtils.hasText(event.getId())) {
                     builder.id(event.getId());
                 }
                 builder.data(data, MediaType.APPLICATION_JSON);
@@ -123,7 +131,15 @@ public class LocalSseEventBus implements SseEventBus {
     @Scheduled(fixedDelay = HEARTBEAT_MS)
     public void heartbeat() {
         emitters.forEach((id, holder) -> {
-            if (authorizer.shouldDisconnectOnHeartbeat(holder.context)) {
+            boolean disconnect;
+            try {
+                disconnect = authorizer.shouldDisconnectOnHeartbeat(holder.context);
+            } catch (RuntimeException e) {
+                log.warn("SSE 心跳会话核验异常，本轮跳过该连接 (本地模式), emitterId={}, error={}",
+                    id, e.getClass().getSimpleName());
+                return;
+            }
+            if (disconnect) {
                 disconnectEmitter(id, holder);
                 return;
             }

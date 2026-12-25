@@ -137,18 +137,10 @@ public class SseDeliveryAuthorizer {
     }
 
     private Optional<ResourceTarget> resolveResourceTarget(SseEvent.EventAuthTarget authTarget) {
-        if (authTarget == null) {
+        if (authTarget == null || deviceEventManager == null || !StringUtils.hasText(authTarget.getSourceId())) {
             return Optional.empty();
         }
-        if (deviceEventManager != null && StringUtils.hasText(authTarget.getSourceId())) {
-            return deviceEventManager.findSourceResourceTarget(authTarget.getSourceId());
-        }
-        if (!StringUtils.hasText(authTarget.getSiteId()) || !StringUtils.hasText(authTarget.getRegistrationId())) {
-            return Optional.empty();
-        }
-        String channelRegId = StringUtils.hasText(authTarget.getChannelRegistrationId())
-            ? authTarget.getChannelRegistrationId() : null;
-        return Optional.of(new ResourceTarget(authTarget.getSiteId(), authTarget.getRegistrationId(), channelRegId));
+        return deviceEventManager.findSourceResourceTarget(authTarget.getSourceId());
     }
 
     private boolean matchesLegacyTopic(Set<String> subscribed, String topic) {
