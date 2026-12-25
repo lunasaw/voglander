@@ -29,8 +29,9 @@ final class SqliteSchemaContract {
     private static final String PLAN_KEY = "1.0.45-recording-plans";
     private static final String STORAGE_KEY = "1.0.46-recording-storage";
     private static final String EVENT_PREREQUISITES_KEY = "1.0.48-event-platform-prerequisites";
+    private static final String DEVICE_EVENTS_KEY = "1.0.49-device-events";
     private static final Set<String> ADDITIVE_KEYS = Set.of(PAIR_KEY, IPTV_KEY, DEVICE_EXPORT_KEY, ARCHIVE_KEY, PLAN_KEY,
-        STORAGE_KEY, EVENT_PREREQUISITES_KEY);
+        STORAGE_KEY, EVENT_PREREQUISITES_KEY, DEVICE_EVENTS_KEY);
     private static final String PUSH_PROXY = "tb_push_proxy";
     private static final String PUSH_PROXY_INDEX = "uk_push_proxy_insert_token";
     private static final String ROLLBACK = "schema_migration_rollback";
@@ -106,9 +107,12 @@ final class SqliteSchemaContract {
             var eventPrerequisites = AdditiveMigration.read(reference, EVENT_PREREQUISITES_KEY, STORAGE_KEY,
                 new ResourceDatabasePopulator(new ClassPathResource("db/migration/sqlite/1.0.48-event-platform-prerequisites.sql")),
                 "tb_device_registration_identity", "tb_channel_registration_identity", "tb_event_resource_acl");
+            var deviceEvents = AdditiveMigration.read(reference, DEVICE_EVENTS_KEY, EVENT_PREREQUISITES_KEY,
+                new ResourceDatabasePopulator(new ClassPathResource("db/migration/sqlite/1.0.49-device-events.sql")),
+                "tb_event_source_state", "tb_event", "tb_event_signal");
             return new SqliteSchemaContract(tables, Table.read(reference, STREAM_PROXY_LIFECYCLE), streamProxyTriggers(reference),
                 Table.read(reference, PUSH_PROXY), pushProxyTriggers(reference),
-                List.of(pair, iptv, deviceExport, archives, plans, storage, eventPrerequisites));
+                List.of(pair, iptv, deviceExport, archives, plans, storage, eventPrerequisites, deviceEvents));
         }
     }
 

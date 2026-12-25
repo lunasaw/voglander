@@ -22,7 +22,7 @@ spring:
           #          username: postgres
           #          password: your_password
           driver-class-name: org.sqlite.JDBC
-          url: jdbc:sqlite:app.db?journal_mode=WAL&busy_timeout=5000
+          url: jdbc:sqlite:app.db?journal_mode=WAL&busy_timeout=5000&foreign_keys=on
 
 # hikari 线程池
     hikari:
