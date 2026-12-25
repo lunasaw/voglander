@@ -15,23 +15,12 @@
       "post": {
         "summary": "设备感知事件分页",
         "deprecated": false,
-        "description": "设备感知事件 V1.0 分页查询。仅 Bearer 和 Device:Device:Query，from 含起点、to 不含终点，时间返回 Unix 毫秒。",
+        "description": "设备感知事件 V1.0 分页查询。仅接受 Authorization: Bearer 与 Device:Device:Query；from 含起点、to 不含终点，时间返回 Unix 毫秒（int64），内部按纳秒 search_at DESC、event_id DESC 排序。",
         "operationId": "device-event.v1.page",
         "tags": [
           "设备感知事件 V1.0"
         ],
-        "parameters": [
-          {
-            "name": "Authorization",
-            "in": "header",
-            "description": "",
-            "required": true,
-            "example": "Bearer <token>",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
+        "parameters": [],
         "requestBody": {
           "content": {
             "application/json": {
@@ -41,22 +30,29 @@
                 "properties": {
                   "page": {
                     "type": "integer",
+                    "format": "int32",
                     "minimum": 1,
+                    "maximum": 100000,
                     "default": 1
                   },
                   "size": {
                     "type": "integer",
+                    "format": "int32",
                     "minimum": 1,
                     "maximum": 100,
                     "default": 20
                   },
                   "deviceId": {
                     "type": "string",
-                    "minLength": 1
+                    "minLength": 1,
+                    "maxLength": 64,
+                    "pattern": "^.*\\S.*$"
                   },
                   "channelId": {
                     "type": "string",
-                    "minLength": 1
+                    "minLength": 1,
+                    "maxLength": 64,
+                    "pattern": "^.*\\S.*$"
                   },
                   "protocol": {
                     "type": "string",
@@ -88,10 +84,16 @@
                     ]
                   },
                   "from": {
-                    "type": "integer"
+                    "type": "integer",
+                    "format": "int64",
+                    "minimum": -62135596800000,
+                    "maximum": 253402300799999
                   },
                   "to": {
-                    "type": "integer"
+                    "type": "integer",
+                    "format": "int64",
+                    "minimum": -62135596800000,
+                    "maximum": 253402300799999
                   }
                 },
                 "x-apifox-ignore-properties": [],
@@ -128,11 +130,16 @@
                   "properties": {
                     "code": {
                       "type": "integer",
-                      "const": 0
+                      "format": "int32",
+                      "enum": [
+                        0
+                      ]
                     },
                     "msg": {
                       "type": "string",
-                      "const": "操作成功"
+                      "enum": [
+                        "操作成功"
+                      ]
                     },
                     "data": {
                       "type": "object",
@@ -176,7 +183,9 @@
                             ],
                             "properties": {
                               "eventId": {
-                                "type": "string"
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 64
                               },
                               "eventType": {
                                 "type": "string",
@@ -185,7 +194,10 @@
                                 ]
                               },
                               "eventName": {
-                                "type": "string"
+                                "type": "string",
+                                "enum": [
+                                  "移动侦测"
+                                ]
                               },
                               "eventMode": {
                                 "type": "string",
@@ -221,29 +233,40 @@
                                 ]
                               },
                               "deviceId": {
-                                "type": "string"
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 64
                               },
                               "channelId": {
                                 "type": "string",
+                                "minLength": 1,
+                                "maxLength": 64,
                                 "nullable": true
                               },
                               "deviceName": {
                                 "type": "string",
+                                "maxLength": 255,
                                 "nullable": true
                               },
                               "channelName": {
                                 "type": "string",
+                                "maxLength": 255,
                                 "nullable": true
                               },
                               "sourceKey": {
                                 "type": "string",
+                                "minLength": 1,
+                                "maxLength": 128,
                                 "nullable": true
                               },
                               "originalType": {
-                                "type": "string"
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 1024
                               },
                               "occurredTime": {
                                 "type": "integer",
+                                "format": "int64",
                                 "nullable": true
                               },
                               "timeSource": {
@@ -254,30 +277,37 @@
                                 ]
                               },
                               "receivedTime": {
-                                "type": "integer"
+                                "type": "integer",
+                                "format": "int64"
                               },
                               "updatedTime": {
-                                "type": "integer"
+                                "type": "integer",
+                                "format": "int64"
                               },
                               "lastObservedTime": {
                                 "type": "integer",
+                                "format": "int64",
                                 "nullable": true
                               },
                               "endedTime": {
                                 "type": "integer",
+                                "format": "int64",
                                 "nullable": true
                               },
                               "durationMs": {
                                 "type": "integer",
+                                "format": "int64",
                                 "minimum": 0,
                                 "nullable": true
                               },
                               "description": {
                                 "type": "string",
+                                "maxLength": 1024,
                                 "nullable": true
                               },
                               "sourceLevel": {
                                 "type": "string",
+                                "maxLength": 64,
                                 "nullable": true
                               }
                             },
@@ -311,14 +341,17 @@
                         },
                         "total": {
                           "type": "integer",
+                          "format": "int64",
                           "minimum": 0
                         },
                         "page": {
                           "type": "integer",
+                          "format": "int32",
                           "minimum": 1
                         },
                         "size": {
                           "type": "integer",
+                          "format": "int32",
                           "minimum": 1,
                           "maximum": 100
                         }
@@ -339,18 +372,63 @@
                     "data"
                   ]
                 },
-                "example": {
-                  "code": 0,
-                  "msg": "操作成功",
-                  "data": {
-                    "items": [],
-                    "total": 0,
-                    "page": 1,
-                    "size": 20
+                "examples": {
+                  "1": {
+                    "summary": "success",
+                    "value": {
+                      "code": 0,
+                      "msg": "操作成功",
+                      "data": {
+                        "items": [
+                          {
+                            "eventId": "6f5a0e2b49d246a0b6ebf5f8899b3a11",
+                            "eventType": "motion.detected",
+                            "eventName": "移动侦测",
+                            "eventMode": "DURATION",
+                            "status": "ENDED",
+                            "revision": "3",
+                            "sourceType": "DEVICE",
+                            "protocol": "ONVIF",
+                            "deviceId": "34020000001320000011",
+                            "channelId": "34020000001320000001",
+                            "deviceName": "门口摄像机",
+                            "channelName": "主码流",
+                            "sourceKey": "3f497f295c1720f7ef33210db5bba8fd8ce1a124ac287a7c04f2c92051ffbb39",
+                            "originalType": "ONVIF/http://www.onvif.org/ver10/topics/RuleEngine/CellMotionDetector/Motion",
+                            "occurredTime": 1767258003000,
+                            "timeSource": "DEVICE",
+                            "receivedTime": 1767258003050,
+                            "updatedTime": 1767258009000,
+                            "lastObservedTime": 1767258009000,
+                            "endedTime": 1767258009000,
+                            "durationMs": 6000,
+                            "description": null,
+                            "sourceLevel": null
+                          }
+                        ],
+                        "total": 1,
+                        "page": 1,
+                        "size": 20
+                      }
+                    }
+                  },
+                  "2": {
+                    "summary": "empty",
+                    "value": {
+                      "code": 0,
+                      "msg": "操作成功",
+                      "data": {
+                        "items": [],
+                        "total": 0,
+                        "page": 1,
+                        "size": 20
+                      }
+                    }
                   }
                 }
               }
             },
+            "headers": {},
             "x-apifox-name": "成功",
             "x-apifox-ordering": 0
           },
@@ -367,10 +445,15 @@
                   ],
                   "properties": {
                     "code": {
-                      "type": "integer"
+                      "type": "integer",
+                      "format": "int32",
+                      "enum": [
+                        600001
+                      ]
                     },
                     "msg": {
-                      "type": "string"
+                      "type": "string",
+                      "minLength": 1
                     }
                   },
                   "x-apifox-ignore-properties": [],
@@ -385,6 +468,7 @@
                 }
               }
             },
+            "headers": {},
             "x-apifox-name": "参数错误",
             "x-apifox-ordering": 1
           },
@@ -401,10 +485,15 @@
                   ],
                   "properties": {
                     "code": {
-                      "type": "integer"
+                      "type": "integer",
+                      "format": "int32",
+                      "enum": [
+                        401
+                      ]
                     },
                     "msg": {
-                      "type": "string"
+                      "type": "string",
+                      "minLength": 1
                     }
                   },
                   "x-apifox-ignore-properties": [],
@@ -412,9 +501,14 @@
                     "code",
                     "msg"
                   ]
+                },
+                "example": {
+                  "code": 401,
+                  "msg": "未登录或 token 已过期"
                 }
               }
             },
+            "headers": {},
             "x-apifox-name": "未登录",
             "x-apifox-ordering": 2
           },
@@ -431,10 +525,15 @@
                   ],
                   "properties": {
                     "code": {
-                      "type": "integer"
+                      "type": "integer",
+                      "format": "int32",
+                      "enum": [
+                        403
+                      ]
                     },
                     "msg": {
-                      "type": "string"
+                      "type": "string",
+                      "minLength": 1
                     }
                   },
                   "x-apifox-ignore-properties": [],
@@ -442,9 +541,14 @@
                     "code",
                     "msg"
                   ]
+                },
+                "example": {
+                  "code": 403,
+                  "msg": "无权限执行此操作"
                 }
               }
             },
+            "headers": {},
             "x-apifox-name": "无权限",
             "x-apifox-ordering": 3
           },
@@ -461,10 +565,15 @@
                   ],
                   "properties": {
                     "code": {
-                      "type": "integer"
+                      "type": "integer",
+                      "format": "int32",
+                      "enum": [
+                        500
+                      ]
                     },
                     "msg": {
-                      "type": "string"
+                      "type": "string",
+                      "minLength": 1
                     }
                   },
                   "x-apifox-ignore-properties": [],
@@ -472,9 +581,14 @@
                     "code",
                     "msg"
                   ]
+                },
+                "example": {
+                  "code": 500,
+                  "msg": "操作失败"
                 }
               }
             },
+            "headers": {},
             "x-apifox-name": "服务异常",
             "x-apifox-ordering": 4
           }
@@ -485,7 +599,7 @@
           }
         ],
         "x-apifox-folder": "设备感知事件 V1.0",
-        "x-apifox-status": "designing",
+        "x-apifox-status": "developing",
         "x-run-in-apifox": "https://app.apifox.com/web/project/6629203/apis/api-552102476-run"
       }
     },
@@ -493,7 +607,7 @@
       "get": {
         "summary": "设备感知事件详情",
         "deprecated": false,
-        "description": "设备感知事件 V1.0 详情查询。事件不存在和越权统一返回 404 / 404。",
+        "description": "设备感知事件 V1.0 详情查询。仅接受 Authorization: Bearer 与 Device:Device:Query；未知查询参数返回 400 / 600001，事件不存在或越权统一返回 404 / 404。",
         "operationId": "device-event.v1.get",
         "tags": [
           "设备感知事件 V1.0"
@@ -506,17 +620,9 @@
             "required": true,
             "example": "6f5a0e2b49d246a0b6ebf5f8899b3a11",
             "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "Authorization",
-            "in": "header",
-            "description": "",
-            "required": true,
-            "example": "Bearer <token>",
-            "schema": {
-              "type": "string"
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
             }
           }
         ],
@@ -536,11 +642,16 @@
                   "properties": {
                     "code": {
                       "type": "integer",
-                      "const": 0
+                      "format": "int32",
+                      "enum": [
+                        0
+                      ]
                     },
                     "msg": {
                       "type": "string",
-                      "const": "操作成功"
+                      "enum": [
+                        "操作成功"
+                      ]
                     },
                     "data": {
                       "type": "object",
@@ -572,7 +683,9 @@
                       ],
                       "properties": {
                         "eventId": {
-                          "type": "string"
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 64
                         },
                         "eventType": {
                           "type": "string",
@@ -581,7 +694,10 @@
                           ]
                         },
                         "eventName": {
-                          "type": "string"
+                          "type": "string",
+                          "enum": [
+                            "移动侦测"
+                          ]
                         },
                         "eventMode": {
                           "type": "string",
@@ -617,29 +733,40 @@
                           ]
                         },
                         "deviceId": {
-                          "type": "string"
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 64
                         },
                         "channelId": {
                           "type": "string",
+                          "minLength": 1,
+                          "maxLength": 64,
                           "nullable": true
                         },
                         "deviceName": {
                           "type": "string",
+                          "maxLength": 255,
                           "nullable": true
                         },
                         "channelName": {
                           "type": "string",
+                          "maxLength": 255,
                           "nullable": true
                         },
                         "sourceKey": {
                           "type": "string",
+                          "minLength": 1,
+                          "maxLength": 128,
                           "nullable": true
                         },
                         "originalType": {
-                          "type": "string"
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 1024
                         },
                         "occurredTime": {
                           "type": "integer",
+                          "format": "int64",
                           "nullable": true
                         },
                         "timeSource": {
@@ -650,30 +777,37 @@
                           ]
                         },
                         "receivedTime": {
-                          "type": "integer"
+                          "type": "integer",
+                          "format": "int64"
                         },
                         "updatedTime": {
-                          "type": "integer"
+                          "type": "integer",
+                          "format": "int64"
                         },
                         "lastObservedTime": {
                           "type": "integer",
+                          "format": "int64",
                           "nullable": true
                         },
                         "endedTime": {
                           "type": "integer",
+                          "format": "int64",
                           "nullable": true
                         },
                         "durationMs": {
                           "type": "integer",
+                          "format": "int64",
                           "minimum": 0,
                           "nullable": true
                         },
                         "description": {
                           "type": "string",
+                          "maxLength": 1024,
                           "nullable": true
                         },
                         "sourceLevel": {
                           "type": "string",
+                          "maxLength": 64,
                           "nullable": true
                         }
                       },
@@ -728,7 +862,7 @@
                     "channelId": "34020000001320000001",
                     "deviceName": "门口摄像机",
                     "channelName": "主码流",
-                    "sourceKey": "ONVIF/http://www.onvif.org/ver10/topics/RuleEngine/CellMotionDetector/Motion",
+                    "sourceKey": "3f497f295c1720f7ef33210db5bba8fd8ce1a124ac287a7c04f2c92051ffbb39",
                     "originalType": "ONVIF/http://www.onvif.org/ver10/topics/RuleEngine/CellMotionDetector/Motion",
                     "occurredTime": 1767258003000,
                     "timeSource": "DEVICE",
@@ -743,8 +877,49 @@
                 }
               }
             },
+            "headers": {},
             "x-apifox-name": "成功",
             "x-apifox-ordering": 0
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "msg"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer",
+                      "format": "int32",
+                      "enum": [
+                        600001
+                      ]
+                    },
+                    "msg": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "x-apifox-ignore-properties": [],
+                  "x-apifox-orders": [
+                    "code",
+                    "msg"
+                  ]
+                },
+                "example": {
+                  "code": 600001,
+                  "msg": "请求参数无效"
+                }
+              }
+            },
+            "headers": {},
+            "x-apifox-name": "参数错误",
+            "x-apifox-ordering": 1
           },
           "401": {
             "description": "",
@@ -759,10 +934,15 @@
                   ],
                   "properties": {
                     "code": {
-                      "type": "integer"
+                      "type": "integer",
+                      "format": "int32",
+                      "enum": [
+                        401
+                      ]
                     },
                     "msg": {
-                      "type": "string"
+                      "type": "string",
+                      "minLength": 1
                     }
                   },
                   "x-apifox-ignore-properties": [],
@@ -770,11 +950,16 @@
                     "code",
                     "msg"
                   ]
+                },
+                "example": {
+                  "code": 401,
+                  "msg": "未登录或 token 已过期"
                 }
               }
             },
+            "headers": {},
             "x-apifox-name": "未登录",
-            "x-apifox-ordering": 1
+            "x-apifox-ordering": 2
           },
           "403": {
             "description": "",
@@ -789,10 +974,15 @@
                   ],
                   "properties": {
                     "code": {
-                      "type": "integer"
+                      "type": "integer",
+                      "format": "int32",
+                      "enum": [
+                        403
+                      ]
                     },
                     "msg": {
-                      "type": "string"
+                      "type": "string",
+                      "minLength": 1
                     }
                   },
                   "x-apifox-ignore-properties": [],
@@ -800,11 +990,16 @@
                     "code",
                     "msg"
                   ]
+                },
+                "example": {
+                  "code": 403,
+                  "msg": "无权限执行此操作"
                 }
               }
             },
+            "headers": {},
             "x-apifox-name": "无权限",
-            "x-apifox-ordering": 2
+            "x-apifox-ordering": 3
           },
           "404": {
             "description": "",
@@ -819,10 +1014,15 @@
                   ],
                   "properties": {
                     "code": {
-                      "type": "integer"
+                      "type": "integer",
+                      "format": "int32",
+                      "enum": [
+                        404
+                      ]
                     },
                     "msg": {
-                      "type": "string"
+                      "type": "string",
+                      "minLength": 1
                     }
                   },
                   "x-apifox-ignore-properties": [],
@@ -837,8 +1037,9 @@
                 }
               }
             },
+            "headers": {},
             "x-apifox-name": "不存在或越权",
-            "x-apifox-ordering": 3
+            "x-apifox-ordering": 4
           },
           "500": {
             "description": "",
@@ -853,10 +1054,15 @@
                   ],
                   "properties": {
                     "code": {
-                      "type": "integer"
+                      "type": "integer",
+                      "format": "int32",
+                      "enum": [
+                        500
+                      ]
                     },
                     "msg": {
-                      "type": "string"
+                      "type": "string",
+                      "minLength": 1
                     }
                   },
                   "x-apifox-ignore-properties": [],
@@ -864,11 +1070,16 @@
                     "code",
                     "msg"
                   ]
+                },
+                "example": {
+                  "code": 500,
+                  "msg": "操作失败"
                 }
               }
             },
+            "headers": {},
             "x-apifox-name": "服务异常",
-            "x-apifox-ordering": 4
+            "x-apifox-ordering": 5
           }
         },
         "security": [
@@ -877,7 +1088,7 @@
           }
         ],
         "x-apifox-folder": "设备感知事件 V1.0",
-        "x-apifox-status": "designing",
+        "x-apifox-status": "developing",
         "x-run-in-apifox": "https://app.apifox.com/web/project/6629203/apis/api-552102619-run"
       }
     },
@@ -885,23 +1096,12 @@
       "get": {
         "summary": "设备感知事件类型",
         "deprecated": false,
-        "description": "设备感知事件 V1.0 类型字典。返回固定的移动侦测类型和两种模式。",
+        "description": "设备感知事件 V1.0 类型字典。仅接受 Authorization: Bearer 与 Device:Device:Query；拒绝未知查询参数（400 / 600001），返回固定的移动侦测类型和两种模式。",
         "operationId": "device-event.v1.types",
         "tags": [
           "设备感知事件 V1.0"
         ],
-        "parameters": [
-          {
-            "name": "Authorization",
-            "in": "header",
-            "description": "",
-            "required": true,
-            "example": "Bearer <token>",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
+        "parameters": [],
         "responses": {
           "200": {
             "description": "",
@@ -918,11 +1118,16 @@
                   "properties": {
                     "code": {
                       "type": "integer",
-                      "const": 0
+                      "format": "int32",
+                      "enum": [
+                        0
+                      ]
                     },
                     "msg": {
                       "type": "string",
-                      "const": "操作成功"
+                      "enum": [
+                        "操作成功"
+                      ]
                     },
                     "data": {
                       "type": "object",
@@ -933,6 +1138,8 @@
                       "properties": {
                         "items": {
                           "type": "array",
+                          "minItems": 1,
+                          "maxItems": 1,
                           "items": {
                             "type": "object",
                             "additionalProperties": false,
@@ -944,23 +1151,28 @@
                             "properties": {
                               "eventType": {
                                 "type": "string",
-                                "const": "motion.detected"
+                                "enum": [
+                                  "motion.detected"
+                                ]
                               },
                               "eventName": {
                                 "type": "string",
-                                "const": "移动侦测"
+                                "enum": [
+                                  "移动侦测"
+                                ]
                               },
                               "modes": {
                                 "type": "array",
+                                "minItems": 2,
+                                "maxItems": 2,
+                                "uniqueItems": true,
                                 "items": {
                                   "type": "string",
                                   "enum": [
                                     "INSTANT",
                                     "DURATION"
                                   ]
-                                },
-                                "minItems": 2,
-                                "maxItems": 2
+                                }
                               }
                             },
                             "x-apifox-ignore-properties": [],
@@ -1003,8 +1215,49 @@
                 }
               }
             },
+            "headers": {},
             "x-apifox-name": "成功",
             "x-apifox-ordering": 0
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "msg"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer",
+                      "format": "int32",
+                      "enum": [
+                        600001
+                      ]
+                    },
+                    "msg": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "x-apifox-ignore-properties": [],
+                  "x-apifox-orders": [
+                    "code",
+                    "msg"
+                  ]
+                },
+                "example": {
+                  "code": 600001,
+                  "msg": "请求参数无效"
+                }
+              }
+            },
+            "headers": {},
+            "x-apifox-name": "参数错误",
+            "x-apifox-ordering": 1
           },
           "401": {
             "description": "",
@@ -1019,10 +1272,15 @@
                   ],
                   "properties": {
                     "code": {
-                      "type": "integer"
+                      "type": "integer",
+                      "format": "int32",
+                      "enum": [
+                        401
+                      ]
                     },
                     "msg": {
-                      "type": "string"
+                      "type": "string",
+                      "minLength": 1
                     }
                   },
                   "x-apifox-ignore-properties": [],
@@ -1030,11 +1288,16 @@
                     "code",
                     "msg"
                   ]
+                },
+                "example": {
+                  "code": 401,
+                  "msg": "未登录或 token 已过期"
                 }
               }
             },
+            "headers": {},
             "x-apifox-name": "未登录",
-            "x-apifox-ordering": 1
+            "x-apifox-ordering": 2
           },
           "403": {
             "description": "",
@@ -1049,10 +1312,15 @@
                   ],
                   "properties": {
                     "code": {
-                      "type": "integer"
+                      "type": "integer",
+                      "format": "int32",
+                      "enum": [
+                        403
+                      ]
                     },
                     "msg": {
-                      "type": "string"
+                      "type": "string",
+                      "minLength": 1
                     }
                   },
                   "x-apifox-ignore-properties": [],
@@ -1060,11 +1328,16 @@
                     "code",
                     "msg"
                   ]
+                },
+                "example": {
+                  "code": 403,
+                  "msg": "无权限执行此操作"
                 }
               }
             },
+            "headers": {},
             "x-apifox-name": "无权限",
-            "x-apifox-ordering": 2
+            "x-apifox-ordering": 3
           },
           "500": {
             "description": "",
@@ -1079,10 +1352,15 @@
                   ],
                   "properties": {
                     "code": {
-                      "type": "integer"
+                      "type": "integer",
+                      "format": "int32",
+                      "enum": [
+                        500
+                      ]
                     },
                     "msg": {
-                      "type": "string"
+                      "type": "string",
+                      "minLength": 1
                     }
                   },
                   "x-apifox-ignore-properties": [],
@@ -1090,11 +1368,16 @@
                     "code",
                     "msg"
                   ]
+                },
+                "example": {
+                  "code": 500,
+                  "msg": "操作失败"
                 }
               }
             },
+            "headers": {},
             "x-apifox-name": "服务异常",
-            "x-apifox-ordering": 3
+            "x-apifox-ordering": 4
           }
         },
         "security": [
@@ -1103,7 +1386,7 @@
           }
         ],
         "x-apifox-folder": "设备感知事件 V1.0",
-        "x-apifox-status": "designing",
+        "x-apifox-status": "developing",
         "x-run-in-apifox": "https://app.apifox.com/web/project/6629203/apis/api-552102655-run"
       }
     }

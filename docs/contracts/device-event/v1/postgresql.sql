@@ -16,6 +16,7 @@ CREATE TABLE tb_event_source_state (
     channel_registration_id   VARCHAR(128) COLLATE "C" CHECK (CHAR_LENGTH(channel_registration_id) BETWEEN 1 AND 128),
     source_fingerprint        VARCHAR(64) COLLATE "C" NOT NULL CHECK (CHAR_LENGTH(source_fingerprint) = 64),
     source_identity           TEXT COLLATE "C" NOT NULL CHECK (CHAR_LENGTH(source_identity) BETWEEN 1 AND 16384),
+    dedup_strategy            VARCHAR(12) COLLATE "C" NOT NULL CHECK (CHAR_LENGTH(dedup_strategy) BETWEEN 1 AND 12),
     continuity                VARCHAR(8) COLLATE "C" NOT NULL CHECK (CHAR_LENGTH(continuity) BETWEEN 1 AND 8),
     baseline_active           SMALLINT,
     capture_epoch             BIGINT NOT NULL DEFAULT 1,
@@ -46,9 +47,9 @@ CREATE TABLE tb_event_source_state (
             AND gap_reason IN ('OFFLINE','DELETED','SUBSCRIPTION_LOST','OBSERVATION_GAP'))
     ),
     CONSTRAINT ck_es_state CHECK (
-        (protocol = 'GB28181' AND continuity = 'PULSE' AND baseline_active IS NULL
-            AND last_sequence IS NULL AND last_order_at IS NULL AND gap_at IS NULL)
-        OR (protocol = 'ONVIF' AND (
+        (protocol = 'GB28181' AND dedup_strategy IN ('gb1','id1') AND continuity = 'PULSE'
+            AND baseline_active IS NULL AND last_sequence IS NULL AND last_order_at IS NULL AND gap_at IS NULL)
+        OR (protocol = 'ONVIF' AND dedup_strategy IN ('id1','on1-seq','on1-time') AND (
             (continuity = 'LIVE' AND baseline_active IS NOT NULL AND baseline_active IN (0,1))
             OR (continuity = 'GAP' AND baseline_active IS NULL AND gap_at IS NOT NULL)
         ))

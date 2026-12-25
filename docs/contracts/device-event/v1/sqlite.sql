@@ -3,7 +3,7 @@
 -- 时间均为 UTC 定宽文本 YYYY-MM-DDTHH:mm:ss.fffffffffZ。生成列不由应用赋值。
 -- DDL 以外的输入规范、状态迁移和明细清理规则见配套契约第 09–17 节。
 
--- 在事务外对每个连接开启并回读外键开关。
+-- 仅用于独立空库 CLI 执行；事务内执行 PRAGMA 无效，应用/迁移连接必须在事务外开启并回读外键开关。
 PRAGMA foreign_keys = ON;
 
 -- 1. 来源身份与最新有效顺序。无业务事件时也可存在。
@@ -19,6 +19,7 @@ CREATE TABLE tb_event_source_state (
     channel_registration_id   TEXT CHECK (length(channel_registration_id) BETWEEN 1 AND 128),
     source_fingerprint        TEXT NOT NULL CHECK (length(source_fingerprint) = 64),
     source_identity           TEXT NOT NULL CHECK (length(source_identity) BETWEEN 1 AND 16384),
+    dedup_strategy            TEXT NOT NULL CHECK (length(dedup_strategy) BETWEEN 1 AND 12),
     continuity                TEXT NOT NULL CHECK (length(continuity) BETWEEN 1 AND 8),
     baseline_active           INTEGER,
     capture_epoch             INTEGER NOT NULL DEFAULT 1,
@@ -49,9 +50,9 @@ CREATE TABLE tb_event_source_state (
             AND gap_reason IN ('OFFLINE','DELETED','SUBSCRIPTION_LOST','OBSERVATION_GAP'))
     ),
     CONSTRAINT ck_es_state CHECK (
-        (protocol = 'GB28181' AND continuity = 'PULSE' AND baseline_active IS NULL
-            AND last_sequence IS NULL AND last_order_at IS NULL AND gap_at IS NULL)
-        OR (protocol = 'ONVIF' AND (
+        (protocol = 'GB28181' AND dedup_strategy IN ('gb1','id1') AND continuity = 'PULSE'
+            AND baseline_active IS NULL AND last_sequence IS NULL AND last_order_at IS NULL AND gap_at IS NULL)
+        OR (protocol = 'ONVIF' AND dedup_strategy IN ('id1','on1-seq','on1-time') AND (
             (continuity = 'LIVE' AND baseline_active IS NOT NULL AND baseline_active IN (0,1))
             OR (continuity = 'GAP' AND baseline_active IS NULL AND gap_at IS NOT NULL)
         ))
