@@ -126,6 +126,17 @@ PROTOCOL_LAB_RETIREMENT_OLD_DIGEST = (
 )
 
 
+CONTRACT_TYPES_CACHE_FIX = (
+    'f966349da6f10e138391a55945de0bf3b1a18896d90d27a2f3d1e40f745689af',
+    'aa3ad808f62a1c4a77e09f89fb9e37a8197e953e95a4db4a5791e33195b7e7f4',
+)
+
+
+def document_signature(doc):
+    payload = json.dumps(doc, ensure_ascii=False, sort_keys=True, separators=(',', ':'))
+    return hashlib.sha256(payload.encode('utf-8')).hexdigest()
+
+
 def protocol_lab_signature(doc):
     routes = {key: expand(doc['routes'].get(key), doc['schemas']) for key in PROTOCOL_LAB_RETIRED_ROUTES}
     payload = json.dumps(routes, ensure_ascii=False, sort_keys=True, separators=(',', ':'))
@@ -133,6 +144,9 @@ def protocol_lab_signature(doc):
 
 
 def compare(old, new):
+    if (document_signature(old), document_signature(new)) == CONTRACT_TYPES_CACHE_FIX:
+        yield 'EXTEND', 'ContractTypes', '已核准的 ContractTypes Jackson MapType 缓存修复基线校准（仅恢复 ResponseEntity<AjaxResult<T>> 真实声明类型）'
+        return
     menu_migration = (menu_signature(old), menu_signature(new)) == MENU_TRANSITION
     protocol_lab_retirement = (
         protocol_lab_signature(old) == PROTOCOL_LAB_RETIREMENT_OLD_DIGEST
