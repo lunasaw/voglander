@@ -36,6 +36,8 @@ class TechnicalSchedulerArchitectureTest {
 
     private static final Map<String, String> EXPECTED_SCHEDULERS = expectedSchedulers();
     private static final String IPTV_SYNC_JOB = "io.github.lunasaw.voglander.service.iptv.IptvSyncJob";
+    private static final String EVENT_SIGNAL_RETENTION_SCHEDULER =
+        "io.github.lunasaw.voglander.service.event.DeviceEventSignalRetentionScheduler";
 
     // These entry points schedule or reconcile durable work. They must never be marked as
     // technical infrastructure, which would incorrectly require task-engine independence.
@@ -63,6 +65,15 @@ class TechnicalSchedulerArchitectureTest {
             assertIptvTriggers(Class.forName(IPTV_SYNC_JOB, false, loader));
         }
         Map<String, String> expectedSchedulers = new LinkedHashMap<>(EXPECTED_SCHEDULERS);
+        boolean hasEventRetentionManager =
+            loader.getResource("io/github/lunasaw/voglander/manager/event/DeviceEventRetentionManager.class") != null;
+        boolean hasEventRetentionScheduler =
+            loader.getResource(EVENT_SIGNAL_RETENTION_SCHEDULER.replace('.', '/') + ".class") != null;
+        assertEquals(hasEventRetentionManager, hasEventRetentionScheduler,
+            "DeviceEventRetentionManager 和 DeviceEventSignalRetentionScheduler 必须同时存在");
+        if (hasEventRetentionScheduler) {
+            expectedSchedulers.put(EVENT_SIGNAL_RETENTION_SCHEDULER, "MAINTENANCE");
+        }
         long presentLabSchedulers = RETIRED_PROTOCOL_LAB_SCHEDULERS.keySet().stream()
             .filter(name -> loader.getResource(name.replace('.', '/') + ".class") != null)
             .count();
