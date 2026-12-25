@@ -204,7 +204,7 @@ BEHAVIOR = {
               'CatalogBatchTransactionTest': 'insertFailureRollsBackEarlierUpdate outerTransactionRollsBackOnInsertFailure mixedBatchCommitsBothChanges outerTransactionKeepsLockUntilCompletion',
               'MediaNodeCacheIntegrationTest': 'testSetAndGet testDelete'},
     'lifecycle': {'LifecycleEvidenceTest': 'stopWithoutRemoteConfirmation statusChangeWithMissingNode deletionPredicate explicitLabSwitch'},
-    'api': {'ApiContractTest': 'inventoryAndCompare shapeDoesNotDependOnJavaIdentity', 'ApiRuntimeProbeTest': 'replay'},
+    'api': {'ApiContractTest': 'inventoryAndCompare shapeDoesNotDependOnJavaIdentity responseEntityAjaxResultResolutionIsOrderIndependent', 'ApiRuntimeProbeTest': 'replay'},
     'architecture': {
         'BoundaryArchitectureTest': 'compiledProductionBoundaries multisetIsMonotone mapperJdbcReferenceAndImplicitPredicate distinguishWiringAndCalls serviceBypassAndReverseDependencies',
         'TaskContractDependencyArchitectureTest': 'clientModuleDependsOnlyOnCommon taskContractsContainNoUpwardOrDomainHandlerReferences architectureDocumentsBusinessTaskPlacement',
