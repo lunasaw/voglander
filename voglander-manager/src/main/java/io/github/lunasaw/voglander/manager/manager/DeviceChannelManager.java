@@ -12,6 +12,7 @@ import io.github.lunasaw.voglander.manager.assembler.DeviceChannelAssembler;
 import io.github.lunasaw.voglander.manager.cache.DeviceChannelCacheKey;
 import io.github.lunasaw.voglander.manager.domaon.dto.DeviceChannelDTO;
 import io.github.lunasaw.voglander.manager.domaon.dto.DeviceDTO;
+import io.github.lunasaw.voglander.manager.event.EventRegistrationIdentityManager;
 import io.github.lunasaw.voglander.manager.service.DeviceChannelService;
 import io.github.lunasaw.voglander.repository.cache.redis.RedisCache;
 import io.github.lunasaw.voglander.repository.cache.redis.RedisLockUtil;
@@ -104,6 +105,9 @@ public class DeviceChannelManager {
 
     @Autowired
     private ScheduledExecutorService scheduledExecutorService;
+
+    @Autowired(required = false)
+    private EventRegistrationIdentityManager eventRegistrations;
 
     private static final int OFFLINE_LOCK_LEASE_SECONDS = 30;
     private static final int OFFLINE_RETRY_DELAY_MS = 500;
@@ -431,6 +435,7 @@ public class DeviceChannelManager {
             }
 
             if (result) {
+                syncEventChannelRegistration(deviceChannelDO.getDeviceId(), deviceChannelDO.getChannelId());
                 write.invalidateAfterCommit(() -> clearDeviceChannelCache(deviceChannelDO.getDeviceId(), deviceChannelDO.getChannelId(), deviceChannelDO.getId()));
 
                 log.info("{}成功，设备ID：{}，通道ID：{}，数据库ID：{}", operationType,
@@ -468,6 +473,7 @@ public class DeviceChannelManager {
             boolean result = deviceChannelService.removeById(deviceChannelId);
 
             if (result) {
+                markEventChannelDeleted(existingChannel.getDeviceId(), existingChannel.getChannelId());
                 write.invalidateAfterCommit(() -> clearDeviceChannelCache(existingChannel.getDeviceId(), existingChannel.getChannelId(), deviceChannelId));
 
                 log.info("{}成功，设备ID：{}，通道ID：{}，数据库ID：{}", operationType,
@@ -618,6 +624,12 @@ public class DeviceChannelManager {
             affected += toInsert.size();
         }
 
+        if (hasConfiguredSite()) {
+            for (DeviceChannelDTO dto : dedup.values()) {
+                syncEventChannelRegistration(dto.getDeviceId(), dto.getChannelId());
+            }
+        }
+
         // 清理列表缓存（单对象缓存按需在各自入口清理）
         clearCache(null, null, null);
         log.info("批量 upsert 设备通道完成 - 新增={}, 更新={}, 合计={}", toInsert.size(), toUpdate.size(), affected);
@@ -647,6 +659,7 @@ public class DeviceChannelManager {
             if (!success) {
                 throw new ServiceException(ServiceExceptionEnum.CHANNEL_OPERATION_FAILED, "数据库插入失败");
             }
+            syncEventChannelRegistration(deviceChannelDO.getDeviceId(), deviceChannelDO.getChannelId());
 
             // 清理相关缓存
             clearCache(deviceChannelDO.getId(), null, buildDeviceChannelKey(deviceChannelDO.getDeviceId(), deviceChannelDO.getChannelId()));
@@ -696,6 +709,15 @@ public class DeviceChannelManager {
             boolean success = deviceChannelService.updateById(updateDO);
             if (!success) {
                 throw new ServiceException(ServiceExceptionEnum.CHANNEL_OPERATION_FAILED, "数据库更新失败");
+            }
+            if (hasConfiguredSite()) {
+                String effectiveDeviceId = updateDO.getDeviceId() != null ? updateDO.getDeviceId() : existingRecord.getDeviceId();
+                String effectiveChannelId = updateDO.getChannelId() != null ? updateDO.getChannelId() : existingRecord.getChannelId();
+                if (!Objects.equals(existingRecord.getDeviceId(), effectiveDeviceId)
+                        || !Objects.equals(existingRecord.getChannelId(), effectiveChannelId)) {
+                    markEventChannelDeleted(existingRecord.getDeviceId(), existingRecord.getChannelId());
+                }
+                syncEventChannelRegistration(effectiveDeviceId, effectiveChannelId);
             }
 
             String newKey = buildDeviceChannelKey(updateDO.getDeviceId(), updateDO.getChannelId());
@@ -784,6 +806,7 @@ public class DeviceChannelManager {
 
             boolean success = deviceChannelService.removeById(existingRecord.getId());
             if (success) {
+                markEventChannelDeleted(existingRecord.getDeviceId(), existingRecord.getChannelId());
                 clearCache(existingRecord.getId(), oldKey, null);
                 return true;
             } else {
@@ -825,6 +848,7 @@ public class DeviceChannelManager {
             if (success) {
                 // 清理所有相关缓存
                 for (DeviceChannelDO record : recordsToDelete) {
+                    markEventChannelDeleted(record.getDeviceId(), record.getChannelId());
                     String key = buildDeviceChannelKey(record.getDeviceId(), record.getChannelId());
                     clearCache(record.getId(), key, null);
                 }
@@ -1053,6 +1077,12 @@ public class DeviceChannelManager {
         /* Stage 4 失踪扫描（同事务 R3） */
         if (missingScanEnabled) {
             markMissingChannelsInternal(deviceId, dedup.keySet(), snapshot, now);
+        }
+
+        if (hasConfiguredSite()) {
+            for (String channelId : dedup.keySet()) {
+                syncEventChannelRegistration(deviceId, channelId);
+            }
         }
 
         /* C4：仅在数据库提交后清理设备列表，避免其他读者回填旧数据。 */
@@ -1308,5 +1338,24 @@ public class DeviceChannelManager {
         } finally {
             redisLockUtil.unLock(lockKey, lockValue);
         }
+    }
+
+    private boolean hasConfiguredSite() {
+        return eventRegistrations != null && eventRegistrations.currentSiteId().isPresent();
+    }
+
+    private void syncEventChannelRegistration(String deviceId, String channelId) {
+        if (!hasConfiguredSite() || deviceId == null || channelId == null) {
+            return;
+        }
+        eventRegistrations.syncChannelRegistrationForDeviceIfConfigured(
+            deviceId, channelId, EventRegistrationIdentityManager.fingerprint(deviceId, channelId));
+    }
+
+    private void markEventChannelDeleted(String deviceId, String channelId) {
+        if (!hasConfiguredSite() || deviceId == null || channelId == null) {
+            return;
+        }
+        eventRegistrations.markChannelDeletedForDeviceIfConfigured(deviceId, channelId);
     }
 }
