@@ -7,7 +7,8 @@
     "scripts/backend-regression/replay.sh",
     "scripts/backend-regression/runtime.json",
     "scripts/backend-regression/summary.py",
-    "scripts/backend-regression/test_gates.py"
+    "scripts/backend-regression/test_gates.py",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/e2e/BaseE2eTest.java"
   ],
-  "reason": "Migrate backend-regression runtime route inventory/replay harness and single-site Compose startup scripts off retired Protocol Lab to standalone device-simulator; full backend regression is required to verify live route inventory (437 routes), non-Lab replay suites, and all Maven contract tests."
+  "reason": "Migrate backend-regression runtime route inventory/replay harness, single-site Compose startup scripts, and test-only SIP E2E loopback harness off retired Protocol Lab to standalone device-simulator; full backend regression is required to verify all Maven tests (including sip-e2e), live route inventory (437 routes), and non-Lab replay suites."
 }

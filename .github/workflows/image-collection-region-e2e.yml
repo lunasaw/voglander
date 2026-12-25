@@ -143,10 +143,45 @@ jobs:
           for i in $(seq 1 30); do
             if docker exec --user 0 voglander-image-ci-device-sim test -f /tmp/ds-instance; then
               docker exec --user 0 voglander-image-ci-device-sim java -jar /ds/device-simulator-0.1.0-SNAPSHOT.jar wait --instance /tmp/ds-instance --device D1 --for gb-registered --timeout 30s --json
+              node --input-type=module <<'SYNCJS'
+          import fs from 'node:fs';
+          import assert from 'node:assert/strict';
+          const password = fs.readFileSync(process.env.VOG_E2E_PASSWORD_FILE, 'utf8').trim();
+          const base = process.env.VOG_E2E_URL + '/api';
+          const dev = process.env.VOG_E2E_DEVICE_ID;
+          const loginRes = await fetch(base + '/auth/login', {
+            method: 'POST', headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ username: 'admin', password }), signal: AbortSignal.timeout(8000),
+          });
+          assert.equal(loginRes.status, 200, 'simulator sync login');
+          const token = (await loginRes.json()).data?.accessToken;
+          assert(token, 'missing token for simulator catalog sync');
+          const headers = { 'content-type': 'application/json', Authorization: 'Bearer ' + token };
+          let found;
+          for (let attempt = 0; attempt < 15; attempt++) {
+            if (attempt === 0 || attempt === 5) {
+              await fetch(base + '/api/v1/device-cmd/query-catalog', {
+                method: 'POST', headers, body: JSON.stringify({ deviceId: dev }), signal: AbortSignal.timeout(8000),
+              });
+            }
+            const pageRes = await fetch(base + '/api/v1/deviceChannel/getPage?page=1&size=100', {
+              method: 'POST', headers, body: JSON.stringify({ deviceId: dev }), signal: AbortSignal.timeout(8000),
+            });
+            if (pageRes.ok) {
+              const items = (await pageRes.json()).data?.items ?? [];
+              found = items.find(r => r.deviceId === dev && r.channelId === dev.slice(0, 18) + '01' && r.name === 'FFmpeg-1');
+              if (found) break;
+            }
+            await new Promise(r => setTimeout(r, 1000));
+          }
+          assert.ok(found, 'query-catalog did not populate FFmpeg-1 channel');
+          console.log('PASS standalone device-simulator registered and synced FFmpeg-1 catalog channel');
+          SYNCJS
               exit 0
             fi
             sleep 1
           done
+          docker exec --user 0 voglander-image-ci-device-sim java -jar /ds/device-simulator-0.1.0-SNAPSHOT.jar status --instance /tmp/ds-instance --json 2>/dev/null || true
           docker logs voglander-image-ci-device-sim || true
           exit 1
           SH
