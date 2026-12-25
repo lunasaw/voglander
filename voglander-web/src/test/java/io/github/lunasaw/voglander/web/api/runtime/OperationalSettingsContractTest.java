@@ -25,7 +25,6 @@ import io.github.lunasaw.voglander.web.api.medianode.MediaNodeCapabilitiesContro
 import io.github.lunasaw.voglander.web.api.medianode.MediaNodeController;
 import io.github.lunasaw.voglander.web.api.medianode.MediaPreviewController;
 import io.github.lunasaw.voglander.web.api.medianode.assembler.MediaNodeWebAssembler;
-import io.github.lunasaw.voglander.web.config.ProtocolLabRuntimeSettings;
 import io.github.lunasaw.zlm.api.ZlmRestService;
 import io.github.lunasaw.zlm.entity.ServerResponse;
 import java.io.ByteArrayInputStream;
@@ -148,13 +147,7 @@ class OperationalSettingsContractTest extends WorkflowReplay {
         var settings = new SipBusinessSettings(file.toString(), key, entry.get("serverHost").asText(),
             entry.get("serverPort").asInt(), entry.get("serverId").asText(), entry.get("deviceId").asText(),
             restarted ? vars.get("sipNext") : "", entry.get("revision").asText(), 5061);
-        var beans = new DefaultListableBeanFactory();
-        var access = new ProtocolLabRuntimeSettings(auth,
-            beans.getBeanProvider(io.github.lunasaw.voglander.intergration.wrapper.gb28181.lab.LabMediaPushService.class),
-            beans.getBeanProvider(io.github.lunasaw.voglander.intergration.wrapper.gb28181.lab.LabKeepaliveScheduler.class),
-            beans.getBeanProvider(io.github.lunasaw.voglander.intergration.wrapper.gb28181.lab.LabSipClient.class),
-            false, file.getParent().toString(), mock(RuntimeSettingsManager.class));
-        return List.of(new SipBusinessSettingsController(access, settings));
+        return List.of(new SipBusinessSettingsController(auth, settings));
     }
 
     @Test

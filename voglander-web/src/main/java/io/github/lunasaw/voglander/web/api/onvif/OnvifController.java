@@ -14,22 +14,19 @@ public class OnvifController {
     record State(boolean enabled, boolean discovery, boolean nativeUri, boolean credentialManagement) {}
     record Target(String name, String node, String address) {}
     record UriView(String address, boolean parametersHidden) {}
-    record LabRequest(String address, OnvifSoap.Credentials credentials) {}
     record ProfileRequest(String profile, OnvifSoap.Credentials credentials) {}
 
     private final OnvifNetwork network;
     private final OnvifRegistry registry;
     private final OnvifMedia media;
     private final OnvifSoap soap;
-    private final OnvifLab lab;
     private final OnvifEnrollment enrollment;
 
-    public OnvifController(OnvifNetwork network, OnvifRegistry registry, OnvifMedia media, OnvifSoap soap, OnvifLab lab, OnvifEnrollment enrollment) {
+    public OnvifController(OnvifNetwork network, OnvifRegistry registry, OnvifMedia media, OnvifSoap soap, OnvifEnrollment enrollment) {
         this.network = network;
         this.registry = registry;
         this.media = media;
         this.soap = soap;
-        this.lab = lab;
         this.enrollment = enrollment;
     }
 
@@ -114,44 +111,6 @@ public class OnvifController {
         if (!stream.matches("[0-9a-f]{32}")) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "无效的预览编号");
         media.stop(id, stream, actor);
         return AjaxResult.success();
-    }
-
-    @GetMapping("/lab/server")
-    public AjaxResult<OnvifLab.ServerState> labState(@RequestAttribute("onvifActor") String actor) {
-        return AjaxResult.success(lab.state(actor));
-    }
-
-    @PostMapping("/lab/server")
-    public AjaxResult<OnvifLab.ServerState> labStart(@RequestAttribute("onvifActor") String actor) {
-        return AjaxResult.success(lab.start(actor));
-    }
-
-    @DeleteMapping("/lab/server")
-    public AjaxResult<Void> labStop(@RequestAttribute("onvifActor") String actor) {
-        lab.stop(actor);
-        return AjaxResult.success();
-    }
-
-    @PostMapping("/lab/client")
-    public AjaxResult<OnvifLab.ClientResult> labClient(@RequestAttribute("onvifActor") String actor, @RequestBody LabRequest request) {
-        return AjaxResult.success(lab.run(actor, request.address(), request.credentials()));
-    }
-
-    @PostMapping("/lab/server/preview/{lane}")
-    public AjaxResult<OnvifMedia.Preview> labPreview(@PathVariable String lane,
-        @RequestAttribute("onvifActor") String actor) {
-        return AjaxResult.success(lab.startPreview(actor, lane));
-    }
-
-    @DeleteMapping("/lab/server/preview/{stream}")
-    public AjaxResult<Void> labStopPreview(@PathVariable String stream, @RequestAttribute("onvifActor") String actor) {
-        lab.stopPreview(actor, stream);
-        return AjaxResult.success();
-    }
-
-    @PostMapping("/lab/client/verify-controls")
-    public AjaxResult<java.util.Map<String, Boolean>> labVerifyControls(@RequestAttribute("onvifActor") String actor) {
-        return AjaxResult.success(lab.verifyControls(actor));
     }
 
     private URI resolve(OnvifRegistry.Camera camera, ProfileRequest request) {

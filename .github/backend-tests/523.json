@@ -1,0 +1,12 @@
+{
+  "reason": "修复 ContractTypes 中 Jackson MapType.equals 缓存碰撞（ResponseEntity<AjaxResult> 与 ResponseEntity<AjaxResult<T>>），校准 API-01 基线并补充顺序无关回归测试。",
+  "files": [
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/governance/ContractTypes.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/governance/ApiContractTest.java"
+  ],
+  "tests": [
+    "io.github.lunasaw.voglander.governance.ApiContractTest#inventoryAndCompare",
+    "io.github.lunasaw.voglander.governance.ApiContractTest#shapeDoesNotDependOnJavaIdentity",
+    "io.github.lunasaw.voglander.governance.ApiContractTest#responseEntityAjaxResultResolutionIsOrderIndependent"
+  ]
+}

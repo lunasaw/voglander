@@ -117,7 +117,13 @@ class Selection(Isolated):
             scope.plan('push', self.base, self.commit())
 
     def test_collaboration_entry_is_one_regular_markdown_file(self):
-        path = '.agents/skills/contract-collaboration/SKILL.md'
+        self.check_skill_entry('contract-collaboration')
+
+    def test_workflow_entry_is_one_regular_markdown_file(self):
+        self.check_skill_entry('voglander-workflow')
+
+    def check_skill_entry(self, name):
+        path = f'.agents/skills/{name}/SKILL.md'
         write(path, 'first edition\n')
         added = self.commit()
         write(path, 'revised edition\n')
@@ -125,7 +131,7 @@ class Selection(Isolated):
         for event in ('pull_request', 'push'):
             self.assertEqual(scope.plan(event, added, changed), ('policy', {}))
             self.assertEqual(scope.plan(event, self.base, changed), ('policy', {}))
-        for other in (SOURCE, '.agents/skills/contract-collaboration/run.sh',
+        for other in (SOURCE, f'.agents/skills/{name}/run.sh',
                       '.agents/skills/other/SKILL.md'):
             with self.subTest(path=other):
                 write(other, 'unrelated\n')
@@ -134,7 +140,13 @@ class Selection(Isolated):
                 git('restore', '--source', changed, '--', other)
 
     def test_collaboration_entry_rejects_non_documentation(self):
-        path = Path('.agents/skills/contract-collaboration/SKILL.md')
+        self.check_skill_entry_rejects_non_documentation('contract-collaboration')
+
+    def test_workflow_entry_rejects_non_documentation(self):
+        self.check_skill_entry_rejects_non_documentation('voglander-workflow')
+
+    def check_skill_entry_rejects_non_documentation(self, name):
+        path = Path(f'.agents/skills/{name}/SKILL.md')
         write(str(path), 'original\n')
         base = self.commit()
         for content in (b'\0', b'bad\xff'):

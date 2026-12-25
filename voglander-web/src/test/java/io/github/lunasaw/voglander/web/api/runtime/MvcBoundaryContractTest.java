@@ -63,7 +63,6 @@ import io.github.lunasaw.voglander.web.api.user.UserController;
 import io.github.lunasaw.voglander.web.assembler.DeptWebAssembler;
 import io.github.lunasaw.voglander.web.assembler.MenuWebAssembler;
 import io.github.lunasaw.voglander.web.aspect.ControllerExceptionLogAspect;
-import io.github.lunasaw.voglander.web.config.ProtocolLabRuntimeSettings;
 import io.github.lunasaw.voglander.web.config.ResourcesConfig;
 import io.github.lunasaw.voglander.web.exception.GlobalExceptionHandler;
 import io.github.lunasaw.voglander.web.interceptor.JwtAuthInterceptor;
@@ -198,17 +197,9 @@ class MvcBoundaryContractTest {
         return MockMvcBuilders.standaloneSetup(controllers).setControllerAdvice(new GlobalExceptionHandler()).build();
     }
 
-    private ProtocolLabRuntimeSettings lab(RuntimeSettingsManager settings) {
-        var beans = new DefaultListableBeanFactory();
-        return new ProtocolLabRuntimeSettings(auth, beans.getBeanProvider(io.github.lunasaw.voglander.intergration.wrapper.gb28181.lab.LabMediaPushService.class),
-            beans.getBeanProvider(io.github.lunasaw.voglander.intergration.wrapper.gb28181.lab.LabKeepaliveScheduler.class),
-            beans.getBeanProvider(io.github.lunasaw.voglander.intergration.wrapper.gb28181.lab.LabSipClient.class),
-            false, ".", settings);
-    }
-
     @TestConfiguration(proxyBeanMethods = false)
     @EnableWebMvc
-    @Import({ProtocolLabRuntimeSettings.class, ResourcesConfig.class, SameUrlDataInterceptor.class, JwtAuthInterceptor.class, GlobalExceptionHandler.class})
+    @Import({ResourcesConfig.class, SameUrlDataInterceptor.class, JwtAuthInterceptor.class, GlobalExceptionHandler.class})
     static class ProtectedRoutes implements WebMvcConfigurer {
         @Override
         public void addInterceptors(InterceptorRegistry registry) {
@@ -241,13 +232,14 @@ class MvcBoundaryContractTest {
         JsonNode locations = JSON.readTree(source("scripts/governance/api/baseline.json").toFile()).required("locations");
         Map<String, Object> controllers = new LinkedHashMap<>();
         List<JsonNode> steps = new ArrayList<>();
-        for (String group : List.of("jwt", "lab")) {
-            for (JsonNode step : groups.required(group)) {
-                String name = locations.required(step.required("route").asText()).required("controller").asText();
-                if (!controllers.containsKey(name)) controllers.put(name, protectedHandler(name));
-                steps.add(step);
-            }
+        for (JsonNode step : groups.required("jwt")) {
+            String route = step.required("route").asText();
+            if (!locations.has(route)) continue;
+            String name = locations.required(route).required("controller").asText();
+            if (!controllers.containsKey(name)) controllers.put(name, protectedHandler(name));
+            steps.add(step);
         }
+        assertFalse(steps.isEmpty());
         var redis = mock(RedisCache.class);
         var settings = mock(RuntimeSettingsManager.class);
         new WebApplicationContextRunner().withUserConfiguration(ProtectedRoutes.class)
@@ -261,7 +253,7 @@ class MvcBoundaryContractTest {
             }).run(ctx -> {
                 var entry = MockMvcBuilders.webAppContextSetup(ctx).build();
                 for (var step : steps) call(entry, step);
-                complete(259, 259);
+                complete(steps.size(), steps.size());
                 verifyNoInteractions(auth, settings, redis);
             });
     }
@@ -269,24 +261,27 @@ class MvcBoundaryContractTest {
     @Test
     void rejectSettingsBeforeReadingOrReplacingConfiguration() throws Exception {
         var runtime = mock(RuntimeSettingsManager.class);
-        var protocol = lab(runtime);
         var sip = mock(SipBusinessSettings.class);
         var onvif = mock(OnvifNetworkSettings.class);
         var startup = mock(StartupAnalysis.class);
         var amap = mock(AmapBusinessSettings.class);
         var regions = mock(ImageCollectionRegionService.class);
         var plugins = mock(PythonPluginManagementSettings.class);
-        var entry = mvc(new SipBusinessSettingsController(protocol, sip), new OnvifNetworkSettingsController(auth, onvif),
-            new StartupSamplesController(auth), new StartupAnalysisController(auth, startup), protocol,
-            new RuntimeSettingsController(protocol, plugins), new AmapBusinessSettingsController(auth, amap, true),
+        var entry = mvc(new SipBusinessSettingsController(auth, sip), new OnvifNetworkSettingsController(auth, onvif),
+            new StartupSamplesController(auth), new StartupAnalysisController(auth, startup),
+            new RuntimeSettingsController(auth, plugins), new AmapBusinessSettingsController(auth, amap, true),
             new ImageCollectionRegionSettingsController(auth, regions));
+        int executed = 0;
         for (var step : groups.required("settings")) {
+            if (step.get("path").asText().startsWith("/business-settings/protocol-lab")) continue;
             var result = call(entry, step);
+            executed++;
             if (step.get("path").asText().startsWith("/business-settings/amap"))
                 assertEquals("ADMIN_REQUIRED", result.required("businessCode").asText());
         }
+        assertTrue(executed > 0);
         verifyNoInteractions(runtime, sip, onvif, startup, amap, regions, plugins);
-        complete(20, 20);
+        complete(executed, executed);
     }
 
     @Test

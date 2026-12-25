@@ -23,8 +23,9 @@ class Gates(unittest.TestCase):
         self.assertEqual(mappings(log), {'GET /a', 'GET /b', 'ANY /disabled/**'})
 
     def test_incomplete_or_mixed_runs_fail(self):
-        main = dict(allSuites=True, passed=True, commit='commit', jarSHA256='sha',
-                    totals=dict(groupCount=163, requests=2139, assertions=6953, failures=0, failedSteps=0))
+        main = dict(selected=summary.ACTIVE_SUITES, passed=True, commit='commit', jarSHA256='sha',
+                    totals=dict(groupCount=12, requests=221, assertions=692, failures=0, failedSteps=0),
+                    results={'onvif-repro': dict(passed=True, requests=15, assertions=46)})
         def extension(groups, requests, assertions):
             return dict(source='commit', artifact='sha', groups=list(range(groups)), requests=requests,
                         assertions=assertions, failedAssertions=0, failedSteps=[], providerLedgerExact=True)
@@ -36,8 +37,8 @@ class Gates(unittest.TestCase):
                     path.mkdir(exist_ok=True)
                     (path / 'summary.json').write_text(json.dumps(batch))
                 return summarize(Path(tmp), 'commit', 'sha')
-            self.assertEqual(run(batches)['assertions'], 7242)
-            for name, key, value in [('main', 'allSuites', False), ('main', 'passed', False),
+            self.assertEqual(run(batches)['assertions'], 981)
+            for name, key, value in [('main', 'selected', ['business']), ('main', 'passed', False),
                                       ('map', 'requests', 78), ('edge', 'artifact', 'stale'),
                                       ('edge', 'failedSteps', [1]), ('map', 'source', 'stale')]:
                 with self.subTest(name=name, key=key):
@@ -55,17 +56,11 @@ class DeviceExportEvidence(unittest.TestCase):
         self.out = Path(tmp.name)
         self.runtime = set(json.loads((summary.HERE / 'runtime.json').read_bytes())['routes'])
         self.probes = json.loads((summary.WEB / 'src/test/resources/runtime-routes-v1.json').read_bytes())['routes']
-        source = summary.HERE / 'runner/kits/coverage-1213/routes.csv'
-        original = {' '.join(pair) for pair in list(csv.reader(source.read_text().splitlines()))[1:]}
-        self.rows = [dict(method=key.split()[0], path=key.split()[1], best='response',
-                          checks=[dict(level='response')]) for key in sorted(original)]
         exports = {key for key in self.runtime if '/device-exports' in key}
-        self.rows.extend(dict(method=key.split()[0], path=key.split()[1], best='none', checks=[])
-                         for key in sorted(exports))
-        rest = self.runtime - original - self.probes.keys() - exports
-        self.assertEqual((len(original), len(rest), len(exports)), (430, 12, 2))
-        self.extras = sorted(rest)
-        self.save('main/work/cloud/evidence/summary.json', dict(verifiedOptionalRoutes=self.extras[:-2]))
+        self.assertEqual((len(self.runtime), len(self.probes), len(exports)), (437, 31, 2))
+        self.extras = sorted(self.runtime - self.probes.keys() - exports)
+        self.save('routes.json', dict(distinct=437))
+        self.save('main/work/cloud/evidence/summary.json', dict(verifiedOptionalRoutes=self.extras[:2]))
         for name, key in zip(('map', 'edge'), self.extras[-2:]):
             self.save(name + '/summary.json', dict(routes={key: dict(steps=[1], failedSteps=[])}))
         self.web = self.out / 'voglander-web'
@@ -88,7 +83,6 @@ class DeviceExportEvidence(unittest.TestCase):
         path.write_text(json.dumps(value))
 
     def verify(self, suite=None, offset=0, commit=None, digest=None):
-        self.save('main/work/core/coverage.json', self.rows)
         if suite is not None:
             self.xml.write_bytes(ET.tostring(suite))
             stamp = self.stamp + offset
@@ -101,14 +95,14 @@ class DeviceExportEvidence(unittest.TestCase):
 
     def test_disjoint_route_sets(self):
         total, evidence = self.verify(self.suite)
-        self.assertEqual((total, len(evidence['routes']), evidence['tests']), (478, 2, 32))
+        self.assertEqual((total, len(evidence['routes']), evidence['tests']), (437, 2, 32))
         self.assertEqual(evidence['sha256'], hashlib.sha256(self.xml.read_bytes()).hexdigest())
 
     def test_reproducible_jar_time_is_independent_of_report_time(self):
         fixed = 318211200_000_000_000  # 1980-02-01 00:00:00 UTC
         os.utime(self.jar, ns=(fixed, fixed))
         total, evidence = self.verify(self.suite)
-        self.assertEqual((total, evidence['tests']), (478, 32))
+        self.assertEqual((total, evidence['tests']), (437, 32))
         self.assertEqual(set(evidence), {'routes', 'sha256', 'tests'})
 
     def test_frozen_report_and_build_must_survive_replay(self):
@@ -134,24 +128,22 @@ class DeviceExportEvidence(unittest.TestCase):
             self.assertRaises(ValueError, verify, self.commit, self.sha, snapshot)
 
     def test_mixed_missing_or_duplicate_routes(self):
-        for key, value in [('path', '/replacement'), ('path', self.rows[1]['path']), ('best', 'none'), ('checks', [])]:
-            with self.subTest(key=key, value=value), patch.dict(self.rows[0], {key: value}):
-                self.assertRaises(ValueError, self.verify, self.suite)
-        with patch.dict(self.rows[-1], best='response', checks=[dict(level='response')]):
-            self.assertRaises(ValueError, self.verify, self.suite)
+        self.save('routes.json', dict(distinct=436))
+        self.assertRaises(ValueError, self.verify, self.suite)
+        self.save('routes.json', dict(distinct=437))
+        self.save('main/work/cloud/evidence/summary.json', dict(verifiedOptionalRoutes=[]))
+        self.assertRaises(ValueError, self.verify, self.suite)
+        self.save('main/work/cloud/evidence/summary.json', dict(verifiedOptionalRoutes=self.extras[:2]))
         with patch.dict(self.probes, {'GET /replacement': 200}):
             self.assertRaises(ValueError, self.verify, self.suite)
-        self.rows.append(self.rows[0])
-        self.assertRaises(ValueError, self.verify, self.suite)
-        del self.rows[-2:]
-        self.assertRaises(ValueError, self.verify, self.suite)
 
     def test_extension_and_probe_routes_cannot_be_substituted(self):
         probe = next(iter(self.probes))
         with patch.dict(self.probes):
             self.probes['GET /replacement'] = self.probes.pop(probe)
             self.assertRaises(ValueError, self.verify, self.suite)
-        for key in (probe, 'GET /replacement', self.rows[-1]['method'] + ' ' + self.rows[-1]['path']):
+        export_route = next(iter(summary.EXPORT_ROUTES))
+        for key in (probe, 'GET /replacement', export_route):
             self.save('edge/summary.json', dict(routes={key: dict(steps=[1], failedSteps=[])}))
             with self.subTest(route=key):
                 self.assertRaises(ValueError, self.verify, self.suite)

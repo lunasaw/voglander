@@ -10,7 +10,6 @@ import io.github.lunasaw.voglander.manager.manager.MediaNodeManager;
 import io.github.lunasaw.voglander.web.api.business.startup.StartupAnalysis;
 import io.github.lunasaw.voglander.web.api.business.startup.StartupAnalysisController;
 import io.github.lunasaw.voglander.web.api.device.map.AmapBusinessSettings;
-import io.github.lunasaw.voglander.web.config.ProtocolLabRuntimeSettings;
 import java.sql.Connection;
 import java.time.Instant;
 import java.util.HashSet;
@@ -29,7 +28,6 @@ class StartupProbeWorkflowContractTest extends WorkflowReplay {
     private final DataSource source = mock(DataSource.class);
     private final Connection connection = mock(Connection.class);
     private final MediaNodeManager nodes = mock(MediaNodeManager.class);
-    private final ProtocolLabRuntimeSettings protocol = mock(ProtocolLabRuntimeSettings.class);
     private final StartupAnalysis analysis;
 
     StartupProbeWorkflowContractTest() throws Exception {
@@ -42,14 +40,12 @@ class StartupProbeWorkflowContractTest extends WorkflowReplay {
         var maps = mock(AmapBusinessSettings.class);
         when(maps.routeServiceKey()).thenReturn("");
         analysis = new StartupAnalysis(providers.getBeanProvider(DataSource.class),
-            providers.getBeanProvider(StringRedisTemplate.class), nodes, protocol, maps, false);
+            providers.getBeanProvider(StringRedisTemplate.class), nodes, maps, false);
     }
 
     @Override
     void before(int scenario, JsonNode step, MockHttpServletRequestBuilder request) {
         if (step.get("step").intValue() != 1) return;
-        when(protocol.available()).thenReturn(scenario != 9147994);
-        when(protocol.active()).thenReturn(scenario == 9147973);
         var previous = analysis.snapshot().items();
         analysis.refresh();
         await().atMost(5, TimeUnit.SECONDS).until(() -> analysis.snapshot().items().stream()
@@ -61,7 +57,10 @@ class StartupProbeWorkflowContractTest extends WorkflowReplay {
         JsonNode data = body.required("data");
         Instant observed = Instant.parse(data.required("observedAt").asText());
         var ids = new HashSet<String>();
-        var expected = step.required("ids");
+        var expected = new HashSet<String>();
+        step.required("ids").forEach(name -> {
+            if (!"protocolLab".equals(name.asText())) expected.add(name.asText());
+        });
         assertEquals(expected.size(), data.required("items").size());
         for (var row : data.required("items")) {
             String id = row.required("id").asText();
@@ -85,12 +84,11 @@ class StartupProbeWorkflowContractTest extends WorkflowReplay {
                 }
                 case "redis", "zlm", "amapRouting" -> assertEquals("NOT_CONFIGURED", status);
                 case "amapBasemap" -> assertEquals("DISABLED", status);
-                case "protocolLab" -> step.required("protocol").fields().forEachRemaining(entry ->
-                    assertEquals(entry.getValue(), row.required(entry.getKey())));
                 default -> fail(id);
             }
         }
-        for (var name : expected) assertTrue(ids.contains(name.asText()));
+        assertEquals(expected, ids);
+        assertFalse(ids.contains("protocolLab"));
     }
 
     @Override

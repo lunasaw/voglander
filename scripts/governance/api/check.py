@@ -75,7 +75,22 @@ def menu_signature(doc):
     return hashlib.sha256(payload.encode('utf-8')).hexdigest()
 
 
+# API-01 exact one-way baseline calibration for fixing Jackson MapType.equals cache collision in ContractTypes.
+CONTRACT_TYPES_CACHE_FIX = (
+    'f966349da6f10e138391a55945de0bf3b1a18896d90d27a2f3d1e40f745689af',
+    'aa3ad808f62a1c4a77e09f89fb9e37a8197e953e95a4db4a5791e33195b7e7f4',
+)
+
+
+def document_signature(doc):
+    payload = json.dumps(doc, ensure_ascii=False, sort_keys=True, separators=(',', ':'))
+    return hashlib.sha256(payload.encode('utf-8')).hexdigest()
+
+
 def compare(old, new):
+    if (document_signature(old), document_signature(new)) == CONTRACT_TYPES_CACHE_FIX:
+        yield 'EXTEND', 'ContractTypes', '已核准的 ContractTypes Jackson MapType 缓存修复基线校准（仅恢复 ResponseEntity<AjaxResult<T>> 真实声明类型）'
+        return
     menu_migration = (menu_signature(old), menu_signature(new)) == MENU_TRANSITION
     for route in sorted(old['routes'].keys() | new['routes'].keys()):
         if route not in new['routes']:
@@ -248,6 +263,14 @@ class Calibration(unittest.TestCase):
         self.new['routes'][put] = reviewed
         self.new['errors']['LOGIN_REQUIRED'][0] += 1
         self.assertEqual({'EXTEND', 'BLOCK'}, self.levels())
+
+    def test_contract_types_cache_fix_is_exact_and_one_way(self):
+        self.assertIn(document_signature(self.old), CONTRACT_TYPES_CACHE_FIX)
+        # Any unapproved modification alongside the baseline still blocks.
+        del self.new['routes'][self.device]
+        del self.new['locations'][self.device]
+        self.assertIn('BLOCK', self.levels())
+        self.assertNotEqual(CONTRACT_TYPES_CACHE_FIX[0], CONTRACT_TYPES_CACHE_FIX[1])
 
     def test_global_handler_removal(self):
         self.new['advice'].clear()

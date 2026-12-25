@@ -1,0 +1,15 @@
+{
+  "reason": "PR #520 治理过渡：为下线协议实验室 41 个接口登记原子一次性 API-01 决策，并同步调整调度器架构检查与生命周期证据测试。",
+  "files": [
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/architecture/TechnicalSchedulerArchitectureTest.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/governance/LifecycleEvidenceTest.java"
+  ],
+  "tests": [
+    "io.github.lunasaw.voglander.architecture.TechnicalSchedulerArchitectureTest#scheduledComponentsMustBeExplicitlyClassifiedOutsideBusinessTaskScope",
+    "io.github.lunasaw.voglander.architecture.TechnicalSchedulerArchitectureTest#technicalSchedulersRemainEnabledIndependentlyOfBusinessTaskEngine",
+    "io.github.lunasaw.voglander.governance.LifecycleEvidenceTest#stopWithoutRemoteConfirmation",
+    "io.github.lunasaw.voglander.governance.LifecycleEvidenceTest#statusChangeWithMissingNode",
+    "io.github.lunasaw.voglander.governance.LifecycleEvidenceTest#deletionPredicate",
+    "io.github.lunasaw.voglander.governance.LifecycleEvidenceTest#explicitLabSwitch"
+  ]
+}

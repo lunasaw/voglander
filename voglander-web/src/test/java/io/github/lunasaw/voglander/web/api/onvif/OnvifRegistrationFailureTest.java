@@ -73,7 +73,7 @@ class OnvifRegistrationFailureTest {
         when(nodes.getDTOByServerId("node-b")).thenReturn(node);
         var media = new OnvifMedia(nodes, network, false);
         enrollment = new OnvifEnrollment(network, media, null, registry, "");
-        mvc = app(new OnvifController(network, registry, media, null, null, enrollment));
+        mvc = app(new OnvifController(network, registry, media, null, enrollment));
     }
 
     private MockMvc app(OnvifController controller) {
@@ -168,29 +168,17 @@ class OnvifRegistrationFailureTest {
     }
 
     @Test
-    void sharedNetworkFailureRejectsInformationAndLabPreviewBeforeSoap() throws Exception {
+    void sharedNetworkFailureRejectsInformationBeforeSoap() throws Exception {
         var store = mock(OnvifNetworkSettingsStore.class);
         when(store.read()).thenThrow(new DataRetrievalFailureException("private storage failure"));
         var network = new OnvifNetwork(new OnvifNetworkSettings(new OnvifNetworkSettingsManager(store), "", false));
         var registry = mock(OnvifRegistry.class);
         when(registry.get("camera")).thenReturn(new OnvifRegistry.Camera("camera", "Camera", "node-a", A));
         var soap = mock(OnvifSoap.class);
-        var lab = new OnvifLab(network, soap, null, null, null, null, null, "node-a", "", "", "");
-        // Model an already running simulator owned by the authenticated writer, without creating a process.
-        var process = mock(Process.class);
-        when(process.isAlive()).thenReturn(true);
-        ReflectionTestUtils.setField(lab, "process", process);
-        ReflectionTestUtils.setField(lab, "owner", "21");
-        ReflectionTestUtils.setField(lab, "endpoint", A);
-        var client = app(new OnvifController(network, registry, null, soap, lab, null));
-        try {
-            assertNetworkFailure(client, "page:MediaOnvif:bad", PATH + "/{id}/information", "camera");
-            assertNetworkFailure(client, "page:ProtocolLabOnvif:fail", "/api/v1/onvif/lab/server/preview/{lane}", "main");
-            verify(store, times(2)).read();
-            verifyNoInteractions(soap);
-        } finally {
-            lab.shutdown();
-        }
+        var client = app(new OnvifController(network, registry, null, soap, null));
+        assertNetworkFailure(client, "page:MediaOnvif:bad", PATH + "/{id}/information", "camera");
+        verify(store, times(1)).read();
+        verifyNoInteractions(soap);
     }
 
     private void assertNetworkFailure(MockMvc client, String binding, String route, String value) throws Exception {

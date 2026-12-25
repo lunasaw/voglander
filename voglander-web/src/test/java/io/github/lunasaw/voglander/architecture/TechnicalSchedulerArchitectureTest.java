@@ -62,7 +62,16 @@ class TechnicalSchedulerArchitectureTest {
             businessSchedules.put(IPTV_SYNC_JOB, Set.of("schedule", "recover"));
             assertIptvTriggers(Class.forName(IPTV_SYNC_JOB, false, loader));
         }
-        Set<String> expectedNames = new TreeSet<>(EXPECTED_SCHEDULERS.keySet());
+        Map<String, String> expectedSchedulers = new LinkedHashMap<>(EXPECTED_SCHEDULERS);
+        long presentLabSchedulers = RETIRED_PROTOCOL_LAB_SCHEDULERS.keySet().stream()
+            .filter(name -> loader.getResource(name.replace('.', '/') + ".class") != null)
+            .count();
+        assertTrue(presentLabSchedulers == 0 || presentLabSchedulers == RETIRED_PROTOCOL_LAB_SCHEDULERS.size(),
+            "协议实验室退役期间 ManagedGbPlatformController、OnvifLabCloudRecorder 与 OnvifLabDeviceArchive 必须同时存在或同时移除");
+        if (presentLabSchedulers == RETIRED_PROTOCOL_LAB_SCHEDULERS.size()) {
+            expectedSchedulers.putAll(RETIRED_PROTOCOL_LAB_SCHEDULERS);
+        }
+        Set<String> expectedNames = new TreeSet<>(expectedSchedulers.keySet());
         expectedNames.addAll(businessSchedules.keySet());
         assertEquals(expectedNames, actualNames, "新增或删除 @Scheduled 组件时必须同步确认其调度分类");
 
@@ -78,7 +87,7 @@ class TechnicalSchedulerArchitectureTest {
                 continue;
             }
             assertNotNull(classification, () -> type.getName() + " 必须显式标注 @TechnicalScheduler");
-            assertEquals(EXPECTED_SCHEDULERS.get(type.getName()), categoryOf(classification),
+            assertEquals(expectedSchedulers.get(type.getName()), categoryOf(classification),
                 () -> type.getName() + " 的技术调度分类不正确");
             assertNoBusinessTaskDependency(type);
         }
@@ -164,6 +173,11 @@ class TechnicalSchedulerArchitectureTest {
             || typeName.startsWith("io.github.lunasaw.voglander.service.task.");
     }
 
+    private static final Map<String, String> RETIRED_PROTOCOL_LAB_SCHEDULERS = Map.of(
+        "io.github.lunasaw.voglander.web.api.lab.controller.ManagedGbPlatformController", "MAINTENANCE",
+        "io.github.lunasaw.voglander.web.api.onvif.OnvifLabCloudRecorder", "MAINTENANCE",
+        "io.github.lunasaw.voglander.web.api.onvif.OnvifLabDeviceArchive", "MAINTENANCE");
+
     private static Map<String, String> expectedSchedulers() {
         Map<String, String> schedulers = new LinkedHashMap<>();
         schedulers.put("io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeRecordRequestScheduler",
@@ -185,10 +199,7 @@ class TechnicalSchedulerArchitectureTest {
         schedulers.put("io.github.lunasaw.voglander.manager.cluster.RegionalPreviewRecovery", "MAINTENANCE");
         schedulers.put("io.github.lunasaw.voglander.service.tianyan.TianyanLoadFixture", "LOAD_FIXTURE");
         schedulers.put("io.github.lunasaw.voglander.web.api.business.startup.StartupAnalysis", "MAINTENANCE");
-        schedulers.put("io.github.lunasaw.voglander.web.api.lab.controller.ManagedGbPlatformController", "MAINTENANCE");
         schedulers.put("io.github.lunasaw.voglander.web.api.onvif.OnvifEnrollment", "PROTOCOL");
-        schedulers.put("io.github.lunasaw.voglander.web.api.onvif.OnvifLabCloudRecorder", "MAINTENANCE");
-        schedulers.put("io.github.lunasaw.voglander.web.api.onvif.OnvifLabDeviceArchive", "MAINTENANCE");
         schedulers.put("io.github.lunasaw.voglander.web.api.onvif.OnvifMedia", "MAINTENANCE");
         schedulers.put("io.github.lunasaw.voglander.web.api.onvif.OnvifPresence", "PROTOCOL");
         return schedulers;

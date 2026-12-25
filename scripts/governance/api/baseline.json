@@ -9,7 +9,7 @@
         "response" : {
           "envelope" : {
             "code" : "int",
-            "data" : "java.lang.Void",
+            "data" : "dynamic",
             "msg" : "string"
           }
         }
@@ -91,7 +91,7 @@
         "response" : {
           "envelope" : {
             "code" : "int",
-            "data" : "java.lang.Void",
+            "data" : "dynamic",
             "msg" : "string"
           }
         }
@@ -132,17 +132,6 @@
     "io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeQueryHandler" : [ "onCatalogQuery(Ljava/lang/String;Lio/github/lunasaw/gb28181/common/entity/query/DeviceQuery;)Lio/github/lunasaw/gb28181/common/entity/response/DeviceResponse;", "onConfigDownloadQuery(Ljava/lang/String;Lio/github/lunasaw/gb28181/common/entity/query/DeviceConfigDownload;)Lio/github/lunasaw/gb28181/common/entity/response/DeviceConfigResponse;", "onDeviceInfoQuery(Ljava/lang/String;Lio/github/lunasaw/gb28181/common/entity/query/DeviceQuery;)Lio/github/lunasaw/gb28181/common/entity/response/DeviceInfo;", "onDeviceStatusQuery(Ljava/lang/String;Lio/github/lunasaw/gb28181/common/entity/query/DeviceQuery;)Lio/github/lunasaw/gb28181/common/entity/response/DeviceStatus;", "onMobilePositionQuery(Ljava/lang/String;Lio/github/lunasaw/gb28181/common/entity/query/MobilePositionQuery;)Lio/github/lunasaw/gb28181/common/entity/notify/MobilePositionNotify;", "onPresetQuery(Ljava/lang/String;Lio/github/lunasaw/gb28181/common/entity/query/PresetQuery;)Lio/github/lunasaw/gb28181/common/entity/response/PresetQueryResponse;", "onRecordInfoQuery(Ljava/lang/String;Lio/github/lunasaw/gb28181/common/entity/query/DeviceRecordQuery;)Lio/github/lunasaw/gb28181/common/entity/response/DeviceRecord;" ],
     "io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeRecordService" : [ "cleanTimeoutRequests()I", "onRecordInfo(Lio/github/lunasaw/voglander/common/event/LocalRecordInfoEvent;)V" ],
     "io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeSubscribeHandler" : [ "onAlarmSubscribe(Ljava/lang/String;Ljava/lang/Integer;Lio/github/lunasaw/gb28181/common/entity/query/DeviceAlarmQuery;)V", "onCatalogSubscribe(Ljava/lang/String;Ljava/lang/Integer;Lio/github/lunasaw/gb28181/common/entity/query/DeviceQuery;)V", "onMobilePositionSubscribe(Ljava/lang/String;Ljava/lang/Integer;Lio/github/lunasaw/gb28181/common/entity/query/DeviceMobileQuery;)V" ],
-    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.lab.LabBodylessSubscribeProcessor" : [ "process(Ljavax/sip/RequestEvent;)V", "process(Ljavax/sip/RequestEvent;Ljavax/sip/ServerTransaction;)V" ],
-    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.lab.LabByeListener" : [ "onBye(Lio/github/lunasaw/gbproxy/client/eventbus/event/ClientByeEvent;)V" ],
-    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.lab.LabConfigListener" : [ "onBasicParamConfig(Ljava/lang/String;Lio/github/lunasaw/gb28181/common/entity/control/DeviceConfigControl;)V" ],
-    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.lab.LabControlListener" : [ "onAlarmReset(Ljava/lang/String;Lio/github/lunasaw/gb28181/common/entity/control/DeviceControlAlarm;)V", "onGuard(Ljava/lang/String;Lio/github/lunasaw/gb28181/common/entity/control/DeviceControlGuard;)V", "onIFrame(Ljava/lang/String;Lio/github/lunasaw/gb28181/common/entity/control/DeviceControlIFame;)V", "onPtzControl(Ljava/lang/String;Lio/github/lunasaw/gb28181/common/entity/control/DeviceControlPtz;)V", "onRecord(Ljava/lang/String;Lio/github/lunasaw/gb28181/common/entity/control/DeviceControlRecordCmd;)V", "onTeleBoot(Ljava/lang/String;Lio/github/lunasaw/gb28181/common/entity/control/DeviceControlTeleBoot;)V" ],
-    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.lab.LabInviteListener" : [ "onInvite(Lio/github/lunasaw/gbproxy/client/eventbus/event/ClientInviteEvent;)V" ],
-    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.lab.LabMediaPushService" : [ "acceptInvite(Lio/github/lunasaw/voglander/intergration/wrapper/gb28181/lab/LabInviteTarget;)Z", "isAutoPush()Z", "isZlmModeRuntime()Z", "lastTarget()Lio/github/lunasaw/voglander/intergration/wrapper/gb28181/lab/LabInviteTarget;", "onStreamReady(Lio/github/lunasaw/voglander/common/event/StreamReadyEvent;)V", "parseTarget(Lio/github/lunasaw/gbproxy/client/eventbus/event/ClientInviteEvent;)Lio/github/lunasaw/voglander/intergration/wrapper/gb28181/lab/LabInviteTarget;", "setZlmModeRuntime(Z)V", "shutdown()V", "startPush(Lio/github/lunasaw/voglander/intergration/wrapper/gb28181/lab/LabInviteTarget;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Boolean;)Lio/github/lunasaw/voglander/intergration/wrapper/gb28181/lab/LabMediaPushService$PushStatus;", "status()Lio/github/lunasaw/voglander/intergration/wrapper/gb28181/lab/LabMediaPushService$PushStatus;", "stop()Lio/github/lunasaw/voglander/intergration/wrapper/gb28181/lab/LabMediaPushService$PushStatus;", "stopByCallId(Ljava/lang/String;)V" ],
-    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.lab.LabNotifyListener" : [ "onBroadcastNotify(Ljava/lang/String;Lio/github/lunasaw/gb28181/common/entity/notify/DeviceBroadcastNotify;)V" ],
-    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.lab.LabPlaybackControlListener" : [ "onInfo(Lio/github/lunasaw/gbproxy/client/eventbus/event/ClientInfoEvent;)V" ],
-    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.lab.LabQueryListener" : [ "onAlarmQuery(Ljava/lang/String;Lio/github/lunasaw/gb28181/common/entity/query/DeviceAlarmQuery;)Lio/github/lunasaw/gb28181/common/entity/notify/DeviceAlarmNotify;", "onCatalogQuery(Ljava/lang/String;Lio/github/lunasaw/gb28181/common/entity/query/DeviceQuery;)Lio/github/lunasaw/gb28181/common/entity/response/DeviceResponse;", "onConfigDownloadQuery(Ljava/lang/String;Lio/github/lunasaw/gb28181/common/entity/query/DeviceConfigDownload;)Lio/github/lunasaw/gb28181/common/entity/response/DeviceConfigResponse;", "onDeviceInfoQuery(Ljava/lang/String;Lio/github/lunasaw/gb28181/common/entity/query/DeviceQuery;)Lio/github/lunasaw/gb28181/common/entity/response/DeviceInfo;", "onDeviceStatusQuery(Ljava/lang/String;Lio/github/lunasaw/gb28181/common/entity/query/DeviceQuery;)Lio/github/lunasaw/gb28181/common/entity/response/DeviceStatus;", "onMobilePositionQuery(Ljava/lang/String;Lio/github/lunasaw/gb28181/common/entity/query/MobilePositionQuery;)Lio/github/lunasaw/gb28181/common/entity/notify/MobilePositionNotify;", "onPresetQuery(Ljava/lang/String;Lio/github/lunasaw/gb28181/common/entity/query/PresetQuery;)Lio/github/lunasaw/gb28181/common/entity/response/PresetQueryResponse;", "onRecordInfoQuery(Ljava/lang/String;Lio/github/lunasaw/gb28181/common/entity/query/DeviceRecordQuery;)Lio/github/lunasaw/gb28181/common/entity/response/DeviceRecord;" ],
-    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.lab.LabRegisterStatusListener" : [ "onChallenge(Lio/github/lunasaw/gbproxy/client/eventbus/event/ClientRegisterChallengeEvent;)V", "onFailure(Lio/github/lunasaw/gbproxy/client/eventbus/event/ClientRegisterFailureEvent;)V", "onSuccess(Lio/github/lunasaw/gbproxy/client/eventbus/event/ClientRegisterSuccessEvent;)V" ],
-    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.lab.LabSubscribeListener" : [ "onAlarmSubscribe(Ljava/lang/String;Ljava/lang/Integer;Lio/github/lunasaw/gb28181/common/entity/query/DeviceAlarmQuery;)V", "onCatalogSubscribe(Ljava/lang/String;Ljava/lang/Integer;Lio/github/lunasaw/gb28181/common/entity/query/DeviceQuery;)V", "onMobilePositionSubscribe(Ljava/lang/String;Ljava/lang/Integer;Lio/github/lunasaw/gb28181/common/entity/query/DeviceMobileQuery;)V" ],
     "io.github.lunasaw.voglander.intergration.wrapper.gb28181.notifier.VoglanderBusinessNotifier" : [ "notify(Lio/github/lunasaw/sipgateway/core/api/envelope/GatewayEvent;)V" ],
     "io.github.lunasaw.voglander.intergration.wrapper.gb28181.notifier.VoglanderBusinessNotifierFallback" : [ "notify(Lio/github/lunasaw/sipgateway/core/api/envelope/GatewayEvent;)V" ],
     "io.github.lunasaw.voglander.intergration.wrapper.gb28181.server.command.ArchiveInfoListenerConfiguration$1" : [ "processDialogTerminated(Ljavax/sip/DialogTerminatedEvent;)V", "processIOException(Ljavax/sip/IOExceptionEvent;)V", "processRequest(Ljavax/sip/RequestEvent;)V", "processResponse(Ljavax/sip/ResponseEvent;)V", "processTimeout(Ljavax/sip/TimeoutEvent;)V", "processTransactionTerminated(Ljavax/sip/TransactionTerminatedEvent;)V" ]
@@ -357,27 +346,6 @@
       "method" : "stop",
       "module" : "voglander-web",
       "signature" : "public io.github.lunasaw.voglander.common.domain.AjaxResult<java.lang.Void> io.github.lunasaw.voglander.web.api.onvif.OnvifDeviceRecordingController.stop(java.lang.String,java.lang.String,java.lang.String)"
-    },
-    "DELETE /api/v1/onvif/lab/device-recording/playback/{stream}" : {
-      "controller" : "io.github.lunasaw.voglander.web.api.onvif.OnvifLabDeviceArchive",
-      "inferredAjaxData" : false,
-      "method" : "stop",
-      "module" : "voglander-web",
-      "signature" : "synchronized io.github.lunasaw.voglander.common.domain.AjaxResult<java.lang.Void> io.github.lunasaw.voglander.web.api.onvif.OnvifLabDeviceArchive.stop(java.lang.String,java.lang.String)"
-    },
-    "DELETE /api/v1/onvif/lab/server" : {
-      "controller" : "io.github.lunasaw.voglander.web.api.onvif.OnvifController",
-      "inferredAjaxData" : false,
-      "method" : "labStop",
-      "module" : "voglander-web",
-      "signature" : "public io.github.lunasaw.voglander.common.domain.AjaxResult<java.lang.Void> io.github.lunasaw.voglander.web.api.onvif.OnvifController.labStop(java.lang.String)"
-    },
-    "DELETE /api/v1/onvif/lab/server/preview/{stream}" : {
-      "controller" : "io.github.lunasaw.voglander.web.api.onvif.OnvifController",
-      "inferredAjaxData" : false,
-      "method" : "labStopPreview",
-      "module" : "voglander-web",
-      "signature" : "public io.github.lunasaw.voglander.common.domain.AjaxResult<java.lang.Void> io.github.lunasaw.voglander.web.api.onvif.OnvifController.labStopPreview(java.lang.String,java.lang.String)"
     },
     "DELETE /api/v1/proxy/deleteBatch" : {
       "controller" : "io.github.lunasaw.voglander.web.api.zlm.StreamProxyController",
@@ -911,48 +879,6 @@
       "module" : "voglander-web",
       "signature" : "public org.springframework.http.ResponseEntity<byte[]> io.github.lunasaw.voglander.web.api.image.ImageAssetController.thumbnail(java.lang.String,java.lang.String,java.lang.String,java.lang.String)"
     },
-    "GET /api/v1/lab/client/commands/status" : {
-      "controller" : "io.github.lunasaw.voglander.web.api.lab.controller.LabClientController",
-      "inferredAjaxData" : false,
-      "method" : "commandStatus",
-      "module" : "voglander-web",
-      "signature" : "public io.github.lunasaw.voglander.common.domain.AjaxResult<java.util.Map<java.lang.String, java.util.Map<java.lang.String, java.lang.Object>>> io.github.lunasaw.voglander.web.api.lab.controller.LabClientController.commandStatus()"
-    },
-    "GET /api/v1/lab/client/config" : {
-      "controller" : "io.github.lunasaw.voglander.web.api.lab.controller.LabClientController",
-      "inferredAjaxData" : false,
-      "method" : "config",
-      "module" : "voglander-web",
-      "signature" : "public io.github.lunasaw.voglander.common.domain.AjaxResult<java.util.Map<java.lang.String, java.lang.Object>> io.github.lunasaw.voglander.web.api.lab.controller.LabClientController.config()"
-    },
-    "GET /api/v1/lab/client/platform/media.flv" : {
-      "controller" : "io.github.lunasaw.voglander.web.api.lab.controller.ManagedGbPlatformController",
-      "inferredAjaxData" : false,
-      "method" : "flv",
-      "module" : "voglander-web",
-      "signature" : "public org.springframework.http.ResponseEntity<org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody> io.github.lunasaw.voglander.web.api.lab.controller.ManagedGbPlatformController.flv()"
-    },
-    "GET /api/v1/lab/client/platform/timeline" : {
-      "controller" : "io.github.lunasaw.voglander.web.api.lab.controller.ManagedGbPlatformController",
-      "inferredAjaxData" : false,
-      "method" : "timeline",
-      "module" : "voglander-web",
-      "signature" : "public org.springframework.http.ResponseEntity<io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.web.api.lab.controller.ManagedGbPlatformController$Page>> io.github.lunasaw.voglander.web.api.lab.controller.ManagedGbPlatformController.timeline(long)"
-    },
-    "GET /api/v1/lab/client/push/config" : {
-      "controller" : "io.github.lunasaw.voglander.web.api.lab.controller.LabClientController",
-      "inferredAjaxData" : false,
-      "method" : "pushConfig",
-      "module" : "voglander-web",
-      "signature" : "public io.github.lunasaw.voglander.common.domain.AjaxResult<java.util.Map<java.lang.String, java.lang.Object>> io.github.lunasaw.voglander.web.api.lab.controller.LabClientController.pushConfig()"
-    },
-    "GET /api/v1/lab/client/push/status" : {
-      "controller" : "io.github.lunasaw.voglander.web.api.lab.controller.LabClientController",
-      "inferredAjaxData" : false,
-      "method" : "pushStatus",
-      "module" : "voglander-web",
-      "signature" : "public io.github.lunasaw.voglander.common.domain.AjaxResult<java.lang.Object> io.github.lunasaw.voglander.web.api.lab.controller.LabClientController.pushStatus()"
-    },
     "GET /api/v1/live/list" : {
       "controller" : "io.github.lunasaw.voglander.web.api.live.controller.LivePlayController",
       "inferredAjaxData" : false,
@@ -1162,34 +1088,6 @@
       "method" : "get",
       "module" : "voglander-web",
       "signature" : "public io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.web.api.onvif.OnvifPresence$Status> io.github.lunasaw.voglander.web.api.onvif.OnvifPresence.get(java.lang.String)"
-    },
-    "GET /api/v1/onvif/lab/cloud-recording" : {
-      "controller" : "io.github.lunasaw.voglander.web.api.onvif.OnvifLabCloudRecordingController",
-      "inferredAjaxData" : false,
-      "method" : "state",
-      "module" : "voglander-web",
-      "signature" : "public io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.web.api.onvif.OnvifLabCloudRecordingController$State> io.github.lunasaw.voglander.web.api.onvif.OnvifLabCloudRecordingController.state(java.lang.String,java.lang.String)"
-    },
-    "GET /api/v1/onvif/lab/cloud-recording/clips" : {
-      "controller" : "io.github.lunasaw.voglander.web.api.onvif.OnvifLabCloudRecordingController",
-      "inferredAjaxData" : false,
-      "method" : "clips",
-      "module" : "voglander-web",
-      "signature" : "public io.github.lunasaw.voglander.common.domain.AjaxResult<java.util.List<io.github.lunasaw.voglander.service.live.CloudRecordingService$Clip>> io.github.lunasaw.voglander.web.api.onvif.OnvifLabCloudRecordingController.clips(java.lang.String,java.lang.String,long,long)"
-    },
-    "GET /api/v1/onvif/lab/person" : {
-      "controller" : "io.github.lunasaw.voglander.web.api.onvif.OnvifLabPersonController",
-      "inferredAjaxData" : false,
-      "method" : "state",
-      "module" : "voglander-web",
-      "signature" : "public org.springframework.http.ResponseEntity<io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.web.api.onvif.OnvifLabPersonController$State>> io.github.lunasaw.voglander.web.api.onvif.OnvifLabPersonController.state(java.lang.String)"
-    },
-    "GET /api/v1/onvif/lab/server" : {
-      "controller" : "io.github.lunasaw.voglander.web.api.onvif.OnvifController",
-      "inferredAjaxData" : false,
-      "method" : "labState",
-      "module" : "voglander-web",
-      "signature" : "public io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.web.api.onvif.OnvifLab$ServerState> io.github.lunasaw.voglander.web.api.onvif.OnvifController.labState(java.lang.String)"
     },
     "GET /api/v1/onvif/nodes" : {
       "controller" : "io.github.lunasaw.voglander.web.api.onvif.OnvifController",
@@ -1554,20 +1452,6 @@
       "method" : "read",
       "module" : "voglander-web",
       "signature" : "public org.springframework.http.ResponseEntity<io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.web.api.onvif.OnvifNetworkSettings$Policy>> io.github.lunasaw.voglander.web.api.onvif.OnvifNetworkSettingsController.read(java.lang.String)"
-    },
-    "GET /business-settings/protocol-lab" : {
-      "controller" : "io.github.lunasaw.voglander.web.config.ProtocolLabRuntimeSettings",
-      "inferredAjaxData" : false,
-      "method" : "read",
-      "module" : "voglander-web",
-      "signature" : "public org.springframework.http.ResponseEntity<io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.web.config.ProtocolLabRuntimeSettings$Status>> io.github.lunasaw.voglander.web.config.ProtocolLabRuntimeSettings.read(java.lang.String)"
-    },
-    "GET /business-settings/protocol-lab/access" : {
-      "controller" : "io.github.lunasaw.voglander.web.config.ProtocolLabRuntimeSettings",
-      "inferredAjaxData" : false,
-      "method" : "access",
-      "module" : "voglander-web",
-      "signature" : "public org.springframework.http.ResponseEntity<java.lang.Void> io.github.lunasaw.voglander.web.config.ProtocolLabRuntimeSettings.access(java.lang.String)"
     },
     "GET /business-settings/runtime" : {
       "controller" : "io.github.lunasaw.voglander.web.api.business.runtime.RuntimeSettingsController",
@@ -2290,83 +2174,6 @@
       "module" : "voglander-web",
       "signature" : "public io.github.lunasaw.voglander.common.domain.AjaxResult<java.lang.Boolean> io.github.lunasaw.voglander.web.api.image.ImageAssetController.retryDelete(java.lang.String,java.lang.String)"
     },
-    "POST /api/v1/lab/client/alarm/push" : {
-      "controller" : "io.github.lunasaw.voglander.web.api.lab.controller.LabClientController",
-      "inferredAjaxData" : false,
-      "method" : "pushAlarm",
-      "module" : "voglander-web",
-      "signature" : "public io.github.lunasaw.voglander.common.domain.AjaxResult<java.lang.Void> io.github.lunasaw.voglander.web.api.lab.controller.LabClientController.pushAlarm(io.github.lunasaw.voglander.web.api.lab.domain.LabAlarmPushReq)"
-    },
-    "POST /api/v1/lab/client/catalog/push" : {
-      "controller" : "io.github.lunasaw.voglander.web.api.lab.controller.LabClientController",
-      "inferredAjaxData" : false,
-      "method" : "pushCatalog",
-      "module" : "voglander-web",
-      "signature" : "public io.github.lunasaw.voglander.common.domain.AjaxResult<java.lang.Void> io.github.lunasaw.voglander.web.api.lab.controller.LabClientController.pushCatalog(io.github.lunasaw.voglander.web.api.lab.domain.LabCatalogPushReq)"
-    },
-    "POST /api/v1/lab/client/device-info/push" : {
-      "controller" : "io.github.lunasaw.voglander.web.api.lab.controller.LabClientController",
-      "inferredAjaxData" : false,
-      "method" : "pushDeviceInfo",
-      "module" : "voglander-web",
-      "signature" : "public io.github.lunasaw.voglander.common.domain.AjaxResult<java.lang.Void> io.github.lunasaw.voglander.web.api.lab.controller.LabClientController.pushDeviceInfo(io.github.lunasaw.voglander.web.api.lab.domain.LabDeviceInfoPushReq)"
-    },
-    "POST /api/v1/lab/client/keepalive" : {
-      "controller" : "io.github.lunasaw.voglander.web.api.lab.controller.LabClientController",
-      "inferredAjaxData" : false,
-      "method" : "keepalive",
-      "module" : "voglander-web",
-      "signature" : "public io.github.lunasaw.voglander.common.domain.AjaxResult<java.lang.Void> io.github.lunasaw.voglander.web.api.lab.controller.LabClientController.keepalive()"
-    },
-    "POST /api/v1/lab/client/keepalive/auto" : {
-      "controller" : "io.github.lunasaw.voglander.web.api.lab.controller.LabClientController",
-      "inferredAjaxData" : false,
-      "method" : "keepaliveAuto",
-      "module" : "voglander-web",
-      "signature" : "public io.github.lunasaw.voglander.common.domain.AjaxResult<java.util.Map<java.lang.String, java.lang.Object>> io.github.lunasaw.voglander.web.api.lab.controller.LabClientController.keepaliveAuto(io.github.lunasaw.voglander.web.api.lab.domain.LabKeepaliveAutoReq)"
-    },
-    "POST /api/v1/lab/client/platform/command" : {
-      "controller" : "io.github.lunasaw.voglander.web.api.lab.controller.ManagedGbPlatformController",
-      "inferredAjaxData" : false,
-      "method" : "command",
-      "module" : "voglander-web",
-      "signature" : "public synchronized org.springframework.http.ResponseEntity<io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.web.api.lab.controller.ManagedGbPlatformController$Accepted>> io.github.lunasaw.voglander.web.api.lab.controller.ManagedGbPlatformController.command(java.util.Map<java.lang.String, java.lang.Object>)"
-    },
-    "POST /api/v1/lab/client/push/config" : {
-      "controller" : "io.github.lunasaw.voglander.web.api.lab.controller.LabClientController",
-      "inferredAjaxData" : false,
-      "method" : "pushConfigUpdate",
-      "module" : "voglander-web",
-      "signature" : "public io.github.lunasaw.voglander.common.domain.AjaxResult<java.util.Map<java.lang.String, java.lang.Object>> io.github.lunasaw.voglander.web.api.lab.controller.LabClientController.pushConfigUpdate(io.github.lunasaw.voglander.web.api.lab.domain.LabPushConfigReq)"
-    },
-    "POST /api/v1/lab/client/push/start" : {
-      "controller" : "io.github.lunasaw.voglander.web.api.lab.controller.LabClientController",
-      "inferredAjaxData" : false,
-      "method" : "pushStart",
-      "module" : "voglander-web",
-      "signature" : "public io.github.lunasaw.voglander.common.domain.AjaxResult<java.lang.Object> io.github.lunasaw.voglander.web.api.lab.controller.LabClientController.pushStart(io.github.lunasaw.voglander.web.api.lab.domain.LabPushStartReq)"
-    },
-    "POST /api/v1/lab/client/push/stop" : {
-      "controller" : "io.github.lunasaw.voglander.web.api.lab.controller.LabClientController",
-      "inferredAjaxData" : false,
-      "method" : "pushStop",
-      "module" : "voglander-web",
-      "signature" : "public io.github.lunasaw.voglander.common.domain.AjaxResult<java.lang.Object> io.github.lunasaw.voglander.web.api.lab.controller.LabClientController.pushStop()"
-    },
-    "POST /api/v1/lab/client/register" : {
-      "controller" : "io.github.lunasaw.voglander.web.api.lab.controller.LabClientController",
-      "inferredAjaxData" : false,
-      "method" : "register",
-      "module" : "voglander-web",
-      "signature" : "public io.github.lunasaw.voglander.common.domain.AjaxResult<java.lang.Void> io.github.lunasaw.voglander.web.api.lab.controller.LabClientController.register(io.github.lunasaw.voglander.web.api.lab.domain.LabRegisterReq)"
-    },
-    "POST /api/v1/lab/client/unregister" : {
-      "controller" : "io.github.lunasaw.voglander.web.api.lab.controller.LabClientController",
-      "inferredAjaxData" : false,
-      "method" : "unregister",
-      "module" : "voglander-web",
-      "signature" : "public io.github.lunasaw.voglander.common.domain.AjaxResult<java.lang.Void> io.github.lunasaw.voglander.web.api.lab.controller.LabClientController.unregister()"
-    },
     "POST /api/v1/live/keepalive" : {
       "controller" : "io.github.lunasaw.voglander.web.api.live.controller.LivePlayController",
       "inferredAjaxData" : false,
@@ -2625,97 +2432,6 @@
       "method" : "discover",
       "module" : "voglander-web",
       "signature" : "public io.github.lunasaw.voglander.common.domain.AjaxResult<java.util.List<io.github.lunasaw.voglander.web.api.onvif.OnvifMedia$Discovery>> io.github.lunasaw.voglander.web.api.onvif.OnvifController.discover(java.lang.String)"
-    },
-    "POST /api/v1/onvif/lab/client" : {
-      "controller" : "io.github.lunasaw.voglander.web.api.onvif.OnvifController",
-      "inferredAjaxData" : false,
-      "method" : "labClient",
-      "module" : "voglander-web",
-      "signature" : "public io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.web.api.onvif.OnvifLab$ClientResult> io.github.lunasaw.voglander.web.api.onvif.OnvifController.labClient(java.lang.String,io.github.lunasaw.voglander.web.api.onvif.OnvifController$LabRequest)"
-    },
-    "POST /api/v1/onvif/lab/client/verify-controls" : {
-      "controller" : "io.github.lunasaw.voglander.web.api.onvif.OnvifController",
-      "inferredAjaxData" : false,
-      "method" : "labVerifyControls",
-      "module" : "voglander-web",
-      "signature" : "public io.github.lunasaw.voglander.common.domain.AjaxResult<java.util.Map<java.lang.String, java.lang.Boolean>> io.github.lunasaw.voglander.web.api.onvif.OnvifController.labVerifyControls(java.lang.String)"
-    },
-    "POST /api/v1/onvif/lab/cloud-recording/grant" : {
-      "controller" : "io.github.lunasaw.voglander.web.api.onvif.OnvifLabCloudRecordingController",
-      "inferredAjaxData" : false,
-      "method" : "grant",
-      "module" : "voglander-web",
-      "signature" : "public org.springframework.http.ResponseEntity<io.github.lunasaw.voglander.common.domain.AjaxResult<java.util.Map<java.lang.String, java.lang.String>>> io.github.lunasaw.voglander.web.api.onvif.OnvifLabCloudRecordingController.grant(java.lang.String,io.github.lunasaw.voglander.web.api.onvif.OnvifLabCloudRecordingController$GrantRequest)"
-    },
-    "POST /api/v1/onvif/lab/cloud-recording/start" : {
-      "controller" : "io.github.lunasaw.voglander.web.api.onvif.OnvifLabCloudRecordingController",
-      "inferredAjaxData" : false,
-      "method" : "start",
-      "module" : "voglander-web",
-      "signature" : "public io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.web.api.onvif.OnvifLabCloudRecordingController$State> io.github.lunasaw.voglander.web.api.onvif.OnvifLabCloudRecordingController.start(java.lang.String,io.github.lunasaw.voglander.web.api.onvif.OnvifLabCloudRecordingController$ProfileRequest)"
-    },
-    "POST /api/v1/onvif/lab/cloud-recording/stop" : {
-      "controller" : "io.github.lunasaw.voglander.web.api.onvif.OnvifLabCloudRecordingController",
-      "inferredAjaxData" : false,
-      "method" : "stop",
-      "module" : "voglander-web",
-      "signature" : "public io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.web.api.onvif.OnvifLabCloudRecordingController$State> io.github.lunasaw.voglander.web.api.onvif.OnvifLabCloudRecordingController.stop(java.lang.String,io.github.lunasaw.voglander.web.api.onvif.OnvifLabCloudRecordingController$ProfileRequest)"
-    },
-    "POST /api/v1/onvif/lab/device-recording/capabilities" : {
-      "controller" : "io.github.lunasaw.voglander.web.api.onvif.OnvifLabDeviceArchive",
-      "inferredAjaxData" : false,
-      "method" : "capabilities",
-      "module" : "voglander-web",
-      "signature" : "synchronized io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.web.api.onvif.OnvifDeviceRecording$Capabilities> io.github.lunasaw.voglander.web.api.onvif.OnvifLabDeviceArchive.capabilities(java.lang.String)"
-    },
-    "POST /api/v1/onvif/lab/device-recording/jobs" : {
-      "controller" : "io.github.lunasaw.voglander.web.api.onvif.OnvifLabDeviceArchive",
-      "inferredAjaxData" : false,
-      "method" : "jobs",
-      "module" : "voglander-web",
-      "signature" : "synchronized io.github.lunasaw.voglander.common.domain.AjaxResult<java.util.List<io.github.lunasaw.onvif.client.RecordingClient$Job>> io.github.lunasaw.voglander.web.api.onvif.OnvifLabDeviceArchive.jobs(java.lang.String)"
-    },
-    "POST /api/v1/onvif/lab/device-recording/jobs/state" : {
-      "controller" : "io.github.lunasaw.voglander.web.api.onvif.OnvifLabDeviceArchive",
-      "inferredAjaxData" : false,
-      "method" : "state",
-      "module" : "voglander-web",
-      "signature" : "synchronized io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.onvif.client.RecordingClient$JobState> io.github.lunasaw.voglander.web.api.onvif.OnvifLabDeviceArchive.state(java.lang.String,io.github.lunasaw.voglander.web.api.onvif.OnvifDeviceRecording$JobQuery)"
-    },
-    "POST /api/v1/onvif/lab/device-recording/playback" : {
-      "controller" : "io.github.lunasaw.voglander.web.api.onvif.OnvifLabDeviceArchive",
-      "inferredAjaxData" : false,
-      "method" : "play",
-      "module" : "voglander-web",
-      "signature" : "synchronized io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.web.api.onvif.OnvifMedia$Preview> io.github.lunasaw.voglander.web.api.onvif.OnvifLabDeviceArchive.play(java.lang.String,io.github.lunasaw.voglander.web.api.onvif.OnvifDeviceRecording$Playback)"
-    },
-    "POST /api/v1/onvif/lab/device-recording/search" : {
-      "controller" : "io.github.lunasaw.voglander.web.api.onvif.OnvifLabDeviceArchive",
-      "inferredAjaxData" : false,
-      "method" : "search",
-      "module" : "voglander-web",
-      "signature" : "synchronized io.github.lunasaw.voglander.common.domain.AjaxResult<java.util.List<io.github.lunasaw.onvif.client.RecordingClient$Coverage>> io.github.lunasaw.voglander.web.api.onvif.OnvifLabDeviceArchive.search(java.lang.String,io.github.lunasaw.voglander.web.api.onvif.OnvifDeviceRecording$Query)"
-    },
-    "POST /api/v1/onvif/lab/person" : {
-      "controller" : "io.github.lunasaw.voglander.web.api.onvif.OnvifLabPersonController",
-      "inferredAjaxData" : false,
-      "method" : "detect",
-      "module" : "voglander-web",
-      "signature" : "public org.springframework.http.ResponseEntity<io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.web.api.onvif.OnvifLabPersonWorker$Result>> io.github.lunasaw.voglander.web.api.onvif.OnvifLabPersonController.detect(java.lang.String,boolean)"
-    },
-    "POST /api/v1/onvif/lab/server" : {
-      "controller" : "io.github.lunasaw.voglander.web.api.onvif.OnvifController",
-      "inferredAjaxData" : false,
-      "method" : "labStart",
-      "module" : "voglander-web",
-      "signature" : "public io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.web.api.onvif.OnvifLab$ServerState> io.github.lunasaw.voglander.web.api.onvif.OnvifController.labStart(java.lang.String)"
-    },
-    "POST /api/v1/onvif/lab/server/preview/{lane}" : {
-      "controller" : "io.github.lunasaw.voglander.web.api.onvif.OnvifController",
-      "inferredAjaxData" : false,
-      "method" : "labPreview",
-      "module" : "voglander-web",
-      "signature" : "public io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.web.api.onvif.OnvifMedia$Preview> io.github.lunasaw.voglander.web.api.onvif.OnvifController.labPreview(java.lang.String,java.lang.String)"
     },
     "POST /api/v1/playback/control" : {
       "controller" : "io.github.lunasaw.voglander.web.api.live.controller.PlaybackController",
@@ -3228,13 +2944,6 @@
       "module" : "voglander-web",
       "signature" : "public io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.onvif.client.RecordingClient$JobState> io.github.lunasaw.voglander.web.api.onvif.OnvifDeviceRecordingController.jobMode(java.lang.String,io.github.lunasaw.voglander.web.api.onvif.OnvifDeviceRecording$JobAction)"
     },
-    "PUT /api/v1/onvif/lab/device-recording/jobs/mode" : {
-      "controller" : "io.github.lunasaw.voglander.web.api.onvif.OnvifLabDeviceArchive",
-      "inferredAjaxData" : false,
-      "method" : "mode",
-      "module" : "voglander-web",
-      "signature" : "synchronized io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.onvif.client.RecordingClient$JobState> io.github.lunasaw.voglander.web.api.onvif.OnvifLabDeviceArchive.mode(java.lang.String,io.github.lunasaw.voglander.web.api.onvif.OnvifDeviceRecording$JobAction)"
-    },
     "PUT /api/v1/proxy/update" : {
       "controller" : "io.github.lunasaw.voglander.web.api.zlm.StreamProxyController",
       "inferredAjaxData" : false,
@@ -3333,13 +3042,6 @@
       "module" : "voglander-web",
       "signature" : "public org.springframework.http.ResponseEntity<io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.web.api.onvif.OnvifNetworkSettings$Policy>> io.github.lunasaw.voglander.web.api.onvif.OnvifNetworkSettingsController.write(java.lang.String,com.fasterxml.jackson.databind.JsonNode)"
     },
-    "PUT /business-settings/protocol-lab" : {
-      "controller" : "io.github.lunasaw.voglander.web.config.ProtocolLabRuntimeSettings",
-      "inferredAjaxData" : false,
-      "method" : "update",
-      "module" : "voglander-web",
-      "signature" : "public org.springframework.http.ResponseEntity<io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.web.config.ProtocolLabRuntimeSettings$Status>> io.github.lunasaw.voglander.web.config.ProtocolLabRuntimeSettings.update(java.lang.String,io.github.lunasaw.voglander.web.config.ProtocolLabRuntimeSettings$Setting)"
-    },
     "PUT /business-settings/runtime/{key}" : {
       "controller" : "io.github.lunasaw.voglander.web.api.business.runtime.RuntimeSettingsController",
       "inferredAjaxData" : false,
@@ -3414,6 +3116,7 @@
     },
     "io.github.lunasaw.voglander.web.api.business.runtime.RuntimeSettingsController" : {
       "fail" : [ "ResponseEntity.status" ],
+      "requireAdmin" : [ "FORBIDDEN" ],
       "result" : [ "ResponseEntity.ok" ],
       "write" : [ "BAD_REQUEST", "NOT_FOUND" ]
     },
@@ -3423,6 +3126,7 @@
     "io.github.lunasaw.voglander.web.api.business.sip.SipBusinessSettingsController" : {
       "fail" : [ "ResponseEntity.status" ],
       "malformed" : [ "ResponseEntity.badRequest", "possible status 400" ],
+      "requireAdmin" : [ "FORBIDDEN" ],
       "result" : [ "ResponseEntity.ok" ]
     },
     "io.github.lunasaw.voglander.web.api.business.startup.StartupAnalysisController" : {
@@ -3513,25 +3217,6 @@
       "requireAdmin" : [ "FORBIDDEN" ],
       "view" : [ "ResponseEntity.ok" ]
     },
-    "io.github.lunasaw.voglander.web.api.lab.controller.LabClientController" : {
-      "pushAlarm" : [ "FORBIDDEN" ],
-      "pushCatalog" : [ "BAD_REQUEST" ],
-      "pushConfigUpdate" : [ "FORBIDDEN" ],
-      "pushStart" : [ "BAD_REQUEST" ],
-      "register" : [ "BAD_REQUEST" ],
-      "rejected" : [ "ResponseEntity.status" ]
-    },
-    "io.github.lunasaw.voglander.web.api.lab.controller.ManagedGbPlatformController" : {
-      "<init>" : [ "possible status 256" ],
-      "command" : [ "ACCEPTED", "BAD_REQUEST", "ResponseEntity.status" ],
-      "failure" : [ "ResponseEntity.status" ],
-      "flv" : [ "NOT_FOUND", "ResponseEntity.ok", "TOO_MANY_REQUESTS" ],
-      "lambda$flv$1" : [ "possible status 200" ],
-      "observed" : [ "possible status 256" ],
-      "play" : [ "SERVICE_UNAVAILABLE" ],
-      "sent" : [ "CONFLICT" ],
-      "timeline" : [ "BAD_REQUEST", "ResponseEntity.ok" ]
-    },
     "io.github.lunasaw.voglander.web.api.live.controller.CloudRecordingController" : {
       "file" : [ "NOT_FOUND", "ResponseEntity.ok", "ResponseEntity.status" ],
       "grant" : [ "NOT_FOUND", "ResponseEntity.ok" ],
@@ -3604,27 +3289,6 @@
     "io.github.lunasaw.voglander.web.api.onvif.OnvifEventController" : {
       "rejected" : [ "ResponseEntity.status" ]
     },
-    "io.github.lunasaw.voglander.web.api.onvif.OnvifLabCloudRecordingController" : {
-      "clips" : [ "BAD_REQUEST" ],
-      "execute" : [ "BAD_GATEWAY", "SERVICE_UNAVAILABLE" ],
-      "grant" : [ "NOT_FOUND", "ResponseEntity.ok" ],
-      "lane" : [ "BAD_REQUEST" ],
-      "rejected" : [ "ResponseEntity.status" ],
-      "verifySession" : [ "NOT_FOUND" ]
-    },
-    "io.github.lunasaw.voglander.web.api.onvif.OnvifLabDeviceArchive" : {
-      "launch" : [ "CONFLICT", "SERVICE_UNAVAILABLE" ],
-      "play" : [ "CONFLICT" ],
-      "publishArchive" : [ "BAD_GATEWAY", "SERVICE_UNAVAILABLE" ],
-      "rejected" : [ "ResponseEntity.status" ],
-      "resolve" : [ "CONFLICT" ],
-      "stop" : [ "NOT_FOUND" ]
-    },
-    "io.github.lunasaw.voglander.web.api.onvif.OnvifLabPersonController" : {
-      "detect" : [ "BAD_GATEWAY", "CONFLICT", "SERVICE_UNAVAILABLE", "TOO_MANY_REQUESTS" ],
-      "rejected" : [ "ResponseEntity.status" ],
-      "success" : [ "ResponseEntity.ok" ]
-    },
     "io.github.lunasaw.voglander.web.api.onvif.OnvifNetworkSettingsController" : {
       "badRequest" : [ "BAD_REQUEST" ],
       "fail" : [ "ResponseEntity.status" ],
@@ -3652,7 +3316,7 @@
       "rejected" : [ "ResponseEntity.status" ]
     },
     "io.github.lunasaw.voglander.web.api.sse.controller.SseController" : {
-      "subscribe" : [ "AuthenticatedUserResolver.resolveToken", "Media:Onvif:List" ]
+      "subscribe" : [ "AuthenticatedUserResolver.resolveToken" ]
     },
     "io.github.lunasaw.voglander.web.api.task.BusinessTaskController" : {
       "getConstraints" : [ "AuthenticatedUserResolver.resolveBearer" ],
@@ -3776,16 +3440,6 @@
     "io.github.lunasaw.voglander.web.api.zlm.ProxyPlaybackController" : {
       "dispatch" : [ "possible status 400", "possible status 409" ]
     },
-    "io.github.lunasaw.voglander.web.config.ProtocolLabRuntimeSettings" : {
-      "access" : [ "ResponseEntity.noContent" ],
-      "current" : [ "SERVICE_UNAVAILABLE" ],
-      "error" : [ "ResponseEntity.status" ],
-      "lambda$save$0" : [ "CONFLICT" ],
-      "requireAdmin" : [ "FORBIDDEN" ],
-      "result" : [ "ResponseEntity.ok" ],
-      "save" : [ "CONFLICT", "SERVICE_UNAVAILABLE" ],
-      "update" : [ "BAD_REQUEST" ]
-    },
     "io.github.lunasaw.voglander.web.config.ResourcesConfig" : {
       "addInterceptors" : [ "/**", "/api/v1/**", "/api/v1/auth/login", "/api/v1/auth/refresh", "/api/v1/cloud-recordings/file/*", "/api/v1/health", "/api/v1/stream/events", "/swagger-ui/**", "/system/role/**", "/v3/api-docs/**" ],
       "addResourceHandlers" : [ "/favicon.ico", "/favicon.svg", "/profile/**", "/static/**" ],
@@ -3800,8 +3454,7 @@
       "handleMissingRequestHeaderException" : [ "Authorization", "LOGIN_REQUIRED", "PARAM_ERROR" ],
       "handleNotFound" : [ "NOT_FOUND", "ResponseEntity.status" ],
       "handleRuntimeException" : [ "/api/v1/mediaNode/deleteByCondition", "/index/hook/on_flow_report", "/zlm/api/" ],
-      "handleServiceException" : [ "/api/v1/stream/events", "LOGIN_REQUIRED", "ResponseEntity.ok", "ResponseEntity.status", "TOKEN_EXPIRED", "TOKEN_INVALID", "UNAUTHORIZED" ],
-      "renderRuntimeException" : [ "FORBIDDEN", "HttpServletResponse.setContentType", "HttpServletResponse.setStatus" ]
+      "handleServiceException" : [ "/api/v1/stream/events", "LOGIN_REQUIRED", "ResponseEntity.ok", "ResponseEntity.status", "TOKEN_EXPIRED", "TOKEN_INVALID", "UNAUTHORIZED" ]
     },
     "io.github.lunasaw.voglander.web.interceptor.JwtAuthInterceptor" : {
       "<clinit>" : [ "/system/role(?:/list|/[0-9]+)?", "System:Role:Create", "System:Role:Delete", "System:Role:Edit" ],
@@ -3830,7 +3483,7 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : "dynamic",
           "msg" : "string"
         }
       }
@@ -3854,7 +3507,7 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : "dynamic",
           "msg" : "string"
         }
       }
@@ -4398,147 +4051,6 @@
         }
       }
     },
-    "DELETE /api/v1/onvif/lab/device-recording/playback/{stream}" : {
-      "consumes" : "[]",
-      "controllerAnnotations" : {
-        "io.github.lunasaw.voglander.common.anno.TechnicalScheduler" : {
-          "category" : "MAINTENANCE"
-        }
-      },
-      "errors" : {
-        "[org.springframework.web.server.ResponseStatusException][]" : {
-          "annotations" : { },
-          "produces" : [ ],
-          "response" : {
-            "envelope" : {
-              "code" : "int",
-              "data" : "java.lang.Void",
-              "msg" : "string"
-            }
-          }
-        }
-      },
-      "headers" : "[]",
-      "methodAnnotations" : { },
-      "parameters" : {
-        "PathVariable stream" : {
-          "annotations" : { },
-          "required" : true,
-          "type" : "java.lang.String"
-        },
-        "RequestAttribute onvifActor" : {
-          "annotations" : { },
-          "required" : true,
-          "type" : "java.lang.String"
-        }
-      },
-      "params" : "[]",
-      "produces" : "[]",
-      "response" : {
-        "envelope" : {
-          "code" : "int",
-          "data" : "java.lang.Void",
-          "msg" : "string"
-        }
-      }
-    },
-    "DELETE /api/v1/onvif/lab/server" : {
-      "consumes" : "[]",
-      "controllerAnnotations" : { },
-      "errors" : {
-        "[java.lang.RuntimeException][]" : {
-          "annotations" : { },
-          "produces" : [ ],
-          "response" : {
-            "envelope" : {
-              "code" : "int",
-              "data" : "java.lang.Void",
-              "msg" : "string"
-            }
-          }
-        },
-        "[org.springframework.web.server.ResponseStatusException][]" : {
-          "annotations" : { },
-          "produces" : [ ],
-          "response" : {
-            "envelope" : {
-              "code" : "int",
-              "data" : "java.lang.Void",
-              "msg" : "string"
-            }
-          }
-        }
-      },
-      "headers" : "[]",
-      "methodAnnotations" : { },
-      "parameters" : {
-        "RequestAttribute onvifActor" : {
-          "annotations" : { },
-          "required" : true,
-          "type" : "java.lang.String"
-        }
-      },
-      "params" : "[]",
-      "produces" : "[]",
-      "response" : {
-        "envelope" : {
-          "code" : "int",
-          "data" : "java.lang.Void",
-          "msg" : "string"
-        }
-      }
-    },
-    "DELETE /api/v1/onvif/lab/server/preview/{stream}" : {
-      "consumes" : "[]",
-      "controllerAnnotations" : { },
-      "errors" : {
-        "[java.lang.RuntimeException][]" : {
-          "annotations" : { },
-          "produces" : [ ],
-          "response" : {
-            "envelope" : {
-              "code" : "int",
-              "data" : "java.lang.Void",
-              "msg" : "string"
-            }
-          }
-        },
-        "[org.springframework.web.server.ResponseStatusException][]" : {
-          "annotations" : { },
-          "produces" : [ ],
-          "response" : {
-            "envelope" : {
-              "code" : "int",
-              "data" : "java.lang.Void",
-              "msg" : "string"
-            }
-          }
-        }
-      },
-      "headers" : "[]",
-      "methodAnnotations" : { },
-      "parameters" : {
-        "PathVariable stream" : {
-          "annotations" : { },
-          "required" : true,
-          "type" : "java.lang.String"
-        },
-        "RequestAttribute onvifActor" : {
-          "annotations" : { },
-          "required" : true,
-          "type" : "java.lang.String"
-        }
-      },
-      "params" : "[]",
-      "produces" : "[]",
-      "response" : {
-        "envelope" : {
-          "code" : "int",
-          "data" : "java.lang.Void",
-          "msg" : "string"
-        }
-      }
-    },
     "DELETE /api/v1/proxy/deleteBatch" : {
       "consumes" : "[]",
       "controllerAnnotations" : { },
@@ -4742,7 +4254,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "1bffecd96e46a89f824180f9a4c92ec78b008f41b6fdf1f8dbf984f8b71ae8f5"
+          },
           "msg" : "string"
         }
       }
@@ -5174,7 +4688,10 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "keys" : "java.lang.String",
+            "values" : "java.lang.String"
+          },
           "msg" : "string"
         }
       }
@@ -5674,7 +5191,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "4fb8a5c98ff5a94bf260604d91be6ccd7e97c14370b152b67920d2492f28d736"
+          },
           "msg" : "string"
         }
       }
@@ -5724,7 +5243,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "d7d6dfd71f937fdb099861244442bf976a3d06cc271239e64a8c91973487aee6"
+          },
           "msg" : "string"
         }
       }
@@ -6652,7 +6173,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "cb6e52ac570f6df8f42a8d70b54760f782083ae5282f21adbfa247e0d3769548"
+          },
           "msg" : "string"
         }
       }
@@ -6694,7 +6217,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "32e277ed8c9baa0f4a917d4b53cf7d1a730e4e0fcbe019f2cf5c7792778f199e"
+          },
           "msg" : "string"
         }
       }
@@ -6741,7 +6266,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "e5781c294c37ff501b5dfff4db57bc1bf083ec2687e4764b61c598063bbeb392"
+          },
           "msg" : "string"
         }
       }
@@ -7134,231 +6661,6 @@
       "params" : "[]",
       "produces" : "[]",
       "response" : "binary"
-    },
-    "GET /api/v1/lab/client/commands/status" : {
-      "consumes" : "[]",
-      "controllerAnnotations" : {
-        "org.springframework.boot.autoconfigure.condition.ConditionalOnProperty" : {
-          "havingValue" : "true",
-          "name" : [ "voglander.protocol-lab.enabled" ]
-        }
-      },
-      "errors" : {
-        "[org.springframework.web.server.ResponseStatusException][]" : {
-          "annotations" : { },
-          "produces" : [ ],
-          "response" : {
-            "envelope" : {
-              "code" : "int",
-              "data" : "java.lang.Void",
-              "msg" : "string"
-            }
-          }
-        }
-      },
-      "headers" : "[]",
-      "methodAnnotations" : { },
-      "parameters" : { },
-      "params" : "[]",
-      "produces" : "[]",
-      "response" : {
-        "envelope" : {
-          "code" : "int",
-          "data" : {
-            "keys" : "java.lang.String",
-            "values" : {
-              "keys" : "java.lang.String",
-              "values" : "dynamic"
-            }
-          },
-          "msg" : "string"
-        }
-      }
-    },
-    "GET /api/v1/lab/client/config" : {
-      "consumes" : "[]",
-      "controllerAnnotations" : {
-        "org.springframework.boot.autoconfigure.condition.ConditionalOnProperty" : {
-          "havingValue" : "true",
-          "name" : [ "voglander.protocol-lab.enabled" ]
-        }
-      },
-      "errors" : {
-        "[org.springframework.web.server.ResponseStatusException][]" : {
-          "annotations" : { },
-          "produces" : [ ],
-          "response" : {
-            "envelope" : {
-              "code" : "int",
-              "data" : "java.lang.Void",
-              "msg" : "string"
-            }
-          }
-        }
-      },
-      "headers" : "[]",
-      "methodAnnotations" : { },
-      "parameters" : { },
-      "params" : "[]",
-      "produces" : "[]",
-      "response" : {
-        "envelope" : {
-          "code" : "int",
-          "data" : {
-            "keys" : "java.lang.String",
-            "values" : "dynamic"
-          },
-          "msg" : "string"
-        }
-      }
-    },
-    "GET /api/v1/lab/client/platform/media.flv" : {
-      "consumes" : "[]",
-      "controllerAnnotations" : {
-        "io.github.lunasaw.voglander.common.anno.TechnicalScheduler" : {
-          "category" : "MAINTENANCE"
-        },
-        "org.springframework.boot.autoconfigure.condition.ConditionalOnProperty" : {
-          "havingValue" : "true",
-          "name" : [ "enabled", "managed-local" ],
-          "prefix" : "voglander.protocol-lab"
-        }
-      },
-      "errors" : {
-        "[org.springframework.web.server.ResponseStatusException][]" : {
-          "annotations" : { },
-          "produces" : [ ],
-          "response" : {
-            "envelope" : {
-              "code" : "int",
-              "data" : "java.lang.Void",
-              "msg" : "string"
-            }
-          }
-        }
-      },
-      "headers" : "[]",
-      "methodAnnotations" : { },
-      "parameters" : { },
-      "params" : "[]",
-      "produces" : "[video/x-flv]",
-      "response" : "binary"
-    },
-    "GET /api/v1/lab/client/platform/timeline" : {
-      "consumes" : "[]",
-      "controllerAnnotations" : {
-        "io.github.lunasaw.voglander.common.anno.TechnicalScheduler" : {
-          "category" : "MAINTENANCE"
-        },
-        "org.springframework.boot.autoconfigure.condition.ConditionalOnProperty" : {
-          "havingValue" : "true",
-          "name" : [ "enabled", "managed-local" ],
-          "prefix" : "voglander.protocol-lab"
-        }
-      },
-      "errors" : {
-        "[org.springframework.web.server.ResponseStatusException][]" : {
-          "annotations" : { },
-          "produces" : [ ],
-          "response" : {
-            "envelope" : {
-              "code" : "int",
-              "data" : "java.lang.Void",
-              "msg" : "string"
-            }
-          }
-        }
-      },
-      "headers" : "[]",
-      "methodAnnotations" : { },
-      "parameters" : {
-        "RequestParam after" : {
-          "annotations" : { },
-          "default" : "0",
-          "required" : false,
-          "type" : "long"
-        }
-      },
-      "params" : "[]",
-      "produces" : "[]",
-      "response" : {
-        "envelope" : {
-          "code" : "int",
-          "data" : "java.lang.Void",
-          "msg" : "string"
-        }
-      }
-    },
-    "GET /api/v1/lab/client/push/config" : {
-      "consumes" : "[]",
-      "controllerAnnotations" : {
-        "org.springframework.boot.autoconfigure.condition.ConditionalOnProperty" : {
-          "havingValue" : "true",
-          "name" : [ "voglander.protocol-lab.enabled" ]
-        }
-      },
-      "errors" : {
-        "[org.springframework.web.server.ResponseStatusException][]" : {
-          "annotations" : { },
-          "produces" : [ ],
-          "response" : {
-            "envelope" : {
-              "code" : "int",
-              "data" : "java.lang.Void",
-              "msg" : "string"
-            }
-          }
-        }
-      },
-      "headers" : "[]",
-      "methodAnnotations" : { },
-      "parameters" : { },
-      "params" : "[]",
-      "produces" : "[]",
-      "response" : {
-        "envelope" : {
-          "code" : "int",
-          "data" : {
-            "keys" : "java.lang.String",
-            "values" : "dynamic"
-          },
-          "msg" : "string"
-        }
-      }
-    },
-    "GET /api/v1/lab/client/push/status" : {
-      "consumes" : "[]",
-      "controllerAnnotations" : {
-        "org.springframework.boot.autoconfigure.condition.ConditionalOnProperty" : {
-          "havingValue" : "true",
-          "name" : [ "voglander.protocol-lab.enabled" ]
-        }
-      },
-      "errors" : {
-        "[org.springframework.web.server.ResponseStatusException][]" : {
-          "annotations" : { },
-          "produces" : [ ],
-          "response" : {
-            "envelope" : {
-              "code" : "int",
-              "data" : "java.lang.Void",
-              "msg" : "string"
-            }
-          }
-        }
-      },
-      "headers" : "[]",
-      "methodAnnotations" : { },
-      "parameters" : { },
-      "params" : "[]",
-      "produces" : "[]",
-      "response" : {
-        "envelope" : {
-          "code" : "int",
-          "data" : "dynamic",
-          "msg" : "string"
-        }
-      }
     },
     "GET /api/v1/live/list" : {
       "consumes" : "[]",
@@ -8368,185 +7670,6 @@
         }
       }
     },
-    "GET /api/v1/onvif/lab/cloud-recording" : {
-      "consumes" : "[]",
-      "controllerAnnotations" : { },
-      "errors" : {
-        "[org.springframework.web.server.ResponseStatusException][]" : {
-          "annotations" : { },
-          "produces" : [ ],
-          "response" : {
-            "envelope" : {
-              "code" : "int",
-              "data" : "java.lang.Void",
-              "msg" : "string"
-            }
-          }
-        }
-      },
-      "headers" : "[]",
-      "methodAnnotations" : { },
-      "parameters" : {
-        "RequestAttribute onvifActor" : {
-          "annotations" : { },
-          "required" : true,
-          "type" : "java.lang.String"
-        },
-        "RequestParam profile" : {
-          "annotations" : { },
-          "required" : true,
-          "type" : "java.lang.String"
-        }
-      },
-      "params" : "[]",
-      "produces" : "[]",
-      "response" : {
-        "envelope" : {
-          "code" : "int",
-          "data" : {
-            "ref" : "8d3749f7b9621fb36a4b3515829aec32b71ebf88257b957d6d85b255d5089583"
-          },
-          "msg" : "string"
-        }
-      }
-    },
-    "GET /api/v1/onvif/lab/cloud-recording/clips" : {
-      "consumes" : "[]",
-      "controllerAnnotations" : { },
-      "errors" : {
-        "[org.springframework.web.server.ResponseStatusException][]" : {
-          "annotations" : { },
-          "produces" : [ ],
-          "response" : {
-            "envelope" : {
-              "code" : "int",
-              "data" : "java.lang.Void",
-              "msg" : "string"
-            }
-          }
-        }
-      },
-      "headers" : "[]",
-      "methodAnnotations" : { },
-      "parameters" : {
-        "RequestAttribute onvifActor" : {
-          "annotations" : { },
-          "required" : true,
-          "type" : "java.lang.String"
-        },
-        "RequestParam from" : {
-          "annotations" : { },
-          "required" : true,
-          "type" : "long"
-        },
-        "RequestParam profile" : {
-          "annotations" : { },
-          "required" : true,
-          "type" : "java.lang.String"
-        },
-        "RequestParam to" : {
-          "annotations" : { },
-          "required" : true,
-          "type" : "long"
-        }
-      },
-      "params" : "[]",
-      "produces" : "[]",
-      "response" : {
-        "envelope" : {
-          "code" : "int",
-          "data" : {
-            "items" : {
-              "ref" : "1ca7e4ede048c280651594426b488d57262c9b47f278065f8af6f5c502ff63ca"
-            }
-          },
-          "msg" : "string"
-        }
-      }
-    },
-    "GET /api/v1/onvif/lab/person" : {
-      "consumes" : "[]",
-      "controllerAnnotations" : { },
-      "errors" : {
-        "[org.springframework.web.server.ResponseStatusException][]" : {
-          "annotations" : { },
-          "produces" : [ ],
-          "response" : {
-            "envelope" : {
-              "code" : "int",
-              "data" : "java.lang.Void",
-              "msg" : "string"
-            }
-          }
-        }
-      },
-      "headers" : "[]",
-      "methodAnnotations" : { },
-      "parameters" : {
-        "RequestAttribute onvifActor" : {
-          "annotations" : { },
-          "required" : true,
-          "type" : "java.lang.String"
-        }
-      },
-      "params" : "[]",
-      "produces" : "[]",
-      "response" : {
-        "envelope" : {
-          "code" : "int",
-          "data" : "java.lang.Void",
-          "msg" : "string"
-        }
-      }
-    },
-    "GET /api/v1/onvif/lab/server" : {
-      "consumes" : "[]",
-      "controllerAnnotations" : { },
-      "errors" : {
-        "[java.lang.RuntimeException][]" : {
-          "annotations" : { },
-          "produces" : [ ],
-          "response" : {
-            "envelope" : {
-              "code" : "int",
-              "data" : "java.lang.Void",
-              "msg" : "string"
-            }
-          }
-        },
-        "[org.springframework.web.server.ResponseStatusException][]" : {
-          "annotations" : { },
-          "produces" : [ ],
-          "response" : {
-            "envelope" : {
-              "code" : "int",
-              "data" : "java.lang.Void",
-              "msg" : "string"
-            }
-          }
-        }
-      },
-      "headers" : "[]",
-      "methodAnnotations" : { },
-      "parameters" : {
-        "RequestAttribute onvifActor" : {
-          "annotations" : { },
-          "required" : true,
-          "type" : "java.lang.String"
-        }
-      },
-      "params" : "[]",
-      "produces" : "[]",
-      "response" : {
-        "envelope" : {
-          "code" : "int",
-          "data" : {
-            "ref" : "90180f625de6f056ec51a3d8d07fe44b9d6372061d95e76b53fe07cea85f9254"
-          },
-          "msg" : "string"
-        }
-      }
-    },
     "GET /api/v1/onvif/nodes" : {
       "consumes" : "[]",
       "controllerAnnotations" : { },
@@ -8956,7 +8079,11 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "items" : {
+              "ref" : "d91f84fdf61a94189077beee61217ba2003842e9c3b75739f8faaca6540011ae"
+            }
+          },
           "msg" : "string"
         }
       }
@@ -9002,7 +8129,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "d91f84fdf61a94189077beee61217ba2003842e9c3b75739f8faaca6540011ae"
+          },
           "msg" : "string"
         }
       }
@@ -9042,7 +8171,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "ce29749700de002c02c0a16643f3000da7d957b3003ecc55acff19417ef1e54c"
+          },
           "msg" : "string"
         }
       }
@@ -9082,7 +8213,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "5c02a68007fc845285f7b5cc49a71ac98db28b389f537003607b61f78176915c"
+          },
           "msg" : "string"
         }
       }
@@ -9122,7 +8255,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "85a368d6eb2d7e11bb296194b1271b301b5521deae0ec003d27b6629b7786d3d"
+          },
           "msg" : "string"
         }
       }
@@ -9162,7 +8297,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "350766baddc69be2ec066698d48a1fbf03d586f3522d330e5238c51e85fbaa9b"
+          },
           "msg" : "string"
         }
       }
@@ -9810,7 +8947,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "d2c1e601ea65bcd5d71d85f0a32d7d4dac50063f8e5ddf59a48c5a68a2269491"
+          },
           "msg" : "string"
         }
       }
@@ -9862,7 +9001,11 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "items" : {
+              "ref" : "e328217ab4586c42e1e21cf13d0598e9cfa795bd8a3a047da471daea3b871691"
+            }
+          },
           "msg" : "string"
         }
       }
@@ -9907,7 +9050,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "e328217ab4586c42e1e21cf13d0598e9cfa795bd8a3a047da471daea3b871691"
+          },
           "msg" : "string"
         }
       }
@@ -10308,7 +9453,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "469fb24dc937dedc295ef6a8b58351950bcb37bee90ac3e08d7ec548cc0293c9"
+          },
           "msg" : "string"
         }
       }
@@ -10365,7 +9512,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "1bffecd96e46a89f824180f9a4c92ec78b008f41b6fdf1f8dbf984f8b71ae8f5"
+          },
           "msg" : "string"
         }
       }
@@ -10411,7 +9560,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "a3a29c7b061d9a8e7ab924b4d766369abb91af7c170119489b72eaa34f69794a"
+          },
           "msg" : "string"
         }
       }
@@ -10457,7 +9608,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "24ca0e5894af30627c786902679054072e5f73872e0a491389226a0f8c8c27cc"
+          },
           "msg" : "string"
         }
       }
@@ -10510,7 +9663,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "54e58e48a2b6944c85d247388188cb3a6e8f799bbea5ae3748239726b02016ce"
+          },
           "msg" : "string"
         }
       }
@@ -10545,74 +9700,12 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "7b7e72567d98f93d38fd0c14f23206781e58953a2c8bb5112994bf2bbb705508"
+          },
           "msg" : "string"
         }
       }
-    },
-    "GET /business-settings/protocol-lab" : {
-      "consumes" : "[]",
-      "controllerAnnotations" : { },
-      "errors" : {
-        "[org.springframework.web.server.ResponseStatusException][]" : {
-          "annotations" : { },
-          "produces" : [ ],
-          "response" : {
-            "envelope" : {
-              "code" : "int",
-              "data" : "java.lang.Void",
-              "msg" : "string"
-            }
-          }
-        }
-      },
-      "headers" : "[]",
-      "methodAnnotations" : { },
-      "parameters" : {
-        "RequestHeader Authorization" : {
-          "annotations" : { },
-          "required" : false,
-          "type" : "java.lang.String"
-        }
-      },
-      "params" : "[]",
-      "produces" : "[]",
-      "response" : {
-        "envelope" : {
-          "code" : "int",
-          "data" : "java.lang.Void",
-          "msg" : "string"
-        }
-      }
-    },
-    "GET /business-settings/protocol-lab/access" : {
-      "consumes" : "[]",
-      "controllerAnnotations" : { },
-      "errors" : {
-        "[org.springframework.web.server.ResponseStatusException][]" : {
-          "annotations" : { },
-          "produces" : [ ],
-          "response" : {
-            "envelope" : {
-              "code" : "int",
-              "data" : "java.lang.Void",
-              "msg" : "string"
-            }
-          }
-        }
-      },
-      "headers" : "[]",
-      "methodAnnotations" : { },
-      "parameters" : {
-        "RequestHeader Authorization" : {
-          "annotations" : { },
-          "required" : false,
-          "type" : "java.lang.String"
-        }
-      },
-      "params" : "[]",
-      "produces" : "[]",
-      "response" : "java.lang.Void"
     },
     "GET /business-settings/runtime" : {
       "consumes" : "[]",
@@ -10644,7 +9737,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "c120ea7ac7c15c4d264602779d9a2844db7a708b27f5e6b30521c4db3c935bd3"
+          },
           "msg" : "string"
         }
       }
@@ -10667,7 +9762,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "1931586c5a07c66348cd34743d95343cdb6540d26646ade05c2d276438a55c08"
+          },
           "msg" : "string"
         }
       }
@@ -10690,7 +9787,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "cc29a92464dc0388334f6605caf2676c6035afba7da3658b86cfcd849c4ac861"
+          },
           "msg" : "string"
         }
       }
@@ -11555,7 +10654,10 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "keys" : "java.lang.String",
+            "values" : "java.lang.String"
+          },
           "msg" : "string"
         }
       }
@@ -12228,7 +11330,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "d2c1e601ea65bcd5d71d85f0a32d7d4dac50063f8e5ddf59a48c5a68a2269491"
+          },
           "msg" : "string"
         }
       }
@@ -12280,7 +11384,11 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "items" : {
+              "ref" : "e328217ab4586c42e1e21cf13d0598e9cfa795bd8a3a047da471daea3b871691"
+            }
+          },
           "msg" : "string"
         }
       }
@@ -12325,7 +11433,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "e328217ab4586c42e1e21cf13d0598e9cfa795bd8a3a047da471daea3b871691"
+          },
           "msg" : "string"
         }
       }
@@ -12441,7 +11551,7 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : "dynamic",
           "msg" : "string"
         }
       }
@@ -12555,7 +11665,7 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : "dynamic",
           "msg" : "string"
         }
       }
@@ -13104,7 +12214,10 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "keys" : "java.lang.String",
+            "values" : "java.lang.String"
+          },
           "msg" : "string"
         }
       }
@@ -13860,7 +12973,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "e5781c294c37ff501b5dfff4db57bc1bf083ec2687e4764b61c598063bbeb392"
+          },
           "msg" : "string"
         }
       }
@@ -13907,7 +13022,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "e5781c294c37ff501b5dfff4db57bc1bf083ec2687e4764b61c598063bbeb392"
+          },
           "msg" : "string"
         }
       }
@@ -14182,455 +13299,6 @@
         "envelope" : {
           "code" : "int",
           "data" : "java.lang.Boolean",
-          "msg" : "string"
-        }
-      }
-    },
-    "POST /api/v1/lab/client/alarm/push" : {
-      "consumes" : "[]",
-      "controllerAnnotations" : {
-        "org.springframework.boot.autoconfigure.condition.ConditionalOnProperty" : {
-          "havingValue" : "true",
-          "name" : [ "voglander.protocol-lab.enabled" ]
-        }
-      },
-      "errors" : {
-        "[org.springframework.web.server.ResponseStatusException][]" : {
-          "annotations" : { },
-          "produces" : [ ],
-          "response" : {
-            "envelope" : {
-              "code" : "int",
-              "data" : "java.lang.Void",
-              "msg" : "string"
-            }
-          }
-        }
-      },
-      "headers" : "[]",
-      "methodAnnotations" : { },
-      "parameters" : {
-        "RequestBody" : {
-          "annotations" : { },
-          "required" : false,
-          "type" : {
-            "ref" : "96853e7aeffdd7f5f7ae74988328164f91f8db0e084671be093fe07e9e7d3038"
-          }
-        }
-      },
-      "params" : "[]",
-      "produces" : "[]",
-      "response" : {
-        "envelope" : {
-          "code" : "int",
-          "data" : "java.lang.Void",
-          "msg" : "string"
-        }
-      }
-    },
-    "POST /api/v1/lab/client/catalog/push" : {
-      "consumes" : "[]",
-      "controllerAnnotations" : {
-        "org.springframework.boot.autoconfigure.condition.ConditionalOnProperty" : {
-          "havingValue" : "true",
-          "name" : [ "voglander.protocol-lab.enabled" ]
-        }
-      },
-      "errors" : {
-        "[org.springframework.web.server.ResponseStatusException][]" : {
-          "annotations" : { },
-          "produces" : [ ],
-          "response" : {
-            "envelope" : {
-              "code" : "int",
-              "data" : "java.lang.Void",
-              "msg" : "string"
-            }
-          }
-        }
-      },
-      "headers" : "[]",
-      "methodAnnotations" : { },
-      "parameters" : {
-        "RequestBody" : {
-          "annotations" : { },
-          "required" : false,
-          "type" : {
-            "ref" : "620770b6e101f33fa11543e6eeb234b8f131e65fdfc05c681d6d102ddb7690c8"
-          }
-        }
-      },
-      "params" : "[]",
-      "produces" : "[]",
-      "response" : {
-        "envelope" : {
-          "code" : "int",
-          "data" : "java.lang.Void",
-          "msg" : "string"
-        }
-      }
-    },
-    "POST /api/v1/lab/client/device-info/push" : {
-      "consumes" : "[]",
-      "controllerAnnotations" : {
-        "org.springframework.boot.autoconfigure.condition.ConditionalOnProperty" : {
-          "havingValue" : "true",
-          "name" : [ "voglander.protocol-lab.enabled" ]
-        }
-      },
-      "errors" : {
-        "[org.springframework.web.server.ResponseStatusException][]" : {
-          "annotations" : { },
-          "produces" : [ ],
-          "response" : {
-            "envelope" : {
-              "code" : "int",
-              "data" : "java.lang.Void",
-              "msg" : "string"
-            }
-          }
-        }
-      },
-      "headers" : "[]",
-      "methodAnnotations" : { },
-      "parameters" : {
-        "RequestBody" : {
-          "annotations" : { },
-          "required" : false,
-          "type" : {
-            "ref" : "4eb76bae564b0b29994178ad41ab949556ea466f92744e443d45ea09f24de42b"
-          }
-        }
-      },
-      "params" : "[]",
-      "produces" : "[]",
-      "response" : {
-        "envelope" : {
-          "code" : "int",
-          "data" : "java.lang.Void",
-          "msg" : "string"
-        }
-      }
-    },
-    "POST /api/v1/lab/client/keepalive" : {
-      "consumes" : "[]",
-      "controllerAnnotations" : {
-        "org.springframework.boot.autoconfigure.condition.ConditionalOnProperty" : {
-          "havingValue" : "true",
-          "name" : [ "voglander.protocol-lab.enabled" ]
-        }
-      },
-      "errors" : {
-        "[org.springframework.web.server.ResponseStatusException][]" : {
-          "annotations" : { },
-          "produces" : [ ],
-          "response" : {
-            "envelope" : {
-              "code" : "int",
-              "data" : "java.lang.Void",
-              "msg" : "string"
-            }
-          }
-        }
-      },
-      "headers" : "[]",
-      "methodAnnotations" : { },
-      "parameters" : { },
-      "params" : "[]",
-      "produces" : "[]",
-      "response" : {
-        "envelope" : {
-          "code" : "int",
-          "data" : "java.lang.Void",
-          "msg" : "string"
-        }
-      }
-    },
-    "POST /api/v1/lab/client/keepalive/auto" : {
-      "consumes" : "[]",
-      "controllerAnnotations" : {
-        "org.springframework.boot.autoconfigure.condition.ConditionalOnProperty" : {
-          "havingValue" : "true",
-          "name" : [ "voglander.protocol-lab.enabled" ]
-        }
-      },
-      "errors" : {
-        "[org.springframework.web.server.ResponseStatusException][]" : {
-          "annotations" : { },
-          "produces" : [ ],
-          "response" : {
-            "envelope" : {
-              "code" : "int",
-              "data" : "java.lang.Void",
-              "msg" : "string"
-            }
-          }
-        }
-      },
-      "headers" : "[]",
-      "methodAnnotations" : { },
-      "parameters" : {
-        "RequestBody" : {
-          "annotations" : { },
-          "required" : false,
-          "type" : {
-            "ref" : "2f6b02ef0f29555e848e29c9645b5a057311d49b9e68b9b9425e5008f74c54bf"
-          }
-        }
-      },
-      "params" : "[]",
-      "produces" : "[]",
-      "response" : {
-        "envelope" : {
-          "code" : "int",
-          "data" : {
-            "keys" : "java.lang.String",
-            "values" : "dynamic"
-          },
-          "msg" : "string"
-        }
-      }
-    },
-    "POST /api/v1/lab/client/platform/command" : {
-      "consumes" : "[]",
-      "controllerAnnotations" : {
-        "io.github.lunasaw.voglander.common.anno.TechnicalScheduler" : {
-          "category" : "MAINTENANCE"
-        },
-        "org.springframework.boot.autoconfigure.condition.ConditionalOnProperty" : {
-          "havingValue" : "true",
-          "name" : [ "enabled", "managed-local" ],
-          "prefix" : "voglander.protocol-lab"
-        }
-      },
-      "errors" : {
-        "[org.springframework.web.server.ResponseStatusException][]" : {
-          "annotations" : { },
-          "produces" : [ ],
-          "response" : {
-            "envelope" : {
-              "code" : "int",
-              "data" : "java.lang.Void",
-              "msg" : "string"
-            }
-          }
-        }
-      },
-      "headers" : "[]",
-      "methodAnnotations" : { },
-      "parameters" : {
-        "RequestBody" : {
-          "annotations" : { },
-          "required" : true,
-          "type" : {
-            "keys" : "java.lang.String",
-            "values" : "dynamic"
-          }
-        }
-      },
-      "params" : "[]",
-      "produces" : "[]",
-      "response" : {
-        "envelope" : {
-          "code" : "int",
-          "data" : "java.lang.Void",
-          "msg" : "string"
-        }
-      }
-    },
-    "POST /api/v1/lab/client/push/config" : {
-      "consumes" : "[]",
-      "controllerAnnotations" : {
-        "org.springframework.boot.autoconfigure.condition.ConditionalOnProperty" : {
-          "havingValue" : "true",
-          "name" : [ "voglander.protocol-lab.enabled" ]
-        }
-      },
-      "errors" : {
-        "[org.springframework.web.server.ResponseStatusException][]" : {
-          "annotations" : { },
-          "produces" : [ ],
-          "response" : {
-            "envelope" : {
-              "code" : "int",
-              "data" : "java.lang.Void",
-              "msg" : "string"
-            }
-          }
-        }
-      },
-      "headers" : "[]",
-      "methodAnnotations" : { },
-      "parameters" : {
-        "RequestBody" : {
-          "annotations" : { },
-          "required" : true,
-          "type" : {
-            "ref" : "6375f0deab789a4a9392a0a517b85084cdbf6d9f79998324e28ece5562e39716"
-          }
-        }
-      },
-      "params" : "[]",
-      "produces" : "[]",
-      "response" : {
-        "envelope" : {
-          "code" : "int",
-          "data" : {
-            "keys" : "java.lang.String",
-            "values" : "dynamic"
-          },
-          "msg" : "string"
-        }
-      }
-    },
-    "POST /api/v1/lab/client/push/start" : {
-      "consumes" : "[]",
-      "controllerAnnotations" : {
-        "org.springframework.boot.autoconfigure.condition.ConditionalOnProperty" : {
-          "havingValue" : "true",
-          "name" : [ "voglander.protocol-lab.enabled" ]
-        }
-      },
-      "errors" : {
-        "[org.springframework.web.server.ResponseStatusException][]" : {
-          "annotations" : { },
-          "produces" : [ ],
-          "response" : {
-            "envelope" : {
-              "code" : "int",
-              "data" : "java.lang.Void",
-              "msg" : "string"
-            }
-          }
-        }
-      },
-      "headers" : "[]",
-      "methodAnnotations" : { },
-      "parameters" : {
-        "RequestBody" : {
-          "annotations" : { },
-          "required" : false,
-          "type" : {
-            "ref" : "bff5ffc5d99e44b1fedc74017899437357408d0808daac3741ce2a28c3654837"
-          }
-        }
-      },
-      "params" : "[]",
-      "produces" : "[]",
-      "response" : {
-        "envelope" : {
-          "code" : "int",
-          "data" : "dynamic",
-          "msg" : "string"
-        }
-      }
-    },
-    "POST /api/v1/lab/client/push/stop" : {
-      "consumes" : "[]",
-      "controllerAnnotations" : {
-        "org.springframework.boot.autoconfigure.condition.ConditionalOnProperty" : {
-          "havingValue" : "true",
-          "name" : [ "voglander.protocol-lab.enabled" ]
-        }
-      },
-      "errors" : {
-        "[org.springframework.web.server.ResponseStatusException][]" : {
-          "annotations" : { },
-          "produces" : [ ],
-          "response" : {
-            "envelope" : {
-              "code" : "int",
-              "data" : "java.lang.Void",
-              "msg" : "string"
-            }
-          }
-        }
-      },
-      "headers" : "[]",
-      "methodAnnotations" : { },
-      "parameters" : { },
-      "params" : "[]",
-      "produces" : "[]",
-      "response" : {
-        "envelope" : {
-          "code" : "int",
-          "data" : "dynamic",
-          "msg" : "string"
-        }
-      }
-    },
-    "POST /api/v1/lab/client/register" : {
-      "consumes" : "[]",
-      "controllerAnnotations" : {
-        "org.springframework.boot.autoconfigure.condition.ConditionalOnProperty" : {
-          "havingValue" : "true",
-          "name" : [ "voglander.protocol-lab.enabled" ]
-        }
-      },
-      "errors" : {
-        "[org.springframework.web.server.ResponseStatusException][]" : {
-          "annotations" : { },
-          "produces" : [ ],
-          "response" : {
-            "envelope" : {
-              "code" : "int",
-              "data" : "java.lang.Void",
-              "msg" : "string"
-            }
-          }
-        }
-      },
-      "headers" : "[]",
-      "methodAnnotations" : { },
-      "parameters" : {
-        "RequestBody" : {
-          "annotations" : { },
-          "required" : false,
-          "type" : {
-            "ref" : "8ed18f88ab14bfea6a2d841219881408dec8e5b8c4200e98774c6df47b0ec200"
-          }
-        }
-      },
-      "params" : "[]",
-      "produces" : "[]",
-      "response" : {
-        "envelope" : {
-          "code" : "int",
-          "data" : "java.lang.Void",
-          "msg" : "string"
-        }
-      }
-    },
-    "POST /api/v1/lab/client/unregister" : {
-      "consumes" : "[]",
-      "controllerAnnotations" : {
-        "org.springframework.boot.autoconfigure.condition.ConditionalOnProperty" : {
-          "havingValue" : "true",
-          "name" : [ "voglander.protocol-lab.enabled" ]
-        }
-      },
-      "errors" : {
-        "[org.springframework.web.server.ResponseStatusException][]" : {
-          "annotations" : { },
-          "produces" : [ ],
-          "response" : {
-            "envelope" : {
-              "code" : "int",
-              "data" : "java.lang.Void",
-              "msg" : "string"
-            }
-          }
-        }
-      },
-      "headers" : "[]",
-      "methodAnnotations" : { },
-      "parameters" : { },
-      "params" : "[]",
-      "produces" : "[]",
-      "response" : {
-        "envelope" : {
-          "code" : "int",
-          "data" : "java.lang.Void",
           "msg" : "string"
         }
       }
@@ -15197,7 +13865,10 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "keys" : "java.lang.String",
+            "values" : "java.lang.String"
+          },
           "msg" : "string"
         }
       }
@@ -16285,612 +14956,6 @@
         }
       }
     },
-    "POST /api/v1/onvif/lab/client" : {
-      "consumes" : "[]",
-      "controllerAnnotations" : { },
-      "errors" : {
-        "[java.lang.RuntimeException][]" : {
-          "annotations" : { },
-          "produces" : [ ],
-          "response" : {
-            "envelope" : {
-              "code" : "int",
-              "data" : "java.lang.Void",
-              "msg" : "string"
-            }
-          }
-        },
-        "[org.springframework.web.server.ResponseStatusException][]" : {
-          "annotations" : { },
-          "produces" : [ ],
-          "response" : {
-            "envelope" : {
-              "code" : "int",
-              "data" : "java.lang.Void",
-              "msg" : "string"
-            }
-          }
-        }
-      },
-      "headers" : "[]",
-      "methodAnnotations" : { },
-      "parameters" : {
-        "RequestAttribute onvifActor" : {
-          "annotations" : { },
-          "required" : true,
-          "type" : "java.lang.String"
-        },
-        "RequestBody" : {
-          "annotations" : { },
-          "required" : true,
-          "type" : {
-            "ref" : "39f3efb778781a5a8d92738b3d2360027c71655f62841aac6979a9fe3fafa97e"
-          }
-        }
-      },
-      "params" : "[]",
-      "produces" : "[]",
-      "response" : {
-        "envelope" : {
-          "code" : "int",
-          "data" : {
-            "ref" : "01b899baa70fb3b2e2850deaef1c2a8051377f7f0e46045842daf8e03e8e5c72"
-          },
-          "msg" : "string"
-        }
-      }
-    },
-    "POST /api/v1/onvif/lab/client/verify-controls" : {
-      "consumes" : "[]",
-      "controllerAnnotations" : { },
-      "errors" : {
-        "[java.lang.RuntimeException][]" : {
-          "annotations" : { },
-          "produces" : [ ],
-          "response" : {
-            "envelope" : {
-              "code" : "int",
-              "data" : "java.lang.Void",
-              "msg" : "string"
-            }
-          }
-        },
-        "[org.springframework.web.server.ResponseStatusException][]" : {
-          "annotations" : { },
-          "produces" : [ ],
-          "response" : {
-            "envelope" : {
-              "code" : "int",
-              "data" : "java.lang.Void",
-              "msg" : "string"
-            }
-          }
-        }
-      },
-      "headers" : "[]",
-      "methodAnnotations" : { },
-      "parameters" : {
-        "RequestAttribute onvifActor" : {
-          "annotations" : { },
-          "required" : true,
-          "type" : "java.lang.String"
-        }
-      },
-      "params" : "[]",
-      "produces" : "[]",
-      "response" : {
-        "envelope" : {
-          "code" : "int",
-          "data" : {
-            "keys" : "java.lang.String",
-            "values" : "java.lang.Boolean"
-          },
-          "msg" : "string"
-        }
-      }
-    },
-    "POST /api/v1/onvif/lab/cloud-recording/grant" : {
-      "consumes" : "[]",
-      "controllerAnnotations" : { },
-      "errors" : {
-        "[org.springframework.web.server.ResponseStatusException][]" : {
-          "annotations" : { },
-          "produces" : [ ],
-          "response" : {
-            "envelope" : {
-              "code" : "int",
-              "data" : "java.lang.Void",
-              "msg" : "string"
-            }
-          }
-        }
-      },
-      "headers" : "[]",
-      "methodAnnotations" : { },
-      "parameters" : {
-        "RequestAttribute onvifActor" : {
-          "annotations" : { },
-          "required" : true,
-          "type" : "java.lang.String"
-        },
-        "RequestBody" : {
-          "annotations" : { },
-          "required" : true,
-          "type" : {
-            "ref" : "5a5ab96a37e79990cef11974c38758cb321aa7c47cd95be0efe76f038009a87b"
-          }
-        }
-      },
-      "params" : "[]",
-      "produces" : "[]",
-      "response" : {
-        "envelope" : {
-          "code" : "int",
-          "data" : "java.lang.Void",
-          "msg" : "string"
-        }
-      }
-    },
-    "POST /api/v1/onvif/lab/cloud-recording/start" : {
-      "consumes" : "[]",
-      "controllerAnnotations" : { },
-      "errors" : {
-        "[org.springframework.web.server.ResponseStatusException][]" : {
-          "annotations" : { },
-          "produces" : [ ],
-          "response" : {
-            "envelope" : {
-              "code" : "int",
-              "data" : "java.lang.Void",
-              "msg" : "string"
-            }
-          }
-        }
-      },
-      "headers" : "[]",
-      "methodAnnotations" : { },
-      "parameters" : {
-        "RequestAttribute onvifActor" : {
-          "annotations" : { },
-          "required" : true,
-          "type" : "java.lang.String"
-        },
-        "RequestBody" : {
-          "annotations" : { },
-          "required" : true,
-          "type" : {
-            "ref" : "14fe8b636fa8c9c3bbf4fc0ae79c49172bd6dcd437478d495b1fcbf039b7c3c0"
-          }
-        }
-      },
-      "params" : "[]",
-      "produces" : "[]",
-      "response" : {
-        "envelope" : {
-          "code" : "int",
-          "data" : {
-            "ref" : "8d3749f7b9621fb36a4b3515829aec32b71ebf88257b957d6d85b255d5089583"
-          },
-          "msg" : "string"
-        }
-      }
-    },
-    "POST /api/v1/onvif/lab/cloud-recording/stop" : {
-      "consumes" : "[]",
-      "controllerAnnotations" : { },
-      "errors" : {
-        "[org.springframework.web.server.ResponseStatusException][]" : {
-          "annotations" : { },
-          "produces" : [ ],
-          "response" : {
-            "envelope" : {
-              "code" : "int",
-              "data" : "java.lang.Void",
-              "msg" : "string"
-            }
-          }
-        }
-      },
-      "headers" : "[]",
-      "methodAnnotations" : { },
-      "parameters" : {
-        "RequestAttribute onvifActor" : {
-          "annotations" : { },
-          "required" : true,
-          "type" : "java.lang.String"
-        },
-        "RequestBody" : {
-          "annotations" : { },
-          "required" : true,
-          "type" : {
-            "ref" : "14fe8b636fa8c9c3bbf4fc0ae79c49172bd6dcd437478d495b1fcbf039b7c3c0"
-          }
-        }
-      },
-      "params" : "[]",
-      "produces" : "[]",
-      "response" : {
-        "envelope" : {
-          "code" : "int",
-          "data" : {
-            "ref" : "8d3749f7b9621fb36a4b3515829aec32b71ebf88257b957d6d85b255d5089583"
-          },
-          "msg" : "string"
-        }
-      }
-    },
-    "POST /api/v1/onvif/lab/device-recording/capabilities" : {
-      "consumes" : "[]",
-      "controllerAnnotations" : {
-        "io.github.lunasaw.voglander.common.anno.TechnicalScheduler" : {
-          "category" : "MAINTENANCE"
-        }
-      },
-      "errors" : {
-        "[org.springframework.web.server.ResponseStatusException][]" : {
-          "annotations" : { },
-          "produces" : [ ],
-          "response" : {
-            "envelope" : {
-              "code" : "int",
-              "data" : "java.lang.Void",
-              "msg" : "string"
-            }
-          }
-        }
-      },
-      "headers" : "[]",
-      "methodAnnotations" : { },
-      "parameters" : {
-        "RequestAttribute onvifActor" : {
-          "annotations" : { },
-          "required" : true,
-          "type" : "java.lang.String"
-        }
-      },
-      "params" : "[]",
-      "produces" : "[]",
-      "response" : {
-        "envelope" : {
-          "code" : "int",
-          "data" : {
-            "ref" : "5e6257f248627f5920ac83c8c1f43b0817f1385a9c317017edfc51269e57f0fd"
-          },
-          "msg" : "string"
-        }
-      }
-    },
-    "POST /api/v1/onvif/lab/device-recording/jobs" : {
-      "consumes" : "[]",
-      "controllerAnnotations" : {
-        "io.github.lunasaw.voglander.common.anno.TechnicalScheduler" : {
-          "category" : "MAINTENANCE"
-        }
-      },
-      "errors" : {
-        "[org.springframework.web.server.ResponseStatusException][]" : {
-          "annotations" : { },
-          "produces" : [ ],
-          "response" : {
-            "envelope" : {
-              "code" : "int",
-              "data" : "java.lang.Void",
-              "msg" : "string"
-            }
-          }
-        }
-      },
-      "headers" : "[]",
-      "methodAnnotations" : { },
-      "parameters" : {
-        "RequestAttribute onvifActor" : {
-          "annotations" : { },
-          "required" : true,
-          "type" : "java.lang.String"
-        }
-      },
-      "params" : "[]",
-      "produces" : "[]",
-      "response" : {
-        "envelope" : {
-          "code" : "int",
-          "data" : {
-            "items" : {
-              "ref" : "494ecc686771877220012b21316a76bbec26ab2a92938eff116ccbffa8437b70"
-            }
-          },
-          "msg" : "string"
-        }
-      }
-    },
-    "POST /api/v1/onvif/lab/device-recording/jobs/state" : {
-      "consumes" : "[]",
-      "controllerAnnotations" : {
-        "io.github.lunasaw.voglander.common.anno.TechnicalScheduler" : {
-          "category" : "MAINTENANCE"
-        }
-      },
-      "errors" : {
-        "[org.springframework.web.server.ResponseStatusException][]" : {
-          "annotations" : { },
-          "produces" : [ ],
-          "response" : {
-            "envelope" : {
-              "code" : "int",
-              "data" : "java.lang.Void",
-              "msg" : "string"
-            }
-          }
-        }
-      },
-      "headers" : "[]",
-      "methodAnnotations" : { },
-      "parameters" : {
-        "RequestAttribute onvifActor" : {
-          "annotations" : { },
-          "required" : true,
-          "type" : "java.lang.String"
-        },
-        "RequestBody" : {
-          "annotations" : { },
-          "required" : true,
-          "type" : {
-            "ref" : "f70ef2090249cc1f0271314764f6308e316b814f83c6fc5a547d85d649119b5d"
-          }
-        }
-      },
-      "params" : "[]",
-      "produces" : "[]",
-      "response" : {
-        "envelope" : {
-          "code" : "int",
-          "data" : {
-            "ref" : "832faaddc9d0c18db5b44dffbf280a6adb1c9474d71b37f0c4eef0a49ced6dd6"
-          },
-          "msg" : "string"
-        }
-      }
-    },
-    "POST /api/v1/onvif/lab/device-recording/playback" : {
-      "consumes" : "[]",
-      "controllerAnnotations" : {
-        "io.github.lunasaw.voglander.common.anno.TechnicalScheduler" : {
-          "category" : "MAINTENANCE"
-        }
-      },
-      "errors" : {
-        "[org.springframework.web.server.ResponseStatusException][]" : {
-          "annotations" : { },
-          "produces" : [ ],
-          "response" : {
-            "envelope" : {
-              "code" : "int",
-              "data" : "java.lang.Void",
-              "msg" : "string"
-            }
-          }
-        }
-      },
-      "headers" : "[]",
-      "methodAnnotations" : { },
-      "parameters" : {
-        "RequestAttribute onvifActor" : {
-          "annotations" : { },
-          "required" : true,
-          "type" : "java.lang.String"
-        },
-        "RequestBody" : {
-          "annotations" : { },
-          "required" : true,
-          "type" : {
-            "ref" : "c17c8b43173739c044c88f35f07edf97439c3f3bde44faf132a88ac6cd204ca0"
-          }
-        }
-      },
-      "params" : "[]",
-      "produces" : "[]",
-      "response" : {
-        "envelope" : {
-          "code" : "int",
-          "data" : {
-            "ref" : "cf8302db0d30ddc83e04f2c1bea6e9680fdf65361cc0e56eba52aba74b1faf7d"
-          },
-          "msg" : "string"
-        }
-      }
-    },
-    "POST /api/v1/onvif/lab/device-recording/search" : {
-      "consumes" : "[]",
-      "controllerAnnotations" : {
-        "io.github.lunasaw.voglander.common.anno.TechnicalScheduler" : {
-          "category" : "MAINTENANCE"
-        }
-      },
-      "errors" : {
-        "[org.springframework.web.server.ResponseStatusException][]" : {
-          "annotations" : { },
-          "produces" : [ ],
-          "response" : {
-            "envelope" : {
-              "code" : "int",
-              "data" : "java.lang.Void",
-              "msg" : "string"
-            }
-          }
-        }
-      },
-      "headers" : "[]",
-      "methodAnnotations" : { },
-      "parameters" : {
-        "RequestAttribute onvifActor" : {
-          "annotations" : { },
-          "required" : true,
-          "type" : "java.lang.String"
-        },
-        "RequestBody" : {
-          "annotations" : { },
-          "required" : true,
-          "type" : {
-            "ref" : "b101b68554fa5bfc8e914c72a61a208e856e064047c5ca6b1386f542b1f24798"
-          }
-        }
-      },
-      "params" : "[]",
-      "produces" : "[]",
-      "response" : {
-        "envelope" : {
-          "code" : "int",
-          "data" : {
-            "items" : {
-              "ref" : "ef1f5809dc2e2e859f875f4d8efabf13bc6828a223effb2c610721737a3daa6f"
-            }
-          },
-          "msg" : "string"
-        }
-      }
-    },
-    "POST /api/v1/onvif/lab/person" : {
-      "consumes" : "[]",
-      "controllerAnnotations" : { },
-      "errors" : {
-        "[org.springframework.web.server.ResponseStatusException][]" : {
-          "annotations" : { },
-          "produces" : [ ],
-          "response" : {
-            "envelope" : {
-              "code" : "int",
-              "data" : "java.lang.Void",
-              "msg" : "string"
-            }
-          }
-        }
-      },
-      "headers" : "[]",
-      "methodAnnotations" : { },
-      "parameters" : {
-        "RequestAttribute onvifActor" : {
-          "annotations" : { },
-          "required" : true,
-          "type" : "java.lang.String"
-        },
-        "RequestParam substream" : {
-          "annotations" : { },
-          "default" : "false",
-          "required" : false,
-          "type" : "boolean"
-        }
-      },
-      "params" : "[]",
-      "produces" : "[]",
-      "response" : {
-        "envelope" : {
-          "code" : "int",
-          "data" : "java.lang.Void",
-          "msg" : "string"
-        }
-      }
-    },
-    "POST /api/v1/onvif/lab/server" : {
-      "consumes" : "[]",
-      "controllerAnnotations" : { },
-      "errors" : {
-        "[java.lang.RuntimeException][]" : {
-          "annotations" : { },
-          "produces" : [ ],
-          "response" : {
-            "envelope" : {
-              "code" : "int",
-              "data" : "java.lang.Void",
-              "msg" : "string"
-            }
-          }
-        },
-        "[org.springframework.web.server.ResponseStatusException][]" : {
-          "annotations" : { },
-          "produces" : [ ],
-          "response" : {
-            "envelope" : {
-              "code" : "int",
-              "data" : "java.lang.Void",
-              "msg" : "string"
-            }
-          }
-        }
-      },
-      "headers" : "[]",
-      "methodAnnotations" : { },
-      "parameters" : {
-        "RequestAttribute onvifActor" : {
-          "annotations" : { },
-          "required" : true,
-          "type" : "java.lang.String"
-        }
-      },
-      "params" : "[]",
-      "produces" : "[]",
-      "response" : {
-        "envelope" : {
-          "code" : "int",
-          "data" : {
-            "ref" : "90180f625de6f056ec51a3d8d07fe44b9d6372061d95e76b53fe07cea85f9254"
-          },
-          "msg" : "string"
-        }
-      }
-    },
-    "POST /api/v1/onvif/lab/server/preview/{lane}" : {
-      "consumes" : "[]",
-      "controllerAnnotations" : { },
-      "errors" : {
-        "[java.lang.RuntimeException][]" : {
-          "annotations" : { },
-          "produces" : [ ],
-          "response" : {
-            "envelope" : {
-              "code" : "int",
-              "data" : "java.lang.Void",
-              "msg" : "string"
-            }
-          }
-        },
-        "[org.springframework.web.server.ResponseStatusException][]" : {
-          "annotations" : { },
-          "produces" : [ ],
-          "response" : {
-            "envelope" : {
-              "code" : "int",
-              "data" : "java.lang.Void",
-              "msg" : "string"
-            }
-          }
-        }
-      },
-      "headers" : "[]",
-      "methodAnnotations" : { },
-      "parameters" : {
-        "PathVariable lane" : {
-          "annotations" : { },
-          "required" : true,
-          "type" : "java.lang.String"
-        },
-        "RequestAttribute onvifActor" : {
-          "annotations" : { },
-          "required" : true,
-          "type" : "java.lang.String"
-        }
-      },
-      "params" : "[]",
-      "produces" : "[]",
-      "response" : {
-        "envelope" : {
-          "code" : "int",
-          "data" : {
-            "ref" : "cf8302db0d30ddc83e04f2c1bea6e9680fdf65361cc0e56eba52aba74b1faf7d"
-          },
-          "msg" : "string"
-        }
-      }
-    },
     "POST /api/v1/playback/control" : {
       "consumes" : "[]",
       "controllerAnnotations" : { },
@@ -17497,7 +15562,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "19cdd748908b74227067d07f75a324654d4e56db1434259180927da10b2cf4a6"
+          },
           "msg" : "string"
         }
       }
@@ -17591,7 +15658,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "d91f84fdf61a94189077beee61217ba2003842e9c3b75739f8faaca6540011ae"
+          },
           "msg" : "string"
         }
       }
@@ -17644,7 +15713,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "d91f84fdf61a94189077beee61217ba2003842e9c3b75739f8faaca6540011ae"
+          },
           "msg" : "string"
         }
       }
@@ -18029,7 +16100,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "d2c1e601ea65bcd5d71d85f0a32d7d4dac50063f8e5ddf59a48c5a68a2269491"
+          },
           "msg" : "string"
         }
       }
@@ -18075,7 +16148,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "d2c1e601ea65bcd5d71d85f0a32d7d4dac50063f8e5ddf59a48c5a68a2269491"
+          },
           "msg" : "string"
         }
       }
@@ -18122,7 +16197,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "e328217ab4586c42e1e21cf13d0598e9cfa795bd8a3a047da471daea3b871691"
+          },
           "msg" : "string"
         }
       }
@@ -18179,7 +16256,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "e328217ab4586c42e1e21cf13d0598e9cfa795bd8a3a047da471daea3b871691"
+          },
           "msg" : "string"
         }
       }
@@ -18655,7 +16734,7 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : "dynamic",
           "msg" : "string"
         }
       }
@@ -18769,7 +16848,7 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : "dynamic",
           "msg" : "string"
         }
       }
@@ -18837,7 +16916,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "d2c1e601ea65bcd5d71d85f0a32d7d4dac50063f8e5ddf59a48c5a68a2269491"
+          },
           "msg" : "string"
         }
       }
@@ -18883,7 +16964,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "d2c1e601ea65bcd5d71d85f0a32d7d4dac50063f8e5ddf59a48c5a68a2269491"
+          },
           "msg" : "string"
         }
       }
@@ -18930,7 +17013,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "e328217ab4586c42e1e21cf13d0598e9cfa795bd8a3a047da471daea3b871691"
+          },
           "msg" : "string"
         }
       }
@@ -18987,7 +17072,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "e328217ab4586c42e1e21cf13d0598e9cfa795bd8a3a047da471daea3b871691"
+          },
           "msg" : "string"
         }
       }
@@ -19497,54 +17584,6 @@
         }
       }
     },
-    "PUT /api/v1/onvif/lab/device-recording/jobs/mode" : {
-      "consumes" : "[]",
-      "controllerAnnotations" : {
-        "io.github.lunasaw.voglander.common.anno.TechnicalScheduler" : {
-          "category" : "MAINTENANCE"
-        }
-      },
-      "errors" : {
-        "[org.springframework.web.server.ResponseStatusException][]" : {
-          "annotations" : { },
-          "produces" : [ ],
-          "response" : {
-            "envelope" : {
-              "code" : "int",
-              "data" : "java.lang.Void",
-              "msg" : "string"
-            }
-          }
-        }
-      },
-      "headers" : "[]",
-      "methodAnnotations" : { },
-      "parameters" : {
-        "RequestAttribute onvifActor" : {
-          "annotations" : { },
-          "required" : true,
-          "type" : "java.lang.String"
-        },
-        "RequestBody" : {
-          "annotations" : { },
-          "required" : true,
-          "type" : {
-            "ref" : "b60de7457bcbc18978f1b5fc0bc980b34c858cc94bdf82675a1504bd8672b620"
-          }
-        }
-      },
-      "params" : "[]",
-      "produces" : "[]",
-      "response" : {
-        "envelope" : {
-          "code" : "int",
-          "data" : {
-            "ref" : "832faaddc9d0c18db5b44dffbf280a6adb1c9474d71b37f0c4eef0a49ced6dd6"
-          },
-          "msg" : "string"
-        }
-      }
-    },
     "PUT /api/v1/proxy/update" : {
       "consumes" : "[]",
       "controllerAnnotations" : { },
@@ -19769,7 +17808,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "d91f84fdf61a94189077beee61217ba2003842e9c3b75739f8faaca6540011ae"
+          },
           "msg" : "string"
         }
       }
@@ -19816,7 +17857,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "85a368d6eb2d7e11bb296194b1271b301b5521deae0ec003d27b6629b7786d3d"
+          },
           "msg" : "string"
         }
       }
@@ -19880,7 +17923,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "469fb24dc937dedc295ef6a8b58351950bcb37bee90ac3e08d7ec548cc0293c9"
+          },
           "msg" : "string"
         }
       }
@@ -19944,7 +17989,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "1bffecd96e46a89f824180f9a4c92ec78b008f41b6fdf1f8dbf984f8b71ae8f5"
+          },
           "msg" : "string"
         }
       }
@@ -19997,7 +18044,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "a3a29c7b061d9a8e7ab924b4d766369abb91af7c170119489b72eaa34f69794a"
+          },
           "msg" : "string"
         }
       }
@@ -20057,7 +18106,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "54e58e48a2b6944c85d247388188cb3a6e8f799bbea5ae3748239726b02016ce"
+          },
           "msg" : "string"
         }
       }
@@ -20117,7 +18168,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "54e58e48a2b6944c85d247388188cb3a6e8f799bbea5ae3748239726b02016ce"
+          },
           "msg" : "string"
         }
       }
@@ -20159,49 +18212,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
-          "msg" : "string"
-        }
-      }
-    },
-    "PUT /business-settings/protocol-lab" : {
-      "consumes" : "[]",
-      "controllerAnnotations" : { },
-      "errors" : {
-        "[org.springframework.web.server.ResponseStatusException][]" : {
-          "annotations" : { },
-          "produces" : [ ],
-          "response" : {
-            "envelope" : {
-              "code" : "int",
-              "data" : "java.lang.Void",
-              "msg" : "string"
-            }
-          }
-        }
-      },
-      "headers" : "[]",
-      "methodAnnotations" : { },
-      "parameters" : {
-        "RequestBody" : {
-          "annotations" : { },
-          "required" : true,
-          "type" : {
-            "ref" : "5e8feecdeb2be9c23444445b61b2ab6d3ea516b99cb33ebb44a6d2493c44ca4e"
-          }
-        },
-        "RequestHeader Authorization" : {
-          "annotations" : { },
-          "required" : false,
-          "type" : "java.lang.String"
-        }
-      },
-      "params" : "[]",
-      "produces" : "[]",
-      "response" : {
-        "envelope" : {
-          "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "7b7e72567d98f93d38fd0c14f23206781e58953a2c8bb5112994bf2bbb705508"
+          },
           "msg" : "string"
         }
       }
@@ -20248,7 +18261,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "ed83fd6c715c2b7ef9c5917097f642759dc77b26f6a49d397fb1c90a4beda34e"
+          },
           "msg" : "string"
         }
       }
@@ -20620,31 +18635,6 @@
           "annotations" : { },
           "required" : false,
           "type" : "java.lang.Long"
-        }
-      }
-    },
-    "01b899baa70fb3b2e2850deaef1c2a8051377f7f0e46045842daf8e03e8e5c72" : {
-      "annotations" : { },
-      "fields" : {
-        "model" : {
-          "annotations" : { },
-          "required" : false,
-          "type" : "java.lang.String"
-        },
-        "profiles" : {
-          "annotations" : { },
-          "required" : false,
-          "type" : "int"
-        },
-        "selected" : {
-          "annotations" : { },
-          "required" : false,
-          "type" : "java.lang.String"
-        },
-        "streamResolved" : {
-          "annotations" : { },
-          "required" : false,
-          "type" : "boolean"
         }
       }
     },
@@ -21489,6 +19479,44 @@
         }
       }
     },
+    "1931586c5a07c66348cd34743d95343cdb6540d26646ade05c2d276438a55c08" : {
+      "annotations" : { },
+      "fields" : {
+        "items" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "items" : {
+              "ref" : "5991166f3f3f05db5d9e476c05400c26e63027fc8d3167894452dee3ab0b265c"
+            }
+          }
+        },
+        "observedAt" : {
+          "annotations" : {
+            "com.fasterxml.jackson.annotation.JsonFormat" : {
+              "shape" : "STRING"
+            }
+          },
+          "required" : false,
+          "type" : "java.time.Instant"
+        }
+      }
+    },
+    "19cdd748908b74227067d07f75a324654d4e56db1434259180927da10b2cf4a6" : {
+      "annotations" : { },
+      "fields" : {
+        "expiresAt" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
+        },
+        "ticket" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        }
+      }
+    },
     "1a78cf7147e7f2841422cac63985f2d4919f9d406a55d44d75c97ecb86520e78" : {
       "annotations" : { },
       "fields" : {
@@ -21544,6 +19572,16 @@
           "type" : {
             "items" : "java.lang.String"
           }
+        }
+      }
+    },
+    "1bffecd96e46a89f824180f9a4c92ec78b008f41b6fdf1f8dbf984f8b71ae8f5" : {
+      "annotations" : { },
+      "fields" : {
+        "configured" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "boolean"
         }
       }
     },
@@ -21850,6 +19888,18 @@
         },
         "node" : {
           "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        }
+      }
+    },
+    "24ca0e5894af30627c786902679054072e5f73872e0a491389226a0f8c8c27cc" : {
+      "annotations" : { },
+      "fields" : {
+        "password" : {
+          "annotations" : {
+            "com.fasterxml.jackson.annotation.JsonProperty" : { }
+          },
           "required" : false,
           "type" : "java.lang.String"
         }
@@ -22384,21 +20434,6 @@
         }
       }
     },
-    "2f6b02ef0f29555e848e29c9645b5a057311d49b9e68b9b9425e5008f74c54bf" : {
-      "annotations" : { },
-      "fields" : {
-        "enabled" : {
-          "annotations" : { },
-          "required" : false,
-          "type" : "boolean"
-        },
-        "intervalSec" : {
-          "annotations" : { },
-          "required" : false,
-          "type" : "int"
-        }
-      }
-    },
     "3019eae7cad556bbfe1b07e32f6d5469ea1c0ade880b190610c7105fa798e80b" : {
       "annotations" : { },
       "fields" : {
@@ -22411,6 +20446,51 @@
           "annotations" : { },
           "required" : false,
           "type" : "java.lang.String"
+        }
+      }
+    },
+    "32e277ed8c9baa0f4a917d4b53cf7d1a730e4e0fcbe019f2cf5c7792778f199e" : {
+      "annotations" : { },
+      "fields" : {
+        "schedulerEnabled" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "boolean"
+        }
+      }
+    },
+    "350766baddc69be2ec066698d48a1fbf03d586f3522d330e5238c51e85fbaa9b" : {
+      "annotations" : { },
+      "fields" : {
+        "complete" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "boolean"
+        },
+        "eligibleBytes" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
+        },
+        "eligibleCount" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
+        },
+        "excludedCount" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
+        },
+        "nodeId" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "revision" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
         }
       }
     },
@@ -22536,23 +20616,6 @@
           },
           "required" : false,
           "type" : "java.lang.Long"
-        }
-      }
-    },
-    "39f3efb778781a5a8d92738b3d2360027c71655f62841aac6979a9fe3fafa97e" : {
-      "annotations" : { },
-      "fields" : {
-        "address" : {
-          "annotations" : { },
-          "required" : false,
-          "type" : "java.lang.String"
-        },
-        "credentials" : {
-          "annotations" : { },
-          "required" : false,
-          "type" : {
-            "ref" : "f64847ee7cd75dbe7c3f615dc6deb8c67279980ed3892e1ddbc71392f795b319"
-          }
         }
       }
     },
@@ -23102,6 +21165,45 @@
         }
       }
     },
+    "469fb24dc937dedc295ef6a8b58351950bcb37bee90ac3e08d7ec548cc0293c9" : {
+      "annotations" : { },
+      "fields" : {
+        "businessCode" : {
+          "annotations" : {
+            "com.fasterxml.jackson.annotation.JsonInclude" : {
+              "value" : "NON_NULL"
+            }
+          },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "mapEnabled" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "boolean"
+        },
+        "ready" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "boolean"
+        },
+        "securityCodeConfigured" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "boolean"
+        },
+        "securityCodeUnreadable" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "boolean"
+        },
+        "webKey" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        }
+      }
+    },
     "494ecc686771877220012b21316a76bbec26ab2a92938eff116ccbffa8437b70" : {
       "annotations" : { },
       "fields" : {
@@ -23331,20 +21433,59 @@
         }
       }
     },
-    "4eb76bae564b0b29994178ad41ab949556ea466f92744e443d45ea09f24de42b" : {
+    "4fb8a5c98ff5a94bf260604d91be6ccd7e97c14370b152b67920d2492f28d736" : {
       "annotations" : { },
       "fields" : {
-        "firmware" : {
+        "catalogIdentity" : {
           "annotations" : { },
           "required" : false,
           "type" : "java.lang.String"
         },
-        "manufacturer" : {
+        "cities" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "int"
+        },
+        "districts" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "int"
+        },
+        "hierarchySha256" : {
           "annotations" : { },
           "required" : false,
           "type" : "java.lang.String"
         },
-        "model" : {
+        "mainlandWithoutDistricts" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "items" : "java.lang.String"
+          }
+        },
+        "missingProvinceCodes" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "items" : "java.lang.String"
+          }
+        },
+        "provinces" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "int"
+        },
+        "regionVersion" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "review" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "sourceSha256" : {
           "annotations" : { },
           "required" : false,
           "type" : "java.lang.String"
@@ -23512,6 +21653,40 @@
         }
       }
     },
+    "54e58e48a2b6944c85d247388188cb3a6e8f799bbea5ae3748239726b02016ce" : {
+      "annotations" : { },
+      "fields" : {
+        "bindings" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "items" : {
+              "ref" : "e014f704a964d43f99a3646e8ad56ff1bafb78741be09121c1afce6d27311f67"
+            }
+          }
+        },
+        "catalogIdentity" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "regionVersion" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "revision" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
+        },
+        "source" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        }
+      }
+    },
     "57e8ac57cf9e60dd7f6d5de890d5432b34a18bb8177d2fadb8f58d605260af13" : {
       "annotations" : { },
       "fields" : {
@@ -23598,6 +21773,55 @@
           "annotations" : { },
           "required" : false,
           "type" : "java.lang.String"
+        }
+      }
+    },
+    "5991166f3f3f05db5d9e476c05400c26e63027fc8d3167894452dee3ab0b265c" : {
+      "annotations" : { },
+      "fields" : {
+        "configuredCount" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.Integer"
+        },
+        "healthyCount" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.Integer"
+        },
+        "id" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "observedAt" : {
+          "annotations" : {
+            "com.fasterxml.jackson.annotation.JsonFormat" : {
+              "shape" : "STRING"
+            }
+          },
+          "required" : false,
+          "type" : "java.time.Instant"
+        },
+        "reason" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "status" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "annotations" : { },
+            "enum" : {
+              "CONFIGURED" : { },
+              "DISABLED" : { },
+              "DOWN" : { },
+              "NOT_CONFIGURED" : { },
+              "STARTING" : { },
+              "UP" : { }
+            }
+          }
         }
       }
     },
@@ -23789,6 +22013,41 @@
         }
       }
     },
+    "5c02a68007fc845285f7b5cc49a71ac98db28b389f537003607b61f78176915c" : {
+      "annotations" : { },
+      "fields" : {
+        "deletedBytes" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
+        },
+        "deletedCount" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
+        },
+        "failedCount" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
+        },
+        "nodeId" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "revision" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
+        },
+        "state" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        }
+      }
+    },
     "5c7e157036b2ef498e0ba52ddee6193881e88d80c200d5f613e852c6d52c6940" : {
       "annotations" : { },
       "fields" : {
@@ -23967,21 +22226,6 @@
         }
       }
     },
-    "620770b6e101f33fa11543e6eeb234b8f131e65fdfc05c681d6d102ddb7690c8" : {
-      "annotations" : { },
-      "fields" : {
-        "catalogName" : {
-          "annotations" : { },
-          "required" : false,
-          "type" : "java.lang.String"
-        },
-        "channelCount" : {
-          "annotations" : { },
-          "required" : false,
-          "type" : "int"
-        }
-      }
-    },
     "631eb725ccaa2a2720614d3a2cb31959f4ca9f5b5a71a7fc61803fadd1279e1f" : {
       "annotations" : { },
       "fields" : {
@@ -23998,16 +22242,6 @@
           "annotations" : { },
           "required" : false,
           "type" : "java.lang.String"
-        }
-      }
-    },
-    "6375f0deab789a4a9392a0a517b85084cdbf6d9f79998324e28ece5562e39716" : {
-      "annotations" : { },
-      "fields" : {
-        "zlmMode" : {
-          "annotations" : { },
-          "required" : false,
-          "type" : "java.lang.Boolean"
         }
       }
     },
@@ -24125,6 +22359,41 @@
       "annotations" : { },
       "fields" : {
         "sdp" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        }
+      }
+    },
+    "699e80dcc06e46cdc76cce45566900cf7cc4310e2b3b60b60a4b5e7b585a82cd" : {
+      "annotations" : { },
+      "fields" : {
+        "category" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "exampleValue" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "id" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "note" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "title" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "type" : {
           "annotations" : { },
           "required" : false,
           "type" : "java.lang.String"
@@ -25049,6 +23318,47 @@
         }
       }
     },
+    "7b7e72567d98f93d38fd0c14f23206781e58953a2c8bb5112994bf2bbb705508" : {
+      "annotations" : { },
+      "fields" : {
+        "allowedSubnets" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "items" : "java.lang.String"
+          }
+        },
+        "discoveryEnabled" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "boolean"
+        },
+        "limitToDeploymentSubnets" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "boolean"
+        },
+        "updatedAt" : {
+          "annotations" : {
+            "com.fasterxml.jackson.annotation.JsonFormat" : {
+              "shape" : "STRING"
+            }
+          },
+          "required" : false,
+          "type" : "java.time.Instant"
+        },
+        "usingDeploymentDefaults" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "boolean"
+        },
+        "version" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
+        }
+      }
+    },
     "7bba91cf008c02cb73707e793ee7511a990ffb5b0bb863372d4f8bdfdba5d47c" : {
       "annotations" : { },
       "fields" : {
@@ -25399,6 +23709,36 @@
         }
       }
     },
+    "85a368d6eb2d7e11bb296194b1271b301b5521deae0ec003d27b6629b7786d3d" : {
+      "annotations" : { },
+      "fields" : {
+        "automatic" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "boolean"
+        },
+        "enabled" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "boolean"
+        },
+        "nodeId" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "retentionDays" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "int"
+        },
+        "revision" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
+        }
+      }
+    },
     "870c8fec1f2002269419a79693e1910f7d3f130f1f107082cde6b2520e1f689c" : {
       "annotations" : { },
       "fields" : {
@@ -25542,51 +23882,6 @@
         }
       }
     },
-    "8ed18f88ab14bfea6a2d841219881408dec8e5b8c4200e98774c6df47b0ec200" : {
-      "annotations" : { },
-      "fields" : {
-        "clientId" : {
-          "annotations" : { },
-          "required" : false,
-          "type" : "java.lang.String"
-        },
-        "clientPassword" : {
-          "annotations" : { },
-          "required" : false,
-          "type" : "java.lang.String"
-        },
-        "expires" : {
-          "annotations" : { },
-          "required" : false,
-          "type" : "int"
-        },
-        "serverDomain" : {
-          "annotations" : { },
-          "required" : false,
-          "type" : "java.lang.String"
-        },
-        "serverId" : {
-          "annotations" : { },
-          "required" : false,
-          "type" : "java.lang.String"
-        },
-        "serverIp" : {
-          "annotations" : { },
-          "required" : false,
-          "type" : "java.lang.String"
-        },
-        "serverPort" : {
-          "annotations" : { },
-          "required" : false,
-          "type" : "java.lang.Integer"
-        },
-        "transport" : {
-          "annotations" : { },
-          "required" : false,
-          "type" : "java.lang.String"
-        }
-      }
-    },
     "8fbd1fed905df4d9b75bb3cd4a9d3e18bfabd60c7bfe5810ff43f00e2a4ceda2" : {
       "annotations" : { },
       "fields" : {
@@ -25624,31 +23919,6 @@
           "annotations" : { },
           "required" : false,
           "type" : "java.lang.String"
-        }
-      }
-    },
-    "90180f625de6f056ec51a3d8d07fe44b9d6372061d95e76b53fe07cea85f9254" : {
-      "annotations" : { },
-      "fields" : {
-        "configured" : {
-          "annotations" : { },
-          "required" : false,
-          "type" : "boolean"
-        },
-        "endpoint" : {
-          "annotations" : { },
-          "required" : false,
-          "type" : "java.lang.String"
-        },
-        "owned" : {
-          "annotations" : { },
-          "required" : false,
-          "type" : "boolean"
-        },
-        "running" : {
-          "annotations" : { },
-          "required" : false,
-          "type" : "boolean"
         }
       }
     },
@@ -25938,26 +24208,6 @@
           "annotations" : { },
           "required" : false,
           "type" : "java.lang.Double"
-        }
-      }
-    },
-    "96853e7aeffdd7f5f7ae74988328164f91f8db0e084671be093fe07e9e7d3038" : {
-      "annotations" : { },
-      "fields" : {
-        "alarmType" : {
-          "annotations" : { },
-          "required" : false,
-          "type" : "int"
-        },
-        "channelId" : {
-          "annotations" : { },
-          "required" : false,
-          "type" : "java.lang.String"
-        },
-        "priority" : {
-          "annotations" : { },
-          "required" : false,
-          "type" : "int"
         }
       }
     },
@@ -26738,6 +24988,46 @@
           "annotations" : { },
           "required" : false,
           "type" : "java.lang.Integer"
+        }
+      }
+    },
+    "a3a29c7b061d9a8e7ab924b4d766369abb91af7c170119489b72eaa34f69794a" : {
+      "annotations" : { },
+      "fields" : {
+        "deviceId" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "passwordConfigured" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "boolean"
+        },
+        "revision" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "serverHost" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "serverId" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "serverPort" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "int"
+        },
+        "state" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
         }
       }
     },
@@ -27945,26 +26235,6 @@
         }
       }
     },
-    "bff5ffc5d99e44b1fedc74017899437357408d0808daac3741ce2a28c3654837" : {
-      "annotations" : { },
-      "fields" : {
-        "ffmpegPath" : {
-          "annotations" : { },
-          "required" : false,
-          "type" : "java.lang.String"
-        },
-        "mediaFile" : {
-          "annotations" : { },
-          "required" : false,
-          "type" : "java.lang.String"
-        },
-        "zlmMode" : {
-          "annotations" : { },
-          "required" : false,
-          "type" : "java.lang.Boolean"
-        }
-      }
-    },
     "c0fa9d64c85a03cd63987d1aec95df54a5506ed40fc5a4d45640eae2a443b81c" : {
       "annotations" : { },
       "fields" : {
@@ -27989,6 +26259,20 @@
           "annotations" : { },
           "required" : false,
           "type" : "java.lang.String"
+        }
+      }
+    },
+    "c120ea7ac7c15c4d264602779d9a2844db7a708b27f5e6b30521c4db3c935bd3" : {
+      "annotations" : { },
+      "fields" : {
+        "items" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "items" : {
+              "ref" : "ed83fd6c715c2b7ef9c5917097f642759dc77b26f6a49d397fb1c90a4beda34e"
+            }
+          }
         }
       }
     },
@@ -28186,6 +26470,49 @@
         }
       }
     },
+    "cb6e52ac570f6df8f42a8d70b54760f782083ae5282f21adbfa247e0d3769548" : {
+      "annotations" : { },
+      "fields" : {
+        "items" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "items" : {
+              "ref" : "e5781c294c37ff501b5dfff4db57bc1bf083ec2687e4764b61c598063bbeb392"
+            }
+          }
+        },
+        "nextCursor" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        }
+      }
+    },
+    "cc29a92464dc0388334f6605caf2676c6035afba7da3658b86cfcd849c4ac861" : {
+      "annotations" : { },
+      "fields" : {
+        "items" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "items" : {
+              "ref" : "699e80dcc06e46cdc76cce45566900cf7cc4310e2b3b60b60a4b5e7b585a82cd"
+            }
+          }
+        },
+        "schemaVersion" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "int"
+        },
+        "source" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        }
+      }
+    },
     "cc9e903d9d96d32890dd6486e32fe3aa454e5bb82bd8e69eec61417b13e60806" : {
       "annotations" : { },
       "fields" : {
@@ -28273,6 +26600,36 @@
           "annotations" : { },
           "required" : false,
           "type" : "java.lang.String"
+        }
+      }
+    },
+    "ce29749700de002c02c0a16643f3000da7d957b3003ecc55acff19417ef1e54c" : {
+      "annotations" : { },
+      "fields" : {
+        "complete" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "boolean"
+        },
+        "indexedBytes" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
+        },
+        "nodeId" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "totalBytes" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
+        },
+        "usableBytes" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
         }
       }
     },
@@ -28586,6 +26943,36 @@
         }
       }
     },
+    "d2c1e601ea65bcd5d71d85f0a32d7d4dac50063f8e5ddf59a48c5a68a2269491" : {
+      "annotations" : { },
+      "fields" : {
+        "acceptedUntilEpochMs" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.Long"
+        },
+        "compressedBytes" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
+        },
+        "state" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "ticket" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "zipSha256" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        }
+      }
+    },
     "d4188a9c74383d8a20994b4cc1543e2532dc88e4fb2d46f99e96a59b160a2c93" : {
       "annotations" : { },
       "fields" : {
@@ -28748,6 +27135,118 @@
           "type" : "java.lang.String"
         },
         "stream" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        }
+      }
+    },
+    "d7d6dfd71f937fdb099861244442bf976a3d06cc271239e64a8c91973487aee6" : {
+      "annotations" : { },
+      "fields" : {
+        "bindingRevision" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
+        },
+        "cameras" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "items" : {
+              "ref" : "e014f704a964d43f99a3646e8ad56ff1bafb78741be09121c1afce6d27311f67"
+            }
+          }
+        },
+        "catalogIdentity" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "mapDeviceIds" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "items" : "java.lang.String"
+          }
+        },
+        "mapWindowFull" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "boolean"
+        },
+        "path" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "items" : {
+              "ref" : "78f28d9d4b77ac03c41acc81706136cba51c1da8bd2c8655ec91835ff50b432f"
+            }
+          }
+        },
+        "regionVersion" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        }
+      }
+    },
+    "d91f84fdf61a94189077beee61217ba2003842e9c3b75739f8faaca6540011ae" : {
+      "annotations" : { },
+      "fields" : {
+        "channelId" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "days" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "items" : "java.lang.Integer"
+          }
+        },
+        "deviceId" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "enabled" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "boolean"
+        },
+        "end" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "id" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
+        },
+        "protocol" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "revision" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
+        },
+        "start" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "state" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "zoneId" : {
           "annotations" : { },
           "required" : false,
           "type" : "java.lang.String"
@@ -29124,6 +27623,57 @@
         }
       }
     },
+    "e328217ab4586c42e1e21cf13d0598e9cfa795bd8a3a047da471daea3b871691" : {
+      "annotations" : { },
+      "fields" : {
+        "manifestSha256" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "pluginId" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "profiles" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "items" : "java.lang.String"
+          }
+        },
+        "revision" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
+        },
+        "state" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "updatedAt" : {
+          "annotations" : {
+            "com.fasterxml.jackson.annotation.JsonFormat" : {
+              "shape" : "STRING"
+            }
+          },
+          "required" : false,
+          "type" : "java.time.Instant"
+        },
+        "version" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "zipSha256" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        }
+      }
+    },
     "e51cc272c3904fee847a85fb74a27df0c9398b4e3dfab39f59f61fda58e8aee6" : {
       "annotations" : { },
       "fields" : {
@@ -29143,6 +27693,94 @@
           "type" : "long"
         },
         "total" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
+        }
+      }
+    },
+    "e5781c294c37ff501b5dfff4db57bc1bf083ec2687e4764b61c598063bbeb392" : {
+      "annotations" : { },
+      "fields" : {
+        "createdAtMs" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
+        },
+        "definitionState" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "annotations" : { },
+            "enum" : {
+              "DISABLED" : { },
+              "ENABLED" : { }
+            }
+          }
+        },
+        "executionState" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "annotations" : { },
+            "enum" : {
+              "DISABLED" : { },
+              "ELIGIBLE" : { },
+              "SCHEDULER_DISABLED" : { },
+              "WAITING_FOR_DEVICES" : { }
+            }
+          }
+        },
+        "intervalSeconds" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "int"
+        },
+        "lastEvaluatedAtMs" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.Long"
+        },
+        "ownerId" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
+        },
+        "regionCode" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "regionPath" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "items" : {
+              "ref" : "78f28d9d4b77ac03c41acc81706136cba51c1da8bd2c8655ec91835ff50b432f"
+            }
+          }
+        },
+        "regionVersion" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "revision" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
+        },
+        "ruleId" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "taskName" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "updatedAtMs" : {
           "annotations" : { },
           "required" : false,
           "type" : "long"
@@ -29295,6 +27933,45 @@
           "annotations" : { },
           "required" : false,
           "type" : "java.lang.String"
+        }
+      }
+    },
+    "ed83fd6c715c2b7ef9c5917097f642759dc77b26f6a49d397fb1c90a4beda34e" : {
+      "annotations" : { },
+      "fields" : {
+        "key" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "source" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "type" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "updatedAt" : {
+          "annotations" : {
+            "com.fasterxml.jackson.annotation.JsonFormat" : {
+              "shape" : "STRING"
+            }
+          },
+          "required" : false,
+          "type" : "java.time.Instant"
+        },
+        "value" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "boolean"
+        },
+        "version" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
         }
       }
     },

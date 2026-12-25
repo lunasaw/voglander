@@ -31,17 +31,10 @@ import java.util.stream.Collectors;
 
 /**
  * Stage 3 — 响应上级平台的目录/信息/状态查询。
- * <p>
- * 框架要求此 Bean 唯一（{@code ObjectProvider#getIfUnique()}）。
- * Lab 模式（{@code voglander.protocol-lab.enabled=true}）时由 LabQueryListener 替代，
- * 本 Bean 不注册，避免唯一约束冲突。
- * </p>
  */
 @Slf4j
 @Component
-@ConditionalOnExpression(
-    "${sip.client.enabled:false} and not ${voglander.protocol-lab.enabled:false}"
-)
+@ConditionalOnExpression("${sip.client.enabled:false}")
 public class CascadeQueryHandler implements QueryListener {
 
     @Autowired(required = false)

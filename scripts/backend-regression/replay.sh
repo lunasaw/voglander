@@ -21,7 +21,8 @@ readonly export_snapshot
 docker image inspect "$VGL_RUNTIME" --format '{{.Id}}' > "$out/runtime.id"
 python3 -B "$here/inventory.py" "$out/routes.json"
 python3 -B "$here/runner/run.py" --commit "$TESTED_COMMIT" --jar "$VGL_JAR" \
-    --sha256 "$VGL_SHA" --newman "$VGL_NEWMAN" --out "$out/main"
+    --sha256 "$VGL_SHA" --newman "$VGL_NEWMAN" --out "$out/main" \
+    --only business,media,cloud,onvif-repro
 for name in map edge; do
     bash "$here/$name/replay.sh" "$out/$name" > "$out/$name.log" 2>&1 || {
         echo "Failed: $name" >&2

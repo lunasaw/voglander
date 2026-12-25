@@ -28,11 +28,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import io.github.lunasaw.voglander.client.service.device.Gb28181DeviceCommandService;
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.config.properties.VoglanderSipClientProperties;
-import io.github.lunasaw.voglander.intergration.wrapper.gb28181.lab.LabChannelHolder;
-import io.github.lunasaw.voglander.intergration.wrapper.gb28181.lab.LabMediaPushService;
-import io.github.lunasaw.voglander.intergration.wrapper.gb28181.lab.LabSipClient;
 import io.github.lunasaw.voglander.service.live.MediaPlayService;
-import io.github.lunasaw.voglander.service.live.dto.LivePlayDTO;
 import io.github.lunasaw.voglander.web.ApplicationWeb;
 
 /** Public CI checks the evidence writer. The private HTTP suite has its own explicit Surefire selector. */
@@ -60,24 +56,16 @@ class ApifoxContractTest {
 
     /** Explicit private-contract suite. No target URL or credentials are accepted from callers. */
     @SpringBootTest(classes = ApplicationWeb.class, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {
-            "voglander.protocol-lab.enabled=true", "voglander.protocol-lab.managed-local=true",
-            "voglander.tianyan.enabled=false"
-        })
+        properties = { "voglander.tianyan.enabled=false" })
     static class Business extends PairedHttpSupport {
         private static final String ROLE = "pair:role:";
-        private static final String LAB = "pair:gb:";
         private static final String LIST = "/system/role/list?name=" + URLEncoder.encode("巡检", StandardCharsets.UTF_8)
             + "&pageNum=1&pageSize=10";
         private static final String ROLE_ROOT = "/system/role";
-        private static final String LAB_ROOT = "/api/v1/lab/client/platform";
         private final Set<Integer> displaced = new HashSet<>();
 
         @Autowired VoglanderSipClientProperties client;
         @MockitoBean Gb28181DeviceCommandService commands;
-        @MockitoBean LabMediaPushService push;
-        @MockitoBean LabSipClient sip;
-        @Autowired LabChannelHolder channels;
         @MockitoBean MediaPlayService media;
 
         @Test
@@ -276,31 +264,6 @@ class ApifoxContractTest {
         }
 
         @Test
-        void failedProtocolLabSaveLeavesOriginalValue() throws Exception {
-            var path = "/business-settings/protocol-lab";
-            var key = "page:BusinessSettings:labOn";
-            var original = http.json(key, "GET", path, admin, null);
-            assertEquals(http.expected(key).get("data"), original.get("data"));
-            String query = "SELECT COUNT(*) FROM tb_business_setting_kv WHERE setting_key='protocolLabEnabled'";
-            assertEquals(0, count(query));
-            jdbc.execute("""
-                CREATE TRIGGER isolated_lab_write BEFORE INSERT ON tb_business_setting_kv
-                WHEN NEW.setting_key='protocolLabEnabled'
-                BEGIN SELECT RAISE(ABORT,'synthetic write error'); END
-                """);
-            try {
-                var request = Map.of("enabled", !original.getJSONObject("data").getBoolean("enabled"));
-                var failed = http.send("page:BusinessSettings:labFailure", "PUT", path, admin, request);
-                http.matches(failed);
-                assertEquals(true, failed.trace().get("noStore"));
-                assertEquals(0, count(query));
-            } finally {
-                jdbc.execute("DROP TRIGGER isolated_lab_write");
-            }
-            assertEquals(original, http.json(key, "GET", path, admin, null));
-        }
-
-        @Test
         void damagedOnvifSettingIsNotSilentlyReplaced() throws Exception {
             String path = "/business-settings/onvif-network";
             String key = "component:OnvifNetworkSettings:";
@@ -321,55 +284,6 @@ class ApifoxContractTest {
                 jdbc.update("DELETE FROM tb_onvif_network_setting WHERE id=1");
             }
             http.exact(key + "defaults", "GET", path, admin, null);
-        }
-
-        @Test
-        void labPlaybackRejectsConcurrentAndInactiveReaders() throws Exception {
-            var path = LAB_ROOT + "/media.flv";
-            var command = LAB_ROOT + "/command";
-            var source = "sample:547581539";
-            var action = "preview:547579764";
-            var bytes = http.binary(source, "video/x-flv");
-            var device = client.getClientId();
-            var channel = channels.channelIdOf(device, 1);
-            var stream = "gb_live_" + device + "_" + channel;
-            var live = new LivePlayDTO();
-            live.setStreamId(stream);
-            when(media.startLive(argThat(dto -> device.equals(dto.getDeviceId()) && channel.equals(dto.getChannelId()))))
-                .thenReturn(live);
-            http.exact(LAB + "noPlayback", "GET", path, admin, null);
-            var reading = new CountDownLatch(1);
-            var release = new CountDownLatch(1);
-            var upstream = HttpServer.create(new InetSocketAddress("127.0.0.1", 18082), 1);
-            upstream.createContext("/rtp/" + stream + ".live.flv", exchange -> {
-                try (exchange) {
-                    exchange.sendResponseHeaders(200, bytes.length);
-                    reading.countDown();
-                    if (release.await(3, TimeUnit.SECONDS)) exchange.getResponseBody().write(bytes);
-                } catch (InterruptedException interrupted) {
-                    Thread.currentThread().interrupt();
-                }
-            });
-            upstream.start();
-            try {
-                http.exact(action, "POST", command, admin, http.cases.body(action, 441341721));
-                var first = new FutureTask<>(() -> http.send(source, "GET", path, admin, null));
-                new Thread(first, "isolated-flv-reader").start();
-                try {
-                    assertTrue(reading.await(5, TimeUnit.SECONDS));
-                    http.exact(LAB + "busy", "GET", path, admin, null);
-                } finally {
-                    release.countDown();
-                }
-                http.checkBytes(first.get(5, TimeUnit.SECONDS), "video/x-flv", bytes);
-                verify(media).keepAlive(stream);
-                http.exact(action, "POST", command, admin, http.cases.body(action, 441341722));
-                verify(media).closeStream(stream);
-                verify(push).stop();
-            } finally {
-                upstream.stop(0);
-            }
-            http.exact(LAB + "noPlayback", "GET", path, admin, null);
         }
     }
 }

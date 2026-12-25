@@ -38,7 +38,7 @@ import org.springframework.util.StringUtils;
 
 /** Missing, false and unrecognized values retain the original SDK handlers. */
 @Configuration(proxyBeanMethods = false)
-@ConditionalOnExpression("${sip.client.enabled:false} and not ${voglander.protocol-lab.enabled:false}")
+@ConditionalOnExpression("${sip.client.enabled:false}")
 @ConditionalOnProperty(name = "voglander.cascade.query-details-enabled", havingValue = "true")
 @RequiredArgsConstructor
 class CascadeQueryDetails {

@@ -5,7 +5,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.lunasaw.voglander.manager.domaon.dto.UserDTO;
 import io.github.lunasaw.voglander.manager.service.AuthService;
 import io.github.lunasaw.voglander.web.aspect.ControllerExceptionLogAspect;
-import io.github.lunasaw.voglander.web.config.ProtocolLabRuntimeSettings;
 import io.github.lunasaw.voglander.web.exception.GlobalExceptionHandler;
 import io.github.lunasaw.voglander.web.interceptor.JwtAuthInterceptor;
 import java.io.IOException;
@@ -23,7 +22,6 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.servlet.HandlerInterceptor;
-import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -56,17 +54,6 @@ final class StateContract {
         proxy.setProxyTargetClass(true);
         proxy.addAspect(new ControllerExceptionLogAspect());
         return new StateContract(proxy.getProxy(), new JwtAuthInterceptor(auth()));
-    }
-
-    static StateContract lab(Object controller, ProtocolLabRuntimeSettings settings, AuthService auth) throws IOException {
-        // The lab guard is registered before the generic API guard, including for anonymous requests.
-        class Guards extends InterceptorRegistry {
-            HandlerInterceptor guard() {
-                settings.addInterceptors(this);
-                return (HandlerInterceptor) getInterceptors().get(0);
-            }
-        }
-        return new StateContract(controller, new Guards().guard(), new JwtAuthInterceptor(auth));
     }
 
     StateContract(Object controller, HandlerInterceptor... guards) throws IOException {
@@ -123,9 +110,6 @@ final class StateContract {
         var body = JSON.readTree(response.getContentAsByteArray());
         assertEquals(input.required("code"), body.required("code"), () -> key + " " + body);
         if (response.getStatus() >= 400) assertTrue(body.path("data").isMissingNode() || body.path("data").isNull());
-        if (key.startsWith("managed-") && response.getStatus() == 403) {
-            assertEquals("Protocol lab unavailable", body.required("msg").textValue());
-        }
         return body;
     }
 

@@ -166,37 +166,34 @@ class InternalProtocolContractTest {
     @Test
     void eventDeliveryPreservesOrderAndDisconnectReleasesSubscriber() throws Exception {
         var auth = mock(AuthService.class);
-        when(auth.getUserByToken("qaToken")).thenReturn(member(1, "Media:Onvif:List"));
         when(auth.getUserByToken("qaMemberToken")).thenReturn(member(2));
         var policy = spy(new SseDeliveryAuthorizer());
         var bus = new LocalSseEventBus(policy);
         var http = mvc(new SseController(bus, new AuthenticatedUserResolver(auth)));
-        for (int i = 3; i <= 4; i++) {
-            var step = steps.required("9186990-" + i);
-            var result = http.perform(input(step)).andReturn();
-            check(step, result);
-            assertTrue(result.getRequest().isAsyncStarted());
-            String topic = i == 3 ? "onviflab.trace" : "device";
-            var first = new SseEvent(topic, Map.of("actorId", "1", "sequence", 101));
-            var second = new SseEvent(topic, Map.of("actorId", "1", "sequence", 102));
-            bus.publish(new SseEvent(i == 3 ? topic : "other", Map.of("actorId", "stranger")));
-            assertEquals(0, result.getResponse().getContentAsByteArray().length);
-            bus.publish(first);
-            bus.publish(second);
-            var subscription = ArgumentCaptor.forClass(SseSubscriptionContext.class);
-            verify(policy).allow(subscription.capture(), same(first));
-            assertEquals(i == 3 ? "1" : "2", subscription.getValue().getUserId());
-            assertEquals(i == 3 ? Set.of(topic) : Set.of(topic, "live"), subscription.getValue().getTopics());
-            var response = result.getResponse();
-            assertTrue(response.getContentType().startsWith("text/event-stream"));
-            String stream = response.getContentAsString();
-            assertTrue(stream.contains("event:" + topic));
-            assertTrue(stream.indexOf("\"sequence\":101") >= 0 && stream.indexOf("\"sequence\":102") > stream.indexOf("\"sequence\":101"));
-            result.getRequest().getAsyncContext().complete();
-            clearInvocations(policy);
-            bus.publish(first);
-            verifyNoInteractions(policy);
-        }
+        var step = steps.required("9186990-4");
+        var result = http.perform(input(step)).andReturn();
+        check(step, result);
+        assertTrue(result.getRequest().isAsyncStarted());
+        String topic = "device";
+        var first = new SseEvent(topic, Map.of("actorId", "1", "sequence", 101));
+        var second = new SseEvent(topic, Map.of("actorId", "1", "sequence", 102));
+        bus.publish(new SseEvent("other", Map.of("actorId", "stranger")));
+        assertEquals(0, result.getResponse().getContentAsByteArray().length);
+        bus.publish(first);
+        bus.publish(second);
+        var subscription = ArgumentCaptor.forClass(SseSubscriptionContext.class);
+        verify(policy).allow(subscription.capture(), same(first));
+        assertEquals("2", subscription.getValue().getUserId());
+        assertEquals(Set.of(topic, "live"), subscription.getValue().getTopics());
+        var response = result.getResponse();
+        assertTrue(response.getContentType().startsWith("text/event-stream"));
+        String stream = response.getContentAsString();
+        assertTrue(stream.contains("event:" + topic));
+        assertTrue(stream.indexOf("\"sequence\":101") >= 0 && stream.indexOf("\"sequence\":102") > stream.indexOf("\"sequence\":101"));
+        result.getRequest().getAsyncContext().complete();
+        clearInvocations(policy);
+        bus.publish(first);
+        verifyNoInteractions(policy);
     }
 
     private MockHttpServletRequestBuilder peerStep(int i) {
@@ -276,26 +273,6 @@ class InternalProtocolContractTest {
         }
         verify(store, times(2)).prepare(eq(stored.get()));
         verify(node).proof(eq(stored.get().upper()));
-    }
-
-    /** #495. Reproduce with the controller aspect and global exception mapping present. */
-    @Test
-    void subscriptionRejectsMissingRoleBeforeRegistration() throws Exception {
-        var auth = mock(AuthService.class);
-        when(auth.getUserByToken("qaMemberToken")).thenReturn(member(2));
-        var bus = mock(SseEventBus.class);
-        var http = mvc(new SseController(bus, new AuthenticatedUserResolver(auth)));
-        for (int i = 1; i <= 2; i++) {
-            var step = steps.required("9186990-" + i);
-            var result = http.perform(input(step)).andReturn();
-            verifyNoInteractions(bus);
-            check(step, result);
-        }
-        var denied = steps.required("9186990-2");
-        var eventSource = http.perform(input(denied).accept("text/event-stream")).andReturn();
-        check(denied, eventSource);
-        assertTrue(eventSource.getResponse().getContentType().startsWith("application/json"));
-        verifyNoInteractions(bus);
     }
 
     /** #496. Run the entire sequence including readbacks even if one HTTP assertion fails. */

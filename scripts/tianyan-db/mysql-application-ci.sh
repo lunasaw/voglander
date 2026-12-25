@@ -19,7 +19,7 @@ export TY_BASE_URL=http://127.0.0.1:28281 TY_FULL_FIXTURE=1 TY_CHECK_ROUTE_MODES
 (
   cd "$runtime"
   exec env VOG_JWT_SECRET="$(openssl rand -hex 32)" java -Duser.home="$runtime/home" -jar "$TY_JAR" \
-    --spring.profiles.active=dev,repo,inte,lab --server.address=127.0.0.1 --server.port=28281 \
+    --spring.profiles.active=dev,repo,inte --server.address=127.0.0.1 --server.port=28281 \
     "--spring.data.redis.port=$TY_REDIS_PORT" "--gateway.gb28181.store.redis.port=$TY_REDIS_PORT" \
     --spring.datasource.dynamic.datasource.master.driver-class-name=com.mysql.cj.jdbc.Driver \
     "--spring.datasource.dynamic.datasource.master.url=jdbc:mysql://127.0.0.1:$TY_MYSQL_PORT/tianyan_smoke?sslMode=DISABLED&allowPublicKeyRetrieval=true&serverTimezone=UTC" \
@@ -27,15 +27,15 @@ export TY_BASE_URL=http://127.0.0.1:28281 TY_FULL_FIXTURE=1 TY_CHECK_ROUTE_MODES
     --spring.datasource.dynamic.datasource.master.password=local-ci-fixture \
     --local.sip.server.ip=127.0.0.1 --local.sip.server.listen-ip=127.0.0.1 --local.sip.server.port=25860 \
     --local.sip.client.enabled=false --local.sip.client.port=25861 --local.gateway.node-id=tianyan-isolated-mysql \
-    --voglander.protocol-lab.enabled=false --voglander.tianyan.enabled=true --voglander.tianyan.actor-ids=1,2 \
+    --voglander.tianyan.enabled=true --voglander.tianyan.actor-ids=1,2 \
     --voglander.tianyan.fixed-fixture-enabled=true --voglander.tianyan.sample-period-seconds=2 \
     --voglander.task.enabled=true --voglander.task.runtime-enabled=true
 ) >"$runtime/backend.log" 2>&1 & pid=$!
 for i in {1..65}; do
-  curl --fail --silent --max-time 2 "$TY_BASE_URL/lab-e2e/index.html" >/dev/null && break
+  curl --fail --silent --max-time 2 "$TY_BASE_URL/api/v1/health" >/dev/null && break
   sleep 1
 done
-curl --fail --silent --max-time 2 "$TY_BASE_URL/lab-e2e/index.html" >/dev/null
+curl --fail --silent --max-time 2 "$TY_BASE_URL/api/v1/health" >/dev/null
 login() {
   jq -nc --arg u "$1" --arg p "$2" '{username:$u,password:$p}' |
     curl --fail --silent -H 'Content-Type: application/json' --data-binary @- "$TY_BASE_URL/auth/login" |

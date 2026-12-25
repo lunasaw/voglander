@@ -253,7 +253,6 @@ class OnvifWorkflowContractTest {
             previews.remove(i.getArgument(1, String.class), i.getArgument(0, String.class));
             return null;
         }).when(media).stop(any(), any(), any());
-        when(media.labArchiveOnline(eq(NODE), anyString(), anyString())).thenReturn(true);
         return media;
     }
 
@@ -297,23 +296,18 @@ class OnvifWorkflowContractTest {
         var beans = new DefaultListableBeanFactory();
         if (archive != null) beans.registerSingleton("archive", archive);
         var provider = beans.getBeanProvider(CloudRecordingService.class);
-        var cloud = new OnvifLabCloudRecorder(provider);
         var enrollment = new OnvifEnrollment(network, media, soap, registry, "");
-        var lab = new OnvifLab(network, soap, sse, ptz, events, media,
-            cloud, NODE, simulator, RTSP + "main", RTSP + "sub");
-        var labArchive = new OnvifLabDeviceArchive(lab, recording, media, simulator, NODE,
-            labRoot == null ? "" : labRoot.toString(), 18554, 11935);
         var node = new MediaNodeController();
         setField(node, "mediaNodeManager", mediaNodes);
         setField(node, "mediaNodeWebAssembler", new MediaNodeWebAssembler());
         var login = new AuthController();
         setField(login, "authService", auth);
         var controllers = new ArrayList<>(List.of(advised(login), advised(node), new OnvifNetworkSettingsController(auth, policy), presence,
-            new OnvifController(network, registry, media, soap, lab, enrollment),
+            new OnvifController(network, registry, media, soap, enrollment),
             new OnvifPtzController(registry, ptz), new OnvifDeviceRecordingController(recording),
             new OnvifEventController(registry, events),
             new OnvifCredentialDiscovery(credentials, media, network, registry, enrollment, soap),
-            labArchive, new OnvifLabCloudRecordingController(lab, cloud), new OnvifCloudRecordingController(registry, network, soap, provider)));
+            new OnvifCloudRecordingController(registry, network, soap, provider)));
         if (archive != null) controllers.add(new CloudRecordingController(archive));
         try {
             new WebApplicationContextRunner().withUserConfiguration(Routes.class).withPropertyValues("token.header=Authorization")
@@ -327,7 +321,6 @@ class OnvifWorkflowContractTest {
                     for (int scenario : scenarios) {
                         for (JsonNode step : cases.required(Integer.toString(scenario))) {
                             requestStep(mvc, scenario, step);
-                            if (step.get("route").asText().equals("DELETE /api/v1/onvif/lab/server")) labArchive.expire();
                         }
                         assertTrue(sessions.isEmpty());
                         assertTrue(nodes.isEmpty() && cameras.isEmpty() && assets.isEmpty());
@@ -335,9 +328,7 @@ class OnvifWorkflowContractTest {
                     }
                 });
         } finally {
-            labArchive.cleanup();
             enrollment.close();
-            lab.shutdown();
         }
     }
 
@@ -566,10 +557,10 @@ class OnvifWorkflowContractTest {
     }
 
     @Test
-    void rejectMissingCameraInvalidInputAndUnavailableLab() {
-        run("", false, 9147920, 9147921, 9147922, 9147923, 9147924, 9147925, 9147926);
+    void rejectMissingCameraAndInvalidInput() {
+        run("", false, 9147920, 9147921, 9147922, 9147923, 9147924);
         verifyNoInteractions(sdk);
-        assertEquals(74, calls.size());
+        assertEquals(52, calls.size());
     }
 
     @Test
@@ -858,64 +849,5 @@ class OnvifWorkflowContractTest {
                 return child;
             });
         });
-    }
-
-    private void assertLabStopped(int processes) {
-        assertEquals(processes, children.size());
-        for (var process : children) {
-            assertFalse(process.isAlive());
-            verify(process).destroy();
-        }
-        var events = org.mockito.ArgumentCaptor.forClass(SseEvent.class);
-        verify(sse, atLeast(2)).publish(events.capture());
-        var trace = events.getAllValues();
-        assertEquals("Start", JSON.valueToTree(trace.get(0).getData()).path("step").asText());
-        assertEquals("Stop", JSON.valueToTree(trace.get(trace.size() - 1).getData()).path("step").asText());
-        for (var event : trace) {
-            assertEquals("onviflab.trace", event.getTopic());
-            var data = JSON.valueToTree(event.getData());
-            assertEquals("1", data.path("actorId").asText());
-            assertTrue(data.required("success").booleanValue());
-        }
-    }
-
-    @Test
-    void labOwnershipClientControlPreviewAndStop(@TempDir Path root) throws Exception {
-        try (var processes = labPeers(root); var devices = eventsPeer(); var cams = ptzPeer(new HashMap<>())) {
-            run("127.0.0.1/32", true, 9148031);
-            assertEquals(1, processes.constructed().size());
-            assertEquals(1, devices.constructed().size());
-            assertFalse(cams.constructed().isEmpty());
-        }
-        assertLabStopped(1);
-        // The two person detection steps are outside this acceptance.
-        assertEquals(17, calls.size());
-    }
-
-    @Test
-    void labCloudArchiveReleaseAndTicket(@TempDir Path root) throws Exception {
-        cloudPeer(root);
-        try (var processes = labPeers(root); var clock = mockStatic(Instant.class, CALLS_REAL_METHODS)) {
-            clock.when(Instant::now).thenReturn(CLOCK.instant());
-            run("127.0.0.1/32", true, 9148032);
-            assertEquals(1, processes.constructed().size());
-        }
-        verify(archive).startOnvif(anyString(), anyString());
-        assertTrue(recording.isEmpty());
-        assertLabStopped(1);
-        assertEquals(25, calls.size());
-    }
-
-    @Test
-    void labLocalRecordingPublishPlaybackAndCleanUp(@TempDir Path root) throws Exception {
-        try (var processes = labPeers(root); var devices = archivePeer()) {
-            run("127.0.0.1/32", true, 9148033);
-            assertEquals(3, processes.constructed().size());
-            assertFalse(devices.constructed().isEmpty());
-        }
-        assertLabStopped(3);
-        assertNotNull(recordingFile);
-        assertFalse(Files.exists(recordingFile.getParent()));
-        assertEquals(25, calls.size());
     }
 }

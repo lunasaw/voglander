@@ -60,11 +60,10 @@ public class OnvifDeviceRecording {
     }
 
     OnvifMedia.Preview play(String id, Playback input, String actor) {
-        return play(registry.get(id), input, actor, null, () -> {});
+        return play(registry.get(id), input, actor);
     }
 
-    OnvifMedia.Preview play(OnvifRegistry.Camera camera, Playback input, String actor,
-                            URI expectedLabReplay, Runnable loadLabArchive) {
+    OnvifMedia.Preview play(OnvifRegistry.Camera camera, Playback input, String actor) {
         validateWindow(input.from(), input.to());
         if (input.recordingToken() == null || input.recordingToken().isBlank() || input.recordingToken().length() > 256)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请选择设备录像");
@@ -76,12 +75,7 @@ public class OnvifDeviceRecording {
             var replay = endpoint(session, REPLAY);
             var recording = new RecordingClient(client, replay, replay);
             URI uri = network.rtsp(session.device(), recording.replayUri(input.recordingToken(), session.auth()).toASCIIString());
-            if (expectedLabReplay != null) {
-                if (!expectedLabReplay.equals(uri))
-                    throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Lab 回放地址与本次归档不一致");
-                loadLabArchive.run();
-            }
-            return media.start(session.camera(), uri, expectedLabReplay == null ? input.credentials() : null, actor);
+            return media.start(session.camera(), uri, input.credentials(), actor);
         });
     }
 

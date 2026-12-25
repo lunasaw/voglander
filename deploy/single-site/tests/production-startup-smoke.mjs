@@ -29,8 +29,6 @@ const success = async (method, path, body) => {
 const lab = '/business-settings/protocol-lab';
 const proto = '/api/v1/lab/client/';
 const samplesPath = '/business-settings/startup-samples';
-const devicePage = '/api/v1/device/getPage?page=1&size=100';
-assert.equal((await request('GET', lab, null, false)).status, 403);
 const signed = await success('POST', '/auth/login', { username: 'admin', password });
 bearer = 'Bearer ' + signed.accessToken;
 const routeSettings = '/business-settings/amap/route';
@@ -52,37 +50,12 @@ assert.equal(samples.source, 'STARTUP_SAMPLE');
 assert.equal(samples.items.length, 8);
 assert.equal(new Set(samples.items.map(row => row.id)).size, 8);
 console.log('PASS eight first-run samples are served without a seed step');
-const state = await success('GET', lab);
-assert.equal(state.available, true);
-assert.equal(state.enabled, mode === 'first');
-if (mode === 'first') {
-  const params = await success('GET', proto + 'config');
-  assert.equal(params.managedLocal, true);
-  assert.equal(params.serverIp, '127.0.0.1');
-  assert.equal((await request('POST', proto + 'register', { serverIp: '192.0.2.1' })).status, 400);
-  const before = await success('POST', devicePage, {});
-  assert.ok(!JSON.stringify(before).includes(params.clientId));
-  await success('POST', proto + 'register', { expires: 1800 });
-  let registered = false;
-  for (let i = 0; i < 15; i++) {
-    const result = spawnSync('docker', ['exec','-i', project + '-lab-backend-1','sh','-c',
-      'read -r auth; curl -fsS --max-time 4 -H "Authorization: $auth" -H "Content-Type: application/json" -d "{}" "http://127.0.0.1:18181/api/v1/device/getPage?page=1&size=20"'],
-      { input: bearer + '\n', encoding: 'utf8', timeout: 5000 });
-    if (result.status === 0 && result.stdout.includes(params.clientId)) { registered = true; break; }
-    await sleep(1000);
-  }
-  assert.ok(registered, 'SIP registration did not reach the isolated store');
-  const after = await success('POST', devicePage, {});
-  assert.ok(!JSON.stringify(after).includes(params.clientId), 'lab device leaked into production');
-  assert.equal((await success('PUT', lab, { enabled: false })).enabled, false);
-  assert.equal((await request('GET', proto + 'config')).status, 403);
-  console.log('PASS lab default-on, real isolated SIP registration, and disable closes endpoint');
-} else {
-  assert.equal((await request('GET', proto + 'config')).status, 403);
-  assert.equal((await success('PUT', lab, { enabled: true })).enabled, true);
-  assert.equal((await success('GET', proto + 'config')).managedLocal, true);
-  console.log('PASS lab remains off after same-volume restart and may be enabled again');
-}
+const runtime = await success('GET', '/business-settings/runtime');
+assert.deepEqual(runtime.items.map(item => item.key), ['pythonPluginManagementEnabled']);
+assert.equal((await request('PUT', '/business-settings/runtime/protocolLabEnabled', { value: true, expectedVersion: 0 })).status, 404);
+assert.ok([404, 500].includes((await request('GET', lab)).status));
+assert.ok([404, 500].includes((await request('GET', proto + 'config')).status));
+console.log('PASS retired Protocol Lab endpoints and runtime key are unavailable');
 let time = 0;
 let advances = 0;
 for (let i = 0; i < 35 && advances < 2; ++i) {

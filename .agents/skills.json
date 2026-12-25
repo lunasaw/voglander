@@ -1,0 +1,13 @@
+{
+  "entries": [
+    {
+      "path": ".claude/skills",
+      "include_only": [
+        "debug-sip-comm",
+        "diagnose-error-logs",
+        "add-menu-page",
+        "voglander-e2e"
+      ]
+    }
+  ]
+}

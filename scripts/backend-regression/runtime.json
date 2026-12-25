@@ -10,176 +10,163 @@
     "VOG_DEVICE_MAP_ENABLED": "true",
     "VOGLANDER_TIANYAN_DEMOFEEDENABLED": "false"
   },
-  "lab-backend": {
-    "VOG_CLOUD_RECORDINGS_ENABLED": "false",
-    "VOG_MANAGED_PROTOCOL_LAB": "true"
+  "default-backend": {
+    "VOG_CLOUD_RECORDINGS_ENABLED": "false"
   },
   "routes": {
     "ANY /api/tianyan/v1/**": [
-      "lab-backend"
+      "default-backend"
     ],
     "ANY /tianyan/v1/**": [
-      "lab-backend"
+      "default-backend"
     ],
     "DELETE /api/v1/cascade/channel/{id}": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "DELETE /api/v1/cascade/platform/{id}": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "DELETE /api/v1/device/delete/{id}": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "DELETE /api/v1/device/deleteIds": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "DELETE /api/v1/deviceChannel/deleteBatch": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "DELETE /api/v1/deviceChannel/deleteDeviceChannel": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "DELETE /api/v1/deviceChannel/deleteOne": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "DELETE /api/v1/images/{assetId}": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "DELETE /api/v1/live/talk/{id}": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "DELETE /api/v1/mediaNode/delete/{id}": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "DELETE /api/v1/mediaNode/deleteByCondition": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "DELETE /api/v1/mediaNode/deleteByServerId/{serverId}": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "DELETE /api/v1/mediaNode/deleteIds": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "DELETE /api/v1/onvif/credential-discovery/rules/{id}": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "DELETE /api/v1/onvif/devices/{id}": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "DELETE /api/v1/onvif/devices/{id}/preview/{stream}": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "DELETE /api/v1/onvif/devices/{id}/recordings/playback/{stream}": [
       "backend",
-      "lab-backend"
-    ],
-    "DELETE /api/v1/onvif/lab/device-recording/playback/{stream}": [
-      "backend",
-      "lab-backend"
-    ],
-    "DELETE /api/v1/onvif/lab/server": [
-      "backend",
-      "lab-backend"
-    ],
-    "DELETE /api/v1/onvif/lab/server/preview/{stream}": [
-      "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "DELETE /api/v1/proxy/deleteBatch": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "DELETE /api/v1/proxy/deleteOne": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "DELETE /api/v1/proxy/deleteStreamProxy": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "DELETE /api/v1/push-proxy/deleteBatch": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "DELETE /api/v1/push-proxy/deleteOne": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "DELETE /api/v1/push-proxy/deletePushProxy": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "DELETE /business-settings/amap/route": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "DELETE /system/dept/{id}": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "DELETE /system/menu/{id}": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "DELETE /system/role/{id}": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "DELETE /user/{id}": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "DELETE /zlm/api/ffmpeg/{key}": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "DELETE /zlm/api/proxy/{key}": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "DELETE /zlm/api/pusher/{key}": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "DELETE /zlm/api/rtp/server/{streamId}": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "DELETE /zlm/api/session/{sessionId}": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "DELETE /zlm/api/stack/{id}": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "DELETE /zlm/api/webrtc/room-keeper/{roomKey}": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "DELETE /zlm/api/webrtc/{id}": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /_AMapService/v3/assistant/coordinate/convert": [
       "backend"
@@ -195,7 +182,7 @@
     ],
     "GET /api/tianyan/v1/capabilities": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/tianyan/v1/event-aggregates": [
       "backend"
@@ -235,39 +222,39 @@
     ],
     "GET /api/v1/alarm/get/{id}": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/business-task-executions/{executionId}": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/business-tasks/constraints": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/business-tasks/statistics": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/business-tasks/{taskId}": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/cascade/channel/{id}": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/cascade/platform/{id}": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/cascade/subscribe/list": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/check": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/cloud-recordings/file/{key}": [
       "backend"
@@ -280,7 +267,7 @@
     ],
     "GET /api/v1/device-exports/{taskId}/file": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/device-map": [
       "backend"
@@ -290,413 +277,371 @@
     ],
     "GET /api/v1/device/count": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/device/countByEntity": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/device/get": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/device/get/{id}": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/device/list": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/device/pageList/{page}/{size}": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/device/pageListByEntity/{page}/{size}": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/deviceChannel/get/{id}": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/deviceChannel/pageList/{page}/{size}": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/enum/all": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/enum/device-agreement-type": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/enum/device-agreement-types": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/enum/device-protocols": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/enum/device-sub-types": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/health": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/image-collection-region-rules": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/image-collection-region-rules/capabilities": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/image-collection-region-rules/{id}": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/image-collection-tasks/constraints": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/image-collection-tasks/regions": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/image-collection-tasks/regions/lookup": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/image-collection-tasks/regions/{regionCode}/cameras": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/image-collection-tasks/{taskId}": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/images/constraints": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/images/statistics": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/images/{assetId}": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/images/{assetId}/content": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/images/{assetId}/download": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/images/{assetId}/thumbnail": [
       "backend",
-      "lab-backend"
-    ],
-    "GET /api/v1/lab/client/commands/status": [
-      "lab-backend"
-    ],
-    "GET /api/v1/lab/client/config": [
-      "lab-backend"
-    ],
-    "GET /api/v1/lab/client/platform/media.flv": [
-      "lab-backend"
-    ],
-    "GET /api/v1/lab/client/platform/timeline": [
-      "lab-backend"
-    ],
-    "GET /api/v1/lab/client/push/config": [
-      "lab-backend"
-    ],
-    "GET /api/v1/lab/client/push/status": [
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/live/list": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/live/talk/capability": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/live/talk/{id}": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/live/talk/{id}/audio": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/live/{streamId}": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/media-node-capabilities/{serverId}": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/media-node-capabilities/{serverId}/protocols": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/media-orchestration/allocations": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/media-orchestration/audit": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/media-orchestration/node-options": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/media-orchestration/plan": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/media-orchestration/status": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/media-orchestration/topology": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/media-preview/flv": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/mediaNode/get": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/mediaNode/get/{id}": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/mediaNode/getByServerId/{serverId}": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/mediaNode/list": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/mediaNode/listEnabled": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/mediaNode/listOnline": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/mediaNode/pageList/{page}/{size}": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/mediaNode/pageListByEntity/{page}/{size}": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/onvif/credential-discovery/rules": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/onvif/devices": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/onvif/devices/{id}": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/onvif/devices/{id}/cloud-recording": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/onvif/devices/{id}/cloud-recording/clips": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/onvif/devices/{id}/cloud-recording/timeline": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/onvif/devices/{id}/events": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/onvif/devices/{id}/presence": [
       "backend",
-      "lab-backend"
-    ],
-    "GET /api/v1/onvif/lab/cloud-recording": [
-      "backend",
-      "lab-backend"
-    ],
-    "GET /api/v1/onvif/lab/cloud-recording/clips": [
-      "backend",
-      "lab-backend"
-    ],
-    "GET /api/v1/onvif/lab/person": [
-      "backend",
-      "lab-backend"
-    ],
-    "GET /api/v1/onvif/lab/server": [
-      "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/onvif/nodes": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/onvif/state": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/proxy-playback/{id}": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/proxy/get/{id}": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/push-proxy/checkSource": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/push-proxy/get/{id}": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/stream/events": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/vision/plugin-management/capabilities": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/vision/plugin-versions": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /api/v1/vision/plugin-versions/{pluginId}/{version}": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /auth/codes": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /business-settings/amap": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /business-settings/amap/route": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /business-settings/gb28181-sip": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /business-settings/gb28181-sip/password": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /business-settings/image-collection-regions": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /business-settings/onvif-network": [
       "backend",
-      "lab-backend"
-    ],
-    "GET /business-settings/protocol-lab": [
-      "backend",
-      "lab-backend"
-    ],
-    "GET /business-settings/protocol-lab/access": [
-      "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /business-settings/runtime": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /business-settings/startup-analysis": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /business-settings/startup-samples": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /gateway/whoami": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /home": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /system/dept/list": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /system/dept/{id}": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /system/menu/all": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /system/menu/list": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /system/menu/name-exists": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /system/menu/path-exists": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /system/menu/permissions": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /system/menu/{id}": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /system/role/list": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /system/role/{id}": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /tianyan/v1/capabilities": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /tianyan/v1/event-aggregates": [
       "backend"
@@ -736,131 +681,131 @@
     ],
     "GET /user/check-email/{email}": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /user/check-phone/{phone}": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /user/check-username/{username}": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /user/info": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /user/list": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /user/{id}": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /v1/vision/plugin-management/capabilities": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /v1/vision/plugin-versions": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /v1/vision/plugin-versions/{pluginId}/{version}": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /zlm/api/api/list": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /zlm/api/auth/login": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /zlm/api/auth/logout": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /zlm/api/download/bin": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /zlm/api/download/file": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /zlm/api/ffmpeg/list": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /zlm/api/node/{nodeId}/version": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /zlm/api/nodes": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /zlm/api/onvif/search": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /zlm/api/onvif/stream-url": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /zlm/api/proxy/list": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /zlm/api/pusher/list": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /zlm/api/rtp/info/{streamId}": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /zlm/api/rtp/server/list": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /zlm/api/server/config": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /zlm/api/session/list": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /zlm/api/statistic": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /zlm/api/threads/load": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /zlm/api/version": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /zlm/api/webrtc/proxy-player/{key}": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /zlm/api/webrtc/room-keeper/list": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /zlm/api/webrtc/rooms": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "GET /zlm/api/work-threads/load": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/tianyan/v1/evidence/{evidenceId}:open": [
       "backend"
@@ -876,630 +821,545 @@
     ],
     "POST /api/v1/alarm/ack": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/alarm/getPage": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/business-task-executions/getPage": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/business-tasks/getPage": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/business-tasks/{taskId}:cancel": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/business-tasks/{taskId}:pause": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/business-tasks/{taskId}:resume": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/business-tasks/{taskId}:retry": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/cascade/channel": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/cascade/channel/batchBind": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/cascade/channel/getPage": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/cascade/platform": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/cascade/platform/getPage": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/cascade/platform/refresh": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/cascade/platform/{id}/disable": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/cascade/platform/{id}/enable": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/cloud-recordings/grant": [
       "backend"
     ],
     "POST /api/v1/device-cmd/alarm/control": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/device-cmd/alarm/query": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/device-cmd/broadcast": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/device-cmd/config/download": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/device-cmd/config/set": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/device-cmd/guard": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/device-cmd/query-catalog": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/device-cmd/query-info": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/device-cmd/query-mobile-position": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/device-cmd/query-preset": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/device-cmd/query-status": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/device-cmd/reboot": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/device-cmd/record": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/device-cmd/record/start": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/device-cmd/record/stop": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/device-exports": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/device/getPage": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/device/insert": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/device/insertBatch": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/deviceChannel/add": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/deviceChannel/createDeviceChannel": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/deviceChannel/get": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/deviceChannel/getPage": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/deviceChannel/insert": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/deviceChannel/insertBatch": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/image-collection-region-rules": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/image-collection-region-rules/{id}/disable": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/image-collection-tasks": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/image-collection-tasks/getPage": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/image-collection-tasks/{taskId}:reschedule": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/images/getPage": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/images/uploads": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/images/{assetId}/delete:retry": [
       "backend",
-      "lab-backend"
-    ],
-    "POST /api/v1/lab/client/alarm/push": [
-      "lab-backend"
-    ],
-    "POST /api/v1/lab/client/catalog/push": [
-      "lab-backend"
-    ],
-    "POST /api/v1/lab/client/device-info/push": [
-      "lab-backend"
-    ],
-    "POST /api/v1/lab/client/keepalive": [
-      "lab-backend"
-    ],
-    "POST /api/v1/lab/client/keepalive/auto": [
-      "lab-backend"
-    ],
-    "POST /api/v1/lab/client/platform/command": [
-      "lab-backend"
-    ],
-    "POST /api/v1/lab/client/push/config": [
-      "lab-backend"
-    ],
-    "POST /api/v1/lab/client/push/start": [
-      "lab-backend"
-    ],
-    "POST /api/v1/lab/client/push/stop": [
-      "lab-backend"
-    ],
-    "POST /api/v1/lab/client/register": [
-      "lab-backend"
-    ],
-    "POST /api/v1/lab/client/unregister": [
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/live/keepalive": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/live/start": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/live/stop": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/live/talk": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/live/talk/{id}/audio": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/live/{streamId}/webrtc": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/media-preview/webrtc": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/mediaNode/insert": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/mediaNode/insertBatch": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/onvif/credential-discovery/confirm": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/onvif/credential-discovery/rules": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/onvif/credential-discovery/scan": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/onvif/devices": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/onvif/devices/{id}/cloud-recording/grant": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/onvif/devices/{id}/cloud-recording/start": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/onvif/devices/{id}/cloud-recording/stop": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/onvif/devices/{id}/events/pull": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/onvif/devices/{id}/events/renew": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/onvif/devices/{id}/events/subscribe": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/onvif/devices/{id}/events/unsubscribe": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/onvif/devices/{id}/information": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/onvif/devices/{id}/presence/probe": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/onvif/devices/{id}/preview": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/onvif/devices/{id}/ptz/move": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/onvif/devices/{id}/ptz/presets": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/onvif/devices/{id}/ptz/presets/goto": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/onvif/devices/{id}/ptz/presets/remove": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/onvif/devices/{id}/ptz/presets/set": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/onvif/devices/{id}/ptz/status": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/onvif/devices/{id}/ptz/stop": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/onvif/devices/{id}/recordings/capabilities": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/onvif/devices/{id}/recordings/jobs": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/onvif/devices/{id}/recordings/jobs/state": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/onvif/devices/{id}/recordings/playback": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/onvif/devices/{id}/recordings/search": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/onvif/devices/{id}/stream-uri": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/onvif/discovery": [
       "backend",
-      "lab-backend"
-    ],
-    "POST /api/v1/onvif/lab/client": [
-      "backend",
-      "lab-backend"
-    ],
-    "POST /api/v1/onvif/lab/client/verify-controls": [
-      "backend",
-      "lab-backend"
-    ],
-    "POST /api/v1/onvif/lab/cloud-recording/grant": [
-      "backend",
-      "lab-backend"
-    ],
-    "POST /api/v1/onvif/lab/cloud-recording/start": [
-      "backend",
-      "lab-backend"
-    ],
-    "POST /api/v1/onvif/lab/cloud-recording/stop": [
-      "backend",
-      "lab-backend"
-    ],
-    "POST /api/v1/onvif/lab/device-recording/capabilities": [
-      "backend",
-      "lab-backend"
-    ],
-    "POST /api/v1/onvif/lab/device-recording/jobs": [
-      "backend",
-      "lab-backend"
-    ],
-    "POST /api/v1/onvif/lab/device-recording/jobs/state": [
-      "backend",
-      "lab-backend"
-    ],
-    "POST /api/v1/onvif/lab/device-recording/playback": [
-      "backend",
-      "lab-backend"
-    ],
-    "POST /api/v1/onvif/lab/device-recording/search": [
-      "backend",
-      "lab-backend"
-    ],
-    "POST /api/v1/onvif/lab/person": [
-      "backend",
-      "lab-backend"
-    ],
-    "POST /api/v1/onvif/lab/server": [
-      "backend",
-      "lab-backend"
-    ],
-    "POST /api/v1/onvif/lab/server/preview/{lane}": [
-      "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/playback/control": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/playback/records": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/playback/session": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/playback/start": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/playback/stop": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/proxy-playback/{id}": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/proxy/add": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/proxy/createStreamProxy": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/proxy/get": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/proxy/getPage": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/ptz/control": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/ptz/preset": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/ptz/stop": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/push-proxy/add": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/push-proxy/createPushProxy": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/push-proxy/createPushProxyWithNode": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/push-proxy/get": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/push-proxy/getPage": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/push-proxy/start/{id}": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/push-proxy/stop/{id}": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/vision/plugin-versions": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /api/v1/vision/plugin-versions/{pluginId}/{version}/{action:approve|publish|revoke}": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /auth/login": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /auth/logout": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /auth/refresh": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /gateway/command": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /gateway/gb28181/invite/response": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /index/hook/`on_shell_login`": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /index/hook/on_flow_report": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /index/hook/on_http_access": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /index/hook/on_play": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /index/hook/on_publish": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /index/hook/on_record_mp4": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /index/hook/on_record_ts": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /index/hook/on_rtp_server_timeout": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /index/hook/on_rtsp_auth": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /index/hook/on_rtsp_realm": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /index/hook/on_send_rtp_stopped": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /index/hook/on_server_exited": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /index/hook/on_server_keepalive": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /index/hook/on_server_started": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /index/hook/on_shell_login": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /index/hook/on_stock_server_keepalive": [
       "backend"
     ],
     "POST /index/hook/on_stream_changed": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /index/hook/on_stream_none_reader": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /index/hook/on_stream_not_found": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /system/dept": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /system/menu": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /system/role": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /tianyan/v1/evidence/{evidenceId}:open": [
       "backend"
@@ -1515,355 +1375,347 @@
     ],
     "POST /user": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /v1/vision/plugin-versions": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /v1/vision/plugin-versions/{pluginId}/{version}/{action:approve|publish|revoke}": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /zlm/api/broadcast/message": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /zlm/api/ffmpeg/add": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /zlm/api/media/close": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /zlm/api/media/close-batch": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /zlm/api/media/info": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /zlm/api/media/list": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /zlm/api/media/online": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /zlm/api/media/play-urls": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /zlm/api/media/player/list": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /zlm/api/mp4/load": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /zlm/api/mp4/publish/start": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /zlm/api/mp4/publish/stop": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /zlm/api/node/{nodeId}/media/list": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /zlm/api/probe/add": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /zlm/api/proxy/add": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /zlm/api/proxy/info": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /zlm/api/pusher/add": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /zlm/api/pusher/info": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /zlm/api/record/delete-directory": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /zlm/api/record/files": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /zlm/api/record/seek": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /zlm/api/record/speed": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /zlm/api/record/start": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /zlm/api/record/status": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /zlm/api/record/stop": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /zlm/api/record/summary": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /zlm/api/record/task/start": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /zlm/api/rtp/send/start": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /zlm/api/rtp/send/start-passive": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /zlm/api/rtp/send/start-talk": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /zlm/api/rtp/send/stop": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /zlm/api/rtp/sender/list": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /zlm/api/rtp/server/connect": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /zlm/api/rtp/server/open": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /zlm/api/rtp/server/open-multiplex": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /zlm/api/rtp/server/{streamId}/pause-check": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /zlm/api/rtp/server/{streamId}/resume-check": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /zlm/api/server/config": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /zlm/api/server/restart": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /zlm/api/session/kick-batch": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /zlm/api/snapshot": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /zlm/api/snapshot-url": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /zlm/api/snapshot/delete": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /zlm/api/stack/reset": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /zlm/api/stack/start": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /zlm/api/storage/space": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /zlm/api/webrtc": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /zlm/api/webrtc/room-keeper/add": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /zlm/api/webrtc/whep": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "POST /zlm/api/webrtc/whip": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "PUT /api/v1/cascade/channel/{id}": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "PUT /api/v1/cascade/platform/{id}": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "PUT /api/v1/device/subscription/toggle": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "PUT /api/v1/device/update": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "PUT /api/v1/device/updateBatch": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "PUT /api/v1/deviceChannel/update": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "PUT /api/v1/deviceChannel/updateDeviceChannel": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "PUT /api/v1/media-orchestration/region-tags": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "PUT /api/v1/media-orchestration/topology": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "PUT /api/v1/mediaNode/update": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "PUT /api/v1/mediaNode/updateBatch": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "PUT /api/v1/mediaNode/updateStatus/{serverId}": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "PUT /api/v1/onvif/credential-discovery/rules/{id}": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "PUT /api/v1/onvif/devices/{id}": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "PUT /api/v1/onvif/devices/{id}/recordings/jobs/mode": [
       "backend",
-      "lab-backend"
-    ],
-    "PUT /api/v1/onvif/lab/device-recording/jobs/mode": [
-      "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "PUT /api/v1/proxy/update": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "PUT /api/v1/proxy/updateStatus/{id}": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "PUT /api/v1/proxy/updateStreamProxy": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "PUT /api/v1/push-proxy/update": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "PUT /api/v1/push-proxy/updatePushProxy": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "PUT /api/v1/push-proxy/updateStatus/{id}": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "PUT /business-settings/amap": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "PUT /business-settings/amap/route": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "PUT /business-settings/gb28181-sip": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "PUT /business-settings/image-collection-regions": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "PUT /business-settings/image-collection-regions/confirmed": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "PUT /business-settings/onvif-network": [
       "backend",
-      "lab-backend"
-    ],
-    "PUT /business-settings/protocol-lab": [
-      "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "PUT /business-settings/runtime/{key}": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "PUT /system/dept/{id}": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "PUT /system/menu/{id}": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "PUT /system/role/{id}": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "PUT /user/{id}": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ],
     "PUT /zlm/api/rtp/server/{streamId}/ssrc/{ssrc}": [
       "backend",
-      "lab-backend"
+      "default-backend"
     ]
   }
 }

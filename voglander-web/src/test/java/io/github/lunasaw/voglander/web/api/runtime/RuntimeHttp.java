@@ -47,7 +47,7 @@ final class RuntimeHttp {
             .filter(e -> e.getKey().startsWith(method + " ") && e.getValue().matches(requestPath))
             .map(Map.Entry::getKey).findFirst().orElseGet(() -> {
                 String safe = requestPath.value();
-                assertTrue(List.of("/auth/login", "/business-settings/protocol-lab",
+                assertTrue(List.of("/auth/login",
                     "/api/tianyan/v1/capabilities", "/tianyan/v1/capabilities").contains(safe), "Unregistered request");
                 return method + " " + safe;
             });
