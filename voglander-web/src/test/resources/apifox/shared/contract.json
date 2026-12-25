@@ -1,8 +1,8 @@
 {
   "projectId": 6629203,
   "branchId": 6336767,
-  "version": "vog-shared-2bb23d7e933bc2a1",
-  "exportSha256": "f033d2ba9f56102f1b240d746b806f2f180c06e8e3c1ae4df74a34102c3bff62",
+  "version": "vog-shared-c73f1b0ce95a7337",
+  "exportSha256": "076ce572de45f485a0f088f043a47430ca73477efe15ff62c738047c622e5ce2",
   "endpoints": [
     {
       "id": 468952793,
@@ -6079,6 +6079,35 @@
             "schema": {}
           }
         ]
+      }
+    },
+    {
+      "id": 552102476,
+      "method": "post",
+      "path": "/api/v1/events/page",
+      "parameters": {
+        "path": []
+      }
+    },
+    {
+      "id": 552102619,
+      "method": "get",
+      "path": "/api/v1/events/{eventId}",
+      "parameters": {
+        "path": [
+          {
+            "name": "eventId",
+            "schema": {}
+          }
+        ]
+      }
+    },
+    {
+      "id": 552102655,
+      "method": "get",
+      "path": "/api/v1/events/types",
+      "parameters": {
+        "path": []
       }
     }
   ],
@@ -30380,6 +30409,278 @@
           }
         ]
       }
+    },
+    {
+      "id": 17931968,
+      "apiDetailId": 552102476,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"items\":[{\"eventId\":\"6f5a0e2b49d246a0b6ebf5f8899b3a11\",\"eventType\":\"motion.detected\",\"eventName\":\"移动侦测\",\"eventMode\":\"DURATION\",\"status\":\"ENDED\",\"revision\":\"3\",\"sourceType\":\"DEVICE\",\"protocol\":\"ONVIF\",\"deviceId\":\"34020000001320000011\",\"channelId\":\"34020000001320000001\",\"deviceName\":\"门口摄像机\",\"channelName\":\"主码流\",\"sourceKey\":\"3f497f295c1720f7ef33210db5bba8fd8ce1a124ac287a7c04f2c92051ffbb39\",\"originalType\":\"ONVIF/http://www.onvif.org/ver10/topics/RuleEngine/CellMotionDetector/Motion\",\"occurredTime\":1767258003000,\"timeSource\":\"DEVICE\",\"receivedTime\":1767258003050,\"updatedTime\":1767258009000,\"lastObservedTime\":1767258009000,\"endedTime\":1767258009000,\"durationMs\":6000,\"description\":null,\"sourceLevel\":null}],\"total\":1,\"page\":1,\"size\":20}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17931970,
+      "apiDetailId": 552102476,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"items\":[],\"total\":0,\"page\":1,\"size\":20}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17931975,
+      "apiDetailId": 552102476,
+      "conditions": [],
+      "response": {
+        "code": 400,
+        "bodyType": "json",
+        "bodyData": "{\"code\":600001,\"msg\":\"请求参数无效\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17931981,
+      "apiDetailId": 552102476,
+      "conditions": [],
+      "response": {
+        "code": 401,
+        "bodyType": "json",
+        "bodyData": "{\"code\":401,\"msg\":\"未登录或 token 已过期\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17931986,
+      "apiDetailId": 552102476,
+      "conditions": [],
+      "response": {
+        "code": 403,
+        "bodyType": "json",
+        "bodyData": "{\"code\":403,\"msg\":\"无权限执行此操作\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17931991,
+      "apiDetailId": 552102476,
+      "conditions": [],
+      "response": {
+        "code": 500,
+        "bodyType": "json",
+        "bodyData": "{\"code\":500,\"msg\":\"操作失败\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17931994,
+      "apiDetailId": 552102619,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"eventId\":\"6f5a0e2b49d246a0b6ebf5f8899b3a11\",\"eventType\":\"motion.detected\",\"eventName\":\"移动侦测\",\"eventMode\":\"DURATION\",\"status\":\"ENDED\",\"revision\":\"3\",\"sourceType\":\"DEVICE\",\"protocol\":\"ONVIF\",\"deviceId\":\"34020000001320000011\",\"channelId\":\"34020000001320000001\",\"deviceName\":\"门口摄像机\",\"channelName\":\"主码流\",\"sourceKey\":\"3f497f295c1720f7ef33210db5bba8fd8ce1a124ac287a7c04f2c92051ffbb39\",\"originalType\":\"ONVIF/http://www.onvif.org/ver10/topics/RuleEngine/CellMotionDetector/Motion\",\"occurredTime\":1767258003000,\"timeSource\":\"DEVICE\",\"receivedTime\":1767258003050,\"updatedTime\":1767258009000,\"lastObservedTime\":1767258009000,\"endedTime\":1767258009000,\"durationMs\":6000,\"description\":null,\"sourceLevel\":null}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17931999,
+      "apiDetailId": 552102619,
+      "conditions": [],
+      "response": {
+        "code": 400,
+        "bodyType": "json",
+        "bodyData": "{\"code\":600001,\"msg\":\"请求参数无效\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17932000,
+      "apiDetailId": 552102619,
+      "conditions": [],
+      "response": {
+        "code": 401,
+        "bodyType": "json",
+        "bodyData": "{\"code\":401,\"msg\":\"未登录或 token 已过期\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17932005,
+      "apiDetailId": 552102619,
+      "conditions": [],
+      "response": {
+        "code": 403,
+        "bodyType": "json",
+        "bodyData": "{\"code\":403,\"msg\":\"无权限执行此操作\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17932006,
+      "apiDetailId": 552102619,
+      "conditions": [],
+      "response": {
+        "code": 404,
+        "bodyType": "json",
+        "bodyData": "{\"code\":404,\"msg\":\"事件不存在\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17932007,
+      "apiDetailId": 552102619,
+      "conditions": [],
+      "response": {
+        "code": 500,
+        "bodyType": "json",
+        "bodyData": "{\"code\":500,\"msg\":\"操作失败\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17932008,
+      "apiDetailId": 552102655,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"items\":[{\"eventType\":\"motion.detected\",\"eventName\":\"移动侦测\",\"modes\":[\"INSTANT\",\"DURATION\"]}]}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17932009,
+      "apiDetailId": 552102655,
+      "conditions": [],
+      "response": {
+        "code": 400,
+        "bodyType": "json",
+        "bodyData": "{\"code\":600001,\"msg\":\"请求参数无效\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17932010,
+      "apiDetailId": 552102655,
+      "conditions": [],
+      "response": {
+        "code": 401,
+        "bodyType": "json",
+        "bodyData": "{\"code\":401,\"msg\":\"未登录或 token 已过期\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17932011,
+      "apiDetailId": 552102655,
+      "conditions": [],
+      "response": {
+        "code": 403,
+        "bodyType": "json",
+        "bodyData": "{\"code\":403,\"msg\":\"无权限执行此操作\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17932012,
+      "apiDetailId": 552102655,
+      "conditions": [],
+      "response": {
+        "code": 500,
+        "bodyType": "json",
+        "bodyData": "{\"code\":500,\"msg\":\"操作失败\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
     }
   ],
   "bindings": {
@@ -33075,7 +33376,27 @@
     "history:17900225:component:PythonPluginManagementSwitch:on": 17900225,
     "history:17900225:page:BusinessSettings:on": 17900225,
     "history:17900227:component:PythonPluginManagementSwitch:offAgain": 17900227,
-    "history:17900228:component:PythonPluginManagementSwitch:oldServer": 17900228
+    "history:17900228:component:PythonPluginManagementSwitch:oldServer": 17900228,
+    "preview:552102476": 17931968,
+    "preview:552102619": 17931994,
+    "preview:552102655": 17932008,
+    "device-event.v1.page.success": 17931968,
+    "device-event.v1.page.empty": 17931970,
+    "device-event.v1.page.invalid": 17931975,
+    "device-event.v1.page.unauthorized": 17931981,
+    "device-event.v1.page.forbidden": 17931986,
+    "device-event.v1.page.error": 17931991,
+    "device-event.v1.get.success": 17931994,
+    "device-event.v1.get.invalid": 17931999,
+    "device-event.v1.get.unauthorized": 17932000,
+    "device-event.v1.get.forbidden": 17932005,
+    "device-event.v1.get.notFound": 17932006,
+    "device-event.v1.get.error": 17932007,
+    "device-event.v1.types.success": 17932008,
+    "device-event.v1.types.invalid": 17932009,
+    "device-event.v1.types.unauthorized": 17932010,
+    "device-event.v1.types.forbidden": 17932011,
+    "device-event.v1.types.error": 17932012
   },
   "preview": {
     "login": "preview:468952853",
@@ -35377,6 +35698,24 @@
         "path": "/api/v1/recording-storage/{nodeId}/cleanup",
         "id": 550062365,
         "key": "preview:550062365"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/events/page",
+        "id": 552102476,
+        "key": "preview:552102476"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/events/{eventId}",
+        "id": 552102619,
+        "key": "preview:552102619"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/events/types",
+        "id": 552102655,
+        "key": "preview:552102655"
       }
     ],
     "transitions": [
@@ -103421,6 +103760,998 @@
             "contentType": "noContent",
             "headers": [],
             "schema": {}
+          }
+        ]
+      },
+      "552102476": {
+        "moduleId": 5669278,
+        "status": "developing",
+        "auth": "bearer",
+        "parameters": {
+          "header": [],
+          "query": [],
+          "path": [],
+          "cookie": []
+        },
+        "requestBody": {
+          "type": "application/json",
+          "required": true,
+          "schema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "page": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 1,
+                "maximum": 100000,
+                "default": 1
+              },
+              "size": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 1,
+                "maximum": 100,
+                "default": 20
+              },
+              "deviceId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "pattern": "^.*\\S.*$"
+              },
+              "channelId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "pattern": "^.*\\S.*$"
+              },
+              "protocol": {
+                "type": "string",
+                "enum": [
+                  "GB28181",
+                  "ONVIF"
+                ]
+              },
+              "eventType": {
+                "type": "string",
+                "enum": [
+                  "motion.detected"
+                ]
+              },
+              "eventMode": {
+                "type": "string",
+                "enum": [
+                  "INSTANT",
+                  "DURATION"
+                ]
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "OCCURRED",
+                  "ACTIVE",
+                  "ENDED",
+                  "UNKNOWN"
+                ]
+              },
+              "from": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": -62135596800000,
+                "maximum": 253402300799999
+              },
+              "to": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": -62135596800000,
+                "maximum": 253402300799999
+              }
+            }
+          },
+          "parameters": []
+        },
+        "responses": [
+          {
+            "code": 200,
+            "contentType": "json",
+            "mediaType": "",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "code",
+                "msg",
+                "data"
+              ],
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "format": "int32",
+                  "enum": [
+                    0
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "enum": [
+                    "操作成功"
+                  ]
+                },
+                "data": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "items",
+                    "total",
+                    "page",
+                    "size"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "eventId",
+                          "eventType",
+                          "eventName",
+                          "eventMode",
+                          "status",
+                          "revision",
+                          "sourceType",
+                          "protocol",
+                          "deviceId",
+                          "channelId",
+                          "deviceName",
+                          "channelName",
+                          "sourceKey",
+                          "originalType",
+                          "occurredTime",
+                          "timeSource",
+                          "receivedTime",
+                          "updatedTime",
+                          "lastObservedTime",
+                          "endedTime",
+                          "durationMs",
+                          "description",
+                          "sourceLevel"
+                        ],
+                        "properties": {
+                          "eventId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 64
+                          },
+                          "eventType": {
+                            "type": "string",
+                            "enum": [
+                              "motion.detected"
+                            ]
+                          },
+                          "eventName": {
+                            "type": "string",
+                            "enum": [
+                              "移动侦测"
+                            ]
+                          },
+                          "eventMode": {
+                            "type": "string",
+                            "enum": [
+                              "INSTANT",
+                              "DURATION"
+                            ]
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "OCCURRED",
+                              "ACTIVE",
+                              "ENDED",
+                              "UNKNOWN"
+                            ]
+                          },
+                          "revision": {
+                            "type": "string",
+                            "pattern": "^[1-9][0-9]*$"
+                          },
+                          "sourceType": {
+                            "type": "string",
+                            "enum": [
+                              "DEVICE"
+                            ]
+                          },
+                          "protocol": {
+                            "type": "string",
+                            "enum": [
+                              "GB28181",
+                              "ONVIF"
+                            ]
+                          },
+                          "deviceId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 64
+                          },
+                          "channelId": {
+                            "type": "string",
+                            "nullable": true,
+                            "minLength": 1,
+                            "maxLength": 64
+                          },
+                          "deviceName": {
+                            "type": "string",
+                            "nullable": true,
+                            "maxLength": 255
+                          },
+                          "channelName": {
+                            "type": "string",
+                            "nullable": true,
+                            "maxLength": 255
+                          },
+                          "sourceKey": {
+                            "type": "string",
+                            "nullable": true,
+                            "minLength": 1,
+                            "maxLength": 128
+                          },
+                          "originalType": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 1024
+                          },
+                          "occurredTime": {
+                            "type": "integer",
+                            "format": "int64",
+                            "nullable": true
+                          },
+                          "timeSource": {
+                            "type": "string",
+                            "enum": [
+                              "DEVICE",
+                              "RECEIVED"
+                            ]
+                          },
+                          "receivedTime": {
+                            "type": "integer",
+                            "format": "int64"
+                          },
+                          "updatedTime": {
+                            "type": "integer",
+                            "format": "int64"
+                          },
+                          "lastObservedTime": {
+                            "type": "integer",
+                            "format": "int64",
+                            "nullable": true
+                          },
+                          "endedTime": {
+                            "type": "integer",
+                            "format": "int64",
+                            "nullable": true
+                          },
+                          "durationMs": {
+                            "type": "integer",
+                            "format": "int64",
+                            "minimum": 0,
+                            "nullable": true
+                          },
+                          "description": {
+                            "type": "string",
+                            "nullable": true,
+                            "maxLength": 1024
+                          },
+                          "sourceLevel": {
+                            "type": "string",
+                            "nullable": true,
+                            "maxLength": 64
+                          }
+                        }
+                      }
+                    },
+                    "total": {
+                      "type": "integer",
+                      "format": "int64",
+                      "minimum": 0
+                    },
+                    "page": {
+                      "type": "integer",
+                      "format": "int32",
+                      "minimum": 1
+                    },
+                    "size": {
+                      "type": "integer",
+                      "format": "int32",
+                      "minimum": 1,
+                      "maximum": 100
+                    }
+                  }
+                }
+              }
+            },
+            "itemSchema": {}
+          },
+          {
+            "code": 400,
+            "contentType": "json",
+            "mediaType": "",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "code",
+                "msg"
+              ],
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "format": "int32",
+                  "enum": [
+                    600001
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "itemSchema": {}
+          },
+          {
+            "code": 401,
+            "contentType": "json",
+            "mediaType": "",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "code",
+                "msg"
+              ],
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "format": "int32",
+                  "enum": [
+                    401
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "itemSchema": {}
+          },
+          {
+            "code": 403,
+            "contentType": "json",
+            "mediaType": "",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "code",
+                "msg"
+              ],
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "format": "int32",
+                  "enum": [
+                    403
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "itemSchema": {}
+          },
+          {
+            "code": 500,
+            "contentType": "json",
+            "mediaType": "",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "code",
+                "msg"
+              ],
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "format": "int32",
+                  "enum": [
+                    500
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "itemSchema": {}
+          }
+        ]
+      },
+      "552102619": {
+        "moduleId": 5669278,
+        "status": "developing",
+        "auth": "bearer",
+        "parameters": {
+          "path": [
+            {
+              "name": "eventId",
+              "required": true,
+              "type": "string",
+              "schema": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              }
+            }
+          ],
+          "header": [],
+          "query": [],
+          "cookie": []
+        },
+        "requestBody": {
+          "type": "none",
+          "parameters": []
+        },
+        "responses": [
+          {
+            "code": 200,
+            "contentType": "json",
+            "mediaType": "",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "code",
+                "msg",
+                "data"
+              ],
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "format": "int32",
+                  "enum": [
+                    0
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "enum": [
+                    "操作成功"
+                  ]
+                },
+                "data": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "eventId",
+                    "eventType",
+                    "eventName",
+                    "eventMode",
+                    "status",
+                    "revision",
+                    "sourceType",
+                    "protocol",
+                    "deviceId",
+                    "channelId",
+                    "deviceName",
+                    "channelName",
+                    "sourceKey",
+                    "originalType",
+                    "occurredTime",
+                    "timeSource",
+                    "receivedTime",
+                    "updatedTime",
+                    "lastObservedTime",
+                    "endedTime",
+                    "durationMs",
+                    "description",
+                    "sourceLevel"
+                  ],
+                  "properties": {
+                    "eventId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "eventType": {
+                      "type": "string",
+                      "enum": [
+                        "motion.detected"
+                      ]
+                    },
+                    "eventName": {
+                      "type": "string",
+                      "enum": [
+                        "移动侦测"
+                      ]
+                    },
+                    "eventMode": {
+                      "type": "string",
+                      "enum": [
+                        "INSTANT",
+                        "DURATION"
+                      ]
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "OCCURRED",
+                        "ACTIVE",
+                        "ENDED",
+                        "UNKNOWN"
+                      ]
+                    },
+                    "revision": {
+                      "type": "string",
+                      "pattern": "^[1-9][0-9]*$"
+                    },
+                    "sourceType": {
+                      "type": "string",
+                      "enum": [
+                        "DEVICE"
+                      ]
+                    },
+                    "protocol": {
+                      "type": "string",
+                      "enum": [
+                        "GB28181",
+                        "ONVIF"
+                      ]
+                    },
+                    "deviceId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "channelId": {
+                      "type": "string",
+                      "nullable": true,
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "deviceName": {
+                      "type": "string",
+                      "nullable": true,
+                      "maxLength": 255
+                    },
+                    "channelName": {
+                      "type": "string",
+                      "nullable": true,
+                      "maxLength": 255
+                    },
+                    "sourceKey": {
+                      "type": "string",
+                      "nullable": true,
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "originalType": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1024
+                    },
+                    "occurredTime": {
+                      "type": "integer",
+                      "format": "int64",
+                      "nullable": true
+                    },
+                    "timeSource": {
+                      "type": "string",
+                      "enum": [
+                        "DEVICE",
+                        "RECEIVED"
+                      ]
+                    },
+                    "receivedTime": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "updatedTime": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "lastObservedTime": {
+                      "type": "integer",
+                      "format": "int64",
+                      "nullable": true
+                    },
+                    "endedTime": {
+                      "type": "integer",
+                      "format": "int64",
+                      "nullable": true
+                    },
+                    "durationMs": {
+                      "type": "integer",
+                      "format": "int64",
+                      "minimum": 0,
+                      "nullable": true
+                    },
+                    "description": {
+                      "type": "string",
+                      "nullable": true,
+                      "maxLength": 1024
+                    },
+                    "sourceLevel": {
+                      "type": "string",
+                      "nullable": true,
+                      "maxLength": 64
+                    }
+                  }
+                }
+              }
+            },
+            "itemSchema": {}
+          },
+          {
+            "code": 400,
+            "contentType": "json",
+            "mediaType": "",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "code",
+                "msg"
+              ],
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "format": "int32",
+                  "enum": [
+                    600001
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "itemSchema": {}
+          },
+          {
+            "code": 401,
+            "contentType": "json",
+            "mediaType": "",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "code",
+                "msg"
+              ],
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "format": "int32",
+                  "enum": [
+                    401
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "itemSchema": {}
+          },
+          {
+            "code": 403,
+            "contentType": "json",
+            "mediaType": "",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "code",
+                "msg"
+              ],
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "format": "int32",
+                  "enum": [
+                    403
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "itemSchema": {}
+          },
+          {
+            "code": 404,
+            "contentType": "json",
+            "mediaType": "",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "code",
+                "msg"
+              ],
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "format": "int32",
+                  "enum": [
+                    404
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "itemSchema": {}
+          },
+          {
+            "code": 500,
+            "contentType": "json",
+            "mediaType": "",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "code",
+                "msg"
+              ],
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "format": "int32",
+                  "enum": [
+                    500
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "itemSchema": {}
+          }
+        ]
+      },
+      "552102655": {
+        "moduleId": 5669278,
+        "status": "developing",
+        "auth": "bearer",
+        "parameters": {
+          "header": [],
+          "query": [],
+          "path": [],
+          "cookie": []
+        },
+        "requestBody": {
+          "type": "none",
+          "parameters": []
+        },
+        "responses": [
+          {
+            "code": 200,
+            "contentType": "json",
+            "mediaType": "",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "code",
+                "msg",
+                "data"
+              ],
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "format": "int32",
+                  "enum": [
+                    0
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "enum": [
+                    "操作成功"
+                  ]
+                },
+                "data": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "items"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 1,
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "eventType",
+                          "eventName",
+                          "modes"
+                        ],
+                        "properties": {
+                          "eventType": {
+                            "type": "string",
+                            "enum": [
+                              "motion.detected"
+                            ]
+                          },
+                          "eventName": {
+                            "type": "string",
+                            "enum": [
+                              "移动侦测"
+                            ]
+                          },
+                          "modes": {
+                            "type": "array",
+                            "minItems": 2,
+                            "maxItems": 2,
+                            "uniqueItems": true,
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "INSTANT",
+                                "DURATION"
+                              ]
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "itemSchema": {}
+          },
+          {
+            "code": 400,
+            "contentType": "json",
+            "mediaType": "",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "code",
+                "msg"
+              ],
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "format": "int32",
+                  "enum": [
+                    600001
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "itemSchema": {}
+          },
+          {
+            "code": 401,
+            "contentType": "json",
+            "mediaType": "",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "code",
+                "msg"
+              ],
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "format": "int32",
+                  "enum": [
+                    401
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "itemSchema": {}
+          },
+          {
+            "code": 403,
+            "contentType": "json",
+            "mediaType": "",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "code",
+                "msg"
+              ],
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "format": "int32",
+                  "enum": [
+                    403
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "itemSchema": {}
+          },
+          {
+            "code": 500,
+            "contentType": "json",
+            "mediaType": "",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "code",
+                "msg"
+              ],
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "format": "int32",
+                  "enum": [
+                    500
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "itemSchema": {}
           }
         ]
       }
