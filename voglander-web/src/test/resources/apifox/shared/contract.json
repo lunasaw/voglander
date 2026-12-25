@@ -1,8 +1,8 @@
 {
   "projectId": 6629203,
   "branchId": 6336767,
-  "version": "vog-shared-9f67b0684a1cc6bc",
-  "exportSha256": "ffa99c585f2fbee0ba75e027d8a8dcc1730102816041d77d9f042bcf26052ff4",
+  "version": "vog-shared-2bb23d7e933bc2a1",
+  "exportSha256": "f033d2ba9f56102f1b240d746b806f2f180c06e8e3c1ae4df74a34102c3bff62",
   "endpoints": [
     {
       "id": 468952793,
@@ -13653,6 +13653,7 @@
     {
       "id": 17900223,
       "apiDetailId": 547547019,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -18715,6 +18716,7 @@
     {
       "id": 17900536,
       "apiDetailId": 468952887,
+      "replayOnly": "history",
       "conditions": [],
       "response": {
         "code": 200,
@@ -30298,6 +30300,86 @@
           }
         ]
       }
+    },
+    {
+      "id": 17931292,
+      "apiDetailId": 468952887,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":[{\"component\":\"\",\"name\":\"Dashboard\",\"path\":\"/dashboard\",\"meta\":{\"title\":\"概览\"},\"children\":[{\"component\":\"/dashboard/analytics/index\",\"meta\":{\"title\":\"分析页\"},\"name\":\"Analytics\",\"path\":\"/analytics\"},{\"component\":\"/dashboard/workspace/index\",\"meta\":{\"title\":\"工作台\"},\"name\":\"Workspace\",\"path\":\"/workspace\"}]},{\"component\":\"\",\"name\":\"System\",\"path\":\"/system\",\"meta\":{\"title\":\"系统管理\"},\"children\":[{\"component\":\"/system/menu/list\",\"meta\":{\"title\":\"菜单管理\"},\"name\":\"SystemMenu\",\"path\":\"/system/menu\"},{\"component\":\"/system/role/list\",\"meta\":{\"title\":\"角色管理\"},\"name\":\"SystemRole\",\"path\":\"/system/role\"},{\"component\":\"/system/user/list\",\"meta\":{\"title\":\"用户管理\"},\"name\":\"SystemUser\",\"path\":\"/system/user\"},{\"component\":\"/system/dept/list\",\"meta\":{\"title\":\"部门管理\"},\"name\":\"SystemDept\",\"path\":\"/system/dept\"}]},{\"component\":\"\",\"name\":\"Media\",\"path\":\"/media\",\"meta\":{\"title\":\"媒体管理\"},\"children\":[{\"component\":\"\",\"name\":\"MediaNodeOperations\",\"path\":\"/media/node-operations\",\"meta\":{\"title\":\"节点与编排\"},\"children\":[{\"component\":\"/media/node/list\",\"meta\":{\"title\":\"服务节点管理\"},\"name\":\"MediaNode\",\"path\":\"/media/node\"},{\"component\":\"/media/orchestration/index\",\"meta\":{\"title\":\"集群编排\"},\"name\":\"RegionalMediaWorkbench\",\"path\":\"/media-orchestration\"}],\"redirect\":\"/media/node\"},{\"component\":\"/media/node/detail\",\"meta\":{\"title\":\"节点详情\",\"hideInMenu\":true},\"name\":\"MediaNodeDetail\",\"path\":\"/media/node/detail/:nodeKey\"},{\"component\":\"/media/list/list\",\"meta\":{\"title\":\"视频流管理\"},\"name\":\"MediaList\",\"path\":\"/media/list\"},{\"component\":\"/media/stream-proxy/list\",\"meta\":{\"title\":\"拉流代理管理\"},\"name\":\"MediaStreamProxy\",\"path\":\"/media/stream-proxy\"},{\"component\":\"/media/push-proxy/list\",\"meta\":{\"title\":\"推流代理管理\"},\"name\":\"MediaPushProxy\",\"path\":\"/media/push-proxy\"},{\"component\":\"/media/onvif/index\",\"meta\":{\"title\":\"ONVIF 设备列表\"},\"name\":\"MediaOnvif\",\"path\":\"/media/onvif\"}]},{\"component\":\"\",\"name\":\"Device\",\"path\":\"/device\",\"meta\":{\"title\":\"设备管理\"},\"children\":[{\"component\":\"/device/list\",\"meta\":{\"title\":\"GB28181 设备列表\"},\"name\":\"DeviceList\",\"path\":\"/device/list\"},{\"component\":\"/device/channel/list\",\"meta\":{\"title\":\"通道列表\",\"hideInMenu\":true},\"name\":\"DeviceChannelList\",\"path\":\"/device/channel/:deviceId\"},{\"component\":\"/cascade/platform/list\",\"meta\":{\"title\":\"上级平台管理\"},\"name\":\"CascadePlatform\",\"path\":\"/device/cascade/platform\"},{\"component\":\"/cascade/channel/list\",\"meta\":{\"title\":\"级联通道管理\"},\"name\":\"CascadeChannel\",\"path\":\"/device/cascade/channel\"}]},{\"component\":\"BasicLayout\",\"name\":\"ImageManagement\",\"path\":\"/image\",\"meta\":{\"title\":\"图像管理\"},\"children\":[{\"component\":\"/image/assets/list\",\"meta\":{\"title\":\"图像资产\"},\"name\":\"ImageAssets\",\"path\":\"/image/assets\"},{\"component\":\"/image/collection/list\",\"meta\":{\"title\":\"图像采集\"},\"name\":\"ImageCollection\",\"path\":\"/image/collection\"}]},{\"component\":\"BasicLayout\",\"name\":\"TaskManagement\",\"path\":\"/task\",\"meta\":{\"title\":\"任务管理\"},\"children\":[{\"component\":\"/task/center/list\",\"meta\":{\"title\":\"任务中心\"},\"name\":\"TaskCenter\",\"path\":\"/task/center\"}]},{\"component\":\"/tianyan/index\",\"meta\":{\"title\":\"天眼工作台\"},\"name\":\"TianyanWorkbench\",\"path\":\"/tianyan\"},{\"component\":\"/system/startup-samples/index\",\"meta\":{\"title\":\"启动分析\"},\"name\":\"StartupSamples\",\"path\":\"/startup-samples\"},{\"component\":\"/system/business-settings/index\",\"meta\":{\"title\":\"业务设置\"},\"name\":\"BusinessSettings\",\"path\":\"/business-settings\"},{\"component\":\"\",\"name\":\"VisionOperations\",\"path\":\"/vision-operations\",\"meta\":{\"title\":\"视觉与地图\"},\"children\":[{\"component\":\"/vision/synthetic/tasks\",\"meta\":{\"title\":\"视觉任务\"},\"name\":\"VisionTasks\",\"path\":\"/synthetic-vision/tasks\"},{\"component\":\"/vision/synthetic/face-route\",\"meta\":{\"title\":\"天眼演练\"},\"name\":\"SyntheticFaceRoute\",\"path\":\"/synthetic-vision/face-route\"},{\"component\":\"/vision/synthetic/offline\",\"meta\":{\"title\":\"离线检索\"},\"name\":\"VisionOffline\",\"path\":\"/synthetic-vision/offline\"},{\"component\":\"/device/map/index\",\"meta\":{\"title\":\"设备地图\"},\"name\":\"NationalDeviceMap\",\"path\":\"/device-map\"},{\"component\":\"/vision/synthetic/online\",\"meta\":{\"title\":\"在线检索\"},\"name\":\"VisionOnline\",\"path\":\"/synthetic-vision/online\"}],\"redirect\":\"/synthetic-vision/tasks\"},{\"component\":\"/vision/synthetic/plugins\",\"meta\":{\"title\":\"插件管理\"},\"name\":\"VisionPlugins\",\"path\":\"/synthetic-vision/plugins\"}]}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17931293,
+      "apiDetailId": 547547019,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"items\":[{\"key\":\"pythonPluginManagementEnabled\",\"type\":\"BOOLEAN\",\"value\":false,\"version\":1,\"source\":\"DATABASE\",\"updatedAt\":\"2026-01-01T00:00:00Z\"}]}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17931294,
+      "apiDetailId": 547547019,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"items\":[{\"key\":\"pythonPluginManagementEnabled\",\"type\":\"BOOLEAN\",\"value\":true,\"version\":2,\"source\":\"DATABASE\",\"updatedAt\":\"2026-01-01T00:00:00Z\"}]}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17931296,
+      "apiDetailId": 547547019,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"items\":[{\"key\":\"pythonPluginManagementEnabled\",\"type\":\"BOOLEAN\",\"value\":false,\"version\":3,\"source\":\"DATABASE\",\"updatedAt\":\"2026-01-01T00:00:00Z\"}]}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17931297,
+      "apiDetailId": 547547019,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"items\":[]}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
     }
   ],
   "bindings": {
@@ -31414,10 +31496,10 @@
     "component:PythonPluginManagementSwitch:disabled": 17900226,
     "component:PythonPluginManagementSwitch:enabled": 17900224,
     "component:PythonPluginManagementSwitch:forbidden": 17900229,
-    "component:PythonPluginManagementSwitch:off": 17900223,
-    "component:PythonPluginManagementSwitch:offAgain": 17900227,
-    "component:PythonPluginManagementSwitch:oldServer": 17900228,
-    "component:PythonPluginManagementSwitch:on": 17900225,
+    "component:PythonPluginManagementSwitch:off": 17931293,
+    "component:PythonPluginManagementSwitch:offAgain": 17931296,
+    "component:PythonPluginManagementSwitch:oldServer": 17931297,
+    "component:PythonPluginManagementSwitch:on": 17931294,
     "fix296:SystemDept:moved": 17901094,
     "fix296:SystemDept:movedList": 17901095,
     "fix296:SystemDept:root": 17901097,
@@ -31522,8 +31604,8 @@
     "page:BusinessSettings:missing": 17900133,
     "page:BusinessSettings:networkSaved": 17900944,
     "page:BusinessSettings:networkWrite": 17900945,
-    "page:BusinessSettings:off": 17900223,
-    "page:BusinessSettings:on": 17900225,
+    "page:BusinessSettings:off": 17931293,
+    "page:BusinessSettings:on": 17931294,
     "page:BusinessSettings:pending": 17900948,
     "page:BusinessSettings:refused": 17900121,
     "page:BusinessSettings:regionBound": 17900954,
@@ -32248,7 +32330,7 @@
     "preview:468952884": 17900424,
     "preview:468952885": 17900425,
     "preview:468952886": 17900423,
-    "preview:468952887": 17900536,
+    "preview:468952887": 17931292,
     "preview:468952888": 17900537,
     "preview:468952889": 17900162,
     "preview:468952890": 17900167,
@@ -32441,7 +32523,7 @@
     "preview:547546958": 17899964,
     "preview:547547017": 17900935,
     "preview:547547018": 17900932,
-    "preview:547547019": 17900223,
+    "preview:547547019": 17931293,
     "preview:547547021": 17900949,
     "preview:547547023": 17900192,
     "preview:547547025": 17900188,
@@ -32985,7 +33067,15 @@
     "menu:updated": 17926688,
     "menu:disabled": 17926689,
     "menu:invalidStatus": 17926690,
-    "menu:duplicate": 17926691
+    "menu:duplicate": 17926691,
+    "history:17900536:preview:468952887": 17900536,
+    "history:17900223:preview:547547019": 17900223,
+    "history:17900223:component:PythonPluginManagementSwitch:off": 17900223,
+    "history:17900223:page:BusinessSettings:off": 17900223,
+    "history:17900225:component:PythonPluginManagementSwitch:on": 17900225,
+    "history:17900225:page:BusinessSettings:on": 17900225,
+    "history:17900227:component:PythonPluginManagementSwitch:offAgain": 17900227,
+    "history:17900228:component:PythonPluginManagementSwitch:oldServer": 17900228
   },
   "preview": {
     "login": "preview:468952853",
@@ -57680,7 +57770,7 @@
       },
       "469366475": {
         "moduleId": 5669278,
-        "status": "released",
+        "status": "deprecated",
         "parameters": {
           "path": [],
           "query": [],
@@ -57761,7 +57851,7 @@
       },
       "469366476": {
         "moduleId": 5669278,
-        "status": "released",
+        "status": "deprecated",
         "parameters": {
           "path": [],
           "query": [],
@@ -57811,7 +57901,7 @@
       },
       "469366477": {
         "moduleId": 5669278,
-        "status": "released",
+        "status": "deprecated",
         "parameters": {
           "path": [],
           "query": [],
@@ -57861,7 +57951,7 @@
       },
       "469366478": {
         "moduleId": 5669278,
-        "status": "released",
+        "status": "deprecated",
         "parameters": {
           "path": [],
           "query": [],
@@ -57925,7 +58015,7 @@
       },
       "469366479": {
         "moduleId": 5669278,
-        "status": "released",
+        "status": "deprecated",
         "parameters": {
           "path": [],
           "query": [],
@@ -57978,7 +58068,7 @@
       },
       "469366480": {
         "moduleId": 5669278,
-        "status": "released",
+        "status": "deprecated",
         "parameters": {
           "path": [],
           "query": [],
@@ -58031,7 +58121,7 @@
       },
       "469366481": {
         "moduleId": 5669278,
-        "status": "released",
+        "status": "deprecated",
         "parameters": {
           "path": [],
           "query": [],
@@ -58084,7 +58174,7 @@
       },
       "469366482": {
         "moduleId": 5669278,
-        "status": "released",
+        "status": "deprecated",
         "parameters": {
           "path": [],
           "query": [],
@@ -62937,7 +63027,7 @@
       },
       "547546677": {
         "moduleId": 5669278,
-        "status": "testing",
+        "status": "deprecated",
         "parameters": {
           "query": [],
           "header": [
@@ -63160,7 +63250,7 @@
       },
       "547546678": {
         "moduleId": 5669278,
-        "status": "testing",
+        "status": "deprecated",
         "parameters": {
           "query": [],
           "header": [
@@ -65585,7 +65675,7 @@
       },
       "547546712": {
         "moduleId": 5669278,
-        "status": "testing",
+        "status": "deprecated",
         "parameters": {
           "query": [],
           "header": [
@@ -69804,7 +69894,7 @@
       },
       "547546753": {
         "moduleId": 5669278,
-        "status": "testing",
+        "status": "deprecated",
         "parameters": {
           "query": [],
           "header": [
@@ -69885,7 +69975,7 @@
       },
       "547546754": {
         "moduleId": 5669278,
-        "status": "testing",
+        "status": "deprecated",
         "parameters": {
           "query": [],
           "header": [
@@ -69978,7 +70068,7 @@
       },
       "547546755": {
         "moduleId": 5669278,
-        "status": "testing",
+        "status": "deprecated",
         "parameters": {
           "query": [],
           "header": [
@@ -70037,7 +70127,7 @@
       },
       "547546756": {
         "moduleId": 5669278,
-        "status": "testing",
+        "status": "deprecated",
         "parameters": {
           "query": [],
           "header": [
@@ -70172,7 +70262,7 @@
       },
       "547546757": {
         "moduleId": 5669278,
-        "status": "testing",
+        "status": "deprecated",
         "parameters": {
           "query": [],
           "header": [
@@ -70242,7 +70332,7 @@
       },
       "547546759": {
         "moduleId": 5669278,
-        "status": "testing",
+        "status": "deprecated",
         "parameters": {
           "query": [
             {
@@ -70363,7 +70453,7 @@
       },
       "547546760": {
         "moduleId": 5669278,
-        "status": "testing",
+        "status": "deprecated",
         "parameters": {
           "query": [],
           "header": [
@@ -70488,7 +70578,7 @@
       },
       "547546761": {
         "moduleId": 5669278,
-        "status": "testing",
+        "status": "deprecated",
         "parameters": {
           "query": [],
           "header": [
@@ -70614,7 +70704,7 @@
       },
       "547546762": {
         "moduleId": 5669278,
-        "status": "testing",
+        "status": "deprecated",
         "parameters": {
           "query": [],
           "header": [
@@ -70707,7 +70797,7 @@
       },
       "547546763": {
         "moduleId": 5669278,
-        "status": "testing",
+        "status": "deprecated",
         "parameters": {
           "query": [],
           "header": [
@@ -70815,7 +70905,7 @@
       },
       "547546764": {
         "moduleId": 5669278,
-        "status": "testing",
+        "status": "deprecated",
         "parameters": {
           "query": [],
           "header": [
@@ -70905,7 +70995,7 @@
       },
       "547546765": {
         "moduleId": 5669278,
-        "status": "testing",
+        "status": "deprecated",
         "parameters": {
           "query": [],
           "header": [
@@ -71004,7 +71094,7 @@
       },
       "547546766": {
         "moduleId": 5669278,
-        "status": "testing",
+        "status": "deprecated",
         "parameters": {
           "query": [],
           "header": [
@@ -71103,7 +71193,7 @@
       },
       "547546767": {
         "moduleId": 5669278,
-        "status": "testing",
+        "status": "deprecated",
         "parameters": {
           "query": [],
           "header": [
@@ -71202,7 +71292,7 @@
       },
       "547546768": {
         "moduleId": 5669278,
-        "status": "testing",
+        "status": "deprecated",
         "parameters": {
           "query": [],
           "header": [
@@ -71317,7 +71407,7 @@
       },
       "547546769": {
         "moduleId": 5669278,
-        "status": "testing",
+        "status": "deprecated",
         "parameters": {
           "query": [],
           "header": [
@@ -75795,7 +75885,7 @@
       },
       "547546919": {
         "moduleId": 5669278,
-        "status": "testing",
+        "status": "deprecated",
         "parameters": {
           "query": [],
           "header": [
@@ -75885,7 +75975,7 @@
       },
       "547546920": {
         "moduleId": 5669278,
-        "status": "testing",
+        "status": "deprecated",
         "parameters": {
           "query": [],
           "header": [
@@ -75990,7 +76080,7 @@
       },
       "547546921": {
         "moduleId": 5669278,
-        "status": "testing",
+        "status": "deprecated",
         "parameters": {
           "query": [],
           "header": [
@@ -76057,7 +76147,7 @@
       },
       "547546922": {
         "moduleId": 5669278,
-        "status": "testing",
+        "status": "deprecated",
         "parameters": {
           "query": [],
           "header": [
@@ -82978,7 +83068,7 @@
       },
       "547547020": {
         "moduleId": 5669278,
-        "status": "testing",
+        "status": "deprecated",
         "parameters": {
           "query": [],
           "header": [
@@ -83756,7 +83846,7 @@
       },
       "547547028": {
         "moduleId": 5669278,
-        "status": "testing",
+        "status": "deprecated",
         "parameters": {
           "query": [
             {
@@ -83855,7 +83945,7 @@
       },
       "547547029": {
         "moduleId": 5669278,
-        "status": "testing",
+        "status": "deprecated",
         "parameters": {
           "query": [
             {
@@ -85721,7 +85811,7 @@
       },
       "547547046": {
         "moduleId": 5669278,
-        "status": "testing",
+        "status": "deprecated",
         "parameters": {
           "query": [],
           "header": [
@@ -85820,7 +85910,7 @@
       },
       "547547047": {
         "moduleId": 5669278,
-        "status": "testing",
+        "status": "deprecated",
         "parameters": {
           "query": [],
           "header": [
@@ -89110,7 +89200,7 @@
       },
       "547547072": {
         "moduleId": 5669278,
-        "status": "testing",
+        "status": "deprecated",
         "parameters": {
           "query": [],
           "header": [
@@ -89195,7 +89285,7 @@
       },
       "547547073": {
         "moduleId": 5669278,
-        "status": "testing",
+        "status": "deprecated",
         "parameters": {
           "query": [],
           "header": [
@@ -92050,7 +92140,7 @@
       },
       "547579764": {
         "moduleId": 5669278,
-        "status": "testing",
+        "status": "deprecated",
         "parameters": {
           "header": [
             {
@@ -92200,7 +92290,7 @@
       },
       "547579766": {
         "moduleId": 5669278,
-        "status": "testing",
+        "status": "deprecated",
         "parameters": {
           "header": [
             {
@@ -95780,7 +95870,7 @@
       },
       "547581539": {
         "moduleId": 5669278,
-        "status": "testing",
+        "status": "deprecated",
         "parameters": {
           "path": [],
           "query": [],
