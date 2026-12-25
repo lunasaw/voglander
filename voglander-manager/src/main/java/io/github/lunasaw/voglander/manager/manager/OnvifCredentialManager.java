@@ -44,21 +44,26 @@ public class OnvifCredentialManager {
         var rule = sealed.rule();
         var row = new SealedRow(new RuleRow(rule.id(), rule.label(), rule.node(), rule.cidr(), rule.vendor()),
             sealed.account(), sealed.password());
-        Optional<SealedRow> previous = (!create && hasConfiguredSite()) ? store.find(rule.id()) : Optional.empty();
-        // Legacy edits already checked existence on read. A no-op update may report zero affected rows.
-        int affected = create ? store.insert(row) : store.update(row);
-        if (affected != 1 && affected != 0) throw new IllegalStateException("Unexpected ONVIF rule count");
-        if (!create && affected == 1 && previous.isPresent() && credentialIdentityChanged(previous.get(), row)) {
-            eventRegistrations.rotateActiveDevicesByProtocolIfConfigured(EventRegistrationIdentityManager.PROTOCOL_ONVIF);
-        }
+        transaction.executeWithoutResult(status -> {
+            Optional<SealedRow> previous = (!create && hasConfiguredSite()) ? store.find(rule.id()) : Optional.empty();
+            // Legacy edits already checked existence on read. A no-op update may report zero affected rows.
+            int affected = create ? store.insert(row) : store.update(row);
+            if (affected != 1 && affected != 0) throw new IllegalStateException("Unexpected ONVIF rule count");
+            if (affected == 1 && hasConfiguredSite()
+                    && (create || (previous.isPresent() && credentialIdentityChanged(previous.get(), row)))) {
+                eventRegistrations.rotateActiveDevicesByProtocolIfConfigured(EventRegistrationIdentityManager.PROTOCOL_ONVIF);
+            }
+        });
     }
 
     public boolean delete(String id) {
-        boolean deleted = store.delete(id) == 1;
-        if (deleted && hasConfiguredSite()) {
-            eventRegistrations.rotateActiveDevicesByProtocolIfConfigured(EventRegistrationIdentityManager.PROTOCOL_ONVIF);
-        }
-        return deleted;
+        return Boolean.TRUE.equals(transaction.execute(status -> {
+            boolean deleted = store.delete(id) == 1;
+            if (deleted && hasConfiguredSite()) {
+                eventRegistrations.rotateActiveDevicesByProtocolIfConfigured(EventRegistrationIdentityManager.PROTOCOL_ONVIF);
+            }
+            return deleted;
+        }));
     }
 
     public Optional<Trust> trust(String cameraId, String node, String endpoint) {

@@ -19,6 +19,20 @@ public interface EventResourceAuthorizer {
 
     record ResourceTarget(String siteId, String registrationId, String channelRegistrationId) {}
 
+    /**
+     * Exact paired device+channel registration key for channel-scoped ACL rules.
+     */
+    record ChannelScope(String registrationId, String channelRegistrationId) {
+        public ChannelScope {
+            if (registrationId == null || registrationId.isBlank()) {
+                throw new IllegalArgumentException("registrationId must not be blank");
+            }
+            if (channelRegistrationId == null || channelRegistrationId.isBlank()) {
+                throw new IllegalArgumentException("channelRegistrationId must not be blank");
+            }
+        }
+    }
+
     enum ScopeMode {
         DENIED,
         ALL_IN_SITE,
@@ -29,16 +43,16 @@ public interface EventResourceAuthorizer {
         ScopeMode mode,
         String siteId,
         Set<String> allowedRegistrations,
-        Set<String> allowedChannelRegistrations,
+        Set<ChannelScope> allowedChannels,
         Set<String> deniedRegistrations,
-        Set<String> deniedChannelRegistrations
+        Set<ChannelScope> deniedChannels
     ) {
         public AuthorizedScope {
             Objects.requireNonNull(mode, "mode must not be null");
             allowedRegistrations = allowedRegistrations == null ? Set.of() : Set.copyOf(allowedRegistrations);
-            allowedChannelRegistrations = allowedChannelRegistrations == null ? Set.of() : Set.copyOf(allowedChannelRegistrations);
+            allowedChannels = allowedChannels == null ? Set.of() : Set.copyOf(allowedChannels);
             deniedRegistrations = deniedRegistrations == null ? Set.of() : Set.copyOf(deniedRegistrations);
-            deniedChannelRegistrations = deniedChannelRegistrations == null ? Set.of() : Set.copyOf(deniedChannelRegistrations);
+            deniedChannels = deniedChannels == null ? Set.of() : Set.copyOf(deniedChannels);
         }
 
         public static AuthorizedScope denied(String siteId) {
@@ -47,28 +61,46 @@ public interface EventResourceAuthorizer {
 
         /**
          * Evaluates whether this resolved query scope permits the given historical registration target.
-         * Semantics match {@link EventResourceAuthorizer#authorize(SessionPrincipal, String, ResourceTarget)}.
+         * Enforces identical identifier validation and paired-channel matching as
+         * {@link EventResourceAuthorizer#authorize(SessionPrincipal, String, ResourceTarget)}.
          */
         public boolean permits(ResourceTarget target) {
             if (target == null || mode == ScopeMode.DENIED || siteId == null || !siteId.equals(target.siteId())) {
                 return false;
             }
             String regId = target.registrationId();
-            if (regId == null || regId.isBlank()) {
+            if (!isLowerHex32(regId)) {
+                return false;
+            }
+            String chRegId = target.channelRegistrationId();
+            if (chRegId != null && !isLowerHex32(chRegId)) {
                 return false;
             }
             if (deniedRegistrations.contains(regId)) {
                 return false;
             }
-            String chRegId = target.channelRegistrationId();
-            if (chRegId != null && deniedChannelRegistrations.contains(chRegId)) {
+            ChannelScope channelScope = chRegId == null ? null : new ChannelScope(regId, chRegId);
+            if (channelScope != null && deniedChannels.contains(channelScope)) {
                 return false;
             }
             if (mode == ScopeMode.ALL_IN_SITE) {
                 return true;
             }
             return allowedRegistrations.contains(regId)
-                || (chRegId != null && allowedChannelRegistrations.contains(chRegId));
+                || (channelScope != null && allowedChannels.contains(channelScope));
+        }
+
+        private static boolean isLowerHex32(String value) {
+            if (value == null || value.length() != 32) {
+                return false;
+            }
+            for (int i = 0; i < 32; i++) {
+                char c = value.charAt(i);
+                if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) {
+                    return false;
+                }
+            }
+            return true;
         }
     }
 

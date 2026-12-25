@@ -381,7 +381,7 @@ public class DeviceChannelManager {
         deviceChannelDO.setUpdateTime(LocalDateTime.now());
 
         // 调用统一入口方法
-        return deviceChannelInternal(deviceChannelDO, "更新设备通道");
+        return deviceChannelInternal(existingChannel, deviceChannelDO, "更新设备通道");
     }
 
     /**
@@ -418,6 +418,10 @@ public class DeviceChannelManager {
      * @return 设备通道ID
      */
     private Long deviceChannelInternal(DeviceChannelDO deviceChannelDO, String operationType) {
+        return deviceChannelInternal(null, deviceChannelDO, operationType);
+    }
+
+    private Long deviceChannelInternal(DeviceChannelDO existingChannel, DeviceChannelDO deviceChannelDO, String operationType) {
         Assert.notNull(deviceChannelDO, "设备通道数据不能为空");
         Assert.hasText(operationType, "操作类型不能为空");
 
@@ -435,7 +439,18 @@ public class DeviceChannelManager {
             }
 
             if (result) {
-                syncEventChannelRegistration(deviceChannelDO.getDeviceId(), deviceChannelDO.getChannelId());
+                if (hasConfiguredSite()) {
+                    String effectiveDeviceId = deviceChannelDO.getDeviceId() != null
+                        ? deviceChannelDO.getDeviceId() : (existingChannel != null ? existingChannel.getDeviceId() : null);
+                    String effectiveChannelId = deviceChannelDO.getChannelId() != null
+                        ? deviceChannelDO.getChannelId() : (existingChannel != null ? existingChannel.getChannelId() : null);
+                    if (existingChannel != null
+                            && (!Objects.equals(existingChannel.getDeviceId(), effectiveDeviceId)
+                                || !Objects.equals(existingChannel.getChannelId(), effectiveChannelId))) {
+                        markEventChannelDeleted(existingChannel.getDeviceId(), existingChannel.getChannelId());
+                    }
+                    syncEventChannelRegistration(effectiveDeviceId, effectiveChannelId);
+                }
                 write.invalidateAfterCommit(() -> clearDeviceChannelCache(deviceChannelDO.getDeviceId(), deviceChannelDO.getChannelId(), deviceChannelDO.getId()));
 
                 log.info("{}成功，设备ID：{}，通道ID：{}，数据库ID：{}", operationType,

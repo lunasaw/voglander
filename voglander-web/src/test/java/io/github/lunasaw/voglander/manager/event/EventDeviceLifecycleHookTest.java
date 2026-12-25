@@ -4,6 +4,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.time.LocalDateTime;
+import java.util.List;
+
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -14,13 +17,15 @@ import org.springframework.transaction.annotation.Transactional;
 import io.github.lunasaw.voglander.BaseTest;
 import io.github.lunasaw.voglander.client.domain.event.RegistrationStatus;
 import io.github.lunasaw.voglander.client.domain.event.ResolvedEventSource;
+import io.github.lunasaw.voglander.common.constant.device.DeviceConstant;
 import io.github.lunasaw.voglander.manager.domaon.dto.DeviceChannelDTO;
 import io.github.lunasaw.voglander.manager.domaon.dto.DeviceDTO;
 import io.github.lunasaw.voglander.manager.manager.DeviceChannelManager;
 import io.github.lunasaw.voglander.manager.manager.DeviceManager;
+import io.github.lunasaw.voglander.manager.manager.OnvifDeviceManager;
 import io.github.lunasaw.voglander.support.UniqueKeyFactory;
 
-@DisplayName("PR-1 — DeviceManager & DeviceChannelManager 换代身份钩子集成测试")
+@DisplayName("PR-1 — DeviceManager & DeviceChannelManager & OnvifDeviceManager 换代身份钩子集成测试")
 @Transactional
 class EventDeviceLifecycleHookTest extends BaseTest {
 
@@ -31,6 +36,9 @@ class EventDeviceLifecycleHookTest extends BaseTest {
 
     @Autowired
     private DeviceChannelManager deviceChannelManager;
+
+    @Autowired
+    private OnvifDeviceManager onvifDeviceManager;
 
     @Autowired
     private EventPlatformProperties eventPlatformProperties;
@@ -52,9 +60,11 @@ class EventDeviceLifecycleHookTest extends BaseTest {
     }
 
     @Test
-    void gb28181DeviceAndChannelCrudHooksTrackRenameRotationDeleteAndReuse() {
+    void gb28181DeviceAndChannelCrudHooksTrackRenameLivenessBatchUpsertRotationDeleteAndReuse() {
         String deviceId = UniqueKeyFactory.deviceId();
         String channelId = UniqueKeyFactory.channelId();
+        String batchCh1 = UniqueKeyFactory.channelId();
+        String batchCh2 = UniqueKeyFactory.channelId();
 
         DeviceDTO device = new DeviceDTO();
         device.setDeviceId(deviceId);
@@ -70,15 +80,17 @@ class EventDeviceLifecycleHookTest extends BaseTest {
         assertEquals(TEST_SITE, devGen1.siteId());
         assertEquals(RegistrationStatus.ACTIVE, devGen1.status());
 
-        // Rename only must preserve registrationId.
+        // Rename, patchLiveness, and patchOfflineTerminal MUST NOT rotate registrationId.
         DeviceDTO rename = new DeviceDTO();
         rename.setName("Lobby Cam Renamed");
         deviceManager.updateById(pk, rename);
+        deviceManager.patchLiveness(deviceId, DeviceConstant.Status.ONLINE, LocalDateTime.now());
+        deviceManager.patchOfflineTerminal(deviceId);
         assertEquals(devGen1.registrationId(),
             registrationIdentityManager.resolveCurrentEventSource("GB28181", deviceId, null)
                 .orElseThrow().registrationId());
 
-        // Create channel under devGen1.
+        // Create channel via add(), rename via updateDeviceChannel() -> preserves channelRegistrationId.
         DeviceChannelDTO channel = new DeviceChannelDTO();
         channel.setDeviceId(deviceId);
         channel.setChannelId(channelId);
@@ -89,30 +101,51 @@ class EventDeviceLifecycleHookTest extends BaseTest {
             .resolveCurrentEventSource("GB28181", deviceId, channelId).orElseThrow();
         assertEquals(devGen1.registrationId(), chGen1.registrationId());
 
-        // Channel rename must preserve channelRegistrationId.
-        DeviceChannelDTO chRename = new DeviceChannelDTO();
-        chRename.setName("Main Stream Renamed");
-        deviceChannelManager.updateById(channelPk, chRename);
+        DeviceChannelDTO chPartialRename = new DeviceChannelDTO();
+        chPartialRename.setId(channelPk);
+        chPartialRename.setName("Main Stream Via updateDeviceChannel");
+        deviceChannelManager.updateDeviceChannel(chPartialRename);
         assertEquals(chGen1.channelRegistrationId(),
             registrationIdentityManager.resolveCurrentEventSource("GB28181", deviceId, channelId)
                 .orElseThrow().channelRegistrationId());
 
-        // Delete channel -> DELETED row preserved; recreate mints fresh channelRegistrationId.
-        DeviceChannelDTO chDel = new DeviceChannelDTO();
-        chDel.setId(channelPk);
-        deviceChannelManager.deleteOne(chDel);
+        // Changing channelId via updateDeviceChannel() marks old channel DELETED and mints new channelRegistrationId.
+        String renamedChannelId = UniqueKeyFactory.channelId();
+        DeviceChannelDTO chRebind = new DeviceChannelDTO();
+        chRebind.setId(channelPk);
+        chRebind.setDeviceId(deviceId);
+        chRebind.setChannelId(renamedChannelId);
+        chRebind.setName("Rebound Stream");
+        deviceChannelManager.updateDeviceChannel(chRebind);
         assertTrue(registrationIdentityManager.resolveCurrentEventSource("GB28181", deviceId, channelId).isEmpty());
         assertEquals(RegistrationStatus.DELETED,
             registrationIdentityManager.resolveEventSource(
                 deviceId, channelId, devGen1.registrationId(), chGen1.channelRegistrationId())
                 .orElseThrow().status());
+        ResolvedEventSource chRebound = registrationIdentityManager
+            .resolveCurrentEventSource("GB28181", deviceId, renamedChannelId).orElseThrow();
+        assertNotEquals(chGen1.channelRegistrationId(), chRebound.channelRegistrationId());
 
-        deviceChannelManager.add(channel);
-        ResolvedEventSource chGen2 = registrationIdentityManager
-            .resolveCurrentEventSource("GB28181", deviceId, channelId).orElseThrow();
-        assertNotEquals(chGen1.channelRegistrationId(), chGen2.channelRegistrationId());
+        // batchUpsert and batchUpsertWithStatus register channels under active parent generation.
+        DeviceChannelDTO b1 = new DeviceChannelDTO();
+        b1.setDeviceId(deviceId);
+        b1.setChannelId(batchCh1);
+        b1.setName("Batch Ch 1");
+        assertEquals(1, deviceChannelManager.batchUpsert(List.of(b1)));
+        ResolvedEventSource batchCh1Reg = registrationIdentityManager
+            .resolveCurrentEventSource("GB28181", deviceId, batchCh1).orElseThrow();
+        assertEquals(devGen1.registrationId(), batchCh1Reg.registrationId());
 
-        // Change device IP -> rotates device registrationId AND retires active child channel chGen2.
+        DeviceChannelDTO b2 = new DeviceChannelDTO();
+        b2.setDeviceId(deviceId);
+        b2.setChannelId(batchCh2);
+        b2.setName("Batch Ch 2");
+        assertEquals(1, deviceChannelManager.batchUpsertWithStatus(deviceId, List.of(b2)));
+        ResolvedEventSource batchCh2Reg = registrationIdentityManager
+            .resolveCurrentEventSource("GB28181", deviceId, batchCh2).orElseThrow();
+        assertEquals(devGen1.registrationId(), batchCh2Reg.registrationId());
+
+        // Change device IP -> rotates device registrationId AND retires all active child channels.
         DeviceDTO ipChange = new DeviceDTO();
         ipChange.setIp("192.0.2.20");
         deviceManager.updateById(pk, ipChange);
@@ -124,11 +157,15 @@ class EventDeviceLifecycleHookTest extends BaseTest {
                 .orElseThrow().status());
         assertEquals(RegistrationStatus.RETIRED,
             registrationIdentityManager.resolveEventSource(
-                deviceId, channelId, devGen1.registrationId(), chGen2.channelRegistrationId())
+                deviceId, batchCh1, devGen1.registrationId(), batchCh1Reg.channelRegistrationId())
+                .orElseThrow().status());
+        assertEquals(RegistrationStatus.RETIRED,
+            registrationIdentityManager.resolveEventSource(
+                deviceId, batchCh2, devGen1.registrationId(), batchCh2Reg.channelRegistrationId())
                 .orElseThrow().status());
 
-        // Delete device -> marks devGen2 DELETED; re-add mints devGen3.
-        deviceManager.deleteDevice(deviceId);
+        // deleteBatchByIds marks devGen2 DELETED; re-add mints devGen3.
+        assertTrue(deviceManager.deleteBatchByIds(List.of(pk)));
         assertTrue(registrationIdentityManager.resolveCurrentEventSource("GB28181", deviceId, null).isEmpty());
         assertEquals(RegistrationStatus.DELETED,
             registrationIdentityManager.resolveEventSource(deviceId, null, devGen2.registrationId(), null)
@@ -138,5 +175,33 @@ class EventDeviceLifecycleHookTest extends BaseTest {
         ResolvedEventSource devGen3 = registrationIdentityManager
             .resolveCurrentEventSource("GB28181", deviceId, null).orElseThrow();
         assertNotEquals(devGen2.registrationId(), devGen3.registrationId());
+    }
+
+    @Test
+    void deviceManagerRenameOrStatusUpdateDoesNotSpuriouslyRotateOnvifRegistration() {
+        String endpoint = "http://192.0.2.55:8080/onvif/device_service";
+        OnvifDeviceManager.Registration cam = onvifDeviceManager.save(null, "East Gate", "node-east", endpoint);
+        String deviceId = "onvif-" + cam.id();
+
+        ResolvedEventSource gen1 = registrationIdentityManager
+            .resolveCurrentEventSource("ONVIF", deviceId, null).orElseThrow();
+
+        DeviceDTO asset = deviceManager.getByDeviceId(deviceId);
+        // Renaming or updating status via DeviceManager must preserve OnvifDeviceManager's registrationId!
+        DeviceDTO patch = new DeviceDTO();
+        patch.setName("East Gate Updated Via DeviceManager");
+        patch.setStatus(DeviceConstant.Status.ONLINE);
+        deviceManager.updateById(asset.getId(), patch);
+        deviceManager.patchLiveness(deviceId, DeviceConstant.Status.ONLINE, LocalDateTime.now());
+
+        assertEquals(gen1.registrationId(),
+            registrationIdentityManager.resolveCurrentEventSource("ONVIF", deviceId, null)
+                .orElseThrow().registrationId());
+
+        // Cleanup ONVIF registration inside transaction.
+        onvifDeviceManager.delete(cam.id());
+        assertEquals(RegistrationStatus.DELETED,
+            registrationIdentityManager.resolveEventSource(deviceId, null, gen1.registrationId(), null)
+                .orElseThrow().status());
     }
 }

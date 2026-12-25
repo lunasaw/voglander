@@ -1278,7 +1278,7 @@ public class DeviceManager {
             ? current.getPort() : (existing != null ? existing.getPort() : null);
         String effectiveServerIp = current.getServerIp() != null
             ? current.getServerIp() : (existing != null ? existing.getServerIp() : null);
-        String effectiveExtend = current.getExtend() != null
+        String effectiveExtend = hasExtendPayload(current.getExtend())
             ? current.getExtend() : (existing != null ? existing.getExtend() : null);
 
         String oldProtocol = existing == null ? null : resolveEventProtocol(existing.getType());
@@ -1291,8 +1291,24 @@ public class DeviceManager {
         if (newProtocol != null && effectiveDeviceId != null) {
             String fp = buildDeviceEndpointFingerprint(
                 newProtocol, effectiveType, effectiveIp, effectivePort, effectiveServerIp, effectiveExtend);
+            if (existing != null
+                    && EventRegistrationIdentityManager.PROTOCOL_ONVIF.equals(oldProtocol)
+                    && EventRegistrationIdentityManager.PROTOCOL_ONVIF.equals(newProtocol)
+                    && Objects.equals(existing.getDeviceId(), effectiveDeviceId)) {
+                String previousFp = buildDeviceEndpointFingerprint(
+                    oldProtocol, existing.getType(), existing.getIp(), existing.getPort(),
+                    existing.getServerIp(), existing.getExtend());
+                if (Objects.equals(previousFp, fp)
+                        && eventRegistrations.resolveCurrentEventSource(newProtocol, effectiveDeviceId, null).isPresent()) {
+                    return;
+                }
+            }
             eventRegistrations.syncDeviceRegistrationIfConfigured(newProtocol, effectiveDeviceId, fp, null);
         }
+    }
+
+    private static boolean hasExtendPayload(String extend) {
+        return extend != null && !extend.isBlank() && !"null".equals(extend.trim());
     }
 
     private void markEventDeviceDeleted(DeviceDO deleted) {
@@ -1318,6 +1334,30 @@ public class DeviceManager {
 
     private static String buildDeviceEndpointFingerprint(String protocol, Integer type, String ip, Integer port,
                                                          String serverIp, String extend) {
+        if (EventRegistrationIdentityManager.PROTOCOL_ONVIF.equals(protocol)) {
+            if (extend != null && !extend.isBlank()) {
+                try {
+                    var root = JSON.parseObject(extend);
+                    var onvif = root == null ? null : root.getJSONObject("onvif");
+                    if (onvif != null) {
+                        String node = onvif.getString("mediaNodeId");
+                        String serviceAddress = onvif.getString("serviceAddress");
+                        if (node != null && serviceAddress != null) {
+                            return EventRegistrationIdentityManager.fingerprint(
+                                EventRegistrationIdentityManager.PROTOCOL_ONVIF, node, serviceAddress);
+                        }
+                    }
+                } catch (RuntimeException ignored) {
+                    // Fallback to standard host/port/serverIp fingerprint if ONVIF extend JSON is absent or malformed.
+                }
+            }
+            return EventRegistrationIdentityManager.fingerprint(
+                EventRegistrationIdentityManager.PROTOCOL_ONVIF,
+                serverIp,
+                ip,
+                port == null ? null : String.valueOf(port)
+            );
+        }
         String password = null;
         String serialNumber = null;
         if (extend != null && !extend.isBlank()) {

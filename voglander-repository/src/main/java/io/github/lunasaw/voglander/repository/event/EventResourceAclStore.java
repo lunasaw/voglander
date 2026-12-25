@@ -72,13 +72,15 @@ public class EventResourceAclStore {
 
     public Optional<AclRuleRow> findByUniqueKey(String principalType, long principalId, String siteId,
                                                 String scopeType, String registrationId, String channelRegistrationId) {
+        String registrationRef = registrationId == null ? "" : registrationId;
+        String channelRegistrationRef = channelRegistrationId == null ? "" : channelRegistrationId;
         return jdbc.query(
             SELECT_ACL + """
                  WHERE principal_type = ? AND principal_id = ? AND site_id = ? AND scope_type = ?
-                   AND registration_ref = COALESCE(?, '') AND channel_registration_ref = COALESCE(?, '')
+                   AND registration_ref = ? AND channel_registration_ref = ?
                 """,
             ACL_MAPPER,
-            principalType, principalId, siteId, scopeType, registrationId, channelRegistrationId
+            principalType, principalId, siteId, scopeType, registrationRef, channelRegistrationRef
         ).stream().findFirst();
     }
 

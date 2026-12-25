@@ -9,6 +9,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 
 import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.sql.Statement;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -26,6 +29,7 @@ import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import io.github.lunasaw.voglander.client.domain.event.RegistrationStatus;
 import io.github.lunasaw.voglander.client.domain.event.ResolvedEventSource;
@@ -47,6 +51,8 @@ class EventRegistrationIdentityManagerTest {
     Path tempDir;
 
     private DriverManagerDataSource dataSource;
+    private DataSourceTransactionManager txManager;
+    private TransactionTemplate txTemplate;
     private JdbcTemplate jdbc;
     private EventRegistrationIdentityStore store;
     private EventPlatformProperties properties;
@@ -62,6 +68,8 @@ class EventRegistrationIdentityManagerTest {
         ReflectionTestUtils.setField(initializer, "dataSource", dataSource);
         initializer.initSchemaIfEmpty();
 
+        txManager = new DataSourceTransactionManager(dataSource);
+        txTemplate = new TransactionTemplate(txManager);
         jdbc = new JdbcTemplate(dataSource);
         store = new EventRegistrationIdentityStore(jdbc);
         properties = new EventPlatformProperties(SITE_ID);
@@ -230,22 +238,31 @@ class EventRegistrationIdentityManagerTest {
     }
 
     @Test
-    void resolveEventSourceEnforcesStrictChannelPairingAndBinding() {
-        ResolvedEventSource dev = manager.syncDeviceRegistration("GB28181", "dev-pair", "fp-1", null);
-        ResolvedEventSource ch = manager.syncChannelRegistration("GB28181", "dev-pair", "ch-1", "cfp-1");
+    void resolveEventSourceEnforcesStrictChannelPairingBlankIdsAndCrossDeviceIsolation() {
+        ResolvedEventSource devA = manager.syncDeviceRegistration("GB28181", "dev-pair-a", "fp-a", null);
+        ResolvedEventSource chA = manager.syncChannelRegistration("GB28181", "dev-pair-a", "ch-1", "cfp-a");
+        ResolvedEventSource devB = manager.syncDeviceRegistration("GB28181", "dev-pair-b", "fp-b", null);
+        ResolvedEventSource chB = manager.syncChannelRegistration("GB28181", "dev-pair-b", "ch-1", "cfp-b");
 
         // Mismatched null/non-null channelId vs channelRegistrationId rejected.
-        assertTrue(manager.resolveEventSource("dev-pair", "ch-1", dev.registrationId(), null).isEmpty());
-        assertTrue(manager.resolveEventSource("dev-pair", null, dev.registrationId(), ch.channelRegistrationId()).isEmpty());
+        assertTrue(manager.resolveEventSource("dev-pair-a", "ch-1", devA.registrationId(), null).isEmpty());
+        assertTrue(manager.resolveEventSource("dev-pair-a", null, devA.registrationId(), chA.channelRegistrationId()).isEmpty());
+        // Blank channelId rejected.
+        assertTrue(manager.resolveEventSource("dev-pair-a", "   ", devA.registrationId(), chA.channelRegistrationId()).isEmpty());
+        assertTrue(manager.resolveEventSource("dev-pair-a", "", devA.registrationId(), chA.channelRegistrationId()).isEmpty());
+        // Cross-device channelRegistrationId rejected (chB belongs to devB, not devA).
+        assertTrue(manager.resolveEventSource("dev-pair-a", "ch-1", devA.registrationId(), chB.channelRegistrationId()).isEmpty());
+        assertTrue(manager.resolveEventSource("dev-pair-b", "ch-1", devB.registrationId(), chA.channelRegistrationId()).isEmpty());
         // Wrong deviceId or channelId rejected.
-        assertTrue(manager.resolveEventSource("other-dev", null, dev.registrationId(), null).isEmpty());
-        assertTrue(manager.resolveEventSource("dev-pair", "other-ch", dev.registrationId(), ch.channelRegistrationId()).isEmpty());
+        assertTrue(manager.resolveEventSource("other-dev", null, devA.registrationId(), null).isEmpty());
+        assertTrue(manager.resolveEventSource("dev-pair-a", "other-ch", devA.registrationId(), chA.channelRegistrationId()).isEmpty());
         // Exact match succeeds.
-        assertTrue(manager.resolveEventSource("dev-pair", "ch-1", dev.registrationId(), ch.channelRegistrationId()).isPresent());
+        assertTrue(manager.resolveEventSource("dev-pair-a", "ch-1", devA.registrationId(), chA.channelRegistrationId()).isPresent());
+        assertTrue(manager.resolveEventSource("dev-pair-b", "ch-1", devB.registrationId(), chB.channelRegistrationId()).isPresent());
     }
 
     @Test
-    void sqliteConstraintsEnforceUniqueActiveSlotAndStatusInvariants() {
+    void sqliteConstraintsEnforceUniqueActiveSlotStatusAndForeignKey() throws SQLException {
         ResolvedEventSource dev = manager.syncDeviceRegistration("GB28181", "dev-ck", "fp-1", null);
         String ts = "2026-12-25T10:00:00.000000000Z";
         String fp = "f".repeat(64);
@@ -270,12 +287,62 @@ class EventRegistrationIdentityManagerTest {
                 time_zone, status, auth_version, created_at, updated_at, retired_at
             ) VALUES (?, ?, 'GB28181', 'dev-ck-3', ?, NULL, 'RETIRED', 1, ?, ?, NULL)
             """, "d".repeat(32), SITE_ID, fp, ts, ts));
+
+        // Verify fk_cri_device with PRAGMA foreign_keys = ON outside any transaction.
+        try (Connection conn = dataSource.getConnection(); Statement stmt = conn.createStatement()) {
+            stmt.execute("PRAGMA foreign_keys = ON");
+            try (var rs = stmt.executeQuery("PRAGMA foreign_keys")) {
+                assertTrue(rs.next() && rs.getInt(1) == 1);
+            }
+            // Non-existent parent registration_id must violate fk_cri_device.
+            assertThrows(SQLException.class, () -> stmt.executeUpdate(
+                "INSERT INTO tb_channel_registration_identity ("
+                    + "channel_registration_id, site_id, registration_id, protocol, device_id, channel_id, "
+                    + "channel_fingerprint, status, auth_version, created_at, updated_at, retired_at"
+                    + ") VALUES ('" + "e".repeat(32) + "', '" + SITE_ID + "', '" + "9".repeat(32)
+                    + "', 'GB28181', 'dev-ck', 'ch-orphan', '" + fp + "', 'ACTIVE', 1, '" + ts + "', '" + ts + "', NULL)"));
+            // Existing parent registration_id with mismatched protocol must also violate composite fk_cri_device.
+            assertThrows(SQLException.class, () -> stmt.executeUpdate(
+                "INSERT INTO tb_channel_registration_identity ("
+                    + "channel_registration_id, site_id, registration_id, protocol, device_id, channel_id, "
+                    + "channel_fingerprint, status, auth_version, created_at, updated_at, retired_at"
+                    + ") VALUES ('" + "e".repeat(32) + "', '" + SITE_ID + "', '" + dev.registrationId()
+                    + "', 'ONVIF', 'dev-ck', 'ch-wrong-proto', '" + fp + "', 'ACTIVE', 1, '" + ts + "', '" + ts + "', NULL)"));
+        }
         assertTrue(manager.verifyActiveRegistration(dev.registrationId(), null, 1L));
     }
 
     @Test
-    void onvifDeviceAndCredentialManagerHooksPreserveRenameAndRotateOnEndpointTrustOrSecretChange() {
-        // Apply ONVIF tables into the same isolated SQLite DB.
+    void transactionRollbackRestoresDeviceAndChannelGenerationsOnMidRotationFailure() {
+        ResolvedEventSource gen1 = manager.syncDeviceRegistration("GB28181", "dev-tx", "fp-1", null);
+        ResolvedEventSource ch1 = manager.syncChannelRegistration("GB28181", "dev-tx", "ch-tx", "ch-fp-1");
+
+        // 1. Outer transaction rollback must restore gen1 and ch1 as ACTIVE.
+        txTemplate.executeWithoutResult(status -> {
+            ResolvedEventSource rotated = manager.syncDeviceRegistration("GB28181", "dev-tx", "fp-2", null);
+            assertNotEquals(gen1.registrationId(), rotated.registrationId());
+            status.setRollbackOnly();
+        });
+        assertEquals(gen1.registrationId(),
+            manager.resolveCurrentEventSource("GB28181", "dev-tx", null).orElseThrow().registrationId());
+        assertEquals(ch1.channelRegistrationId(),
+            manager.resolveCurrentEventSource("GB28181", "dev-tx", "ch-tx").orElseThrow().channelRegistrationId());
+
+        // 2. Mid-rotation failure (aborting new generation INSERT after retiring old rows) must roll back completely.
+        jdbc.execute("""
+            CREATE TRIGGER abort_new_device_reg BEFORE INSERT ON tb_device_registration_identity
+            BEGIN SELECT RAISE(ABORT, 'synthetic mid-rotation insert failure'); END;
+            """);
+        assertThrows(DataAccessException.class, () -> txTemplate.executeWithoutResult(
+            status -> manager.syncDeviceRegistration("GB28181", "dev-tx", "fp-3", null)));
+        jdbc.execute("DROP TRIGGER abort_new_device_reg");
+
+        assertTrue(manager.verifyActiveRegistration(gen1.registrationId(), ch1.channelRegistrationId(), 1L));
+        assertEquals(1, store.findAllDevices(SITE_ID, "GB28181", "dev-tx").size());
+    }
+
+    @Test
+    void onvifDeviceAndCredentialManagerHooksRotateAtomicallyAndRollBackOnFailure() {
         new ResourceDatabasePopulator(
             new ClassPathResource("db/migration/sqlite/1.0.12-onvif-devices.sql"),
             new ClassPathResource("db/migration/sqlite/1.0.13-onvif-credential-rules.sql")
@@ -285,7 +352,6 @@ class EventRegistrationIdentityManagerTest {
         OnvifDeviceManager onvifDeviceManager = new OnvifDeviceManager(new OnvifDeviceStore(jdbc), mockDeviceManager);
         ReflectionTestUtils.setField(onvifDeviceManager, "eventRegistrations", manager);
 
-        DataSourceTransactionManager txManager = new DataSourceTransactionManager(dataSource);
         OnvifCredentialManager credentialManager = new OnvifCredentialManager(new OnvifCredentialStore(jdbc), txManager);
         ReflectionTestUtils.setField(credentialManager, "eventRegistrations", manager);
 
@@ -315,25 +381,50 @@ class EventRegistrationIdentityManagerTest {
         ResolvedEventSource gen3 = manager.resolveCurrentEventSource("ONVIF", deviceId, null).orElseThrow();
         assertNotEquals(gen2.registrationId(), gen3.registrationId());
 
-        // Credential rule label-only edit keeps gen3; password change rotates to gen4.
+        // Creating a new credential rule (create=true) can rebind existing ONVIF cameras -> rotates to gen4!
         OnvifCredentialManager.Rule rule = new OnvifCredentialManager.Rule("rule-1", "Default", "node-2", "192.168.1.0/24", "Hikvision");
         credentialManager.save(new OnvifCredentialManager.SealedRule(rule, "enc-user-1", "enc-pass-1"), true);
-        assertEquals(gen3.registrationId(),
-            manager.resolveCurrentEventSource("ONVIF", deviceId, null).orElseThrow().registrationId());
-
-        OnvifCredentialManager.Rule renamedRule = new OnvifCredentialManager.Rule("rule-1", "Default Renamed", "node-2", "192.168.1.0/24", "Hikvision");
-        credentialManager.save(new OnvifCredentialManager.SealedRule(renamedRule, "enc-user-1", "enc-pass-1"), false);
-        assertEquals(gen3.registrationId(),
-            manager.resolveCurrentEventSource("ONVIF", deviceId, null).orElseThrow().registrationId());
-
-        credentialManager.save(new OnvifCredentialManager.SealedRule(renamedRule, "enc-user-1", "enc-pass-2"), false);
         ResolvedEventSource gen4 = manager.resolveCurrentEventSource("ONVIF", deviceId, null).orElseThrow();
         assertNotEquals(gen3.registrationId(), gen4.registrationId());
 
-        // Deleting camera marks gen4 DELETED (row preserved for historical readback).
+        // Label-only rule edit keeps gen4; password change rotates to gen5.
+        OnvifCredentialManager.Rule renamedRule = new OnvifCredentialManager.Rule("rule-1", "Default Renamed", "node-2", "192.168.1.0/24", "Hikvision");
+        credentialManager.save(new OnvifCredentialManager.SealedRule(renamedRule, "enc-user-1", "enc-pass-1"), false);
+        assertEquals(gen4.registrationId(),
+            manager.resolveCurrentEventSource("ONVIF", deviceId, null).orElseThrow().registrationId());
+
+        credentialManager.save(new OnvifCredentialManager.SealedRule(renamedRule, "enc-user-1", "enc-pass-2"), false);
+        ResolvedEventSource gen5 = manager.resolveCurrentEventSource("ONVIF", deviceId, null).orElseThrow();
+        assertNotEquals(gen4.registrationId(), gen5.registrationId());
+
+        // Mid-rotation failure during save(create=true) rolls back rule insert atomically (TX-01).
+        jdbc.execute("""
+            CREATE TRIGGER abort_onvif_rot BEFORE INSERT ON tb_device_registration_identity
+            BEGIN SELECT RAISE(ABORT, 'synthetic credential rotation failure'); END;
+            """);
+        OnvifCredentialManager.Rule rule2 = new OnvifCredentialManager.Rule("rule-2", "Narrow", "node-2", "192.168.1.11/32", "Hikvision");
+        assertThrows(DataAccessException.class,
+            () -> credentialManager.save(new OnvifCredentialManager.SealedRule(rule2, "u2", "p2"), true));
+        assertTrue(credentialManager.find("rule-2").isEmpty(), "failed rotation must roll back rule insert");
+        assertEquals(gen5.registrationId(),
+            manager.resolveCurrentEventSource("ONVIF", deviceId, null).orElseThrow().registrationId());
+
+        // Mid-rotation failure during delete(id) rolls back rule delete atomically (TX-01).
+        assertThrows(DataAccessException.class, () -> credentialManager.delete("rule-1"));
+        assertTrue(credentialManager.find("rule-1").isPresent(), "failed rotation must roll back rule delete");
+        assertEquals(gen5.registrationId(),
+            manager.resolveCurrentEventSource("ONVIF", deviceId, null).orElseThrow().registrationId());
+        jdbc.execute("DROP TRIGGER abort_onvif_rot");
+
+        // Deleting credential rule succeeds and rotates ONVIF registration to gen6.
+        assertTrue(credentialManager.delete("rule-1"));
+        ResolvedEventSource gen6 = manager.resolveCurrentEventSource("ONVIF", deviceId, null).orElseThrow();
+        assertNotEquals(gen5.registrationId(), gen6.registrationId());
+
+        // Deleting camera marks gen6 DELETED (row preserved for historical readback).
         onvifDeviceManager.delete(cam.id());
         assertTrue(manager.resolveCurrentEventSource("ONVIF", deviceId, null).isEmpty());
         assertEquals(RegistrationStatus.DELETED,
-            manager.resolveEventSource(deviceId, null, gen4.registrationId(), null).orElseThrow().status());
+            manager.resolveEventSource(deviceId, null, gen6.registrationId(), null).orElseThrow().status());
     }
 }

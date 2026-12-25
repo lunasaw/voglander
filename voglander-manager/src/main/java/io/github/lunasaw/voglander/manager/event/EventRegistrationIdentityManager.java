@@ -244,14 +244,14 @@ public class EventRegistrationIdentityManager implements EventSourceRegistry {
             return;
         }
         DeviceRegistrationRow existing = existingOpt.get();
-        store.transitionActiveChannelsForDevice(siteId, existing.registrationId(),
-            RegistrationStatus.DELETED.name(), now, now);
         int updated = store.updateDeviceStatus(siteId, existing.registrationId(),
             RegistrationStatus.ACTIVE.name(), existing.authVersion(),
             RegistrationStatus.DELETED.name(), now, now);
         if (updated != 1) {
             throw new IllegalStateException("Concurrent registration modification while marking device deleted");
         }
+        store.transitionActiveChannelsForDevice(siteId, existing.registrationId(),
+            RegistrationStatus.DELETED.name(), now, now);
     }
 
     /**
@@ -272,23 +272,8 @@ public class EventRegistrationIdentityManager implements EventSourceRegistry {
         DeviceRegistrationRow parent = store.findActiveDevice(siteId, protocol, deviceId)
             .orElseThrow(() -> new IllegalStateException(REGISTRATION_IDENTITY_UNAVAILABLE));
 
-        Optional<ChannelRegistrationRow> existingOpt = store.findActiveChannel(siteId, parent.registrationId(), channelId);
-        if (existingOpt.isEmpty()) {
-            ChannelRegistrationRow created = insertActiveChannel(parent, channelId, normalizedFp, now);
-            return toResolvedSource(parent, created);
-        }
-        ChannelRegistrationRow existing = existingOpt.get();
-        if (existing.channelFingerprint().equals(normalizedFp)) {
-            return toResolvedSource(parent, existing);
-        }
-        int retired = store.updateChannelStatus(siteId, existing.channelRegistrationId(),
-            RegistrationStatus.ACTIVE.name(), existing.authVersion(),
-            RegistrationStatus.RETIRED.name(), now, now);
-        if (retired != 1) {
-            throw new IllegalStateException("Concurrent channel registration modification while retiring");
-        }
-        ChannelRegistrationRow replacement = insertActiveChannel(parent, channelId, normalizedFp, now);
-        return toResolvedSource(parent, replacement);
+        ChannelRegistrationRow channel = syncChannelUnderParent(parent, channelId, normalizedFp, now);
+        return toResolvedSource(parent, channel);
     }
 
     /**
@@ -414,19 +399,7 @@ public class EventRegistrationIdentityManager implements EventSourceRegistry {
         String normalizedFp = normalizeFingerprint(channelFingerprint, "channelFingerprint");
         String now = EventUtcTimestamps.format(clock.instant());
         for (DeviceRegistrationRow parent : store.findActiveDevicesByDeviceId(siteId, deviceId)) {
-            Optional<ChannelRegistrationRow> existingOpt = store.findActiveChannel(siteId, parent.registrationId(), channelId);
-            if (existingOpt.isEmpty()) {
-                insertActiveChannel(parent, channelId, normalizedFp, now);
-            } else if (!existingOpt.get().channelFingerprint().equals(normalizedFp)) {
-                ChannelRegistrationRow existing = existingOpt.get();
-                int retired = store.updateChannelStatus(siteId, existing.channelRegistrationId(),
-                    RegistrationStatus.ACTIVE.name(), existing.authVersion(),
-                    RegistrationStatus.RETIRED.name(), now, now);
-                if (retired != 1) {
-                    throw new IllegalStateException("Concurrent channel registration modification while retiring");
-                }
-                insertActiveChannel(parent, channelId, normalizedFp, now);
-            }
+            syncChannelUnderParent(parent, channelId, normalizedFp, now);
         }
     }
 
@@ -460,16 +433,36 @@ public class EventRegistrationIdentityManager implements EventSourceRegistry {
     // Internals
     // -------------------------------------------------------------------------
 
+    private ChannelRegistrationRow syncChannelUnderParent(DeviceRegistrationRow parent, String channelId,
+                                                          String normalizedFp, String now) {
+        Optional<ChannelRegistrationRow> existingOpt = store.findActiveChannel(
+            parent.siteId(), parent.registrationId(), channelId);
+        if (existingOpt.isEmpty()) {
+            return insertActiveChannel(parent, channelId, normalizedFp, now);
+        }
+        ChannelRegistrationRow existing = existingOpt.get();
+        if (existing.channelFingerprint().equals(normalizedFp)) {
+            return existing;
+        }
+        int retired = store.updateChannelStatus(parent.siteId(), existing.channelRegistrationId(),
+            RegistrationStatus.ACTIVE.name(), existing.authVersion(),
+            RegistrationStatus.RETIRED.name(), now, now);
+        if (retired != 1) {
+            throw new IllegalStateException("Concurrent channel registration modification while retiring");
+        }
+        return insertActiveChannel(parent, channelId, normalizedFp, now);
+    }
+
     private DeviceRegistrationRow retireAndMintDevice(DeviceRegistrationRow existing, String endpointFingerprint,
                                                       String timeZone, String now) {
-        store.transitionActiveChannelsForDevice(existing.siteId(), existing.registrationId(),
-            RegistrationStatus.RETIRED.name(), now, now);
         int retired = store.updateDeviceStatus(existing.siteId(), existing.registrationId(),
             RegistrationStatus.ACTIVE.name(), existing.authVersion(),
             RegistrationStatus.RETIRED.name(), now, now);
         if (retired != 1) {
             throw new IllegalStateException("Concurrent registration modification while rotating");
         }
+        store.transitionActiveChannelsForDevice(existing.siteId(), existing.registrationId(),
+            RegistrationStatus.RETIRED.name(), now, now);
         return insertActiveDevice(existing.siteId(), existing.protocol(), existing.deviceId(),
             endpointFingerprint, timeZone, now);
     }

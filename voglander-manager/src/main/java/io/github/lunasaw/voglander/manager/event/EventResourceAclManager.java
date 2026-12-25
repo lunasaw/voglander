@@ -176,9 +176,9 @@ public class EventResourceAclManager implements EventResourceAuthorizer {
 
         boolean siteAllow = false;
         Set<String> deniedRegs = new LinkedHashSet<>();
-        Set<String> deniedChRegs = new LinkedHashSet<>();
+        Set<ChannelScope> deniedChannels = new LinkedHashSet<>();
         Set<String> rawAllowedRegs = new LinkedHashSet<>();
-        List<AclRuleRow> rawAllowedChannelRules = new java.util.ArrayList<>();
+        Set<ChannelScope> rawAllowedChannels = new LinkedHashSet<>();
 
         for (AclRuleRow rule : rules) {
             if (!siteId.equals(rule.siteId())) {
@@ -202,16 +202,17 @@ public class EventResourceAclManager implements EventResourceAuthorizer {
                 }
             } else if (ScopeType.CHANNEL.name().equals(rule.scopeType())
                     && rule.registrationId() != null && rule.channelRegistrationId() != null) {
+                ChannelScope pair = new ChannelScope(rule.registrationId(), rule.channelRegistrationId());
                 if (deny) {
-                    deniedChRegs.add(rule.channelRegistrationId());
+                    deniedChannels.add(pair);
                 } else {
-                    rawAllowedChannelRules.add(rule);
+                    rawAllowedChannels.add(pair);
                 }
             }
         }
 
         if (siteAllow) {
-            return new AuthorizedScope(ScopeMode.ALL_IN_SITE, siteId, Set.of(), Set.of(), deniedRegs, deniedChRegs);
+            return new AuthorizedScope(ScopeMode.ALL_IN_SITE, siteId, Set.of(), Set.of(), deniedRegs, deniedChannels);
         }
 
         Set<String> allowedRegs = new LinkedHashSet<>();
@@ -220,18 +221,17 @@ public class EventResourceAclManager implements EventResourceAuthorizer {
                 allowedRegs.add(regId);
             }
         }
-        Set<String> allowedChRegs = new LinkedHashSet<>();
-        for (AclRuleRow chRule : rawAllowedChannelRules) {
-            if (!deniedRegs.contains(chRule.registrationId())
-                    && !deniedChRegs.contains(chRule.channelRegistrationId())) {
-                allowedChRegs.add(chRule.channelRegistrationId());
+        Set<ChannelScope> allowedChannels = new LinkedHashSet<>();
+        for (ChannelScope pair : rawAllowedChannels) {
+            if (!deniedRegs.contains(pair.registrationId()) && !deniedChannels.contains(pair)) {
+                allowedChannels.add(pair);
             }
         }
 
-        if (allowedRegs.isEmpty() && allowedChRegs.isEmpty()) {
+        if (allowedRegs.isEmpty() && allowedChannels.isEmpty()) {
             return AuthorizedScope.denied(siteId);
         }
-        return new AuthorizedScope(ScopeMode.SCOPED, siteId, allowedRegs, allowedChRegs, deniedRegs, deniedChRegs);
+        return new AuthorizedScope(ScopeMode.SCOPED, siteId, allowedRegs, allowedChannels, deniedRegs, deniedChannels);
     }
 
     private UserDTO resolveActiveSessionUser(SessionPrincipal principal) {
