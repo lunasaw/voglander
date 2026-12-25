@@ -9,7 +9,7 @@
         "response" : {
           "envelope" : {
             "code" : "int",
-            "data" : "java.lang.Void",
+            "data" : "dynamic",
             "msg" : "string"
           }
         }
@@ -91,7 +91,7 @@
         "response" : {
           "envelope" : {
             "code" : "int",
-            "data" : "java.lang.Void",
+            "data" : "dynamic",
             "msg" : "string"
           }
         }
@@ -3483,7 +3483,7 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : "dynamic",
           "msg" : "string"
         }
       }
@@ -3507,7 +3507,7 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : "dynamic",
           "msg" : "string"
         }
       }
@@ -4254,7 +4254,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "1bffecd96e46a89f824180f9a4c92ec78b008f41b6fdf1f8dbf984f8b71ae8f5"
+          },
           "msg" : "string"
         }
       }
@@ -4686,7 +4688,10 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "keys" : "java.lang.String",
+            "values" : "java.lang.String"
+          },
           "msg" : "string"
         }
       }
@@ -5186,7 +5191,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "4fb8a5c98ff5a94bf260604d91be6ccd7e97c14370b152b67920d2492f28d736"
+          },
           "msg" : "string"
         }
       }
@@ -5236,7 +5243,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "d7d6dfd71f937fdb099861244442bf976a3d06cc271239e64a8c91973487aee6"
+          },
           "msg" : "string"
         }
       }
@@ -6164,7 +6173,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "cb6e52ac570f6df8f42a8d70b54760f782083ae5282f21adbfa247e0d3769548"
+          },
           "msg" : "string"
         }
       }
@@ -6206,7 +6217,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "32e277ed8c9baa0f4a917d4b53cf7d1a730e4e0fcbe019f2cf5c7792778f199e"
+          },
           "msg" : "string"
         }
       }
@@ -6253,7 +6266,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "e5781c294c37ff501b5dfff4db57bc1bf083ec2687e4764b61c598063bbeb392"
+          },
           "msg" : "string"
         }
       }
@@ -8064,7 +8079,11 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "items" : {
+              "ref" : "d91f84fdf61a94189077beee61217ba2003842e9c3b75739f8faaca6540011ae"
+            }
+          },
           "msg" : "string"
         }
       }
@@ -8110,7 +8129,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "d91f84fdf61a94189077beee61217ba2003842e9c3b75739f8faaca6540011ae"
+          },
           "msg" : "string"
         }
       }
@@ -8150,7 +8171,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "ce29749700de002c02c0a16643f3000da7d957b3003ecc55acff19417ef1e54c"
+          },
           "msg" : "string"
         }
       }
@@ -8190,7 +8213,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "5c02a68007fc845285f7b5cc49a71ac98db28b389f537003607b61f78176915c"
+          },
           "msg" : "string"
         }
       }
@@ -8230,7 +8255,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "85a368d6eb2d7e11bb296194b1271b301b5521deae0ec003d27b6629b7786d3d"
+          },
           "msg" : "string"
         }
       }
@@ -8270,7 +8297,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "350766baddc69be2ec066698d48a1fbf03d586f3522d330e5238c51e85fbaa9b"
+          },
           "msg" : "string"
         }
       }
@@ -8918,7 +8947,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "d2c1e601ea65bcd5d71d85f0a32d7d4dac50063f8e5ddf59a48c5a68a2269491"
+          },
           "msg" : "string"
         }
       }
@@ -8970,7 +9001,11 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "items" : {
+              "ref" : "e328217ab4586c42e1e21cf13d0598e9cfa795bd8a3a047da471daea3b871691"
+            }
+          },
           "msg" : "string"
         }
       }
@@ -9015,7 +9050,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "e328217ab4586c42e1e21cf13d0598e9cfa795bd8a3a047da471daea3b871691"
+          },
           "msg" : "string"
         }
       }
@@ -9416,7 +9453,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "469fb24dc937dedc295ef6a8b58351950bcb37bee90ac3e08d7ec548cc0293c9"
+          },
           "msg" : "string"
         }
       }
@@ -9473,7 +9512,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "1bffecd96e46a89f824180f9a4c92ec78b008f41b6fdf1f8dbf984f8b71ae8f5"
+          },
           "msg" : "string"
         }
       }
@@ -9519,7 +9560,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "a3a29c7b061d9a8e7ab924b4d766369abb91af7c170119489b72eaa34f69794a"
+          },
           "msg" : "string"
         }
       }
@@ -9565,7 +9608,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "24ca0e5894af30627c786902679054072e5f73872e0a491389226a0f8c8c27cc"
+          },
           "msg" : "string"
         }
       }
@@ -9618,7 +9663,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "54e58e48a2b6944c85d247388188cb3a6e8f799bbea5ae3748239726b02016ce"
+          },
           "msg" : "string"
         }
       }
@@ -9653,7 +9700,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "7b7e72567d98f93d38fd0c14f23206781e58953a2c8bb5112994bf2bbb705508"
+          },
           "msg" : "string"
         }
       }
@@ -9688,7 +9737,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "c120ea7ac7c15c4d264602779d9a2844db7a708b27f5e6b30521c4db3c935bd3"
+          },
           "msg" : "string"
         }
       }
@@ -9711,7 +9762,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "1931586c5a07c66348cd34743d95343cdb6540d26646ade05c2d276438a55c08"
+          },
           "msg" : "string"
         }
       }
@@ -9734,7 +9787,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "cc29a92464dc0388334f6605caf2676c6035afba7da3658b86cfcd849c4ac861"
+          },
           "msg" : "string"
         }
       }
@@ -10599,7 +10654,10 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "keys" : "java.lang.String",
+            "values" : "java.lang.String"
+          },
           "msg" : "string"
         }
       }
@@ -11272,7 +11330,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "d2c1e601ea65bcd5d71d85f0a32d7d4dac50063f8e5ddf59a48c5a68a2269491"
+          },
           "msg" : "string"
         }
       }
@@ -11324,7 +11384,11 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "items" : {
+              "ref" : "e328217ab4586c42e1e21cf13d0598e9cfa795bd8a3a047da471daea3b871691"
+            }
+          },
           "msg" : "string"
         }
       }
@@ -11369,7 +11433,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "e328217ab4586c42e1e21cf13d0598e9cfa795bd8a3a047da471daea3b871691"
+          },
           "msg" : "string"
         }
       }
@@ -11485,7 +11551,7 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : "dynamic",
           "msg" : "string"
         }
       }
@@ -11599,7 +11665,7 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : "dynamic",
           "msg" : "string"
         }
       }
@@ -12148,7 +12214,10 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "keys" : "java.lang.String",
+            "values" : "java.lang.String"
+          },
           "msg" : "string"
         }
       }
@@ -12904,7 +12973,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "e5781c294c37ff501b5dfff4db57bc1bf083ec2687e4764b61c598063bbeb392"
+          },
           "msg" : "string"
         }
       }
@@ -12951,7 +13022,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "e5781c294c37ff501b5dfff4db57bc1bf083ec2687e4764b61c598063bbeb392"
+          },
           "msg" : "string"
         }
       }
@@ -13792,7 +13865,10 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "keys" : "java.lang.String",
+            "values" : "java.lang.String"
+          },
           "msg" : "string"
         }
       }
@@ -15486,7 +15562,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "19cdd748908b74227067d07f75a324654d4e56db1434259180927da10b2cf4a6"
+          },
           "msg" : "string"
         }
       }
@@ -15580,7 +15658,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "d91f84fdf61a94189077beee61217ba2003842e9c3b75739f8faaca6540011ae"
+          },
           "msg" : "string"
         }
       }
@@ -15633,7 +15713,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "d91f84fdf61a94189077beee61217ba2003842e9c3b75739f8faaca6540011ae"
+          },
           "msg" : "string"
         }
       }
@@ -16018,7 +16100,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "d2c1e601ea65bcd5d71d85f0a32d7d4dac50063f8e5ddf59a48c5a68a2269491"
+          },
           "msg" : "string"
         }
       }
@@ -16064,7 +16148,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "d2c1e601ea65bcd5d71d85f0a32d7d4dac50063f8e5ddf59a48c5a68a2269491"
+          },
           "msg" : "string"
         }
       }
@@ -16111,7 +16197,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "e328217ab4586c42e1e21cf13d0598e9cfa795bd8a3a047da471daea3b871691"
+          },
           "msg" : "string"
         }
       }
@@ -16168,7 +16256,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "e328217ab4586c42e1e21cf13d0598e9cfa795bd8a3a047da471daea3b871691"
+          },
           "msg" : "string"
         }
       }
@@ -16644,7 +16734,7 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : "dynamic",
           "msg" : "string"
         }
       }
@@ -16758,7 +16848,7 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : "dynamic",
           "msg" : "string"
         }
       }
@@ -16826,7 +16916,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "d2c1e601ea65bcd5d71d85f0a32d7d4dac50063f8e5ddf59a48c5a68a2269491"
+          },
           "msg" : "string"
         }
       }
@@ -16872,7 +16964,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "d2c1e601ea65bcd5d71d85f0a32d7d4dac50063f8e5ddf59a48c5a68a2269491"
+          },
           "msg" : "string"
         }
       }
@@ -16919,7 +17013,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "e328217ab4586c42e1e21cf13d0598e9cfa795bd8a3a047da471daea3b871691"
+          },
           "msg" : "string"
         }
       }
@@ -16976,7 +17072,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "e328217ab4586c42e1e21cf13d0598e9cfa795bd8a3a047da471daea3b871691"
+          },
           "msg" : "string"
         }
       }
@@ -17710,7 +17808,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "d91f84fdf61a94189077beee61217ba2003842e9c3b75739f8faaca6540011ae"
+          },
           "msg" : "string"
         }
       }
@@ -17757,7 +17857,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "85a368d6eb2d7e11bb296194b1271b301b5521deae0ec003d27b6629b7786d3d"
+          },
           "msg" : "string"
         }
       }
@@ -17821,7 +17923,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "469fb24dc937dedc295ef6a8b58351950bcb37bee90ac3e08d7ec548cc0293c9"
+          },
           "msg" : "string"
         }
       }
@@ -17885,7 +17989,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "1bffecd96e46a89f824180f9a4c92ec78b008f41b6fdf1f8dbf984f8b71ae8f5"
+          },
           "msg" : "string"
         }
       }
@@ -17938,7 +18044,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "a3a29c7b061d9a8e7ab924b4d766369abb91af7c170119489b72eaa34f69794a"
+          },
           "msg" : "string"
         }
       }
@@ -17998,7 +18106,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "54e58e48a2b6944c85d247388188cb3a6e8f799bbea5ae3748239726b02016ce"
+          },
           "msg" : "string"
         }
       }
@@ -18058,7 +18168,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "54e58e48a2b6944c85d247388188cb3a6e8f799bbea5ae3748239726b02016ce"
+          },
           "msg" : "string"
         }
       }
@@ -18100,7 +18212,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "7b7e72567d98f93d38fd0c14f23206781e58953a2c8bb5112994bf2bbb705508"
+          },
           "msg" : "string"
         }
       }
@@ -18147,7 +18261,9 @@
       "response" : {
         "envelope" : {
           "code" : "int",
-          "data" : "java.lang.Void",
+          "data" : {
+            "ref" : "ed83fd6c715c2b7ef9c5917097f642759dc77b26f6a49d397fb1c90a4beda34e"
+          },
           "msg" : "string"
         }
       }
@@ -19363,6 +19479,44 @@
         }
       }
     },
+    "1931586c5a07c66348cd34743d95343cdb6540d26646ade05c2d276438a55c08" : {
+      "annotations" : { },
+      "fields" : {
+        "items" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "items" : {
+              "ref" : "5991166f3f3f05db5d9e476c05400c26e63027fc8d3167894452dee3ab0b265c"
+            }
+          }
+        },
+        "observedAt" : {
+          "annotations" : {
+            "com.fasterxml.jackson.annotation.JsonFormat" : {
+              "shape" : "STRING"
+            }
+          },
+          "required" : false,
+          "type" : "java.time.Instant"
+        }
+      }
+    },
+    "19cdd748908b74227067d07f75a324654d4e56db1434259180927da10b2cf4a6" : {
+      "annotations" : { },
+      "fields" : {
+        "expiresAt" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
+        },
+        "ticket" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        }
+      }
+    },
     "1a78cf7147e7f2841422cac63985f2d4919f9d406a55d44d75c97ecb86520e78" : {
       "annotations" : { },
       "fields" : {
@@ -19418,6 +19572,16 @@
           "type" : {
             "items" : "java.lang.String"
           }
+        }
+      }
+    },
+    "1bffecd96e46a89f824180f9a4c92ec78b008f41b6fdf1f8dbf984f8b71ae8f5" : {
+      "annotations" : { },
+      "fields" : {
+        "configured" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "boolean"
         }
       }
     },
@@ -19724,6 +19888,18 @@
         },
         "node" : {
           "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        }
+      }
+    },
+    "24ca0e5894af30627c786902679054072e5f73872e0a491389226a0f8c8c27cc" : {
+      "annotations" : { },
+      "fields" : {
+        "password" : {
+          "annotations" : {
+            "com.fasterxml.jackson.annotation.JsonProperty" : { }
+          },
           "required" : false,
           "type" : "java.lang.String"
         }
@@ -20270,6 +20446,51 @@
           "annotations" : { },
           "required" : false,
           "type" : "java.lang.String"
+        }
+      }
+    },
+    "32e277ed8c9baa0f4a917d4b53cf7d1a730e4e0fcbe019f2cf5c7792778f199e" : {
+      "annotations" : { },
+      "fields" : {
+        "schedulerEnabled" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "boolean"
+        }
+      }
+    },
+    "350766baddc69be2ec066698d48a1fbf03d586f3522d330e5238c51e85fbaa9b" : {
+      "annotations" : { },
+      "fields" : {
+        "complete" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "boolean"
+        },
+        "eligibleBytes" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
+        },
+        "eligibleCount" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
+        },
+        "excludedCount" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
+        },
+        "nodeId" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "revision" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
         }
       }
     },
@@ -20944,6 +21165,45 @@
         }
       }
     },
+    "469fb24dc937dedc295ef6a8b58351950bcb37bee90ac3e08d7ec548cc0293c9" : {
+      "annotations" : { },
+      "fields" : {
+        "businessCode" : {
+          "annotations" : {
+            "com.fasterxml.jackson.annotation.JsonInclude" : {
+              "value" : "NON_NULL"
+            }
+          },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "mapEnabled" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "boolean"
+        },
+        "ready" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "boolean"
+        },
+        "securityCodeConfigured" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "boolean"
+        },
+        "securityCodeUnreadable" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "boolean"
+        },
+        "webKey" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        }
+      }
+    },
     "494ecc686771877220012b21316a76bbec26ab2a92938eff116ccbffa8437b70" : {
       "annotations" : { },
       "fields" : {
@@ -21173,6 +21433,65 @@
         }
       }
     },
+    "4fb8a5c98ff5a94bf260604d91be6ccd7e97c14370b152b67920d2492f28d736" : {
+      "annotations" : { },
+      "fields" : {
+        "catalogIdentity" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "cities" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "int"
+        },
+        "districts" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "int"
+        },
+        "hierarchySha256" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "mainlandWithoutDistricts" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "items" : "java.lang.String"
+          }
+        },
+        "missingProvinceCodes" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "items" : "java.lang.String"
+          }
+        },
+        "provinces" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "int"
+        },
+        "regionVersion" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "review" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "sourceSha256" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        }
+      }
+    },
     "503c2200fad8be28419dc2cbcfb5cb843804c41f96111d9acd196eb56182b63f" : {
       "annotations" : { },
       "fields" : {
@@ -21334,6 +21653,40 @@
         }
       }
     },
+    "54e58e48a2b6944c85d247388188cb3a6e8f799bbea5ae3748239726b02016ce" : {
+      "annotations" : { },
+      "fields" : {
+        "bindings" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "items" : {
+              "ref" : "e014f704a964d43f99a3646e8ad56ff1bafb78741be09121c1afce6d27311f67"
+            }
+          }
+        },
+        "catalogIdentity" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "regionVersion" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "revision" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
+        },
+        "source" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        }
+      }
+    },
     "57e8ac57cf9e60dd7f6d5de890d5432b34a18bb8177d2fadb8f58d605260af13" : {
       "annotations" : { },
       "fields" : {
@@ -21420,6 +21773,55 @@
           "annotations" : { },
           "required" : false,
           "type" : "java.lang.String"
+        }
+      }
+    },
+    "5991166f3f3f05db5d9e476c05400c26e63027fc8d3167894452dee3ab0b265c" : {
+      "annotations" : { },
+      "fields" : {
+        "configuredCount" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.Integer"
+        },
+        "healthyCount" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.Integer"
+        },
+        "id" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "observedAt" : {
+          "annotations" : {
+            "com.fasterxml.jackson.annotation.JsonFormat" : {
+              "shape" : "STRING"
+            }
+          },
+          "required" : false,
+          "type" : "java.time.Instant"
+        },
+        "reason" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "status" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "annotations" : { },
+            "enum" : {
+              "CONFIGURED" : { },
+              "DISABLED" : { },
+              "DOWN" : { },
+              "NOT_CONFIGURED" : { },
+              "STARTING" : { },
+              "UP" : { }
+            }
+          }
         }
       }
     },
@@ -21605,6 +22007,41 @@
           "type" : "java.lang.Long"
         },
         "name" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        }
+      }
+    },
+    "5c02a68007fc845285f7b5cc49a71ac98db28b389f537003607b61f78176915c" : {
+      "annotations" : { },
+      "fields" : {
+        "deletedBytes" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
+        },
+        "deletedCount" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
+        },
+        "failedCount" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
+        },
+        "nodeId" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "revision" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
+        },
+        "state" : {
           "annotations" : { },
           "required" : false,
           "type" : "java.lang.String"
@@ -21922,6 +22359,41 @@
       "annotations" : { },
       "fields" : {
         "sdp" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        }
+      }
+    },
+    "699e80dcc06e46cdc76cce45566900cf7cc4310e2b3b60b60a4b5e7b585a82cd" : {
+      "annotations" : { },
+      "fields" : {
+        "category" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "exampleValue" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "id" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "note" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "title" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "type" : {
           "annotations" : { },
           "required" : false,
           "type" : "java.lang.String"
@@ -22846,6 +23318,47 @@
         }
       }
     },
+    "7b7e72567d98f93d38fd0c14f23206781e58953a2c8bb5112994bf2bbb705508" : {
+      "annotations" : { },
+      "fields" : {
+        "allowedSubnets" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "items" : "java.lang.String"
+          }
+        },
+        "discoveryEnabled" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "boolean"
+        },
+        "limitToDeploymentSubnets" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "boolean"
+        },
+        "updatedAt" : {
+          "annotations" : {
+            "com.fasterxml.jackson.annotation.JsonFormat" : {
+              "shape" : "STRING"
+            }
+          },
+          "required" : false,
+          "type" : "java.time.Instant"
+        },
+        "usingDeploymentDefaults" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "boolean"
+        },
+        "version" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
+        }
+      }
+    },
     "7bba91cf008c02cb73707e793ee7511a990ffb5b0bb863372d4f8bdfdba5d47c" : {
       "annotations" : { },
       "fields" : {
@@ -23193,6 +23706,36 @@
           },
           "required" : false,
           "type" : "java.lang.String"
+        }
+      }
+    },
+    "85a368d6eb2d7e11bb296194b1271b301b5521deae0ec003d27b6629b7786d3d" : {
+      "annotations" : { },
+      "fields" : {
+        "automatic" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "boolean"
+        },
+        "enabled" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "boolean"
+        },
+        "nodeId" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "retentionDays" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "int"
+        },
+        "revision" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
         }
       }
     },
@@ -24448,6 +24991,46 @@
         }
       }
     },
+    "a3a29c7b061d9a8e7ab924b4d766369abb91af7c170119489b72eaa34f69794a" : {
+      "annotations" : { },
+      "fields" : {
+        "deviceId" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "passwordConfigured" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "boolean"
+        },
+        "revision" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "serverHost" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "serverId" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "serverPort" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "int"
+        },
+        "state" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        }
+      }
+    },
     "a4dec76ab580ad35e035ccd867a22b8c230721f480d0804bc346d4fe3722a7dc" : {
       "annotations" : { },
       "fields" : {
@@ -25679,6 +26262,20 @@
         }
       }
     },
+    "c120ea7ac7c15c4d264602779d9a2844db7a708b27f5e6b30521c4db3c935bd3" : {
+      "annotations" : { },
+      "fields" : {
+        "items" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "items" : {
+              "ref" : "ed83fd6c715c2b7ef9c5917097f642759dc77b26f6a49d397fb1c90a4beda34e"
+            }
+          }
+        }
+      }
+    },
     "c17c8b43173739c044c88f35f07edf97439c3f3bde44faf132a88ac6cd204ca0" : {
       "annotations" : { },
       "fields" : {
@@ -25873,6 +26470,49 @@
         }
       }
     },
+    "cb6e52ac570f6df8f42a8d70b54760f782083ae5282f21adbfa247e0d3769548" : {
+      "annotations" : { },
+      "fields" : {
+        "items" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "items" : {
+              "ref" : "e5781c294c37ff501b5dfff4db57bc1bf083ec2687e4764b61c598063bbeb392"
+            }
+          }
+        },
+        "nextCursor" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        }
+      }
+    },
+    "cc29a92464dc0388334f6605caf2676c6035afba7da3658b86cfcd849c4ac861" : {
+      "annotations" : { },
+      "fields" : {
+        "items" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "items" : {
+              "ref" : "699e80dcc06e46cdc76cce45566900cf7cc4310e2b3b60b60a4b5e7b585a82cd"
+            }
+          }
+        },
+        "schemaVersion" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "int"
+        },
+        "source" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        }
+      }
+    },
     "cc9e903d9d96d32890dd6486e32fe3aa454e5bb82bd8e69eec61417b13e60806" : {
       "annotations" : { },
       "fields" : {
@@ -25960,6 +26600,36 @@
           "annotations" : { },
           "required" : false,
           "type" : "java.lang.String"
+        }
+      }
+    },
+    "ce29749700de002c02c0a16643f3000da7d957b3003ecc55acff19417ef1e54c" : {
+      "annotations" : { },
+      "fields" : {
+        "complete" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "boolean"
+        },
+        "indexedBytes" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
+        },
+        "nodeId" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "totalBytes" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
+        },
+        "usableBytes" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
         }
       }
     },
@@ -26273,6 +26943,36 @@
         }
       }
     },
+    "d2c1e601ea65bcd5d71d85f0a32d7d4dac50063f8e5ddf59a48c5a68a2269491" : {
+      "annotations" : { },
+      "fields" : {
+        "acceptedUntilEpochMs" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.Long"
+        },
+        "compressedBytes" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
+        },
+        "state" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "ticket" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "zipSha256" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        }
+      }
+    },
     "d4188a9c74383d8a20994b4cc1543e2532dc88e4fb2d46f99e96a59b160a2c93" : {
       "annotations" : { },
       "fields" : {
@@ -26435,6 +27135,118 @@
           "type" : "java.lang.String"
         },
         "stream" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        }
+      }
+    },
+    "d7d6dfd71f937fdb099861244442bf976a3d06cc271239e64a8c91973487aee6" : {
+      "annotations" : { },
+      "fields" : {
+        "bindingRevision" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
+        },
+        "cameras" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "items" : {
+              "ref" : "e014f704a964d43f99a3646e8ad56ff1bafb78741be09121c1afce6d27311f67"
+            }
+          }
+        },
+        "catalogIdentity" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "mapDeviceIds" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "items" : "java.lang.String"
+          }
+        },
+        "mapWindowFull" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "boolean"
+        },
+        "path" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "items" : {
+              "ref" : "78f28d9d4b77ac03c41acc81706136cba51c1da8bd2c8655ec91835ff50b432f"
+            }
+          }
+        },
+        "regionVersion" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        }
+      }
+    },
+    "d91f84fdf61a94189077beee61217ba2003842e9c3b75739f8faaca6540011ae" : {
+      "annotations" : { },
+      "fields" : {
+        "channelId" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "days" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "items" : "java.lang.Integer"
+          }
+        },
+        "deviceId" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "enabled" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "boolean"
+        },
+        "end" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "id" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
+        },
+        "protocol" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "revision" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
+        },
+        "start" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "state" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "zoneId" : {
           "annotations" : { },
           "required" : false,
           "type" : "java.lang.String"
@@ -26811,6 +27623,57 @@
         }
       }
     },
+    "e328217ab4586c42e1e21cf13d0598e9cfa795bd8a3a047da471daea3b871691" : {
+      "annotations" : { },
+      "fields" : {
+        "manifestSha256" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "pluginId" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "profiles" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "items" : "java.lang.String"
+          }
+        },
+        "revision" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
+        },
+        "state" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "updatedAt" : {
+          "annotations" : {
+            "com.fasterxml.jackson.annotation.JsonFormat" : {
+              "shape" : "STRING"
+            }
+          },
+          "required" : false,
+          "type" : "java.time.Instant"
+        },
+        "version" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "zipSha256" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        }
+      }
+    },
     "e51cc272c3904fee847a85fb74a27df0c9398b4e3dfab39f59f61fda58e8aee6" : {
       "annotations" : { },
       "fields" : {
@@ -26830,6 +27693,94 @@
           "type" : "long"
         },
         "total" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
+        }
+      }
+    },
+    "e5781c294c37ff501b5dfff4db57bc1bf083ec2687e4764b61c598063bbeb392" : {
+      "annotations" : { },
+      "fields" : {
+        "createdAtMs" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
+        },
+        "definitionState" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "annotations" : { },
+            "enum" : {
+              "DISABLED" : { },
+              "ENABLED" : { }
+            }
+          }
+        },
+        "executionState" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "annotations" : { },
+            "enum" : {
+              "DISABLED" : { },
+              "ELIGIBLE" : { },
+              "SCHEDULER_DISABLED" : { },
+              "WAITING_FOR_DEVICES" : { }
+            }
+          }
+        },
+        "intervalSeconds" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "int"
+        },
+        "lastEvaluatedAtMs" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.Long"
+        },
+        "ownerId" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
+        },
+        "regionCode" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "regionPath" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "items" : {
+              "ref" : "78f28d9d4b77ac03c41acc81706136cba51c1da8bd2c8655ec91835ff50b432f"
+            }
+          }
+        },
+        "regionVersion" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "revision" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
+        },
+        "ruleId" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "taskName" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "updatedAtMs" : {
           "annotations" : { },
           "required" : false,
           "type" : "long"
@@ -26982,6 +27933,45 @@
           "annotations" : { },
           "required" : false,
           "type" : "java.lang.String"
+        }
+      }
+    },
+    "ed83fd6c715c2b7ef9c5917097f642759dc77b26f6a49d397fb1c90a4beda34e" : {
+      "annotations" : { },
+      "fields" : {
+        "key" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "source" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "type" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "updatedAt" : {
+          "annotations" : {
+            "com.fasterxml.jackson.annotation.JsonFormat" : {
+              "shape" : "STRING"
+            }
+          },
+          "required" : false,
+          "type" : "java.time.Instant"
+        },
+        "value" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "boolean"
+        },
+        "version" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
         }
       }
     },

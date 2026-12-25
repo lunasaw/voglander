@@ -151,7 +151,7 @@ class ApiContractTest {
                 Path classes = module.resolve("target/classes");
                 if (module.endsWith("voglander-test")) continue;
                 try (var tree = Files.walk(classes)) {
-                    var files = tree.filter(p -> p.toString().endsWith(".class")).toList();
+                    var files = tree.filter(p -> p.toString().endsWith(".class")).sorted().toList();
                     assertFalse(files.isEmpty(), "API-01 missing classes in " + module);
                     for (Path file : files) inspect(module, new ContractSignals(file));
                 }
@@ -201,5 +201,28 @@ class ApiContractTest {
         assertNotEquals(parameters(before.getKey()), parameters(after.getKey()));
         assertNotEquals(types.model(LegacyDO.class, "out"), types.model(ChangedVO.class, "out"));
         assertNotEquals(types.model(LegacyDO.class, "out"), types.model(RemovedVO.class, "out"));
+    }
+
+    @SuppressWarnings("rawtypes")
+    static class EntityFixtures {
+        org.springframework.http.ResponseEntity<AjaxResult> rawEntity() { throw new AssertionError(); }
+        org.springframework.http.ResponseEntity<AjaxResult<Void>> voidEntity() { throw new AssertionError(); }
+    }
+
+    @Test void responseEntityAjaxResultResolutionIsOrderIndependent() throws Exception {
+        var rawType = EntityFixtures.class.getDeclaredMethod("rawEntity").getGenericReturnType();
+        var voidType = EntityFixtures.class.getDeclaredMethod("voidEntity").getGenericReturnType();
+        var rawFirst = new ContractTypes();
+        var rawA = rawFirst.model(rawType, "out");
+        var voidA = rawFirst.model(voidType, "out");
+        var voidFirst = new ContractTypes();
+        var voidB = voidFirst.model(voidType, "out");
+        var rawB = voidFirst.model(rawType, "out");
+        var expectedRaw = Map.of("envelope", Map.of(AjaxResult.CODE_TAG, "int", AjaxResult.MSG_TAG, "string", AjaxResult.DATA_TAG, "dynamic"));
+        var expectedVoid = Map.of("envelope", Map.of(AjaxResult.CODE_TAG, "int", AjaxResult.MSG_TAG, "string", AjaxResult.DATA_TAG, "java.lang.Void"));
+        assertEquals(expectedRaw, rawA);
+        assertEquals(expectedRaw, rawB);
+        assertEquals(expectedVoid, voidA);
+        assertEquals(expectedVoid, voidB);
     }
 }
