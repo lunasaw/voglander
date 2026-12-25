@@ -30,6 +30,7 @@ import io.github.lunasaw.voglander.client.domain.event.RegistrationStatus;
 import io.github.lunasaw.voglander.client.domain.event.ResolvedEventSource;
 import io.github.lunasaw.voglander.client.service.event.DeviceSignalIngestPort;
 import io.github.lunasaw.voglander.client.service.event.EventResourceAuthorizer.AuthorizedScope;
+import io.github.lunasaw.voglander.client.service.event.EventResourceAuthorizer.ResourceTarget;
 import io.github.lunasaw.voglander.client.service.event.EventSourceRegistry;
 import io.github.lunasaw.voglander.common.enums.event.DeviceEventDedupStrategyEnum;
 import io.github.lunasaw.voglander.common.enums.event.DeviceEventDiagnosticCode;
@@ -225,6 +226,19 @@ public class DeviceEventManager implements DeviceSignalIngestPort {
             return Optional.empty();
         }
         return store.findAuthorizedEventById(eventId, scope).map(this::toDto);
+    }
+
+    /**
+     * Re-reads the immutable historical registration identity ({@code siteId}, {@code registrationId},
+     * {@code channelRegistrationId}) from {@code tb_event_source_state} by {@code sourceId} for per-frame
+     * SSE delivery authorization (§06).
+     */
+    public Optional<ResourceTarget> findSourceResourceTarget(String sourceId) {
+        if (sourceId == null || !codec.isValidId32(sourceId)) {
+            return Optional.empty();
+        }
+        return store.findSourceById(sourceId)
+            .map(row -> new ResourceTarget(row.siteId(), row.registrationId(), row.channelRegistrationId()));
     }
 
     public DeviceEventPageDTO queryAuthorizedPage(DeviceEventQueryDTO query, AuthorizedScope scope) {

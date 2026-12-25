@@ -1,5 +1,6 @@
 package io.github.lunasaw.voglander.service.sse;
 
+import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ConcurrentHashMap;
 
 import org.springframework.beans.factory.InitializingBean;
@@ -14,6 +15,7 @@ import org.springframework.data.redis.listener.RedisMessageListenerContainer;
 import org.springframework.http.MediaType;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import com.alibaba.fastjson2.JSON;
@@ -21,6 +23,7 @@ import com.alibaba.fastjson2.JSON;
 import io.github.lunasaw.voglander.common.anno.TechnicalScheduler;
 import io.github.lunasaw.voglander.common.exception.ServiceException;
 import io.github.lunasaw.voglander.common.exception.ServiceExceptionEnum;
+import io.github.lunasaw.voglander.service.sse.SseDeliveryAuthorizer.DeliveryDecision;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.extern.slf4j.Slf4j;
@@ -118,12 +121,15 @@ public class RedisBackedSseEventBus implements SseEventBus, InitializingBean, Di
 
     @Override
     public void publish(SseEvent event) {
+        if (event == null) {
+            return;
+        }
         // 标记本节点为来源，供回路抑制
         event.setOriginId(nodeId);
         // 本节点直发 + 广播给其他节点
         publishLocal(event);
         try {
-            stringRedisTemplate.convertAndSend(redisChannel, JSON.toJSONString(event));
+            stringRedisTemplate.convertAndSend(redisChannel, encodeEnvelope(event));
         } catch (Exception e) {
             if (metrics != null) metrics.sendFailure("REDIS");
             log.warn("SSE Redis 广播失败, topic={}", event.getTopic(), e);
@@ -149,16 +155,28 @@ public class RedisBackedSseEventBus implements SseEventBus, InitializingBean, Di
 
     @Override
     public void publishLocal(SseEvent event) {
+        if (event == null) {
+            return;
+        }
         String data = JSON.toJSONString(event.getData());
         emitters.forEach((id, holder) -> {
-            if (!authorizer.allow(holder.context, event)) {
+            DeliveryDecision decision = authorizer.decide(holder.context, event);
+            if (decision == DeliveryDecision.DISCONNECT) {
+                if (metrics != null) metrics.deliveryFiltered("REDIS");
+                disconnectEmitter(id, holder);
+                return;
+            }
+            if (decision != DeliveryDecision.ALLOW) {
                 if (metrics != null) metrics.deliveryFiltered("REDIS");
                 return;
             }
             try {
-                holder.emitter.send(SseEmitter.event()
-                    .name(event.getTopic())
-                    .data(data, MediaType.APPLICATION_JSON));
+                SseEmitter.SseEventBuilder builder = SseEmitter.event().name(event.getTopic());
+                if (StringUtils.hasText(event.getId())) {
+                    builder.id(event.getId());
+                }
+                builder.data(data, MediaType.APPLICATION_JSON);
+                holder.emitter.send(builder);
             } catch (Exception e) {
                 emitters.remove(id);
                 if (metrics != null) metrics.sendFailure("REDIS");
@@ -167,11 +185,15 @@ public class RedisBackedSseEventBus implements SseEventBus, InitializingBean, Di
     }
 
     /**
-     * 15s 心跳，防止 Nginx/代理超时断连，并回收已死连接。
+     * 15s 心跳，防止 Nginx/代理超时断连，并回收已死连接与会话失效的事件订阅连接。
      */
     @Scheduled(fixedDelay = HEARTBEAT_MS)
     public void heartbeat() {
         emitters.forEach((id, holder) -> {
+            if (authorizer.shouldDisconnectOnHeartbeat(holder.context)) {
+                disconnectEmitter(id, holder);
+                return;
+            }
             try {
                 holder.emitter.send(SseEmitter.event().name("ping").data(""));
             } catch (Exception e) {
@@ -179,6 +201,15 @@ public class RedisBackedSseEventBus implements SseEventBus, InitializingBean, Di
                 if (metrics != null) metrics.sendFailure("REDIS");
             }
         });
+    }
+
+    private void disconnectEmitter(String id, EmitterHolder holder) {
+        emitters.remove(id);
+        try {
+            holder.emitter.complete();
+        } catch (Exception e) {
+            log.debug("SSE emitter complete on session disconnect failed (Redis模式), emitterId={}", id, e);
+        }
     }
 
     /**
@@ -191,6 +222,23 @@ public class RedisBackedSseEventBus implements SseEventBus, InitializingBean, Di
     }
 
     /**
+     * 序列化跨节点广播 JSON 信封（保留 {@code id} 与内部 {@code authTarget}，兼容既有 2 字段消息）。
+     */
+    static String encodeEnvelope(SseEvent event) {
+        return JSON.toJSONString(event);
+    }
+
+    /**
+     * 反序列化跨节点广播 JSON 信封（兼容既有 {@code {topic, data}} 消息与新增 {@code id}/{@code authTarget} 字段）。
+     */
+    static SseEvent decodeEnvelope(String rawJson) {
+        if (!StringUtils.hasText(rawJson)) {
+            return null;
+        }
+        return JSON.parseObject(rawJson, SseEvent.class);
+    }
+
+    /**
      * 订阅 Redis 跨节点广播，收到后仅本地分发。
      */
     @Override
@@ -199,7 +247,7 @@ public class RedisBackedSseEventBus implements SseEventBus, InitializingBean, Di
         container.setConnectionFactory(redisConnectionFactory);
         container.addMessageListener((message, pattern) -> {
             try {
-                SseEvent event = JSON.parseObject(new String(message.getBody()), SseEvent.class);
+                SseEvent event = decodeEnvelope(new String(message.getBody(), StandardCharsets.UTF_8));
                 handleRemote(event);
             } catch (Exception e) {
                 log.warn("SSE 跨节点消息解析失败", e);

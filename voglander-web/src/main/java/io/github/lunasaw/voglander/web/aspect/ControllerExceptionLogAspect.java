@@ -50,6 +50,7 @@ public class ControllerExceptionLogAspect {
         + " && !within(io.github.lunasaw.voglander.web.api.cascade.ManagedCascadeAttemptController)"
         + " && !within(io.github.lunasaw.voglander.web.api.device.DeviceExportController)"
         + " && !within(io.github.lunasaw.voglander.web.api.event..*)"
+        + " && !within(io.github.lunasaw.voglander.web.api.sse..*)"
         + " && !within(io.github.lunasaw.voglander.web.api.device.map.AmapBusinessSettings)"
         + " && !within(io.github.lunasaw.voglander.web.api.device.map.AmapBusinessSettingsController)"
         + " && !within(io.github.lunasaw.voglander.web.api.device.map.AmapProxyController)"

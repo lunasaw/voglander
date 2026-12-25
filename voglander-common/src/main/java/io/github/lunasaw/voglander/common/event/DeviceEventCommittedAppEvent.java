@@ -22,10 +22,21 @@ public record DeviceEventCommittedAppEvent(
     public static final String SOURCE_TYPE_DEVICE = "DEVICE";
     public static final String TIME_SOURCE_DEVICE = "DEVICE";
     public static final String TIME_SOURCE_RECEIVED = "RECEIVED";
+    public static final String EVENT_TOPIC_NAMESPACE = "event";
+    public static final String EVENT_CREATED_TOPIC = "event.created";
+    public static final String EVENT_UPDATED_TOPIC = "event.updated";
 
     public enum ChangeType {
         CREATED,
         UPDATED
+    }
+
+    public String sseTopic() {
+        return changeType == ChangeType.CREATED ? EVENT_CREATED_TOPIC : EVENT_UPDATED_TOPIC;
+    }
+
+    public String sseEventId() {
+        return eventId + ":" + revision;
     }
 
     public DeviceEventCommittedAppEvent {

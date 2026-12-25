@@ -16,7 +16,6 @@ import lombok.NoArgsConstructor;
  */
 @Data
 @NoArgsConstructor
-@AllArgsConstructor
 public class SseEvent {
 
     /**
@@ -37,6 +36,17 @@ public class SseEvent {
     private String originId;
 
     /**
+     * 可选 SSE {@code id:} 字段（仅 {@code event.created}/{@code event.updated} 设置为 {@code <eventId>:<revision>}；
+     * 既有主题保持 {@code null}，下发时省略 {@code id:} 行以守住 API-01）。
+     */
+    private String id;
+
+    /**
+     * 设备感知事件内部资源授权目标（用于每帧投递前的历史登记 ACL 核验与跨节点透传，绝不写入线协议 {@code data:}）。
+     */
+    private EventAuthTarget authTarget;
+
+    /**
      * 业务构造：仅 topic + data，originId 由 {@code publish} 阶段回填。保持既有调用方兼容。
      *
      * @param topic 事件主题
@@ -45,5 +55,37 @@ public class SseEvent {
     public SseEvent(String topic, Object data) {
         this.topic = topic;
         this.data = data;
+    }
+
+    /**
+     * 兼容构造：topic + data + originId。
+     */
+    public SseEvent(String topic, Object data, String originId) {
+        this.topic = topic;
+        this.data = data;
+        this.originId = originId;
+    }
+
+    /**
+     * 设备感知事件构造：显式携带 SSE {@code id:} 与内部授权目标。
+     */
+    public SseEvent(String topic, String id, Object data, EventAuthTarget authTarget) {
+        this.topic = topic;
+        this.id = id;
+        this.data = data;
+        this.authTarget = authTarget;
+    }
+
+    /**
+     * 内部资源授权目标快照（随 Redis Pub/Sub 信封透传，不进入客户端可见的 {@code data:} JSON）。
+     */
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class EventAuthTarget {
+        private String sourceId;
+        private String siteId;
+        private String registrationId;
+        private String channelRegistrationId;
     }
 }
