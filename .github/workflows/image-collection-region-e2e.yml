@@ -157,22 +157,31 @@ jobs:
           const token = (await loginRes.json()).data?.accessToken;
           assert(token, 'missing token for simulator catalog sync');
           const headers = { 'content-type': 'application/json', Authorization: 'Bearer ' + token };
-          let found;
+          let found, lastCmd = null, lastItems = [];
           for (let attempt = 0; attempt < 15; attempt++) {
             if (attempt === 0 || attempt === 5) {
-              await fetch(base + '/api/v1/device-cmd/query-catalog', {
+              const cmdRes = await fetch(base + '/api/v1/device-cmd/query-catalog', {
                 method: 'POST', headers, body: JSON.stringify({ deviceId: dev }), signal: AbortSignal.timeout(8000),
               });
+              lastCmd = { status: cmdRes.status, body: await cmdRes.json().catch(() => null) };
             }
             const pageRes = await fetch(base + '/api/v1/deviceChannel/getPage?page=1&size=100', {
               method: 'POST', headers, body: JSON.stringify({ deviceId: dev }), signal: AbortSignal.timeout(8000),
             });
             if (pageRes.ok) {
               const items = (await pageRes.json()).data?.items ?? [];
+              lastItems = items.map(r => ({ deviceId: r.deviceId, channelId: r.channelId, name: r.name, status: r.status }));
               found = items.find(r => r.deviceId === dev && r.channelId === dev.slice(0, 18) + '01' && r.name === 'FFmpeg-1');
               if (found) break;
             }
             await new Promise(r => setTimeout(r, 1000));
+          }
+          if (!found) {
+            const devRes = await fetch(base + '/api/v1/device/getPage?page=1&size=20', {
+              method: 'POST', headers, body: JSON.stringify({ deviceId: dev }), signal: AbortSignal.timeout(8000),
+            });
+            const devList = devRes.ok ? ((await devRes.json()).data?.items ?? []).map(d => ({ deviceId: d.deviceId, ip: d.ip, port: d.port, status: d.status })) : [];
+            console.error('Catalog sync failed:', JSON.stringify({ lastCmd, lastItems, devList }));
           }
           assert.ok(found, 'query-catalog did not populate FFmpeg-1 channel');
           console.log('PASS standalone device-simulator registered and synced FFmpeg-1 catalog channel');
@@ -339,6 +348,7 @@ jobs:
           docker exec voglander-image-ci-backend-1 sh -c 'find /data/logs -type f -name "*-error.log" -exec cat {} +' 2>/dev/null |
             grep -Eo 'Image capture failed: stage=[a-z_]+ code=[A-Z0-9_:-]+ exception=[A-Za-z0-9_]+ cause=[A-Za-z0-9_-]+ origin=[A-Za-z0-9_.$-]+' |
             tail -n 15 || true
+          docker exec --user 0 voglander-image-ci-device-sim java -jar /ds/device-simulator-0.1.0-SNAPSHOT.jar status --instance /tmp/ds-instance --json 2>/dev/null || true
           docker logs voglander-image-ci-device-sim --tail=60 2>/dev/null || true
           docker logs voglander-image-ci-media-1 2>&1 |
             grep -Eio 'stream (registered|unregistered)|rtp process (created|released)|connection refused|protocol not found|address already in use|on_stream_changed|startSendRtp' |
