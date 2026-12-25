@@ -17,6 +17,9 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 /** Static declarations only. No bean construction, database access or live object serialization. */
 final class ContractTypes {
     static final ObjectMapper JSON = new ObjectMapper().enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS);
+    private final ObjectMapper mapper = JSON.copy()
+        .setTypeFactory(com.fasterxml.jackson.databind.type.TypeFactory.defaultInstance()
+            .withCache(new com.fasterxml.jackson.databind.util.LRUMap<>(16, 256)));
     final Map<String, Object> schemas = new TreeMap<>();
     private final List<Class<?>> stack = new ArrayList<>();
 
@@ -57,7 +60,27 @@ final class ContractTypes {
     }
 
     Object model(java.lang.reflect.Type t, String mode) throws Exception {
-        return describe(JSON.constructType(t), mode);
+        // AjaxResult<T> extends HashMap<String, Object>, so Jackson MapType.equals ignores <T> and
+        // collides ResponseEntity<AjaxResult> with ResponseEntity<AjaxResult<Void>> in TypeFactory cache.
+        if (t instanceof java.lang.reflect.ParameterizedType pt && pt.getRawType() instanceof Class<?> raw) {
+            if (raw == AjaxResult.class) {
+                var args = pt.getActualTypeArguments();
+                return Map.of("envelope", Map.of(AjaxResult.CODE_TAG, "int",
+                    AjaxResult.MSG_TAG, "string", AjaxResult.DATA_TAG,
+                    args.length == 1 ? model(args[0], mode) : "dynamic"));
+            }
+            if (isWrapper(raw)) {
+                var args = pt.getActualTypeArguments();
+                return args.length == 1 ? model(args[0], mode) : "dynamic";
+            }
+        }
+        return describe(mapper.constructType(t), mode);
+    }
+
+    private static boolean isWrapper(Class<?> c) {
+        return HttpEntity.class.isAssignableFrom(c) || c == Optional.class
+            || java.util.concurrent.Callable.class.isAssignableFrom(c)
+            || c.getName().equals("org.springframework.web.context.request.async.DeferredResult");
     }
 
     private Object describe(JavaType t, String mode) throws Exception {
@@ -65,9 +88,7 @@ final class ContractTypes {
         Class<?> c = t.getRawClass();
         if (c == AjaxResult.class) return Map.of("envelope", Map.of(AjaxResult.CODE_TAG, "int",
             AjaxResult.MSG_TAG, "string", AjaxResult.DATA_TAG, describe(t.containedType(0), mode)));
-        if (HttpEntity.class.isAssignableFrom(c) || c == Optional.class
-                || java.util.concurrent.Callable.class.isAssignableFrom(c)
-                || c.getName().equals("org.springframework.web.context.request.async.DeferredResult"))
+        if (isWrapper(c))
             return describe(t.containedType(0), mode);
         if (c == byte[].class || MultipartFile.class.isAssignableFrom(c)
                 || org.springframework.core.io.Resource.class.isAssignableFrom(c)
