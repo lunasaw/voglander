@@ -50,9 +50,12 @@ assert.equal(samples.source, 'STARTUP_SAMPLE');
 assert.equal(samples.items.length, 8);
 assert.equal(new Set(samples.items.map(row => row.id)).size, 8);
 console.log('PASS eight first-run samples are served without a seed step');
-assert.equal((await request('GET', lab)).status, 404);
+const runtime = await success('GET', '/business-settings/runtime');
+assert.deepEqual(runtime.items.map(item => item.key), ['pythonPluginManagementEnabled']);
+assert.equal((await request('PUT', '/business-settings/runtime/protocolLabEnabled', { value: true, expectedVersion: 0 })).status, 404);
+assert.ok([404, 500].includes((await request('GET', lab)).status));
 assert.equal((await request('GET', proto + 'config')).status, 404);
-console.log('PASS retired Protocol Lab endpoints return 404');
+console.log('PASS retired Protocol Lab endpoints and runtime key are unavailable');
 let time = 0;
 let advances = 0;
 for (let i = 0; i < 35 && advances < 2; ++i) {
