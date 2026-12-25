@@ -1,19 +1,15 @@
 package io.github.lunasaw.voglander.web.api.event.controller;
 
-import java.util.Iterator;
-import java.util.Map;
 import java.util.NoSuchElementException;
-import java.util.Set;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import io.github.lunasaw.voglander.client.domain.event.DeviceEventDTO;
 import io.github.lunasaw.voglander.client.domain.event.DeviceEventPageDTO;
 import io.github.lunasaw.voglander.client.domain.event.DeviceEventQueryDTO;
 import io.github.lunasaw.voglander.client.service.event.EventResourceAuthorizer.SessionPrincipal;
 import io.github.lunasaw.voglander.common.domain.AjaxResult;
-import io.github.lunasaw.voglander.common.event.DeviceEventCommittedAppEvent;
 import io.github.lunasaw.voglander.common.util.JwtUtils;
 import io.github.lunasaw.voglander.service.event.DeviceEventQueryService;
+import io.github.lunasaw.voglander.service.event.EventSessionUnauthorizedException;
 import io.github.lunasaw.voglander.web.api.event.assembler.DeviceEventWebAssembler;
 import io.github.lunasaw.voglander.web.api.event.vo.DeviceEventPageVO;
 import io.github.lunasaw.voglander.web.api.event.vo.DeviceEventTypesVO;
@@ -24,6 +20,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.CacheControl;
+import org.springframework.http.InvalidMediaTypeException;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -54,62 +51,55 @@ public class DeviceEventController {
     public static final String SESSION_ATTR = "voglander.deviceEvent.session";
     public static final String REQUIRED_PERMISSION = DeviceEventQueryService.REQUIRED_PERMISSION;
 
-    private static final int DEFAULT_PAGE = 1;
-    private static final int MAX_PAGE = 100_000;
-    private static final int DEFAULT_SIZE = 20;
-    private static final int MAX_SIZE = 100;
     private static final int MAX_ID_LENGTH = 64;
-    private static final long MIN_WIRE_MILLIS = -62_135_596_800_000L;
-    private static final long MAX_WIRE_MILLIS = 253_402_300_799_999L;
-
-    private static final Set<String> ALLOWED_PAGE_FIELDS = Set.of(
-        "page", "size", "deviceId", "channelId", "protocol",
-        "eventType", "eventMode", "status", "from", "to"
-    );
-    private static final Set<String> ALLOWED_PROTOCOLS = Set.of("GB28181", "ONVIF");
-    private static final Set<String> ALLOWED_MODES = Set.of("INSTANT", "DURATION");
-    private static final Set<String> ALLOWED_STATUSES = Set.of("OCCURRED", "ACTIVE", "ENDED", "UNKNOWN");
 
     private final DeviceEventQueryService queryService;
     private final DeviceEventWebAssembler assembler;
 
-    @PostMapping(value = "/page", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
+    @PostMapping("/page")
     @Operation(summary = "设备感知事件分页")
-    public ResponseEntity<AjaxResult<DeviceEventPageVO>> page(HttpServletRequest request, @RequestBody JsonNode body) {
-        rejectQueryParameters(request);
+    public ResponseEntity<AjaxResult<DeviceEventPageVO>> page(
+            HttpServletRequest request,
+            @RequestBody(required = false) byte[] rawBody) {
         SessionPrincipal principal = requirePrincipal(request);
-        DeviceEventQueryDTO query = parseAndValidatePageBody(body);
+        rejectQueryParameters(request);
+        requireJsonContentType(request);
+        DeviceEventQueryDTO query = DeviceEventPageBodyParser.parse(rawBody);
         DeviceEventPageDTO result = queryService.page(principal, query);
         return ResponseEntity.ok()
             .cacheControl(CacheControl.noStore())
+            .contentType(MediaType.APPLICATION_JSON)
             .body(AjaxResult.success(assembler.toPageVO(result)));
     }
 
-    @GetMapping(value = "/types", produces = MediaType.APPLICATION_JSON_VALUE)
+    @GetMapping("/types")
     @Operation(summary = "设备感知事件类型")
     public ResponseEntity<AjaxResult<DeviceEventTypesVO>> types(HttpServletRequest request) {
-        rejectQueryParameters(request);
         requirePrincipal(request);
+        rejectQueryParameters(request);
         return ResponseEntity.ok()
             .cacheControl(CacheControl.noStore())
+            .contentType(MediaType.APPLICATION_JSON)
             .body(AjaxResult.success(assembler.toTypesVO(queryService.listTypes())));
     }
 
-    @GetMapping(value = "/{eventId}", produces = MediaType.APPLICATION_JSON_VALUE)
+    @GetMapping("/{eventId}")
     @Operation(summary = "设备感知事件详情")
     public ResponseEntity<AjaxResult<DeviceEventVO>> get(HttpServletRequest request, @PathVariable("eventId") String eventId) {
-        rejectQueryParameters(request);
         SessionPrincipal principal = requirePrincipal(request);
+        rejectQueryParameters(request);
         validateEventId(eventId);
         DeviceEventDTO event = queryService.getById(principal, eventId);
         return ResponseEntity.ok()
             .cacheControl(CacheControl.noStore())
+            .contentType(MediaType.APPLICATION_JSON)
             .body(AjaxResult.success(assembler.toVO(event)));
     }
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<AjaxResult<Void>> reject(Exception failure) {
-        if (failure instanceof UnauthorizedEventSessionException) {
+        if (failure instanceof UnauthorizedEventSessionException
+                || failure instanceof EventSessionUnauthorizedException) {
             return reject(401, 401, "未登录或 token 已过期");
         }
         if (failure instanceof SecurityException) {
@@ -147,122 +137,29 @@ public class DeviceEventController {
         }
     }
 
+    private static void requireJsonContentType(HttpServletRequest request) {
+        String rawContentType = request.getContentType();
+        if (rawContentType == null || rawContentType.isBlank()) {
+            throw new IllegalArgumentException("Content-Type must be application/json");
+        }
+        MediaType mediaType;
+        try {
+            mediaType = MediaType.parseMediaType(rawContentType);
+        } catch (InvalidMediaTypeException ex) {
+            throw new IllegalArgumentException("invalid Content-Type", ex);
+        }
+        if (!MediaType.APPLICATION_JSON.getType().equalsIgnoreCase(mediaType.getType())
+                || !MediaType.APPLICATION_JSON.getSubtype().equalsIgnoreCase(mediaType.getSubtype())) {
+            throw new IllegalArgumentException("Content-Type must be application/json");
+        }
+    }
+
     private static SessionPrincipal requirePrincipal(HttpServletRequest request) {
         Object attr = request.getAttribute(SESSION_ATTR);
         if (!(attr instanceof JwtUtils.Session session)) {
             throw new UnauthorizedEventSessionException();
         }
         return new SessionPrincipal(session.userId(), session.id(), session.expiration());
-    }
-
-    private static DeviceEventQueryDTO parseAndValidatePageBody(JsonNode body) {
-        if (body == null || !body.isObject()) {
-            throw new IllegalArgumentException("request body must be a JSON object");
-        }
-        Iterator<Map.Entry<String, JsonNode>> fields = body.fields();
-        while (fields.hasNext()) {
-            Map.Entry<String, JsonNode> entry = fields.next();
-            if (!ALLOWED_PAGE_FIELDS.contains(entry.getKey())) {
-                throw new IllegalArgumentException("unknown request field");
-            }
-            if (entry.getValue() == null || entry.getValue().isNull()) {
-                throw new IllegalArgumentException("explicit null is not allowed");
-            }
-        }
-
-        int page = parseIntRange(body.get("page"), DEFAULT_PAGE, 1, MAX_PAGE);
-        int size = parseIntRange(body.get("size"), DEFAULT_SIZE, 1, MAX_SIZE);
-        String deviceId = parseIdentifier(body.get("deviceId"));
-        String channelId = parseIdentifier(body.get("channelId"));
-        if (channelId != null && deviceId == null) {
-            throw new IllegalArgumentException("channelId requires deviceId");
-        }
-        String protocol = parseEnum(body.get("protocol"), ALLOWED_PROTOCOLS);
-        String eventType = parseExactString(body.get("eventType"), DeviceEventCommittedAppEvent.MOTION_DETECTED_EVENT_TYPE);
-        String eventMode = parseEnum(body.get("eventMode"), ALLOWED_MODES);
-        String status = parseEnum(body.get("status"), ALLOWED_STATUSES);
-        Long from = parseWireMillis(body.get("from"));
-        Long to = parseWireMillis(body.get("to"));
-        if (from != null && to != null && from >= to) {
-            throw new IllegalArgumentException("from must be strictly less than to");
-        }
-
-        return new DeviceEventQueryDTO(
-            null,
-            deviceId,
-            channelId,
-            protocol,
-            eventType,
-            eventMode,
-            status,
-            from,
-            to,
-            page,
-            size
-        );
-    }
-
-    private static int parseIntRange(JsonNode node, int defaultValue, int min, int max) {
-        if (node == null) {
-            return defaultValue;
-        }
-        if (!node.isIntegralNumber() || !node.canConvertToInt()) {
-            throw new IllegalArgumentException("integer field type mismatch");
-        }
-        int value = node.intValue();
-        if (value < min || value > max) {
-            throw new IllegalArgumentException("integer field out of range");
-        }
-        return value;
-    }
-
-    private static Long parseWireMillis(JsonNode node) {
-        if (node == null) {
-            return null;
-        }
-        if (!node.isIntegralNumber() || !node.canConvertToLong()) {
-            throw new IllegalArgumentException("timestamp field must be an int64");
-        }
-        long value = node.longValue();
-        if (value < MIN_WIRE_MILLIS || value > MAX_WIRE_MILLIS) {
-            throw new IllegalArgumentException("timestamp out of range");
-        }
-        return value;
-    }
-
-    private static String parseIdentifier(JsonNode node) {
-        if (node == null) {
-            return null;
-        }
-        if (!node.isTextual()) {
-            throw new IllegalArgumentException("identifier must be a string");
-        }
-        String value = node.textValue();
-        if (value == null || value.isEmpty() || value.isBlank() || value.length() > MAX_ID_LENGTH
-                || containsControlChar(value)) {
-            throw new IllegalArgumentException("invalid identifier");
-        }
-        return value;
-    }
-
-    private static String parseEnum(JsonNode node, Set<String> allowed) {
-        if (node == null) {
-            return null;
-        }
-        if (!node.isTextual() || !allowed.contains(node.textValue())) {
-            throw new IllegalArgumentException("invalid enum value");
-        }
-        return node.textValue();
-    }
-
-    private static String parseExactString(JsonNode node, String expected) {
-        if (node == null) {
-            return null;
-        }
-        if (!node.isTextual() || !expected.equals(node.textValue())) {
-            throw new IllegalArgumentException("invalid eventType");
-        }
-        return node.textValue();
     }
 
     private static void validateEventId(String eventId) {
@@ -275,15 +172,6 @@ public class DeviceEventController {
                 throw new IllegalArgumentException("invalid eventId character");
             }
         }
-    }
-
-    private static boolean containsControlChar(String value) {
-        for (int i = 0; i < value.length(); i++) {
-            if (Character.isISOControl(value.charAt(i))) {
-                return true;
-            }
-        }
-        return false;
     }
 
     private static final class UnauthorizedEventSessionException extends RuntimeException {

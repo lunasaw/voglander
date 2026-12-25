@@ -2137,7 +2137,7 @@
       "inferredAjaxData" : false,
       "method" : "page",
       "module" : "voglander-web",
-      "signature" : "public org.springframework.http.ResponseEntity<io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.web.api.event.vo.DeviceEventPageVO>> io.github.lunasaw.voglander.web.api.event.controller.DeviceEventController.page(jakarta.servlet.http.HttpServletRequest,com.fasterxml.jackson.databind.JsonNode)"
+      "signature" : "public org.springframework.http.ResponseEntity<io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.web.api.event.vo.DeviceEventPageVO>> io.github.lunasaw.voglander.web.api.event.controller.DeviceEventController.page(jakarta.servlet.http.HttpServletRequest,byte[])"
     },
     "POST /api/v1/image-collection-region-rules" : {
       "controller" : "io.github.lunasaw.voglander.web.api.image.ImageCollectionRegionRuleController",
@@ -6152,7 +6152,7 @@
       "methodAnnotations" : { },
       "parameters" : { },
       "params" : "[]",
-      "produces" : "[application/json]",
+      "produces" : "[]",
       "response" : {
         "envelope" : {
           "code" : "int",
@@ -6189,7 +6189,7 @@
         }
       },
       "params" : "[]",
-      "produces" : "[application/json]",
+      "produces" : "[]",
       "response" : {
         "envelope" : {
           "code" : "int",
@@ -13020,7 +13020,7 @@
       }
     },
     "POST /api/v1/events/page" : {
-      "consumes" : "[application/json]",
+      "consumes" : "[]",
       "controllerAnnotations" : { },
       "errors" : {
         "[java.lang.Exception][]" : {
@@ -13040,14 +13040,12 @@
       "parameters" : {
         "RequestBody" : {
           "annotations" : { },
-          "required" : true,
-          "type" : {
-            "ref" : "70fdbb8e79cfb47e4b93343ae98b65ea74c2ae3663b17a0623926c6a0239f641"
-          }
+          "required" : false,
+          "type" : "binary"
         }
       },
       "params" : "[]",
-      "produces" : "[application/json]",
+      "produces" : "[]",
       "response" : {
         "envelope" : {
           "code" : "int",

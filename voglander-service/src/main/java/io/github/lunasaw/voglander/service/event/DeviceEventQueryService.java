@@ -64,7 +64,7 @@ public class DeviceEventQueryService {
     public DeviceEventPageDTO page(SessionPrincipal principal, DeviceEventQueryDTO query) {
         Objects.requireNonNull(query, "query must not be null");
         if (principal == null || !authorizer.isSessionActive(principal)) {
-            throw new SecurityException("无权限执行此操作");
+            throw new EventSessionUnauthorizedException("未登录或 token 已过期");
         }
         Optional<String> siteIdOpt = sourceRegistry.currentSiteId();
         if (siteIdOpt.isEmpty()) {
@@ -94,7 +94,7 @@ public class DeviceEventQueryService {
 
     public DeviceEventDTO getById(SessionPrincipal principal, String eventId) {
         if (principal == null || !authorizer.isSessionActive(principal)) {
-            throw new SecurityException("无权限执行此操作");
+            throw new EventSessionUnauthorizedException("未登录或 token 已过期");
         }
         if (eventId == null || eventId.isBlank()) {
             throw new IllegalArgumentException("eventId must not be blank");

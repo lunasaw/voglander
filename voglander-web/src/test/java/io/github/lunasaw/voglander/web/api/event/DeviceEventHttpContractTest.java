@@ -63,16 +63,19 @@ import io.github.lunasaw.voglander.repository.config.SqliteSchemaInitializer;
 import io.github.lunasaw.voglander.repository.event.DeviceEventStore;
 import io.github.lunasaw.voglander.repository.event.EventRegistrationIdentityStore;
 import io.github.lunasaw.voglander.repository.event.EventResourceAclStore;
+import io.github.lunasaw.voglander.client.service.event.EventResourceAuthorizer;
 import io.github.lunasaw.voglander.service.event.DeviceEventQueryService;
 import io.github.lunasaw.voglander.web.api.event.assembler.DeviceEventWebAssembler;
 import io.github.lunasaw.voglander.web.api.event.controller.DeviceEventController;
 import io.github.lunasaw.voglander.web.api.runtime.SharedApifox;
+import io.github.lunasaw.voglander.web.aspect.ControllerExceptionLogAspect;
 import io.github.lunasaw.voglander.web.exception.GlobalExceptionHandler;
 import io.github.lunasaw.voglander.web.interceptor.JwtAuthInterceptor;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -238,7 +241,7 @@ class DeviceEventHttpContractTest {
         this.queryService = new DeviceEventQueryService(registry, aclManager, eventManager);
         this.controller = new DeviceEventController(queryService, new DeviceEventWebAssembler());
         this.interceptor = new JwtAuthInterceptor(authService);
-        this.mvc = standaloneSetup(controller)
+        this.mvc = standaloneSetup(withControllerAdvice(controller))
             .addInterceptors(interceptor)
             .setControllerAdvice(new GlobalExceptionHandler())
             .build();
@@ -369,7 +372,8 @@ class DeviceEventHttpContractTest {
         when(failingService.page(any(), any())).thenThrow(new RuntimeException("secret db failure: token=abc"));
         when(failingService.getById(any(), anyString())).thenThrow(new RuntimeException("secret db failure: password=xyz"));
         when(failingService.listTypes()).thenThrow(new RuntimeException("secret internal failure"));
-        MockMvc errorMvc = standaloneSetup(new DeviceEventController(failingService, new DeviceEventWebAssembler()))
+        MockMvc errorMvc = standaloneSetup(
+                withControllerAdvice(new DeviceEventController(failingService, new DeviceEventWebAssembler())))
             .addInterceptors(interceptor)
             .setControllerAdvice(new GlobalExceptionHandler())
             .build();
@@ -652,12 +656,97 @@ class DeviceEventHttpContractTest {
             "{\"from\":-62135596800001}",
             "{\"to\":253402300800000}",
             "{\"from\":1767258000000,\"to\":1767258000000}",
-            "{\"from\":1767258000001,\"to\":1767258000000}"
+            "{\"from\":1767258000001,\"to\":1767258000000}",
+            // P2-2: Duplicate keys (including unicode-escaped duplicates), trailing tokens, trailing comma, whitespace-only body
+            "   ",
+            "{\"page\":null,\"page\":1}",
+            "{\"page\":1,\"page\":2}",
+            "{\"\\u0070age\":1,\"page\":2}",
+            "{\"protocol\":\"INVALID\",\"protocol\":\"ONVIF\"}",
+            "{\"protocol\":\"ONVIF\",\"protocol\":\"ONVIF\"}",
+            "{}{}",
+            "{} 1",
+            "{\"page\":1} trailing",
+            "{\"page\":1,}",
+            "{\"page\":01}",
+            "{\"page\":1e0}"
         );
 
         for (String badBody : invalidPageBodies) {
             assertErrorMatchesApifox(performPost("/api/v1/events/page", siteAdminToken, badBody), pageInvalid);
         }
+
+        // P1-1: Content-Type & Accept boundary enforcement (unauth -> 401/401, auth bad/missing Content-Type -> 400/600001)
+        var pageUnauth = SharedApifox.response("device-event.v1.page.unauthorized", "POST", "/api/v1/events/page");
+        var typesUnauth = SharedApifox.response("device-event.v1.types.unauthorized", "GET", "/api/v1/events/types");
+
+        // Unauthenticated with Content-Type: text/plain -> 401/401 (never bypassed by Spring 415)
+        assertErrorMatchesApifox(
+            mvc.perform(post("/api/v1/events/page")
+                .servletPath("/api/v1/events/page")
+                .contentType(MediaType.TEXT_PLAIN)
+                .content("{}")).andReturn().getResponse(),
+            pageUnauth);
+        // Unauthenticated with omitted Content-Type -> 401/401
+        assertErrorMatchesApifox(
+            mvc.perform(post("/api/v1/events/page")
+                .servletPath("/api/v1/events/page")
+                .content("{}")).andReturn().getResponse(),
+            pageUnauth);
+        // Unauthenticated with Accept: text/plain -> 401/401 (never bypassed by Spring 406)
+        assertErrorMatchesApifox(
+            mvc.perform(post("/api/v1/events/page")
+                .servletPath("/api/v1/events/page")
+                .header("Accept", MediaType.TEXT_PLAIN_VALUE)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{}")).andReturn().getResponse(),
+            pageUnauth);
+        assertErrorMatchesApifox(
+            mvc.perform(get("/api/v1/events/types")
+                .servletPath("/api/v1/events/types")
+                .header("Accept", MediaType.TEXT_PLAIN_VALUE)).andReturn().getResponse(),
+            typesUnauth);
+
+        // Authenticated with Content-Type: text/plain -> 400/600001
+        assertErrorMatchesApifox(
+            mvc.perform(post("/api/v1/events/page")
+                .servletPath("/api/v1/events/page")
+                .header("Authorization", "Bearer " + siteAdminToken)
+                .contentType(MediaType.TEXT_PLAIN)
+                .content("{}")).andReturn().getResponse(),
+            pageInvalid);
+        // Authenticated with omitted Content-Type -> 400/600001
+        assertErrorMatchesApifox(
+            mvc.perform(post("/api/v1/events/page")
+                .servletPath("/api/v1/events/page")
+                .header("Authorization", "Bearer " + siteAdminToken)
+                .content("{}")).andReturn().getResponse(),
+            pageInvalid);
+        // Authenticated with Content-Type: application/x-www-form-urlencoded -> 400/600001
+        assertErrorMatchesApifox(
+            mvc.perform(post("/api/v1/events/page")
+                .servletPath("/api/v1/events/page")
+                .header("Authorization", "Bearer " + siteAdminToken)
+                .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                .content("page=1")).andReturn().getResponse(),
+            pageInvalid);
+        // Authenticated with Content-Type: application/json;charset=UTF-8 -> 200/0
+        assertJsonResponse(
+            mvc.perform(post("/api/v1/events/page")
+                .servletPath("/api/v1/events/page")
+                .header("Authorization", "Bearer " + siteAdminToken)
+                .contentType("application/json;charset=UTF-8")
+                .content("{}")).andReturn().getResponse(),
+            200, true);
+        // Authenticated with Accept: text/plain -> still returns application/json 200/0
+        assertJsonResponse(
+            mvc.perform(post("/api/v1/events/page")
+                .servletPath("/api/v1/events/page")
+                .header("Authorization", "Bearer " + siteAdminToken)
+                .header("Accept", MediaType.TEXT_PLAIN_VALUE)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{}")).andReturn().getResponse(),
+            200, true);
 
         // Unknown query parameter on POST /api/v1/events/page
         assertErrorMatchesApifox(
@@ -685,6 +774,37 @@ class DeviceEventHttpContractTest {
         assertErrorMatchesApifox(performGet("/api/v1/events/types?foo=bar", siteAdminToken), typesInvalid);
         assertErrorMatchesApifox(performGet("/api/v1/events/types?protocol=ONVIF", siteAdminToken), typesInvalid);
         assertErrorMatchesApifox(performGet("/api/v1/events/types?flag", siteAdminToken), typesInvalid);
+    }
+
+    @Test
+    @DisplayName("P2-1: Inactive/revoked session inside DeviceEventQueryService maps to HTTP 401 / 401 (not 403 / 403)")
+    void p2InactiveSessionInsideQueryServiceReturns401() throws Exception {
+        EventResourceAuthorizer inactiveAuthorizer = mock(EventResourceAuthorizer.class);
+        when(inactiveAuthorizer.isSessionActive(any())).thenReturn(false);
+        DeviceEventQueryService serviceWithInactiveSession =
+            new DeviceEventQueryService(registry, inactiveAuthorizer, eventManager);
+        MockMvc inactiveMvc = standaloneSetup(
+                withControllerAdvice(new DeviceEventController(serviceWithInactiveSession, new DeviceEventWebAssembler())))
+            .addInterceptors(interceptor)
+            .setControllerAdvice(new GlobalExceptionHandler())
+            .build();
+
+        var pageUnauth = SharedApifox.response("device-event.v1.page.unauthorized", "POST", "/api/v1/events/page");
+        var getUnauth = SharedApifox.response("device-event.v1.get.unauthorized", "GET", "/api/v1/events/{eventId}");
+
+        assertErrorMatchesApifox(
+            inactiveMvc.perform(post("/api/v1/events/page")
+                .servletPath("/api/v1/events/page")
+                .header("Authorization", "Bearer " + siteAdminToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{}")).andReturn().getResponse(),
+            pageUnauth);
+
+        assertErrorMatchesApifox(
+            inactiveMvc.perform(get("/api/v1/events/6f5a0e2b49d246a0b6ebf5f8899b3a11")
+                .servletPath("/api/v1/events/6f5a0e2b49d246a0b6ebf5f8899b3a11")
+                .header("Authorization", "Bearer " + siteAdminToken)).andReturn().getResponse(),
+            getUnauth);
     }
 
     // -------------------------------------------------------------------------
@@ -963,6 +1083,13 @@ class DeviceEventHttpContractTest {
         // Explicit JSON null for nullable fields
         assertTrue(actualItem.has("description") && actualItem.get("description").isNull());
         assertTrue(actualItem.has("sourceLevel") && actualItem.get("sourceLevel").isNull());
+    }
+
+    private static Object withControllerAdvice(Object target) {
+        var factory = new AspectJProxyFactory(target);
+        factory.setProxyTargetClass(true);
+        factory.addAspect(ControllerExceptionLogAspect.class);
+        return factory.getProxy();
     }
 
     private static Set<String> fieldNames(JsonNode obj) {
