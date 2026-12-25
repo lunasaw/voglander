@@ -21,7 +21,8 @@ public class SqliteOnvifSchemaMigrator implements ApplicationRunner {
         if (DatabaseTypeDetector.detectDbType(dataSource) == DbType.SQLITE) {
             new ResourceDatabasePopulator(new ClassPathResource("db/migration/sqlite/1.0.12-onvif-devices.sql"),
                 new ClassPathResource("db/migration/sqlite/1.0.13-onvif-credential-rules.sql"),
-                new ClassPathResource("db/migration/sqlite/1.0.15-onvif-menu-placement.sql"))
+                new ClassPathResource("db/migration/sqlite/1.0.15-onvif-menu-placement.sql"),
+                new ClassPathResource("db/migration/sqlite/1.0.47-retire-protocol-lab.sql"))
                 .execute(dataSource);
         }
     }

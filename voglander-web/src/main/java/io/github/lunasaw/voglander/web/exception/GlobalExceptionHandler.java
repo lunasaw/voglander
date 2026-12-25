@@ -22,7 +22,6 @@ import org.springframework.web.servlet.HandlerMapping;
 import org.springframework.web.servlet.NoHandlerFoundException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
-import io.github.lunasaw.voglander.web.api.sse.controller.SseController;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.nio.file.AccessDeniedException;
@@ -150,12 +149,6 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(RuntimeException.class)
     public AjaxResult renderRuntimeException(RuntimeException e, HttpServletRequest request, HttpServletResponse response) {
-        if (e instanceof SseController.TopicForbidden denied) {
-            // No stream has started. EventSource clients also need a JSON error representation.
-            response.setStatus(HttpStatus.FORBIDDEN.value());
-            response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-            return AjaxResult.error(HttpStatus.FORBIDDEN.value(), denied.getReason());
-        }
         return handleRuntimeException(e, request);
     }
 

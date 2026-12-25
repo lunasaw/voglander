@@ -32,10 +32,11 @@ class OnvifMenuPlacementTest {
         assertEquals("/media/onvif", jdbc.queryForObject("SELECT path FROM tb_menu WHERE id=306", String.class));
         assertEquals("Media:Onvif:List", jdbc.queryForObject("SELECT permission FROM tb_menu WHERE id=306", String.class));
         assertEquals("Media:Onvif:Operate", jdbc.queryForObject("SELECT permission FROM tb_menu WHERE id=30601", String.class));
-        assertEquals(400L, jdbc.queryForObject("SELECT parent_id FROM tb_menu WHERE id=402", Long.class));
+        assertEquals(0, jdbc.queryForObject(
+            "SELECT count(*) FROM tb_menu WHERE menu_code IN ('ProtocolLab', 'ProtocolLabGb28181', 'ProtocolLabOnvif')", Integer.class));
         assertEquals(List.of(306L, 500L), jdbc.queryForList(
             "SELECT menu_id FROM tb_role_menu WHERE role_id=93 ORDER BY menu_id", Long.class));
-        assertEquals(List.of(402L), jdbc.queryForList(
+        assertEquals(List.of(), jdbc.queryForList(
             "SELECT menu_id FROM tb_role_menu WHERE role_id=94 ORDER BY menu_id", Long.class));
         assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM tb_role_menu WHERE role_id=1 AND menu_id=306", Integer.class));
     }

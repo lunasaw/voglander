@@ -26,19 +26,4 @@ class OnvifRecordingHttpStatusTest {
             .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value(404))
             .andExpect(jsonPath("$.msg").value("ONVIF 设备不存在"));
     }
-
-    @Test
-    void labPreservesMissingSessionAndInvalidLaneStatuses() throws Exception {
-        var lab = mock(OnvifLab.class);
-        when(lab.ownedFixtureSession("owner")).thenThrow(new ResponseStatusException(HttpStatus.NOT_FOUND,
-            "请先启动自己的 ONVIF Lab Server"));
-        var mvc = MockMvcBuilders.standaloneSetup(new OnvifLabCloudRecordingController(lab, null))
-            .setControllerAdvice(new GlobalExceptionHandler()).build();
-        String path = "/api/v1/onvif/lab/cloud-recording";
-        mvc.perform(get(path).requestAttr("onvifActor", "owner").param("profile", "main"))
-            .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value(404));
-        mvc.perform(post(path + "/start").requestAttr("onvifActor", "owner")
-            .contentType(MediaType.APPLICATION_JSON).content("{\"profile\":\"qa\"}"))
-            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value(400));
-    }
 }

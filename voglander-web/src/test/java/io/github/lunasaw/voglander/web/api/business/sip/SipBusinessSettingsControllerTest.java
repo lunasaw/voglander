@@ -1,11 +1,10 @@
 package io.github.lunasaw.voglander.web.api.business.sip;
 
-import io.github.lunasaw.voglander.web.config.ProtocolLabRuntimeSettings;
+import io.github.lunasaw.voglander.manager.domaon.dto.UserDTO;
+import io.github.lunasaw.voglander.manager.service.AuthService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.springframework.http.HttpStatus;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
-import org.springframework.web.server.ResponseStatusException;
 import java.nio.file.Path;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.containsString;
@@ -18,12 +17,14 @@ class SipBusinessSettingsControllerTest {
     private static final String URL = "/business-settings/gb28181-sip";
     private static final String PASSWORD = "isolated unit secret";
     @Test void samePageGateControlsMetadataSaveAndDeliberateReveal() throws Exception {
-        var p = mock(ProtocolLabRuntimeSettings.class);
-        doThrow(new ResponseStatusException(HttpStatus.FORBIDDEN)).when(p).requireAdmin(null);
-        doThrow(new ResponseStatusException(HttpStatus.FORBIDDEN)).when(p).requireAdmin("Bearer denied");
+        var auth = mock(AuthService.class);
+        var admin = new UserDTO(); admin.setId(1L); admin.setStatus(1);
+        var member = new UserDTO(); member.setId(2L); member.setStatus(1);
+        when(auth.getUserByToken("allowed")).thenReturn(admin);
+        when(auth.getUserByToken("denied")).thenReturn(member);
         var settings = new SipBusinessSettings(dir.resolve("settings").toString(), "fixture-only-long-encryption-secret",
             "127.0.0.1", 5060, "34020000002000000001", "34020000001320000321", PASSWORD);
-        var mvc = MockMvcBuilders.standaloneSetup(new SipBusinessSettingsController(p, settings)).build();
+        var mvc = MockMvcBuilders.standaloneSetup(new SipBusinessSettingsController(auth, settings)).build();
         mvc.perform(get(URL)).andExpect(status().isForbidden()).andExpect(content().string(not(containsString(PASSWORD))));
         mvc.perform(get(URL+"/password").header("Authorization","Bearer denied"))
             .andExpect(status().isForbidden()).andExpect(content().string(not(containsString(PASSWORD))));

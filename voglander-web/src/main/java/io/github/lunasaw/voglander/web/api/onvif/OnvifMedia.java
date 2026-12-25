@@ -210,10 +210,6 @@ public class OnvifMedia {
         }
     }
 
-    boolean labArchiveOnline(String nodeId, String app, String stream) {
-        return sourceOnline(nodeId, app, stream);
-    }
-
     MediaNodeDTO pinnedPreviewNode(String stream) {
         Lease lease = leases.get(stream);
         if (lease == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "预览不存在");
@@ -227,10 +223,6 @@ public class OnvifMedia {
     boolean sourceOnline(MediaNodeDTO node, String app, String stream) {
         return Boolean.TRUE.equals(zlm(node, "isMediaOnline",
             Map.of("schema", "rtsp", "vhost", VHOST, "app", app, "stream", stream)).getBoolean("online"));
-    }
-
-    void closeLabArchive(String nodeId, String app, String stream) {
-        closeArchiveOnNode(node(nodeId), app, stream);
     }
 
     void closeArchiveOnNode(MediaNodeDTO node, String app, String stream) {

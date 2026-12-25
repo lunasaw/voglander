@@ -13,49 +13,16 @@ import java.util.concurrent.atomic.AtomicReference;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import com.sun.net.httpserver.HttpServer;
-import io.github.lunasaw.voglander.intergration.wrapper.gb28181.lab.LabSessionHolder;
 import io.github.lunasaw.zlm.config.ZlmNode;
 import io.github.lunasaw.zlm.entity.req.MediaReq;
 import io.github.lunasaw.zlm.node.service.NodeService;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
-@TestPropertySource(properties = {
-    "zlm.enable=true", "voglander.protocol-lab.enabled=true", "voglander.protocol-lab.managed-local=false",
-    "voglander.protocol-lab.push.auto=true", "voglander.protocol-lab.push.zlm-mode=false",
-    "voglander.protocol-lab.push.ffmpeg-path=/synthetic/ffmpeg", "voglander.protocol-lab.push.media-file=/synthetic/source"
-})
+@TestPropertySource(properties = { "zlm.enable=true" })
 class PlaybackFieldsIT extends FieldHttp {
-    @Autowired LabSessionHolder session;
     @MockitoBean NodeService nodes;
-
-    @Test
-    void labConfig() throws Exception {
-        var expected = response(17900911).getJSONObject("data");
-        String path = "/api/v1/lab/client/config";
-        var initial = get(path);
-        assertEquals(false, initial.get("targetCustomized"));
-        assertEquals(false, initial.get("managedLocal"));
-        assertEquals(true, initial.get("pushAuto"));
-        assertEquals(false, initial.get("pushZlmMode"));
-        assertEquals("/synthetic/ffmpeg", initial.get("ffmpegPath"));
-        assertEquals("/synthetic/source", initial.get("mediaFile"));
-        var target = new LabSessionHolder.Snapshot(expected.getString("serverId"), expected.getString("serverIp"),
-            expected.getInteger("serverPort"), "field.invalid", expected.getString("transport"), null, null);
-        session.apply(target);
-        try {
-            var configured = get(path);
-            assertEquals(true, configured.get("targetCustomized"));
-            same(expected, configured, "serverId", "serverIp", "serverPort", "transport");
-            assertEquals(target.getServerDomain(), configured.get("serverDomain"));
-            same(initial, configured, "ffmpegPath", "mediaFile", "managedLocal", "pushAuto", "pushZlmMode");
-        } finally {
-            session.reset();
-        }
-        assertEquals(initial, get(path));
-    }
 
     /** Only the loopback ZLM started in this test's isolated network namespace. */
     private void connectToFixture() throws Exception {

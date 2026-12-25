@@ -36,13 +36,10 @@ class RuntimeSettingsRevisionTest {
 
     void verifySettings(DataSource source) throws Exception {
         var key = Definition.PYTHON_PLUGIN_MANAGEMENT_ENABLED;
-        var protocol = Definition.PROTOCOL_LAB_ENABLED;
         var jdbc = new JdbcTemplate(source);
         assertTrue(settings(source).read(key).isEmpty());
         assertFalse(new PythonPluginManagementSettings(settings(source), false).read().value());
         assertTrue(new PythonPluginManagementSettings(settings(source), true).read().value());
-        var other = settings(source).compareAndSet(protocol, true, 0).orElseThrow();
-        assertEquals(1, other.version());
         for (long expected = 0; expected < 2; expected++) {
             var winner = race(source, key, expected);
             assertEquals(expected + 1, winner.version());
@@ -59,7 +56,6 @@ class RuntimeSettingsRevisionTest {
             assertEquals(409, assertThrows(ResponseStatusException.class,
                 () -> plugin.update(!winner.enabled(), stale)).getStatusCode().value());
             assertEquals(winner, settings(source).read(key).orElseThrow());
-            assertEquals(other, settings(source).read(protocol).orElseThrow());
         }
         var current = settings(source).read(key);
         try (var connection = source.getConnection()) {
@@ -75,11 +71,10 @@ class RuntimeSettingsRevisionTest {
         assertTrue(settings(source).compareAndSet(key, false, 1).isEmpty());
         assertEquals(current, settings(source).read(key));
         assertEquals(1, jdbc.update("UPDATE tb_business_setting_kv SET revision = ? WHERE setting_key = ?",
-            Long.MAX_VALUE - 1, "protocolLabEnabled"));
-        var last = settings(source).compareAndSet(protocol, false, Long.MAX_VALUE - 1).orElseThrow();
+            Long.MAX_VALUE - 1, "pythonPluginManagementEnabled"));
+        var last = settings(source).compareAndSet(key, false, Long.MAX_VALUE - 1).orElseThrow();
         assertEquals(Long.MAX_VALUE, last.version());
-        assertEquals(last, settings(source).read(protocol).orElseThrow());
-        assertEquals(current, settings(source).read(key));
+        assertEquals(last, settings(source).read(key).orElseThrow());
     }
 
     private Value race(DataSource source, Definition key, long version) throws Exception {

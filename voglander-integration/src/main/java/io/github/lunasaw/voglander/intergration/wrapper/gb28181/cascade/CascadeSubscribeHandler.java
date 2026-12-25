@@ -30,9 +30,7 @@ import lombok.extern.slf4j.Slf4j;
  */
 @Slf4j
 @Component
-@ConditionalOnExpression(
-    "${sip.client.enabled:false} and not ${voglander.protocol-lab.enabled:false}"
-)
+@ConditionalOnExpression("${sip.client.enabled:false}")
 @RequiredArgsConstructor
 public class CascadeSubscribeHandler implements SubscribeListener {
 
