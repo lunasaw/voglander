@@ -54,9 +54,22 @@ jobs:
           git fetch --no-tags origin "$PRODUCTION_FRONTEND_SHA"
           git -c user.name='Compose CI' -c user.email='compose-ci@users.noreply.github.com' merge --no-edit --no-commit --no-ff "$PRODUCTION_FRONTEND_SHA"
           echo "Testing frontend $(git rev-parse HEAD) with production $PRODUCTION_FRONTEND_SHA"
+      - uses: actions/checkout@v4
+        with:
+          repository: lunasaw/device-simulator
+          ref: 0bcbee2b6b86b82fa2d4437bb295eede2e5ee510
+          path: device-simulator
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Build standalone device-simulator (GB28181 camera replacement)
+        working-directory: device-simulator
+        run: mvn -B --no-transfer-progress -Dmaven.compiler.release=17 -DskipTests package
       - name: Prepare disposable Compose and browser dependencies
         working-directory: backend/deploy/single-site
         run: |
@@ -70,7 +83,7 @@ jobs:
           printf 'VOG_MEDIA_IP=127.0.0.1\nVOG_EDGE_PORT=18088\nVOG_ADMIN_PASSWORD=%s\nVOG_JWT_SECRET=%s\nVOG_ZLM_SECRET=%s\n' "$admin" "$jwt" "$zlm" > .env
           cat > "$RUNNER_TEMP/image-region-fixture.yml" <<'YML'
           services:
-            # The built-in camera sends from the Beijing container's loopback.
+            # The standalone device-simulator camera sends from the Beijing container's loopback.
             # The separate production-cold job still verifies both stock nodes.
             media:
               environment:
@@ -84,6 +97,60 @@ jobs:
                 VOGLANDER_TASK_ENABLED: "true"
                 VOGLANDER_TASK_RUNTIMEENABLED: "true"
           YML
+          mkdir -p "$RUNNER_TEMP/ds-cfg"
+          printf '12345678\n' > "$RUNNER_TEMP/ds-cfg/gb.pass"
+          chmod 600 "$RUNNER_TEMP/ds-cfg/gb.pass"
+          cat > "$RUNNER_TEMP/start-device-sim.sh" <<'SH'
+          #!/usr/bin/env bash
+          set -Eeuo pipefail
+          docker rm -f voglander-image-ci-device-sim 2>/dev/null || true
+          cat > "$RUNNER_TEMP/ds-cfg/device.properties" <<'PROPS'
+          controlPort=19760
+          source.live=/sim/live.mp4
+          source.archive=/sim/archive.mp4
+          devices=D1
+          device.D1.kind=IPC
+          device.D1.name=FFmpeg-1
+          device.D1.channels=C1
+          device.D1.C1.name=FFmpeg-1
+          device.D1.C1.main=live
+          device.D1.C1.sub=live
+          device.D1.archive.C1.A=1767229200000,archive,25000,time
+          gb.lab.host=127.0.0.1
+          gb.lab.port=5060
+          gb.lab.serverId=34020000002000000001
+          gb.lab.profile=sdk
+          gb.lab.zone=Asia/Shanghai
+          gb.lab.transport=udp
+          gb.lab.passwordFile=/ds-cfg/gb.pass
+          gb.lab.mediaHost=127.0.0.1
+          gb.lab.mediaMinPort=31000
+          gb.lab.mediaMaxPort=31063
+          device.D1.gbTarget=lab
+          device.D1.gbId=34020000001320000011
+          device.D1.C1.gbId=34020000001320000001
+          autoStart=D1
+          PROPS
+          docker run -d --name voglander-image-ci-device-sim \
+            --user 0 \
+            -e TZ=Asia/Shanghai \
+            --network container:voglander-image-ci-media-1 \
+            -v "$GITHUB_WORKSPACE/device-simulator/target:/ds:ro" \
+            -v "$RUNNER_TEMP/ds-cfg:/ds-cfg:ro" \
+            --entrypoint java \
+            voglander-image-ci-backend \
+            -jar /ds/device-simulator-0.1.0-SNAPSHOT.jar run --config /ds-cfg/device.properties --instance /tmp/ds-instance
+          for i in $(seq 1 30); do
+            if docker exec --user 0 voglander-image-ci-device-sim test -f /tmp/ds-instance; then
+              docker exec --user 0 voglander-image-ci-device-sim java -jar /ds/device-simulator-0.1.0-SNAPSHOT.jar wait --instance /tmp/ds-instance --device D1 --for gb-registered --timeout 30s --json
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs voglander-image-ci-device-sim || true
+          exit 1
+          SH
+          chmod +x "$RUNNER_TEMP/start-device-sim.sh"
           mkdir -p "$RUNNER_TEMP/image-region-browser"
           cp "$GITHUB_WORKSPACE/frontend/apps/web-antd/tests/image-collection-region-acceptance.mjs" \
              "$GITHUB_WORKSPACE/frontend/apps/web-antd/tests/gb28181-product-smoke.mjs" \
@@ -106,7 +173,7 @@ jobs:
         id: image_capture
         working-directory: backend/deploy/single-site
         run: |
-          docker exec voglander-image-ci-backend-1 bash /opt/voglander/seed-simulator.sh
+          bash "$RUNNER_TEMP/start-device-sim.sh"
           docker run --rm --network none -i --user 10001:0 -v voglander-image-ci_app-data:/data --entrypoint node node:24-bookworm-slim --input-type=module <<'JS'
           import { DatabaseSync } from 'node:sqlite';
           const d=new DatabaseSync('/data/app.db');
@@ -199,9 +266,10 @@ jobs:
         working-directory: backend/deploy/single-site
         run: |
           compose=(docker compose -p voglander-image-ci -f compose.yml -f compose.simulator.yml -f "$RUNNER_TEMP/image-region-fixture.yml")
+          docker rm -f voglander-image-ci-device-sim 2>/dev/null || true
           "${compose[@]}" down --volumes
           "${compose[@]}" up --no-build -d --wait --wait-timeout 200
-          "${compose[@]}" exec -T backend bash /opt/voglander/seed-simulator.sh
+          bash "$RUNNER_TEMP/start-device-sim.sh"
           node --input-type=module <<'JS'
           import fs from 'node:fs';
           import assert from 'node:assert/strict';
@@ -236,9 +304,7 @@ jobs:
           docker exec voglander-image-ci-backend-1 sh -c 'find /data/logs -type f -name "*-error.log" -exec cat {} +' 2>/dev/null |
             grep -Eo 'Image capture failed: stage=[a-z_]+ code=[A-Z0-9_:-]+ exception=[A-Za-z0-9_]+ cause=[A-Za-z0-9_-]+ origin=[A-Za-z0-9_.$-]+' |
             tail -n 15 || true
-          docker exec voglander-image-ci-backend-1 sh -c 'find /data/logs -type f -name "*-info.log" -exec cat {} +' 2>/dev/null |
-            grep -Eo '客户端收到INVITE请求|处理INVITE请求异常|checkDevice通道判定 - holder=(true|false), ownsChannel=(true|false)|Lab 收到 INVITE|Lab 已回 200 OK|Lab 自动推流启动失败|文件校验失败|Lab ZLM中继推流启动失败|Lab ZLM中继推流启动|Lab ZLM RTP推流成功|Lab ZLM RTP推流异常|Lab ZLM startSendRtp失败|Lab 等待流上线超时|Lab 收到流上线事件|Lab ffmpeg 启动失败|Lab ffmpeg 推流启动' |
-            sort | uniq -c || true
+          docker logs voglander-image-ci-device-sim --tail=60 2>/dev/null || true
           docker logs voglander-image-ci-media-1 2>&1 |
             grep -Eio 'stream (registered|unregistered)|rtp process (created|released)|connection refused|protocol not found|address already in use|on_stream_changed|startSendRtp' |
             sort | uniq -c || true
@@ -246,6 +312,7 @@ jobs:
         if: always()
         working-directory: backend/deploy/single-site
         run: |
+          docker rm -f voglander-image-ci-device-sim 2>/dev/null || true
           docker compose -p voglander-image-ci -f compose.yml -f compose.simulator.yml -f "$RUNNER_TEMP/image-region-fixture.yml" ps || true
           docker compose -p voglander-image-ci -f compose.yml -f compose.simulator.yml -f "$RUNNER_TEMP/image-region-fixture.yml" down || true
   production-cold:

@@ -1,0 +1,13 @@
+{
+  "full": true,
+  "files": [
+    "deploy/single-site/seed-simulator.sh",
+    "deploy/single-site/start.sh",
+    "scripts/backend-regression/inventory.py",
+    "scripts/backend-regression/replay.sh",
+    "scripts/backend-regression/runtime.json",
+    "scripts/backend-regression/summary.py",
+    "scripts/backend-regression/test_gates.py"
+  ],
+  "reason": "Migrate backend-regression runtime route inventory/replay harness and single-site Compose startup scripts off retired Protocol Lab to standalone device-simulator; full backend regression is required to verify live route inventory (437 routes), non-Lab replay suites, and all Maven contract tests."
+}
