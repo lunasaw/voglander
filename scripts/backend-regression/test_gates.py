@@ -57,9 +57,9 @@ class DeviceExportEvidence(unittest.TestCase):
         self.runtime = set(json.loads((summary.HERE / 'runtime.json').read_bytes())['routes'])
         self.probes = json.loads((summary.WEB / 'src/test/resources/runtime-routes-v1.json').read_bytes())['routes']
         exports = {key for key in self.runtime if '/device-exports' in key}
-        self.assertEqual((len(self.runtime), len(self.probes), len(exports)), (437, 31, 2))
+        self.assertEqual((len(self.runtime), len(self.probes), len(exports)), (440, 31, 2))
         self.extras = sorted(self.runtime - self.probes.keys() - exports)
-        self.save('routes.json', dict(distinct=437))
+        self.save('routes.json', dict(distinct=440))
         self.save('main/work/cloud/evidence/summary.json', dict(verifiedOptionalRoutes=self.extras[:2]))
         for name, key in zip(('map', 'edge'), self.extras[-2:]):
             self.save(name + '/summary.json', dict(routes={key: dict(steps=[1], failedSteps=[])}))
@@ -95,14 +95,14 @@ class DeviceExportEvidence(unittest.TestCase):
 
     def test_disjoint_route_sets(self):
         total, evidence = self.verify(self.suite)
-        self.assertEqual((total, len(evidence['routes']), evidence['tests']), (437, 2, 32))
+        self.assertEqual((total, len(evidence['routes']), evidence['tests']), (440, 2, 32))
         self.assertEqual(evidence['sha256'], hashlib.sha256(self.xml.read_bytes()).hexdigest())
 
     def test_reproducible_jar_time_is_independent_of_report_time(self):
         fixed = 318211200_000_000_000  # 1980-02-01 00:00:00 UTC
         os.utime(self.jar, ns=(fixed, fixed))
         total, evidence = self.verify(self.suite)
-        self.assertEqual((total, evidence['tests']), (437, 32))
+        self.assertEqual((total, evidence['tests']), (440, 32))
         self.assertEqual(set(evidence), {'routes', 'sha256', 'tests'})
 
     def test_frozen_report_and_build_must_survive_replay(self):
@@ -130,7 +130,7 @@ class DeviceExportEvidence(unittest.TestCase):
     def test_mixed_missing_or_duplicate_routes(self):
         self.save('routes.json', dict(distinct=436))
         self.assertRaises(ValueError, self.verify, self.suite)
-        self.save('routes.json', dict(distinct=437))
+        self.save('routes.json', dict(distinct=440))
         self.save('main/work/cloud/evidence/summary.json', dict(verifiedOptionalRoutes=[]))
         self.assertRaises(ValueError, self.verify, self.suite)
         self.save('main/work/cloud/evidence/summary.json', dict(verifiedOptionalRoutes=self.extras[:2]))
