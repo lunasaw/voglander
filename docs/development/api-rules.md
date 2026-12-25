@@ -53,7 +53,7 @@ MUST NOT 吞异常、把失败上报成功、记录令牌密码或直接回传�
 
 配置由消费模块绑定，入口选择环境。新增配置 MUST 明确默认值、合法范围、缺失和非法时的行为。凭据走环境专用安全来源。MUST NOT 硬编码实验地址、设备、口令或默认向生产库注入测试数据。示例和实验功能只在隔离环境明确启用，重复启动不得覆盖真实数据。
 
-V60 [LabMediaPushService](../../voglander-integration/src/main/java/io/github/lunasaw/voglander/intergration/wrapper/gb28181/lab/LabMediaPushService.java#L70) 仅借鉴 enabled 显式为 true 才装配。V55 [StartupOfflineDeviceInitializer](../../voglander-web/src/main/java/io/github/lunasaw/voglander/web/config/StartupOfflineDeviceInitializer.java#L24) 的开关可参考，seed 的 Web 直接写库需按 ORM-01 收敛。V58 [Web](../../voglander-web/src/main/resources/application.yml) 与 [Test](../../voglander-test/src/main/resources/application.yml) 默认分别选择 prod 和 dev，先验证实际打包与加载顺序，不擅自合并。发布前在隔离数据源上按入口测缺省、关闭、开启、非法值和重启，核对生效配置、Bean、外连与数据差异。发现串环境即停止发布并修复配置来源。
+V60 历史 `LabMediaPushService`（已随内置协议实验室退役，由独立 `device-simulator` 承接）仅借鉴 enabled 显式为 true 才装配。V55 [StartupOfflineDeviceInitializer](../../voglander-web/src/main/java/io/github/lunasaw/voglander/web/config/StartupOfflineDeviceInitializer.java#L24) 的开关可参考，seed 的 Web 直接写库需按 ORM-01 收敛。V58 [Web](../../voglander-web/src/main/resources/application.yml) 与 [Test](../../voglander-test/src/main/resources/application.yml) 默认分别选择 prod 和 dev，先验证实际打包与加载顺序，不擅自合并。发布前在隔离数据源上按入口测缺省、关闭、开启、非法值和重启，核对生效配置、Bean、外连与数据差异。发现串环境即停止发布并修复配置来源。
 
 ## TEST-01 可核验的测试
 

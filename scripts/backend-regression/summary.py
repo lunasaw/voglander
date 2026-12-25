@@ -115,7 +115,7 @@ def verify_routes(out, runtime, probes, revision, digest, snapshot):
         rows = json.loads((out / name / 'summary.json').read_bytes())['routes']
         measured.update(key for key, value in rows.items() if value['steps'] and not value['failedSteps'])
     expected = json.loads((ROOT / 'voglander-web/src/test/resources/runtime-routes-v1.json').read_bytes())
-    if (len(measured) != 442 or len(probes) != 34 or probes != expected['routes']
+    if (len(measured) != 445 or len(probes) != 31 or probes != expected['routes']
             or len(runtime) != 478 or measured | probes.keys() | EXPORT_ROUTES != runtime):
         raise ValueError('Scenario coverage differs from registered routes')
     evidence = verify_exports(revision, digest, snapshot)

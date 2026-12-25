@@ -63,7 +63,7 @@ class DeviceExportEvidence(unittest.TestCase):
         self.rows.extend(dict(method=key.split()[0], path=key.split()[1], best='none', checks=[])
                          for key in sorted(exports))
         rest = self.runtime - original - self.probes.keys() - exports
-        self.assertEqual((len(original), len(rest), len(exports)), (430, 12, 2))
+        self.assertEqual((len(original), len(rest), len(exports)), (430, 15, 2))
         self.extras = sorted(rest)
         self.save('main/work/cloud/evidence/summary.json', dict(verifiedOptionalRoutes=self.extras[:-2]))
         for name, key in zip(('map', 'edge'), self.extras[-2:]):

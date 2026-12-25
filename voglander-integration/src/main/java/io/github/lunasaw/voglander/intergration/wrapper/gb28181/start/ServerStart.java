@@ -8,8 +8,6 @@ import io.github.lunasaw.voglander.manager.manager.MediaSessionManager;
 import java.util.concurrent.Executor;
 import org.springframework.beans.factory.annotation.Qualifier;
 import lombok.extern.slf4j.Slf4j;
-import io.github.lunasaw.voglander.intergration.wrapper.gb28181.lab.ManagedLabLoopbackDialogs;
-import org.springframework.beans.factory.annotation.Value;
 
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -80,16 +78,12 @@ public class ServerStart implements CommandLineRunner {
     @Qualifier("sipNotifierExecutor")
     private Executor notifierExecutor;
 
-    @Value("${voglander.protocol-lab.managed-local:false}")
-    private boolean managedLab;
-
     @Override
     public void run(String... args) {
         // 服务端监听点：绑定地址用 listenIp（默认 0.0.0.0=全网卡），与对外通告 ip 解耦
         var archiveAware = ArchiveInfoListenerConfiguration.wrap(sipListener, archiveInfo, response -> {
             registerListener.onResponse(response);
             observeEstablishmentBye(response);
-            if (managedLab) ManagedLabLoopbackDialogs.refresh(response, voglanderClientProperties.getClientId());
         });
         String serverListenIp = resolveListenIp(voglanderServerProperties.getListenIp());
         sipLayer.addListeningPoint(serverListenIp, voglanderServerProperties.getPort(), archiveAware,

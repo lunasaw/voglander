@@ -5,7 +5,6 @@ import io.github.lunasaw.voglander.web.api.business.runtime.PythonPluginManageme
 import io.github.lunasaw.voglander.manager.manager.RuntimeSettingsManager;
 import io.github.lunasaw.voglander.repository.runtime.RuntimeSettingsStore;
 import io.github.lunasaw.voglander.web.api.business.runtime.RuntimeSettingsController;
-import io.github.lunasaw.voglander.web.config.ProtocolLabRuntimeSettings;
 import io.github.lunasaw.voglander.repository.config.SqliteVisionPluginSchemaMigrator;
 import org.junit.jupiter.api.Test;
 import java.net.http.HttpClient;
@@ -53,7 +52,7 @@ class VisionPluginRegistryHttpTest {
     @Import({HealthCheckController.class, ControllerExceptionLogAspect.class, VisionPluginRegistryController.class,
         VisionPluginRegistry.class, VisionPluginStore.class,
         VisionPluginVersionManager.class, VisionPluginVersionStore.class, PythonPluginManagementSettings.class,
-        RuntimeSettingsStore.class, RuntimeSettingsManager.class, RuntimeSettingsController.class, ProtocolLabRuntimeSettings.class,
+        RuntimeSettingsStore.class, RuntimeSettingsManager.class, RuntimeSettingsController.class,
         VisionPluginManagementCapabilityController.class, SqliteVisionPluginSchemaMigrator.class})
     static class Server {
         @Bean TomcatServletWebServerFactory factory() throws Exception {
@@ -128,11 +127,12 @@ class VisionPluginRegistryHttpTest {
             var jdbc=context.getBean(JdbcTemplate.class);
             assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM tb_vision_plugin_version",Integer.class));
             var listed=request(context,"GET","/business-settings/runtime",1,null,200);
-            assertEquals("pythonPluginManagementEnabled",listed.at("/data/items/1/key").asText());
-            assertEquals("BOOLEAN",listed.at("/data/items/1/type").asText());
-            assertEquals("DEFAULT",listed.at("/data/items/1/source").asText());
-            assertFalse(listed.at("/data/items/1/value").asBoolean());
-            assertEquals(0,listed.at("/data/items/1/version").asInt());
+            assertEquals(1,listed.at("/data/items").size());
+            assertEquals("pythonPluginManagementEnabled",listed.at("/data/items/0/key").asText());
+            assertEquals("BOOLEAN",listed.at("/data/items/0/type").asText());
+            assertEquals("DEFAULT",listed.at("/data/items/0/source").asText());
+            assertFalse(listed.at("/data/items/0/value").asBoolean());
+            assertEquals(0,listed.at("/data/items/0/version").asInt());
             request(context,"GET","/business-settings/runtime",2,null,403);
             request(context,"PUT",SETTING,2,"{\"value\":true,\"expectedVersion\":0}",403);
             verifyRegistryOff(context);
@@ -149,7 +149,7 @@ class VisionPluginRegistryHttpTest {
             assertEquals(0,jdbc.queryForObject("SELECT COUNT(*) FROM tb_vision_plugin_version",Integer.class));
         }
         try (var context = start(source, false)) {
-            assertTrue(request(context,"GET","/business-settings/runtime",1,null,200).at("/data/items/1/value").asBoolean());
+            assertTrue(request(context,"GET","/business-settings/runtime",1,null,200).at("/data/items/0/value").asBoolean());
             var disabled=request(context,"PUT",SETTING,1,"{\"value\":false,\"expectedVersion\":1}",200);
             assertEquals(2,disabled.at("/data/version").asInt());
             verifyRegistryOff(context);

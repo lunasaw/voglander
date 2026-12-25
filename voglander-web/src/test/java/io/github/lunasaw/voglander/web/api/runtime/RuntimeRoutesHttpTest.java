@@ -38,22 +38,16 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
-import io.github.lunasaw.voglander.common.event.SseRelayEvent;
 import io.github.lunasaw.voglander.common.util.PasswordUtils;
 import io.github.lunasaw.voglander.config.CacheTestConfig;
 import io.github.lunasaw.voglander.config.TestRedisConfig;
-import io.github.lunasaw.voglander.intergration.wrapper.gb28181.lab.LabChannelHolder;
-import io.github.lunasaw.voglander.intergration.wrapper.gb28181.lab.LabMediaPushService;
-import io.github.lunasaw.voglander.intergration.wrapper.gb28181.lab.LabSipClient;
 import io.github.lunasaw.voglander.service.live.MediaPlayService;
-import io.github.lunasaw.voglander.service.live.dto.LivePlayDTO;
 import io.github.lunasaw.voglander.web.ApplicationWeb;
 
 @SpringBootTest(classes = ApplicationWeb.class, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = {
         "server.address=127.0.0.1", "local.sip.enable=false", "local.sip.server.enabled=false",
         "local.sip.client.enabled=false", "sip.enable=false", "sse.type=local",
-        "voglander.protocol-lab.enabled=true", "voglander.protocol-lab.managed-local=true",
         "voglander.bootstrap.stock-media-cluster=true", "voglander.tianyan.enabled=true",
         "voglander.tianyan.actor-ids=1,2", "voglander.tianyan.fixed-fixture-enabled=true",
         "voglander.tianyan.sample-period-seconds=2", "voglander.task.enabled=true",
@@ -71,11 +65,7 @@ class RuntimeRoutesHttpTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired @Qualifier("requestMappingHandlerMapping") RequestMappingHandlerMapping mappings;
     @MockitoBean MediaPlayService media;
-    @MockitoBean LabMediaPushService push;
-    @MockitoBean LabSipClient sip;
 
-    @Autowired ApplicationEventPublisher events;
-    @Autowired LabChannelHolder channels;
     private RuntimeHttp http;
     private JSONObject contract;
     private String admin, member, outsider;
@@ -104,7 +94,7 @@ class RuntimeRoutesHttpTest {
             }
         });
         var expected = contract.getJSONObject("routes").keySet();
-        assertEquals(34, expected.size());
+        assertEquals(31, expected.size());
         for (var route : expected) assertTrue(registered.contains(route), route);
         http = new RuntimeHttp(port, contract.getJSONObject("routes"));
         String database = jdbc.queryForObject("SELECT file FROM pragma_database_list WHERE name='main'", String.class);
@@ -113,7 +103,6 @@ class RuntimeRoutesHttpTest {
         member = login(2, "member");
         outsider = login(3, "outsider");
         keepalive();
-        lab();
         tianyan("/api/tianyan/v1", "task", "DRIVING");
         tianyan("/tianyan/v1", "otherTask", "WALKING");
         http.verifyAndReport(report, contract.getString("version"));
@@ -271,67 +260,5 @@ class RuntimeRoutesHttpTest {
             Thread.sleep(500);
         } while (System.nanoTime() < deadline);
         return fail("Expected two synthetic observations");
-    }
-
-    private void lab() throws Exception {
-        String base = "/api/v1/lab/client/platform";
-        String timeline = base + "/timeline", command = base + "/command", flv = base + "/media.flv";
-        String device = contract.getString("deviceId");
-        var play = JSONObject.of("action", "PLAY");
-        http.json("GET", timeline, null, null, null, 403, 403);
-        http.json("GET", timeline, member, null, null, 403, 403);
-        http.json("POST", command, member, play, null, 403, 403);
-        http.json("GET", flv, member, null, null, 403, 403);
-        http.json("GET", timeline + "?after=-1", admin, null, null, 400, 400);
-        http.json("GET", flv, admin, null, null, 404, 404);
-        http.json("POST", command, admin, JSONObject.of("action", "PLAY", "deviceId", "other"), null, 400, 400);
-        http.json("POST", command, admin, JSONObject.of("action", "UNKNOWN"), null, 400, 400);
-        long seq = http.get(timeline, admin).getLongValue("nextAfter");
-        events.publishEvent(new SseRelayEvent("device.catalog", Map.of("deviceId", "other", "count", 7)));
-        events.publishEvent(new SseRelayEvent("device.catalog", Map.of("deviceId", device, "count", 4, "extra", "redact")));
-        var page = http.get(timeline + "?after=" + seq, admin);
-        assertEquals(seq + 1, page.getLongValue("nextAfter"));
-        assertEquals(1, page.getJSONArray("items").size());
-        var event = page.getJSONArray("items").getJSONObject(0);
-        assertEquals("device.catalog", event.getString("topic"));
-        assertEquals("DEVICE_TO_PLATFORM", event.getString("direction"));
-        assertEquals(Map.of("count", 4), event.getJSONObject("fields"));
-        assertTrue(http.get(timeline + "?after=99999999", admin).getBooleanValue("reset"));
-
-        String channel = channels.channelIdOf(device, 1);
-        String stream = "gb_live_" + device + "_" + channel;
-        var live = new LivePlayDTO();
-        live.setStreamId(stream);
-        when(media.startLive(argThat(dto -> device.equals(dto.getDeviceId()) && channel.equals(dto.getChannelId()))))
-            .thenReturn(live);
-        // The sidecar's upstream is fixed. Bind only loopback and fail before PLAY if this port isn't ours.
-        var upstream = HttpServer.create(new InetSocketAddress("127.0.0.1", 18082), 0);
-        byte[] fixture = {'F', 'L', 'V', 1, 1, 0, 0, 0, 9, 0, 0, 0, 0};
-        upstream.createContext("/rtp/" + stream + ".live.flv", exchange -> {
-            try (exchange) {
-                exchange.sendResponseHeaders(200, fixture.length);
-                exchange.getResponseBody().write(fixture);
-            }
-        });
-        upstream.start();
-        try {
-            assertTrue(http.json("POST", command, admin, play, null, 202, 0).getBoolean("accepted"));
-            assertArrayEquals(fixture, http.binary(flv, admin, "video/x-flv"));
-            verify(media).keepAlive(stream);
-            var stop = JSONObject.of("action", "STOP");
-            assertTrue(http.json("POST", command, admin, stop, null, 202, 0).getBoolean("accepted"));
-            verify(media).closeStream(stream);
-            verify(push).stop();
-        } finally {
-            upstream.stop(0);
-        }
-        http.json("GET", flv, admin, null, null, 404, 404);
-        String settings = "/business-settings/protocol-lab";
-        http.json("PUT", settings, admin, JSONObject.of("enabled", false), null, 200, 0);
-        http.json("GET", timeline, admin, null, null, 403, 403);
-        http.json("GET", flv, admin, null, null, 403, 403);
-        http.json("POST", command, admin, play, null, 403, 403);
-        http.json("PUT", settings, admin, JSONObject.of("enabled", true), null, 200, 0);
-        assertTrue(http.get(timeline, admin).getJSONArray("items").isEmpty());
     }
 }

@@ -11,7 +11,6 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class RuntimeSettingsStore {
     public enum Definition {
-        PROTOCOL_LAB_ENABLED("protocolLabEnabled"),
         PYTHON_PLUGIN_MANAGEMENT_ENABLED("pythonPluginManagementEnabled");
         private final String id;
         Definition(String id) { this.id = id; }

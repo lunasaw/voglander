@@ -82,7 +82,7 @@ class StartupOfflineDeviceInventoryTest {
                 () -> new OnvifNetwork("0.0.0.0/8,127.0.0.0/8").device(registry.get(id).address()));
             var presence = new OnvifPresence(registry, null, null, null, true);
             assertEquals("offline", presence.probe(id, null).getData().state());
-            var controller = new OnvifController(null, registry, null, null, null, null);
+            var controller = new OnvifController(null, registry, null, null, null);
             var mvc = MockMvcBuilders.standaloneSetup(controller).build();
             mvc.perform(get("/api/v1/onvif/devices"))
                 .andExpect(status().isOk())

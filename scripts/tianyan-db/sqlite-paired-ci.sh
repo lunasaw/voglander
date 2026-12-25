@@ -16,20 +16,20 @@ export TY_BROWSER_ARTIFACTS="$(dirname "$TY_REPORT")/screens"
 (
  cd "$runtime"
  exec env VOG_JWT_SECRET="$(openssl rand -hex 32)" java -Duser.home="$runtime/home" -jar "$TY_JAR" \
-    --spring.profiles.active=dev,repo,inte,lab --server.address=127.0.0.1 --server.port=28281 \
+    --spring.profiles.active=dev,repo,inte --server.address=127.0.0.1 --server.port=28281 \
     "--spring.data.redis.port=$TY_REDIS_PORT" "--gateway.gb28181.store.redis.port=$TY_REDIS_PORT" \
     "--spring.datasource.dynamic.datasource.master.url=jdbc:sqlite:$runtime/vog.db?journal_mode=WAL&busy_timeout=5000" \
     --local.sip.server.ip=127.0.0.1 --local.sip.server.listen-ip=127.0.0.1 --local.sip.server.port=25860 \
     --local.sip.client.enabled=false --local.sip.client.port=25861 --local.gateway.node-id=tianyan-paired-ci \
-    --voglander.protocol-lab.enabled=false --voglander.tianyan.enabled=true --voglander.tianyan.actor-ids=1,2 \
+    --voglander.tianyan.enabled=true --voglander.tianyan.actor-ids=1,2 \
     --voglander.tianyan.fixed-fixture-enabled=true --voglander.tianyan.sample-period-seconds=2 \
     --voglander.task.enabled=true --voglander.task.runtime-enabled=true
 ) >"$runtime/backend.log" 2>&1 & pids+=("$!")
 for i in {1..65}; do
-  curl -fsS --max-time 2 "$TY_BASE_URL/lab-e2e/index.html" >/dev/null 2>&1 && break
+  curl -fsS --max-time 2 "$TY_BASE_URL/api/v1/health" >/dev/null 2>&1 && break
   sleep 1
 done
-curl -fsS --max-time 2 "$TY_BASE_URL/lab-e2e/index.html" >/dev/null
+curl -fsS --max-time 2 "$TY_BASE_URL/api/v1/health" >/dev/null
 login() {
   jq -nc --arg u "$1" --arg p "$2" '{username:$u,password:$p}' |
     curl --fail --silent -H 'Content-Type: application/json' --data-binary @- "$TY_BASE_URL/auth/login" |

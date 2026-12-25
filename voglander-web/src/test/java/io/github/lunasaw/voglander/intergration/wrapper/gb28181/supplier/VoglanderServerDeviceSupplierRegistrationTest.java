@@ -78,24 +78,13 @@ class VoglanderServerDeviceSupplierRegistrationTest {
         assertThat(supplier(false, null).authenticate(DEVICE, register(FIXTURE))).isTrue();
     }
 
-    @Test void acceptsLocalBuiltInSdkUsernameOnlyWithTheSameServerPasswordAndExpectedSource() throws Exception {
-        var managed=supplier(true,FIXTURE);
-        ReflectionTestUtils.setField(managed,"managedLocal",true);
-        var client = new io.github.lunasaw.voglander.intergration.wrapper.gb28181.config.properties.VoglanderSipClientProperties();
-        client.setClientId(DEVICE); client.setPort(5061);
-        ReflectionTestUtils.setField(managed,"managedClient",client);
-        var local=register(FIXTURE,"34020000002000000001");
-        local.setRemoteAddress(java.net.InetAddress.getByName("127.0.0.1")); local.setRemotePort(5061);
-        assertThat(managed.authenticate(DEVICE,local)).isTrue();
-        assertThat(managed.authenticate("34020000001320000191",local)).isFalse();
-        local.setRemotePort(5199);
-        assertThat(managed.authenticate(DEVICE,local)).isFalse();
+    @Test
+    void rejectsMismatchedUsernameEvenFromLoopbackSource() throws Exception {
+        var supplier = supplier(true, FIXTURE);
+        var local = register(FIXTURE, "34020000002000000001");
+        local.setRemoteAddress(java.net.InetAddress.getByName("127.0.0.1"));
         local.setRemotePort(5061);
-        local.setRemoteAddress(java.net.InetAddress.getByName("192.168.10.10"));
-        assertThat(managed.authenticate(DEVICE,local)).isFalse();
-        var wrong=register("not the server fixture","34020000002000000001");
-        wrong.setRemoteAddress(java.net.InetAddress.getByName("127.0.0.1")); wrong.setRemotePort(5061);
-        assertThat(managed.authenticate(DEVICE,wrong)).isFalse();
+        assertThat(supplier.authenticate(DEVICE, local)).isFalse();
     }
 
     private static VoglanderServerDeviceSupplier supplier(boolean required, String password) {

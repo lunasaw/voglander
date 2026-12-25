@@ -7,11 +7,10 @@ import org.springframework.stereotype.Component;
 
 import io.github.lunasaw.voglander.repository.runtime.RuntimeSettingsStore;
 
-/** Only the two site-wide switches may be read or changed through this entry point. */
+/** Site-wide runtime switches managed through this entry point. */
 @Component
 public class RuntimeSettingsManager {
     public enum Definition {
-        PROTOCOL_LAB_ENABLED(RuntimeSettingsStore.Definition.PROTOCOL_LAB_ENABLED),
         PYTHON_PLUGIN_MANAGEMENT_ENABLED(RuntimeSettingsStore.Definition.PYTHON_PLUGIN_MANAGEMENT_ENABLED);
 
         private final RuntimeSettingsStore.Definition key;

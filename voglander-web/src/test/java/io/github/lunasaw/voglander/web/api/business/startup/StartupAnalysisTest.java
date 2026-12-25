@@ -46,9 +46,9 @@ class StartupAnalysisTest {
         var a = new io.github.lunasaw.voglander.web.api.device.map.AmapBusinessSettings("", "", file, "a".repeat(32));
         var b = new io.github.lunasaw.voglander.web.api.device.map.AmapBusinessSettings("", "", file, "b".repeat(32));
         a.save("fixture_browser", "c".repeat(32));
-        check(new StartupAnalysis(null, null, null, null, a, true), StartupAnalysis.Id.AMAP_BASEMAP, StartupAnalysis.State.CONFIGURED);
-        check(new StartupAnalysis(null, null, null, null, b, false), StartupAnalysis.Id.AMAP_BASEMAP, StartupAnalysis.State.DISABLED);
-        var analysis = new StartupAnalysis(null, null, null, null, b, true);
+        check(new StartupAnalysis(null, null, null, a, true), StartupAnalysis.Id.AMAP_BASEMAP, StartupAnalysis.State.CONFIGURED);
+        check(new StartupAnalysis(null, null, null, b, false), StartupAnalysis.Id.AMAP_BASEMAP, StartupAnalysis.State.DISABLED);
+        var analysis = new StartupAnalysis(null, null, null, b, true);
         check(analysis, StartupAnalysis.Id.AMAP_ROUTING, StartupAnalysis.State.NOT_CONFIGURED);
         b.saveRouteServiceKey("d".repeat(32));
         check(analysis, StartupAnalysis.Id.AMAP_ROUTING, StartupAnalysis.State.CONFIGURED);

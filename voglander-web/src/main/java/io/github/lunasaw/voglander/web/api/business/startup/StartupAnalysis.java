@@ -5,7 +5,6 @@ import io.github.lunasaw.voglander.common.anno.TechnicalScheduler;
 import io.github.lunasaw.voglander.manager.domaon.dto.MediaNodeDTO;
 import io.github.lunasaw.voglander.manager.manager.MediaNodeManager;
 import io.github.lunasaw.voglander.web.api.device.map.AmapBusinessSettings;
-import io.github.lunasaw.voglander.web.config.ProtocolLabRuntimeSettings;
 import jakarta.annotation.PreDestroy;
 import java.sql.Connection;
 import java.time.Duration;
@@ -36,7 +35,7 @@ public class StartupAnalysis {
     private static final Duration OBSERVATION_TTL = Duration.ofSeconds(15);
 
     enum Id {
-        DATABASE("database"), REDIS("redis"), ZLM("zlm"), PROTOCOL_LAB("protocolLab"),
+        DATABASE("database"), REDIS("redis"), ZLM("zlm"),
         AMAP_BASEMAP("amapBasemap"), AMAP_ROUTING("amapRouting");
         final String json;
         Id(String json) { this.json = json; }
@@ -46,7 +45,7 @@ public class StartupAnalysis {
     public record Item(String id, State status, String reason, @JsonFormat(shape = JsonFormat.Shape.STRING) Instant observedAt, Integer configuredCount, Integer healthyCount) {}
     public record Snapshot(@JsonFormat(shape = JsonFormat.Shape.STRING) Instant observedAt, List<Item> items) {}
 
-    // At most six jobs regardless of admin refresh rate, with no repeated admission while an individual probe is blocked.
+    // At most five jobs regardless of admin refresh rate, with no repeated admission while an individual probe is blocked.
     private final ThreadPoolExecutor probes = new ThreadPoolExecutor(4, 4, 0, TimeUnit.SECONDS,
         new ArrayBlockingQueue<>(Id.values().length), runnable -> {
             Thread thread = new Thread(runnable, "startup-analysis");
@@ -59,17 +58,15 @@ public class StartupAnalysis {
     private final ObjectProvider<DataSource> db;
     private final ObjectProvider<StringRedisTemplate> redis;
     private final MediaNodeManager nodes;
-    private final ProtocolLabRuntimeSettings protocol;
     private final AmapBusinessSettings amap;
     private final boolean amapEnabled;
 
     public StartupAnalysis(ObjectProvider<DataSource> db, @Qualifier("stringRedisTemplate") ObjectProvider<StringRedisTemplate> redis,
-        MediaNodeManager nodes, ProtocolLabRuntimeSettings protocol, AmapBusinessSettings amap,
+        MediaNodeManager nodes, AmapBusinessSettings amap,
         @Value("${voglander.device-map.enabled:false}") boolean amapEnabled) {
         this.db = db;
         this.redis = redis;
         this.nodes = nodes;
-        this.protocol = protocol;
         this.amap = amap;
         this.amapEnabled = amapEnabled;
     }
@@ -124,10 +121,6 @@ public class StartupAnalysis {
                 }
             }
             case ZLM -> mediaState(nodes.getEnabledNodes(), booted, Instant.now());
-            case PROTOCOL_LAB -> !protocol.available()
-                ? simple(id, State.NOT_CONFIGURED, "NOT_CONFIGURED")
-                : protocol.active() ? simple(id, State.CONFIGURED, "RUNTIME_ENABLED")
-                : simple(id, State.DISABLED, "OPERATOR_DISABLED");
             case AMAP_BASEMAP -> !amapEnabled ? simple(id, State.DISABLED, "FEATURE_DISABLED")
                 : credentials(id, amap.browserCredentialsConfigured());
             case AMAP_ROUTING -> credentials(id, !amap.routeServiceKey().isBlank());

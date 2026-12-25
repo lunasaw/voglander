@@ -2,8 +2,10 @@ package io.github.lunasaw.voglander.web.api.business.sip;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.github.lunasaw.voglander.common.domain.AjaxResult;
-import io.github.lunasaw.voglander.web.config.ProtocolLabRuntimeSettings;
+import io.github.lunasaw.voglander.manager.service.AuthService;
+import io.github.lunasaw.voglander.web.api.vision.VisionController;
 import org.springframework.http.CacheControl;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
@@ -11,11 +13,11 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @RequestMapping("/business-settings/gb28181-sip")
 public class SipBusinessSettingsController {
-    private final ProtocolLabRuntimeSettings pageAccess;
+    private final AuthService auth;
     private final SipBusinessSettings settings;
 
-    public SipBusinessSettingsController(ProtocolLabRuntimeSettings pageAccess, SipBusinessSettings settings) {
-        this.pageAccess = pageAccess;
+    public SipBusinessSettingsController(AuthService auth, SipBusinessSettings settings) {
+        this.auth = auth;
         this.settings = settings;
     }
 
@@ -26,14 +28,14 @@ public class SipBusinessSettingsController {
     @GetMapping
     public ResponseEntity<AjaxResult<SipBusinessSettings.Metadata>> read(
         @RequestHeader(name="Authorization", required=false) String bearer) {
-        pageAccess.requireAdmin(bearer);
+        requireAdmin(bearer);
         return result(settings.read());
     }
 
     @GetMapping("/password")
     public ResponseEntity<AjaxResult<RevealedPassword>> reveal(
         @RequestHeader(name="Authorization", required=false) String bearer) {
-        pageAccess.requireAdmin(bearer);
+        requireAdmin(bearer);
         return result(new RevealedPassword(settings.reveal()));
     }
 
@@ -41,8 +43,14 @@ public class SipBusinessSettingsController {
     public ResponseEntity<AjaxResult<SipBusinessSettings.Metadata>> write(
         @RequestHeader(name="Authorization", required=false) String bearer,
         @RequestBody SipBusinessSettings.Update body) {
-        pageAccess.requireAdmin(bearer);
+        requireAdmin(bearer);
         return result(settings.write(body));
+    }
+
+    private void requireAdmin(String bearer) {
+        if (!VisionController.canManage(auth, bearer)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "仅站点管理员");
+        }
     }
 
     @ExceptionHandler(org.springframework.http.converter.HttpMessageNotReadableException.class)
