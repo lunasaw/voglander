@@ -13,6 +13,14 @@ description: Voglander 后端开发与交验入口。用于功能、修复、重
 
 纯文档直接走末行。仅排障、交接或独立验收时按下文的验收范围选专项，不加载无关架构资料。业务改动和审查先按[架构分析](references/impact.md)查源码。按[工作流](../../../docs/development/workflow.md)调研，功能开发给出 Check（范围、已核实的类#方法、外部行为、拟选门禁与场景、风险与待决项），等确认再设计、自审、从底向上红绿重构。沿用已确认决定。未指定的上限、权限、空值等先查同域约定，区分建议和既有事实，不凭空设默认值。小 Bug 先锁定原失败和影响。审查只按真实差异列位置、严重度、复现和测试缺口，不擅改。只读任务给出拟执行项，不能记作实跑。
 
+## 新环境依赖与基线
+
+配合 `$voglander-workflow` 的公共预检，在本仓全新环境中按需补齐以下本仓专属依赖：
+
+- **构建与校验**：JDK 17+、Maven 3.9+、Python 3（`scripts/backend-regression/shared_contract.py` 与 `scripts/governance/gate.py` 仅使用标准库，无需额外第三方 pip 包）。
+- **Apifox 契约**：涉及平台 HTTP 接口或 JSON Mock 评审与导出时，按 `$voglander-workflow` 补齐 `apifox-cli@2.2.12` 与鉴权（项目 `6629203`）。
+- **离线基线命令**：`python3 -B scripts/backend-regression/shared_contract.py`（核对共享契约锁、路由与样例）、`python3 -B scripts/governance/gate.py docs`（纯文档与链接门禁）；代码改动按影响执行对应工程门禁与进程内 MockMvc 单测，默认不启动真实数据库、Redis、ZLM 或设备模拟器。
+
 ## 场景、规则与选测
 
 **日常只做 Mock 数据的接口契约测试。** 从开发、自验、独立 QA、返修到合入，按[工作流 §5](../../../docs/development/workflow.md#后端独立验收)选受影响的接口。用同版 Apifox 脱敏样例和 MockMvc 等进程内入口调用候选。保留绑定、校验、适用的鉴权链、被测业务、异常映射和序列化。Mock 数据、存储、缓存、时钟、设备、媒体与外部服务。缺场景先补契约，禁止用预制响应代替执行。新发现且不影响交付和数据安全的问题只登记。
