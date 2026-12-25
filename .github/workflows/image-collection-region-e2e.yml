@@ -90,6 +90,7 @@ jobs:
                 VOG_ZLM_STOCK_KEEPALIVE: "false"
             backend:
               environment:
+                LOCAL_SIP_SERVER_LISTEN_IP: "127.0.0.1"
                 VOG_BOOTSTRAP_STOCK_MEDIA_CLUSTER: "false"
                 VOGLANDER_TIANYAN_ENABLED: "true"
                 VOGLANDER_TIANYAN_ACTORIDS: "1"
