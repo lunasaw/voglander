@@ -1,0 +1,3 @@
+c536fc49a43d5ae07eefee991396000cce591c1fd27249ed8a4b59560c5fc9b1  docs/contracts/device-event/v1/sqlite.sql
+73838b930bac7699db59d6767b1b8c675b83ef15af33d598ed0e978c03a916a4  docs/contracts/device-event/v1/mysql.sql
+d64226c17564214d8b0df217c2b387ed2a9ce9768fa5cf1ee6d63920e2841601  docs/contracts/device-event/v1/postgresql.sql

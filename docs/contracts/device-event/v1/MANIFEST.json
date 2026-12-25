@@ -1,0 +1,33 @@
+{
+  "contractVersion": "device-event-v1.0",
+  "eventType": "motion.detected",
+  "apifox": {
+    "projectId": 6629203,
+    "branchId": 6336767,
+    "folderId": 102494920,
+    "endpointIds": {
+      "device-event.v1.page": 552102476,
+      "device-event.v1.get": 552102619,
+      "device-event.v1.types": 552102655
+    },
+    "openapiExport": {
+      "file": "apifox-openapi.json",
+      "sha256": "eab47b084ecfc97b0a931e702b437814a40fc38c0293fd2fcded3b1ea8f186c2"
+    },
+    "sharedContract": {
+      "status": "awaiting_frontend_export_and_lock_install",
+      "project": "Voglander",
+      "requiredFiles": ["contract.json", "lock.json"]
+    }
+  },
+  "sql": {
+    "sqlite.sql": "c536fc49a43d5ae07eefee991396000cce591c1fd27249ed8a4b59560c5fc9b1",
+    "mysql.sql": "73838b930bac7699db59d6767b1b8c675b83ef15af33d598ed0e978c03a916a4",
+    "postgresql.sql": "d64226c17564214d8b0df217c2b387ed2a9ce9768fa5cf1ee6d63920e2841601"
+  },
+  "scenarios": {
+    "business": "E01-E30",
+    "storage": "D01-D13",
+    "status": "designed_not_executed"
+  }
+}

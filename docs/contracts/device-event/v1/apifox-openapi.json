@@ -1,0 +1,1123 @@
+{
+  "openapi": "3.0.1",
+  "info": {
+    "title": "默认模块",
+    "description": "",
+    "version": "1.0.0"
+  },
+  "tags": [
+    {
+      "name": "设备感知事件 V1.0"
+    }
+  ],
+  "paths": {
+    "/api/v1/events/page": {
+      "post": {
+        "summary": "设备感知事件分页",
+        "deprecated": false,
+        "description": "设备感知事件 V1.0 分页查询。仅 Bearer 和 Device:Device:Query，from 含起点、to 不含终点，时间返回 Unix 毫秒。",
+        "operationId": "device-event.v1.page",
+        "tags": [
+          "设备感知事件 V1.0"
+        ],
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "description": "",
+            "required": true,
+            "example": "Bearer <token>",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "page": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "default": 1
+                  },
+                  "size": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100,
+                    "default": 20
+                  },
+                  "deviceId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "channelId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "protocol": {
+                    "type": "string",
+                    "enum": [
+                      "GB28181",
+                      "ONVIF"
+                    ]
+                  },
+                  "eventType": {
+                    "type": "string",
+                    "enum": [
+                      "motion.detected"
+                    ]
+                  },
+                  "eventMode": {
+                    "type": "string",
+                    "enum": [
+                      "INSTANT",
+                      "DURATION"
+                    ]
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "OCCURRED",
+                      "ACTIVE",
+                      "ENDED",
+                      "UNKNOWN"
+                    ]
+                  },
+                  "from": {
+                    "type": "integer"
+                  },
+                  "to": {
+                    "type": "integer"
+                  }
+                },
+                "x-apifox-ignore-properties": [],
+                "x-apifox-orders": [
+                  "page",
+                  "size",
+                  "deviceId",
+                  "channelId",
+                  "protocol",
+                  "eventType",
+                  "eventMode",
+                  "status",
+                  "from",
+                  "to"
+                ]
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "msg",
+                    "data"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer",
+                      "const": 0
+                    },
+                    "msg": {
+                      "type": "string",
+                      "const": "操作成功"
+                    },
+                    "data": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "items",
+                        "total",
+                        "page",
+                        "size"
+                      ],
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "eventId",
+                              "eventType",
+                              "eventName",
+                              "eventMode",
+                              "status",
+                              "revision",
+                              "sourceType",
+                              "protocol",
+                              "deviceId",
+                              "channelId",
+                              "deviceName",
+                              "channelName",
+                              "sourceKey",
+                              "originalType",
+                              "occurredTime",
+                              "timeSource",
+                              "receivedTime",
+                              "updatedTime",
+                              "lastObservedTime",
+                              "endedTime",
+                              "durationMs",
+                              "description",
+                              "sourceLevel"
+                            ],
+                            "properties": {
+                              "eventId": {
+                                "type": "string"
+                              },
+                              "eventType": {
+                                "type": "string",
+                                "enum": [
+                                  "motion.detected"
+                                ]
+                              },
+                              "eventName": {
+                                "type": "string"
+                              },
+                              "eventMode": {
+                                "type": "string",
+                                "enum": [
+                                  "INSTANT",
+                                  "DURATION"
+                                ]
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "OCCURRED",
+                                  "ACTIVE",
+                                  "ENDED",
+                                  "UNKNOWN"
+                                ]
+                              },
+                              "revision": {
+                                "type": "string",
+                                "pattern": "^[1-9][0-9]*$"
+                              },
+                              "sourceType": {
+                                "type": "string",
+                                "enum": [
+                                  "DEVICE"
+                                ]
+                              },
+                              "protocol": {
+                                "type": "string",
+                                "enum": [
+                                  "GB28181",
+                                  "ONVIF"
+                                ]
+                              },
+                              "deviceId": {
+                                "type": "string"
+                              },
+                              "channelId": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "deviceName": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "channelName": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "sourceKey": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "originalType": {
+                                "type": "string"
+                              },
+                              "occurredTime": {
+                                "type": "integer",
+                                "nullable": true
+                              },
+                              "timeSource": {
+                                "type": "string",
+                                "enum": [
+                                  "DEVICE",
+                                  "RECEIVED"
+                                ]
+                              },
+                              "receivedTime": {
+                                "type": "integer"
+                              },
+                              "updatedTime": {
+                                "type": "integer"
+                              },
+                              "lastObservedTime": {
+                                "type": "integer",
+                                "nullable": true
+                              },
+                              "endedTime": {
+                                "type": "integer",
+                                "nullable": true
+                              },
+                              "durationMs": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "nullable": true
+                              },
+                              "description": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "sourceLevel": {
+                                "type": "string",
+                                "nullable": true
+                              }
+                            },
+                            "x-apifox-ignore-properties": [],
+                            "x-apifox-orders": [
+                              "eventId",
+                              "eventType",
+                              "eventName",
+                              "eventMode",
+                              "status",
+                              "revision",
+                              "sourceType",
+                              "protocol",
+                              "deviceId",
+                              "channelId",
+                              "deviceName",
+                              "channelName",
+                              "sourceKey",
+                              "originalType",
+                              "occurredTime",
+                              "timeSource",
+                              "receivedTime",
+                              "updatedTime",
+                              "lastObservedTime",
+                              "endedTime",
+                              "durationMs",
+                              "description",
+                              "sourceLevel"
+                            ]
+                          }
+                        },
+                        "total": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "page": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "size": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 100
+                        }
+                      },
+                      "x-apifox-ignore-properties": [],
+                      "x-apifox-orders": [
+                        "items",
+                        "total",
+                        "page",
+                        "size"
+                      ]
+                    }
+                  },
+                  "x-apifox-ignore-properties": [],
+                  "x-apifox-orders": [
+                    "code",
+                    "msg",
+                    "data"
+                  ]
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "操作成功",
+                  "data": {
+                    "items": [],
+                    "total": 0,
+                    "page": 1,
+                    "size": 20
+                  }
+                }
+              }
+            },
+            "x-apifox-name": "成功",
+            "x-apifox-ordering": 0
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "msg"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    }
+                  },
+                  "x-apifox-ignore-properties": [],
+                  "x-apifox-orders": [
+                    "code",
+                    "msg"
+                  ]
+                },
+                "example": {
+                  "code": 600001,
+                  "msg": "请求参数无效"
+                }
+              }
+            },
+            "x-apifox-name": "参数错误",
+            "x-apifox-ordering": 1
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "msg"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    }
+                  },
+                  "x-apifox-ignore-properties": [],
+                  "x-apifox-orders": [
+                    "code",
+                    "msg"
+                  ]
+                }
+              }
+            },
+            "x-apifox-name": "未登录",
+            "x-apifox-ordering": 2
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "msg"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    }
+                  },
+                  "x-apifox-ignore-properties": [],
+                  "x-apifox-orders": [
+                    "code",
+                    "msg"
+                  ]
+                }
+              }
+            },
+            "x-apifox-name": "无权限",
+            "x-apifox-ordering": 3
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "msg"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    }
+                  },
+                  "x-apifox-ignore-properties": [],
+                  "x-apifox-orders": [
+                    "code",
+                    "msg"
+                  ]
+                }
+              }
+            },
+            "x-apifox-name": "服务异常",
+            "x-apifox-ordering": 4
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "x-apifox-folder": "设备感知事件 V1.0",
+        "x-apifox-status": "designing",
+        "x-run-in-apifox": "https://app.apifox.com/web/project/6629203/apis/api-552102476-run"
+      }
+    },
+    "/api/v1/events/{eventId}": {
+      "get": {
+        "summary": "设备感知事件详情",
+        "deprecated": false,
+        "description": "设备感知事件 V1.0 详情查询。事件不存在和越权统一返回 404 / 404。",
+        "operationId": "device-event.v1.get",
+        "tags": [
+          "设备感知事件 V1.0"
+        ],
+        "parameters": [
+          {
+            "name": "eventId",
+            "in": "path",
+            "description": "",
+            "required": true,
+            "example": "6f5a0e2b49d246a0b6ebf5f8899b3a11",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "description": "",
+            "required": true,
+            "example": "Bearer <token>",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "msg",
+                    "data"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer",
+                      "const": 0
+                    },
+                    "msg": {
+                      "type": "string",
+                      "const": "操作成功"
+                    },
+                    "data": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "eventId",
+                        "eventType",
+                        "eventName",
+                        "eventMode",
+                        "status",
+                        "revision",
+                        "sourceType",
+                        "protocol",
+                        "deviceId",
+                        "channelId",
+                        "deviceName",
+                        "channelName",
+                        "sourceKey",
+                        "originalType",
+                        "occurredTime",
+                        "timeSource",
+                        "receivedTime",
+                        "updatedTime",
+                        "lastObservedTime",
+                        "endedTime",
+                        "durationMs",
+                        "description",
+                        "sourceLevel"
+                      ],
+                      "properties": {
+                        "eventId": {
+                          "type": "string"
+                        },
+                        "eventType": {
+                          "type": "string",
+                          "enum": [
+                            "motion.detected"
+                          ]
+                        },
+                        "eventName": {
+                          "type": "string"
+                        },
+                        "eventMode": {
+                          "type": "string",
+                          "enum": [
+                            "INSTANT",
+                            "DURATION"
+                          ]
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "OCCURRED",
+                            "ACTIVE",
+                            "ENDED",
+                            "UNKNOWN"
+                          ]
+                        },
+                        "revision": {
+                          "type": "string",
+                          "pattern": "^[1-9][0-9]*$"
+                        },
+                        "sourceType": {
+                          "type": "string",
+                          "enum": [
+                            "DEVICE"
+                          ]
+                        },
+                        "protocol": {
+                          "type": "string",
+                          "enum": [
+                            "GB28181",
+                            "ONVIF"
+                          ]
+                        },
+                        "deviceId": {
+                          "type": "string"
+                        },
+                        "channelId": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "deviceName": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "channelName": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "sourceKey": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "originalType": {
+                          "type": "string"
+                        },
+                        "occurredTime": {
+                          "type": "integer",
+                          "nullable": true
+                        },
+                        "timeSource": {
+                          "type": "string",
+                          "enum": [
+                            "DEVICE",
+                            "RECEIVED"
+                          ]
+                        },
+                        "receivedTime": {
+                          "type": "integer"
+                        },
+                        "updatedTime": {
+                          "type": "integer"
+                        },
+                        "lastObservedTime": {
+                          "type": "integer",
+                          "nullable": true
+                        },
+                        "endedTime": {
+                          "type": "integer",
+                          "nullable": true
+                        },
+                        "durationMs": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "nullable": true
+                        },
+                        "description": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "sourceLevel": {
+                          "type": "string",
+                          "nullable": true
+                        }
+                      },
+                      "x-apifox-ignore-properties": [],
+                      "x-apifox-orders": [
+                        "eventId",
+                        "eventType",
+                        "eventName",
+                        "eventMode",
+                        "status",
+                        "revision",
+                        "sourceType",
+                        "protocol",
+                        "deviceId",
+                        "channelId",
+                        "deviceName",
+                        "channelName",
+                        "sourceKey",
+                        "originalType",
+                        "occurredTime",
+                        "timeSource",
+                        "receivedTime",
+                        "updatedTime",
+                        "lastObservedTime",
+                        "endedTime",
+                        "durationMs",
+                        "description",
+                        "sourceLevel"
+                      ]
+                    }
+                  },
+                  "x-apifox-ignore-properties": [],
+                  "x-apifox-orders": [
+                    "code",
+                    "msg",
+                    "data"
+                  ]
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "操作成功",
+                  "data": {
+                    "eventId": "6f5a0e2b49d246a0b6ebf5f8899b3a11",
+                    "eventType": "motion.detected",
+                    "eventName": "移动侦测",
+                    "eventMode": "DURATION",
+                    "status": "ENDED",
+                    "revision": "3",
+                    "sourceType": "DEVICE",
+                    "protocol": "ONVIF",
+                    "deviceId": "34020000001320000011",
+                    "channelId": "34020000001320000001",
+                    "deviceName": "门口摄像机",
+                    "channelName": "主码流",
+                    "sourceKey": "ONVIF/http://www.onvif.org/ver10/topics/RuleEngine/CellMotionDetector/Motion",
+                    "originalType": "ONVIF/http://www.onvif.org/ver10/topics/RuleEngine/CellMotionDetector/Motion",
+                    "occurredTime": 1767258003000,
+                    "timeSource": "DEVICE",
+                    "receivedTime": 1767258003050,
+                    "updatedTime": 1767258009000,
+                    "lastObservedTime": 1767258009000,
+                    "endedTime": 1767258009000,
+                    "durationMs": 6000,
+                    "description": null,
+                    "sourceLevel": null
+                  }
+                }
+              }
+            },
+            "x-apifox-name": "成功",
+            "x-apifox-ordering": 0
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "msg"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    }
+                  },
+                  "x-apifox-ignore-properties": [],
+                  "x-apifox-orders": [
+                    "code",
+                    "msg"
+                  ]
+                }
+              }
+            },
+            "x-apifox-name": "未登录",
+            "x-apifox-ordering": 1
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "msg"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    }
+                  },
+                  "x-apifox-ignore-properties": [],
+                  "x-apifox-orders": [
+                    "code",
+                    "msg"
+                  ]
+                }
+              }
+            },
+            "x-apifox-name": "无权限",
+            "x-apifox-ordering": 2
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "msg"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    }
+                  },
+                  "x-apifox-ignore-properties": [],
+                  "x-apifox-orders": [
+                    "code",
+                    "msg"
+                  ]
+                },
+                "example": {
+                  "code": 404,
+                  "msg": "事件不存在"
+                }
+              }
+            },
+            "x-apifox-name": "不存在或越权",
+            "x-apifox-ordering": 3
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "msg"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    }
+                  },
+                  "x-apifox-ignore-properties": [],
+                  "x-apifox-orders": [
+                    "code",
+                    "msg"
+                  ]
+                }
+              }
+            },
+            "x-apifox-name": "服务异常",
+            "x-apifox-ordering": 4
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "x-apifox-folder": "设备感知事件 V1.0",
+        "x-apifox-status": "designing",
+        "x-run-in-apifox": "https://app.apifox.com/web/project/6629203/apis/api-552102619-run"
+      }
+    },
+    "/api/v1/events/types": {
+      "get": {
+        "summary": "设备感知事件类型",
+        "deprecated": false,
+        "description": "设备感知事件 V1.0 类型字典。返回固定的移动侦测类型和两种模式。",
+        "operationId": "device-event.v1.types",
+        "tags": [
+          "设备感知事件 V1.0"
+        ],
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "description": "",
+            "required": true,
+            "example": "Bearer <token>",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "msg",
+                    "data"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer",
+                      "const": 0
+                    },
+                    "msg": {
+                      "type": "string",
+                      "const": "操作成功"
+                    },
+                    "data": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "items"
+                      ],
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "eventType",
+                              "eventName",
+                              "modes"
+                            ],
+                            "properties": {
+                              "eventType": {
+                                "type": "string",
+                                "const": "motion.detected"
+                              },
+                              "eventName": {
+                                "type": "string",
+                                "const": "移动侦测"
+                              },
+                              "modes": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "enum": [
+                                    "INSTANT",
+                                    "DURATION"
+                                  ]
+                                },
+                                "minItems": 2,
+                                "maxItems": 2
+                              }
+                            },
+                            "x-apifox-ignore-properties": [],
+                            "x-apifox-orders": [
+                              "eventType",
+                              "eventName",
+                              "modes"
+                            ]
+                          }
+                        }
+                      },
+                      "x-apifox-ignore-properties": [],
+                      "x-apifox-orders": [
+                        "items"
+                      ]
+                    }
+                  },
+                  "x-apifox-ignore-properties": [],
+                  "x-apifox-orders": [
+                    "code",
+                    "msg",
+                    "data"
+                  ]
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "操作成功",
+                  "data": {
+                    "items": [
+                      {
+                        "eventType": "motion.detected",
+                        "eventName": "移动侦测",
+                        "modes": [
+                          "INSTANT",
+                          "DURATION"
+                        ]
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "x-apifox-name": "成功",
+            "x-apifox-ordering": 0
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "msg"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    }
+                  },
+                  "x-apifox-ignore-properties": [],
+                  "x-apifox-orders": [
+                    "code",
+                    "msg"
+                  ]
+                }
+              }
+            },
+            "x-apifox-name": "未登录",
+            "x-apifox-ordering": 1
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "msg"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    }
+                  },
+                  "x-apifox-ignore-properties": [],
+                  "x-apifox-orders": [
+                    "code",
+                    "msg"
+                  ]
+                }
+              }
+            },
+            "x-apifox-name": "无权限",
+            "x-apifox-ordering": 2
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "msg"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    }
+                  },
+                  "x-apifox-ignore-properties": [],
+                  "x-apifox-orders": [
+                    "code",
+                    "msg"
+                  ]
+                }
+              }
+            },
+            "x-apifox-name": "服务异常",
+            "x-apifox-ordering": 3
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "x-apifox-folder": "设备感知事件 V1.0",
+        "x-apifox-status": "designing",
+        "x-run-in-apifox": "https://app.apifox.com/web/project/6629203/apis/api-552102655-run"
+      }
+    }
+  },
+  "components": {
+    "schemas": {},
+    "responses": {},
+    "securitySchemes": {
+      "bearer": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    }
+  },
+  "servers": [],
+  "security": []
+}
