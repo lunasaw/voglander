@@ -2,8 +2,6 @@ package io.github.lunasaw.voglander.governance;
 
 import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.config.properties.VoglanderSipClientProperties;
-import io.github.lunasaw.voglander.intergration.wrapper.gb28181.lab.LabMediaPushService;
-import io.github.lunasaw.voglander.intergration.wrapper.gb28181.lab.LabPushProperties;
 import io.github.lunasaw.voglander.intergration.wrapper.zlm.service.PushProxyZlmWrapperService;
 import io.github.lunasaw.voglander.manager.domaon.dto.MediaNodeDTO;
 import io.github.lunasaw.voglander.manager.domaon.dto.PushProxyDTO;
@@ -24,6 +22,11 @@ import static org.mockito.Mockito.*;
 
 /** Exercise the real branches. Strict mode fails on observed historical risks. */
 class LifecycleEvidenceTest {
+    private static final String LAB_MEDIA_PUSH_SERVICE =
+        "io.github.lunasaw.voglander.intergration.wrapper.gb28181.lab.LabMediaPushService";
+    private static final String LAB_PUSH_PROPERTIES =
+        "io.github.lunasaw.voglander.intergration.wrapper.gb28181.lab.LabPushProperties";
+
     private final PushProxyManager proxies = mock(PushProxyManager.class);
     private final MediaNodeManager nodes = mock(MediaNodeManager.class);
     private final PushProxyZlmWrapperService remote = mock(PushProxyZlmWrapperService.class);
@@ -94,14 +97,23 @@ class LifecycleEvidenceTest {
     }
 
     @Test
-    void explicitLabSwitch() {
+    void explicitLabSwitch() throws ClassNotFoundException {
+        ClassLoader loader = getClass().getClassLoader();
+        boolean hasService = loader.getResource(LAB_MEDIA_PUSH_SERVICE.replace('.', '/') + ".class") != null;
+        boolean hasProps = loader.getResource(LAB_PUSH_PROPERTIES.replace('.', '/') + ".class") != null;
+        assertEquals(hasService, hasProps, "LabMediaPushService 与 LabPushProperties 必须同时存在或同时退役");
+        if (!hasService) {
+            return;
+        }
+        Class<?> serviceType = Class.forName(LAB_MEDIA_PUSH_SERVICE, false, loader);
+        Class<?> propsType = Class.forName(LAB_PUSH_PROPERTIES, false, loader);
         ApplicationContextRunner runner = new ApplicationContextRunner()
-            .withBean(LabPushProperties.class).withBean(VoglanderSipClientProperties.class)
-            .withUserConfiguration(LabMediaPushService.class);
-        runner.run(ctx -> assertTrue(ctx.getBeansOfType(LabMediaPushService.class).isEmpty()));
+            .withBean(propsType).withBean(VoglanderSipClientProperties.class)
+            .withUserConfiguration(serviceType);
+        runner.run(ctx -> assertTrue(ctx.getBeansOfType(serviceType).isEmpty()));
         for (String value : List.of("true", "false", "invalid", "true")) {
             runner.withPropertyValues("voglander.protocol-lab.enabled=" + value)
-                .run(ctx -> assertEquals(value.equals("true") ? 1 : 0, ctx.getBeansOfType(LabMediaPushService.class).size()));
+                .run(ctx -> assertEquals(value.equals("true") ? 1 : 0, ctx.getBeansOfType(serviceType).size()));
         }
     }
 }

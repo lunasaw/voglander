@@ -75,11 +75,75 @@ def menu_signature(doc):
     return hashlib.sha256(payload.encode('utf-8')).hexdigest()
 
 
+# API-01 explicit retirement decision for built-in Protocol Lab (replaced by standalone device-simulator).
+# Fingerprint all 41 expanded Lab routes together. Only the atomic removal of all 41 routes
+# from the exact pre-retirement snapshot is permitted; after registration the old digest cannot match.
+PROTOCOL_LAB_RETIRED_ROUTES = (
+    'DELETE /api/v1/onvif/lab/device-recording/playback/{stream}',
+    'DELETE /api/v1/onvif/lab/server',
+    'DELETE /api/v1/onvif/lab/server/preview/{stream}',
+    'GET /api/v1/lab/client/commands/status',
+    'GET /api/v1/lab/client/config',
+    'GET /api/v1/lab/client/platform/media.flv',
+    'GET /api/v1/lab/client/platform/timeline',
+    'GET /api/v1/lab/client/push/config',
+    'GET /api/v1/lab/client/push/status',
+    'GET /api/v1/onvif/lab/cloud-recording',
+    'GET /api/v1/onvif/lab/cloud-recording/clips',
+    'GET /api/v1/onvif/lab/person',
+    'GET /api/v1/onvif/lab/server',
+    'GET /business-settings/protocol-lab',
+    'GET /business-settings/protocol-lab/access',
+    'POST /api/v1/lab/client/alarm/push',
+    'POST /api/v1/lab/client/catalog/push',
+    'POST /api/v1/lab/client/device-info/push',
+    'POST /api/v1/lab/client/keepalive',
+    'POST /api/v1/lab/client/keepalive/auto',
+    'POST /api/v1/lab/client/platform/command',
+    'POST /api/v1/lab/client/push/config',
+    'POST /api/v1/lab/client/push/start',
+    'POST /api/v1/lab/client/push/stop',
+    'POST /api/v1/lab/client/register',
+    'POST /api/v1/lab/client/unregister',
+    'POST /api/v1/onvif/lab/client',
+    'POST /api/v1/onvif/lab/client/verify-controls',
+    'POST /api/v1/onvif/lab/cloud-recording/grant',
+    'POST /api/v1/onvif/lab/cloud-recording/start',
+    'POST /api/v1/onvif/lab/cloud-recording/stop',
+    'POST /api/v1/onvif/lab/device-recording/capabilities',
+    'POST /api/v1/onvif/lab/device-recording/jobs',
+    'POST /api/v1/onvif/lab/device-recording/jobs/state',
+    'POST /api/v1/onvif/lab/device-recording/playback',
+    'POST /api/v1/onvif/lab/device-recording/search',
+    'POST /api/v1/onvif/lab/person',
+    'POST /api/v1/onvif/lab/server',
+    'POST /api/v1/onvif/lab/server/preview/{lane}',
+    'PUT /api/v1/onvif/lab/device-recording/jobs/mode',
+    'PUT /business-settings/protocol-lab',
+)
+PROTOCOL_LAB_RETIREMENT_OLD_DIGEST = (
+    '7d26d9e34f4c03f576be9c76085881a05300ec13c5ff8866ceca68f8d8dae802'
+)
+
+
+def protocol_lab_signature(doc):
+    routes = {key: expand(doc['routes'].get(key), doc['schemas']) for key in PROTOCOL_LAB_RETIRED_ROUTES}
+    payload = json.dumps(routes, ensure_ascii=False, sort_keys=True, separators=(',', ':'))
+    return hashlib.sha256(payload.encode('utf-8')).hexdigest()
+
+
 def compare(old, new):
     menu_migration = (menu_signature(old), menu_signature(new)) == MENU_TRANSITION
+    protocol_lab_retirement = (
+        protocol_lab_signature(old) == PROTOCOL_LAB_RETIREMENT_OLD_DIGEST
+        and all(route not in new['routes'] for route in PROTOCOL_LAB_RETIRED_ROUTES)
+    )
     for route in sorted(old['routes'].keys() | new['routes'].keys()):
         if route not in new['routes']:
-            yield 'BLOCK', route, '删除路由或更改路径、方法、匹配条件'
+            if protocol_lab_retirement and route in PROTOCOL_LAB_RETIRED_ROUTES:
+                yield 'EXTEND', route, '已核准的协议实验室路由退役，须登记完整清单'
+            else:
+                yield 'BLOCK', route, '删除路由或更改路径、方法、匹配条件'
             continue
         after = expand(new['routes'][route], new['schemas'])
         if route not in old['routes']:
@@ -248,6 +312,29 @@ class Calibration(unittest.TestCase):
         self.new['routes'][put] = reviewed
         self.new['errors']['LOGIN_REQUIRED'][0] += 1
         self.assertEqual({'EXTEND', 'BLOCK'}, self.levels())
+
+    def test_protocol_lab_retirement_decision_is_atomic_and_one_way(self):
+        for route in PROTOCOL_LAB_RETIRED_ROUTES:
+            del self.new['routes'][route]
+            del self.new['locations'][route]
+        self.assertEqual(['EXTEND'] * len(PROTOCOL_LAB_RETIRED_ROUTES),
+                         [level for level, _, _ in compare(self.old, self.new)])
+        # Removing any non-approved production route alongside the 41 Lab routes still blocks.
+        extra_removed = copy.deepcopy(self.new)
+        del extra_removed['routes'][self.device]
+        del extra_removed['locations'][self.device]
+        self.assertIn('BLOCK', {level for level, _, _ in compare(self.old, extra_removed)})
+        # Partial retirement (leaving one Lab route behind) blocks.
+        partial = copy.deepcopy(self.new)
+        kept = PROTOCOL_LAB_RETIRED_ROUTES[0]
+        partial['routes'][kept] = self.old['routes'][kept]
+        partial['locations'][kept] = self.old['locations'][kept]
+        self.assertEqual({'BLOCK'}, {level for level, _, _ in compare(self.old, partial)})
+        # Once registered, removing another route cannot match the pre-retirement digest.
+        post = copy.deepcopy(self.new)
+        del post['routes'][self.device]
+        del post['locations'][self.device]
+        self.assertIn('BLOCK', {level for level, _, _ in compare(self.new, post)})
 
     def test_global_handler_removal(self):
         self.new['advice'].clear()
