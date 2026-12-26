@@ -12,6 +12,10 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.regex.Pattern;
 
@@ -20,11 +24,16 @@ import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.config.YamlPropertiesFactoryBean;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.core.env.PropertiesPropertySource;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 import io.github.lunasaw.onvif.client.OnvifClient.DeviceInfo;
 import io.github.lunasaw.voglander.common.enums.event.DeviceEventDiagnosticCode;
@@ -259,6 +268,106 @@ class OnvifPullPointAdapterTest extends OnvifCollectionFixture {
             assertEquals(Phase.BACKOFF, task.health().phase());
             assertEquals(2, count("tb_event WHERE status='UNKNOWN' AND ended_at IS NULL"));
             assertEquals(1, calls.stream().filter("PullMessages"::equals).count());
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false, false", "false, true", "true, false", "true, true"})
+    void lateProbeFromPreviousSubscriptionCannotInterruptFreshObservation(boolean identityChanged, boolean scheduled)
+        throws Exception {
+        var started = new CountDownLatch(1);
+        var resume = new CountDownLatch(1);
+        var probe = mock(OnvifSoap.class);
+        when(cameras.list()).thenReturn(List.of(camera));
+        var health = new OnvifPresence(cameras, network, credentials, probe, scheduled);
+        adapter = new OnvifPullPointAdapter(cameras, network, new OnvifSoap(network), credentials, health, registry);
+        var worker = Executors.newSingleThreadExecutor();
+        try {
+            Future<OnvifPresence.Status> delayed;
+            try (var old = loop()) {
+                pullOverride = frozen("pull.xml").replace("notice-21", "notice-20").replace("movement-8", "movement-7")
+                    .replace("000021", "000020").replace("00:00:01.", "00:00:00.").replace("08:00:01+", "08:00:00+");
+                old.cycle();
+                old.cycle();
+                assertEquals(Phase.ACTIVE, old.health().phase());
+                assertEquals(2, count("tb_event WHERE status='ACTIVE' AND revision=1"));
+                when(probe.identity(any(), any())).thenThrow(new ResponseStatusException(HttpStatus.GATEWAY_TIMEOUT))
+                    .thenAnswer(invocation -> {
+                        started.countDown();
+                        assertTrue(resume.await(10, TimeUnit.SECONDS));
+                        if (identityChanged) return new DeviceInfo("fixture", "model", "v1", "changed", "fixture");
+                        throw new ResponseStatusException(HttpStatus.GATEWAY_TIMEOUT);
+                    }).thenThrow(new ResponseStatusException(HttpStatus.GATEWAY_TIMEOUT));
+                assertEquals("unreachable", health.probe(camera.id(), auth).getData().state());
+                delayed = worker.submit(() -> {
+                    if (!scheduled) return health.probe(camera.id(), auth).getData();
+                    health.monitor();
+                    return health.get(camera.id()).getData();
+                });
+                assertTrue(started.await(10, TimeUnit.SECONDS));
+            }
+            try (var fresh = loop()) {
+                pullOverride = null;
+                fresh.cycle();
+                fresh.cycle();
+                assertEquals(2, count("tb_event WHERE status='UNKNOWN' AND revision=2 AND ended_at IS NULL"));
+                assertEquals(2, count("tb_event WHERE status='ACTIVE' AND revision=1"));
+                var before = db.queryForList("SELECT * FROM tb_event ORDER BY event_id");
+                resume.countDown();
+                assertEquals(identityChanged ? "identity-changed" : "offline", delayed.get(10, TimeUnit.SECONDS).state());
+                activeDocument = "pull-empty.xml";
+                fresh.cycle();
+                assertEquals(Phase.ACTIVE, fresh.health().phase());
+                assertEquals(before, db.queryForList("SELECT * FROM tb_event ORDER BY event_id"));
+                assertEquals(1, count("tb_event_subscription_lease WHERE subscription_epoch=2 AND lease_state='ACTIVE'"));
+                // A fresh session needs its own two failed probes, regardless of the HTTP status history.
+                health.probe(camera.id(), auth);
+                fresh.cycle();
+                assertEquals(Phase.ACTIVE, fresh.health().phase());
+                assertEquals(before, db.queryForList("SELECT * FROM tb_event ORDER BY event_id"));
+                assertEquals(2, count("tb_event_source_state WHERE continuity='LIVE' AND capture_epoch=2"));
+                assertEquals(6, published.size());
+                health.probe(camera.id(), auth);
+                fresh.cycle();
+                assertEquals(Phase.BACKOFF, fresh.health().phase());
+                assertEquals(4, count("tb_event WHERE status='UNKNOWN' AND revision=2 AND ended_at IS NULL"));
+                assertEquals(2, count("tb_event_source_state WHERE gap_reason='OFFLINE' AND capture_epoch=3"));
+                assertEquals(4, count("tb_event_signal"));
+                assertEquals(8, published.size());
+            }
+        } finally {
+            resume.countDown();
+            worker.shutdownNow();
+            assertTrue(worker.awaitTermination(10, TimeUnit.SECONDS));
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void renameDuringSubscriptionOnlyChangesTheNameOfNewEvents(boolean duringPull) throws IOException {
+        try (var task = loop()) {
+            task.cycle();
+            task.cycle();
+            assertEquals(2, count("tb_event WHERE device_name='front' AND status='ACTIVE'"));
+            var renamed = new OnvifRegistry.Camera(camera.id(), "back", camera.node(), camera.address());
+            // In the second case the name changes after the server receives the activation request.
+            when(cameras.get(camera.id())).thenAnswer(invocation ->
+                !duringPull || calls.stream().filter("PullMessages"::equals).count() >= 3 ? renamed : camera);
+            when(credentials.trust(renamed)).thenReturn(trust);
+            String pull = frozen("pull.xml");
+            pullOverride = pull.replace("08:00:01+08:00", "08:00:02+08:00")
+                .replace("Name=\"State\" Value=\"1\"", "Name=\"State\" Value=\"0\"");
+            task.cycle();
+            assertEquals(1, count("tb_event WHERE device_name='front' AND status='ENDED' AND revision=2"));
+            pullOverride = pull.replace("08:00:01+08:00", "08:00:03+08:00");
+            task.cycle();
+            assertEquals(Phase.ACTIVE, task.health().phase());
+            assertEquals(1, count("tb_event WHERE device_name='back' AND status='ACTIVE' AND revision=1"));
+            assertEquals(2, count("tb_event WHERE device_name='front'"));
+            assertEquals(2, count("tb_event_source_state WHERE capture_epoch=1 AND continuity='LIVE'"));
+            assertEquals(1, count("tb_event_subscription_lease WHERE subscription_epoch=1 AND lease_state='ACTIVE'"));
+            assertEquals(1, calls.stream().filter("CreatePullPointSubscription"::equals).count());
+            assertEquals(4, published.size());
         }
     }
 

@@ -67,14 +67,20 @@ final class OnvifPullPointAdapter implements OnvifPullPoint {
         }
         var rule = credentials.match(trust, endpoint).orElseThrow(OnvifPullPointAdapter::unavailable);
         var binding = new Binding(target, camera, endpoint, trust, rule.id());
-        var identity = soap.identity(endpoint, binding.credential());
-        if (!trust.manufacturer().equals(OnvifCredentialPolicy.vendor(identity.manufacturer()))
-                || identity.serial() == null || !trust.serial().equals(identity.serial().strip())) {
-            throw unavailable();
+        presence.watch(binding.observation);
+        try {
+            var identity = soap.identity(endpoint, binding.credential());
+            if (!trust.manufacturer().equals(OnvifCredentialPolicy.vendor(identity.manufacturer()))
+                    || identity.serial() == null || !trust.serial().equals(identity.serial().strip())) {
+                throw unavailable();
+            }
+            var advertised = sdk.services(endpoint, binding.auth()).get(EventClient.SERVICE);
+            if (advertised == null) throw unavailable();
+            return new BoundSession(binding, sameOrigin(endpoint, advertised));
+        } catch (IOException | InterruptedException | RuntimeException failure) {
+            presence.unwatch(binding.observation);
+            throw failure;
         }
-        var advertised = sdk.services(endpoint, binding.auth()).get(EventClient.SERVICE);
-        if (advertised == null) throw unavailable();
-        return new BoundSession(binding, sameOrigin(endpoint, advertised));
     }
 
     private static IOException unavailable() {
@@ -104,7 +110,7 @@ final class OnvifPullPointAdapter implements OnvifPullPoint {
         final OnvifRegistry.Camera camera;
         final URI device;
         final OnvifCredentialBook.Trust trust;
-        final OnvifPresence.Interruption atOpen;
+        final OnvifPresence.Observation observation;
         final String rule;
 
         Binding(Target target, OnvifRegistry.Camera camera, URI device, OnvifCredentialBook.Trust trust, String rule) {
@@ -112,15 +118,23 @@ final class OnvifPullPointAdapter implements OnvifPullPoint {
             this.camera = camera;
             this.device = device;
             this.trust = trust;
-            this.atOpen = presence.interruption(camera);
+            this.observation = new OnvifPresence.Observation(camera);
             this.rule = rule;
         }
 
-        OnvifSoap.Credentials credential() throws IOException {
+        OnvifRegistry.Camera currentCamera() throws IOException {
             var current = cameras.get(target.cameraId());
-            if (!credentials.available() || current.offlineExample() || !camera.id().equals(current.id())
-                    || !camera.address().equals(current.address()) || !camera.node().equals(current.node())
-                    || !device.equals(network.device(current.address())) || !trust.equals(credentials.trust(current))
+            if (current.offlineExample() || !camera.id().equals(current.id())
+                    || !camera.address().equals(current.address()) || !camera.node().equals(current.node())) {
+                throw unavailable();
+            }
+            return current;
+        }
+
+        OnvifSoap.Credentials credential() throws IOException {
+            var current = currentCamera();
+            if (!credentials.available() || !device.equals(network.device(current.address()))
+                    || !trust.equals(credentials.trust(current))
                     || credentials.match(trust, device).filter(r -> Objects.equals(rule, r.id())).isEmpty()
                     || !registry.matchesOnvifEndpoint(target.deviceId(), target.registrationId(), target.authVersion(),
                         current.node(), current.address())) {
@@ -139,6 +153,7 @@ final class OnvifPullPointAdapter implements OnvifPullPoint {
         private final Binding binding;
         private final URI endpoint;
         private final EventClient client;
+        private String cameraName;
         private EventClient.EventProperties properties;
         private EventClient.Subscription active;
         private boolean closed;
@@ -147,16 +162,15 @@ final class OnvifPullPointAdapter implements OnvifPullPoint {
             this.binding = binding;
             this.endpoint = endpoint;
             this.client = new EventClient(sdk, endpoint);
+            this.cameraName = binding.camera.name();
         }
 
         @Override public DeviceEventGapReasonEnum interruption() {
-            var loss = presence.interruption(binding.camera);
-            if (loss == null || loss == binding.atOpen) return null;
-            return loss.identityChanged() ? DeviceEventGapReasonEnum.OBSERVATION_GAP : DeviceEventGapReasonEnum.OFFLINE;
+            return binding.observation.interruption();
         }
 
         @Override public String cameraName() {
-            return binding.camera.name();
+            return cameraName;
         }
 
         @Override public int capabilities() throws IOException, InterruptedException {
@@ -209,6 +223,8 @@ final class OnvifPullPointAdapter implements OnvifPullPoint {
                 notices.add(new Notice(topic.namespaceUri(), topic.localPath(), input.propertyOperation(),
                     input.utc(), pairs(input.source()), pairs(input.key()), pairs(input.data())));
             }
+            // A rename can occur during a long pull. Snapshot the current name once for the received batch.
+            if (!notices.isEmpty()) cameraName = binding.currentCamera().name();
             return new Batch(new Lifetime(result.currentTime(), result.terminationTime()), notices,
                 result.rejections().stream().map(r -> diagnostic(r.code())).toList());
         }
@@ -219,6 +235,7 @@ final class OnvifPullPointAdapter implements OnvifPullPoint {
         }
 
         @Override public void close() throws IOException, InterruptedException {
+            presence.unwatch(binding.observation);
             try {
                 if (!closed && active != null) client.unsubscribe(active, checkedAuth());
             } finally {
