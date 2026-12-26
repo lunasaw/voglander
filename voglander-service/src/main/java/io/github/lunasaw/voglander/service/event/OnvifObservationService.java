@@ -28,6 +28,7 @@ import io.github.lunasaw.voglander.manager.event.DeviceEventCanonicalCodec.Codec
 import io.github.lunasaw.voglander.manager.event.DeviceEventClockValidator;
 import io.github.lunasaw.voglander.manager.event.DeviceEventDiagnostics;
 import io.github.lunasaw.voglander.manager.event.DeviceEventManager;
+import io.github.lunasaw.voglander.manager.event.DeviceEventManager.Deletion;
 import io.github.lunasaw.voglander.manager.event.EventRegistrationSnapshot;
 import io.github.lunasaw.voglander.manager.event.DeviceEventStateMachine.MissedRecovery;
 import io.github.lunasaw.voglander.manager.event.DeviceEventStateMachine.ObservationOrder;
@@ -69,16 +70,25 @@ public class OnvifObservationService {
 
     DeviceSignalIngestResult receive(Target target, SubscriptionPermit permit, String name,
                                      Notice notice, Instant receivedAt, BooleanSupplier admission) {
-        return receive(target, permit, name, notice, receivedAt, admission, new Delivery(List.of()));
+        return receive(target, permit, name, notice, receivedAt, admission, new Delivery(List.of()), List.of()).get(0);
     }
 
     /** A single received batch. A confirmed conflict fences later observations of that exact property. */
     static final class Delivery {
         private final List<MissedRecovery> missed;
         private final Set<String> interrupted = new HashSet<>();
+        private boolean lostFence;
+
+        boolean lostFence() {
+            return lostFence;
+        }
 
         Delivery(List<MissedRecovery> missed) {
-            this.missed = List.copyOf(missed);
+            this.missed = new ArrayList<>(missed);
+        }
+
+        List<MissedRecovery> unresolved() {
+            return List.copyOf(missed);
         }
 
         boolean needsSynchronization() {
@@ -86,8 +96,9 @@ public class OnvifObservationService {
         }
     }
 
-    DeviceSignalIngestResult receive(Target target, SubscriptionPermit permit, String name, Notice notice,
-                                     Instant receivedAt, BooleanSupplier admission, Delivery delivery) {
+    List<DeviceSignalIngestResult> receive(Target target, SubscriptionPermit permit, String name, Notice notice,
+                                            Instant receivedAt, BooleanSupplier admission, Delivery delivery,
+                                            List<Notice> tail) {
         Objects.requireNonNull(permit);
         Objects.requireNonNull(receivedAt);
         try {
@@ -105,23 +116,56 @@ public class OnvifObservationService {
                 throw invalid(DeviceEventDiagnosticCode.STALE_SUBSCRIPTION);
             }
             if (decoded.gap() != null) {
-                return writer.recordGapSubscribed(decoded.gap(), permit, current, decoded.position().stateVersion(),
-                    decoded.order());
+                var group = new ArrayList<Deletion>();
+                group.add(decoded.deletion());
+                if (!decoded.position().gap()) {
+                    // Validate sibling controls while the original delivery generation is still current.
+                    for (Notice item : tail) {
+                        if (!DeviceEventCanonicalCodec.ONVIF_OP_DELETED.equals(item.operation())) {
+                            continue;
+                        }
+                        try {
+                            var next = decode(target, permit, name, item, receivedAt, binding);
+                            if (!delivery.interrupted.contains(next.fingerprint())) {
+                                group.add(next.deletion());
+                            }
+                        } catch (CodecValidationException ignored) {
+                            // Malformed controls remain part of the fenced tail and cannot affect another source.
+                        }
+                    }
+                }
+                var batch = writer.recordDeletions(group, permit, current);
+                delivery.lostFence = batch.lostFence();
+                var results = batch.results();
+                for (int i = 0; i < results.size(); i++) {
+                    if (results.get(i).status() == DeviceSignalIngestResult.Status.ACCEPTED) {
+                        String property = group.get(i).fingerprint();
+                        delivery.missed.removeIf(lost -> property.equals(lost.fingerprint()));
+                    }
+                }
+                return results;
             }
             var result = writer.ingestSubscribed(decoded.signal(), permit, current, delivery.missed);
-            if (result.status() == DeviceSignalIngestResult.Status.ACCEPTED && result.outcome() == null) {
-                delivery.interrupted.add(decoded.fingerprint());
+            if (result.status() == DeviceSignalIngestResult.Status.ACCEPTED) {
+                delivery.missed.removeIf(lost -> decoded.fingerprint().equals(lost.fingerprint()));
+                if (result.outcome() == null) {
+                    delivery.interrupted.add(decoded.fingerprint());
+                }
             }
-            return result;
+            return List.of(result);
         } catch (CodecValidationException rejected) {
             diagnostics.record(rejected.diagnosticCode(), permit.siteId(), permit.registrationId(), DeviceEventProtocolEnum.ONVIF,
                 receivedAt.toEpochMilli(), null, null, null, rejected.safeReason());
-            return DeviceSignalIngestResult.rejected(rejected.diagnosticCode(), rejected.safeReason());
+            return List.of(DeviceSignalIngestResult.rejected(rejected.diagnosticCode(), rejected.safeReason()));
         }
     }
 
     private record Observation(String fingerprint, ResolvedEventSource source, Position position,
                                DeviceSignal signal, DeviceSignalGapControl gap, ObservationOrder order) {
+        Deletion deletion() {
+            return new Deletion(gap, fingerprint, position.stateVersion(), order);
+        }
+
         @Override
         public String toString() {
             return "Observation[redacted]";

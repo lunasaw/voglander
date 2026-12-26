@@ -340,6 +340,118 @@ class OnvifSystemCollectorTest extends OnvifCollectionFixture {
         }
     }
 
+    private OnvifPullPoint.Notice deleted(String rule, String sequence) {
+        return cell(rule, null, "Deleted", null, sequence, "seq-a", null);
+    }
+
+    private OnvifPullPoint.Notice activated(String rule) {
+        return cell(rule, START.toString(), "Changed", "1", "1", "seq-a", rule);
+    }
+
+    @Test
+    void independentDeletionsInOneDeliveryCommitBeforeOneFence() {
+        try (var task = loop()) {
+            task.cycle();
+            transport.batch = new Batch(lifetime(50), List.of(activated("a"), activated("b"), activated("c"),
+                deleted("c", "0"), deleted("a", "2"), deleted("b", "3"), deleted("a", "2"),
+                cell("c", null, "Deleted", "0", "4", "seq-a", null), deleted("c", "1"),
+                cell("b", START.plusSeconds(4).toString(), "Changed", "1", "4", "seq-a", "next")), List.of());
+            task.cycle();
+            assertEquals(Phase.ACTIVE, task.health().phase());
+            assertEquals(2, count("tb_event WHERE status='UNKNOWN' AND revision=2 AND ended_at IS NULL"));
+            assertEquals(1, count("tb_event WHERE status='ACTIVE' AND revision=1"));
+            assertEquals(2, count("tb_event_source_state WHERE gap_reason='DELETED' AND capture_epoch=2"));
+            assertEquals(1, count("tb_event_source_state WHERE continuity='LIVE' AND state_version=1"));
+            assertEquals(1, count("tb_event_subscription_lease WHERE lease_state='ACTIVE' AND subscription_epoch=2"));
+            assertEquals(3, count("tb_event_signal"));
+            assertEquals(5, published.size());
+            assertEquals(5, task.health().accepted());
+            assertEquals(1, task.health().duplicates());
+            assertEquals(4, task.health().rejected());
+            assertEquals(2, transport.calls.stream().filter("sync"::equals).count());
+        }
+    }
+
+    @Test
+    void expirationDuringTheSecondDeletionRollsBackBothBeforeRecovery() {
+        try (var task = loop()) {
+            task.cycle();
+            db.execute("""
+                CREATE TRIGGER lose_fence AFTER UPDATE ON tb_event_source_state
+                WHEN NEW.gap_reason='DELETED' AND
+                    (SELECT count(*) FROM tb_event_source_state WHERE gap_reason='DELETED')=2
+                BEGIN
+                    UPDATE tb_event_subscription_lease SET lease_version=lease_version+1;
+                END
+                """);
+            transport.batch = new Batch(lifetime(50), List.of(activated("a"), activated("b"),
+                deleted("a", "2"), deleted("b", "3")), List.of());
+            task.cycle();
+            assertEquals(Phase.BACKOFF, task.health().phase());
+            assertEquals(2, task.health().accepted());
+            assertEquals(0, count("tb_event_source_state WHERE gap_reason='DELETED'"));
+            assertEquals(2, count("tb_event_source_state WHERE gap_reason='SUBSCRIPTION_LOST' AND last_sequence='1'"));
+            assertEquals(2, count("tb_event WHERE status='UNKNOWN' AND revision=2"));
+            assertEquals(1, count("tb_event_subscription_lease WHERE lease_state='RELEASED'"));
+            assertEquals(2, count("tb_event_signal"));
+            assertEquals(4, published.size());
+            assertEquals(1, transport.calls.stream().filter("sync"::equals).count());
+        }
+    }
+
+    @Test
+    void aSecondPropertyRotationCannotEraseAnUnresolvedLossOnTheFirstSubscription() {
+        try (var task = loop()) {
+            task.cycle();
+            transport.batch = new Batch(lifetime(50), List.of(activated("a"), activated("b"), activated("c"),
+                activated("d"), deleted("a", "2"),
+                cell("b", START.plusSeconds(2).toString(), "Changed", "0", "2", "seq-a", "b")), List.of());
+            task.cycle();
+            transport.batch = new Batch(lifetime(49), List.of(deleted("c", "2")), List.of());
+            task.cycle();
+            assertEquals(1, count("tb_event_subscription_lease WHERE lease_state='ACTIVE' AND subscription_epoch=3"));
+            assertEquals(2, count("tb_event WHERE status='ACTIVE'"));
+            transport.batch = new Batch(lifetime(48), List.of(
+                cell("b", START.plusSeconds(3).toString(), "Initialized", "0", "3", "seq-a", null)), List.of());
+            task.cycle();
+            assertEquals(1, count("tb_event WHERE status='ACTIVE' AND revision=1"));
+            assertEquals(3, count("tb_event WHERE status='UNKNOWN' AND ended_at IS NULL"));
+            assertEquals(1, count("tb_event_source_state WHERE gap_reason='OBSERVATION_GAP' AND last_sequence='3'"));
+            assertEquals(2, count("tb_event_source_state WHERE gap_reason='DELETED'"));
+            assertEquals(4, count("tb_event_signal"));
+            assertEquals(7, published.size());
+            assertEquals(4, transport.calls.stream().filter("sync"::equals).count());
+        }
+    }
+
+    @Test
+    void anAlreadyInterruptedSiblingMustNotAbandonTheNewGenerationAfterACommittedDelete() {
+        try (var original = loop()) {
+            original.cycle();
+            transport.batch = new Batch(lifetime(50), List.of(activated("offline")), List.of());
+            original.cycle();
+        }
+        assertEquals(1, count("tb_event_source_state WHERE gap_reason='OBSERVATION_GAP'"));
+        try (var next = loop()) {
+            next.cycle();
+            transport.batch = new Batch(lifetime(50), List.of(activated("current"), activated("unaffected"),
+                deleted("current", "2"), deleted("offline", "2")), List.of());
+            next.cycle();
+            assertEquals(Phase.ACTIVE, next.health().phase());
+            assertEquals(1, count("tb_event WHERE status='ACTIVE' AND revision=1"));
+            assertEquals(1, count("tb_event_source_state WHERE gap_reason='DELETED' AND capture_epoch=2"));
+            assertEquals(1, count("tb_event_source_state WHERE gap_reason='OBSERVATION_GAP' AND capture_epoch=2"));
+            assertEquals(1, count("tb_event_subscription_lease WHERE lease_state='ACTIVE'"));
+            assertEquals(3, transport.calls.stream().filter("sync"::equals).count());
+            transport.batch = new Batch(lifetime(49), List.of(
+                cell("unaffected", START.plusSeconds(2).toString(), "Changed", "0", "2", "seq-a", "unaffected")),
+                List.of());
+            next.cycle();
+            assertEquals(1, count("tb_event WHERE status='ENDED'"));
+        }
+        assertEquals(1, count("tb_event_subscription_lease WHERE lease_state='RELEASED'"));
+    }
+
     @Test
     void policyMismatchMustNotLookLikeAnIdleStandby() {
         try (var held = loop()) {

@@ -3,6 +3,7 @@ package io.github.lunasaw.voglander.service.event;
 import java.io.IOException;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.BooleanSupplier;
@@ -239,37 +240,54 @@ public class OnvifSystemCollector {
             for (int index = 0; index < notices.size(); index++) {
                 stage = "property";
                 var notice = notices.get(index);
-                var result = observations.receive(target, token, session.cameraName(), notice, received,
-                    () -> accepting() && session.interruption() == null, delivery);
-                if (result.status() == Status.RETRYABLE_FAILURE) {
-                    throw new Lost();
+                var tail = notices.subList(index + 1, notices.size());
+                var results = observations.receive(target, token, session.cameraName(), notice, received,
+                    () -> accepting() && session.interruption() == null, delivery, tail);
+                boolean rotated = results.get(0).status() == Status.ACCEPTED
+                    && DeviceEventCanonicalCodec.ONVIF_OP_DELETED.equals(notice.operation());
+                var previous = token;
+                if (rotated) {
+                    // Even a rejected sibling must check the committed successor, never the fenced old owner.
+                    token = token.afterDeletion();
                 }
-                if (result.status() == Status.REJECTED) {
-                    rejected++;
-                    if (result.diagnosticCode() == DeviceEventDiagnosticCode.STALE_SUBSCRIPTION) {
-                        if (session.interruption() != null) throw new Lost();
-                        checkOwner();
+                for (var result : results) {
+                    if (result.status() == Status.RETRYABLE_FAILURE) {
+                        throw new Lost();
                     }
-                } else if (result.status() == Status.DUPLICATE) {
-                    duplicates++;
-                } else {
-                    accepted++;
-                    if (DeviceEventCanonicalCodec.ONVIF_OP_DELETED.equals(notice.operation())) {
-                        // The same transaction fenced the previous delivery generation. The rest of the
-                        // batch was received under that old generation. Request a new property baseline.
-                        var previous = token;
-                        token = token.afterDeletion();
-                        missed = observations.discarded(target, previous, notices.subList(index + 1, notices.size()), received);
-                        int discarded = notices.size() - index - 1;
-                        if (discarded > 0) {
-                            rejected += discarded;
-                            report(DeviceEventDiagnosticCode.STALE_SUBSCRIPTION);
+                    if (result.status() == Status.REJECTED) {
+                        rejected++;
+                        if (result.diagnosticCode() == DeviceEventDiagnosticCode.STALE_SUBSCRIPTION) {
+                            if (delivery.lostFence() || session.interruption() != null) throw new Lost();
+                            checkOwner();
                         }
-                        resynchronize();
-                        return;
+                    } else if (result.status() == Status.DUPLICATE) {
+                        duplicates++;
+                    } else {
+                        accepted++;
                     }
+                }
+                if (rotated) {
+                    // The transaction has fenced this delivery. Never replay its notifications as the successor.
+                    int discarded = tail.size() - (results.size() - 1);
+                    if (discarded > 0) {
+                        rejected += discarded;
+                        report(DeviceEventDiagnosticCode.STALE_SUBSCRIPTION);
+                    }
+                    var unresolved = new LinkedHashSet<MissedRecovery>();
+                    for (var fact : delivery.unresolved()) {
+                        unresolved.add(fact.afterPropertyFence(previous, token));
+                    }
+                    unresolved.addAll(observations.discarded(target, previous, tail, received));
+                    if (unresolved.size() > 256) {
+                        // A new synchronization cannot safely resolve an unbounded history. Drain the session.
+                        throw new Lost();
+                    }
+                    missed = List.copyOf(unresolved);
+                    resynchronize();
+                    return;
                 }
             }
+            missed = delivery.unresolved();
             if (delivery.needsSynchronization()) {
                 resynchronize();
             }

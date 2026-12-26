@@ -5,6 +5,7 @@ import java.util.Objects;
 
 import org.springframework.stereotype.Component;
 
+import io.github.lunasaw.voglander.client.domain.event.SubscriptionPermit;
 import io.github.lunasaw.voglander.common.enums.event.DeviceEventDedupStrategyEnum;
 import io.github.lunasaw.voglander.common.enums.event.DeviceEventDiagnosticCode;
 import io.github.lunasaw.voglander.common.enums.event.DeviceEventGapReasonEnum;
@@ -41,7 +42,17 @@ public class DeviceEventStateMachine {
     /** Evidence of a discarded recovery. Contains no replayable payload and is scoped to the next synchronization. */
     public record MissedRecovery(String fingerprint, String dedupKey, String correlationKey,
                                  String sequence, String sequenceScope, String occurredAt,
-                                 long stateVersion, long captureEpoch, long nextGeneration) {
+                                 long stateVersion, long captureEpoch, String holder, long nextGeneration) {
+        /** A property fence on the same live session does not erase evidence for unrelated properties. */
+        public MissedRecovery afterPropertyFence(SubscriptionPermit previous, SubscriptionPermit next) {
+            if (previous.generation() != nextGeneration || !previous.holderNodeId().equals(holder)
+                    || !previous.afterDeletion().equals(next)) {
+                throw new IllegalStateException("Mismatched property fence");
+            }
+            return new MissedRecovery(fingerprint, dedupKey, correlationKey, sequence, sequenceScope, occurredAt,
+                stateVersion, captureEpoch, holder, next.generation());
+        }
+
         @Override
         public String toString() {
             return "MissedRecovery[redacted]";

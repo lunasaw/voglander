@@ -3,10 +3,14 @@ package io.github.lunasaw.voglander.manager.event;
 import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
+import java.util.function.Function;
+import java.util.function.Supplier;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -180,7 +184,8 @@ public class DeviceEventManager implements DeviceSignalIngestPort {
         }
         String key = computeDedupKeyStrict(signal.dedupStrategy(), signal, pre, occurredAt);
         return Optional.of(new MissedRecovery(pre.src1().sha256Hex(), key, pre.correlationKey(), pre.normalizedSequence(),
-            pre.sequenceScope(), occurredAt, stateVersion, signal.captureEpoch(), Math.incrementExact(previous.generation())));
+            pre.sequenceScope(), occurredAt, stateVersion, signal.captureEpoch(), previous.holderNodeId(),
+            Math.incrementExact(previous.generation())));
     }
 
     public DeviceSignalIngestResult ingestSubscribed(DeviceSignal signal, SubscriptionPermit permit,
@@ -227,12 +232,6 @@ public class DeviceEventManager implements DeviceSignalIngestPort {
     /** A Deleted order check made by the adapter is valid only for the row it inspected. */
     public DeviceSignalIngestResult recordGapSubscribed(DeviceSignalGapControl gapControl, SubscriptionPermit permit,
                                                         BooleanSupplier admission, Long expectedStateVersion) {
-        return recordGapSubscribed(gapControl, permit, admission, expectedStateVersion, null);
-    }
-
-    public DeviceSignalIngestResult recordGapSubscribed(DeviceSignalGapControl gapControl, SubscriptionPermit permit,
-                                                        BooleanSupplier admission, Long expectedStateVersion,
-                                                        ObservationOrder order) {
         Objects.requireNonNull(admission, "admission");
         if (gapControl == null) {
             diagnostics.record(DeviceEventDiagnosticCode.SOURCE_DRIFT, null, null, null,
@@ -275,13 +274,7 @@ public class DeviceEventManager implements DeviceSignalIngestPort {
             }
         } else {
             try {
-                EncodedValue src1 = codec.encodeSrc1(
-                    gapControl.siteId(), gapControl.protocol(), gapControl.registrationId(),
-                    gapControl.deviceId(), gapControl.channelRegistrationId(), gapControl.channelId(),
-                    gapControl.eventType(), gapControl.topicNamespaceUri(), gapControl.topicLocalPath(),
-                    gapControl.stableSources(), gapControl.stableKeys(), gapControl.propertyName()
-                );
-                targetFingerprint = src1.sha256Hex();
+                targetFingerprint = gapFingerprint(gapControl);
             } catch (CodecValidationException ex) {
                 return reject(ex.diagnosticCode(), gapControl.siteId(), gapControl.registrationId(),
                     gapControl.protocol(), gapMs, null, null, null, ex.safeReason());
@@ -294,12 +287,91 @@ public class DeviceEventManager implements DeviceSignalIngestPort {
         try {
             return executeWithRetries(() -> store.executeInNewWriteTransaction(
                 () -> recordGapInTransaction(gapControl, finalSourceId, finalFingerprint, gapMs, finalGapInstant,
-                    permit, admission, expectedStateVersion, order)), "gap control");
+                    permit, admission, expectedStateVersion, null)), "gap control");
         } catch (SubscriptionLostException lost) {
             return reject(DeviceEventDiagnosticCode.STALE_SUBSCRIPTION, gapControl.siteId(), gapControl.registrationId(),
                 gapControl.protocol(), gapMs, null, null, null, "gap subscription unavailable or expired");
         }
     }
+
+    private String gapFingerprint(DeviceSignalGapControl control) {
+        return codec.encodeSrc1(control.siteId(), control.protocol(), control.registrationId(),
+            control.deviceId(), control.channelRegistrationId(), control.channelId(), control.eventType(),
+            control.topicNamespaceUri(), control.topicLocalPath(), control.stableSources(), control.stableKeys(),
+            control.propertyName()).sha256Hex();
+    }
+
+    /** A validated property control, never a substitute for a notification. */
+    public record Deletion(DeviceSignalGapControl control, String fingerprint, long stateVersion, ObservationOrder order) {
+        @Override
+        public String toString() {
+            return "Deletion[redacted]";
+        }
+    }
+
+    /** A failed commit fence invalidates the session even if its old version becomes visible after rollback. */
+    public record DeletionBatch(List<DeviceSignalIngestResult> results, boolean lostFence) {}
+
+    /** Commit independently identified property losses from one pull under a single delivery fence. */
+    public DeletionBatch recordDeletions(List<Deletion> inputs, SubscriptionPermit permit, BooleanSupplier admission) {
+        var controls = List.copyOf(inputs);
+        if (controls.isEmpty() || controls.size() > 32 || permit.state() != SubscriptionPermit.State.ACTIVE) {
+            throw new IllegalArgumentException("Invalid deletion group");
+        }
+        var first = controls.get(0).control();
+        var instant = clockValidator.parseStrictUtc30(first.gapAt());
+        for (var deletion : controls) {
+            var gap = deletion.control();
+            if (gap.sourceId() != null || gap.gapReason() != DeviceEventGapReasonEnum.DELETED
+                    || gap.protocol() != DeviceEventProtocolEnum.ONVIF || !permit.siteId().equals(gap.siteId())
+                    || !permit.registrationId().equals(gap.registrationId()) || !permit.epoch().equals(gap.subscriptionEpoch())
+                    || !first.gapAt().equals(gap.gapAt()) || !gapFingerprint(gap).equals(deletion.fingerprint())
+                    || deletion.stateVersion() < 1 || deletion.order() == null) {
+                throw new IllegalArgumentException("Inconsistent deletion group");
+            }
+        }
+        try {
+            var results = executeWithRetries(() -> store.executeInNewWriteTransaction(
+                () -> deleteInTransaction(controls, permit, admission, instant)), "property deletion",
+                reason -> List.of(DeviceSignalIngestResult.retryableFailure(reason)));
+            return new DeletionBatch(results, false);
+        } catch (SubscriptionLostException lost) {
+            var stale = reject(DeviceEventDiagnosticCode.STALE_SUBSCRIPTION, first.siteId(), first.registrationId(),
+                first.protocol(), instant.toEpochMilli(), null, null, null, "property deletion lost subscription");
+            return new DeletionBatch(List.of(stale), true);
+        }
+    }
+
+    private List<DeviceSignalIngestResult> deleteInTransaction(List<Deletion> controls, SubscriptionPermit permit,
+                                                               BooleanSupplier admission, Instant instant) {
+        // Lock the full bounded set before touching any registration, lease or event rows.
+        controls.stream().map(Deletion::fingerprint).distinct().sorted()
+            .forEach(key -> store.findSourceByFingerprintForUpdate(permit.siteId(), key));
+        var results = new ArrayList<DeviceSignalIngestResult>();
+        var applied = new HashMap<DeletionKey, DeviceSignalIngestResult>();
+        for (var deletion : controls) {
+            var key = new DeletionKey(deletion.fingerprint(), deletion.order());
+            var prior = applied.get(key);
+            if (prior != null) {
+                results.add(DeviceSignalIngestResult.duplicate(null, prior.sourceId(), null, null, prior.captureEpoch()));
+                continue;
+            }
+            var result = recordGapInTransaction(deletion.control(), null, deletion.fingerprint(),
+                instant.toEpochMilli(), instant, permit, admission, deletion.stateVersion(), deletion.order());
+            if (result.status() == DeviceSignalIngestResult.Status.ACCEPTED) {
+                applied.put(key, result);
+            } else if (results.isEmpty()) {
+                // An ineffective first control must not consume the rest of the pull.
+                return List.of(result);
+            }
+            results.add(result);
+        }
+        // All before-commit admission checks must precede the one compare-and-set for this pull.
+        rotateBeforeCommit(permit);
+        return List.copyOf(results);
+    }
+
+    private record DeletionKey(String fingerprint, ObservationOrder order) {}
 
     // -------------------------------------------------------------------------
     // Read-only DTO queries for PR-5 (never leaks repository row types)
@@ -530,7 +602,7 @@ public class DeviceEventManager implements DeviceSignalIngestPort {
         private static final long serialVersionUID = 1L;
     }
 
-    private void requireSubscription(java.util.function.Supplier<SubscriptionWrite> write, String epoch,
+    private void requireSubscription(Supplier<SubscriptionWrite> write, String epoch,
                                      Instant observation, BooleanSupplier admission) {
         Runnable check = () -> {
             var request = write.get();
@@ -747,7 +819,7 @@ public class DeviceEventManager implements DeviceSignalIngestPort {
         // 10. Evaluate state machine.
         if (permit != null && activeEvent != null && existingSource != null && !missed.isEmpty()) {
             for (var lost : missed) {
-                if (lost.nextGeneration() != permit.generation()
+                if (lost.nextGeneration() != permit.generation() || !permit.holderNodeId().equals(lost.holder())
                         || !stateMachine.confirmsLoss(validated, existingSource, activeEvent, lost)
                         || store.findSignalByDedupKey(existingSource.sourceId(), lost.dedupKey()).isPresent()) {
                     continue;
@@ -883,7 +955,9 @@ public class DeviceEventManager implements DeviceSignalIngestPort {
                 gapControl.protocol(), gapMs, null, null, null, plan.reason());
         }
 
-        return persistGap(plan, existingSource, permit, gapControl.gapReason() == DeviceEventGapReasonEnum.DELETED);
+        // Ordered deletions rotate once at the end of their transaction, after every property check.
+        return persistGap(plan, existingSource, permit,
+            order == null && gapControl.gapReason() == DeviceEventGapReasonEnum.DELETED);
     }
 
     private DeviceSignalIngestResult persistGap(TransitionPlan plan, EventSourceStateRow existingSource,
@@ -891,15 +965,7 @@ public class DeviceEventManager implements DeviceSignalIngestPort {
         applySourceAction(plan, existingSource);
         applyEventAction(plan);
         if (fenceBatch) {
-            // Ordered after requireSubscription's beforeCommit check. A failed fence rolls back both updates.
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void beforeCommit(boolean readOnly) {
-                    if (!sourceRegistry.rotateAfterDeletion(permit)) {
-                        throw new SubscriptionLostException();
-                    }
-                }
-            });
+            rotateBeforeCommit(permit);
         }
 
         if (plan.publicChangeType() != null && plan.nextEvent() != null) {
@@ -920,6 +986,17 @@ public class DeviceEventManager implements DeviceSignalIngestPort {
             plan.nextSource().captureEpoch(),
             null, null
         );
+    }
+
+    private void rotateBeforeCommit(SubscriptionPermit permit) {
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void beforeCommit(boolean readOnly) {
+                if (!sourceRegistry.rotateAfterDeletion(permit)) {
+                    throw new SubscriptionLostException();
+                }
+            }
+        });
     }
 
     private Optional<ResolvedEventSource> verifyActiveRegistration(String siteId,
@@ -1096,8 +1173,11 @@ public class DeviceEventManager implements DeviceSignalIngestPort {
         }
     }
 
-    private DeviceSignalIngestResult executeWithRetries(java.util.function.Supplier<DeviceSignalIngestResult> txWork,
-                                                        String operation) {
+    private DeviceSignalIngestResult executeWithRetries(Supplier<DeviceSignalIngestResult> txWork, String operation) {
+        return executeWithRetries(txWork, operation, DeviceSignalIngestResult::retryableFailure);
+    }
+
+    private <T> T executeWithRetries(Supplier<T> txWork, String operation, Function<String, T> exhausted) {
         for (int attempt = 0; attempt <= maxRetries; attempt++) {
             try {
                 return txWork.get();
@@ -1108,7 +1188,7 @@ public class DeviceEventManager implements DeviceSignalIngestPort {
                 if (attempt == maxRetries) {
                     log.warn("DeviceEvent {} exhausted {} retries due to concurrency/lock contention: {}",
                         operation, maxRetries, ex.getClass().getSimpleName());
-                    return DeviceSignalIngestResult.retryableFailure(
+                    return exhausted.apply(
                         "transaction concurrency retry limit (" + maxRetries + ") exceeded");
                 }
                 long delayMs = initialBackoffMs << attempt;
@@ -1117,12 +1197,12 @@ public class DeviceEventManager implements DeviceSignalIngestPort {
                         sleeper.sleep(delayMs);
                     } catch (InterruptedException ie) {
                         Thread.currentThread().interrupt();
-                        return DeviceSignalIngestResult.retryableFailure("interrupted during retry backoff");
+                        return exhausted.apply("interrupted during retry backoff");
                     }
                 }
             }
         }
-        return DeviceSignalIngestResult.retryableFailure("transaction retry limit exceeded");
+        return exhausted.apply("transaction retry limit exceeded");
     }
 
     static boolean isRetryableConcurrencyError(Throwable ex) {
