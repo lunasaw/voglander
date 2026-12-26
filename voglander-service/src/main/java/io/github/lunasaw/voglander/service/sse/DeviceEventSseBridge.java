@@ -4,6 +4,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.atomic.LongAdder;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.event.EventListener;
@@ -26,6 +27,7 @@ import lombok.extern.slf4j.Slf4j;
 @Component
 public class DeviceEventSseBridge {
 
+    private final LongAdder publicationFailures = new LongAdder();
     private final SseEventBus sseEventBus;
     private final DeviceEventSseDeploymentGuard deploymentGuard;
 
@@ -38,6 +40,10 @@ public class DeviceEventSseBridge {
                                 @Autowired(required = false) DeviceEventSseDeploymentGuard deploymentGuard) {
         this.sseEventBus = Objects.requireNonNull(sseEventBus, "sseEventBus must not be null");
         this.deploymentGuard = deploymentGuard;
+    }
+
+    public long publicationFailureCount() {
+        return publicationFailures.sum();
     }
 
     @EventListener
@@ -53,6 +59,7 @@ public class DeviceEventSseBridge {
         try {
             sseEventBus.publish(toSseEvent(event));
         } catch (RuntimeException ex) {
+            publicationFailures.increment();
             // §06 & E28: SSE publish failure must never throw back into callers or roll back committed events.
             log.warn("Device perception event SSE publish failed: topic={}, eventId={}, revision={}, error={}",
                 event.sseTopic(), event.eventId(), event.revision(), ex.getClass().getSimpleName());

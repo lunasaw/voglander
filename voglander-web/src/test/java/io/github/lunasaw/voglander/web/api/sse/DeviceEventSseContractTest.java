@@ -33,7 +33,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -48,6 +50,7 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitterTestCapture;
@@ -577,6 +580,79 @@ class DeviceEventSseContractTest {
         assertTrue(actualData.required("revision").isTextual());
     }
 
+    private DeviceEventManager publishingWriter(DeviceEventStore store, DeviceEventSseBridge bridge) {
+        DeviceEventCanonicalCodec codec = new DeviceEventCanonicalCodec();
+        return new DeviceEventManager(store, registry, new DeviceEventStateMachine(codec), codec,
+            new DeviceEventClockValidator(), new DeviceEventDiagnostics(),
+            event -> bridge.onCommitted((DeviceEventCommittedAppEvent) event), clock, 3, 0L, millis -> { });
+    }
+
+    private void assertBusinessRows(int rows) {
+        assertEquals(rows, jdbc.queryForObject("SELECT COUNT(*) FROM tb_event_source_state", Integer.class));
+        assertEquals(rows, jdbc.queryForObject("SELECT COUNT(*) FROM tb_event", Integer.class));
+        assertEquals(rows, jdbc.queryForObject("SELECT COUNT(*) FROM tb_event_signal", Integer.class));
+    }
+
+    @Test
+    void actualWriteRollsBackAllThreeTablesBeforeAnyFrameAndCanBeReplayed() {
+        SseEmitter emitter = localBus.register(SseSubscriptionContext.authorized(
+            "101", Set.of("event.created"), siteAdminSid, clock.instant().plus(Duration.ofHours(1))));
+        SseEmitterTestCapture capture = new SseEmitterTestCapture();
+        capture.attach(emitter);
+        AtomicBoolean injected = new AtomicBoolean();
+        DeviceEventStore failing = new DeviceEventStore(jdbc) {
+            @Override
+            public <T> T executeInNewWriteTransaction(Supplier<T> work) {
+                return super.executeInNewWriteTransaction(() -> {
+                    T result = work.get();
+                    TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                        @Override
+                        public void beforeCommit(boolean readOnly) {
+                            if (injected.compareAndSet(false, true)) {
+                                assertBusinessRows(1);
+                                assertEquals("", capture.dump());
+                                throw new IllegalStateException("before commit fault");
+                            }
+                        }
+                    });
+                    return result;
+                });
+            }
+        };
+        eventManager = publishingWriter(failing, sseBridge);
+        Instant occurred = clock.instant().minusSeconds(4);
+        assertEquals("before commit fault", assertThrows(IllegalStateException.class,
+            () -> ingestGbSignal(gbChannel1Reg, "9202", occurred)).getMessage());
+        assertTrue(injected.get());
+        assertBusinessRows(0);
+        assertEquals("", capture.dump());
+        var retry = ingestGbSignal(gbChannel1Reg, "9202", occurred);
+        assertEquals(DeviceSignalIngestResult.Status.ACCEPTED, retry.status());
+        String first = capture.dump();
+        assertTrue(first.contains(retry.eventId()));
+        assertEquals(DeviceSignalIngestResult.Status.DUPLICATE, ingestGbSignal(gbChannel1Reg, "9202", occurred).status());
+        assertBusinessRows(1);
+        assertEquals(first, capture.dump());
+    }
+
+    @Test
+    void failedPublicationDoesNotRollbackAndReplayDoesNotSendAnotherFrame() {
+        SseEventBus failingBus = mock(SseEventBus.class);
+        doThrow(new RuntimeException("bus unavailable")).when(failingBus).publish(any(SseEvent.class));
+        DeviceEventSseBridge bridge = new DeviceEventSseBridge(failingBus);
+        eventManager = publishingWriter(eventStore, bridge);
+        Instant occurred = clock.instant().minusSeconds(3);
+        var result = ingestGbSignal(gbChannel1Reg, "9203", occurred);
+        assertEquals(DeviceSignalIngestResult.Status.ACCEPTED, result.status());
+        assertBusinessRows(1);
+        assertEquals(1L, eventStore.findEventById(result.eventId()).orElseThrow().revision());
+        var replay = ingestGbSignal(gbChannel1Reg, "9203", occurred);
+        assertEquals(DeviceSignalIngestResult.Status.DUPLICATE, replay.status());
+        assertEquals(result.eventId(), replay.eventId());
+        verify(failingBus).publish(any(SseEvent.class));
+        assertEquals(1L, bridge.publicationFailureCount());
+    }
+
     @Test
     @DisplayName("E28: rolled-back transaction emits zero SSE frames and bridge failure never throws back")
     void rolledBackTransactionEmitsZeroFramesAndBridgeFailureIsIsolated() {
@@ -588,7 +664,8 @@ class DeviceEventSseContractTest {
         // Simulate rollback inside DeviceEventStore transaction: throw before commit
         assertThrows(IllegalStateException.class, () -> eventStore.executeInNewWriteTransaction(() -> {
             assertTrue(TransactionSynchronizationManager.isSynchronizationActive());
-            ingestGbSignal(gbChannel1Reg, "9201", clock.instant().minusSeconds(4));
+            assertEquals(DeviceSignalIngestResult.Status.RETRYABLE_FAILURE,
+                ingestGbSignal(gbChannel1Reg, "9201", clock.instant().minusSeconds(4)).status());
             throw new IllegalStateException("simulated rollback before commit");
         }));
 

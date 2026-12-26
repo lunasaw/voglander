@@ -8,7 +8,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -405,6 +407,85 @@ class DeviceEventHttpContractTest {
     // -------------------------------------------------------------------------
     // 2. E13: Bearer-Only Auth, Active-Role Permission, Partial Channel ACL, 404 Non-Leak
     // -------------------------------------------------------------------------
+
+    private DeviceEventManager interceptCompletedQuery() {
+        DeviceEventManager manager = spy(eventManager);
+        var service = new DeviceEventQueryService(registry, aclManager, manager);
+        mvc = standaloneSetup(withControllerAdvice(new DeviceEventController(service, new DeviceEventWebAssembler())))
+            .addInterceptors(interceptor)
+            .setControllerAdvice(new GlobalExceptionHandler()).build();
+        return manager;
+    }
+
+    @Test
+    void pageRechecksChannelDenyAndRecomputesItsTotalBeforeReturning() throws Exception {
+        seedApifoxOnvifEndedEvent();
+        String retained = ingestGbEvent(gbChannel1Reg, "门口摄像机", "通道1", "1001",
+            "2026-01-01T09:00:01.000000000Z", "2026-01-01T09:00:01.050000000Z");
+        DeviceEventManager manager = interceptCompletedQuery();
+        doAnswer(invocation -> {
+            Object result = invocation.callRealMethod();
+            aclManager.grant(PrincipalType.USER, 10L, SITE_ID, ScopeType.CHANNEL,
+                onvifChannelReg.registrationId(), onvifChannelReg.channelRegistrationId(), Effect.DENY);
+            return result;
+        }).doCallRealMethod().when(manager).queryAuthorizedPage(any(), any());
+        var page = assertJsonResponse(performPost("/api/v1/events/page", siteAdminToken, "{}"), 200, true);
+        assertEquals(1L, page.at("/data/total").longValue());
+        assertEquals(1, page.at("/data/items").size());
+        assertEquals(retained, page.at("/data/items/0/eventId").textValue());
+    }
+
+    @Test
+    void pageDropsRowsOnFunctionalPermissionLossAfterTheSql() throws Exception {
+        seedApifoxOnvifEndedEvent();
+        DeviceEventManager manager = interceptCompletedQuery();
+        doAnswer(invocation -> {
+            Object result = invocation.callRealMethod();
+            activeRolePermissions.remove(10L);
+            return result;
+        }).when(manager).queryAuthorizedPage(any(), any());
+        assertErrorMatchesApifox(performPost("/api/v1/events/page", siteAdminToken, "{}"),
+            SharedApifox.response("device-event.v1.page.forbidden", "POST", "/api/v1/events/page"));
+    }
+
+    @Test
+    void detailRechecksSessionAfterReadAndRejectsRevokedSid() throws Exception {
+        String id = seedApifoxOnvifEndedEvent();
+        DeviceEventManager manager = interceptCompletedQuery();
+        doAnswer(invocation -> {
+            Object result = invocation.callRealMethod();
+            revokedSessions.add(JwtUtils.parseSession(siteAdminToken).id());
+            return result;
+        }).when(manager).getAuthorizedEvent(anyString(), any());
+        assertErrorMatchesApifox(performGet("/api/v1/events/" + id, siteAdminToken),
+            SharedApifox.response("device-event.v1.get.unauthorized", "GET", "/api/v1/events/{eventId}"));
+    }
+
+    @Test
+    void detailReturnsForbiddenWhenTheActiveRoleLosesItsFunctionAfterTheRead() throws Exception {
+        String id = seedApifoxOnvifEndedEvent();
+        DeviceEventManager manager = interceptCompletedQuery();
+        doAnswer(invocation -> {
+            Object result = invocation.callRealMethod();
+            activeRolePermissions.remove(10L);
+            return result;
+        }).when(manager).getAuthorizedEvent(anyString(), any());
+        assertErrorMatchesApifox(performGet("/api/v1/events/" + id, siteAdminToken),
+            SharedApifox.response("device-event.v1.get.forbidden", "GET", "/api/v1/events/{eventId}"));
+    }
+
+    @Test
+    void detailHidesTheReadIfResourceIsRevokedBeforeReturn() throws Exception {
+        String id = seedApifoxOnvifEndedEvent();
+        DeviceEventManager manager = interceptCompletedQuery();
+        doAnswer(invocation -> {
+            Object result = invocation.callRealMethod();
+            aclManager.grant(PrincipalType.USER, 10L, SITE_ID, ScopeType.SITE, null, null, Effect.DENY);
+            return result;
+        }).when(manager).getAuthorizedEvent(anyString(), any());
+        assertErrorMatchesApifox(performGet("/api/v1/events/" + id, siteAdminToken),
+            SharedApifox.response("device-event.v1.get.notFound", "GET", "/api/v1/events/{eventId}"));
+    }
 
     @Test
     @DisplayName("E13: Bearer-only auth (reject ?token=, body token, malformed, expired, revoked) and ACL boundaries")

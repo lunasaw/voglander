@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Function;
 
 import org.springframework.stereotype.Service;
 
@@ -63,53 +64,58 @@ public class DeviceEventQueryService {
 
     public DeviceEventPageDTO page(SessionPrincipal principal, DeviceEventQueryDTO query) {
         Objects.requireNonNull(query, "query must not be null");
-        if (principal == null || !authorizer.isSessionActive(principal)) {
-            throw new EventSessionUnauthorizedException("未登录或 token 已过期");
-        }
-        Optional<String> siteIdOpt = sourceRegistry.currentSiteId();
-        if (siteIdOpt.isEmpty()) {
-            // Fail closed when site identity is unavailable (§02 / §06).
-            throw new SecurityException("无权限执行此操作");
-        }
-        String siteId = siteIdOpt.get();
-        AuthorizedScope scope = authorizer.resolveQueryScope(principal, REQUIRED_PERMISSION, siteId);
-        if (scope == null || scope.mode() == ScopeMode.DENIED) {
-            throw new SecurityException("无权限执行此操作");
-        }
-        DeviceEventQueryDTO scopedQuery = new DeviceEventQueryDTO(
-            siteId,
-            query.deviceId(),
-            query.channelId(),
-            query.protocol(),
-            query.eventType(),
-            query.eventMode(),
-            query.status(),
-            query.fromMs(),
-            query.toMs(),
-            query.page(),
-            query.size()
-        );
-        return deviceEventManager.queryAuthorizedPage(scopedQuery, scope);
+        return readWithCurrentScope(principal, false, scope -> {
+            DeviceEventQueryDTO scopedQuery = new DeviceEventQueryDTO(
+                scope.siteId(), query.deviceId(), query.channelId(), query.protocol(), query.eventType(),
+                query.eventMode(), query.status(), query.fromMs(), query.toMs(), query.page(), query.size());
+            return deviceEventManager.queryAuthorizedPage(scopedQuery, scope);
+        });
     }
 
     public DeviceEventDTO getById(SessionPrincipal principal, String eventId) {
+        Optional<DeviceEventDTO> result = readWithCurrentScope(principal, true, scope -> {
+            if (eventId == null || eventId.isBlank()) {
+                throw new IllegalArgumentException("eventId must not be blank");
+            }
+            return deviceEventManager.getAuthorizedEvent(eventId, scope);
+        });
+        return result.orElseThrow(() -> new NoSuchElementException("事件不存在"));
+    }
+
+    // Re-read once for a new scope. Filtering a stale page in memory would still leak its total.
+    private <T> T readWithCurrentScope(SessionPrincipal principal, boolean detail, Function<AuthorizedScope, T> read) {
+        AuthorizedScope before = requireScope(principal, detail);
+        for (int attempt = 0; attempt < 2; attempt++) {
+            T result = read.apply(before);
+            AuthorizedScope after = requireScope(principal, detail);
+            if (before.equals(after)) {
+                return result;
+            }
+            if (!before.siteId().equals(after.siteId())) {
+                break;
+            }
+            before = after;
+        }
+        throw denied(detail);
+    }
+
+    private AuthorizedScope requireScope(SessionPrincipal principal, boolean detail) {
         if (principal == null || !authorizer.isSessionActive(principal)) {
             throw new EventSessionUnauthorizedException("未登录或 token 已过期");
         }
-        if (eventId == null || eventId.isBlank()) {
-            throw new IllegalArgumentException("eventId must not be blank");
+        String siteId = sourceRegistry.currentSiteId().orElseThrow(() -> denied(detail));
+        AuthorizedScope scope = authorizer.resolveQueryScope(principal, REQUIRED_PERMISSION, siteId);
+        if (scope == null || scope.mode() == ScopeMode.DENIED || !siteId.equals(scope.siteId())) {
+            if (!authorizer.isSessionActive(principal)) {
+                throw new EventSessionUnauthorizedException("未登录或 token 已过期");
+            }
+            throw denied(detail && authorizer.hasActivePermission(principal, REQUIRED_PERMISSION));
         }
-        Optional<String> siteIdOpt = sourceRegistry.currentSiteId();
-        if (siteIdOpt.isEmpty()) {
-            throw new NoSuchElementException("事件不存在");
-        }
-        AuthorizedScope scope = authorizer.resolveQueryScope(principal, REQUIRED_PERMISSION, siteIdOpt.get());
-        if (scope == null || scope.mode() == ScopeMode.DENIED) {
-            // Missing or out-of-scope events uniformly return 404 / 404 (§06).
-            throw new NoSuchElementException("事件不存在");
-        }
-        return deviceEventManager.getAuthorizedEvent(eventId, scope)
-            .orElseThrow(() -> new NoSuchElementException("事件不存在"));
+        return scope;
+    }
+
+    private static RuntimeException denied(boolean hideExistence) {
+        return hideExistence ? new NoSuchElementException("事件不存在") : new SecurityException("无权限执行此操作");
     }
 
     public List<DeviceEventTypeInfo> listTypes() {
