@@ -271,6 +271,58 @@ class OnvifSystemCollectorTest extends OnvifCollectionFixture {
     }
 
     @Test
+    void oneSynchronizationAccountsForEveryIndependentLostRecoveryWithoutReplayingItsTail() {
+        try (var task = loop()) {
+            task.cycle();
+            var input = new ArrayList<OnvifPullPoint.Notice>();
+            input.add(change("1", "1", "A"));
+            for (String name : List.of("one", "two", "unaffected")) {
+                input.add(cell(name, START.toString(), "Changed", "1", "1", "seq-a", name));
+            }
+            input.add(cell("gate", null, "Deleted", null, "2", "seq-a", null));
+            var snapshots = new ArrayList<OnvifPullPoint.Notice>();
+            for (String name : List.of("one", "two")) {
+                input.add(cell(name, START.plusSeconds(2).toString(), "Changed", "0", "2", "seq-a", name));
+                snapshots.add(cell(name, START.plusSeconds(3).toString(), "Initialized", "0", "3", "seq-a", null));
+                // Same received batch predates that property's new capture epoch.
+                snapshots.add(cell(name, START.plusSeconds(4).toString(), "Changed", "1", "4", "seq-a", "next"));
+            }
+            transport.batch = new Batch(lifetime(50), input, List.of());
+            task.cycle();
+            assertEquals(4, count("tb_event_signal"));
+            assertEquals(3, count("tb_event WHERE status='ACTIVE'"));
+            transport.batch = new Batch(lifetime(49), snapshots, List.of());
+            task.cycle();
+            assertEquals(1, count("tb_event WHERE status='ACTIVE' AND revision=1"));
+            assertEquals(3, count("tb_event WHERE status='UNKNOWN' AND ended_at IS NULL"));
+            assertEquals(2, count("tb_event_source_state WHERE gap_reason='OBSERVATION_GAP'"));
+            assertEquals(4, count("tb_event_signal"));
+            assertEquals(7, published.size());
+            assertEquals(3, transport.calls.stream().filter("sync"::equals).count());
+        }
+    }
+
+    @Test
+    void policyMismatchMustNotLookLikeAnIdleStandby() {
+        try (var held = loop()) {
+            held.cycle();
+            try (var idle = loop()) {
+                idle.cycle();
+                assertEquals(Phase.IDLE, idle.health().phase());
+                assertEquals(0, diagnostics.count(DeviceEventDiagnosticCode.SOURCE_DRIFT));
+            }
+        }
+        configure(target(rule("on1-time"), null));
+        try (var mismatch = loop()) {
+            mismatch.cycle();
+            assertEquals(Phase.BACKOFF, mismatch.health().phase());
+            assertEquals(1, diagnostics.count(DeviceEventDiagnosticCode.SOURCE_DRIFT));
+            assertEquals(1, transport.calls.stream().filter("open"::equals).count());
+            assertEquals(1, count("tb_event_subscription_lease WHERE lease_state='RELEASED'"));
+        }
+    }
+
+    @Test
     void staleUnrelatedAndMalformedTailItemsCannotProveALostRecovery() {
         try (var task = loop()) {
             task.cycle();

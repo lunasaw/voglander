@@ -150,7 +150,11 @@ public class OnvifSystemCollector {
             stage = "claim";
             if (token == null) {
                 var binding = gate.approved(target).orElseThrow(Lost::new);
-                token = ownership.claim(binding.device(), target.digest(codec), OWNER_TTL).orElse(null);
+                var claim = ownership.claimForCollection(binding.device(), target.digest(codec), OWNER_TTL);
+                if (claim.configurationMismatch()) {
+                    return fail(DeviceEventGapReasonEnum.OBSERVATION_GAP, DeviceEventDiagnosticCode.SOURCE_DRIFT);
+                }
+                token = claim.permit().orElse(null);
                 if (token == null) {
                     // Other nodes can legitimately hold this registration. Do not issue SOAP or log message data.
                     updateHealth(Phase.IDLE, null, 0);
@@ -231,11 +235,12 @@ public class OnvifSystemCollector {
         }
 
         private void deliver(List<OnvifPullPoint.Notice> notices, Instant received) throws IOException, InterruptedException {
+            var delivery = new OnvifObservationService.Delivery(missed);
             for (int index = 0; index < notices.size(); index++) {
                 stage = "property";
                 var notice = notices.get(index);
                 var result = observations.receive(target, token, session.cameraName(), notice, received,
-                    () -> accepting() && session.interruption() == null, missed);
+                    () -> accepting() && session.interruption() == null, delivery);
                 if (result.status() == Status.RETRYABLE_FAILURE) {
                     throw new Lost();
                 }
@@ -249,7 +254,7 @@ public class OnvifSystemCollector {
                     duplicates++;
                 } else {
                     accepted++;
-                    if (result.outcome() == null) {
+                    if (DeviceEventCanonicalCodec.ONVIF_OP_DELETED.equals(notice.operation())) {
                         // The same transaction fenced the previous delivery generation. The rest of the
                         // batch was received under that old generation. Request a new property baseline.
                         var previous = token;
@@ -260,14 +265,21 @@ public class OnvifSystemCollector {
                             rejected += discarded;
                             report(DeviceEventDiagnosticCode.STALE_SUBSCRIPTION);
                         }
-                        stage = "resynchronize";
-                        checkOwner();
-                        session.synchronize();
-                        checkOwner();
-                        break;
+                        resynchronize();
+                        return;
                     }
                 }
             }
+            if (delivery.needsSynchronization()) {
+                resynchronize();
+            }
+        }
+
+        private void resynchronize() throws IOException, InterruptedException {
+            stage = "resynchronize";
+            checkOwner();
+            session.synchronize();
+            checkOwner();
         }
 
         private void checkOwner() {

@@ -68,11 +68,25 @@ public class OnvifObservationService {
 
     DeviceSignalIngestResult receive(Target target, SubscriptionPermit permit, String name,
                                      Notice notice, Instant receivedAt, BooleanSupplier admission) {
-        return receive(target, permit, name, notice, receivedAt, admission, List.of());
+        return receive(target, permit, name, notice, receivedAt, admission, new Delivery(List.of()));
+    }
+
+    /** A single received batch. A confirmed conflict fences later observations of that exact property. */
+    static final class Delivery {
+        private final List<MissedRecovery> missed;
+        private final Set<String> interrupted = new HashSet<>();
+
+        Delivery(List<MissedRecovery> missed) {
+            this.missed = List.copyOf(missed);
+        }
+
+        boolean needsSynchronization() {
+            return !interrupted.isEmpty();
+        }
     }
 
     DeviceSignalIngestResult receive(Target target, SubscriptionPermit permit, String name, Notice notice,
-                                     Instant receivedAt, BooleanSupplier admission, List<MissedRecovery> missed) {
+                                     Instant receivedAt, BooleanSupplier admission, Delivery delivery) {
         Objects.requireNonNull(permit);
         Objects.requireNonNull(receivedAt);
         try {
@@ -86,10 +100,17 @@ public class OnvifObservationService {
             // Re-check the approved routing inside the parent registration lock, including on commit.
             BooleanSupplier current = () -> admission.getAsBoolean() && gate.approved(target).isPresent();
             var decoded = decode(target, permit, name, notice, receivedAt, binding);
+            if (delivery.interrupted.contains(decoded.fingerprint())) {
+                throw invalid(DeviceEventDiagnosticCode.STALE_SUBSCRIPTION);
+            }
             if (decoded.gap() != null) {
                 return writer.recordGapSubscribed(decoded.gap(), permit, current, decoded.position().stateVersion());
             }
-            return writer.ingestSubscribed(decoded.signal(), permit, current, missed);
+            var result = writer.ingestSubscribed(decoded.signal(), permit, current, delivery.missed);
+            if (result.status() == DeviceSignalIngestResult.Status.ACCEPTED && result.outcome() == null) {
+                delivery.interrupted.add(decoded.fingerprint());
+            }
+            return result;
         } catch (CodecValidationException rejected) {
             diagnostics.record(rejected.diagnosticCode(), permit.siteId(), permit.registrationId(), DeviceEventProtocolEnum.ONVIF,
                 receivedAt.toEpochMilli(), null, null, null, rejected.safeReason());
@@ -97,7 +118,8 @@ public class OnvifObservationService {
         }
     }
 
-    private record Observation(ResolvedEventSource source, Position position, DeviceSignal signal, DeviceSignalGapControl gap) {
+    private record Observation(String fingerprint, ResolvedEventSource source, Position position,
+                               DeviceSignal signal, DeviceSignalGapControl gap) {
         @Override
         public String toString() {
             return "Observation[redacted]";
@@ -164,7 +186,7 @@ public class OnvifObservationService {
                 .expectedCaptureEpoch(position.gap() ? position.captureEpoch() - 1 : position.captureEpoch())
                 .subscriptionEpoch(token.epoch()).gapReason(DeviceEventGapReasonEnum.DELETED)
                 .gapAt(time.formatUtc30(received)).build();
-            return new Observation(source, position, null, gap);
+            return new Observation(identity.sha256Hex(), source, position, null, gap);
         }
         var type = DeviceEventCanonicalCodec.ONVIF_OP_INITIALIZED.equals(notice.operation())
             ? DeviceSignalTypeEnum.SNAPSHOT : value ? DeviceSignalTypeEnum.ACTIVE : DeviceSignalTypeEnum.INACTIVE;
@@ -180,7 +202,7 @@ public class OnvifObservationService {
             .sourceEventId(metadata.event()).correlationScope(metadata.correlationScope())
             .sourceSequence(metadata.sequence()).sequenceScope(metadata.scope())
             .crossGapResetSafeSequence(rule.resetSafe() && metadata.sequence() != null).build();
-        return new Observation(source, position, signal, null);
+        return new Observation(identity.sha256Hex(), source, position, signal, null);
     }
 
     private static void checkBudget(Notice notice) {

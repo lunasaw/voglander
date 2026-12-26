@@ -60,24 +60,37 @@ public class OnvifSubscriptionManager {
             row.lastSequence(), row.lastOrderAt(), row.stateVersion());
     }
 
+    public record Claim(Optional<SubscriptionPermit> permit, boolean configurationMismatch) {
+        private static final Claim INVALID = new Claim(Optional.empty(), true);
+        private static final Claim STANDBY = new Claim(Optional.empty(), false);
+    }
+
     public Optional<SubscriptionPermit> claim(ResolvedEventSource device, String policy, Duration ttl) {
+        return claimForCollection(device, policy, ttl).permit();
+    }
+
+    public Claim claimForCollection(ResolvedEventSource device, String policy, Duration ttl) {
         if (device == null || !"ONVIF".equals(device.protocol()) || device.channelId() != null
                 || device.status() != RegistrationStatus.ACTIVE || policy == null
                 || !policy.matches("[0-9a-f]{64}") || !valid(ttl)) {
-            return Optional.empty();
+            return Claim.INVALID;
         }
         return events.executeInNewWriteTransaction(() -> {
             if (registry.resolveEventSourceForUpdate(device.deviceId(), null, device.registrationId(), null)
                     .filter(device::equals).isEmpty()) {
-                return Optional.empty();
+                return Claim.INVALID;
             }
             var old = leases.lock(device.siteId(), device.registrationId()).orElse(null);
             Instant now = leases.databaseNow();
-            if (old != null && (old.currentAt(now) || !old.policyDigest().equals(policy)
-                    || !old.deviceId().equals(device.deviceId()))) {
-                return Optional.empty();
+            if (old != null) {
+                if (!old.policyDigest().equals(policy) || !old.deviceId().equals(device.deviceId())) {
+                    return Claim.INVALID;
+                }
+                if (old.currentAt(now)) {
+                    return Claim.STANDBY;
+                }
             }
-            return fence(device, old, policy, now, ttl);
+            return new Claim(fence(device, old, policy, now, ttl), false);
         });
     }
 

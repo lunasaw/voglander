@@ -739,7 +739,9 @@ public class DeviceEventManager implements DeviceSignalIngestPort {
                 var gap = stateMachine.evaluateGap(existingSource, activeEvent, validated.captureEpoch(),
                     DeviceEventGapReasonEnum.OBSERVATION_GAP, validated.receivedAt());
                 if (gap.accepted()) {
-                    return persistGap(gap, existingSource, permit, true);
+                    // The original batch has already been fenced. Only this property changes
+                    // capture epoch. Other properties in the new synchronization remain admissible.
+                    return persistGap(gap, existingSource, permit, false);
                 }
             }
         }
