@@ -57,6 +57,10 @@ public record OnvifCollectionProperties(boolean enabled, String siteId, List<Tar
             return "onvif-" + cameraId;
         }
 
+        boolean permitsUnmappedDevice() {
+            return (cellMotion == null || cellMotion.deviceWide()) && (motionAlarm == null || motionAlarm.deviceWide());
+        }
+
         public int topicMask() {
             return (cellMotion == null ? 0 : 1) | (motionAlarm == null ? 0 : 2);
         }
@@ -74,7 +78,7 @@ public record OnvifCollectionProperties(boolean enabled, String siteId, List<Tar
             return codec.encodeAndHash(List.of("system-pull-v1", cameraId, registrationId,
                 cellMotion == null ? List.of() : cellMotion.identity(),
                 motionAlarm == null ? List.of() : motionAlarm.identity(),
-                channels.isEmpty() ? List.of() : List.of(channels.get(0).name()))).sha256Hex();
+                channels.stream().map(ch -> List.of(ch.name(), ch.value(), ch.channelId())).toList())).sha256Hex();
         }
 
         @Override

@@ -68,6 +68,7 @@ public class OnvifV1IngestionGate {
             var device = binding.device();
             return device.siteId().equals(properties.siteId()) && device.registrationId().equals(target.registrationId())
                 && device.authVersion() == target.authVersion() && device.deviceId().equals(target.deviceId())
+                && (binding.channels().isEmpty() || !target.channels().isEmpty() || target.permitsUnmappedDevice())
                 && target.channels().stream().allMatch(c -> binding.channels().stream().anyMatch(ch ->
                     ch.channelId().equals(c.channelId()) && ch.channelRegistrationId().equals(c.registrationId())
                         && ch.authVersion() == c.authVersion()));

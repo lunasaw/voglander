@@ -48,7 +48,7 @@ public abstract class OnvifCollectionFixture {
     protected static final String TOPICS_NAMESPACE = DeviceEventCanonicalCodec.ONVIF_TOPICS_NAMESPACE;
     protected static final Instant START = Instant.parse("2026-12-26T00:00:00Z");
     protected final AtomicReference<Instant> now = new AtomicReference<>(START);
-    protected final List<DeviceEventCommittedAppEvent> published = new ArrayList<>();
+    protected final List<DeviceEventCommittedAppEvent> published = Collections.synchronizedList(new ArrayList<>());
     protected final DeviceEventDiagnostics diagnostics = new DeviceEventDiagnostics();
     protected final DeviceEventCanonicalCodec codec = new DeviceEventCanonicalCodec();
     protected final DeviceEventClockValidator time = new DeviceEventClockValidator();

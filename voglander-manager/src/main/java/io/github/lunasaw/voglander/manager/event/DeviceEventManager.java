@@ -188,6 +188,12 @@ public class DeviceEventManager implements DeviceSignalIngestPort {
 
     public DeviceSignalIngestResult recordGapSubscribed(DeviceSignalGapControl gapControl, SubscriptionPermit permit,
                                                         BooleanSupplier admission) {
+        return recordGapSubscribed(gapControl, permit, admission, null);
+    }
+
+    /** A Deleted order check made by the adapter is valid only for the row it inspected. */
+    public DeviceSignalIngestResult recordGapSubscribed(DeviceSignalGapControl gapControl, SubscriptionPermit permit,
+                                                        BooleanSupplier admission, Long expectedStateVersion) {
         Objects.requireNonNull(admission, "admission");
         if (gapControl == null) {
             diagnostics.record(DeviceEventDiagnosticCode.SOURCE_DRIFT, null, null, null,
@@ -249,7 +255,7 @@ public class DeviceEventManager implements DeviceSignalIngestPort {
         try {
             return executeWithRetries(() -> store.executeInNewWriteTransaction(
                 () -> recordGapInTransaction(gapControl, finalSourceId, finalFingerprint, gapMs, finalGapInstant,
-                    permit, admission)), "gap control");
+                    permit, admission, expectedStateVersion)), "gap control");
         } catch (SubscriptionLostException lost) {
             return reject(DeviceEventDiagnosticCode.STALE_SUBSCRIPTION, gapControl.siteId(), gapControl.registrationId(),
                 gapControl.protocol(), gapMs, null, null, null, "gap subscription unavailable or expired");
@@ -740,7 +746,8 @@ public class DeviceEventManager implements DeviceSignalIngestPort {
                                                             long gapMs,
                                                             Instant gapInstant,
                                                             SubscriptionPermit permit,
-                                                            BooleanSupplier admission) {
+                                                            BooleanSupplier admission,
+                                                            Long expectedStateVersion) {
         Optional<String> siteOpt = sourceRegistry.currentSiteId();
         if (siteOpt.isEmpty()) {
             return reject(DeviceEventDiagnosticCode.REGISTRATION_IDENTITY_UNAVAILABLE,
@@ -764,6 +771,10 @@ public class DeviceEventManager implements DeviceSignalIngestPort {
         }
         EventSourceStateRow existingSource = sourceOpt.get();
 
+        if (expectedStateVersion != null && existingSource.stateVersion() != expectedStateVersion) {
+            return reject(DeviceEventDiagnosticCode.UNORDERED_INPUT, gapControl.siteId(), gapControl.registrationId(),
+                gapControl.protocol(), gapMs, null, null, null, "source advanced during gap ordering");
+        }
         // Only a fenced recovery pass may close a retired generation. It must name the exact stored row.
         boolean recovery = permit != null && permit.state() == SubscriptionPermit.State.GAPPING
             && targetSourceId != null;

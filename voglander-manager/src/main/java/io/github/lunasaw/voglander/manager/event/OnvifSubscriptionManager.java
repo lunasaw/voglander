@@ -40,7 +40,8 @@ public class OnvifSubscriptionManager {
     }
 
     /** Read the observation generation for the next notification. The writer rechecks under lock. */
-    public record Position(long captureEpoch, boolean gap, String sequenceScope, String sequence, String orderAt) {}
+    public record Position(long captureEpoch, boolean gap, String sequenceScope, String sequence, String orderAt,
+                           long stateVersion) {}
 
     public Position position(SubscriptionPermit token, String fingerprint) {
         if (!local(token) || token.state() != State.ACTIVE || fingerprint == null || !fingerprint.matches("[a-f0-9]{64}")) {
@@ -48,7 +49,7 @@ public class OnvifSubscriptionManager {
         }
         var existing = events.findSourceByFingerprint(token.siteId(), fingerprint);
         if (existing.isEmpty()) {
-            return new Position(1, false, null, null, null);
+            return new Position(1, false, null, null, null, 0);
         }
         var row = existing.get();
         if (!token.registrationId().equals(row.registrationId()) || !token.deviceId().equals(row.deviceId())
@@ -56,7 +57,7 @@ public class OnvifSubscriptionManager {
             throw new IllegalStateException("Observation registration mismatch");
         }
         return new Position(row.captureEpoch(), "GAP".equals(row.continuity()), row.sequenceScope(),
-            row.lastSequence(), row.lastOrderAt());
+            row.lastSequence(), row.lastOrderAt(), row.stateVersion());
     }
 
     public Optional<SubscriptionPermit> claim(ResolvedEventSource device, String policy, Duration ttl) {

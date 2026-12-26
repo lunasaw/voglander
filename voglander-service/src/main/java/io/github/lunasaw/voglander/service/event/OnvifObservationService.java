@@ -77,7 +77,9 @@ public class OnvifObservationService {
                     || !ownership.current(permit)) {
                 throw invalid(DeviceEventDiagnosticCode.STALE_SUBSCRIPTION);
             }
-            return translate(target, permit, name, notice, receivedAt, admission, binding);
+            // Re-check the approved routing inside the parent registration lock, including on commit.
+            return translate(target, permit, name, notice, receivedAt,
+                () -> admission.getAsBoolean() && gate.approved(target).isPresent(), binding);
         } catch (CodecValidationException rejected) {
             diagnostics.record(rejected.diagnosticCode(), permit.siteId(), permit.registrationId(), DeviceEventProtocolEnum.ONVIF,
                 receivedAt.toEpochMilli(), null, null, null, rejected.safeReason());
@@ -122,7 +124,7 @@ public class OnvifObservationService {
                 .expectedCaptureEpoch(position.gap() ? position.captureEpoch() - 1 : position.captureEpoch())
                 .subscriptionEpoch(token.epoch()).gapReason(DeviceEventGapReasonEnum.DELETED)
                 .gapAt(time.formatUtc30(received)).build();
-            return writer.recordGapSubscribed(gap, token, admission);
+            return writer.recordGapSubscribed(gap, token, admission, position.stateVersion());
         }
         var type = DeviceEventCanonicalCodec.ONVIF_OP_INITIALIZED.equals(notice.operation())
             ? DeviceSignalTypeEnum.SNAPSHOT : value ? DeviceSignalTypeEnum.ACTIVE : DeviceSignalTypeEnum.INACTIVE;

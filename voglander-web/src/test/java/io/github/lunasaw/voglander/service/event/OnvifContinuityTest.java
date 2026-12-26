@@ -1,0 +1,219 @@
+package io.github.lunasaw.voglander.service.event;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+import java.time.Duration;
+import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import io.github.lunasaw.voglander.client.domain.event.DeviceSignalIngestResult;
+import io.github.lunasaw.voglander.client.domain.event.DeviceSignalIngestResult.Status;
+import io.github.lunasaw.voglander.common.enums.event.DeviceEventDiagnosticCode;
+import io.github.lunasaw.voglander.manager.event.DeviceEventRetentionManager;
+import io.github.lunasaw.voglander.service.event.OnvifCollectionProperties.Channel;
+import io.github.lunasaw.voglander.service.event.OnvifCollectionProperties.Target;
+import io.github.lunasaw.voglander.service.event.OnvifPullPoint.Notice;
+
+class OnvifContinuityTest extends OnvifCollectionFixture {
+
+    private <T> List<T> race(Callable<T> operation) throws Exception {
+        var pool = Executors.newFixedThreadPool(2);
+        try {
+            var barrier = new CyclicBarrier(2);
+            Callable<T> simultaneous = () -> {
+                barrier.await(10, TimeUnit.SECONDS);
+                return operation.call();
+            };
+            var first = pool.submit(simultaneous);
+            var second = pool.submit(simultaneous);
+            return List.of(first.get(20, TimeUnit.SECONDS), second.get(20, TimeUnit.SECONDS));
+        } finally {
+            pool.shutdownNow();
+            assertTrue(pool.awaitTermination(10, TimeUnit.SECONDS));
+        }
+    }
+
+    private DeviceSignalIngestResult once(Notice notice, long revision, String state) throws Exception {
+        var pair = race(() -> send(notice));
+        assertEquals(1, pair.stream().filter(r -> r.status() == Status.DUPLICATE).count(), pair.toString());
+        var result = pair.stream().filter(r -> r.status() == Status.ACCEPTED).findFirst().orElseThrow();
+        assertEquals(revision, result.eventRevision());
+        assertEquals(state, result.eventStatus());
+        assertEquals(pair.get(0).eventId(), pair.get(1).eventId());
+        assertEquals(pair.get(0).eventRevision(), pair.get(1).eventRevision());
+        assertEquals("ACTIVE".equals(state) ? 1 : 0, count("tb_event WHERE status='ACTIVE'"));
+        return result;
+    }
+
+    @Test
+    void concurrentCreationUpdatesAndRecoveryOnlyPublishCommittedTransitions() throws Exception {
+        start();
+        var first = once(change("1", "true", "A"), 1, "ACTIVE");
+        assertEquals(first.eventId(), once(change("2", "true", "A"), 2, "ACTIVE").eventId());
+        assertEquals(first.eventId(), once(change("3", "false", "A"), 3, "ENDED").eventId());
+        var closed = events.findEventById(first.eventId()).orElseThrow();
+        assertNotEquals(first.eventId(), once(change("4", "true", "B"), 1, "ACTIVE").eventId());
+        assertEquals(closed, events.findEventById(first.eventId()).orElseThrow());
+        assertEquals(1, count("tb_event_source_state"));
+        assertEquals(2, count("tb_event"));
+        assertEquals(4, count("tb_event_signal"));
+        assertEquals(4, published.size());
+    }
+
+    @Test
+    void twoCleanersAndExpiredOwnerRetainPermanentProofAndRequireCrossGapOrder() throws Exception {
+        start();
+        var old = permit;
+        var first = send(change("1", "true", "A"));
+        var retention = new DeviceEventRetentionManager(events);
+        var cleared = race(() -> retention.clearSignalDetailsBatch(START.plusSeconds(3), START.plusSeconds(2), 8));
+        assertEquals(1, cleared.stream().mapToInt(b -> b.cleared()).sum());
+        var permanent = db.queryForMap("SELECT * FROM tb_event_signal");
+        assertNotNull(permanent.get("detail_cleared_at"));
+        assertNull(permanent.get("signal_type"));
+        assertEquals(1, published.size());
+        now.set(START.plusSeconds(61));
+        connect();
+        configure(target);
+        start();
+        assertEquals("UNKNOWN", events.findEventById(first.eventId()).orElseThrow().status());
+        assertEquals(DeviceEventDiagnosticCode.STALE_SUBSCRIPTION, observations.receive(target, old,
+            "camera", change("2", "false", "A"), now.get(), () -> true).diagnosticCode());
+        assertEquals(Status.DUPLICATE, send(change("1", "true", "A")).status());
+        assertEquals(permanent, db.queryForMap("SELECT * FROM tb_event_signal"));
+        assertEquals(2, published.size());
+        assertEquals(Status.ACCEPTED, send(cell("gate", now.get().toString(), "Initialized",
+            "1", "10", "seq-b", null)).status());
+        var before = events.findEventById(first.eventId()).orElseThrow();
+        send(cell("gate", now.get().toString(), "Changed", "0", "11", "seq-b", "A"));
+        assertEquals(before, events.findEventById(first.eventId()).orElseThrow());
+        var ended = send(change("2", "false", "A"));
+        assertEquals("ENDED", ended.eventStatus(), ended.reason());
+        assertEquals(first.eventId(), ended.eventId());
+        assertEquals(3L, ended.eventRevision());
+        assertEquals(3, published.size());
+    }
+
+    private Notice identified(Notice n, String id) {
+        return append(n, pair("NotificationId", id), pair("NotificationScope", "device-notices"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"id1", "on1-seq", "on1-time"})
+    void strategyIsFixedAcrossRestartAndMissingFieldsNeverSelectAFallback(String strategy) {
+        configure(target(rule(strategy), null));
+        start();
+        var raw = change("1", "true", "A");
+        var missing = switch (strategy) {
+            case "id1" -> raw;
+            case "on1-time" -> cell("gate", null, "Changed", "1", "1", "seq-a", "A");
+            default -> cell("gate", START.toString(), "Changed", "1", null, null, "A");
+        };
+        assertEquals(Status.REJECTED, send(missing).status());
+        assertEquals(0, count("tb_event_source_state"));
+        var chosen = "id1".equals(strategy) ? identified(raw, "one") : raw;
+        var result = send(chosen);
+        assertEquals(Status.ACCEPTED, result.status(), result.reason());
+        stop();
+        connect();
+        configure(target);
+        start();
+        assertEquals(Status.REJECTED, send(missing).status());
+        assertEquals(Status.DUPLICATE, send(chosen).status());
+        assertEquals(strategy, db.queryForObject("SELECT dedup_strategy FROM tb_event_source_state", String.class));
+        assertEquals(1, count("tb_event_signal"));
+        assertEquals(2, published.size());
+        stop();
+        var other = target(rule("id1".equals(strategy) ? "on1-seq" : "id1"), null);
+        assertTrue(ownership.claim(device, other.digest(codec), Duration.ofSeconds(60)).isEmpty());
+    }
+
+    @Test
+    void identityIsNotOrderAndConflictDetectionLastsUntilTrim() {
+        configure(target(rule("id1"), null));
+        start();
+        var unordered = identified(cell("gate", null, "Changed", "1", null, null, "A"), "no-order");
+        rejected(DeviceEventDiagnosticCode.UNORDERED_INPUT, unordered);
+        assertEquals(0, count("tb_event_source_state"));
+        var first = send(identified(change("1", "1", "A"), "one"));
+        var conflict = identified(change("2", "0", "A"), "one");
+        rejected(DeviceEventDiagnosticCode.DEDUP_FACT_CONFLICT, conflict);
+        assertEquals(1, new DeviceEventRetentionManager(events)
+            .clearSignalDetailsBatch(START.plusSeconds(3), START.plusSeconds(2), 8).cleared());
+        var replay = send(conflict);
+        assertEquals(Status.DUPLICATE, replay.status());
+        assertEquals(first.eventId(), replay.eventId());
+        assertEquals("ACTIVE", events.findEventById(first.eventId()).orElseThrow().status());
+        assertEquals(1, count("tb_event_signal WHERE detail_cleared_at IS NOT NULL AND signal_type IS NULL"));
+        assertEquals(1, published.size());
+    }
+
+    @Test
+    void multiChannelSourceWithoutAnExplicitRoutingOrDeviceWideApprovalCannotFallBack() {
+        registry.syncChannelRegistration("ONVIF", device.deviceId(), "ch-a", "physical-one");
+        registry.syncChannelRegistration("ONVIF", device.deviceId(), "ch-b", "physical-two");
+        assertTrue(gate.approved(target).isEmpty());
+        assertEquals(0, count("tb_event_subscription_lease"));
+        assertEquals(0, count("tb_event_source_state"));
+    }
+
+    @Test
+    void anExplicitlyApprovedDeviceWidePropertyStaysAtTheParent() {
+        registry.syncChannelRegistration("ONVIF", device.deviceId(), "ch-a", "physical-one");
+        registry.syncChannelRegistration("ONVIF", device.deviceId(), "ch-b", "physical-two");
+        var policy = new OnvifCollectionProperties.TopicPolicy("on1-time", List.of(), List.of(), List.of(),
+            null, null, false, true);
+        configure(target(null, policy));
+        start();
+        var result = send(new Notice(TOPICS_NAMESPACE, VIDEO, "Changed", START.toString(), List.of(),
+            List.of(), List.of(pair("State", "true"))));
+        assertEquals(Status.ACCEPTED, result.status(), result.reason());
+        var source = events.findSourceById(result.sourceId()).orElseThrow();
+        assertNull(source.channelId());
+        assertNull(source.channelRegistrationId());
+        assertEquals(device.registrationId(), source.registrationId());
+    }
+
+    @Test
+    void changedChannelRoutingCannotSilentlyAcquireTheSamePolicy() {
+        var a = registry.syncChannelRegistration("ONVIF", device.deviceId(), "ch-a", "physical-one");
+        var b = registry.syncChannelRegistration("ONVIF", device.deviceId(), "ch-b", "physical-two");
+        var first = new Channel("Rule", "gate", a.channelId(), a.channelRegistrationId(), a.authVersion());
+        var moved = new Channel("Rule", "gate", b.channelId(), b.channelRegistrationId(), b.authVersion());
+        configure(new Target("one", device.registrationId(), device.authVersion(), rule("on1-seq"), null, List.of(first)));
+        start();
+        assertEquals(Status.ACCEPTED, send(change("1", "1", "A")).status());
+        stop();
+        var altered = new Target("one", device.registrationId(), device.authVersion(), rule("on1-seq"), null, List.of(moved));
+        assertTrue(ownership.claim(device, altered.digest(codec), Duration.ofSeconds(60)).isEmpty());
+        assertNotEquals(target.digest(codec), altered.digest(codec));
+    }
+
+    @Test
+    void deletionCannotCloseANewerObservationCommittedWhileItWaitedForTheSourceLock() {
+        start();
+        var initial = send(change("1", "1", "A"));
+        var delayed = spy(ownership);
+        doAnswer(invocation -> {
+            var position = invocation.callRealMethod();
+            assertEquals(2L, send(change("3", "1", "A")).eventRevision());
+            return position;
+        }).when(delayed).position(eq(permit), anyString());
+        var waiting = new OnvifObservationService(gate, delayed, writer, codec, time, diagnostics);
+        var deleted = cell("gate", null, "Deleted", null, "2", "seq-a", null);
+        var result = waiting.receive(target, permit, "camera", deleted, now.get(), () -> true);
+        assertEquals(Status.REJECTED, result.status());
+        assertEquals(DeviceEventDiagnosticCode.UNORDERED_INPUT, result.diagnosticCode());
+        assertEquals("ACTIVE", events.findEventById(initial.eventId()).orElseThrow().status());
+        assertEquals(2, published.size());
+        assertTrue(ownership.current(permit));
+    }
+}
