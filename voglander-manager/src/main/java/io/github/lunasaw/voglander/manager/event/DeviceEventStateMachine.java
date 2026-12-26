@@ -88,6 +88,7 @@ public class DeviceEventStateMachine {
         String correlationKey,
         String sourceSequence,
         String sequenceScope,
+        String retainedSequence,
         boolean crossGapResetSafeSequence,
         String description,
         String sourceLevel,
@@ -380,6 +381,13 @@ public class DeviceEventStateMachine {
                 "ambiguous multiple UNKNOWN events for correlation_key");
         }
         EventRow correlatedUnknown = correlatedUnknowns.isEmpty() ? null : correlatedUnknowns.get(0);
+        // E20/E26: a specific historical movement uses its own sequence for recovery.
+        // A snapshot is never proof of identity, even if it carries the same correlation key.
+        if ((correlatedUnknown == null || sig.signalType() == DeviceSignalTypeEnum.SNAPSHOT)
+                && staleSequence(sig.retainedSequence(), sig.sourceSequence())) {
+            return TransitionPlan.rejected(DeviceEventDiagnosticCode.UNORDERED_INPUT,
+                "input does not advance its retained sequence scope");
+        }
         boolean hasCorrelatedActive = correlatedEvents.stream()
             .anyMatch(e -> DeviceEventStatusEnum.ACTIVE.name().equals(e.status()));
         boolean hasCorrelatedEnded = correlatedEvents.stream()
@@ -396,6 +404,10 @@ public class DeviceEventStateMachine {
         };
     }
 
+    boolean staleSequence(String retained, String incoming) {
+        return retained != null && incoming != null && codec.compareCanonicalSequences(incoming, retained) <= 0;
+    }
+
     // An Initialized observation may move the source to a different sequence scope without
     // changing the active event. A fresh time in that scope cannot override its reliable counter.
     private boolean advancesLiveOrder(EventSourceStateRow source, EventRow active, ObservationOrder next) {
@@ -409,6 +421,7 @@ public class DeviceEventStateMachine {
     boolean confirmsLoss(ValidatedSignal snapshot, EventSourceStateRow source, EventRow active, MissedRecovery lost) {
         if (snapshot.protocol() != DeviceEventProtocolEnum.ONVIF || snapshot.signalType() != DeviceSignalTypeEnum.SNAPSHOT
                 || !Boolean.FALSE.equals(snapshot.active()) || active == null || source == null
+                || staleSequence(snapshot.retainedSequence(), snapshot.sourceSequence())
                 || !CONTINUITY_LIVE.equals(source.continuity()) || source.stateVersion() != lost.stateVersion()
                 || source.captureEpoch() != snapshot.captureEpoch() || source.captureEpoch() != lost.captureEpoch()
                 || !snapshot.sourceFingerprint().equals(lost.fingerprint())
@@ -954,6 +967,11 @@ public class DeviceEventStateMachine {
     }
 
     private boolean advancesSource(EventSourceStateRow source, ValidatedSignal signal, String orderAt) {
+        // Resuming or ending an older movement must not replace the live source with a
+        // counter already superseded before the source switched to a different scope.
+        if (staleSequence(signal.retainedSequence(), signal.sourceSequence())) {
+            return false;
+        }
         var comparison = compareAgainstWatermark(source.lastSequence(), source.sequenceScope(), source.lastOrderAt(),
             signal.sourceSequence(), signal.sequenceScope(), orderAt);
         // A reset boundary allows a new scope but never erases proof of an already newer observation.

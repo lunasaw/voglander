@@ -352,6 +352,27 @@ public class DeviceEventStore {
         new DeletionOrderRow(rs.getString(2) == null ? null : rs.getString(1),
             rs.getString(2), rs.getString(3), rs.getLong(4));
 
+    /** One canonical unsigned counter per source and verified sequence scope, independent of event status. */
+    public String findSourceSequenceForUpdate(String sourceId, String scope) {
+        return jdbc.queryForList("SELECT last_sequence FROM tb_event_subscription_sequence "
+            + "WHERE source_id = ? AND sequence_scope = ?" + forUpdateClause(),
+            String.class, sourceId, scope).stream().findFirst().orElse(null);
+    }
+
+    /** Compare and swap under the owning source lock. The domain compares canonical decimal strings. */
+    public int writeSourceSequence(String sourceId, String scope, String next, String previous) {
+        if (previous == null) {
+            return executeWriteUpdate("""
+                INSERT INTO tb_event_subscription_sequence (source_id, sequence_scope, last_sequence)
+                VALUES (?, ?, ?)
+                """, sourceId, scope, next);
+        }
+        return executeWriteUpdate("""
+            UPDATE tb_event_subscription_sequence SET last_sequence = ?
+            WHERE source_id = ? AND sequence_scope = ? AND last_sequence = ?
+            """, next, sourceId, scope, previous);
+    }
+
     /** Under the source lock, keep sequence comparisons and independent time exclusions separate. */
     public DeletionBounds findDeletionBoundsForUpdate(String sourceId, String scope) {
         var orders = findDeletionOrdersForUpdate(sourceId, scope);

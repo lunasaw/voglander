@@ -526,6 +526,8 @@ class OnvifContinuityTest extends OnvifCollectionFixture {
         var clock = db.queryForList("SELECT * FROM tb_event_subscription_clock");
         assertEquals(1, clock.size());
         assertEquals(1, count("tb_event_subscription_clock WHERE sequence_scope='seq-a' AND source_version=2"));
+        db.execute("DROP TABLE tb_event_subscription_sequence");
+        assertEquals(1, db.update("DELETE FROM schema_migration_history WHERE migration_key='1.0.54-event-subscription-sequence'"));
         db.execute("DROP TABLE tb_event_subscription_clock");
         assertEquals(1, db.update("DELETE FROM schema_migration_history WHERE migration_key='1.0.53-event-subscription-clock'"));
         var initializer = new io.github.lunasaw.voglander.repository.config.SqliteSchemaInitializer();
@@ -578,6 +580,85 @@ class OnvifContinuityTest extends OnvifCollectionFixture {
         assertEquals(1, count("tb_event WHERE status='UNKNOWN' AND revision=2"));
         assertEquals(1, count("tb_event_signal"));
         assertEquals(2, published.size());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"snapshot", "delete", "activation"})
+    void retainedSequenceAndItsSourceCommitTogether(String kind) {
+        start();
+        var a = send(change("1", "1", "A"));
+        var source = events.findSourceById(a.sourceId()).orElseThrow();
+        var event = events.findEventById(a.eventId()).orElseThrow();
+        var lease = db.queryForList("SELECT * FROM tb_event_subscription_lease");
+        var input = switch (kind) {
+            case "snapshot" -> cell("gate", START.plusSeconds(4).toString(), "Initialized", "1", "4", "seq-b", null);
+            case "delete" -> cell("gate", null, "Deleted", null, "4", "seq-a", null);
+            default -> change("4", "1", "A");
+        };
+        String action = "snapshot".equals(kind) ? "INSERT" : "UPDATE";
+        db.execute("CREATE TRIGGER lose_sequence AFTER " + action + " ON tb_event_subscription_sequence "
+            + "BEGIN SELECT RAISE(ABORT, 'injected while retaining a reliable sequence'); END");
+        assertThrows(org.springframework.dao.DataAccessException.class, () -> send(input));
+        assertEquals(source, events.findSourceById(a.sourceId()).orElseThrow());
+        assertEquals(event, events.findEventById(a.eventId()).orElseThrow());
+        assertEquals(lease, db.queryForList("SELECT * FROM tb_event_subscription_lease"));
+        assertEquals(1, count("tb_event_subscription_sequence"));
+        assertEquals(1, count("tb_event_subscription_sequence WHERE last_sequence='1' AND sequence_scope='seq-a'"));
+        assertEquals(0, count("tb_event_subscription_deletion"));
+        assertEquals(0, count("tb_event_subscription_clock"));
+        assertEquals(1, count("tb_event_signal"));
+        assertEquals(1, published.size());
+        db.execute("DROP TRIGGER lose_sequence");
+        assertEquals(Status.ACCEPTED, send(input).status());
+        assertEquals(1, count("tb_event_subscription_sequence WHERE last_sequence='4'"));
+        assertEquals("snapshot".equals(kind) ? 1 : 2, published.size());
+        assertEquals("delete".equals(kind) ? 1 : 2, count("tb_event_signal"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void historicalMovementUsesItsOwnOrderButDoesNotRewindOtherScopes(boolean resume) {
+        start();
+        var first = send(change("1", "1", "A"));
+        assertEquals(Status.ACCEPTED, send(cell("gate", START.plusSeconds(2).toString(),
+            "Initialized", "1", "100", "seq-a", null)).status());
+        assertEquals(Status.ACCEPTED, send(cell("gate", START.plusSeconds(3).toString(),
+            "Initialized", "1", "1", "seq-b", null)).status());
+        stop();
+        start();
+        var a = send(cell("gate", START.plusSeconds(4).toString(), "Changed", resume ? "1" : "0", "3", "seq-a", "A"));
+        assertEquals(Status.ACCEPTED, a.status(), a.reason());
+        assertEquals(first.eventId(), a.eventId());
+        assertEquals(resume ? "ACTIVE" : "ENDED", a.eventStatus());
+        var before = events.findSourceById(first.sourceId()).orElseThrow();
+        assertEquals("seq-b", before.sequenceScope());
+        assertEquals("1", before.lastSequence());
+        assertEquals(1, count("tb_event_subscription_sequence WHERE last_sequence='100' AND sequence_scope='seq-a'"));
+        rejected(DeviceEventDiagnosticCode.UNORDERED_INPUT, change("5", "1", resume ? "A" : "B"));
+        assertEquals(before, events.findSourceById(first.sourceId()).orElseThrow());
+        assertEquals(Status.ACCEPTED, send(change("101", "1", resume ? "A" : "B")).status());
+        assertEquals(1, count("tb_event_subscription_sequence WHERE last_sequence='101' AND sequence_scope='seq-a'"));
+    }
+
+    @Test
+    void endingHistoricalAWithAHigherSequenceMustNotPoisonBsIndependentOrder() {
+        start();
+        var a = send(change("1", "1", "A"));
+        stop();
+        start();
+        var b = send(change("5", "1", "B"));
+        assertEquals("ACTIVE", b.eventStatus());
+        assertEquals("ENDED", send(change("100", "0", "A")).eventStatus());
+        assertEquals("ENDED", events.findEventById(a.eventId()).orElseThrow().status());
+        assertEquals(1, count("tb_event_subscription_sequence WHERE sequence_scope='seq-a' AND last_sequence='5'"));
+        var end = send(change("6", "0", "B"));
+        assertEquals(Status.ACCEPTED, end.status(), end.reason());
+        assertEquals(b.eventId(), end.eventId());
+        assertEquals("ENDED", end.eventStatus());
+        assertEquals(1, count("tb_event_subscription_sequence WHERE sequence_scope='seq-a' AND last_sequence='6'"));
+        assertEquals(2, count("tb_event WHERE status='ENDED'"));
+        assertEquals(4, count("tb_event_signal"));
+        assertEquals(5, published.size());
     }
 
     @Test

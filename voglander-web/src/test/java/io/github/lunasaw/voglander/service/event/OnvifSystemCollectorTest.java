@@ -754,6 +754,164 @@ class OnvifSystemCollectorTest extends OnvifCollectionFixture {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "on1-seq/4", "on1-seq/7", "on1-seq/9", "id1/4", "id1/7", "id1/9", "on1-time/4", "on1-time/7", "on1-time/9"})
+    void olderRemovalInEitherBatchOrderCannotSuppressAValidMovement(String scenario) {
+        String[] parts = scenario.split("/");
+        String strategy = parts[0];
+        String order = parts[1];
+        boolean newer = "9".equals(order);
+        configure(target(rule(strategy), null));
+        try (var task = loop()) {
+            task.cycle();
+            List<String> names = List.of("forward", "reversed", "separate");
+            for (String name : names) {
+                deliver(task, 7, scoped(strategy, name, "A", "1", "seq-a", "7", 7));
+            }
+            for (String name : names) {
+                deliver(task, 8, scoped(strategy, name, null, "1", "seq-b", "1", 8));
+            }
+            assertEquals(3, count("tb_event WHERE status='ACTIVE' AND last_sequence='7' AND revision=1"));
+            assertEquals(3, count("tb_event_source_state WHERE last_sequence='1' AND sequence_scope='seq-b'"));
+            for (String name : names) {
+                var first = scoped(strategy, name, null, null, "seq-b", "2", 9);
+                var second = scoped(strategy, name, null, null, "seq-a", order, 11);
+                switch (name) {
+                    case "forward" -> deliver(task, 11, first, second);
+                    case "reversed" -> deliver(task, 11, second, first);
+                    default -> {
+                        deliver(task, 11, first);
+                        deliver(task, 11, second);
+                    }
+                }
+            }
+            assertEquals(3, count("tb_event WHERE status='UNKNOWN' AND revision=2 AND ended_at IS NULL"));
+            assertEquals(6, count("tb_event_signal"));
+            assertEquals(6, published.size());
+            assertEquals(3, count("tb_event_subscription_deletion WHERE sequence_scope='seq-" + (newer ? "a" : "b") + "'"));
+            assertEquals(0, count("tb_event_subscription_deletion WHERE last_sequence IN ('4','7')"));
+            if (!newer) {
+                assertEquals(3, count("tb_event_source_state WHERE state_version=3 AND last_sequence='2'"));
+                assertEquals(3, count("tb_event_subscription_clock"));
+            }
+            for (String name : names) {
+                var b = scoped(strategy, name, "B", "1", "seq-b", "3", 10);
+                deliver(task, 12, b);
+                deliver(task, 12, b);
+            }
+            assertEquals(newer ? 0 : 3, count("tb_event WHERE status='ACTIVE' AND revision=1"));
+            assertEquals(newer ? 6 : 9, count("tb_event_signal"));
+            assertEquals(newer ? 6 : 9, published.size());
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "on1-seq/4", "on1-seq/7", "on1-seq/9", "id1/4", "id1/7", "id1/9", "on1-time/4", "on1-time/7", "on1-time/9"})
+    void priorScopeSurvivesInterruptionAndResync(String scenario) {
+        String[] parts = scenario.split("/");
+        String strategy = parts[0];
+        String order = parts[1];
+        boolean newer = "9".equals(order);
+        configure(target(rule(strategy), null));
+        List<String> names = List.of("activation", "truth", "falsehood", "recovery");
+        try (var task = loop()) {
+            task.cycle();
+            for (String name : names) {
+                deliver(task, 7, scoped(strategy, name, "A", "1", "seq-a", "7", 7));
+            }
+            for (String name : names) {
+                deliver(task, 8, scoped(strategy, name, null, "1", "seq-b", "1", 8));
+            }
+            for (String name : names) {
+                deliver(task, 9, scoped(strategy, name, null, null, "seq-b", "2", 9));
+            }
+            assertEquals(4, count("tb_event WHERE status='UNKNOWN' AND revision=2"));
+            assertEquals(4, count("tb_event_source_state WHERE state_version=3 AND last_sequence='2'"));
+            assertEquals(8, published.size());
+            assertEquals(8, count("tb_event_signal"));
+            for (String name : names) {
+                String movement = "activation".equals(name) || "recovery".equals(name) ? "B" : null;
+                String value = "falsehood".equals(name) || "recovery".equals(name) ? "0" : "1";
+                deliver(task, 10, scoped(strategy, name, movement, value, "seq-a", order, 10));
+            }
+            assertEquals(newer ? 0 : 4, count("tb_event_source_state WHERE continuity='GAP' AND state_version=3"));
+            assertEquals(newer ? 4 : 0, count("tb_event_source_state WHERE last_sequence='9' AND sequence_scope='seq-a'"));
+            assertEquals(newer ? 12 : 8, count("tb_event_signal"));
+            assertEquals(newer ? 9 : 8, published.size());
+            assertEquals(4, count("tb_event WHERE status='UNKNOWN' AND revision=2"));
+            deliver(task, 11, scoped(strategy, "truth", "C", "1", "seq-a", "10", 11));
+            assertEquals(1, count("tb_event WHERE status='ACTIVE' AND revision=1"));
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"on1-seq", "id1", "on1-time"})
+    void retainedScopeDoesNotRelyOnMutableEventsOrSignalDetails(String strategy) {
+        configure(target(rule(strategy), null));
+        try (var task = loop()) {
+            task.cycle();
+            deliver(task, 7, scoped(strategy, "gate", null, "0", "seq-a", "90071992547409931", 7));
+            deliver(task, 8, scoped(strategy, "gate", null, "0", "seq-b", "1", 8));
+            assertEquals(0, count("tb_event"));
+            assertEquals(2, count("tb_event_signal"));
+            var cutoff = time.formatUtc30(START.plusSeconds(9));
+            for (var id : db.queryForList("SELECT signal_id FROM tb_event_signal", String.class)) {
+                assertEquals(1, events.clearSignalDetailsConditional(id, cutoff, cutoff));
+            }
+            assertEquals(2, count("tb_event_signal WHERE source_sequence IS NULL AND detail_cleared_at IS NOT NULL"));
+        }
+        connect();
+        configure(target(rule(strategy), null));
+        try (var task = loop()) {
+            task.cycle();
+            var before = db.queryForList("SELECT * FROM tb_event_source_state");
+            deliver(task, 10, scoped(strategy, "gate", "B", "1", "seq-a", "90071992547409930", 10));
+            assertEquals(before, db.queryForList("SELECT * FROM tb_event_source_state"));
+            assertEquals(0, count("tb_event"));
+            assertEquals(2, count("tb_event_signal"));
+            assertTrue(published.isEmpty());
+            deliver(task, 11, scoped(strategy, "gate", "B", "1", "seq-a", "100000000000000000", 11));
+            assertEquals(1, count("tb_event WHERE status='ACTIVE' AND revision=1"));
+            assertEquals(3, count("tb_event_signal"));
+            assertEquals(1, published.size());
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"on1-seq", "on1-time", "id1"})
+    void discardedTailAndConfirmationMustAdvanceTheEarlierSnapshotScope(String strategy) {
+        configure(target(rule(strategy), null));
+        try (var task = loop()) {
+            task.cycle();
+            var properties = List.of("stale-tail", "stale-proof", "valid", "sibling");
+            for (String name : properties) {
+                deliver(task, 7, scoped(strategy, name, null, "0", "seq-a", "7", 7));
+            }
+            for (String name : properties) {
+                deliver(task, 8, scoped(strategy, name, "B", "1", "seq-b", "1", 8));
+            }
+            assertEquals(4, count("tb_event WHERE status='ACTIVE' AND sequence_scope='seq-b'"));
+            deliver(task, 9, scoped(strategy, "sibling", null, null, "seq-b", "2", 9),
+                scoped(strategy, "stale-tail", "B", "0", "seq-a", "4", 9),
+                scoped(strategy, "stale-proof", "B", "0", "seq-b", "2", 9),
+                scoped(strategy, "valid", "B", "0", "seq-a", "8", 9));
+            assertEquals(5, published.size());
+            deliver(task, 10, scoped(strategy, "stale-tail", null, "0", "seq-b", "3", 10),
+                scoped(strategy, "stale-proof", null, "0", "seq-a", "7", 10),
+                scoped(strategy, "valid", null, "0", "seq-b", "3", 10));
+            assertEquals(1, count("tb_event_source_state WHERE gap_reason='OBSERVATION_GAP'"));
+            assertEquals(1, count("tb_event_source_state WHERE gap_reason='DELETED'"));
+            assertEquals(2, count("tb_event_source_state WHERE baseline_active=1 AND state_version=2"));
+            assertEquals(2, count("tb_event WHERE status='ACTIVE' AND revision=1"));
+            assertEquals(2, count("tb_event WHERE status='UNKNOWN' AND revision=2"));
+            assertEquals(0, count("tb_event WHERE ended_at IS NOT NULL"));
+            assertEquals(8, count("tb_event_signal"));
+            assertEquals(6, published.size());
+        }
+    }
+
     private OnvifPullPoint.Notice unlinkedChange(String strategy, String value, int second) {
         var n = scoped(strategy, "gate", null, value, "seq-a", Integer.toString(second), second);
         return new OnvifPullPoint.Notice(n.namespaceUri(), n.path(), "Changed", n.deviceTime(), n.sources(), n.keys(), n.data());

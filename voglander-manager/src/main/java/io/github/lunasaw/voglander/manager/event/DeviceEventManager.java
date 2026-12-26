@@ -794,6 +794,7 @@ public class DeviceEventManager implements DeviceSignalIngestPort {
             pre.correlationKey(),
             pre.normalizedSequence(),
             pre.sequenceScope(),
+            retainedSequence(permit, existingSource, pre.sequenceScope()),
             signal.crossGapResetSafeSequence(),
             signal.description(),
             signal.sourceLevel(),
@@ -840,6 +841,8 @@ public class DeviceEventManager implements DeviceSignalIngestPort {
             for (var lost : missed) {
                 if (lost.nextGeneration() != permit.generation() || !permit.holderNodeId().equals(lost.holder())
                         || !stateMachine.confirmsLoss(validated, existingSource, activeEvent, lost)
+                        || stateMachine.staleSequence(retainedSequence(permit, existingSource, lost.sequenceScope()),
+                            lost.sequence())
                         || store.findSignalByDedupKey(existingSource.sourceId(), lost.dedupKey()).isPresent()) {
                     continue;
                 }
@@ -861,7 +864,7 @@ public class DeviceEventManager implements DeviceSignalIngestPort {
                 if (gap.accepted()) {
                     // The original batch has already been fenced. Only this property changes
                     // capture epoch. Other properties in the new synchronization remain admissible.
-                    return persistGap(gap, existingSource, permit, false);
+                    return persistGap(gap, existingSource, permit, false, validated.retainedSequence());
                 }
             }
         }
@@ -872,7 +875,7 @@ public class DeviceEventManager implements DeviceSignalIngestPort {
         }
 
         // 11. Persist source -> event -> full signal (checking affected rows == 1).
-        applySourceAction(plan, existingSource);
+        applySourceAction(plan, existingSource, permit, validated.retainedSequence());
         applyEventAction(plan);
         int sigRows = store.insertSignal(plan.signalToInsert());
         if (sigRows != 1) {
@@ -986,6 +989,11 @@ public class DeviceEventManager implements DeviceSignalIngestPort {
                 gapControl.protocol(), gapMs, null, null, null, plan.reason());
         }
 
+        String retained = order == null ? null : retainedSequence(permit, existingSource, order.sequenceScope());
+        if (order != null && stateMachine.staleSequence(retained, order.sequence())) {
+            return reject(DeviceEventDiagnosticCode.UNORDERED_INPUT, gapControl.siteId(), gapControl.registrationId(),
+                gapControl.protocol(), gapMs, null, null, null, "removal does not advance its retained sequence scope");
+        }
         if (order != null) {
             var previous = store.findDeletionBoundsForUpdate(existingSource.sourceId(), order.sequenceScope());
             if (stateMachine.blockedByDeletion(previous, order, false)) {
@@ -1003,12 +1011,12 @@ public class DeviceEventManager implements DeviceSignalIngestPort {
         }
         // Ordered deletions rotate once at the end of their transaction, after every property check.
         return persistGap(plan, existingSource, permit,
-            order == null && gapControl.gapReason() == DeviceEventGapReasonEnum.DELETED);
+            order == null && gapControl.gapReason() == DeviceEventGapReasonEnum.DELETED, retained);
     }
 
     private DeviceSignalIngestResult persistGap(TransitionPlan plan, EventSourceStateRow existingSource,
-                                                 SubscriptionPermit permit, boolean fenceBatch) {
-        applySourceAction(plan, existingSource);
+                                                 SubscriptionPermit permit, boolean fenceBatch, String retained) {
+        applySourceAction(plan, existingSource, permit, retained);
         applyEventAction(plan);
         if (fenceBatch) {
             rotateBeforeCommit(permit);
@@ -1141,7 +1149,13 @@ public class DeviceEventManager implements DeviceSignalIngestPort {
             || !Objects.equals(existing.sequenceScope(), incoming.sequenceScope());
     }
 
-    private void applySourceAction(TransitionPlan plan, EventSourceStateRow existingSource) {
+    private String retainedSequence(SubscriptionPermit permit, EventSourceStateRow source, String scope) {
+        return permit == null || source == null || scope == null ? null
+            : store.findSourceSequenceForUpdate(source.sourceId(), scope);
+    }
+
+    private void applySourceAction(TransitionPlan plan, EventSourceStateRow existingSource,
+                                   SubscriptionPermit permit, String retained) {
         if (plan.sourceAction() == SourceAction.INSERT) {
             int inserted = store.insertSource(plan.nextSource());
             if (inserted != 1) {
@@ -1157,6 +1171,18 @@ public class DeviceEventManager implements DeviceSignalIngestPort {
             if (updated != 1) {
                 throw new ConditionalUpdateZeroRowsException("updateSourceConditional affected " + updated + " rows");
             }
+        }
+        // Retain only the source order actually advanced by this transition. In particular
+        // a recovery of historical A while B is active cannot advance B's per-scope order.
+        EventSourceStateRow next = plan.nextSource();
+        if (permit == null || next == null || next.lastSequence() == null
+                || existingSource != null && Objects.equals(next.sequenceScope(), existingSource.sequenceScope())
+                    && Objects.equals(next.lastSequence(), existingSource.lastSequence())) {
+            return;
+        }
+        if (stateMachine.staleSequence(retained, next.lastSequence())
+                || store.writeSourceSequence(next.sourceId(), next.sequenceScope(), next.lastSequence(), retained) != 1) {
+            throw new ConditionalUpdateZeroRowsException("Cannot retain subscription sequence");
         }
     }
 
