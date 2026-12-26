@@ -1,5 +1,6 @@
 package io.github.lunasaw.voglander.web.api.onvif;
 
+import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -19,13 +20,32 @@ import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.config.YamlPropertiesFactoryBean;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.core.env.PropertiesPropertySource;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.ClassPathResource;
 
 import io.github.lunasaw.voglander.common.enums.event.DeviceEventDiagnosticCode;
+import io.github.lunasaw.voglander.manager.event.DeviceEventCanonicalCodec;
+import io.github.lunasaw.voglander.manager.event.DeviceEventClockValidator;
+import io.github.lunasaw.voglander.manager.event.DeviceEventDiagnostics;
+import io.github.lunasaw.voglander.manager.event.DeviceEventManager;
+import io.github.lunasaw.voglander.manager.event.DeviceEventStateMachine;
+import io.github.lunasaw.voglander.manager.event.EventPlatformProperties;
+import io.github.lunasaw.voglander.manager.event.EventRegistrationIdentityManager;
+import io.github.lunasaw.voglander.manager.event.OnvifSubscriptionManager;
+import io.github.lunasaw.voglander.repository.event.DeviceEventStore;
+import io.github.lunasaw.voglander.repository.event.EventRegistrationIdentityStore;
+import io.github.lunasaw.voglander.repository.event.EventSubscriptionLeaseStore;
 import io.github.lunasaw.voglander.service.event.OnvifCollectionFixture;
+import io.github.lunasaw.voglander.service.event.OnvifCollectionProperties;
 import io.github.lunasaw.voglander.service.event.OnvifCollectionProperties.TopicPolicy;
+import io.github.lunasaw.voglander.service.event.OnvifCollectionScheduler;
+import io.github.lunasaw.voglander.service.event.OnvifObservationService;
 import io.github.lunasaw.voglander.service.event.OnvifSystemCollector;
 import io.github.lunasaw.voglander.service.event.OnvifSystemCollector.Phase;
+import io.github.lunasaw.voglander.service.event.OnvifV1IngestionGate;
 
 /** Real SDK transport against a loopback SOAP fixture. Only the provider address is relocated. */
 class OnvifPullPointAdapterTest extends OnvifCollectionFixture {
@@ -85,6 +105,80 @@ class OnvifPullPointAdapterTest extends OnvifCollectionFixture {
     void stopServer() {
         if (server != null) server.stop(0);
         assertTrue(failures.isEmpty(), failures.toString());
+    }
+
+    private AnnotationConfigApplicationContext application(String yaml) {
+        var context = new AnnotationConfigApplicationContext();
+        var properties = new YamlPropertiesFactoryBean();
+        properties.setResources(new ByteArrayResource(yaml.getBytes(StandardCharsets.UTF_8)));
+        context.getEnvironment().getPropertySources().addFirst(new PropertiesPropertySource("isolated", properties.getObject()));
+        var factory = context.getBeanFactory();
+        factory.registerSingleton("jdbcTemplate", db);
+        factory.registerSingleton("cameras", cameras);
+        factory.registerSingleton("credentials", credentials);
+        factory.registerSingleton("presence", presence);
+        factory.registerSingleton("network", network);
+        factory.registerSingleton("soap", new OnvifSoap(network));
+        context.register(EventPlatformProperties.class, EventRegistrationIdentityStore.class,
+            EventSubscriptionLeaseStore.class, EventRegistrationIdentityManager.class,
+            OnvifSubscriptionManager.class, DeviceEventCanonicalCodec.class, DeviceEventStore.class,
+            DeviceEventClockValidator.class, DeviceEventDiagnostics.class, DeviceEventManager.class,
+            DeviceEventStateMachine.class, OnvifV1IngestionGate.class, OnvifObservationService.class,
+            OnvifPullPointAdapter.class, OnvifSystemCollector.class, OnvifCollectionScheduler.class);
+        context.refresh();
+        return context;
+    }
+
+    @Test
+    void realSpringWiringWithoutAnExplicitApprovalRemainsOff() {
+        try (var context = application("voglander: { site-id: site }")) {
+            var properties = context.getBean(OnvifCollectionProperties.class);
+            assertFalse(properties.enabled());
+            assertEquals(2, properties.workers());
+            assertTrue(properties.devices().isEmpty());
+            context.getBean(OnvifCollectionScheduler.class).dispatch();
+        }
+        assertEquals(0, count("tb_event_subscription_lease"));
+        assertEquals(List.of(), calls);
+    }
+
+    @Test
+    void boundSpringWorkerClaimsCreatesSynchronizesAndDrainsOnContextClose() {
+        String approved = """
+            voglander:
+              site-id: site
+              event:
+                onvif:
+                  enabled: true
+                  site-id: site
+                  workers: 1
+                  devices:
+                    - camera-id: one
+                      registration-id: '%s'
+                      auth-version: %d
+                      cell-motion:
+                        strategy: on1-seq
+                        source-names: [Rule, VideoSourceConfigurationToken]
+                        key-names: [Rule]
+                        sequence-scopes: [counter-1]
+                        notification-scope: notices-1
+                        correlation-scope: movements-1
+                        reset-safe: true
+                      motion-alarm:
+                        strategy: on1-time
+                        source-names: [VideoSourceToken]
+            """.formatted(device.registrationId(), device.authVersion());
+        try (var context = application(approved)) {
+            var properties = context.getBean(OnvifCollectionProperties.class);
+            assertEquals(List.of(target), properties.devices());
+            assertTrue(context.getBean(OnvifV1IngestionGate.class).isFormalOnvifV1Enabled());
+            context.getBean(OnvifCollectionScheduler.class).dispatch();
+            await().atMost(Duration.ofSeconds(10)).untilAsserted(() ->
+                assertEquals(1, count("tb_event_subscription_lease WHERE lease_state='ACTIVE' AND topic_mask=3")));
+        }
+        assertEquals(1, count("tb_event_subscription_lease WHERE lease_state='RELEASED'"));
+        assertEquals(List.of("GetDeviceInformation", "GetServices", "GetEventProperties", "CreatePullPointSubscription",
+            "SetSynchronizationPoint", "Unsubscribe"), calls);
     }
 
     @Test
