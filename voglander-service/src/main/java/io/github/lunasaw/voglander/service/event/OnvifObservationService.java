@@ -30,6 +30,7 @@ import io.github.lunasaw.voglander.manager.event.DeviceEventDiagnostics;
 import io.github.lunasaw.voglander.manager.event.DeviceEventManager;
 import io.github.lunasaw.voglander.manager.event.EventRegistrationSnapshot;
 import io.github.lunasaw.voglander.manager.event.DeviceEventStateMachine.MissedRecovery;
+import io.github.lunasaw.voglander.manager.event.DeviceEventStateMachine.ObservationOrder;
 import io.github.lunasaw.voglander.manager.event.OnvifSubscriptionManager;
 import io.github.lunasaw.voglander.manager.event.OnvifSubscriptionManager.Position;
 import io.github.lunasaw.voglander.service.event.OnvifCollectionProperties.Target;
@@ -104,7 +105,8 @@ public class OnvifObservationService {
                 throw invalid(DeviceEventDiagnosticCode.STALE_SUBSCRIPTION);
             }
             if (decoded.gap() != null) {
-                return writer.recordGapSubscribed(decoded.gap(), permit, current, decoded.position().stateVersion());
+                return writer.recordGapSubscribed(decoded.gap(), permit, current, decoded.position().stateVersion(),
+                    decoded.order());
             }
             var result = writer.ingestSubscribed(decoded.signal(), permit, current, delivery.missed);
             if (result.status() == DeviceSignalIngestResult.Status.ACCEPTED && result.outcome() == null) {
@@ -119,7 +121,7 @@ public class OnvifObservationService {
     }
 
     private record Observation(String fingerprint, ResolvedEventSource source, Position position,
-                               DeviceSignal signal, DeviceSignalGapControl gap) {
+                               DeviceSignal signal, DeviceSignalGapControl gap, ObservationOrder order) {
         @Override
         public String toString() {
             return "Observation[redacted]";
@@ -178,7 +180,7 @@ public class OnvifObservationService {
             notice.path(), sources, keys, property);
         Position position = ownership.position(token, identity.sha256Hex());
         if (value == null) {
-            checkDeletionOrder(position, metadata, notice.deviceTime(), received, source);
+            var order = deletionOrder(position, metadata, notice.deviceTime(), received, source);
             var gap = DeviceSignalGapControl.builder().siteId(source.siteId()).registrationId(source.registrationId())
                 .deviceId(source.deviceId()).channelId(source.channelId()).channelRegistrationId(source.channelRegistrationId())
                 .authVersion(source.authVersion()).topicNamespaceUri(NAMESPACE).topicLocalPath(notice.path())
@@ -186,7 +188,7 @@ public class OnvifObservationService {
                 .expectedCaptureEpoch(position.gap() ? position.captureEpoch() - 1 : position.captureEpoch())
                 .subscriptionEpoch(token.epoch()).gapReason(DeviceEventGapReasonEnum.DELETED)
                 .gapAt(time.formatUtc30(received)).build();
-            return new Observation(identity.sha256Hex(), source, position, null, gap);
+            return new Observation(identity.sha256Hex(), source, position, null, gap, order);
         }
         var type = DeviceEventCanonicalCodec.ONVIF_OP_INITIALIZED.equals(notice.operation())
             ? DeviceSignalTypeEnum.SNAPSHOT : value ? DeviceSignalTypeEnum.ACTIVE : DeviceSignalTypeEnum.INACTIVE;
@@ -202,7 +204,7 @@ public class OnvifObservationService {
             .sourceEventId(metadata.event()).correlationScope(metadata.correlationScope())
             .sourceSequence(metadata.sequence()).sequenceScope(metadata.scope())
             .crossGapResetSafeSequence(rule.resetSafe() && metadata.sequence() != null).build();
-        return new Observation(identity.sha256Hex(), source, position, signal, null);
+        return new Observation(identity.sha256Hex(), source, position, signal, null, null);
     }
 
     private static void checkBudget(Notice notice) {
@@ -303,18 +305,22 @@ public class OnvifObservationService {
         return new Extensions(id, idScope, event, eventScope, sequence == null ? null : codec.normalizeSequence(sequence), scope);
     }
 
-    private void checkDeletionOrder(Position position, Extensions metadata, String rawTime, Instant received,
-                                    ResolvedEventSource source) {
-        if (metadata.sequence() != null && metadata.scope().equals(position.sequenceScope())) {
-            if (codec.compareCanonicalSequences(metadata.sequence(), position.sequence()) <= 0) {
-                throw invalid(DeviceEventDiagnosticCode.UNORDERED_INPUT);
-            }
-            return;
-        }
+    private ObservationOrder deletionOrder(Position position, Extensions metadata, String rawTime, Instant received,
+                                           ResolvedEventSource source) {
         var timestamp = time.validateDeviceTime(rawTime, received, source.deviceTimeZone());
-        if (position.orderAt() == null || !timestamp.isValid() || timestamp.utc30().compareTo(position.orderAt()) <= 0) {
+        String orderedAt = timestamp.isValid() ? timestamp.utc30() : null;
+        int comparison;
+        if (metadata.sequence() != null && metadata.scope().equals(position.sequenceScope())) {
+            comparison = codec.compareCanonicalSequences(metadata.sequence(), position.sequence());
+        } else if (position.orderAt() != null && orderedAt != null) {
+            comparison = orderedAt.compareTo(position.orderAt());
+        } else {
             throw invalid(DeviceEventDiagnosticCode.UNORDERED_INPUT);
         }
+        if (comparison < 0 || comparison == 0 && !position.gap()) {
+            throw invalid(DeviceEventDiagnosticCode.UNORDERED_INPUT);
+        }
+        return new ObservationOrder(metadata.sequence(), metadata.scope(), orderedAt);
     }
 
     private static String single(List<NameValuePair> pairs, String name) {

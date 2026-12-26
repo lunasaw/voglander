@@ -25,8 +25,12 @@ public record SubscriptionWrite(
 
     /** Production reads checkedAt from the database on every check, including before commit. */
     public record Window(String epoch, Instant checkedAt, Instant expiresAt) {
+        public boolean current(String expectedEpoch) {
+            return epoch.equals(expectedEpoch) && checkedAt.isBefore(expiresAt);
+        }
+
         public boolean allows(String expectedEpoch, Instant receivedAt) {
-            return epoch.equals(expectedEpoch) && checkedAt.isBefore(expiresAt) && receivedAt.isBefore(expiresAt);
+            return current(expectedEpoch) && receivedAt.isBefore(expiresAt);
         }
     }
 }

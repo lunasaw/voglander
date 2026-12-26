@@ -151,6 +151,9 @@ public class DeviceEventStateMachine {
         return evaluateOnvif(sig, existingSource, activeEvent, correlatedEvents == null ? List.of() : correlatedEvents);
     }
 
+    /** A single validated watermark. Never combine the sequence of one input with another input's time. */
+    public record ObservationOrder(String sequence, String sequenceScope, String occurredAt) {}
+
     /**
      * Evaluates an independent gap control transition ({@code OFFLINE}, {@code DELETED},
      * {@code SUBSCRIPTION_LOST}, {@code OBSERVATION_GAP}). Never produces a {@code tb_event_signal} row.
@@ -160,6 +163,11 @@ public class DeviceEventStateMachine {
                                long expectedCaptureEpoch,
                                DeviceEventGapReasonEnum gapReason,
                                String gapAt) {
+        return evaluateGap(existingSource, activeEvent, expectedCaptureEpoch, gapReason, gapAt, null);
+    }
+
+    TransitionPlan evaluateGap(EventSourceStateRow existingSource, EventRow activeEvent, long expectedCaptureEpoch,
+                               DeviceEventGapReasonEnum gapReason, String gapAt, ObservationOrder order) {
         if (existingSource == null) {
             return TransitionPlan.rejected(DeviceEventDiagnosticCode.SOURCE_DRIFT, "event source does not exist");
         }
@@ -200,9 +208,9 @@ public class DeviceEventStateMachine {
             CONTINUITY_GAP,
             null,
             existingSource.captureEpoch() + 1,
-            existingSource.lastSequence(),
-            existingSource.sequenceScope(),
-            existingSource.lastOrderAt(),
+            order == null ? existingSource.lastSequence() : order.sequence(),
+            order == null ? existingSource.sequenceScope() : order.sequenceScope(),
+            order == null ? existingSource.lastOrderAt() : order.occurredAt(),
             gapReason.name(),
             gapAt,
             existingSource.stateVersion() + 1,
@@ -481,10 +489,7 @@ public class DeviceEventStateMachine {
             );
 
             // P2-4: Guard source watermark so resuming A never regresses a newer post-gap SNAPSHOT watermark.
-            boolean shouldAdvanceWatermark = CONTINUITY_GAP.equals(existingSource.continuity())
-                || compareAgainstWatermark(
-                    existingSource.lastSequence(), existingSource.sequenceScope(), existingSource.lastOrderAt(),
-                    sig.sourceSequence(), sig.sequenceScope(), observed.effectiveOrderAt()) == OrderComparison.NEWER;
+            boolean shouldAdvanceWatermark = advancesSource(existingSource, sig, observed.effectiveOrderAt());
             EventSourceStateRow nextSource = buildLiveSource(
                 sig, existingSource, sourceId, 1,
                 shouldAdvanceWatermark ? sig.sourceSequence() : existingSource.lastSequence(),
@@ -728,10 +733,7 @@ public class DeviceEventStateMachine {
                 );
             } else {
                 // E20: No other active event B. Set baseline_active = 0, advance source watermark only if newer (never regress!).
-                boolean shouldAdvanceWatermark = CONTINUITY_GAP.equals(existingSource.continuity())
-                    || compareAgainstWatermark(
-                        existingSource.lastSequence(), existingSource.sequenceScope(), existingSource.lastOrderAt(),
-                        sig.sourceSequence(), sig.sequenceScope(), endOutcome.effectiveOrderAt()) == OrderComparison.NEWER;
+                boolean shouldAdvanceWatermark = advancesSource(existingSource, sig, endOutcome.effectiveOrderAt());
                 nextSource = buildLiveSource(
                     sig, existingSource, existingSource.sourceId(), 0,
                     shouldAdvanceWatermark ? sig.sourceSequence() : existingSource.lastSequence(),
@@ -866,6 +868,14 @@ public class DeviceEventStateMachine {
     // -------------------------------------------------------------------------
     // Ordering & monotonic timestamp helpers
     // -------------------------------------------------------------------------
+
+    private boolean advancesSource(EventSourceStateRow source, ValidatedSignal signal, String orderAt) {
+        var comparison = compareAgainstWatermark(source.lastSequence(), source.sequenceScope(), source.lastOrderAt(),
+            signal.sourceSequence(), signal.sequenceScope(), orderAt);
+        // A reset boundary allows a new scope but never erases proof of an already newer observation.
+        return comparison == OrderComparison.NEWER
+            || comparison == OrderComparison.UNORDERABLE && CONTINUITY_GAP.equals(source.continuity());
+    }
 
     private boolean isStaleAfterGap(EventSourceStateRow source, ValidatedSignal signal) {
         if (source == null || !CONTINUITY_GAP.equals(source.continuity())) {

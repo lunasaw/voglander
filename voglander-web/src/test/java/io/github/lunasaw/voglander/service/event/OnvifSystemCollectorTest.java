@@ -245,6 +245,44 @@ class OnvifSystemCollectorTest extends OnvifCollectionFixture {
     }
 
     @Test
+    void validDatabaseLeaseDoesNotDependOnFastLocalWallTime() {
+        try (var task = new OnvifSystemCollector(gate, ownership, observations, codec, diagnostics, transport,
+                () -> now.get().plusSeconds(46), ticks::get).loop(target, running::get)) {
+            task.cycle();
+            task.cycle();
+            assertEquals(1, task.health().accepted());
+            assertEquals(1, count("tb_event WHERE status='ACTIVE'"));
+            assertEquals(0, task.health().rejected());
+            now.set(START.plusSeconds(45));
+            transport.batch = new Batch(lifetime(50), List.of(change("2", "0", "A")), List.of());
+            task.cycle();
+            assertEquals(Phase.BACKOFF, task.health().phase());
+            assertEquals(0, count("tb_event WHERE status='ENDED'"));
+        }
+    }
+
+    @Test
+    void confirmedSynchronizationAlsoFencesEarlierUnseenActivity() {
+        try (var task = loop()) {
+            task.cycle();
+            var deleted = cell("gate", null, "Deleted", null, "2", "seq-a", null);
+            transport.batch = new Batch(lifetime(50), List.of(change("1", "1", "A"),
+                cell("next", START.toString(), "Changed", "1", "1", "seq-a", "B"), deleted,
+                cell("next", START.plusSeconds(5).toString(), "Changed", "0", "5", "seq-a", "B")), List.of());
+            task.cycle();
+            transport.batch = new Batch(lifetime(49), List.of(cell("next", START.plusSeconds(7).toString(),
+                "Initialized", "0", "7", "seq-a", null)), List.of());
+            task.cycle();
+            assertEquals(2, count("tb_event WHERE status='UNKNOWN'"));
+            transport.batch = new Batch(lifetime(48), List.of(cell("next", START.plusSeconds(4).toString(),
+                "Changed", "1", "4", "seq-a", "C")), List.of());
+            task.cycle();
+            assertEquals(0, count("tb_event WHERE status='ACTIVE'"));
+            assertEquals(2, count("tb_event_signal"));
+        }
+    }
+
+    @Test
     void resynchronizationAfterALostRecoveryOnlyGapsTheConflictingProperty() {
         var task = loop();
         task.cycle();

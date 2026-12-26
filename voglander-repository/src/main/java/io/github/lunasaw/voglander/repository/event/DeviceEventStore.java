@@ -393,6 +393,11 @@ public class DeviceEventStore {
         ).stream().findFirst();
     }
 
+    public boolean hasUnknownEventForUpdate(String sourceId) {
+        return !jdbc.query("SELECT e.event_id FROM tb_event e WHERE e.source_id = ? AND e.status = 'UNKNOWN' LIMIT 1"
+            + forUpdateClause(), (rs, rowNum) -> rs.getString(1), sourceId).isEmpty();
+    }
+
     public List<EventRow> findEventsByCorrelationKeyForUpdate(String sourceId, String correlationKey) {
         return jdbc.query(
             SELECT_EVENT + " WHERE e.source_id = ? AND e.correlation_key = ? ORDER BY e.updated_at DESC, e.event_id DESC"

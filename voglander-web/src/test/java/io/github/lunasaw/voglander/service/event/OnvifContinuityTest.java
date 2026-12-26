@@ -170,6 +170,74 @@ class OnvifContinuityTest extends OnvifCollectionFixture {
         assertEquals("ACTIVE", send(identified(change("1", "1", "A"), "yes-order")).eventStatus());
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void recoveringTheSameMoveMustNotRegressTheSourcesPreGapSnapshot(boolean resume) {
+        start();
+        var active = send(change("1", "1", "A"));
+        assertEquals(Status.ACCEPTED, send(cell("gate", START.plusSeconds(100).toString(),
+            "Initialized", "1", "100", "seq-a", null)).status());
+        stop();
+        start();
+        var result = send(change("2", resume ? "1" : "0", "A"));
+        assertEquals(Status.ACCEPTED, result.status(), result.reason());
+        assertEquals(active.eventId(), result.eventId());
+        assertEquals(resume ? "ACTIVE" : "ENDED", result.eventStatus());
+        var source = events.findSourceById(active.sourceId()).orElseThrow();
+        assertEquals("100", source.lastSequence());
+        assertEquals("seq-a", source.sequenceScope());
+        assertEquals(time.formatUtc30(START.plusSeconds(100)), source.lastOrderAt());
+        assertEquals(resume ? 1 : 0, source.baselineActive());
+        rejected(DeviceEventDiagnosticCode.UNORDERED_INPUT, change("3", "1", resume ? "A" : "B"));
+        assertEquals(source, events.findSourceById(active.sourceId()).orElseThrow());
+        assertEquals(1, count("tb_event"));
+    }
+
+    @Test
+    void anUnidentifiedRecoveryCannotResolveTwoDifferentMovements() {
+        start();
+        var a = send(change("10", "1", "A"));
+        stop();
+        start();
+        var b = send(cell("gate", START.plusSeconds(20).toString(), "Changed", "1", "1", "seq-b", "B"));
+        assertEquals("ACTIVE", b.eventStatus());
+        var before = events.findSourceById(a.sourceId()).orElseThrow();
+        rejected(DeviceEventDiagnosticCode.UNMATCHED_RECOVERY, change("21", "0", null));
+        assertEquals(before, events.findSourceById(a.sourceId()).orElseThrow());
+        assertEquals("UNKNOWN", events.findEventById(a.eventId()).orElseThrow().status());
+        assertEquals("ACTIVE", events.findEventById(b.eventId()).orElseThrow().status());
+        assertEquals(2, count("tb_event_signal"));
+        assertEquals(3, published.size());
+        assertEquals("ENDED", send(change("22", "0", "A")).eventStatus());
+        assertEquals("ACTIVE", events.findEventById(b.eventId()).orElseThrow().status());
+        assertEquals("ENDED", send(cell("gate", START.plusSeconds(23).toString(),
+            "Changed", "0", "2", "seq-b", "B")).eventStatus());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void orderedDeletionRemainsTheLowerBoundAfterReconnection(boolean sequence) {
+        configure(target(rule(sequence ? "on1-seq" : "on1-time"), null));
+        start();
+        String scope = sequence ? "seq-a" : null;
+        var original = send(cell("gate", START.toString(), "Changed", "1", sequence ? "1" : null, scope, "A"));
+        var deleted = cell("gate", START.plusSeconds(20).toString(), "Deleted", null, sequence ? "20" : null, scope, null);
+        assertEquals("UNKNOWN", send(deleted).eventStatus());
+        permit = permit.afterDeletion();
+        assertEquals(Status.DUPLICATE, send(deleted).status());
+        var source = events.findSourceById(original.sourceId()).orElseThrow();
+        rejected(DeviceEventDiagnosticCode.UNORDERED_INPUT, cell("gate", START.plusSeconds(10).toString(),
+            "Changed", "1", sequence ? "10" : null, scope, "B"));
+        assertEquals(source, events.findSourceById(original.sourceId()).orElseThrow());
+        assertEquals(1, count("tb_event_signal"));
+        var next = send(cell("gate", START.plusSeconds(21).toString(), "Changed", "1", sequence ? "21" : null, scope, "B"));
+        assertEquals("ACTIVE", next.eventStatus());
+        assertNotEquals(original.eventId(), next.eventId());
+        rejected(DeviceEventDiagnosticCode.UNORDERED_INPUT, deleted);
+        assertEquals(1, count("tb_event WHERE status='UNKNOWN'"));
+        assertEquals(1, count("tb_event WHERE status='ACTIVE'"));
+    }
+
     @Test
     void identityIsNotOrderAndConflictDetectionLastsUntilTrim() {
         configure(target(rule("id1"), null));

@@ -50,6 +50,7 @@ import io.github.lunasaw.voglander.manager.event.DeviceEventCanonicalCodec.Encod
 import io.github.lunasaw.voglander.manager.event.DeviceEventClockValidator.ClockValidationResult;
 import io.github.lunasaw.voglander.manager.event.DeviceEventStateMachine.EventAction;
 import io.github.lunasaw.voglander.manager.event.DeviceEventStateMachine.MissedRecovery;
+import io.github.lunasaw.voglander.manager.event.DeviceEventStateMachine.ObservationOrder;
 import io.github.lunasaw.voglander.manager.event.DeviceEventStateMachine.SourceAction;
 import io.github.lunasaw.voglander.manager.event.DeviceEventStateMachine.TransitionPlan;
 import io.github.lunasaw.voglander.manager.event.DeviceEventStateMachine.ValidatedSignal;
@@ -226,6 +227,12 @@ public class DeviceEventManager implements DeviceSignalIngestPort {
     /** A Deleted order check made by the adapter is valid only for the row it inspected. */
     public DeviceSignalIngestResult recordGapSubscribed(DeviceSignalGapControl gapControl, SubscriptionPermit permit,
                                                         BooleanSupplier admission, Long expectedStateVersion) {
+        return recordGapSubscribed(gapControl, permit, admission, expectedStateVersion, null);
+    }
+
+    public DeviceSignalIngestResult recordGapSubscribed(DeviceSignalGapControl gapControl, SubscriptionPermit permit,
+                                                        BooleanSupplier admission, Long expectedStateVersion,
+                                                        ObservationOrder order) {
         Objects.requireNonNull(admission, "admission");
         if (gapControl == null) {
             diagnostics.record(DeviceEventDiagnosticCode.SOURCE_DRIFT, null, null, null,
@@ -287,7 +294,7 @@ public class DeviceEventManager implements DeviceSignalIngestPort {
         try {
             return executeWithRetries(() -> store.executeInNewWriteTransaction(
                 () -> recordGapInTransaction(gapControl, finalSourceId, finalFingerprint, gapMs, finalGapInstant,
-                    permit, admission, expectedStateVersion)), "gap control");
+                    permit, admission, expectedStateVersion, order)), "gap control");
         } catch (SubscriptionLostException lost) {
             return reject(DeviceEventDiagnosticCode.STALE_SUBSCRIPTION, gapControl.siteId(), gapControl.registrationId(),
                 gapControl.protocol(), gapMs, null, null, null, "gap subscription unavailable or expired");
@@ -526,8 +533,11 @@ public class DeviceEventManager implements DeviceSignalIngestPort {
     private void requireSubscription(java.util.function.Supplier<SubscriptionWrite> write, String epoch,
                                      Instant observation, BooleanSupplier admission) {
         Runnable check = () -> {
-            if (!admission.getAsBoolean() || sourceRegistry.authorizeSubscription(write.get())
-                    .filter(window -> window.allows(epoch, observation)).isEmpty()) {
+            var request = write.get();
+            // The permit and both expiry checks share the database clock. Observation time is on the local node.
+            if (!admission.getAsBoolean() || sourceRegistry.authorizeSubscription(request)
+                    .filter(window -> request.permit() == null ? window.allows(epoch, observation) : window.current(epoch))
+                    .isEmpty()) {
                 throw new SubscriptionLostException();
             }
         };
@@ -726,6 +736,12 @@ public class DeviceEventManager implements DeviceSignalIngestPort {
                 correlatedEvents = store.findEventsByCorrelationKeyForUpdate(existingSource.sourceId(), pre.correlationKey());
             }
             activeEvent = store.findActiveEventBySourceForUpdate(existingSource.sourceId()).orElse(null);
+            if (activeEvent != null && signal.signalType() == DeviceSignalTypeEnum.INACTIVE
+                    && correlatedEvents.isEmpty() && store.hasUnknownEventForUpdate(existingSource.sourceId())) {
+                return reject(DeviceEventDiagnosticCode.UNMATCHED_RECOVERY, signal.siteId(), signal.registrationId(),
+                    signal.protocol(), pre.receivedTimeMs(), dedupKey, pre.normalizedSequence(), pre.sequenceScope(),
+                    "recovery cannot distinguish active and unknown events");
+            }
         }
 
         // 10. Evaluate state machine.
@@ -737,7 +753,8 @@ public class DeviceEventManager implements DeviceSignalIngestPort {
                     continue;
                 }
                 var gap = stateMachine.evaluateGap(existingSource, activeEvent, validated.captureEpoch(),
-                    DeviceEventGapReasonEnum.OBSERVATION_GAP, validated.receivedAt());
+                    DeviceEventGapReasonEnum.OBSERVATION_GAP, validated.receivedAt(),
+                    new ObservationOrder(validated.sourceSequence(), validated.sequenceScope(), validated.occurredAt()));
                 if (gap.accepted()) {
                     // The original batch has already been fenced. Only this property changes
                     // capture epoch. Other properties in the new synchronization remain admissible.
@@ -796,7 +813,8 @@ public class DeviceEventManager implements DeviceSignalIngestPort {
                                                             Instant gapInstant,
                                                             SubscriptionPermit permit,
                                                             BooleanSupplier admission,
-                                                            Long expectedStateVersion) {
+                                                            Long expectedStateVersion,
+                                                            ObservationOrder order) {
         Optional<String> siteOpt = sourceRegistry.currentSiteId();
         if (siteOpt.isEmpty()) {
             return reject(DeviceEventDiagnosticCode.REGISTRATION_IDENTITY_UNAVAILABLE,
@@ -855,7 +873,7 @@ public class DeviceEventManager implements DeviceSignalIngestPort {
 
         TransitionPlan plan = stateMachine.evaluateGap(
             existingSource, activeEvent, gapControl.expectedCaptureEpoch(),
-            gapControl.gapReason(), gapControl.gapAt());
+            gapControl.gapReason(), gapControl.gapAt(), order);
         if (plan.duplicate()) {
             return DeviceSignalIngestResult.duplicate(
                 null, existingSource.sourceId(), null, null, existingSource.captureEpoch());
