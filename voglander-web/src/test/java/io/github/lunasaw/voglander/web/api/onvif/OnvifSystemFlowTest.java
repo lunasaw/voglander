@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.setup.MockMvcBuilders.standal
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -17,14 +18,21 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 
 import io.github.lunasaw.onvif.client.EventClient.Notification;
+import io.github.lunasaw.voglander.client.domain.event.DeviceSignal;
 import io.github.lunasaw.voglander.client.domain.event.DeviceSignalIngestResult.Status;
 import io.github.lunasaw.voglander.common.enums.DeviceAgreementEnum;
+import io.github.lunasaw.voglander.common.enums.event.DeviceEventDedupStrategyEnum;
+import io.github.lunasaw.voglander.common.enums.event.DeviceEventProtocolEnum;
+import io.github.lunasaw.voglander.common.enums.event.DeviceSignalTypeEnum;
 import io.github.lunasaw.voglander.common.event.SseRelayEvent;
 import io.github.lunasaw.voglander.common.util.JwtUtils;
 import io.github.lunasaw.voglander.manager.domaon.dto.UserDTO;
@@ -32,14 +40,19 @@ import io.github.lunasaw.voglander.manager.event.EventResourceAclManager;
 import io.github.lunasaw.voglander.manager.event.EventResourceAclManager.Effect;
 import io.github.lunasaw.voglander.manager.event.EventResourceAclManager.PrincipalType;
 import io.github.lunasaw.voglander.manager.event.EventResourceAclManager.ScopeType;
+import io.github.lunasaw.voglander.manager.manager.DeviceManager;
 import io.github.lunasaw.voglander.manager.manager.OnvifAlarmManager;
+import io.github.lunasaw.voglander.manager.manager.OnvifCredentialManager;
 import io.github.lunasaw.voglander.manager.manager.OnvifDeviceManager;
 import io.github.lunasaw.voglander.manager.manager.UserManager;
 import io.github.lunasaw.voglander.manager.service.AuthService;
 import io.github.lunasaw.voglander.manager.service.UserService;
+import io.github.lunasaw.voglander.repository.config.SqliteOnvifSchemaMigrator;
 import io.github.lunasaw.voglander.repository.event.EventResourceAclStore;
+import io.github.lunasaw.voglander.repository.onvif.OnvifCredentialStore;
 import io.github.lunasaw.voglander.repository.onvif.OnvifDeviceStore;
 import io.github.lunasaw.voglander.service.event.DeviceEventQueryService;
+import io.github.lunasaw.voglander.service.event.OnvifCollectionProperties.Target;
 import io.github.lunasaw.voglander.service.event.OnvifCollectionFixture;
 import io.github.lunasaw.voglander.support.LegacyAlarmFixture;
 import io.github.lunasaw.voglander.web.api.event.assembler.DeviceEventWebAssembler;
@@ -120,7 +133,7 @@ class OnvifSystemFlowTest extends OnvifCollectionFixture {
         assertEquals(Status.ACCEPTED, activation.status(), activation.reason());
         read(null, 403);
         read(activation.eventId(), 404);
-        var other = registry.syncDeviceRegistration("ONVIF", "onvif-other", "camera-two", java.time.ZoneOffset.UTC);
+        var other = registry.syncDeviceRegistration("ONVIF", "onvif-other", "camera-two", ZoneOffset.UTC);
         var unrelated = acl.grant(PrincipalType.USER, 107L, device.siteId(), ScopeType.DEVICE,
             other.registrationId(), null, Effect.ALLOW);
         String id = activation.eventId();
@@ -165,6 +178,101 @@ class OnvifSystemFlowTest extends OnvifCollectionFixture {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"endpoint", "node", "trust", "credential"})
+    void rotatingARealCameraRejectsThePreviousLeaseAndNeverTransfersReadGrants(String changeKind) throws Exception {
+        new SqliteOnvifSchemaMigrator(db.getDataSource()).run(null);
+        var transactions = new DataSourceTransactionManager(db.getDataSource());
+        var tx = new TransactionTemplate(transactions);
+        var assets = new OnvifDeviceManager(new OnvifDeviceStore(db), mock(DeviceManager.class));
+        var rules = new OnvifCredentialManager(new OnvifCredentialStore(db), transactions);
+        ReflectionTestUtils.setField(assets, "eventRegistrations", registry);
+        ReflectionTestUtils.setField(rules, "eventRegistrations", registry);
+        var endpoint = "http://192.0.2.1/onvif/device_service";
+        var camera = tx.execute(s -> assets.save(null, "camera", "a", endpoint));
+        String key = "onvif-" + camera.id();
+        var rule = new OnvifCredentialManager.Rule("rule", "rule", "a", "192.0.2.0/24", "fixture");
+        rules.replaceTrust(new OnvifCredentialManager.Trust(camera.id(), "a", endpoint, "fixture", "one"));
+        rules.save(new OnvifCredentialManager.SealedRule(rule, "sealed-one", "sealed-two"), true);
+        var previous = registry.resolveCurrentEventSource("ONVIF", key, null).orElseThrow();
+        configure(new Target(camera.id(), previous.registrationId(), previous.authVersion(), rule("on1-seq"), null, List.of()));
+        start();
+        web();
+        var old = permit;
+        var first = send(change("1", "true", "A"));
+        assertEquals(Status.ACCEPTED, first.status(), first.reason());
+        tx.executeWithoutResult(s -> assets.save(camera.id(), "renamed", "a", endpoint));
+        assertTrue(ownership.current(old));
+        assertTrue(registry.currentSubscription(first.sourceId()).isPresent());
+        assertEquals(Status.DUPLICATE, send(change("1", "true", "A")).status());
+        switch (changeKind) {
+            case "endpoint" -> tx.executeWithoutResult(s -> assets.save(camera.id(), "renamed", "a",
+                "http://192.0.2.2/onvif/device_service"));
+            case "node" -> tx.executeWithoutResult(s -> assets.save(camera.id(), "renamed", "b", endpoint));
+            case "trust" -> rules.replaceTrust(new OnvifCredentialManager.Trust(camera.id(), "a", endpoint, "fixture", "two"));
+            case "credential" -> rules.save(new OnvifCredentialManager.SealedRule(rule, "sealed-one", "sealed-three"), false);
+            default -> fail();
+        }
+        var current = registry.resolveCurrentEventSource("ONVIF", key, null).orElseThrow();
+        assertNotEquals(previous.registrationId(), current.registrationId());
+        assertTrue(registry.currentSubscription(first.sourceId()).isEmpty());
+        assertFalse(ownership.current(old));
+        assertFalse(ownership.renew(old, java.time.Duration.ofSeconds(60)).isPresent());
+        assertEquals(Status.REJECTED, send(change("2", "0", "A")).status());
+        assertEquals(1, count("tb_event_signal"));
+        assertEquals(1, published.size());
+        stop();
+        assertEquals("UNKNOWN", events.findEventById(first.eventId()).orElseThrow().status());
+        configure(new Target(camera.id(), current.registrationId(), current.authVersion(), rule("on1-seq"), null, List.of()));
+        start();
+        var second = send(change("1", "true", "A"));
+        assertEquals(Status.ACCEPTED, second.status(), second.reason());
+        assertNotEquals(first.sourceId(), second.sourceId());
+        assertNotEquals(first.eventId(), second.eventId());
+        assertEquals(Status.REJECTED, send(old, change("2", "0", "A")).status());
+        assertEquals(2, count("tb_event_signal"));
+        var grant = acl.grant(PrincipalType.USER, 107L, device.siteId(), ScopeType.DEVICE, current.registrationId(),
+            null, Effect.ALLOW);
+        assertSameRevision(second.eventId(), "1", "ACTIVE", null);
+        read(first.eventId(), 404);
+        assertTrue(acl.revoke(grant));
+        acl.grant(PrincipalType.USER, 107L, device.siteId(), ScopeType.DEVICE, previous.registrationId(), null, Effect.ALLOW);
+        assertSameRevision(first.eventId(), "2", "UNKNOWN", null);
+        read(second.eventId(), 404);
+        assertEquals(3, published.size());
+    }
+
+    @Test
+    void sameAssetAcrossProtocolsStaysSeparateEvenWhenReplayingAfterAProcessRestart() {
+        start();
+        var onvif = send(change("1", "1", "A"));
+        var owner = registry.syncDeviceRegistration("GB28181", device.deviceId(), "sip", ZoneOffset.UTC);
+        var trigger = DeviceSignal.builder().siteId(owner.siteId()).protocol(DeviceEventProtocolEnum.GB28181)
+            .deviceId(owner.deviceId()).registrationId(owner.registrationId()).authVersion(owner.authVersion())
+            .deviceName("camera").eventType("motion.detected")
+            .originalType("GB28181/Notify.Alarm;AlarmMethod=5;Info.AlarmType=2")
+            .signalType(DeviceSignalTypeEnum.TRIGGER).dedupStrategy(DeviceEventDedupStrategyEnum.GB1)
+            .topicNamespaceUri("Notify.Alarm").topicLocalPath("").gbPacketDeviceId(owner.deviceId())
+            .gbSn("1").gbAlarmMethod("5").gbAlarmType("2").rawOccurredAt(time.formatUtc30(START.plusSeconds(1)))
+            .receivedAt(time.formatUtc30(START)).captureEpoch(1L).build();
+        var instant = writer.ingest(trigger);
+        assertEquals(Status.ACCEPTED, instant.status(), instant.reason());
+        assertNotEquals(onvif.sourceId(), instant.sourceId());
+        assertNotEquals(onvif.eventId(), instant.eventId());
+        assertEquals(2, count("tb_event_source_state"));
+        assertEquals(2, count("tb_event"));
+        assertEquals(2, count("tb_event_signal"));
+        assertEquals(2, published.size());
+        connect();
+        var replay = writer.ingest(trigger);
+        assertEquals(Status.DUPLICATE, replay.status());
+        assertEquals(instant.eventId(), replay.eventId());
+        assertEquals(1L, replay.eventRevision());
+        assertEquals(2, published.size());
+        assertEquals("ACTIVE", events.findEventById(onvif.eventId()).orElseThrow().status());
+        assertEquals(2, count("tb_event_signal"));
+    }
+
+    @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void acknowledgementAndRecoveryCommuteWithoutCrossWriting(boolean acknowledgeFirst) throws Exception {
         var legacy = new LegacyAlarmFixture(db.getDataSource());
@@ -182,8 +290,7 @@ class OnvifSystemFlowTest extends OnvifCollectionFixture {
         var alarms = new OnvifAlarmManager(store, cameras, legacy.manager(), notifications::add);
         var old = new OnvifAlarmNotifications(alarms);
         var motion = new Notification("tns1:" + CELL, START.plusSeconds(1).toString(), Map.of("IsMotion", "true"));
-        var tx = new org.springframework.transaction.support.TransactionTemplate(
-            new org.springframework.jdbc.datasource.DataSourceTransactionManager(db.getDataSource()));
+        var tx = new TransactionTemplate(new DataSourceTransactionManager(db.getDataSource()));
         tx.executeWithoutResult(ignored -> {
             assertTrue(TransactionSynchronizationManager.isActualTransactionActive());
             assertTrue(old.accept(camera, List.of(), List.of(motion), 20).isEmpty());

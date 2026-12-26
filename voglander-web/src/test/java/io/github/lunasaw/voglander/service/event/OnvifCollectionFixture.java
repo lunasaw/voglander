@@ -144,7 +144,11 @@ public abstract class OnvifCollectionFixture {
     }
 
     protected DeviceSignalIngestResult send(Notice n) {
-        return observations.receive(target, permit, "camera", n, now.get(), () -> true);
+        return send(permit, n);
+    }
+
+    protected DeviceSignalIngestResult send(SubscriptionPermit generation, Notice n) {
+        return observations.receive(target, generation, "camera", n, now.get(), () -> true);
     }
 
     protected int count(String table) {
