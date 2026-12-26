@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 import static org.springframework.test.util.ReflectionTestUtils.setField;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 
@@ -28,18 +27,25 @@ import org.mybatis.spring.SqlSessionTemplate;
 import org.mybatis.spring.transaction.SpringManagedTransactionFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
-import io.github.lunasaw.voglander.manager.domaon.dto.UserDTO;
+import io.github.lunasaw.voglander.common.util.JwtUtils;
 import io.github.lunasaw.voglander.manager.manager.MenuManager;
+import io.github.lunasaw.voglander.manager.manager.RoleManager;
 import io.github.lunasaw.voglander.manager.manager.UserManager;
-import io.github.lunasaw.voglander.manager.service.AuthService;
+import io.github.lunasaw.voglander.manager.service.impl.AuthServiceImpl;
+import io.github.lunasaw.voglander.manager.service.impl.RoleServiceImpl;
+import io.github.lunasaw.voglander.manager.service.impl.UserServiceImpl;
 import io.github.lunasaw.voglander.repository.mapper.MenuMapper;
 import io.github.lunasaw.voglander.repository.mapper.RoleMapper;
 import io.github.lunasaw.voglander.repository.mapper.RoleMenuMapper;
+import io.github.lunasaw.voglander.repository.mapper.UserMapper;
 import io.github.lunasaw.voglander.repository.mapper.UserRoleMapper;
 import io.github.lunasaw.voglander.service.tianyan.TianyanActors;
+import io.github.lunasaw.voglander.web.api.auth.AuthController;
 import io.github.lunasaw.voglander.web.api.menu.MenuController;
+import io.github.lunasaw.voglander.web.api.runtime.SharedApifox;
 
 class DeviceEventMenuMigrationHttpTest {
 
@@ -49,6 +55,7 @@ class DeviceEventMenuMigrationHttpTest {
     private final UserManager users = new UserManager();
     private final MenuManager menus = new MenuManager();
     private JdbcTemplate db;
+    private MockMvc mvc;
 
     @BeforeEach
     void prepare(@TempDir Path directory) {
@@ -58,6 +65,7 @@ class DeviceEventMenuMigrationHttpTest {
         initializer.initSchemaIfEmpty();
         db = new JdbcTemplate(ds);
         var cfg = new MybatisConfiguration(new Environment("event-menus", new SpringManagedTransactionFactory(), ds));
+        cfg.addMapper(UserMapper.class);
         cfg.addMapper(UserRoleMapper.class);
         cfg.addMapper(RoleMenuMapper.class);
         cfg.addMapper(RoleMapper.class);
@@ -68,6 +76,26 @@ class DeviceEventMenuMigrationHttpTest {
         setField(users, "roleMenuMapper", session.getMapper(RoleMenuMapper.class));
         setField(users, "menuMapper", session.getMapper(MenuMapper.class));
         setField(menus, "userManager", users);
+
+        var roles = new RoleManager();
+        setField(roles, "roleMapper", session.getMapper(RoleMapper.class));
+        var roleService = new RoleServiceImpl();
+        setField(roleService, "roleManager", roles);
+        var userService = new UserServiceImpl();
+        setField(userService, "baseMapper", session.getMapper(UserMapper.class));
+        setField(userService, "userManager", users);
+        setField(userService, "roleService", roleService);
+        var auth = new AuthServiceImpl();
+        setField(auth, "userService", userService);
+        setField(auth, "userManager", users);
+
+        var menu = new MenuController();
+        setField(menu, "menuManager", menus);
+        setField(menu, "visionAuth", auth);
+        setField(menu, "tianyanActors", mock(TianyanActors.class));
+        var login = new AuthController();
+        setField(login, "authService", auth);
+        mvc = MockMvcBuilders.standaloneSetup(menu, login).build();
     }
 
     @Test
@@ -93,6 +121,59 @@ class DeviceEventMenuMigrationHttpTest {
         assertFalse(users.getUserPermissions(712L).contains(QUERY));
         assertFalse(routes(712L).toJSONString().contains("DeviceEventList"));
         assertEquals(0, count("SELECT count(*) FROM tb_event_resource_acl"));
+    }
+
+    @Test
+    void roleChangesRefreshMenuAndAccessCodesForTheSameSession() throws Exception {
+        createUserWithRole(713);
+        String token = JwtUtils.generateAccessToken(713L, "viewer-713");
+        assertAccess(token, false);
+
+        assertEquals(2, db.update("INSERT INTO tb_role_menu(role_id,menu_id) VALUES (713,500),(713,503)"));
+        assertAccess(token, true, "DeviceEventList");
+        assertEquals(1, db.update("DELETE FROM tb_role_menu WHERE role_id=713 AND menu_id=503"));
+        assertAccess(token, false);
+
+        assertEquals(1, db.update("INSERT INTO tb_role_menu(role_id,menu_id) VALUES (713,503)"));
+        assertAccess(token, true, "DeviceEventList");
+        assertEquals(1, db.update("UPDATE tb_role SET status=0 WHERE id=713"));
+        assertAccess(token, false);
+        assertEquals(1, db.update("UPDATE tb_role SET status=1 WHERE id=713"));
+        assertAccess(token, true, "DeviceEventList");
+
+        // Both pages use the same code. Revoking only the event menu must preserve the existing device grant.
+        assertEquals(1, db.update("INSERT INTO tb_role_menu(role_id,menu_id) VALUES (713,501)"));
+        assertAccess(token, true, "DeviceList", "DeviceEventList");
+        assertEquals(1, db.update("DELETE FROM tb_role_menu WHERE role_id=713 AND menu_id=503"));
+        assertAccess(token, true, "DeviceList");
+        assertEquals(0, count("SELECT count(*) FROM tb_event_resource_acl"));
+    }
+
+    private void assertAccess(String token, boolean hasQuery, String... pages) throws Exception {
+        String scenario = hasQuery ? "access-menu" : "access-denied";
+        var codes = SharedApifox.response("bootstrap:DeviceEventList:" + scenario + ":GET /api/auth/codes",
+            "GET", "/auth/codes");
+        var actual = mvc.perform(get("/api/auth/codes").contextPath("/api")
+            .header("Authorization", "Bearer " + token)).andReturn().getResponse();
+        assertEquals(codes.status(), actual.getStatus());
+        assertEquals(JSON.parseObject(codes.body()), JSON.parseObject(actual.getContentAsByteArray()));
+
+        JSONArray roots = routes(token);
+        if (roots.isEmpty()) {
+            assertEquals(0, pages.length);
+            return;
+        }
+        assertEquals(1, roots.size());
+        var device = roots.getJSONObject(0);
+        assertEquals("Device", device.getString("name"));
+        assertEquals("/device", device.getString("path"));
+        var children = device.getJSONArray("children");
+        List<String> actualPages = children == null ? List.of() : children.stream()
+            .map(JSONObject.class::cast).map(row -> row.getString("name")).toList();
+        assertEquals(List.of(pages), actualPages);
+        if (actualPages.contains("DeviceEventList")) {
+            assertEvent(children);
+        }
     }
 
     @Test
@@ -201,22 +282,18 @@ class DeviceEventMenuMigrationHttpTest {
         JSONObject item = matched.get(0);
         assertEquals("/device/events", item.getString("path"));
         assertEquals("/device-event/list", item.getString("component"));
-        assertEquals("deviceEvent.title", item.getJSONObject("meta").getString("title"));
-        assertFalse(item.getJSONObject("meta").getBooleanValue("hideInMenu"));
+        var meta = item.getJSONObject("meta");
+        assertEquals("deviceEvent.title", meta.getString("title"));
+        assertEquals(List.of(QUERY), meta.getJSONArray("authority"));
+        assertEquals(Boolean.TRUE, meta.getBoolean("keepAlive"));
+        assertEquals(Boolean.FALSE, meta.getBoolean("hideInMenu"));
     }
 
     private JSONArray routes(long id) throws Exception {
-        AuthService auth = mock(AuthService.class);
-        var user = new UserDTO();
-        user.setId(id);
-        user.setStatus(1);
-        String token = UUID.randomUUID().toString();
-        when(auth.getUserByToken(token)).thenReturn(user);
-        var controller = new MenuController();
-        setField(controller, "menuManager", menus);
-        setField(controller, "visionAuth", auth);
-        setField(controller, "tianyanActors", mock(TianyanActors.class));
-        var mvc = MockMvcBuilders.standaloneSetup(controller).build();
+        return routes(JwtUtils.generateAccessToken(id, "menu-fixture"));
+    }
+
+    private JSONArray routes(String token) throws Exception {
         var response = mvc.perform(get("/api/system/menu/permissions").contextPath("/api")
             .header("Authorization", "Bearer " + token)).andReturn().getResponse();
         assertEquals(200, response.getStatus());
