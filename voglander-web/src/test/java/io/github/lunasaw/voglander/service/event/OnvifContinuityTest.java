@@ -10,6 +10,7 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -75,6 +76,53 @@ class OnvifContinuityTest extends OnvifCollectionFixture {
         assertEquals(2, count("tb_event"));
         assertEquals(4, count("tb_event_signal"));
         assertEquals(4, published.size());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void distinctConcurrentActivationsKeepOneSlotAndOneHistoryPerMovement(boolean sameMovement) throws Exception {
+        start();
+        record Attempt(String sequence, String movement, DeviceSignalIngestResult result) {}
+        var next = new AtomicInteger();
+        var pair = race(() -> {
+            String sequence = Integer.toString(next.incrementAndGet());
+            String movement = sameMovement || "1".equals(sequence) ? "A" : "B";
+            return new Attempt(sequence, movement, send(change(sequence, "true", movement)));
+        });
+        var first = pair.stream().filter(a -> a.result().status() == Status.ACCEPTED
+            && a.result().eventRevision() == 1).findFirst().orElseThrow();
+        int expected = sameMovement && "1".equals(first.sequence()) ? 2 : 1;
+        for (var attempt : pair) {
+            var result = attempt.result();
+            if (attempt == first || expected == 2) {
+                assertEquals(Status.ACCEPTED, result.status(), result.reason());
+                assertEquals(first.result().eventId(), result.eventId());
+            } else {
+                assertEquals(Status.REJECTED, result.status(), result.reason());
+                assertEquals(sameMovement ? DeviceEventDiagnosticCode.UNORDERED_INPUT :
+                    DeviceEventDiagnosticCode.MULTIPLE_ACTIVE, result.diagnosticCode());
+            }
+        }
+        assertEquals(1, count("tb_event_source_state"));
+        assertEquals(1, count("tb_event WHERE status='ACTIVE' AND active_slot=1"));
+        assertEquals(1, count("tb_event_signal WHERE outcome='CREATED'"));
+        assertEquals(expected, count("tb_event_signal"));
+        assertEquals(expected, published.size());
+        String id = first.result().eventId();
+        var ended = send(change("3", "false", first.movement()));
+        assertEquals(Status.ACCEPTED, ended.status(), ended.reason());
+        assertEquals(id, ended.eventId());
+        assertEquals(expected + 1L, ended.eventRevision());
+        var terminal = events.findEventById(id).orElseThrow();
+        var fresh = send(change("4", "true", "C"));
+        assertEquals(Status.ACCEPTED, fresh.status(), fresh.reason());
+        assertNotEquals(id, fresh.eventId());
+        assertEquals(1L, fresh.eventRevision());
+        assertEquals(terminal, events.findEventById(id).orElseThrow());
+        assertEquals(1, count("tb_event WHERE status='ENDED' AND active_slot IS NULL"));
+        assertEquals(1, count("tb_event WHERE status='ACTIVE' AND active_slot=1"));
+        assertEquals(expected + 2, count("tb_event_signal"));
+        assertEquals(expected + 2, published.size());
     }
 
     @Test

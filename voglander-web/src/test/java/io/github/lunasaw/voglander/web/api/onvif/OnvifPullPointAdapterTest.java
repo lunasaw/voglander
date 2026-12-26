@@ -8,9 +8,12 @@ import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -38,9 +41,11 @@ import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitterTestCapture;
 
 import io.github.lunasaw.onvif.client.OnvifClient.DeviceInfo;
 import io.github.lunasaw.voglander.common.enums.event.DeviceEventDiagnosticCode;
+import io.github.lunasaw.voglander.common.event.DeviceEventCommittedAppEvent;
 import io.github.lunasaw.voglander.manager.event.DeviceEventCanonicalCodec;
 import io.github.lunasaw.voglander.manager.event.DeviceEventClockValidator;
 import io.github.lunasaw.voglander.manager.event.DeviceEventDiagnostics;
@@ -48,11 +53,13 @@ import io.github.lunasaw.voglander.manager.event.DeviceEventManager;
 import io.github.lunasaw.voglander.manager.event.DeviceEventStateMachine;
 import io.github.lunasaw.voglander.manager.event.EventPlatformProperties;
 import io.github.lunasaw.voglander.manager.event.EventRegistrationIdentityManager;
+import io.github.lunasaw.voglander.manager.event.EventResourceAclManager.Effect;
+import io.github.lunasaw.voglander.manager.event.EventResourceAclManager.PrincipalType;
+import io.github.lunasaw.voglander.manager.event.EventResourceAclManager.ScopeType;
 import io.github.lunasaw.voglander.manager.event.OnvifSubscriptionManager;
 import io.github.lunasaw.voglander.repository.event.DeviceEventStore;
 import io.github.lunasaw.voglander.repository.event.EventRegistrationIdentityStore;
 import io.github.lunasaw.voglander.repository.event.EventSubscriptionLeaseStore;
-import io.github.lunasaw.voglander.service.event.OnvifCollectionFixture;
 import io.github.lunasaw.voglander.service.event.OnvifCollectionProperties;
 import io.github.lunasaw.voglander.service.event.OnvifCollectionProperties.TopicPolicy;
 import io.github.lunasaw.voglander.service.event.OnvifCollectionScheduler;
@@ -60,9 +67,13 @@ import io.github.lunasaw.voglander.service.event.OnvifObservationService;
 import io.github.lunasaw.voglander.service.event.OnvifSystemCollector;
 import io.github.lunasaw.voglander.service.event.OnvifSystemCollector.Phase;
 import io.github.lunasaw.voglander.service.event.OnvifV1IngestionGate;
+import io.github.lunasaw.voglander.service.sse.DeviceEventSseBridge;
+import io.github.lunasaw.voglander.service.sse.LocalSseEventBus;
+import io.github.lunasaw.voglander.service.sse.SseDeliveryAuthorizer;
+import io.github.lunasaw.voglander.service.sse.SseSubscriptionContext;
 
 /** Real SDK transport against a loopback SOAP fixture. Only the provider address is relocated. */
-class OnvifPullPointAdapterTest extends OnvifCollectionFixture {
+class OnvifPullPointAdapterTest extends OnvifReadFixture {
     private static final String DEVICE_NS = "http://www.onvif.org/ver10/device/wsdl";
     private static final String EVENT_NS = "http://www.onvif.org/ver10/events/wsdl";
     private static final Pattern ACTION = Pattern.compile("/([A-Za-z]+?)(?:Request)?\"$");
@@ -453,6 +464,82 @@ class OnvifPullPointAdapterTest extends OnvifCollectionFixture {
             assertEquals(0, task.health().duplicates());
         }
         assertEquals(1, count("tb_event_signal"));
+    }
+
+    private SseEmitterTestCapture subscribe(LocalSseEventBus bus) {
+        var capture = new SseEmitterTestCapture();
+        capture.attach(bus.register(SseSubscriptionContext.authorized("107", Set.of("event.created", "event.updated"),
+            SESSION, Instant.now().plusSeconds(300))));
+        return capture;
+    }
+
+    @Test
+    void realPullToCommittedFramesAndHttpRecoversAcrossAMissedRevisionAndRevocation() throws Exception {
+        web();
+        var grant = acl.grant(PrincipalType.USER, 107L, device.siteId(), ScopeType.DEVICE,
+            device.registrationId(), null, Effect.ALLOW);
+        var bus = new LocalSseEventBus(new SseDeliveryAuthorizer(acl, writer, Clock.systemUTC()));
+        var bridge = new DeviceEventSseBridge(bus);
+        var producer = new DeviceEventManager(events, registry, new DeviceEventStateMachine(codec), codec,
+            time, diagnostics, item -> {
+                var event = (DeviceEventCommittedAppEvent) item;
+                published.add(event);
+                bridge.onCommitted(event);
+            }, local, 3, 1L, delay -> {});
+        ownership = new OnvifSubscriptionManager(events, new EventSubscriptionLeaseStore(db, now::get), registry, producer);
+        observations = new OnvifObservationService(gate, ownership, producer, codec, time, diagnostics);
+        var first = subscribe(bus);
+        String pull = frozen("pull.xml");
+        // Keep only the VideoSource/MotionAlarm property in this single-source lifecycle.
+        String tag = "<wsnt:NotificationMessage>";
+        int begin = pull.indexOf(tag);
+        int second = pull.indexOf(tag, begin + 1);
+        assertTrue(begin > 0 && second > begin);
+        String original = pull.substring(0, begin) + pull.substring(second);
+        pullOverride = original;
+        try (var task = loop()) {
+            task.cycle();
+            task.cycle();
+            assertEquals(1, published.size());
+            var id = published.get(0).eventId();
+            assertTrue(first.dump().contains("event:event.created"));
+            assertTrue(first.dump().contains("id:" + id + ":1"));
+            assertSameRevision(id, "1", "ACTIVE", null);
+            var firstWire = first.dump();
+            task.cycle();
+            assertEquals(1, task.health().duplicates());
+            assertEquals(firstWire, first.dump());
+            first.triggerCompletion();
+            assertEquals(0, bus.emitterCount());
+            pullOverride = original.replace("08:00:01+08:00", "08:00:02+08:00");
+            task.cycle();
+            assertEquals(2, events.findEventById(id).orElseThrow().revision());
+            assertEquals(firstWire, first.dump());
+            var reconnected = subscribe(bus);
+            assertEquals("", reconnected.dump());
+            pullOverride = original.replace("08:00:01+08:00", "08:00:03+08:00")
+                .replace("Name=\"State\" Value=\"1\"", "Name=\"State\" Value=\"0\"");
+            task.cycle();
+            assertTrue(reconnected.dump().contains("event:event.updated"));
+            assertTrue(reconnected.dump().contains("id:" + id + ":3"));
+            assertFalse(reconnected.dump().contains(id + ":2"));
+            assertFalse(reconnected.dump().contains(device.registrationId()));
+            assertEquals(List.of(1L, 2L, 3L), published.stream().map(DeviceEventCommittedAppEvent::revision).toList());
+            assertSameRevision(id, "3", "ENDED", 2000L);
+            assertTrue(acl.revoke(grant));
+            String retained = reconnected.dump();
+            pullOverride = original.replace("08:00:01+08:00", "08:00:04+08:00");
+            task.cycle();
+            assertEquals(4, published.size());
+            var newId = published.get(3).eventId();
+            assertNotEquals(id, newId);
+            assertEquals(4, count("tb_event_signal"));
+            assertEquals(retained, reconnected.dump());
+            read(null, 403);
+            read(id, 404);
+            read(newId, 404);
+            assertEquals(0, bridge.publicationFailureCount());
+        }
     }
 
     @Test
