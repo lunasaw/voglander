@@ -521,26 +521,28 @@ public class DeviceEventStore {
         appendScopeFilter(fromWhere, args, scope);
         appendOptionalFilters(fromWhere, args, query);
 
-        Long totalCount = jdbc.queryForObject("SELECT COUNT(*) " + fromWhere, Long.class, args.toArray());
-        long total = totalCount == null ? 0L : totalCount;
-        if (total == 0L) {
-            return new EventPageSlice(List.of(), 0L);
-        }
-
-        long offset = (long) (query.page() - 1) * query.size();
-        if (offset >= total) {
-            return new EventPageSlice(List.of(), total);
-        }
-
-        List<Object> pageArgs = new ArrayList<>(args.size() + 2);
-        pageArgs.addAll(args);
-        pageArgs.add(query.size());
-        pageArgs.add(offset);
-
-        String pageSql = "SELECT " + EVENT_COLUMNS_ALIASED + " " + fromWhere
-            + " ORDER BY e.search_at DESC, e.event_id DESC LIMIT ? OFFSET ?";
-        List<EventRow> items = jdbc.query(pageSql, EVENT_MAPPER, pageArgs.toArray());
-        return new EventPageSlice(items, total);
+        // One statement gives the count and keys the same read view, including on an empty last page.
+        // Materialize only the keys before LIMIT. Read the 28 event columns for the requested page only.
+        String sql = "WITH matching_events AS (SELECT e.event_id, e.search_at " + fromWhere + "), "
+            + "page_keys AS (SELECT event_id, search_at FROM matching_events "
+            + "ORDER BY search_at DESC, event_id DESC LIMIT ? OFFSET ?) "
+            + "SELECT " + EVENT_COLUMNS_ALIASED + ", totals.matched_count "
+            + "FROM (SELECT COUNT(*) AS matched_count FROM matching_events) totals "
+            + "LEFT JOIN page_keys k ON 1 = 1 LEFT JOIN tb_event e ON e.event_id = k.event_id "
+            + "ORDER BY k.search_at DESC, k.event_id DESC";
+        args.add(query.size());
+        args.add((long) (query.page() - 1) * query.size());
+        return jdbc.query(sql, rs -> {
+            List<EventRow> items = new ArrayList<>();
+            long total = 0L;
+            while (rs.next()) {
+                total = rs.getLong("matched_count");
+                if (rs.getString(1) != null) {
+                    items.add(mapEventRow(rs, 0));
+                }
+            }
+            return new EventPageSlice(items, total);
+        }, args.toArray());
     }
 
     // -------------------------------------------------------------------------

@@ -35,6 +35,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.PreparedStatementCreator;
+import org.springframework.jdbc.core.PreparedStatementSetter;
+import org.springframework.jdbc.core.ResultSetExtractor;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DataSourceUtils;
@@ -91,6 +94,43 @@ class DeviceEventSchemaContractTest {
 
         jdbc = new JdbcTemplate(rawDataSource);
         store = new DeviceEventStore(jdbc);
+    }
+
+    @Test
+    void pageAndCountShareTheStatementWhenAnotherConnectionInsertsAfterTheFirstRead() {
+        String source = hex32("44");
+        store.executeInWriteTransaction(() -> {
+            store.insertSource(gbSource(source, SITE_A, "dev-1", null, hex32("11"), null, hex64("fa")));
+            store.insertEvent(gbEvent(hex32("22"), source, SITE_A, "dev-1", null, T0, T0));
+            return null;
+        });
+        AtomicInteger reads = new AtomicInteger();
+        DeviceEventStore reader = new DeviceEventStore(new JdbcTemplate(rawDataSource) {
+            @Override
+            public <R> R query(PreparedStatementCreator creator, PreparedStatementSetter setter,
+                                ResultSetExtractor<R> extractor) {
+                R rows = super.query(creator, setter, extractor);
+                if (reads.incrementAndGet() == 1) {
+                    store.executeInWriteTransaction(() -> {
+                        store.insertEvent(gbEvent(hex32("33"), source, SITE_A, "dev-1", null, T1, T1));
+                        return null;
+                    });
+                }
+                return rows;
+            }
+        });
+
+        AuthorizedScope all = new AuthorizedScope(ScopeMode.ALL_IN_SITE, SITE_A, Set.of(), Set.of(), Set.of(), Set.of());
+        EventPageSlice page = reader.queryAuthorizedPage(pageQuery(SITE_A, all, null, null, 1, 20));
+        assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM tb_event", Integer.class));
+        assertEquals(1L, page.total());
+        assertEquals(page.total(), page.items().size(), "another commit cannot split count and page");
+        assertEquals(1, reads.get());
+        assertEquals(hex32("22"), page.items().get(0).eventId());
+        EventPageSlice pastEnd = reader.queryAuthorizedPage(pageQuery(SITE_A, all, null, null, 3, 1));
+        assertEquals(2L, pastEnd.total());
+        assertTrue(pastEnd.items().isEmpty());
+        assertEquals(2, reads.get());
     }
 
     @Test
