@@ -78,6 +78,11 @@ public class OnvifObservationService {
         private final List<MissedRecovery> missed;
         private final Set<String> interrupted = new HashSet<>();
         private boolean lostFence;
+        private boolean rotated;
+
+        boolean rotated() {
+            return rotated;
+        }
 
         boolean lostFence() {
             return lostFence;
@@ -136,6 +141,7 @@ public class OnvifObservationService {
                 }
                 var batch = writer.recordDeletions(group, permit, current);
                 delivery.lostFence = batch.lostFence();
+                delivery.rotated = batch.rotated();
                 var results = batch.results();
                 for (int i = 0; i < results.size(); i++) {
                     if (results.get(i).status() == DeviceSignalIngestResult.Status.ACCEPTED) {

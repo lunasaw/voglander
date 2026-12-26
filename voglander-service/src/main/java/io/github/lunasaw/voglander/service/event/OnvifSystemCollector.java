@@ -243,8 +243,7 @@ public class OnvifSystemCollector {
                 var tail = notices.subList(index + 1, notices.size());
                 var results = observations.receive(target, token, session.cameraName(), notice, received,
                     () -> accepting() && session.interruption() == null, delivery, tail);
-                boolean rotated = results.get(0).status() == Status.ACCEPTED
-                    && DeviceEventCanonicalCodec.ONVIF_OP_DELETED.equals(notice.operation());
+                boolean rotated = delivery.rotated();
                 var previous = token;
                 if (rotated) {
                     // Even a rejected sibling must check the committed successor, never the fenced old owner.

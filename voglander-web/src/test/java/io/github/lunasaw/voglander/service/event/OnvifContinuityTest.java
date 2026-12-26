@@ -348,6 +348,29 @@ class OnvifContinuityTest extends OnvifCollectionFixture {
     }
 
     @Test
+    void correlationCannotReactivateAPropertyBeforeItsConfirmedDeletion() {
+        start();
+        var a = send(change("1", "1", "A"));
+        var first = cell("gate", null, "Deleted", null, "2", "seq-a", null);
+        assertEquals("UNKNOWN", send(first).eventStatus());
+        permit = permit.afterDeletion();
+        assertEquals(Status.ACCEPTED, send(cell("gate", null, "Deleted", null, "5", "seq-a", null)).status());
+        var interrupted = events.findSourceById(a.sourceId()).orElseThrow();
+        var before = events.findEventById(a.eventId()).orElseThrow();
+        rejected(DeviceEventDiagnosticCode.UNORDERED_INPUT, change("4", "1", "A"));
+        assertEquals(interrupted, events.findSourceById(a.sourceId()).orElseThrow());
+        assertEquals(before, events.findEventById(a.eventId()).orElseThrow());
+        assertEquals(1, count("tb_event_signal"));
+        assertEquals(2, published.size());
+        var resumed = send(change("6", "1", "A"));
+        assertEquals(a.eventId(), resumed.eventId());
+        assertEquals("ACTIVE", resumed.eventStatus());
+        assertEquals(3L, resumed.eventRevision());
+        assertEquals(2, count("tb_event_signal"));
+        assertEquals(3, published.size());
+    }
+
+    @Test
     void identityIsNotOrderAndConflictDetectionLastsUntilTrim() {
         configure(target(rule("id1"), null));
         start();

@@ -310,7 +310,7 @@ public class DeviceEventManager implements DeviceSignalIngestPort {
     }
 
     /** A failed commit fence invalidates the session even if its old version becomes visible after rollback. */
-    public record DeletionBatch(List<DeviceSignalIngestResult> results, boolean lostFence) {}
+    public record DeletionBatch(List<DeviceSignalIngestResult> results, boolean lostFence, boolean rotated) {}
 
     /** Commit independently identified property losses from one pull under a single delivery fence. */
     public DeletionBatch recordDeletions(List<Deletion> inputs, SubscriptionPermit permit, BooleanSupplier admission) {
@@ -331,47 +331,56 @@ public class DeviceEventManager implements DeviceSignalIngestPort {
             }
         }
         try {
-            var results = executeWithRetries(() -> store.executeInNewWriteTransaction(
+            return executeWithRetries(() -> store.executeInNewWriteTransaction(
                 () -> deleteInTransaction(controls, permit, admission, instant)), "property deletion",
-                reason -> List.of(DeviceSignalIngestResult.retryableFailure(reason)));
-            return new DeletionBatch(results, false);
+                reason -> new DeletionBatch(List.of(DeviceSignalIngestResult.retryableFailure(reason)), false, false));
         } catch (SubscriptionLostException lost) {
             var stale = reject(DeviceEventDiagnosticCode.STALE_SUBSCRIPTION, first.siteId(), first.registrationId(),
                 first.protocol(), instant.toEpochMilli(), null, null, null, "property deletion lost subscription");
-            return new DeletionBatch(List.of(stale), true);
+            return new DeletionBatch(List.of(stale), true, false);
         }
     }
 
-    private List<DeviceSignalIngestResult> deleteInTransaction(List<Deletion> controls, SubscriptionPermit permit,
-                                                               BooleanSupplier admission, Instant instant) {
-        // Lock the full bounded set before touching any registration, lease or event rows.
+    private DeletionBatch deleteInTransaction(List<Deletion> controls, SubscriptionPermit permit,
+                                              BooleanSupplier admission, Instant instant) {
+        // Validate the entire delivery against the originally locked revisions. Only advances
+        // made by earlier controls in this same transaction can move a sibling's expected version.
+        var original = new HashMap<String, EventSourceStateRow>();
         controls.stream().map(Deletion::fingerprint).distinct().sorted()
-            .forEach(key -> store.findSourceByFingerprintForUpdate(permit.siteId(), key));
+            .forEach(key -> store.findSourceByFingerprintForUpdate(permit.siteId(), key)
+                .ifPresent(row -> original.put(key, row)));
         var results = new ArrayList<DeviceSignalIngestResult>();
-        var applied = new HashMap<DeletionKey, DeviceSignalIngestResult>();
+        var advances = new HashMap<String, Long>();
+        boolean rotate = false;
         for (var deletion : controls) {
-            var key = new DeletionKey(deletion.fingerprint(), deletion.order());
-            var prior = applied.get(key);
-            if (prior != null) {
-                results.add(DeviceSignalIngestResult.duplicate(null, prior.sourceId(), null, null, prior.captureEpoch()));
-                continue;
+            var key = deletion.fingerprint();
+            var initial = original.get(key);
+            DeviceSignalIngestResult result;
+            if (initial == null || initial.stateVersion() != deletion.stateVersion()) {
+                result = reject(DeviceEventDiagnosticCode.UNORDERED_INPUT, permit.siteId(), permit.registrationId(),
+                    DeviceEventProtocolEnum.ONVIF, instant.toEpochMilli(), null, null, null,
+                    "source advanced before deletion batch");
+            } else {
+                long expected = initial.stateVersion() + advances.getOrDefault(key, 0L);
+                result = recordGapInTransaction(deletion.control(), null, key, instant.toEpochMilli(),
+                    instant, permit, admission, expected, deletion.order());
+                if (result.status() == DeviceSignalIngestResult.Status.ACCEPTED) {
+                    advances.merge(key, 1L, Long::sum);
+                    rotate |= DeviceEventStateMachine.CONTINUITY_LIVE.equals(initial.continuity());
+                }
             }
-            var result = recordGapInTransaction(deletion.control(), null, deletion.fingerprint(),
-                instant.toEpochMilli(), instant, permit, admission, deletion.stateVersion(), deletion.order());
-            if (result.status() == DeviceSignalIngestResult.Status.ACCEPTED) {
-                applied.put(key, result);
-            } else if (results.isEmpty()) {
+            if (results.isEmpty() && result.status() != DeviceSignalIngestResult.Status.ACCEPTED) {
                 // An ineffective first control must not consume the rest of the pull.
-                return List.of(result);
+                return new DeletionBatch(List.of(result), false, false);
             }
             results.add(result);
         }
-        // All before-commit admission checks must precede the one compare-and-set for this pull.
-        rotateBeforeCommit(permit);
-        return List.copyOf(results);
+        // Updating proof in an existing gap does not create another interruption or fence siblings.
+        if (rotate) {
+            rotateBeforeCommit(permit);
+        }
+        return new DeletionBatch(List.copyOf(results), false, rotate);
     }
-
-    private record DeletionKey(String fingerprint, ObservationOrder order) {}
 
     // -------------------------------------------------------------------------
     // Read-only DTO queries for PR-5 (never leaks repository row types)

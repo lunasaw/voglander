@@ -11,6 +11,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import io.github.lunasaw.voglander.common.enums.event.DeviceEventGapReasonEnum;
@@ -346,6 +348,109 @@ class OnvifSystemCollectorTest extends OnvifCollectionFixture {
 
     private OnvifPullPoint.Notice activated(String rule) {
         return cell(rule, START.toString(), "Changed", "1", "1", "seq-a", rule);
+    }
+
+    private OnvifPullPoint.Notice ordered(String strategy, int order, String movement) {
+        boolean sequence = !"on1-time".equals(strategy);
+        var notice = cell("gate", START.plusSeconds(order).toString(), movement == null ? "Deleted" : "Changed",
+            movement == null ? null : "1", sequence ? Integer.toString(order) : null, sequence ? "seq-a" : null, movement);
+        return "id1".equals(strategy)
+            ? append(notice, pair("NotificationId", "notice-" + order), pair("NotificationScope", "device-notices"))
+            : notice;
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"on1-seq/same", "id1/same", "on1-time/same", "on1-seq/next", "id1/next", "on1-time/next"})
+    void laterDeletionOnAnInterruptedPropertyFencesStaleActivations(String scenario) {
+        String strategy = scenario.substring(0, scenario.indexOf('/'));
+        configure(target(rule(strategy), null));
+        try (var task = loop()) {
+            task.cycle();
+            var a = ordered(strategy, 1, "A");
+            var first = ordered(strategy, 2, null);
+            var last = ordered(strategy, 5, null);
+            var same = scenario.endsWith("/same");
+            transport.batch = new Batch(lifetime(50), same ? List.of(a, first, last) : List.of(a, first), List.of());
+            task.cycle();
+            if (!same) {
+                elapse(1);
+                transport.batch = new Batch(lifetime(49), List.of(last), List.of());
+                task.cycle();
+            }
+            var prior = db.queryForList("SELECT * FROM tb_event");
+            transport.batch = new Batch(lifetime(48), List.of(last, first, ordered(strategy, 4, "B")), List.of());
+            task.cycle();
+            assertAll(
+                () -> assertEquals(Phase.ACTIVE, task.health().phase()),
+                () -> assertEquals(1, count("tb_event_source_state WHERE capture_epoch=2 AND continuity='GAP' "
+                    + "AND gap_reason='DELETED' AND state_version=3")),
+                () -> assertEquals(time.formatUtc30(START.plusSeconds(5)),
+                    db.queryForObject("SELECT last_order_at FROM tb_event_source_state", String.class)),
+                () -> assertEquals("on1-time".equals(strategy) ? null : "5",
+                    db.queryForObject("SELECT last_sequence FROM tb_event_source_state", String.class)),
+                () -> assertEquals(1, count("tb_event_subscription_lease WHERE subscription_epoch=2 AND lease_state='ACTIVE'")),
+                () -> assertEquals(2, transport.calls.stream().filter("sync"::equals).count()),
+                () -> assertEquals(prior, db.queryForList("SELECT * FROM tb_event")),
+                () -> assertEquals(1, count("tb_event WHERE status='UNKNOWN' AND revision=2 AND ended_at IS NULL")),
+                () -> assertEquals(1, count("tb_event_signal")),
+                () -> assertEquals(2, published.size()));
+            transport.batch = new Batch(lifetime(47), List.of(ordered(strategy, 6, "C")), List.of());
+            task.cycle();
+            assertEquals(1, count("tb_event WHERE status='ACTIVE' AND revision=1"));
+            assertEquals(2, count("tb_event_signal"));
+            assertEquals(3, published.size());
+        }
+    }
+
+    @Test
+    void aRepeatedDeletionAdvancesOnlyTheInterruptedPropertyWithoutDiscardingItsSiblings() {
+        try (var task = loop()) {
+            task.cycle();
+            transport.batch = new Batch(lifetime(50), List.of(activated("a"), activated("b"), activated("c"),
+                deleted("a", "2"), deleted("a", "7"), deleted("a", "4"), deleted("b", "2"),
+                deleted("b", "5"), deleted("b", "5")), List.of());
+            task.cycle();
+            assertEquals(2, count("tb_event_source_state WHERE capture_epoch=2 AND last_sequence IN ('5','7')"));
+            var gap = db.queryForList("SELECT source_id,gap_at,gap_reason,capture_epoch FROM tb_event_source_state "
+                + "WHERE continuity='GAP' ORDER BY source_id");
+            elapse(1);
+            transport.batch = new Batch(lifetime(49), List.of(deleted("a", "8"), deleted("a", "8"),
+                cell("b", null, "Changed", "1", "4", "seq-a", "old"),
+                cell("c", START.plusSeconds(3).toString(), "Changed", "0", "3", "seq-a", "c")), List.of());
+            task.cycle();
+            assertEquals(gap, db.queryForList("SELECT source_id,gap_at,gap_reason,capture_epoch FROM tb_event_source_state "
+                + "WHERE continuity='GAP' ORDER BY source_id"));
+            assertEquals(1, count("tb_event_source_state WHERE last_sequence='8' AND state_version=4"));
+            assertEquals(1, count("tb_event_source_state WHERE last_sequence='5' AND state_version=3"));
+            assertEquals(2, count("tb_event WHERE status='UNKNOWN' AND revision=2"));
+            assertEquals(1, count("tb_event WHERE status='ENDED' AND revision=2"));
+            assertEquals(4, count("tb_event_signal"));
+            assertEquals(6, published.size());
+            assertEquals(2, transport.calls.stream().filter("sync"::equals).count());
+        }
+    }
+
+    @Test
+    void aPropertyCannotForgetANewerDeletionAfterOwnershipChanges() {
+        try (var first = loop()) {
+            first.cycle();
+            transport.batch = new Batch(lifetime(50), List.of(activated("a")), List.of());
+            first.cycle();
+        }
+        var gap = db.queryForList("SELECT gap_at,gap_reason,capture_epoch FROM tb_event_source_state");
+        elapse(1);
+        try (var next = loop()) {
+            next.cycle();
+            transport.batch = new Batch(lifetime(49), List.of(deleted("a", "7"),
+                cell("a", null, "Changed", "1", "4", "seq-a", "old")), List.of());
+            next.cycle();
+            assertEquals(Phase.ACTIVE, next.health().phase());
+            assertEquals(gap, db.queryForList("SELECT gap_at,gap_reason,capture_epoch FROM tb_event_source_state"));
+            assertEquals(1, count("tb_event_source_state WHERE last_sequence='7' AND state_version=3"));
+            assertEquals(1, count("tb_event"));
+            assertEquals(1, count("tb_event_signal"));
+            assertEquals(2, published.size());
+        }
     }
 
     @Test

@@ -188,19 +188,36 @@ public class DeviceEventStateMachine {
         if (gapReason == null || gapAt == null) {
             return TransitionPlan.rejected(DeviceEventDiagnosticCode.SOURCE_DRIFT, "gapReason and gapAt are required");
         }
-        // Idempotent duplicate check: already transitioned from expectedCaptureEpoch into GAP with same reason.
-        if (CONTINUITY_GAP.equals(existingSource.continuity())
-                && existingSource.captureEpoch() == expectedCaptureEpoch + 1
-                && gapReason.name().equals(existingSource.gapReason())) {
-            return TransitionPlan.duplicateGap(existingSource.captureEpoch());
-        }
-        if (existingSource.captureEpoch() != expectedCaptureEpoch) {
+        boolean interrupted = CONTINUITY_GAP.equals(existingSource.continuity());
+        if (interrupted) {
+            if (existingSource.captureEpoch() != expectedCaptureEpoch + 1 || activeEvent != null) {
+                return TransitionPlan.rejected(DeviceEventDiagnosticCode.STALE_SUBSCRIPTION,
+                    "gap control is outside the interrupted generation");
+            }
+            if (gapReason != DeviceEventGapReasonEnum.DELETED || order == null) {
+                return gapReason.name().equals(existingSource.gapReason())
+                    ? TransitionPlan.duplicateGap(existingSource.captureEpoch())
+                    : TransitionPlan.rejected(DeviceEventDiagnosticCode.STALE_SUBSCRIPTION,
+                        "another control already interrupted this generation");
+            }
+            // A later property deletion is ordering evidence within the same interruption. A second
+            // notification can have been decoded against the pre-transaction version of this source.
+            var previous = new ObservationOrder(existingSource.lastSequence(), existingSource.sequenceScope(),
+                existingSource.lastOrderAt());
+            boolean sameSequence = previous.sequence() != null && order.sequence() != null
+                && Objects.equals(previous.sequenceScope(), order.sequenceScope());
+            if (sameSequence ? previous.sequence().equals(order.sequence())
+                    : previous.occurredAt() != null && previous.occurredAt().equals(order.occurredAt())) {
+                return TransitionPlan.duplicateGap(existingSource.captureEpoch());
+            }
+            if (compareAgainstWatermark(previous.sequence(), previous.sequenceScope(), previous.occurredAt(),
+                    order.sequence(), order.sequenceScope(), order.occurredAt()) != OrderComparison.NEWER) {
+                return TransitionPlan.rejected(DeviceEventDiagnosticCode.UNORDERED_INPUT,
+                    "deletion does not advance the interrupted source");
+            }
+        } else if (existingSource.captureEpoch() != expectedCaptureEpoch) {
             return TransitionPlan.rejected(DeviceEventDiagnosticCode.STALE_SUBSCRIPTION,
                 "stale capture_epoch on gap control");
-        }
-        if (CONTINUITY_GAP.equals(existingSource.continuity())) {
-            return TransitionPlan.rejected(DeviceEventDiagnosticCode.STALE_SUBSCRIPTION,
-                "source is already in GAP for current epoch");
         }
 
         EventSourceStateRow nextSource = new EventSourceStateRow(
@@ -218,12 +235,12 @@ public class DeviceEventStateMachine {
             existingSource.dedupStrategy(),
             CONTINUITY_GAP,
             null,
-            existingSource.captureEpoch() + 1,
+            interrupted ? existingSource.captureEpoch() : existingSource.captureEpoch() + 1,
             order == null ? existingSource.lastSequence() : order.sequence(),
             order == null ? existingSource.sequenceScope() : order.sequenceScope(),
             order == null ? existingSource.lastOrderAt() : order.occurredAt(),
-            gapReason.name(),
-            gapAt,
+            interrupted ? existingSource.gapReason() : gapReason.name(),
+            interrupted ? existingSource.gapAt() : gapAt,
             existingSource.stateVersion() + 1,
             gapAt
         );
@@ -465,6 +482,13 @@ public class DeviceEventStateMachine {
             if (!canResumeUnknownByCrossGapSequence(correlatedUnknown, sig)) {
                 return TransitionPlan.rejected(DeviceEventDiagnosticCode.UNORDERED_INPUT,
                     "resuming UNKNOWN event requires correlation_key and cross-gap reset-safe sequence");
+            }
+            // A matching movement can establish identity, but cannot make an activation
+            // older than the latest confirmed removal of this property current again.
+            if (DeviceEventGapReasonEnum.DELETED.name().equals(existingSource.gapReason())
+                    && isStaleAfterGap(existingSource, sig)) {
+                return TransitionPlan.rejected(DeviceEventDiagnosticCode.UNORDERED_INPUT,
+                    "activation predates the property deletion");
             }
             String sourceId = existingSource.sourceId();
             TimeAdvance observed = computeActiveTimeAdvance(correlatedUnknown, sig.occurredAt());
