@@ -88,6 +88,10 @@ final class SqliteTestSchema {
             "db/migration/sqlite/1.0.48-event-platform-prerequisites.sql",
             "db/migration/sqlite/1.0.49-device-events.sql");
         assertEquals(59, names.size(), "新增或移除权威业务表时须复核迁移范围");
+        Set<String> leases = tablesFrom("db/migration/sqlite/1.0.51-event-subscription-lease.sql");
+        assertEquals(Set.of("tb_event_subscription_lease"), leases);
+        names.addAll(leases);
+        assertEquals(60, names.size(), "系统订阅独立于原 59 张表");
         return names;
     }
 }
