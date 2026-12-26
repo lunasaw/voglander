@@ -98,8 +98,10 @@ public class EventSubscriptionLeaseStore {
             return false;
         }
         boolean takeover = !expected.currentAt(now);
+        boolean deletion = !takeover && expected.state() == State.ACTIVE && next.equals(expected.afterDeletion());
         if (takeover ? next.generation() != Math.incrementExact(expected.generation()) || next.state() != State.GAPPING
-                : !next.holderNodeId().equals(expected.holderNodeId()) || next.generation() != expected.generation()) {
+                : !next.holderNodeId().equals(expected.holderNodeId())
+                    || next.generation() != expected.generation() && !deletion) {
             return false;
         }
         String condition = takeover ? " AND (lease_state='RELEASED' OR lease_until<=?)" : " AND lease_until>?";

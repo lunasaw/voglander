@@ -37,6 +37,7 @@ import io.github.lunasaw.voglander.client.service.event.EventSourceRegistry;
 import io.github.lunasaw.voglander.common.enums.event.DeviceEventDedupStrategyEnum;
 import io.github.lunasaw.voglander.common.enums.event.DeviceEventDiagnosticCode;
 import io.github.lunasaw.voglander.common.enums.event.DeviceEventModeEnum;
+import io.github.lunasaw.voglander.common.enums.event.DeviceEventGapReasonEnum;
 import io.github.lunasaw.voglander.common.enums.event.DeviceEventProtocolEnum;
 import io.github.lunasaw.voglander.common.enums.event.DeviceEventSignalOutcomeEnum;
 import io.github.lunasaw.voglander.common.enums.event.DeviceEventStatusEnum;
@@ -219,6 +220,10 @@ public class DeviceEventManager implements DeviceSignalIngestPort {
         String targetSourceId = gapControl.sourceId();
         String targetFingerprint = null;
         if (targetSourceId != null) {
+            if (gapControl.gapReason() == DeviceEventGapReasonEnum.DELETED) {
+                return reject(DeviceEventDiagnosticCode.SOURCE_DRIFT, gapControl.siteId(), gapControl.registrationId(),
+                    gapControl.protocol(), gapMs, null, null, null, "Deleted requires the complete property identity");
+            }
             if (!codec.isValidId32(targetSourceId)) {
                 return reject(DeviceEventDiagnosticCode.SOURCE_DRIFT, gapControl.siteId(), gapControl.registrationId(),
                     gapControl.protocol(), gapMs, null, null, null, "sourceId must be 32-char lowercase hex");
@@ -802,6 +807,17 @@ public class DeviceEventManager implements DeviceSignalIngestPort {
 
         applySourceAction(plan, existingSource);
         applyEventAction(plan);
+        if (gapControl.gapReason() == DeviceEventGapReasonEnum.DELETED) {
+            // Ordered after requireSubscription's beforeCommit check. A failed fence rolls back both updates.
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void beforeCommit(boolean readOnly) {
+                    if (!sourceRegistry.rotateAfterDeletion(permit)) {
+                        throw new SubscriptionLostException();
+                    }
+                }
+            });
+        }
 
         if (plan.publicChangeType() != null && plan.nextEvent() != null) {
             EventSourceStateRow src = plan.nextSource();

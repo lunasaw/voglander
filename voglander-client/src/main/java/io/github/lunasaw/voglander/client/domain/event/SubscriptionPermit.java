@@ -47,6 +47,16 @@ public record SubscriptionPermit(
         return Long.toString(generation);
     }
 
+    /** A Deleted control changes delivery generation, without fabricating a device-wide outage. */
+    public SubscriptionPermit afterDeletion() {
+        if (state != State.ACTIVE) {
+            throw new IllegalStateException("Property deletion requires an active lease");
+        }
+        return new SubscriptionPermit(siteId, registrationId, deviceId, holderNodeId,
+            Math.incrementExact(generation), Math.incrementExact(version), authVersion, expiresAt, state, topicMask,
+            policyDigest, gapReason);
+    }
+
     public boolean currentAt(Instant now) {
         return state != State.RELEASED && now.isBefore(expiresAt);
     }

@@ -254,6 +254,50 @@ class OnvifSubscriptionManagerTest {
     }
 
     @Test
+    void deletionIsExactFencedAndCannotBeReplayedOnAReactivatedRule() {
+        var old = active(first);
+        var a = ingest(first, old, "one", 1);
+        var b = ingest(first, old, "two", 1);
+        var control = DeviceSignalGapControl.builder().siteId("site").registrationId(device.registrationId())
+            .deviceId(CAMERA).authVersion(device.authVersion()).expectedCaptureEpoch(1L)
+            .topicNamespaceUri(DeviceEventCanonicalCodec.ONVIF_TOPICS_NAMESPACE)
+            .topicLocalPath(DeviceEventCanonicalCodec.ONVIF_TOPIC_CELL_MOTION).propertyName("IsMotion")
+            .stableSources(List.of(new NameValuePair("Rule", "one"))).subscriptionEpoch(old.epoch())
+            .gapReason(DeviceEventGapReasonEnum.DELETED).gapAt(EventUtcTimestamps.format(databaseTime.get()));
+        assertEquals(Status.REJECTED, first.writer.recordGapSubscribed(
+            control.sourceId(b.sourceId()).build(), old, () -> true).status());
+        assertEquals(2, count("tb_event WHERE status='ACTIVE'"));
+        var exact = control.sourceId(null).build();
+        var deleted = first.writer.recordGapSubscribed(exact, old, () -> true);
+        assertEquals(Status.ACCEPTED, deleted.status(), deleted.reason());
+        assertEquals("UNKNOWN", first.events.findEventById(a.eventId()).orElseThrow().status());
+        assertEquals("ACTIVE", first.events.findEventById(b.eventId()).orElseThrow().status());
+        assertEquals(2, count("tb_event_signal"));
+        assertFalse(first.owner.current(old));
+        var next = first.leases.lock(device.siteId(), device.registrationId()).orElseThrow();
+        assertEquals(old.generation() + 1, next.generation());
+        assertEquals(old.version() + 1, next.version());
+        assertEquals(State.ACTIVE, next.state());
+        assertEquals(old.topicMask(), next.topicMask());
+        stale(ingest(first, old, "one", 2));
+        databaseTime.set(START.plusSeconds(1));
+        assertEquals(Status.ACCEPTED, ingest(first, next, "one", 2).status());
+        stale(first.writer.recordGapSubscribed(exact, old, () -> true));
+        assertEquals(2, count("tb_event WHERE status='ACTIVE'"));
+        assertEquals(3, count("tb_event_signal"));
+    }
+
+    @Test
+    void expiredNodeMayNotReturnPartialProgressEvenWhenLiveRowsRemain() {
+        var held = active(first);
+        ingest(first, held, "one", 1);
+        var closing = first.owner.interrupt(held, DeviceEventGapReasonEnum.OFFLINE).orElseThrow();
+        databaseTime.set(closing.expiresAt());
+        assertTrue(first.owner.advance(closing, 4, false).isEmpty());
+        assertEquals(1, count("tb_event WHERE status='ACTIVE'"));
+    }
+
+    @Test
     void offlineCleanupFencesChildrenAndCrashRecoveryCanDrainRetiredRegistrations() {
         var child = first.registry.syncChannelRegistration("ONVIF", CAMERA, "input", "child");
         var lease = active(first);

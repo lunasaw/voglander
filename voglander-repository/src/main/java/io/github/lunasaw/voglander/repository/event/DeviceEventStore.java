@@ -298,6 +298,11 @@ public class DeviceEventStore {
     // Source operations (tb_event_source_state)
     // -------------------------------------------------------------------------
 
+    public Optional<EventSourceStateRow> findSourceByFingerprint(String siteId, String sourceFingerprint) {
+        return jdbc.query(SELECT_SOURCE + " WHERE site_id = ? AND source_fingerprint = ?",
+            SOURCE_MAPPER, siteId, sourceFingerprint).stream().findFirst();
+    }
+
     public Optional<EventSourceStateRow> findSourceByFingerprintForUpdate(String siteId, String sourceFingerprint) {
         return jdbc.query(
             SELECT_SOURCE + " WHERE site_id = ? AND source_fingerprint = ?" + forUpdateClause(),

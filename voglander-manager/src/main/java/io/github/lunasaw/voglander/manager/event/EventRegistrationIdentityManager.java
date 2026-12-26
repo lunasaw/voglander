@@ -182,6 +182,16 @@ public class EventRegistrationIdentityManager implements EventSourceRegistry, Ap
             .map(row -> new SubscriptionWrite.Window(row.epoch(), subscriptions.databaseNow(), row.expiresAt()));
     }
 
+    @Override
+    public boolean rotateAfterDeletion(SubscriptionPermit permit) {
+        if (permit == null || subscriptions == null || permit.state() != SubscriptionPermit.State.ACTIVE
+                || !TransactionSynchronizationManager.isActualTransactionActive() || !instanceId.equals(permit.holderNodeId())) {
+            return false;
+        }
+        Instant now = subscriptions.databaseNow();
+        return permit.currentAt(now) && subscriptions.replace(permit, permit.afterDeletion(), now);
+    }
+
     private static boolean supports(SubscriptionPermit lease, String topic) {
         return DeviceEventCanonicalCodec.ONVIF_TOPIC_CELL_MOTION.equals(topic) && (lease.topicMask() & 1) != 0
             || DeviceEventCanonicalCodec.ONVIF_TOPIC_VIDEO_SOURCE_MOTION.equals(topic) && (lease.topicMask() & 2) != 0;

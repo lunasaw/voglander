@@ -39,6 +39,26 @@ public class OnvifSubscriptionManager {
         this.writer = writer;
     }
 
+    /** Read the observation generation for the next notification. The writer rechecks under lock. */
+    public record Position(long captureEpoch, boolean gap, String sequenceScope, String sequence, String orderAt) {}
+
+    public Position position(SubscriptionPermit token, String fingerprint) {
+        if (!local(token) || token.state() != State.ACTIVE || fingerprint == null || !fingerprint.matches("[a-f0-9]{64}")) {
+            throw new IllegalArgumentException("Observation lookup requires exact identity");
+        }
+        var existing = events.findSourceByFingerprint(token.siteId(), fingerprint);
+        if (existing.isEmpty()) {
+            return new Position(1, false, null, null, null);
+        }
+        var row = existing.get();
+        if (!token.registrationId().equals(row.registrationId()) || !token.deviceId().equals(row.deviceId())
+                || !"ONVIF".equals(row.protocol())) {
+            throw new IllegalStateException("Observation registration mismatch");
+        }
+        return new Position(row.captureEpoch(), "GAP".equals(row.continuity()), row.sequenceScope(),
+            row.lastSequence(), row.lastOrderAt());
+    }
+
     public Optional<SubscriptionPermit> claim(ResolvedEventSource device, String policy, Duration ttl) {
         if (device == null || !"ONVIF".equals(device.protocol()) || device.channelId() != null
                 || device.status() != RegistrationStatus.ACTIVE || policy == null
@@ -126,12 +146,13 @@ public class OnvifSubscriptionManager {
             if (!owns(token, state == State.ACTIVE || state == State.STARTING)) {
                 return Optional.empty();
             }
-            if (token.state() == State.GAPPING && leases.outstanding(token).isPresent()) {
-                return Optional.of(token);
-            }
+            boolean pending = token.state() == State.GAPPING && leases.outstanding(token).isPresent();
             Instant now = leases.databaseNow();
             if (!token.currentAt(now)) {
                 return Optional.empty();
+            }
+            if (pending) {
+                return Optional.of(token);
             }
             Instant until = state == State.RELEASED ? now : ttl == null ? token.expiresAt() : now.plus(ttl);
             var next = new SubscriptionPermit(token.siteId(), token.registrationId(), token.deviceId(),

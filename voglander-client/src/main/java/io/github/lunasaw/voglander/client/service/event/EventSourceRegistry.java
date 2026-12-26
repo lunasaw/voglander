@@ -4,10 +4,11 @@ import java.util.Optional;
 
 import io.github.lunasaw.voglander.client.domain.event.ActiveSubscription;
 import io.github.lunasaw.voglander.client.domain.event.ResolvedEventSource;
+import io.github.lunasaw.voglander.client.domain.event.SubscriptionPermit;
 import io.github.lunasaw.voglander.client.domain.event.SubscriptionWrite;
 
 /**
- * Read-only registry contract for site identity, generational device/channel registration identity,
+ * Registry contract for site identity, generational device/channel registration identity,
  * frozen device timezone, and active system-level subscription leases.
  */
 public interface EventSourceRegistry {
@@ -50,5 +51,10 @@ public interface EventSourceRegistry {
     /** Only the trusted formal adapter has a permit. The default registry grants no write authority. */
     default Optional<SubscriptionWrite.Window> authorizeSubscription(SubscriptionWrite write) {
         return Optional.empty();
+    }
+
+    /** Fence earlier deliveries atomically with a confirmed property deletion in the current transaction. */
+    default boolean rotateAfterDeletion(SubscriptionPermit permit) {
+        return false;
     }
 }
