@@ -43,6 +43,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.transaction.CannotCreateTransactionException;
 
 import io.github.lunasaw.voglander.client.domain.event.ActiveSubscription;
+import io.github.lunasaw.voglander.client.domain.event.SubscriptionWrite;
 import io.github.lunasaw.voglander.client.domain.event.DeviceEventDTO;
 import io.github.lunasaw.voglander.client.domain.event.DeviceEventPageDTO;
 import io.github.lunasaw.voglander.client.domain.event.DeviceEventQueryDTO;
@@ -160,6 +161,14 @@ class DeviceEventStateMachineAndTxTest {
         }
 
         @Override
+        public Optional<SubscriptionWrite.Window> authorizeSubscription(SubscriptionWrite write) {
+            ActiveSubscription fixture = write.lookup() instanceof SubscriptionWrite.StoredSource stored
+                ? leases.getOrDefault(stored.sourceId(), wildcardLease) : wildcardLease;
+            return Optional.ofNullable(fixture).map(lease -> new SubscriptionWrite.Window(
+                lease.subscriptionEpoch(), write.processingTime(), lease.leaseExpiresAt()));
+        }
+
+        @Override
         public Optional<ActiveSubscription> currentSubscription(String sourceId) {
             ActiveSubscription exact = leases.get(sourceId);
             if (exact != null) {
@@ -211,6 +220,40 @@ class DeviceEventStateMachineAndTxTest {
         gbChannelReg = regManager.syncChannelRegistration("GB28181", GB_DEV, GB_CH, "fp-gb-ch");
         regManager.syncDeviceRegistration("ONVIF", ONVIF_DEV, "fp-onvif-dev", ZoneId.of("UTC"));
         onvifChannelReg = regManager.syncChannelRegistration("ONVIF", ONVIF_DEV, ONVIF_CH, "fp-onvif-ch");
+    }
+
+    private DeviceSignal delayedObservation() {
+        return onvifSignal(DeviceEventCanonicalCodec.ONVIF_TOPIC_CELL_MOTION, "IsMotion",
+            List.of(new NameValuePair("Rule", "entrance")), DeviceSignalTypeEnum.ACTIVE, true, "Changed",
+            DeviceEventDedupStrategyEnum.ON1_SEQ, "10", "scope-ep1", "2026-12-25T09:59:57Z",
+            "2026-12-25T09:59:57.000000000Z", 1L, "sub-epoch-1", "movement", false);
+    }
+
+    @Test
+    void delayedObservationCannotEnterAtTheExactLeaseExpiryEvenIfReceivedEarlier() {
+        registry.setWildcardLease("sub-epoch-1", BASE_NOW);
+        var rejected = manager.ingest(delayedObservation());
+        assertEquals(DeviceSignalIngestResult.Status.REJECTED, rejected.status());
+        assertEquals(DeviceEventDiagnosticCode.STALE_SUBSCRIPTION, rejected.diagnosticCode());
+        for (String name : List.of("tb_event_source_state", "tb_event", "tb_event_signal")) {
+            assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM " + name, Integer.class));
+        }
+        assertTrue(committedEvents.isEmpty());
+    }
+
+    @Test
+    void unownedGapCannotCloseAnActiveObservationDuringTakeover() {
+        var initial = manager.ingest(delayedObservation());
+        assertEquals(DeviceSignalIngestResult.Status.ACCEPTED, initial.status());
+        registry.clearLeases();
+        var rejected = manager.recordGap(DeviceSignalGapControl.builder().siteId(SITE_ID)
+            .deviceId(ONVIF_DEV).channelId(ONVIF_CH).registrationId(onvifChannelReg.registrationId())
+            .channelRegistrationId(onvifChannelReg.channelRegistrationId()).authVersion(onvifChannelReg.authVersion())
+            .sourceId(initial.sourceId()).expectedCaptureEpoch(1L).subscriptionEpoch("sub-epoch-1")
+            .gapReason(DeviceEventGapReasonEnum.OFFLINE).gapAt("2026-12-25T10:00:00.000000000Z").build());
+        assertEquals(DeviceEventDiagnosticCode.STALE_SUBSCRIPTION, rejected.diagnosticCode());
+        assertEquals("ACTIVE", store.findEventById(initial.eventId()).orElseThrow().status());
+        assertEquals(1, committedEvents.size());
     }
 
     @Test
@@ -520,7 +563,7 @@ class DeviceEventStateMachineAndTxTest {
             .deviceId(ONVIF_DEV).channelId(ONVIF_CH)
             .registrationId(onvifChannelReg.registrationId()).channelRegistrationId(onvifChannelReg.channelRegistrationId())
             .authVersion(onvifChannelReg.authVersion())
-            .sourceId(sourceId).expectedCaptureEpoch(1L)
+            .sourceId(sourceId).expectedCaptureEpoch(1L).subscriptionEpoch("sub-epoch-1")
             .gapReason(DeviceEventGapReasonEnum.OFFLINE)
             .gapAt("2026-12-25T10:00:05.000000000Z")
             .build();
@@ -621,7 +664,7 @@ class DeviceEventStateMachineAndTxTest {
             .deviceId(ONVIF_DEV).channelId(ONVIF_CH)
             .registrationId(onvifChannelReg.registrationId()).channelRegistrationId(onvifChannelReg.channelRegistrationId())
             .authVersion(onvifChannelReg.authVersion())
-            .sourceId(c1.sourceId()).expectedCaptureEpoch(1L)
+            .sourceId(c1.sourceId()).expectedCaptureEpoch(1L).subscriptionEpoch("sub-epoch-1")
             .gapReason(DeviceEventGapReasonEnum.OBSERVATION_GAP)
             .gapAt("2026-12-25T10:00:02.000000000Z").build());
         registry.setLease(c1.sourceId(), "sub-epoch-e20", BASE_NOW.plusSeconds(3600));
@@ -653,7 +696,7 @@ class DeviceEventStateMachineAndTxTest {
             .deviceId(ONVIF_DEV).channelId(ONVIF_CH)
             .registrationId(onvifChannelReg.registrationId()).channelRegistrationId(onvifChannelReg.channelRegistrationId())
             .authVersion(onvifChannelReg.authVersion())
-            .sourceId(c2.sourceId()).expectedCaptureEpoch(1L)
+            .sourceId(c2.sourceId()).expectedCaptureEpoch(1L).subscriptionEpoch("sub-epoch-1")
             .gapReason(DeviceEventGapReasonEnum.OBSERVATION_GAP)
             .gapAt("2026-12-25T10:00:02.000000000Z").build());
         registry.setLease(c2.sourceId(), "sub-epoch-e20b", BASE_NOW.plusSeconds(3600));
@@ -972,7 +1015,7 @@ class DeviceEventStateMachineAndTxTest {
             .deviceId(ONVIF_DEV).channelId(ONVIF_CH)
             .registrationId(onvifChannelReg.registrationId()).channelRegistrationId(onvifChannelReg.channelRegistrationId())
             .authVersion(onvifChannelReg.authVersion())
-            .sourceId(sourceId).expectedCaptureEpoch(1L)
+            .sourceId(sourceId).expectedCaptureEpoch(1L).subscriptionEpoch("sub-epoch-1")
             .gapReason(DeviceEventGapReasonEnum.OBSERVATION_GAP)
             .gapAt("2026-12-25T10:00:02.000000000Z").build());
         registry.setLease(sourceId, "sub-epoch-2", BASE_NOW.plusSeconds(3600));

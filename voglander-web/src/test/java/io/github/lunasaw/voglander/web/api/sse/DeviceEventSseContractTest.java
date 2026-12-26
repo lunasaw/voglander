@@ -66,6 +66,7 @@ import io.github.lunasaw.gbproxy.server.api.ingress.GbRegistrationSession;
 import io.github.lunasaw.sipgateway.core.config.GatewayProperties;
 import io.github.lunasaw.sipgateway.gb28181.forwarder.Gb28181EventForwarder;
 import io.github.lunasaw.voglander.client.domain.event.ActiveSubscription;
+import io.github.lunasaw.voglander.client.domain.event.SubscriptionWrite;
 import io.github.lunasaw.voglander.client.domain.event.DeviceSignal.NameValuePair;
 import io.github.lunasaw.voglander.client.domain.event.DeviceSignal;
 import io.github.lunasaw.voglander.client.domain.event.DeviceSignalIngestResult;
@@ -240,6 +241,13 @@ class DeviceEventSseContractTest {
         @Override
         public Optional<ResolvedEventSource> resolveCurrentEventSource(String protocol, String deviceId, String channelId) {
             return delegate.resolveCurrentEventSource(protocol, deviceId, channelId);
+        }
+
+        @Override
+        public Optional<SubscriptionWrite.Window> authorizeSubscription(SubscriptionWrite write) {
+            ActiveSubscription fixture = wildcardLease;
+            return Optional.ofNullable(fixture).map(lease -> new SubscriptionWrite.Window(
+                lease.subscriptionEpoch(), write.processingTime(), lease.leaseExpiresAt()));
         }
 
         @Override

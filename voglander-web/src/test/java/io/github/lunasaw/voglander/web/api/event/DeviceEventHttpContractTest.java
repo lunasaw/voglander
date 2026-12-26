@@ -36,6 +36,7 @@ import java.util.UUID;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.lunasaw.voglander.client.domain.event.ActiveSubscription;
+import io.github.lunasaw.voglander.client.domain.event.SubscriptionWrite;
 import io.github.lunasaw.voglander.client.domain.event.DeviceSignal;
 import io.github.lunasaw.voglander.client.domain.event.DeviceSignal.NameValuePair;
 import io.github.lunasaw.voglander.client.domain.event.DeviceSignalIngestResult;
@@ -164,6 +165,13 @@ class DeviceEventHttpContractTest {
         @Override
         public Optional<ResolvedEventSource> resolveCurrentEventSource(String protocol, String deviceId, String channelId) {
             return delegate.resolveCurrentEventSource(protocol, deviceId, channelId);
+        }
+
+        @Override
+        public Optional<SubscriptionWrite.Window> authorizeSubscription(SubscriptionWrite write) {
+            ActiveSubscription fixture = wildcardLease;
+            return Optional.ofNullable(fixture).map(lease -> new SubscriptionWrite.Window(
+                lease.subscriptionEpoch(), write.processingTime(), lease.leaseExpiresAt()));
         }
 
         @Override

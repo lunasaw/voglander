@@ -4,6 +4,7 @@ import java.util.Optional;
 
 import io.github.lunasaw.voglander.client.domain.event.ActiveSubscription;
 import io.github.lunasaw.voglander.client.domain.event.ResolvedEventSource;
+import io.github.lunasaw.voglander.client.domain.event.SubscriptionWrite;
 
 /**
  * Read-only registry contract for site identity, generational device/channel registration identity,
@@ -43,9 +44,11 @@ public interface EventSourceRegistry {
         return Optional.empty();
     }
 
-    /**
-     * Resolves the currently active system-level subscription lease for a source.
-     * Fail-closed ({@link Optional#empty()}) until cross-node ONVIF subscription leases are delivered.
-     */
+    /** Only a persisted source ID can be used for this read-only lookup. */
     Optional<ActiveSubscription> currentSubscription(String sourceId);
+
+    /** Only the trusted formal adapter has a permit. The default registry grants no write authority. */
+    default Optional<SubscriptionWrite.Window> authorizeSubscription(SubscriptionWrite write) {
+        return Optional.empty();
+    }
 }

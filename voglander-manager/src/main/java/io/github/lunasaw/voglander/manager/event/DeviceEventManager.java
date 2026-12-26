@@ -20,7 +20,6 @@ import org.springframework.transaction.TransactionException;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-import io.github.lunasaw.voglander.client.domain.event.ActiveSubscription;
 import io.github.lunasaw.voglander.client.domain.event.DeviceEventDTO;
 import io.github.lunasaw.voglander.client.domain.event.DeviceEventPageDTO;
 import io.github.lunasaw.voglander.client.domain.event.DeviceEventQueryDTO;
@@ -29,6 +28,8 @@ import io.github.lunasaw.voglander.client.domain.event.DeviceSignalGapControl;
 import io.github.lunasaw.voglander.client.domain.event.DeviceSignalIngestResult;
 import io.github.lunasaw.voglander.client.domain.event.RegistrationStatus;
 import io.github.lunasaw.voglander.client.domain.event.ResolvedEventSource;
+import io.github.lunasaw.voglander.client.domain.event.SubscriptionPermit;
+import io.github.lunasaw.voglander.client.domain.event.SubscriptionWrite;
 import io.github.lunasaw.voglander.client.service.event.DeviceSignalIngestPort;
 import io.github.lunasaw.voglander.client.service.event.EventResourceAuthorizer.AuthorizedScope;
 import io.github.lunasaw.voglander.client.service.event.EventResourceAuthorizer.ResourceTarget;
@@ -146,6 +147,11 @@ public class DeviceEventManager implements DeviceSignalIngestPort {
 
     @Override
     public DeviceSignalIngestResult ingestWhileCurrent(DeviceSignal signal, BooleanSupplier admission) {
+        return ingestSubscribed(signal, null, admission);
+    }
+
+    public DeviceSignalIngestResult ingestSubscribed(DeviceSignal signal, SubscriptionPermit permit,
+                                                      BooleanSupplier admission) {
         Objects.requireNonNull(admission, "admission");
         if (signal == null) {
             diagnostics.record(DeviceEventDiagnosticCode.SOURCE_DRIFT, null, null, null,
@@ -162,7 +168,11 @@ public class DeviceEventManager implements DeviceSignalIngestPort {
 
         try {
             return executeWithRetries(() -> store.executeInNewWriteTransaction(
-                () -> ingestInTransaction(signal, precheck, admission)), "signal ingest");
+                () -> ingestInTransaction(signal, precheck, admission, permit)), "signal ingest");
+        } catch (SubscriptionLostException lost) {
+            return reject(DeviceEventDiagnosticCode.STALE_SUBSCRIPTION, signal.siteId(), signal.registrationId(),
+                signal.protocol(), precheck.receivedTimeMs(), null, precheck.normalizedSequence(), precheck.sequenceScope(),
+                "subscription unavailable or expired");
         } catch (IngressLostException lost) {
             return reject(DeviceEventDiagnosticCode.SOURCE_DRIFT, signal.siteId(), signal.registrationId(),
                 signal.protocol(), precheck.receivedTimeMs(), null, precheck.normalizedSequence(), precheck.sequenceScope(),
@@ -172,6 +182,12 @@ public class DeviceEventManager implements DeviceSignalIngestPort {
 
     @Override
     public DeviceSignalIngestResult recordGap(DeviceSignalGapControl gapControl) {
+        return recordGapSubscribed(gapControl, null, () -> true);
+    }
+
+    public DeviceSignalIngestResult recordGapSubscribed(DeviceSignalGapControl gapControl, SubscriptionPermit permit,
+                                                        BooleanSupplier admission) {
+        Objects.requireNonNull(admission, "admission");
         if (gapControl == null) {
             diagnostics.record(DeviceEventDiagnosticCode.SOURCE_DRIFT, null, null, null,
                 clock.millis(), null, null, null, "gapControl is null");
@@ -225,9 +241,14 @@ public class DeviceEventManager implements DeviceSignalIngestPort {
         final String finalSourceId = targetSourceId;
         final String finalFingerprint = targetFingerprint;
         final Instant finalGapInstant = gapInstant;
-        return executeWithRetries(() -> store.executeInNewWriteTransaction(
-            () -> recordGapInTransaction(gapControl, finalSourceId, finalFingerprint, gapMs, finalGapInstant)),
-            "gap control");
+        try {
+            return executeWithRetries(() -> store.executeInNewWriteTransaction(
+                () -> recordGapInTransaction(gapControl, finalSourceId, finalFingerprint, gapMs, finalGapInstant,
+                    permit, admission)), "gap control");
+        } catch (SubscriptionLostException lost) {
+            return reject(DeviceEventDiagnosticCode.STALE_SUBSCRIPTION, gapControl.siteId(), gapControl.registrationId(),
+                gapControl.protocol(), gapMs, null, null, null, "gap subscription unavailable or expired");
+        }
     }
 
     // -------------------------------------------------------------------------
@@ -455,7 +476,29 @@ public class DeviceEventManager implements DeviceSignalIngestPort {
         private static final long serialVersionUID = 1L;
     }
 
-    private DeviceSignalIngestResult ingestInTransaction(DeviceSignal signal, PrecheckResult pre, BooleanSupplier admission) {
+    private static final class SubscriptionLostException extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+    }
+
+    private void requireSubscription(java.util.function.Supplier<SubscriptionWrite> write, String epoch,
+                                     Instant observation, BooleanSupplier admission) {
+        Runnable check = () -> {
+            if (!admission.getAsBoolean() || sourceRegistry.authorizeSubscription(write.get())
+                    .filter(window -> window.allows(epoch, observation)).isEmpty()) {
+                throw new SubscriptionLostException();
+            }
+        };
+        check.run();
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void beforeCommit(boolean readOnly) {
+                check.run();
+            }
+        });
+    }
+
+    private DeviceSignalIngestResult ingestInTransaction(DeviceSignal signal, PrecheckResult pre,
+                                                         BooleanSupplier admission, SubscriptionPermit permit) {
         // 1. Check site configuration (fail-closed if siteId unavailable).
         Optional<String> siteOpt = sourceRegistry.currentSiteId();
         if (siteOpt.isEmpty()) {
@@ -486,17 +529,19 @@ public class DeviceEventManager implements DeviceSignalIngestPort {
         }
         ResolvedEventSource resolved = resolvedOpt.get();
 
-        if (!admission.getAsBoolean()) {
-            throw new IngressLostException();
-        }
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void beforeCommit(boolean readOnly) {
-                if (!admission.getAsBoolean()) {
-                    throw new IngressLostException();
-                }
+        if (signal.protocol() == DeviceEventProtocolEnum.GB28181) {
+            if (!admission.getAsBoolean()) {
+                throw new IngressLostException();
             }
-        });
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void beforeCommit(boolean readOnly) {
+                    if (!admission.getAsBoolean()) {
+                        throw new IngressLostException();
+                    }
+                }
+            });
+        }
 
         // 4. Verify source identity verbatim & immutable dedup_strategy (§14, §15 step 2).
         DeviceEventDedupStrategyEnum effectiveStrategy;
@@ -547,24 +592,16 @@ public class DeviceEventManager implements DeviceSignalIngestPort {
             }
         }
 
-        // 5. Verify ONVIF active subscription lease (§02, §04).
+        // 5. Check both epochs before deduplication. A replay cannot bypass a takeover.
         if (signal.protocol() == DeviceEventProtocolEnum.ONVIF) {
-            String subKey = existingSource != null ? existingSource.sourceId() : pre.src1().sha256Hex();
-            Optional<ActiveSubscription> subOpt = sourceRegistry.currentSubscription(subKey);
-            if (subOpt.isEmpty()) {
-                return reject(DeviceEventDiagnosticCode.STALE_SUBSCRIPTION,
-                    signal.siteId(), signal.registrationId(), signal.protocol(), pre.receivedTimeMs(),
-                    null, pre.normalizedSequence(), pre.sequenceScope(),
-                    "no active system-level subscription lease for ONVIF source");
+            if (signal.captureEpoch() != (existingSource == null ? 1L : existingSource.captureEpoch())) {
+                throw new SubscriptionLostException();
             }
-            ActiveSubscription sub = subOpt.get();
-            if (!sub.subscriptionEpoch().equals(signal.subscriptionEpoch())
-                    || sub.leaseExpiresAt().isBefore(pre.receivedInstant())) {
-                return reject(DeviceEventDiagnosticCode.STALE_SUBSCRIPTION,
-                    signal.siteId(), signal.registrationId(), signal.protocol(), pre.receivedTimeMs(),
-                    null, pre.normalizedSequence(), pre.sequenceScope(),
-                    "subscriptionEpoch mismatch or lease expired");
-            }
+            SubscriptionWrite.Lookup lookup = existingSource == null
+                ? new SubscriptionWrite.NewSource(pre.src1().sha256Hex())
+                : new SubscriptionWrite.StoredSource(existingSource.sourceId(), pre.src1().sha256Hex());
+            requireSubscription(() -> new SubscriptionWrite(permit, resolved, lookup, signal.topicLocalPath(),
+                null, clock.instant()), signal.subscriptionEpoch(), pre.receivedInstant(), admission);
         }
 
         // 6. Validate device clock using frozen device timezone (§03, §14).
@@ -696,7 +733,9 @@ public class DeviceEventManager implements DeviceSignalIngestPort {
                                                             String targetSourceId,
                                                             String targetFingerprint,
                                                             long gapMs,
-                                                            Instant gapInstant) {
+                                                            Instant gapInstant,
+                                                            SubscriptionPermit permit,
+                                                            BooleanSupplier admission) {
         Optional<String> siteOpt = sourceRegistry.currentSiteId();
         if (siteOpt.isEmpty()) {
             return reject(DeviceEventDiagnosticCode.REGISTRATION_IDENTITY_UNAVAILABLE,
@@ -720,37 +759,31 @@ public class DeviceEventManager implements DeviceSignalIngestPort {
         }
         EventSourceStateRow existingSource = sourceOpt.get();
 
-        // Verify registration identity matches source (and is ACTIVE unless authVersion <= 0 skipped for deletion).
+        // Only a fenced recovery pass may close a retired generation. It must name the exact stored row.
+        boolean recovery = permit != null && permit.state() == SubscriptionPermit.State.GAPPING
+            && targetSourceId != null;
         if (!existingSource.siteId().equals(gapControl.siteId())
+                || !existingSource.protocol().equals(gapControl.protocol().name())
+                || !existingSource.deviceId().equals(gapControl.deviceId())
+                || !Objects.equals(existingSource.channelId(), gapControl.channelId())
                 || !existingSource.registrationId().equals(gapControl.registrationId())
                 || !Objects.equals(existingSource.channelRegistrationId(), gapControl.channelRegistrationId())) {
-            return reject(DeviceEventDiagnosticCode.SOURCE_DRIFT,
-                gapControl.siteId(), gapControl.registrationId(), gapControl.protocol(), gapMs,
-                null, null, null, "gap control registration identity does not match source");
+            return reject(DeviceEventDiagnosticCode.SOURCE_DRIFT, gapControl.siteId(), gapControl.registrationId(),
+                gapControl.protocol(), gapMs, null, null, null, "gap control registration identity does not match source");
         }
-        if (gapControl.authVersion() >= 1) {
-            Optional<ResolvedEventSource> resolvedOpt = verifyActiveRegistration(
-                existingSource.siteId(), DeviceEventProtocolEnum.ONVIF,
-                existingSource.deviceId(), existingSource.channelId(),
-                existingSource.registrationId(), existingSource.channelRegistrationId(),
-                gapControl.authVersion());
-            if (resolvedOpt.isEmpty()) {
-                return reject(DeviceEventDiagnosticCode.SOURCE_DRIFT,
-                    gapControl.siteId(), gapControl.registrationId(), gapControl.protocol(), gapMs,
-                    null, null, null, "registration is not ACTIVE or authVersion drifted");
-            }
+        Optional<ResolvedEventSource> resolved = recovery
+            ? sourceRegistry.resolveEventSourceForUpdate(existingSource.deviceId(), existingSource.channelId(),
+                existingSource.registrationId(), existingSource.channelRegistrationId())
+            : verifyActiveRegistration(existingSource.siteId(), DeviceEventProtocolEnum.ONVIF,
+                existingSource.deviceId(), existingSource.channelId(), existingSource.registrationId(),
+                existingSource.channelRegistrationId(), gapControl.authVersion());
+        if (resolved.isEmpty() || resolved.get().authVersion() != gapControl.authVersion()) {
+            return reject(DeviceEventDiagnosticCode.SOURCE_DRIFT, gapControl.siteId(), gapControl.registrationId(),
+                gapControl.protocol(), gapMs, null, null, null, "gap registration unresolved or changed");
         }
-        // P2-8c: Reject stale gap control when an active newer subscription lease is already held.
-        if (gapControl.subscriptionEpoch() != null) {
-            Optional<ActiveSubscription> currentSub = sourceRegistry.currentSubscription(existingSource.sourceId());
-            if (currentSub.isPresent()
-                    && !currentSub.get().leaseExpiresAt().isBefore(gapInstant)
-                    && !currentSub.get().subscriptionEpoch().equals(gapControl.subscriptionEpoch())) {
-                return reject(DeviceEventDiagnosticCode.STALE_SUBSCRIPTION,
-                    gapControl.siteId(), gapControl.registrationId(), gapControl.protocol(), gapMs,
-                    null, null, null, "gap control subscriptionEpoch is stale relative to active subscription lease");
-            }
-        }
+        var lookup = new SubscriptionWrite.StoredSource(existingSource.sourceId(), existingSource.sourceFingerprint());
+        requireSubscription(() -> new SubscriptionWrite(permit, resolved.get(), lookup, gapControl.topicLocalPath(),
+            gapControl.gapReason(), clock.instant()), gapControl.subscriptionEpoch(), gapInstant, admission);
 
         // Lock active event row (if any).
         EventRow activeEvent = store.findActiveEventBySourceForUpdate(existingSource.sourceId()).orElse(null);
