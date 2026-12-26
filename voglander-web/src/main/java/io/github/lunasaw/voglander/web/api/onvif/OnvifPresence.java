@@ -118,6 +118,12 @@ class OnvifPresence {
         }
     }
 
+    /** Only the two-failure verdict for this exact registered endpoint confirms loss of observation. */
+    boolean confirmedOffline(OnvifRegistry.Camera camera) {
+        Status status = read(camera);
+        return "offline".equals(status.state()) && status.failedProbes() >= 2;
+    }
+
     private Status read(OnvifRegistry.Camera camera) {
         if (camera.offlineExample()) return OFFLINE_EXAMPLE;
         synchronized (samples) {

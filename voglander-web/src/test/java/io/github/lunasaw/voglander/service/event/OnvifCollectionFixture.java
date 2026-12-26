@@ -45,7 +45,7 @@ import io.github.lunasaw.voglander.service.event.OnvifPullPoint.Notice;
 public abstract class OnvifCollectionFixture {
     protected static final String CELL = DeviceEventCanonicalCodec.ONVIF_TOPIC_CELL_MOTION;
     protected static final String VIDEO = DeviceEventCanonicalCodec.ONVIF_TOPIC_VIDEO_SOURCE_MOTION;
-    protected static final String URI = DeviceEventCanonicalCodec.ONVIF_TOPICS_NAMESPACE;
+    protected static final String TOPICS_NAMESPACE = DeviceEventCanonicalCodec.ONVIF_TOPICS_NAMESPACE;
     protected static final Instant START = Instant.parse("2026-12-26T00:00:00Z");
     protected final AtomicReference<Instant> now = new AtomicReference<>(START);
     protected final List<DeviceEventCommittedAppEvent> published = new ArrayList<>();
@@ -130,7 +130,7 @@ public abstract class OnvifCollectionFixture {
             data.add(pair("EventId", event));
             data.add(pair("CorrelationScope", "movements"));
         }
-        return new Notice(URI, CELL, op, time, List.of(pair("Rule", name)), List.of(), data);
+        return new Notice(TOPICS_NAMESPACE, CELL, op, time, List.of(pair("Rule", name)), List.of(), data);
     }
 
     protected static Notice change(String sequence, String value, String event) {

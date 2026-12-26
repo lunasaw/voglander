@@ -86,12 +86,12 @@ class OnvifCollectionTest extends OnvifCollectionFixture {
         assertEquals(time.formatUtc30(START.plusSeconds(3)), persisted.endedAt());
         assertEquals(2000L, time.toUnixMillisTruncated(persisted.endedAt()) - time.toUnixMillisTruncated(persisted.occurredAt()));
         assertEquals(3, published.size());
-        var video = new Notice(URI, VIDEO, "Changed", "2026-12-26T08:00:01+08:00",
+        var video = new Notice(TOPICS_NAMESPACE, VIDEO, "Changed", "2026-12-26T08:00:01+08:00",
             List.of(pair("VideoSourceToken", "primary")), List.of(), List.of(pair("State", "1")));
         var second = send(video);
         assertEquals(Status.ACCEPTED, second.status(), second.reason());
         assertNotEquals(a.sourceId(), second.sourceId());
-        assertEquals(Status.DUPLICATE, send(new Notice(URI, VIDEO, "Changed", "2026-12-26T00:00:01Z",
+        assertEquals(Status.DUPLICATE, send(new Notice(TOPICS_NAMESPACE, VIDEO, "Changed", "2026-12-26T00:00:01Z",
             video.sources(), List.of(), List.of(pair("State", "true")))).status());
         stop();
         connect();
@@ -115,23 +115,23 @@ class OnvifCollectionTest extends OnvifCollectionFixture {
         var sources = new ArrayList<>(List.of(pair("Rule", "east"), pair("Rule", "north"),
             pair("VideoSourceToken", "main"), pair("Zone", "z1")));
         var keys = List.of(pair("Rule", "same"), pair("Rule", "same"));
-        var first = new Notice(URI, CELL, "Changed", START.toString(), sources, keys,
+        var first = new Notice(TOPICS_NAMESPACE, CELL, "Changed", START.toString(), sources, keys,
             List.of(pair("IsMotion", "true"), pair("Sequence", "1"), pair("SequenceScope", "seq-a")));
         var original = send(first);
         assertEquals(Status.ACCEPTED, original.status(), original.reason());
         Collections.reverse(sources);
         sources.set(0, pair("Zone", "z2"));
-        var repeat = new Notice(URI, CELL, "Changed", START.toString(), sources, keys, first.data());
+        var repeat = new Notice(TOPICS_NAMESPACE, CELL, "Changed", START.toString(), sources, keys, first.data());
         assertEquals(Status.DUPLICATE, send(repeat).status());
         String identity = events.findSourceById(original.sourceId()).orElseThrow().sourceIdentity();
         assertFalse(identity.contains("z1"));
         assertEquals(2, identity.split("same", -1).length - 1);
         assertTrue(db.queryForObject("SELECT attributes_text FROM tb_event_signal", String.class).contains("z1"));
-        var different = new Notice(URI, CELL, "Changed", START.toString(), sources, List.of(keys.get(0)), first.data());
+        var different = new Notice(TOPICS_NAMESPACE, CELL, "Changed", START.toString(), sources, List.of(keys.get(0)), first.data());
         assertNotEquals(original.sourceId(), send(different).sourceId());
         assertEquals(2, count("tb_event_source_state"));
         rejected(DeviceEventDiagnosticCode.SOURCE_DRIFT,
-            new Notice(URI, CELL, "Changed", START.toString(), List.of(), keys, first.data()));
+            new Notice(TOPICS_NAMESPACE, CELL, "Changed", START.toString(), List.of(), keys, first.data()));
         assertEquals(2, count("tb_event_signal"));
     }
 
@@ -142,7 +142,7 @@ class OnvifCollectionTest extends OnvifCollectionFixture {
         rejected(DeviceEventDiagnosticCode.UNKNOWN_NAMESPACE,
             new Notice("urn:other", CELL, n.operation(), n.deviceTime(), n.sources(), List.of(), n.data()));
         rejected(DeviceEventDiagnosticCode.UNKNOWN_TOPIC,
-            new Notice(URI, VIDEO, n.operation(), n.deviceTime(), n.sources(), List.of(), n.data()));
+            new Notice(TOPICS_NAMESPACE, VIDEO, n.operation(), n.deviceTime(), n.sources(), List.of(), n.data()));
         for (String value : List.of("False", "t rue", "TRUE", "  ")) {
             rejected(DeviceEventDiagnosticCode.INVALID_BOOLEAN, change("1", value, "A"));
         }
@@ -151,10 +151,10 @@ class OnvifCollectionTest extends OnvifCollectionFixture {
         rejected(DeviceEventDiagnosticCode.INVALID_PROPERTY_OPERATION, cell("gate", null, "changed", "1", "1", "seq-a", null));
         rejected(DeviceEventDiagnosticCode.UNORDERED_INPUT, cell("gate", START.toString(), "Changed", "1", "1", "seq-other", null));
         rejected(DeviceEventDiagnosticCode.OVERSIZE,
-            new Notice(URI, CELL, n.operation(), n.deviceTime(), Collections.nCopies(65, pair("Rule", "gate")), List.of(), n.data()));
+            new Notice(TOPICS_NAMESPACE, CELL, n.operation(), n.deviceTime(), Collections.nCopies(65, pair("Rule", "gate")), List.of(), n.data()));
         rejected(DeviceEventDiagnosticCode.OVERSIZE, append(n, pair("Zone", "x".repeat(257))));
         rejected(DeviceEventDiagnosticCode.OVERSIZE,
-            new Notice(URI, CELL, n.operation(), n.deviceTime(), n.sources(), List.of(), Collections.nCopies(129, pair("Zone", "x"))));
+            new Notice(TOPICS_NAMESPACE, CELL, n.operation(), n.deviceTime(), n.sources(), List.of(), Collections.nCopies(129, pair("Zone", "x"))));
         for (String key : List.of("Password", "PasswordDigest", "X-Api-Key", "client_secret", "wsse:Password", "UsernameToken")) {
             rejected(DeviceEventDiagnosticCode.SOURCE_DRIFT, append(n, pair(key, "DO-NOT-EXPOSE")));
         }
@@ -300,7 +300,7 @@ class OnvifCollectionTest extends OnvifCollectionFixture {
         assertEquals(Status.ACCEPTED, first.status(), first.reason());
         assertEquals(child.channelRegistrationId(), events.findSourceById(first.sourceId()).orElseThrow().channelRegistrationId());
         rejected(DeviceEventDiagnosticCode.SOURCE_DRIFT, cell("other", START.toString(), "Changed", "0", "2", "seq-a", "A"));
-        rejected(DeviceEventDiagnosticCode.SOURCE_DRIFT, new Notice(URI, CELL, "Changed", START.toString(),
+        rejected(DeviceEventDiagnosticCode.SOURCE_DRIFT, new Notice(TOPICS_NAMESPACE, CELL, "Changed", START.toString(),
             List.of(pair("Rule", "gate"), pair("Rule", "other")), List.of(), change("2", "0", "A").data()));
         registry.syncChannelRegistration("ONVIF", device.deviceId(), "ch-1", "physical-two");
         assertTrue(gate.approved(target).isEmpty());

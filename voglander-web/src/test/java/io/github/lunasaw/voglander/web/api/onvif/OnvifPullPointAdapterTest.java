@@ -1,0 +1,245 @@
+package io.github.lunasaw.voglander.web.api.onvif;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.regex.Pattern;
+
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.core.io.ClassPathResource;
+
+import io.github.lunasaw.voglander.common.enums.event.DeviceEventDiagnosticCode;
+import io.github.lunasaw.voglander.service.event.OnvifCollectionFixture;
+import io.github.lunasaw.voglander.service.event.OnvifCollectionProperties.TopicPolicy;
+import io.github.lunasaw.voglander.service.event.OnvifSystemCollector;
+import io.github.lunasaw.voglander.service.event.OnvifSystemCollector.Phase;
+
+/** Real SDK transport against a loopback SOAP fixture. Only the provider address is relocated. */
+class OnvifPullPointAdapterTest extends OnvifCollectionFixture {
+    private static final String DEVICE_NS = "http://www.onvif.org/ver10/device/wsdl";
+    private static final String EVENT_NS = "http://www.onvif.org/ver10/events/wsdl";
+    private static final Pattern ACTION = Pattern.compile("/([A-Za-z]+?)(?:Request)?\"$");
+    private final OnvifRegistry cameras = mock(OnvifRegistry.class);
+    private final OnvifCredentialBook credentials = mock(OnvifCredentialBook.class);
+    private final OnvifPresence presence = mock(OnvifPresence.class);
+    private final OnvifNetwork network = new OnvifNetwork("127.0.0.1/32");
+    private final AtomicLong nanos = new AtomicLong();
+    private final List<String> calls = new CopyOnWriteArrayList<>();
+    private final List<String> failures = new CopyOnWriteArrayList<>();
+    private OnvifRegistry.Camera camera;
+    private OnvifCredentialBook.Trust trust;
+    private OnvifSoap.Credentials auth;
+    private OnvifPullPointAdapter adapter;
+    private HttpServer server;
+    private String origin;
+    private volatile String serial = "fixture-one";
+    private volatile String subscription;
+    private volatile String eventEndpoint;
+    private volatile String activeDocument = "pull.xml";
+    private volatile String properties = "properties.xml";
+    private volatile boolean temporary;
+    private volatile boolean filterSeen;
+
+    @BeforeEach
+    void serve() throws Exception {
+        server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        origin = "http://127.0.0.1:" + server.getAddress().getPort();
+        eventEndpoint = origin + "/events";
+        subscription = origin + "/events/subscriptions/v1";
+        server.createContext("/", this::respond);
+        server.start();
+        camera = new OnvifRegistry.Camera("one", "front", "local", origin + "/device");
+        auth = new OnvifSoap.Credentials("operator", "fixture-pass");
+        trust = new OnvifCredentialBook.Trust(camera.id(), camera.node(), camera.address(), "fixture", serial);
+        when(cameras.get("one")).thenReturn(camera);
+        when(credentials.available()).thenReturn(true);
+        when(credentials.trust(camera)).thenReturn(trust);
+        when(credentials.match(trust, URI.create(camera.address()))).thenReturn(Optional.of(
+            new OnvifCredentialBook.RuleView("rule", "local", "local", "127.0.0.1/32", "fixture")));
+        when(credentials.credentials("rule", "local", URI.create(camera.address()), "fixture")).thenReturn(auth);
+        configure(target(new TopicPolicy("on1-seq", List.of("Rule", "VideoSourceConfigurationToken"), List.of("Rule"),
+            List.of("counter-1"), "notices-1", "movements-1", true, false),
+            new TopicPolicy("on1-time", List.of("VideoSourceToken"), List.of(), List.of(), null, null, false, false)));
+        adapter = new OnvifPullPointAdapter(cameras, network, new OnvifSoap(network), credentials, presence, registry);
+    }
+
+    private OnvifSystemCollector.Loop loop() {
+        return new OnvifSystemCollector(gate, ownership, observations, codec, diagnostics, adapter, now::get, nanos::get)
+            .loop(target, () -> true);
+    }
+
+    @AfterEach
+    void stopServer() {
+        if (server != null) server.stop(0);
+        assertTrue(failures.isEmpty(), failures.toString());
+    }
+
+    @Test
+    void realLosslessClientThroughDatabaseAndIndependentTemporarySession() {
+        var temp = new OnvifEventService(network);
+        temporary = true;
+        assertEquals("ACTIVE", temp.subscribeRegistered(camera, "owner", auth).status());
+        assertEquals(2, temp.pull(camera, "owner", auth).notices().size());
+        assertEquals("CLOSED", temp.unsubscribe(camera, "owner", auth).status());
+        for (String name : List.of("tb_event", "tb_event_source_state", "tb_event_signal", "tb_event_subscription_lease")) {
+            assertEquals(0, count(name));
+        }
+        calls.clear();
+        temporary = false;
+        try (var task = loop()) {
+            task.cycle();
+            assertEquals(Phase.ACTIVE, task.health().phase(), diagnostics.recentRecords().toString());
+            assertTrue(filterSeen);
+            task.cycle();
+            assertEquals(2, task.health().accepted(), diagnostics.recentRecords().toString());
+            assertEquals(2, count("tb_event WHERE status='ACTIVE' AND revision=1"));
+            assertEquals(1, count("tb_event_source_state WHERE dedup_strategy='on1-time'"));
+            assertEquals(1, count("tb_event_source_state WHERE dedup_strategy='on1-seq' AND last_sequence='21'"));
+            assertEquals(1, count("tb_event_signal WHERE occurred_at='2026-12-26T00:00:01.000000007Z'"));
+            assertEquals(1, count("tb_event_signal WHERE attributes_text LIKE '%zone-a%' AND attributes_text LIKE '%zone-b%'"));
+            assertEquals(0, count("tb_event_source_state WHERE source_identity LIKE '%zone-%'"));
+            task.cycle();
+            assertEquals(2, task.health().duplicates());
+            assertEquals(2, published.size());
+            activeDocument = "pull-empty.xml";
+            nanos.set(Duration.ofSeconds(39).toNanos());
+            now.set(START.plusSeconds(39));
+            task.cycle();
+            assertEquals(2, count("tb_event_signal"));
+            assertEquals(2, count("tb_event_source_state WHERE continuity='LIVE'"));
+            assertTrue(calls.contains("Renew"));
+        }
+        assertEquals(List.of("GetDeviceInformation", "GetServices", "GetEventProperties", "CreatePullPointSubscription",
+            "SetSynchronizationPoint", "PullMessages", "PullMessages", "Renew", "PullMessages", "Unsubscribe"), calls);
+        assertEquals(2, count("tb_event WHERE status='UNKNOWN' AND revision=2"));
+        assertEquals(1, count("tb_event_subscription_lease WHERE lease_state='RELEASED'"));
+        assertEquals(4, published.size());
+        assertFalse(diagnostics.recentRecords().toString().contains(auth.password()));
+    }
+
+    @Test
+    void unavailableCredentialUntrustedIdentityAndForeignAddressesNeverReachPull() {
+        when(credentials.available()).thenReturn(false);
+        try (var task = loop()) {
+            task.cycle();
+            assertTrue(calls.isEmpty());
+            when(credentials.available()).thenReturn(true);
+            serial = "other-camera";
+            task.cycle();
+            assertEquals(List.of("GetDeviceInformation"), calls);
+            serial = trust.serial();
+            calls.clear();
+            eventEndpoint = "http://127.0.0.1:1/events";
+            task.cycle();
+            assertEquals(List.of("GetDeviceInformation", "GetServices"), calls);
+            eventEndpoint = origin + "/events";
+            subscription = "http://127.0.0.1:1/unrelated";
+            calls.clear();
+            task.cycle();
+            assertEquals(List.of("GetDeviceInformation", "GetServices", "GetEventProperties", "CreatePullPointSubscription"), calls);
+            assertEquals(Phase.BACKOFF, task.health().phase());
+            assertEquals(1, count("tb_event_subscription_lease WHERE lease_state='RELEASED'"));
+        }
+        assertEquals(0, count("tb_event_signal"));
+    }
+
+    @Test
+    void unboundAliasAndShadowedNamespaceRequireSameSubscriptionCapability() {
+        configure(target(null, new TopicPolicy("on1-time", List.of(), List.of(), List.of(), null, null, false, true)));
+        activeDocument = "pull-boundaries.xml";
+        try (var task = loop()) {
+            task.cycle();
+            task.cycle();
+            assertEquals(1, count("tb_event_source_state WHERE baseline_active=0 AND continuity='LIVE'"));
+            assertEquals(1, count("tb_event_signal WHERE outcome='BASELINE'"));
+            assertEquals(0, count("tb_event"));
+            assertEquals(6, task.health().rejected());
+            assertTrue(diagnostics.count(DeviceEventDiagnosticCode.UNKNOWN_NAMESPACE) >= 2);
+            assertEquals(1, diagnostics.count(DeviceEventDiagnosticCode.MULTI_VALUE_PROPERTY));
+        }
+        properties = "properties-shadow.xml";
+        try (var task = loop()) {
+            task.cycle();
+            task.cycle();
+            assertEquals(0, task.health().accepted());
+            assertEquals(0, task.health().duplicates());
+        }
+        assertEquals(1, count("tb_event_signal"));
+    }
+
+    @Test
+    void noSecondSoapActionMayUseACredentialWhoseTrustChanged() {
+        try (var task = loop()) {
+            task.cycle();
+            assertEquals(Phase.ACTIVE, task.health().phase());
+            when(credentials.trust(camera)).thenReturn(null);
+            task.cycle();
+            assertEquals(Phase.BACKOFF, task.health().phase());
+            assertFalse(calls.contains("PullMessages"));
+            assertFalse(calls.contains("Unsubscribe"));
+            assertEquals(1, count("tb_event_subscription_lease WHERE lease_state='RELEASED'"));
+            assertEquals(0, count("tb_event_signal"));
+        }
+    }
+
+    private static String envelope(String action, String payload) {
+        return "<s:Envelope xmlns:s=\"http://www.w3.org/2003/05/soap-envelope\" xmlns:d=\"" + DEVICE_NS
+            + "\"><s:Body><d:" + action + "Response>" + payload + "</d:" + action + "Response></s:Body></s:Envelope>";
+    }
+
+    private static String frozen(String filename) throws IOException {
+        var document = new ClassPathResource("protocol/device-event/v1/onvif/" + filename);
+        try (var stream = document.getInputStream()) {
+            return new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+        }
+    }
+
+    private void respond(HttpExchange exchange) throws IOException {
+        try (exchange) {
+            var action = ACTION.matcher(exchange.getRequestHeaders().getFirst("Content-Type"));
+            if (!action.find()) {
+                failures.add("unexpected action");
+                exchange.sendResponseHeaders(400, -1);
+                return;
+            }
+            String command = action.group(1);
+            String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+            if (!body.contains("UsernameToken") || body.contains(auth.password())) failures.add("unexpected authentication");
+            calls.add(command);
+            if ("CreatePullPointSubscription".equals(command) && !temporary) {
+                filterSeen = body.contains("tns1:RuleEngine/CellMotionDetector/Motion") && body.contains("tns1:VideoSource/MotionAlarm");
+            }
+            String reply = switch (command) {
+                case "GetDeviceInformation" -> envelope(command, "<d:Manufacturer>Fixture</d:Manufacturer>"
+                    + "<d:SerialNumber>" + serial + "</d:SerialNumber><d:Model>one</d:Model>");
+                case "GetServices" -> envelope(command, "<d:Service><d:Namespace>" + EVENT_NS
+                    + "</d:Namespace><d:XAddr>" + eventEndpoint + "</d:XAddr></d:Service>");
+                case "GetEventProperties" -> frozen(properties);
+                case "CreatePullPointSubscription" -> frozen("subscribe.xml")
+                    .replace("https://camera.invalid/events/subscriptions/v1", subscription);
+                case "SetSynchronizationPoint" -> frozen("sync.xml");
+                case "PullMessages" -> frozen(activeDocument);
+                case "Renew" -> frozen("renew.xml");
+                case "Unsubscribe" -> frozen("unsubscribe.xml");
+                default -> throw new IOException("unexpected SOAP action");
+            };
+            byte[] bytes = reply.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", "application/soap+xml");
+            exchange.sendResponseHeaders(200, bytes.length);
+            exchange.getResponseBody().write(bytes);
+        }
+    }
+}
