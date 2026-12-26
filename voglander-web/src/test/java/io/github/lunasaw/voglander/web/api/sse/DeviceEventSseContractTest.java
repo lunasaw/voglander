@@ -98,7 +98,11 @@ import io.github.lunasaw.voglander.manager.event.EventResourceAclManager.Princip
 import io.github.lunasaw.voglander.manager.event.EventResourceAclManager.ScopeType;
 import io.github.lunasaw.voglander.manager.event.EventResourceAclManager;
 import io.github.lunasaw.voglander.manager.event.InboundEventDispatcher;
-import io.github.lunasaw.voglander.manager.manager.AlarmManager;
+import io.github.lunasaw.voglander.common.event.AlarmCreatedEvent;
+import io.github.lunasaw.voglander.support.LegacyAlarmFixture;
+import io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeNotifyPublisher;
+import io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeEventBridge;
+import io.github.lunasaw.voglander.service.live.LiveStreamEventListener;
 import io.github.lunasaw.voglander.manager.manager.DeviceChannelManager;
 import io.github.lunasaw.voglander.manager.manager.DeviceSubscriptionManager;
 import io.github.lunasaw.voglander.manager.manager.UserManager;
@@ -652,11 +656,24 @@ class DeviceEventSseContractTest {
             codec, validator, problems, event -> sseBridge.onCommitted((DeviceEventCommittedAppEvent)event),
             clock, 3, 0L, millis -> {});
         var handler = new Gb28181ProtocolHandler();
-        var legacy = mock(AlarmManager.class);
+        var alarms = new LegacyAlarmFixture(jdbc.getDataSource());
+        var legacy = alarms.manager();
+        var publisher = mock(CascadeNotifyPublisher.class);
+        var cascade = new CascadeEventBridge(publisher);
+        var listener = new LiveStreamEventListener();
+        ReflectionTestUtils.setField(listener, "sseEventBus", localBus);
+        var legacyStream = mvc.perform(get("/api/v1/stream/events").param("topics", "alarm.new")
+            .param("token", noPermToken).header("Accept", "text/event-stream")).andReturn();
+        assertEquals(200, legacyStream.getResponse().getStatus());
         ReflectionTestUtils.setField(handler, "deviceRegisterService", login);
         ReflectionTestUtils.setField(handler, "alarmManager", legacy);
         ReflectionTestUtils.setField(handler, "subscriptionManager", mock(DeviceSubscriptionManager.class));
-        ReflectionTestUtils.setField(handler, "eventPublisher", (ApplicationEventPublisher)event -> {});
+        ReflectionTestUtils.setField(handler, "eventPublisher", (ApplicationEventPublisher)event -> {
+            if (event instanceof AlarmCreatedEvent created) {
+                listener.onAlarmCreated(created);
+                cascade.onAlarm(created);
+            }
+        });
         ReflectionTestUtils.setField(handler, "registrationBindings", bindings);
         ReflectionTestUtils.setField(handler, "motionSignalNormalizer",
             new Gb28181MotionSignalNormalizer(registrations, null, channels, validator, problems, clock));
@@ -696,6 +713,15 @@ class DeviceEventSseContractTest {
         assertTrue(detail.required("durationMs").isNull());
         assertTrue(detail.required("endedTime").isNull());
 
+        var alarmPage = alarms.list(channel);
+        assertEquals(2L, alarmPage.getLong("total"));
+        long alarmId = alarmPage.getJSONArray("items").getJSONObject(0).getLongValue("id");
+        alarms.acknowledge(alarmId);
+        assertEquals(detail, eventDetail(http, channel1OnlyToken, eventId, 200).required("data"));
+        var oldFrames = parseSseFrames(legacyStream.getResponse().getContentAsString(StandardCharsets.UTF_8));
+        assertEquals(2L, oldFrames.stream().filter(frame -> "alarm.new".equals(frame.event())
+            && frame.id() == null && frame.data().contains(channel)).count());
+
         var reconnected = openEvents(channel1OnlyToken);
         assertTrue(eventFrames(reconnected).isEmpty());
         assertEquals(detail, eventDetail(http, channel1OnlyToken, eventId, 200).required("data"));
@@ -713,6 +739,9 @@ class DeviceEventSseContractTest {
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM tb_event_source_state", Integer.class));
         assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM tb_event", Integer.class));
         assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM tb_event_signal", Integer.class));
+        assertEquals(3L, alarms.list(channel).getLong("total"));
+        verify(publisher, org.mockito.Mockito.times(3)).pushAlarm(channel, null, null,
+            xml.getAlarmPriority(), xml.getAlarmTime());
         verify(legacy, org.mockito.Mockito.times(3)).add(any(AlarmDTO.class));
         bindings.close();
     }

@@ -97,6 +97,28 @@ class DeviceEventSchemaContractTest {
     }
 
     @Test
+    void sqliteUsesExistingTimeDeviceAndChannelIndexesForTheActualAuthorizedStatement() {
+        List<String> plan = new ArrayList<>();
+        DeviceEventStore reader = new DeviceEventStore(new JdbcTemplate(rawDataSource) {
+            @Override
+            public <T> T query(String sql, ResultSetExtractor<T> extractor, Object... args) {
+                plan.clear();
+                plan.addAll(jdbc.query("EXPLAIN QUERY PLAN " + sql,
+                    (rs, rowNum) -> rs.getString("detail"), args));
+                return super.query(sql, extractor, args);
+            }
+        });
+        var scope = new AuthorizedScope(ScopeMode.ALL_IN_SITE, SITE_A, Set.of(), Set.of(), Set.of(), Set.of());
+        for (String index : List.of("ix_ev_time", "ix_ev_device", "ix_ev_channel")) {
+            var device = "ix_ev_time".equals(index) ? null : "device-1";
+            var channel = "ix_ev_channel".equals(index) ? "channel-1" : null;
+            var query = new EventPageQuery(SITE_A, scope, device, channel, null, null, null, null, T0, T2, 1, 20);
+            assertEquals(0L, reader.queryAuthorizedPage(query).total());
+            assertTrue(plan.stream().anyMatch(line -> line.contains(index)), () -> "expected " + index + " in " + plan);
+        }
+    }
+
+    @Test
     void pageAndCountShareTheStatementWhenAnotherConnectionInsertsAfterTheFirstRead() {
         String source = hex32("44");
         store.executeInWriteTransaction(() -> {
