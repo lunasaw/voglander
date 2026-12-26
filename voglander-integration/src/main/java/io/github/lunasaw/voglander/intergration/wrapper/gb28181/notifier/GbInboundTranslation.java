@@ -16,6 +16,16 @@ final class GbInboundTranslation {
     private GbInboundTranslation() {}
 
     static void forward(GatewayEvent event, Object context, Consumer<DeviceEvent> dispatcher) {
+        // Direct fallback historically dispatches without adding a protocol trace.
+        forward(event, context, dispatcher, false);
+    }
+
+    static void forwardTraced(GatewayEvent event, Object context, Consumer<DeviceEvent> dispatcher) {
+        forward(event, context, dispatcher, true);
+    }
+
+    private static void forward(GatewayEvent event, Object context, Consumer<DeviceEvent> dispatcher,
+                                boolean trace) {
         if (event == null || event.type() == null) {
             log.warn("Empty gateway event");
             return;
@@ -26,7 +36,9 @@ final class GbInboundTranslation {
             return;
         }
         try {
-            SipMessageTracer.recv(event.type(), event.deviceId(), event.correlationId(), event.nodeId(), event.payload());
+            if (trace) {
+                SipMessageTracer.recv(event.type(), event.deviceId(), event.correlationId(), event.nodeId(), event.payload());
+            }
             DeviceEvent.Ingress ingress = null;
             if (context instanceof GbRegistrationSession session) {
                 ingress = new GbRegistrationBindings.Registration(session);

@@ -35,12 +35,12 @@ public class VoglanderBusinessNotifier implements BusinessNotifier {
     @Override
     @Async("sipNotifierExecutor")
     public void notify(GatewayEvent event) {
-        GbInboundTranslation.forward(event, null, shardDispatcher::dispatch);
+        GbInboundTranslation.forwardTraced(event, null, shardDispatcher::dispatch);
     }
 
     @Override
     @Async("sipNotifierExecutor")
     public void notify(GatewayEvent event, Object context) {
-        GbInboundTranslation.forward(event, context, shardDispatcher::dispatch);
+        GbInboundTranslation.forwardTraced(event, context, shardDispatcher::dispatch);
     }
 }
