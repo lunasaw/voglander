@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Notify>
+  <CmdType>Alarm</CmdType>
+  <SN>76</SN>
+  <DeviceID>34020000001320000009</DeviceID>
+  <AlarmPriority>1</AlarmPriority>
+  <AlarmMethod>2</AlarmMethod>
+  <AlarmTime>2026-12-26T17:00:02+08:00</AlarmTime>
+  <AlarmDescription>motion</AlarmDescription>
+  <AlarmType>2</AlarmType>
+</Notify>
