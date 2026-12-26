@@ -25,6 +25,15 @@ public interface EventSourceRegistry {
                                                      String registrationId, String channelRegistrationId);
 
     /**
+     * Resolve the exact generation for a write in the calling transaction. Persistent registries
+     * lock the parent and then the child until commit. Immutable adapters retain their read contract.
+     */
+    default Optional<ResolvedEventSource> resolveEventSourceForUpdate(String deviceId, String channelId,
+                                                                      String registrationId, String channelRegistrationId) {
+        return resolveEventSource(deviceId, channelId, registrationId, channelRegistrationId);
+    }
+
+    /**
      * Resolves the currently {@code ACTIVE} registration generation for the given canonical protocol, device, and optional channel.
      */
     Optional<ResolvedEventSource> resolveCurrentEventSource(String protocol, String deviceId, String channelId);
