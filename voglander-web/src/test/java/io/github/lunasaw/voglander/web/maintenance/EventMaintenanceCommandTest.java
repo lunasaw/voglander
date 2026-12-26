@@ -28,7 +28,14 @@ import com.alibaba.fastjson2.JSONObject;
 
 import io.github.lunasaw.voglander.repository.config.SqliteSchemaInitializer;
 
+@ExtendWith(OutputCaptureExtension.class)
 class EventMaintenanceCommandTest {
+    private final CapturedOutput output;
+
+    EventMaintenanceCommandTest(CapturedOutput output) {
+        this.output = output;
+    }
+
     @TempDir
     Path directory;
     private Path config;
@@ -407,9 +414,8 @@ class EventMaintenanceCommandTest {
         assertFalse(Files.exists(directory.resolve("missing.db")));
     }
 
-    @ExtendWith(OutputCaptureExtension.class)
     @Test
-    void commandLogsNeverExposeDeviceOrRuleOrDriverDiagnostics(CapturedOutput output) throws Exception {
+    void commandLogsNeverExposeDeviceOrRuleOrDriverDiagnostics() throws Exception {
         actors();
         commit(reconcile());
         JSONObject parent = active(null);

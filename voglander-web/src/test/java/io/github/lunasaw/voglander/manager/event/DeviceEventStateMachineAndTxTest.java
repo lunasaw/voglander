@@ -2,10 +2,13 @@ package io.github.lunasaw.voglander.manager.event;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.spy;
@@ -254,6 +257,68 @@ class DeviceEventStateMachineAndTxTest {
         assertEquals(DeviceEventDiagnosticCode.STALE_SUBSCRIPTION, rejected.diagnosticCode());
         assertEquals("ACTIVE", store.findEventById(initial.eventId()).orElseThrow().status());
         assertEquals(1, committedEvents.size());
+    }
+
+    @Test
+    void concurrentSourceAndDedupInsertUseDriverUniqueCodeAndRetryOnlyTheirOwnTransaction() {
+        String received = "2026-12-25T10:00:00.000000000Z";
+        String occurred = "2026-12-25T17:59:58";
+        var first = manager.ingest(gbSignal(gbDeviceReg, "11", occurred, received));
+        assertEquals(DeviceSignalIngestResult.Status.ACCEPTED, first.status());
+        for (boolean sourceRace : new boolean[] {true, false}) {
+            var race = spy(store);
+            var reads = new AtomicInteger();
+            org.mockito.stubbing.Answer<Object> firstReadBeforeConcurrentCommit =
+                invocation -> reads.incrementAndGet() == 1 ? Optional.empty() : invocation.callRealMethod();
+            if (sourceRace) {
+                doAnswer(firstReadBeforeConcurrentCommit).when(race).findSourceByFingerprintForUpdate(any(), any());
+            } else {
+                doAnswer(firstReadBeforeConcurrentCommit).when(race).findSignalByDedupKey(any(), any());
+            }
+            var retrying = new DeviceEventManager(race, registry, stateMachine, codec, clockValidator, diagnostics,
+                event -> fail("duplicate publication"), Clock.fixed(BASE_NOW, ZoneOffset.UTC), 3, 10L, recordedBackoffs::add);
+            recordedBackoffs.clear();
+            var replay = retrying.ingest(gbSignal(gbDeviceReg, "11", occurred, received));
+            assertEquals(DeviceSignalIngestResult.Status.DUPLICATE, replay.status());
+            assertEquals(first.eventId(), replay.eventId());
+            assertEquals(List.of(10L), recordedBackoffs);
+            assertEquals(2, reads.get());
+            assertEquals(1L, replay.eventRevision());
+        }
+        assertEquals(1, committedEvents.size());
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM tb_event_source_state", Integer.class));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM tb_event", Integer.class));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM tb_event_signal", Integer.class));
+    }
+
+    @Test
+    void occupiedSignalPrimaryKeyExhaustsExactlyThreeRetriesAndRollsBackTheNewEvent() {
+        String id = "a".repeat(32);
+        String received = "2026-12-25T10:00:00.000000000Z";
+        String occurred = "2026-12-25T17:59:58";
+        var first = manager.ingest(gbSignalBuilder(gbDeviceReg, "1", occurred, received).signalId(id).build());
+        var second = manager.ingest(gbSignalBuilder(gbDeviceReg, "2", occurred, received).signalId(id).build());
+        assertEquals(DeviceSignalIngestResult.Status.ACCEPTED, first.status());
+        assertEquals(DeviceSignalIngestResult.Status.RETRYABLE_FAILURE, second.status());
+        assertEquals(List.of(10L, 20L, 40L), recordedBackoffs);
+        assertEquals(1, committedEvents.size());
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM tb_event_source_state", Integer.class));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM tb_event", Integer.class));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM tb_event_signal", Integer.class));
+        assertEquals(first.eventId(), store.findSignalById(id).orElseThrow().eventId());
+    }
+
+    @Test
+    void sqliteIntegrityClassAloneDoesNotMakeCheckNotNullOrForeignKeyRetryable() {
+        jdbc.execute("CREATE TABLE test_check (id INTEGER PRIMARY KEY, n INTEGER NOT NULL CHECK (n>0), "
+            + "ref TEXT REFERENCES tb_event(event_id))");
+        for (String row : List.of("(1,-1,NULL)", "(1,NULL,NULL)", "(1,1,'absent')")) {
+            var failure = assertThrows(org.springframework.dao.DataAccessException.class,
+                () -> store.executeInNewWriteTransaction(() -> jdbc.update("INSERT INTO test_check VALUES " + row)));
+            assertInstanceOf(org.sqlite.SQLiteException.class, failure.getMostSpecificCause());
+            assertEquals(19, ((java.sql.SQLException)failure.getMostSpecificCause()).getErrorCode());
+            assertFalse(DeviceEventManager.isRetryableConcurrencyError(failure));
+        }
     }
 
     @Test
@@ -1222,6 +1287,10 @@ class DeviceEventStateMachineAndTxTest {
     // -------------------------------------------------------------------------
 
     private DeviceSignal gbSignal(ResolvedEventSource reg, String sn, String rawAlarmTime, String receivedAt) {
+        return gbSignalBuilder(reg, sn, rawAlarmTime, receivedAt).build();
+    }
+
+    private DeviceSignal.Builder gbSignalBuilder(ResolvedEventSource reg, String sn, String rawAlarmTime, String receivedAt) {
         return DeviceSignal.builder()
             .protocol(DeviceEventProtocolEnum.GB28181)
             .siteId(reg.siteId())
@@ -1244,8 +1313,7 @@ class DeviceEventStateMachineAndTxTest {
             .gbSn(sn)
             .gbAlarmMethod("5")
             .gbAlarmType("2")
-            .sourceLevel("1")
-            .build();
+            .sourceLevel("1");
     }
 
     private DeviceSignal onvifSignal(String topicLocalPath,

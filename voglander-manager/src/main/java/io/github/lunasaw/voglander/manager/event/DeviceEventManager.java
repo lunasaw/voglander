@@ -10,6 +10,8 @@ import java.util.function.BooleanSupplier;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.sqlite.SQLiteErrorCode;
+import org.sqlite.SQLiteException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.ConcurrencyFailureException;
@@ -1062,6 +1064,12 @@ public class DeviceEventManager implements DeviceSignalIngestPort {
             if (cur instanceof ConditionalUpdateZeroRowsException
                     || cur instanceof ConcurrencyFailureException
                     || cur instanceof DuplicateKeyException) {
+                return true;
+            }
+            // SQLite JDBC exposes 19 for every constraint through getErrorCode(). Its extended
+            // result distinguishes a losing insert from FK, CHECK and NOT NULL violations.
+            if (cur instanceof SQLiteException sqlite && (sqlite.getResultCode() == SQLiteErrorCode.SQLITE_CONSTRAINT_UNIQUE
+                    || sqlite.getResultCode() == SQLiteErrorCode.SQLITE_CONSTRAINT_PRIMARYKEY)) {
                 return true;
             }
             if (cur instanceof DataIntegrityViolationException && isUniqueConstraintFailure(cur)) {
