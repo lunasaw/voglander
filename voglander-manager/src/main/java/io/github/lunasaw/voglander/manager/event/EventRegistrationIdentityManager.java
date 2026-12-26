@@ -21,7 +21,11 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import io.github.lunasaw.voglander.client.domain.event.ActiveSubscription;
 import io.github.lunasaw.voglander.client.domain.event.RegistrationStatus;
 import io.github.lunasaw.voglander.client.domain.event.ResolvedEventSource;
+import io.github.lunasaw.voglander.client.domain.event.SubscriptionPermit;
+import io.github.lunasaw.voglander.client.domain.event.SubscriptionWrite;
 import io.github.lunasaw.voglander.client.service.event.EventSourceRegistry;
+import io.github.lunasaw.voglander.common.enums.event.DeviceEventGapReasonEnum;
+import io.github.lunasaw.voglander.repository.event.EventSubscriptionLeaseStore;
 import io.github.lunasaw.voglander.repository.event.EventRegistrationIdentityStore;
 import io.github.lunasaw.voglander.repository.event.EventRegistrationIdentityStore.ChannelRegistrationRow;
 import io.github.lunasaw.voglander.repository.event.EventRegistrationIdentityStore.DeviceRegistrationRow;
@@ -46,6 +50,8 @@ public class EventRegistrationIdentityManager implements EventSourceRegistry, Ap
     private final EventRegistrationIdentityStore store;
     private final EventPlatformProperties properties;
     private final Clock clock;
+    private final EventSubscriptionLeaseStore subscriptions;
+    private final String instanceId = EventUtcTimestamps.newId32();
     private ApplicationEventPublisher publisher;
 
     @Override
@@ -55,6 +61,12 @@ public class EventRegistrationIdentityManager implements EventSourceRegistry, Ap
 
     @Autowired
     public EventRegistrationIdentityManager(EventRegistrationIdentityStore store,
+                                            EventPlatformProperties properties,
+                                            EventSubscriptionLeaseStore subscriptions) {
+        this(store, properties, Clock.systemUTC(), subscriptions);
+    }
+
+    public EventRegistrationIdentityManager(EventRegistrationIdentityStore store,
                                             EventPlatformProperties properties) {
         this(store, properties, Clock.systemUTC());
     }
@@ -62,6 +74,13 @@ public class EventRegistrationIdentityManager implements EventSourceRegistry, Ap
     public EventRegistrationIdentityManager(EventRegistrationIdentityStore store,
                                             EventPlatformProperties properties,
                                             Clock clock) {
+        this(store, properties, clock, null);
+    }
+
+    public EventRegistrationIdentityManager(EventRegistrationIdentityStore store,
+                                            EventPlatformProperties properties, Clock clock,
+                                            EventSubscriptionLeaseStore subscriptions) {
+        this.subscriptions = subscriptions;
         this.store = Objects.requireNonNull(store, "store must not be null");
         this.properties = Objects.requireNonNull(properties, "properties must not be null");
         this.clock = Objects.requireNonNull(clock, "clock must not be null");
@@ -108,8 +127,64 @@ public class EventRegistrationIdentityManager implements EventSourceRegistry, Ap
 
     @Override
     public Optional<ActiveSubscription> currentSubscription(String sourceId) {
-        // Fail-closed until PR-7 delivers cross-node system-level ONVIF subscription leases.
-        return Optional.empty();
+        if (subscriptions == null || !EventUtcTimestamps.isValidId32(sourceId)) {
+            return Optional.empty();
+        }
+        return currentSiteId().flatMap(site -> subscriptions.activeForSource(site, sourceId));
+    }
+
+    String subscriptionInstanceId() {
+        return instanceId;
+    }
+
+    @Override
+    public Optional<SubscriptionWrite.Window> authorizeSubscription(SubscriptionWrite write) {
+        if (subscriptions == null || write == null || write.permit() == null || write.source() == null
+                || write.lookup() == null || write.lookup().fingerprint() == null
+                || !write.lookup().fingerprint().matches("[a-f0-9]{64}")
+                || !TransactionSynchronizationManager.isActualTransactionActive()) {
+            return Optional.empty();
+        }
+        SubscriptionPermit expected = write.permit();
+        ResolvedEventSource source = write.source();
+        if (!expected.holderNodeId().equals(instanceId) || !PROTOCOL_ONVIF.equals(source.protocol())
+                || !expected.registrationId().equals(source.registrationId()) || !expected.siteId().equals(source.siteId())
+                || !expected.deviceId().equals(source.deviceId())) {
+            return Optional.empty();
+        }
+        boolean recovery = expected.state() == SubscriptionPermit.State.GAPPING;
+        if (recovery) {
+            if (write.gapReason() != expected.gapReason() || !(write.lookup() instanceof SubscriptionWrite.StoredSource)) {
+                return Optional.empty();
+            }
+        } else {
+            if (expected.state() != SubscriptionPermit.State.ACTIVE || source.status() != RegistrationStatus.ACTIVE
+                    || !supports(expected, write.topicLocalPath())
+                    || write.gapReason() != null && (write.gapReason() != DeviceEventGapReasonEnum.DELETED
+                        || !(write.lookup() instanceof SubscriptionWrite.StoredSource))) {
+                return Optional.empty();
+            }
+        }
+        // The writer has taken the source and registration locks. Check the pinned parent version separately
+        // since a channel's effective authVersion combines both generations.
+        var parent = store.lockDevice(source.siteId(), source.registrationId());
+        if (parent.isEmpty() || !parent.get().deviceId().equals(source.deviceId())
+                || !PROTOCOL_ONVIF.equals(parent.get().protocol())
+                || !recovery && (!"ACTIVE".equals(parent.get().status())
+                    || parent.get().authVersion() != expected.authVersion())) {
+            return Optional.empty();
+        }
+        if (write.lookup() instanceof SubscriptionWrite.StoredSource lookup
+                && (!EventUtcTimestamps.isValidId32(lookup.sourceId()) || !subscriptions.matches(source, lookup))) {
+            return Optional.empty();
+        }
+        return subscriptions.lock(source.siteId(), source.registrationId()).filter(expected::equals)
+            .map(row -> new SubscriptionWrite.Window(row.epoch(), subscriptions.databaseNow(), row.expiresAt()));
+    }
+
+    private static boolean supports(SubscriptionPermit lease, String topic) {
+        return DeviceEventCanonicalCodec.ONVIF_TOPIC_CELL_MOTION.equals(topic) && (lease.topicMask() & 1) != 0
+            || DeviceEventCanonicalCodec.ONVIF_TOPIC_VIDEO_SOURCE_MOTION.equals(topic) && (lease.topicMask() & 2) != 0;
     }
 
     @Override
