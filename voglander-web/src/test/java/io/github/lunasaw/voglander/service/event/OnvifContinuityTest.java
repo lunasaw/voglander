@@ -500,6 +500,60 @@ class OnvifContinuityTest extends OnvifCollectionFixture {
     }
 
     @Test
+    void clockPersistenceAndThePropertyFenceRollbackAsOneUnit() {
+        start();
+        var a = send(change("1", "1", "A"));
+        var before = events.findEventById(a.eventId()).orElseThrow();
+        var source = events.findSourceById(a.sourceId()).orElseThrow();
+        var leases = db.queryForList("SELECT * FROM tb_event_subscription_lease");
+        var removal = cell("gate", START.plusSeconds(7).toString(), "Deleted", null, "7", "seq-a", null);
+        assertEquals(1, count("sqlite_master WHERE name='tb_event_subscription_clock'"));
+        db.execute("""
+            CREATE TRIGGER lose_clock AFTER INSERT ON tb_event_subscription_clock
+            BEGIN SELECT RAISE(ABORT, 'injected after clock'); END
+            """);
+        assertThrows(org.springframework.dao.DataAccessException.class, () -> send(removal));
+        assertEquals(source, events.findSourceById(a.sourceId()).orElseThrow());
+        assertEquals(before, events.findEventById(a.eventId()).orElseThrow());
+        assertEquals(leases, db.queryForList("SELECT * FROM tb_event_subscription_lease"));
+        assertEquals(0, count("tb_event_subscription_deletion"));
+        assertEquals(0, count("tb_event_subscription_clock"));
+        assertEquals(1, count("tb_event_signal"));
+        assertEquals(1, published.size());
+        db.execute("DROP TRIGGER lose_clock");
+        assertEquals(Status.ACCEPTED, send(removal).status());
+        permit = permit.afterDeletion();
+        var clock = db.queryForList("SELECT * FROM tb_event_subscription_clock");
+        assertEquals(1, clock.size());
+        assertEquals(1, count("tb_event_subscription_clock WHERE sequence_scope='seq-a' AND source_version=2"));
+        db.execute("DROP TABLE tb_event_subscription_clock");
+        assertEquals(1, db.update("DELETE FROM schema_migration_history WHERE migration_key='1.0.53-event-subscription-clock'"));
+        var initializer = new io.github.lunasaw.voglander.repository.config.SqliteSchemaInitializer();
+        org.springframework.test.util.ReflectionTestUtils.setField(initializer, "dataSource", db.getDataSource());
+        initializer.initSchemaIfEmpty();
+        initializer.initSchemaIfEmpty();
+        assertEquals(clock, db.queryForList("SELECT * FROM tb_event_subscription_clock"));
+        assertEquals(Status.ACCEPTED, send(cell("gate", null, "Deleted", null, "8", "seq-a", null)).status());
+        assertEquals(1, count("tb_event_subscription_deletion WHERE last_sequence='8' AND last_order_at IS NULL"));
+        assertEquals(clock, db.queryForList("SELECT * FROM tb_event_subscription_clock"));
+        var later = cell("gate", START.plusSeconds(9).toString(), "Deleted", null, "9", "seq-a", null);
+        db.execute("""
+            CREATE TRIGGER lose_newer_clock AFTER UPDATE ON tb_event_subscription_clock
+            BEGIN SELECT RAISE(ABORT, 'injected while advancing clock'); END
+            """);
+        assertThrows(org.springframework.dao.DataAccessException.class, () -> send(later));
+        assertEquals(1, count("tb_event_subscription_deletion WHERE last_sequence='8' AND last_order_at IS NULL"));
+        assertEquals(clock, db.queryForList("SELECT * FROM tb_event_subscription_clock"));
+        assertEquals(2, published.size());
+        db.execute("DROP TRIGGER lose_newer_clock");
+        assertEquals(Status.ACCEPTED, send(later).status());
+        assertEquals(1, count("tb_event_subscription_clock WHERE source_version=4"));
+        assertEquals(1, count("tb_event_subscription_deletion WHERE last_sequence='9'"));
+        assertEquals(1, count("tb_event_signal"));
+        assertEquals(2, published.size());
+    }
+
+    @Test
     void aRemovalFenceMustCommitTogetherWithItsGapOrLeaveNoSideEffects() {
         start();
         var a = send(change("1", "1", "A"));

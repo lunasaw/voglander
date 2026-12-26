@@ -577,6 +577,116 @@ class OnvifSystemCollectorTest extends OnvifCollectionFixture {
         }
     }
 
+    private OnvifPullPoint.Notice scoped(String strategy, String property, String movement, String value,
+                                          String scope, String sequence, int second) {
+        String operation = value == null ? "Deleted" : movement == null ? "Initialized" : "Changed";
+        var item = cell(property, START.plusSeconds(second).toString(), operation, value, sequence, scope, movement);
+        return "id1".equals(strategy)
+            ? append(item, pair("NotificationId", property + "-" + scope + "-" + sequence + "-" + second),
+                pair("NotificationScope", "device-notices"))
+            : item;
+    }
+
+    private void deliver(OnvifSystemCollector.Loop task, int second, OnvifPullPoint.Notice... notices) {
+        elapse(second - Duration.between(START, now.get()).getSeconds());
+        transport.batch = new Batch(lifetime(60 - second), List.of(notices), List.of());
+        task.cycle();
+        assertEquals(Phase.ACTIVE, task.health().phase());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"on1-seq/4", "on1-seq/7", "on1-seq/9", "on1-seq/mixed",
+        "id1/4", "id1/7", "id1/9", "id1/mixed"})
+    void discardedRecoveryMustAdvanceItsOwnDeletionScopeBeforeProvingALoss(String scenario) {
+        String strategy = scenario.substring(0, scenario.indexOf('/'));
+        String sequence = scenario.substring(scenario.indexOf('/') + 1);
+        configure(target(rule(strategy), null));
+        try (var task = loop()) {
+            task.cycle();
+            deliver(task, 2, scoped(strategy, "gate", "A", "1", "seq-a", "1", 1),
+                scoped(strategy, "other", "X", "1", "seq-a", "2", 2));
+            deliver(task, 7, scoped(strategy, "gate", null, null, "seq-a", "7", 7));
+            deliver(task, 8, scoped(strategy, "gate", "B", "1", "seq-b", "1", 8));
+            assertEquals(4, published.size());
+            var b = events.findEventById(published.get(3).eventId()).orElseThrow();
+            var source = events.findSourceById(b.sourceId()).orElseThrow();
+            assertEquals("ACTIVE", b.status());
+            assertEquals(1, b.revision());
+            assertEquals("seq-b", source.sequenceScope());
+            assertEquals(1, count("tb_event_subscription_deletion WHERE sequence_scope='seq-a' AND last_sequence='7'"));
+
+            // X rotates the shared subscription. The discarded recovery uses the old scope
+            // while B and the next synchronization use the new scope.
+            var rotate = scoped(strategy, "other", null, null, "seq-a", "9", 9);
+            if ("mixed".equals(sequence)) {
+                deliver(task, 9, rotate, scoped(strategy, "gate", "B", "0", "seq-a", "4", 9),
+                    scoped(strategy, "gate", "B", "0", "seq-a", "9", 9));
+            } else {
+                deliver(task, 9, rotate, scoped(strategy, "gate", "B", "0", "seq-a", sequence, 9));
+            }
+            assertEquals(5, published.size());
+            assertEquals(b, events.findEventById(b.eventId()).orElseThrow());
+            assertEquals(2, count("tb_event_subscription_deletion"));
+            deliver(task, 10, scoped(strategy, "gate", null, "0", "seq-b", "2", 10));
+            assertEquals(3, count("tb_event_signal"));
+            assertEquals(0, count("tb_event WHERE ended_at IS NOT NULL"));
+            if ("9".equals(sequence) || "mixed".equals(sequence)) {
+                var interrupted = events.findEventById(b.eventId()).orElseThrow();
+                assertEquals("UNKNOWN", interrupted.status());
+                assertEquals(2, interrupted.revision());
+                assertEquals(1, count("tb_event_source_state WHERE gap_reason='OBSERVATION_GAP'"));
+                assertEquals(6, published.size());
+            } else {
+                assertEquals(b, events.findEventById(b.eventId()).orElseThrow());
+                assertEquals(source, events.findSourceById(b.sourceId()).orElseThrow());
+                assertEquals(5, published.size());
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"on1-seq/timed", "on1-seq/time-only", "id1/timed", "id1/time-only",
+        "on1-seq/backwards", "id1/backwards"})
+    void aLaterUntimedDeletionDoesNotRemoveIndependentCrossScopeTimeEvidence(String scenario) {
+        String strategy = scenario.substring(0, scenario.indexOf('/'));
+        configure(target(rule(strategy), null));
+        boolean timeOnly = scenario.endsWith("/time-only");
+        try (var task = loop()) {
+            task.cycle();
+            deliver(task, 1, scoped(strategy, "gate", "A", "1", "seq-a", "1", 1));
+            deliver(task, 7, scoped(strategy, "gate", null, null,
+                timeOnly ? null : "seq-a", timeOnly ? null : "7", 7));
+            if (timeOnly) {
+                deliver(task, 8, scoped(strategy, "gate", null, "0", "seq-a", "8", 8));
+            }
+            var last = scoped(strategy, "gate", null, null, "seq-a", "9", 3);
+            if (!scenario.endsWith("/backwards")) {
+                last = new OnvifPullPoint.Notice(last.namespaceUri(), last.path(), last.operation(), null,
+                    last.sources(), last.keys(), last.data());
+            }
+            deliver(task, 9, last);
+            assertEquals(1, count("tb_event_subscription_deletion WHERE last_sequence='9'"));
+            if (last.deviceTime() == null) {
+                assertEquals(1, count("tb_event_subscription_deletion WHERE last_sequence='9' AND last_order_at IS NULL"));
+            }
+            var before = db.queryForList("SELECT * FROM tb_event_source_state");
+            assertEquals(2, published.size());
+            for (int stale : List.of(4, 7)) {
+                deliver(task, 10, scoped(strategy, "gate", "B", "1", "seq-b", "1", stale));
+                assertEquals(before, db.queryForList("SELECT * FROM tb_event_source_state"));
+                assertEquals(1, count("tb_event WHERE status='UNKNOWN' AND revision=2"));
+                assertEquals(1, count("tb_event"));
+                assertEquals(timeOnly ? 2 : 1, count("tb_event_signal"));
+                assertEquals(2, published.size());
+            }
+            deliver(task, 11, scoped(strategy, "gate", "B", "1", "seq-b", "1", 11));
+            assertEquals(1, count("tb_event WHERE status='ACTIVE' AND revision=1"));
+            assertEquals(1, count("tb_event WHERE status='UNKNOWN' AND revision=2"));
+            assertEquals(timeOnly ? 3 : 2, count("tb_event_signal"));
+            assertEquals(3, published.size());
+        }
+    }
+
     @Test
     void staleUnrelatedAndMalformedTailItemsCannotProveALostRecovery() {
         try (var task = loop()) {

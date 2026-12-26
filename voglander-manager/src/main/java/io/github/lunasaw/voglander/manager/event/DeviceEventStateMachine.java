@@ -15,7 +15,7 @@ import io.github.lunasaw.voglander.common.enums.event.DeviceEventSignalOutcomeEn
 import io.github.lunasaw.voglander.common.enums.event.DeviceEventStatusEnum;
 import io.github.lunasaw.voglander.common.enums.event.DeviceSignalTypeEnum;
 import io.github.lunasaw.voglander.common.event.DeviceEventCommittedAppEvent;
-import io.github.lunasaw.voglander.repository.event.DeviceEventStore.DeletionOrderRow;
+import io.github.lunasaw.voglander.repository.event.DeviceEventStore.DeletionBounds;
 import io.github.lunasaw.voglander.repository.event.DeviceEventStore.EventRow;
 import io.github.lunasaw.voglander.repository.event.DeviceEventStore.EventSignalRow;
 import io.github.lunasaw.voglander.repository.event.DeviceEventStore.EventSourceStateRow;
@@ -909,9 +909,9 @@ public class DeviceEventStateMachine {
      * Deletion is a lower bound even when synchronization replaces the source watermark or the gap
      * began with a different reason. The source pre-gap snapshot alone is not such a deletion.
      */
-    boolean blockedByDeletion(List<DeletionOrderRow> removals, ValidatedSignal signal,
+    boolean blockedByDeletion(DeletionBounds removals, ValidatedSignal signal,
                               EventRow active, List<EventRow> correlated) {
-        if (removals.isEmpty()) {
+        if (removals.orders().isEmpty()) {
             return false;
         }
         boolean unknown = correlated.stream().anyMatch(row -> DeviceEventStatusEnum.UNKNOWN.name().equals(row.status()));
@@ -925,8 +925,14 @@ public class DeviceEventStateMachine {
         return blockedByDeletion(removals, order, unknown && signal.signalType() == DeviceSignalTypeEnum.ACTIVE);
     }
 
-    boolean blockedByDeletion(List<DeletionOrderRow> removals, ObservationOrder next, boolean resuming) {
-        for (var removal : removals) {
+    boolean blockedByDeletion(DeletionBounds removals, ObservationOrder next, boolean resuming) {
+        // A prior confirmed removal can disprove a later-looking activation in another scope.
+        // It cannot prove that the input is newer than a subsequent observation lacking a clock.
+        if (next.occurredAt() != null && removals.otherScopeClock() != null
+                && next.occurredAt().compareTo(removals.otherScopeClock()) <= 0) {
+            return true;
+        }
+        for (var removal : removals.orders()) {
             var comparison = compareAgainstWatermark(removal.lastSequence(), removal.sequenceScope(),
                 removal.lastOrderAt(), next.sequence(), next.sequenceScope(), next.occurredAt());
             if (comparison == OrderComparison.STALE || comparison == OrderComparison.EQUAL_TIME_NO_SEQ

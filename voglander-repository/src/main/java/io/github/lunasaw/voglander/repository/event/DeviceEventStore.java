@@ -166,6 +166,18 @@ public class DeviceEventStore {
         }
     }
 
+    /** A cross-scope time may rule out stale data. It is never the time of an untimed sequence. */
+    public record DeletionBounds(List<DeletionOrderRow> orders, String otherScopeClock) {
+        public DeletionBounds {
+            orders = List.copyOf(orders);
+        }
+
+        @Override
+        public String toString() {
+            return "DeletionBounds[redacted]";
+        }
+    }
+
     public record EventPageSlice(List<EventRow> items, long total) {}
 
     private record AuthorizedEventProjection(EventRow event, ResourceTarget target) {}
@@ -340,8 +352,22 @@ public class DeviceEventStore {
         new DeletionOrderRow(rs.getString(2) == null ? null : rs.getString(1),
             rs.getString(2), rs.getString(3), rs.getLong(4));
 
-    /** Called under the parent source lock. Both reads are bounded by a unique index and a single row. */
-    public List<DeletionOrderRow> findDeletionOrdersForUpdate(String sourceId, String scope) {
+    /** Under the source lock, keep sequence comparisons and independent time exclusions separate. */
+    public DeletionBounds findDeletionBoundsForUpdate(String sourceId, String scope) {
+        var orders = findDeletionOrdersForUpdate(sourceId, scope);
+        if (orders.isEmpty()) {
+            return new DeletionBounds(orders, null);
+        }
+        // The same scope is ordered by its reliable sequence even when the device clock goes back.
+        String query = "SELECT confirmed_at FROM tb_event_subscription_clock WHERE source_id = ?"
+            + (scope == null ? "" : " AND sequence_scope <> ?")
+            + " ORDER BY confirmed_at DESC LIMIT 1" + forUpdateClause();
+        Object[] args = scope == null ? new Object[] {sourceId} : new Object[] {sourceId, scope};
+        var clock = jdbc.queryForList(query, String.class, args).stream().findFirst().orElse(null);
+        return new DeletionBounds(orders, clock);
+    }
+
+    private List<DeletionOrderRow> findDeletionOrdersForUpdate(String sourceId, String scope) {
         var latest = jdbc.query(SELECT_DELETION + " ORDER BY source_version DESC LIMIT 1" + forUpdateClause(),
             DELETION_MAPPER, sourceId);
         if (latest.isEmpty() || Objects.equals(scope, latest.get(0).sequenceScope())) {
@@ -355,6 +381,29 @@ public class DeviceEventStore {
     /** One retained bound per property and scope. No credential, observation body or user data is copied. */
     public int writeDeletionOrder(String sourceId, DeletionOrderRow next, Long previousVersion) {
         String scope = Objects.toString(next.sequenceScope(), "");
+        int writes = replaceDeletionOrder(sourceId, scope, next, previousVersion);
+        if (writes != 1 || next.lastOrderAt() == null) {
+            return writes;
+        }
+        // A later untimed or clock-regressed sequence cannot erase an earlier confirmed exclusion.
+        var clock = jdbc.queryForList("SELECT confirmed_at FROM tb_event_subscription_clock "
+            + "WHERE source_id = ? AND sequence_scope = ?" + forUpdateClause(), String.class, sourceId, scope);
+        if (clock.isEmpty()) {
+            return executeWriteUpdate("""
+                INSERT INTO tb_event_subscription_clock (source_id, sequence_scope, confirmed_at, source_version)
+                VALUES (?, ?, ?, ?)
+                """, sourceId, scope, next.lastOrderAt(), next.sourceVersion());
+        }
+        if (clock.get(0).compareTo(next.lastOrderAt()) >= 0) {
+            return writes;
+        }
+        return executeWriteUpdate("""
+            UPDATE tb_event_subscription_clock SET confirmed_at = ?, source_version = ?
+            WHERE source_id = ? AND sequence_scope = ? AND confirmed_at = ? AND source_version < ?
+            """, next.lastOrderAt(), next.sourceVersion(), sourceId, scope, clock.get(0), next.sourceVersion());
+    }
+
+    private int replaceDeletionOrder(String sourceId, String scope, DeletionOrderRow next, Long previousVersion) {
         if (previousVersion == null) {
             return executeWriteUpdate("""
                 INSERT INTO tb_event_subscription_deletion

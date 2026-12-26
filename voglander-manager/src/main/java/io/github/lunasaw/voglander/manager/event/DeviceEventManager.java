@@ -828,7 +828,7 @@ public class DeviceEventManager implements DeviceSignalIngestPort {
 
         if (permit != null && existingSource != null && existingSource.gapReason() != null
                 && stateMachine.blockedByDeletion(
-                    store.findDeletionOrdersForUpdate(existingSource.sourceId(), validated.sequenceScope()),
+                    store.findDeletionBoundsForUpdate(existingSource.sourceId(), validated.sequenceScope()),
                     validated, activeEvent, correlatedEvents)) {
             return reject(DeviceEventDiagnosticCode.UNORDERED_INPUT, signal.siteId(), signal.registrationId(),
                 signal.protocol(), pre.receivedTimeMs(), dedupKey, pre.normalizedSequence(), pre.sequenceScope(),
@@ -841,6 +841,13 @@ public class DeviceEventManager implements DeviceSignalIngestPort {
                 if (lost.nextGeneration() != permit.generation() || !permit.holderNodeId().equals(lost.holder())
                         || !stateMachine.confirmsLoss(validated, existingSource, activeEvent, lost)
                         || store.findSignalByDedupKey(existingSource.sourceId(), lost.dedupKey()).isPresent()) {
+                    continue;
+                }
+                // The discarded recovery may use a different sequence scope from the new snapshot.
+                // It can prove a loss only if the same removal checks would have admitted it directly.
+                if (existingSource.gapReason() != null && stateMachine.blockedByDeletion(
+                        store.findDeletionBoundsForUpdate(existingSource.sourceId(), lost.sequenceScope()),
+                        new ObservationOrder(lost.sequence(), lost.sequenceScope(), lost.occurredAt()), false)) {
                     continue;
                 }
                 var gap = stateMachine.evaluateGap(existingSource, activeEvent, validated.captureEpoch(),
@@ -975,12 +982,12 @@ public class DeviceEventManager implements DeviceSignalIngestPort {
         }
 
         if (order != null) {
-            var previous = store.findDeletionOrdersForUpdate(existingSource.sourceId(), order.sequenceScope());
+            var previous = store.findDeletionBoundsForUpdate(existingSource.sourceId(), order.sequenceScope());
             if (stateMachine.blockedByDeletion(previous, order, false)) {
                 return reject(DeviceEventDiagnosticCode.UNORDERED_INPUT, gapControl.siteId(), gapControl.registrationId(),
                     gapControl.protocol(), gapMs, null, null, null, "removal does not advance its retained order");
             }
-            Long previousVersion = previous.stream()
+            Long previousVersion = previous.orders().stream()
                 .filter(row -> Objects.equals(row.sequenceScope(), order.sequenceScope()))
                 .map(DeletionOrderRow::sourceVersion).findFirst().orElse(null);
             var next = new DeletionOrderRow(order.sequenceScope(), order.sequence(), order.occurredAt(),
