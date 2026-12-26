@@ -394,6 +394,10 @@ public class DeviceChannelManager {
         }
 
         DeviceChannelDO deviceChannelDO = DeviceChannelAssembler.toLegacyEntity(deviceChannelDTO);
+        if (deviceChannelDTO.getExtendInfo() == null) {
+            // 只更新传入的字段，避免旧版转换器的 JSON null 文本覆盖已存通道信息。
+            deviceChannelDO.setExtend(null);
+        }
         deviceChannelDO.setUpdateTime(LocalDateTime.now());
 
         // 调用统一入口方法

@@ -216,7 +216,7 @@ public class DeviceManager {
             }
 
             // 应用更新内容
-            DeviceDO updateDO = deviceAssembler.toDeviceDO(updateDTO);
+            DeviceDO updateDO = toUpdateRow(updateDTO);
             updateDO.setId(existingRecord.getId());
             updateDO.setUpdateTime(LocalDateTime.now());
 
@@ -260,7 +260,7 @@ public class DeviceManager {
                 throw new ServiceException(ServiceExceptionEnum.DEVICE_NOT_FOUND, "设备不存在，ID: " + id);
             }
 
-            DeviceDO updateDO = deviceAssembler.toDeviceDO(updateDTO);
+            DeviceDO updateDO = toUpdateRow(updateDTO);
             updateDO.setId(id);
             updateDO.setUpdateTime(LocalDateTime.now());
 
@@ -1261,6 +1261,15 @@ public class DeviceManager {
             // 非空批删重试仍成功。锁定时全缺失的主键不再交给 DELETE，避免命中后来新增的资产。
             return Optional.of(existing.isEmpty() ? !ids.isEmpty() : deleteBatchByIds(existing, true));
         });
+    }
+
+    private DeviceDO toUpdateRow(DeviceDTO patch) {
+        DeviceDO row = deviceAssembler.toDeviceDO(patch);
+        if (patch.getExtendInfo() == null) {
+            // 创建时沿用 JSON null 文本。局部更新未传扩展时让 MyBatis 跳过该列，保留已登记的序列号和凭据。
+            row.setExtend(null);
+        }
+        return row;
     }
 
     private void syncEventDeviceRegistration(DeviceDO existing, DeviceDO current) {
