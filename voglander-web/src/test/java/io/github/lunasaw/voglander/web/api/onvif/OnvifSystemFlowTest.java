@@ -1,0 +1,223 @@
+package io.github.lunasaw.voglander.web.api.onvif;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+
+import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONObject;
+
+import io.github.lunasaw.onvif.client.EventClient.Notification;
+import io.github.lunasaw.voglander.client.domain.event.DeviceSignalIngestResult.Status;
+import io.github.lunasaw.voglander.common.enums.DeviceAgreementEnum;
+import io.github.lunasaw.voglander.common.event.SseRelayEvent;
+import io.github.lunasaw.voglander.common.util.JwtUtils;
+import io.github.lunasaw.voglander.manager.domaon.dto.UserDTO;
+import io.github.lunasaw.voglander.manager.event.EventResourceAclManager;
+import io.github.lunasaw.voglander.manager.event.EventResourceAclManager.Effect;
+import io.github.lunasaw.voglander.manager.event.EventResourceAclManager.PrincipalType;
+import io.github.lunasaw.voglander.manager.event.EventResourceAclManager.ScopeType;
+import io.github.lunasaw.voglander.manager.manager.OnvifAlarmManager;
+import io.github.lunasaw.voglander.manager.manager.OnvifDeviceManager;
+import io.github.lunasaw.voglander.manager.manager.UserManager;
+import io.github.lunasaw.voglander.manager.service.AuthService;
+import io.github.lunasaw.voglander.manager.service.UserService;
+import io.github.lunasaw.voglander.repository.event.EventResourceAclStore;
+import io.github.lunasaw.voglander.repository.onvif.OnvifDeviceStore;
+import io.github.lunasaw.voglander.service.event.DeviceEventQueryService;
+import io.github.lunasaw.voglander.service.event.OnvifCollectionFixture;
+import io.github.lunasaw.voglander.support.LegacyAlarmFixture;
+import io.github.lunasaw.voglander.web.api.event.assembler.DeviceEventWebAssembler;
+import io.github.lunasaw.voglander.web.api.event.controller.DeviceEventController;
+import io.github.lunasaw.voglander.web.aspect.ControllerExceptionLogAspect;
+import io.github.lunasaw.voglander.web.exception.GlobalExceptionHandler;
+import io.github.lunasaw.voglander.web.interceptor.JwtAuthInterceptor;
+
+/** The old alarm mapper, formal collector, registration, ACL and controller share one temporary database. */
+class OnvifSystemFlowTest extends OnvifCollectionFixture {
+    private static final String PERMISSION = DeviceEventQueryService.REQUIRED_PERMISSION;
+    private String bearer;
+    private EventResourceAclManager acl;
+    private MockMvc http;
+
+    private void web() {
+        var user = new UserDTO();
+        user.setId(107L);
+        user.setUsername("reader");
+        user.setStatus(1);
+        user.setRoles(List.of());
+        user.setPermissions(List.of(PERMISSION));
+        String sid = "onvif-reader";
+        String token = JwtUtils.generateAccessToken(user.getId(), user.getUsername(), sid, Instant.now());
+        bearer = "Bearer " + token;
+        var sessions = mock(UserService.class);
+        var roles = mock(UserManager.class);
+        var auth = mock(AuthService.class);
+        when(auth.getUserByToken(token)).thenReturn(user);
+        when(auth.hasActiveRolePermission(107L, PERMISSION)).thenReturn(true);
+        when(sessions.getUserBySession(107L, sid)).thenReturn(user);
+        when(roles.hasActiveRolePermission(107L, PERMISSION)).thenReturn(true);
+        acl = new EventResourceAclManager(new EventResourceAclStore(db), sessions, roles, Clock.systemUTC());
+        var controller = new DeviceEventController(new DeviceEventQueryService(registry, acl, writer),
+            new DeviceEventWebAssembler());
+        var proxy = new AspectJProxyFactory(controller);
+        proxy.setProxyTargetClass(true);
+        proxy.addAspect(new ControllerExceptionLogAspect());
+        Object advised = proxy.getProxy();
+        http = standaloneSetup(advised).addInterceptors(new JwtAuthInterceptor(auth))
+            .setControllerAdvice(new GlobalExceptionHandler()).build();
+    }
+
+    private JSONObject read(String id, int status) throws Exception {
+        var path = "/api/v1/events/" + (id == null ? "page" : id);
+        var request = id == null ? post(path).contentType("application/json").content(JSON.toJSONBytes(Map.of())) : get(path);
+        var result = http.perform(request.servletPath(path).header("Authorization", bearer)).andReturn().getResponse();
+        assertEquals(status, result.getStatus());
+        var body = JSON.parseObject(result.getContentAsByteArray());
+        if (status != 200) {
+            assertNull(body.get("data"));
+            return null;
+        }
+        return body.getJSONObject("data");
+    }
+
+    private void assertSameRevision(String id, String revision, String status, Long duration) throws Exception {
+        var page = read(null, 200);
+        assertEquals(1L, page.getLong("total"));
+        var detail = read(id, 200);
+        for (var view : List.of(page.getJSONArray("items").getJSONObject(0), detail)) {
+            assertEquals(id, view.getString("eventId"));
+            assertEquals(revision, view.get("revision"));
+            assertEquals(status, view.get("status"));
+            assertEquals("ONVIF", view.get("protocol"));
+            assertTrue(view.containsKey("durationMs"));
+            assertEquals(duration, view.getLong("durationMs"));
+        }
+    }
+
+    @Test
+    void httpTruncatesBothEndpointsAndScopesTheReadAfterLosingAllIntermediateFrames() throws Exception {
+        web();
+        start();
+        String first = "2026-12-26T00:00:00.000999999Z";
+        String last = "2026-12-26T00:00:00.001000001Z";
+        var activation = send(cell("gate", first, "Changed", "1", "1", "seq-a", "A"));
+        assertEquals(Status.ACCEPTED, activation.status(), activation.reason());
+        read(null, 403);
+        read(activation.eventId(), 404);
+        var other = registry.syncDeviceRegistration("ONVIF", "onvif-other", "camera-two", java.time.ZoneOffset.UTC);
+        var unrelated = acl.grant(PrincipalType.USER, 107L, device.siteId(), ScopeType.DEVICE,
+            other.registrationId(), null, Effect.ALLOW);
+        String id = activation.eventId();
+        assertEquals(0L, read(null, 200).getLong("total"));
+        read(id, 404);
+        var grant = acl.grant(PrincipalType.USER, 107L, device.siteId(), ScopeType.DEVICE,
+            device.registrationId(), null, Effect.ALLOW);
+        assertSameRevision(id, "1", "ACTIVE", null);
+        assertEquals(2L, send(cell("gate", "2026-12-26T00:00:00.001000000Z",
+            "Changed", "1", "2", "seq-a", "A")).eventRevision());
+        assertEquals(3L, send(cell("gate", last, "Changed", "0", "3", "seq-a", "A")).eventRevision());
+        var stored = events.findEventById(id).orElseThrow();
+        assertEquals(first, stored.occurredAt());
+        assertEquals(last, stored.endedAt());
+        assertSameRevision(id, "3", "ENDED", 1L);
+        var detail = read(id, 200);
+        assertEquals(START.toEpochMilli(), detail.getLong("occurredTime"));
+        assertEquals(START.toEpochMilli() + 1, detail.getLong("endedTime"));
+        assertEquals(3, published.size());
+        assertTrue(acl.revoke(grant));
+        assertEquals(0L, read(null, 200).getLong("total"));
+        read(id, 404);
+        assertTrue(acl.revoke(unrelated));
+        read(null, 403);
+        read(id, 404);
+    }
+
+    @Test
+    void reliableOrderWithoutTrustedTimeDoesNotInventDurationOnEitherRead() throws Exception {
+        web();
+        start();
+        acl.grant(PrincipalType.USER, 107L, device.siteId(), ScopeType.DEVICE, device.registrationId(), null, Effect.ALLOW);
+        var activation = send(cell("gate", null, "Changed", "1", "1", "seq-a", "A"));
+        var end = send(cell("gate", null, "Changed", "0", "2", "seq-a", "A"));
+        assertEquals(Status.ACCEPTED, end.status(), end.reason());
+        assertSameRevision(activation.eventId(), "2", "ENDED", null);
+        var detail = read(activation.eventId(), 200);
+        assertEquals("RECEIVED", detail.get("timeSource"));
+        assertNull(detail.get("occurredTime"));
+        assertNull(detail.get("endedTime"));
+        assertEquals(START.toEpochMilli(), detail.getLong("receivedTime"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void acknowledgementAndRecoveryCommuteWithoutCrossWriting(boolean acknowledgeFirst) throws Exception {
+        var legacy = new LegacyAlarmFixture(db.getDataSource());
+        var asset = "onvif-one";
+        var endpoint = "http://192.0.2.1/onvif/device_service";
+        var registration = new OnvifDeviceManager.Registration("one", "camera", "node-a", endpoint);
+        var camera = new OnvifRegistry.Camera("one", "camera", "node-a", endpoint);
+        var row = new OnvifDeviceStore.RegistrationRow("one", "camera", "node-a", endpoint);
+        var store = mock(OnvifDeviceStore.class);
+        var cameras = mock(OnvifDeviceManager.class);
+        when(store.lockAlarmSource("one", asset)).thenReturn(new OnvifDeviceStore.AlarmSource(
+            row, asset, DeviceAgreementEnum.ONVIF_IPC.getType(), "node-a", "192.0.2.1", 80));
+        when(cameras.getCascadeRegistration(asset, asset)).thenReturn(registration);
+        List<Object> notifications = new ArrayList<>();
+        var alarms = new OnvifAlarmManager(store, cameras, legacy.manager(), notifications::add);
+        var old = new OnvifAlarmNotifications(alarms);
+        var motion = new Notification("tns1:" + CELL, START.plusSeconds(1).toString(), Map.of("IsMotion", "true"));
+        var tx = new org.springframework.transaction.support.TransactionTemplate(
+            new org.springframework.jdbc.datasource.DataSourceTransactionManager(db.getDataSource()));
+        tx.executeWithoutResult(ignored -> {
+            assertTrue(TransactionSynchronizationManager.isActualTransactionActive());
+            assertTrue(old.accept(camera, List.of(), List.of(motion), 20).isEmpty());
+            assertTrue(notifications.isEmpty());
+        });
+        assertEquals(1, notifications.size());
+        assertInstanceOf(SseRelayEvent.class, notifications.get(0));
+        assertEquals(0, count("tb_event_signal"));
+        assertEquals(0, count("tb_event_source_state"));
+        assertEquals(0, count("tb_event"));
+        start();
+        var event = send(change("1", "true", "A"));
+        assertEquals("ACTIVE", event.eventStatus());
+        var page = legacy.list(asset);
+        assertEquals(1L, page.getLong("total"));
+        var entry = page.getJSONArray("items").getJSONObject(0);
+        long alarmId = entry.getLongValue("id");
+        assertEquals(0, entry.getIntValue("ackStatus"));
+        var active = events.findEventById(event.eventId()).orElseThrow();
+        if (acknowledgeFirst) legacy.acknowledge(alarmId);
+        assertEquals(active, events.findEventById(event.eventId()).orElseThrow());
+        assertEquals(1, published.size());
+        var beforeEnd = legacy.list(asset);
+        assertEquals("ENDED", send(change("2", "false", "A")).eventStatus());
+        assertEquals(beforeEnd, legacy.list(asset));
+        var ended = events.findEventById(event.eventId()).orElseThrow();
+        if (!acknowledgeFirst) legacy.acknowledge(alarmId);
+        tx.executeWithoutResult(ignored -> assertTrue(old.accept(camera, List.of(), List.of(motion), 20).isEmpty()));
+        var finalPage = legacy.list(asset);
+        assertEquals(1L, finalPage.getLong("total"));
+        assertEquals(1, finalPage.getJSONArray("items").getJSONObject(0).getInteger("ackStatus"));
+        assertEquals(ended, events.findEventById(event.eventId()).orElseThrow());
+        assertEquals(1, notifications.size());
+        assertEquals(2, published.size());
+        assertEquals(2, count("tb_event_signal"));
+    }
+}
