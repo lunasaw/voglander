@@ -3,48 +3,70 @@ package io.github.lunasaw.voglander.service.event;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Objects;
+import java.util.Optional;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.stereotype.Component;
 
 import io.github.lunasaw.voglander.common.enums.event.DeviceEventDiagnosticCode;
 import io.github.lunasaw.voglander.common.enums.event.DeviceEventProtocolEnum;
 import io.github.lunasaw.voglander.manager.event.DeviceEventDiagnostics;
+import io.github.lunasaw.voglander.manager.event.EventRegistrationIdentityManager;
+import io.github.lunasaw.voglander.manager.event.EventRegistrationSnapshot;
+import io.github.lunasaw.voglander.service.event.OnvifCollectionProperties.Target;
 
-/**
- * Explicit fail-closed gate for formal ONVIF V1 {@code motion.detected} ingestion (§02, Backend Plan §一.2).
- * <p>
- * Remains strictly closed and records {@link DeviceEventDiagnosticCode#LOSSLESS_INPUT_UNAVAILABLE}
- * until {@code Onvif-Proxy} provides lossless ordered {@code Source}/{@code Key}/{@code Data} pairs
- * (without silent 64-item truncation or Map overwrites) and {@code GetEventProperties} namespace binding (PR-7).
- */
+/** Local approvals are a prerequisite. Only the system client can bind capabilities to a lease. */
 @Component
+@EnableConfigurationProperties(OnvifCollectionProperties.class)
 public class OnvifV1IngestionGate {
+    public static final String GATE_REASON = "Formal ONVIF ingestion disabled or registration not approved";
 
-    public static final String GATE_REASON =
-        "ONVIF V1 formal ingestion disabled: Onvif-Proxy lossless ordered pairs and GetEventProperties unavailable";
-
-    public record GateDecision(
-        boolean enabled,
-        DeviceEventDiagnosticCode diagnosticCode,
-        String reason
-    ) {}
+    public record GateDecision(boolean enabled, DeviceEventDiagnosticCode diagnosticCode, String reason) {}
 
     private final DeviceEventDiagnostics diagnostics;
     private final Clock clock;
+    private final EventRegistrationIdentityManager registry;
+    private final OnvifCollectionProperties properties;
 
     @Autowired
+    public OnvifV1IngestionGate(DeviceEventDiagnostics diagnostics, EventRegistrationIdentityManager registry,
+                                OnvifCollectionProperties properties) {
+        this(diagnostics, Clock.systemUTC(), registry, properties);
+    }
+
     public OnvifV1IngestionGate(DeviceEventDiagnostics diagnostics) {
         this(diagnostics, Clock.systemUTC());
     }
 
     public OnvifV1IngestionGate(DeviceEventDiagnostics diagnostics, Clock clock) {
-        this.diagnostics = Objects.requireNonNull(diagnostics, "diagnostics must not be null");
-        this.clock = Objects.requireNonNull(clock, "clock must not be null");
+        this(diagnostics, clock, null, OnvifCollectionProperties.disabled());
+    }
+
+    public OnvifV1IngestionGate(DeviceEventDiagnostics diagnostics, Clock clock,
+                                EventRegistrationIdentityManager registry, OnvifCollectionProperties properties) {
+        this.diagnostics = Objects.requireNonNull(diagnostics);
+        this.clock = Objects.requireNonNull(clock);
+        this.registry = registry;
+        this.properties = Objects.requireNonNull(properties);
     }
 
     public boolean isFormalOnvifV1Enabled() {
-        return false;
+        return properties.enabled() && properties.devices().stream().anyMatch(t -> approved(t).isPresent());
+    }
+
+    Optional<EventRegistrationSnapshot> approved(Target target) {
+        if (!properties.enabled() || registry == null || target == null || !properties.devices().contains(target)) {
+            return Optional.empty();
+        }
+        return registry.currentSnapshot("ONVIF", target.deviceId()).filter(binding -> {
+            var device = binding.device();
+            return device.siteId().equals(properties.siteId()) && device.registrationId().equals(target.registrationId())
+                && device.authVersion() == target.authVersion() && device.deviceId().equals(target.deviceId())
+                && target.channels().stream().allMatch(c -> binding.channels().stream().anyMatch(ch ->
+                    ch.channelId().equals(c.channelId()) && ch.channelRegistrationId().equals(c.registrationId())
+                        && ch.authVersion() == c.authVersion()));
+        });
     }
 
     public GateDecision checkEnablement(String siteId, String registrationId) {
@@ -52,18 +74,14 @@ public class OnvifV1IngestionGate {
     }
 
     public GateDecision checkEnablement(String siteId, String registrationId, Instant now) {
+        if (properties.enabled() && properties.siteId().equals(siteId)
+                && properties.devices().stream().filter(t -> t.registrationId().equals(registrationId))
+                    .anyMatch(t -> approved(t).isPresent())) {
+            return new GateDecision(true, null, null);
+        }
         long nowMs = (now == null ? clock.instant() : now).toEpochMilli();
-        diagnostics.record(
-            DeviceEventDiagnosticCode.LOSSLESS_INPUT_UNAVAILABLE,
-            siteId,
-            registrationId,
-            DeviceEventProtocolEnum.ONVIF,
-            nowMs,
-            null,
-            null,
-            null,
-            GATE_REASON
-        );
+        diagnostics.record(DeviceEventDiagnosticCode.LOSSLESS_INPUT_UNAVAILABLE, siteId, registrationId,
+            DeviceEventProtocolEnum.ONVIF, nowMs, null, null, null, GATE_REASON);
         return new GateDecision(false, DeviceEventDiagnosticCode.LOSSLESS_INPUT_UNAVAILABLE, GATE_REASON);
     }
 
