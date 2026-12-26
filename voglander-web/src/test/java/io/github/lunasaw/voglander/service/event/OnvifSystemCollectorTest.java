@@ -13,6 +13,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.Test;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import io.github.lunasaw.voglander.common.enums.event.DeviceEventGapReasonEnum;
 import io.github.lunasaw.voglander.common.enums.event.DeviceEventDiagnosticCode;
 import io.github.lunasaw.voglander.service.event.OnvifCollectionProperties.Target;
 import io.github.lunasaw.voglander.service.event.OnvifPullPoint.Batch;
@@ -52,15 +53,13 @@ class OnvifSystemCollectorTest extends OnvifCollectionFixture {
         }
 
         @Override
-        public boolean confirmedOffline(Target target) {
-            return offline;
-        }
-
-        @Override
         public Session open(Target requested) throws IOException {
             assertEquals(target, requested);
             call("open");
             return new Session() {
+                @Override public DeviceEventGapReasonEnum interruption() {
+                    return offline ? DeviceEventGapReasonEnum.OFFLINE : null;
+                }
                 @Override public String cameraName() { return "camera"; }
                 @Override public int capabilities() throws IOException {
                     call("properties");
@@ -242,6 +241,101 @@ class OnvifSystemCollectorTest extends OnvifCollectionFixture {
         assertEquals(1, count("tb_event WHERE status='ACTIVE'"));
         assertEquals(2, transport.calls.stream().filter("sync"::equals).count());
         assertEquals(1, count("tb_event_subscription_lease WHERE lease_state='ACTIVE' AND subscription_epoch=2"));
+        task.close();
+    }
+
+    @Test
+    void resynchronizationAfterALostRecoveryOnlyGapsTheConflictingProperty() {
+        var task = loop();
+        task.cycle();
+        var a = change("1", "1", "A");
+        var b = cell("other", START.toString(), "Changed", "1", "1", "seq-a", "B");
+        var c = cell("still", START.toString(), "Changed", "1", "1", "seq-a", "C");
+        var deleted = cell("gate", null, "Deleted", null, "2", "seq-a", null);
+        var lost = cell("other", START.plusSeconds(2).toString(), "Changed", "0", "2", "seq-a", "B");
+        transport.batch = new Batch(lifetime(50), List.of(a, b, c, deleted, lost), List.of());
+        task.cycle();
+        assertEquals(3, count("tb_event_signal"));
+        assertEquals(2, count("tb_event WHERE status='ACTIVE'"));
+        transport.batch = new Batch(lifetime(49), List.of(cell("other", START.plusSeconds(3).toString(),
+            "Initialized", "0", "3", "seq-a", null)), List.of());
+        task.cycle();
+        assertEquals(1, count("tb_event WHERE status='ACTIVE' AND revision=1"));
+        assertEquals(2, count("tb_event WHERE status='UNKNOWN' AND ended_at IS NULL"));
+        assertEquals(1, count("tb_event_source_state WHERE gap_reason='OBSERVATION_GAP'"));
+        assertEquals(1, count("tb_event_source_state WHERE gap_reason='DELETED'"));
+        assertEquals(1, count("tb_event_source_state WHERE continuity='LIVE' AND baseline_active=1"));
+        assertEquals(0, count("tb_event WHERE status='ENDED'"));
+        assertEquals(5, published.size());
+        task.close();
+    }
+
+    @Test
+    void staleUnrelatedAndMalformedTailItemsCannotProveALostRecovery() {
+        try (var task = loop()) {
+            task.cycle();
+            String time = START.plusSeconds(2).toString();
+            var deleted = cell("gate", null, "Deleted", null, "2", "seq-a", null);
+            var initial = new ArrayList<OnvifPullPoint.Notice>();
+            initial.add(change("1", "1", "A"));
+            var resync = new ArrayList<OnvifPullPoint.Notice>();
+            for (String rule : List.of("stale", "unrelated", "invalid", "future", "observed", "absent")) {
+                initial.add(cell(rule, START.toString(), "Changed", "1", "1", "seq-a", "B"));
+                resync.add(cell(rule, START.plusSeconds(3).toString(), "Initialized", "0", "3", "seq-a", null));
+            }
+            initial.add(deleted);
+            initial.add(cell("stale", time, "Changed", "0", "1", "seq-a", "B"));
+            initial.add(cell("unrelated", time, "Changed", "0", "2", "seq-a", "C"));
+            initial.add(cell("invalid", time, "Changed", "0", "bad", "seq-a", "B"));
+            initial.add(cell("future", time, "Changed", "0", "4", "seq-a", "B"));
+            initial.add(cell("observed", time, "Changed", "0", "2", "seq-a", "B"));
+            transport.batch = new Batch(lifetime(50), initial, List.of());
+            task.cycle();
+            resync.add(0, cell("observed", time, "Changed", "1", "2", "seq-a", "B"));
+            transport.batch = new Batch(lifetime(49), resync, List.of());
+            task.cycle();
+            assertEquals(6, count("tb_event WHERE status='ACTIVE'"));
+            assertEquals(1, count("tb_event WHERE status='UNKNOWN'"));
+            assertEquals(0, count("tb_event_source_state WHERE gap_reason='OBSERVATION_GAP'"));
+            assertEquals(8, count("tb_event_signal"));
+            assertEquals(1, count("tb_event_subscription_lease WHERE lease_state='ACTIVE' AND subscription_epoch=2"));
+        }
+    }
+
+    @Test
+    void disablingHundredsOfLiveSourcesMustDrainMoreThanEightBatches() {
+        var task = loop();
+        task.cycle();
+        for (int offset = 0; offset < 257; offset += 32) {
+            var notices = java.util.stream.IntStream.range(offset, Math.min(offset + 32, 257))
+                .mapToObj(i -> cell("rule-" + i, START.toString(), "Changed", "1", "1", "seq-a", "A"))
+                .toList();
+            transport.batch = new Batch(lifetime(50), notices, List.of());
+            task.cycle();
+        }
+        assertEquals(257, count("tb_event WHERE status='ACTIVE'"));
+        task.close();
+        assertEquals(257, count("tb_event WHERE status='UNKNOWN' AND revision=2 AND ended_at IS NULL"));
+        assertEquals(257, count("tb_event_source_state WHERE continuity='GAP' AND capture_epoch=2"));
+        assertEquals(257, count("tb_event_signal"));
+        assertEquals(514, published.size());
+        assertEquals(1, count("tb_event_subscription_lease WHERE lease_state='RELEASED'"));
+        assertEquals(1, transport.releases);
+    }
+
+    @Test
+    void renewalWithRegressingDeviceClockCannotExtendTheObservationWindow() {
+        var task = loop();
+        task.cycle();
+        task.cycle();
+        elapse(33);
+        transport.renewed = new Lifetime(START.minusSeconds(90).toString(), START.plusSeconds(20).toString());
+        transport.batch = new Batch(lifetime(60), List.of(change("2", "false", "A")), List.of());
+        task.cycle();
+        assertEquals(Phase.BACKOFF, task.health().phase());
+        assertEquals(1, count("tb_event WHERE status='UNKNOWN' AND ended_at IS NULL"));
+        assertEquals(1, count("tb_event_signal"));
+        assertEquals(1, transport.releases);
         task.close();
     }
 

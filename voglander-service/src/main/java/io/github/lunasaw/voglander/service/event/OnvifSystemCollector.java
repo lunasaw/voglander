@@ -20,6 +20,7 @@ import io.github.lunasaw.voglander.common.enums.event.DeviceEventGapReasonEnum;
 import io.github.lunasaw.voglander.common.enums.event.DeviceEventProtocolEnum;
 import io.github.lunasaw.voglander.manager.event.DeviceEventCanonicalCodec;
 import io.github.lunasaw.voglander.manager.event.DeviceEventDiagnostics;
+import io.github.lunasaw.voglander.manager.event.DeviceEventStateMachine.MissedRecovery;
 import io.github.lunasaw.voglander.manager.event.OnvifSubscriptionManager;
 import io.github.lunasaw.voglander.service.event.OnvifCollectionProperties.Target;
 import io.github.lunasaw.voglander.service.event.OnvifPullPoint.Lifetime;
@@ -38,7 +39,7 @@ public class OnvifSystemCollector {
     private static final Duration MIN_PULL_WINDOW = Duration.ofSeconds(10);
     private static final Duration NEXT = Duration.ofMillis(250);
     private static final int LIMIT = 32;
-    private static final int MAX_DRAIN_PASSES = 8;
+    private static final Duration DRAIN_WINDOW = Duration.ofSeconds(15);
 
     public enum Phase {
         IDLE, RECOVERING, ACTIVE, BACKOFF, STOPPED
@@ -102,6 +103,7 @@ public class OnvifSystemCollector {
         private long accepted;
         private long duplicates;
         private long rejected;
+        private List<MissedRecovery> missed = List.of();
         private String stage;
 
         private Loop(Target target, BooleanSupplier running) {
@@ -124,11 +126,12 @@ public class OnvifSystemCollector {
                 if (gate.approved(target).isEmpty()) {
                     return fail(DeviceEventGapReasonEnum.OBSERVATION_GAP, DeviceEventDiagnosticCode.SOURCE_DRIFT);
                 }
-                if (provider.confirmedOffline(target)) {
-                    return fail(DeviceEventGapReasonEnum.OFFLINE, DeviceEventDiagnosticCode.STALE_SUBSCRIPTION);
-                }
                 if (session == null) {
                     return establish();
+                }
+                var reason = session.interruption();
+                if (reason != null) {
+                    return fail(reason, DeviceEventDiagnosticCode.STALE_SUBSCRIPTION);
                 }
                 return pull();
             } catch (InterruptedException interrupted) {
@@ -200,15 +203,22 @@ public class OnvifSystemCollector {
             stage = "pull";
             checkOwner();
             long start = monotonic.getAsLong();
-            var batch = session.pull(WAIT, LIMIT);
+            OnvifPullPoint.Batch batch;
+            try {
+                batch = session.pull(WAIT, LIMIT);
+            } catch (OnvifPullPoint.RejectedBatch invalid) {
+                checkOwner();
+                return rejectBatch(invalid.code());
+            }
             Instant received = clock.get();
             checkOwner();
             confirm(batch.lifetime(), start, false);
             if (batch.notices().size() + batch.rejected().size() > LIMIT) {
-                return fail(DeviceEventGapReasonEnum.OBSERVATION_GAP, DeviceEventDiagnosticCode.OVERSIZE);
+                return rejectBatch(DeviceEventDiagnosticCode.OVERSIZE);
             }
-            if (provider.confirmedOffline(target)) {
-                return fail(DeviceEventGapReasonEnum.OFFLINE, DeviceEventDiagnosticCode.STALE_SUBSCRIPTION);
+            var reason = session.interruption();
+            if (reason != null) {
+                return fail(reason, DeviceEventDiagnosticCode.STALE_SUBSCRIPTION);
             }
             stage = "decode";
             for (var code : batch.rejected()) {
@@ -224,23 +234,27 @@ public class OnvifSystemCollector {
             for (int index = 0; index < notices.size(); index++) {
                 stage = "property";
                 var notice = notices.get(index);
-                var result = observations.receive(target, token, session.cameraName(), notice, received, this::accepting);
+                var result = observations.receive(target, token, session.cameraName(), notice, received,
+                    () -> accepting() && session.interruption() == null, missed);
                 if (result.status() == Status.RETRYABLE_FAILURE) {
                     throw new Lost();
                 }
                 if (result.status() == Status.REJECTED) {
                     rejected++;
                     if (result.diagnosticCode() == DeviceEventDiagnosticCode.STALE_SUBSCRIPTION) {
+                        if (session.interruption() != null) throw new Lost();
                         checkOwner();
                     }
                 } else if (result.status() == Status.DUPLICATE) {
                     duplicates++;
                 } else {
                     accepted++;
-                    if (DeviceEventCanonicalCodec.ONVIF_OP_DELETED.equals(notice.operation())) {
+                    if (result.outcome() == null) {
                         // The same transaction fenced the previous delivery generation. The rest of the
                         // batch was received under that old generation. Request a new property baseline.
+                        var previous = token;
                         token = token.afterDeletion();
+                        missed = observations.discarded(target, previous, notices.subList(index + 1, notices.size()), received);
                         int discarded = notices.size() - index - 1;
                         if (discarded > 0) {
                             rejected += discarded;
@@ -286,8 +300,14 @@ public class OnvifSystemCollector {
         private void confirm(Lifetime lifetime, long start, boolean mayExtend) {
             Instant end = Instant.parse(lifetime.termination());
             if (lifetime.current() != null && !lifetime.current().isBlank()) {
-                remoteAnchor = Instant.parse(lifetime.current());
-                remoteAnchorTick = start;
+                var current = Instant.parse(lifetime.current());
+                if (remoteAnchor != null && mayExtend && current.isBefore(remoteAnchor)) {
+                    throw new Lost();
+                }
+                if (remoteAnchor == null || current.isAfter(remoteAnchor)) {
+                    remoteAnchor = current;
+                    remoteAnchorTick = start;
+                }
             }
             if (remoteAnchor == null) {
                 throw new Lost();
@@ -305,9 +325,25 @@ public class OnvifSystemCollector {
             }
         }
 
+        private Duration rejectBatch(DeviceEventDiagnosticCode code) {
+            // Bad input is not evidence of lost ownership. Keep the last confirmed deadline and
+            // last successful pull. An expired subscription follows the ordinary loss path.
+            var reason = session.interruption();
+            if (reason != null) {
+                return fail(reason, DeviceEventDiagnosticCode.STALE_SUBSCRIPTION);
+            }
+            rejected++;
+            report(code);
+            return backoff();
+        }
+
         private Duration fail(DeviceEventGapReasonEnum reason, DeviceEventDiagnosticCode code) {
             report(code);
             release(reason);
+            return backoff();
+        }
+
+        private Duration backoff() {
             int failures = Math.min(7, health.consecutiveFailures() + 1);
             updateHealth(Phase.BACKOFF, null, failures);
             return Duration.ofSeconds(Math.min(60L, 1L << (failures - 1)));
@@ -327,6 +363,7 @@ public class OnvifSystemCollector {
             var held = token;
             var connection = session;
             token = null;
+            missed = List.of();
             session = null;
             remoteAnchor = null;
             boolean interrupted = Thread.interrupted();
@@ -334,7 +371,12 @@ public class OnvifSystemCollector {
                 stage = "drain";
                 if (held != null) {
                     var isolated = held.state() == State.GAPPING ? held : ownership.interrupt(held, reason).orElse(null);
-                    for (int i = 0; isolated != null && isolated.state() == State.GAPPING && i < MAX_DRAIN_PASSES; i++) {
+                    // A single camera may have hundreds of live properties. Each short transaction
+                    // still verifies the lease; an interrupted drain is resumable after expiry.
+                    long drainStarted = System.nanoTime();
+                    while (isolated != null && isolated.state() == State.GAPPING
+                            && System.nanoTime() - drainStarted < DRAIN_WINDOW.toNanos()
+                            && !Thread.currentThread().isInterrupted()) {
                         isolated = ownership.advance(isolated, LIMIT, false).orElse(null);
                     }
                     if (isolated == null || isolated.state() != State.RELEASED) {

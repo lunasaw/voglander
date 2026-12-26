@@ -49,6 +49,7 @@ import io.github.lunasaw.voglander.manager.event.DeviceEventCanonicalCodec.Codec
 import io.github.lunasaw.voglander.manager.event.DeviceEventCanonicalCodec.EncodedValue;
 import io.github.lunasaw.voglander.manager.event.DeviceEventClockValidator.ClockValidationResult;
 import io.github.lunasaw.voglander.manager.event.DeviceEventStateMachine.EventAction;
+import io.github.lunasaw.voglander.manager.event.DeviceEventStateMachine.MissedRecovery;
 import io.github.lunasaw.voglander.manager.event.DeviceEventStateMachine.SourceAction;
 import io.github.lunasaw.voglander.manager.event.DeviceEventStateMachine.TransitionPlan;
 import io.github.lunasaw.voglander.manager.event.DeviceEventStateMachine.ValidatedSignal;
@@ -155,7 +156,36 @@ public class DeviceEventManager implements DeviceSignalIngestPort {
 
     public DeviceSignalIngestResult ingestSubscribed(DeviceSignal signal, SubscriptionPermit permit,
                                                       BooleanSupplier admission) {
+        return ingestSubscribed(signal, permit, admission, List.of());
+    }
+
+    /** Validate the fenced tail without replaying, admitting or persisting the old notification. */
+    public Optional<MissedRecovery> describeMissedRecovery(DeviceSignal signal, ResolvedEventSource source,
+                                                          long stateVersion, SubscriptionPermit previous) {
+        if (signal.protocol() != DeviceEventProtocolEnum.ONVIF || signal.signalType() != DeviceSignalTypeEnum.INACTIVE
+                || !Boolean.FALSE.equals(signal.active()) || signal.dedupStrategy() == null || stateVersion < 1
+                || !previous.epoch().equals(signal.subscriptionEpoch())
+                || !previous.registrationId().equals(source.registrationId())) {
+            return Optional.empty();
+        }
+        var pre = precheckSignal(signal);
+        if (!pre.ok()) {
+            return Optional.empty();
+        }
+        var deviceTime = clockValidator.validateDeviceTime(signal.rawOccurredAt(), pre.receivedInstant(), source.deviceTimeZone());
+        String occurredAt = deviceTime.isValid() ? deviceTime.utc30() : null;
+        if (pre.normalizedSequence() == null && occurredAt == null) {
+            return Optional.empty();
+        }
+        String key = computeDedupKeyStrict(signal.dedupStrategy(), signal, pre, occurredAt);
+        return Optional.of(new MissedRecovery(pre.src1().sha256Hex(), key, pre.correlationKey(), pre.normalizedSequence(),
+            pre.sequenceScope(), occurredAt, stateVersion, signal.captureEpoch(), Math.incrementExact(previous.generation())));
+    }
+
+    public DeviceSignalIngestResult ingestSubscribed(DeviceSignal signal, SubscriptionPermit permit,
+                                                      BooleanSupplier admission, List<MissedRecovery> missed) {
         Objects.requireNonNull(admission, "admission");
+        var witnesses = List.copyOf(missed);
         if (signal == null) {
             diagnostics.record(DeviceEventDiagnosticCode.SOURCE_DRIFT, null, null, null,
                 clock.millis(), null, null, null, "signal is null");
@@ -171,7 +201,7 @@ public class DeviceEventManager implements DeviceSignalIngestPort {
 
         try {
             return executeWithRetries(() -> store.executeInNewWriteTransaction(
-                () -> ingestInTransaction(signal, precheck, admission, permit)), "signal ingest");
+                () -> ingestInTransaction(signal, precheck, admission, permit, witnesses)), "signal ingest");
         } catch (SubscriptionLostException lost) {
             return reject(DeviceEventDiagnosticCode.STALE_SUBSCRIPTION, signal.siteId(), signal.registrationId(),
                 signal.protocol(), precheck.receivedTimeMs(), null, precheck.normalizedSequence(), precheck.sequenceScope(),
@@ -511,7 +541,8 @@ public class DeviceEventManager implements DeviceSignalIngestPort {
     }
 
     private DeviceSignalIngestResult ingestInTransaction(DeviceSignal signal, PrecheckResult pre,
-                                                         BooleanSupplier admission, SubscriptionPermit permit) {
+                                                         BooleanSupplier admission, SubscriptionPermit permit,
+                                                         List<MissedRecovery> missed) {
         // 1. Check site configuration (fail-closed if siteId unavailable).
         Optional<String> siteOpt = sourceRegistry.currentSiteId();
         if (siteOpt.isEmpty()) {
@@ -698,6 +729,20 @@ public class DeviceEventManager implements DeviceSignalIngestPort {
         }
 
         // 10. Evaluate state machine.
+        if (permit != null && activeEvent != null && existingSource != null && !missed.isEmpty()) {
+            for (var lost : missed) {
+                if (lost.nextGeneration() != permit.generation()
+                        || !stateMachine.confirmsLoss(validated, existingSource, activeEvent, lost)
+                        || store.findSignalByDedupKey(existingSource.sourceId(), lost.dedupKey()).isPresent()) {
+                    continue;
+                }
+                var gap = stateMachine.evaluateGap(existingSource, activeEvent, validated.captureEpoch(),
+                    DeviceEventGapReasonEnum.OBSERVATION_GAP, validated.receivedAt());
+                if (gap.accepted()) {
+                    return persistGap(gap, existingSource, permit, true);
+                }
+            }
+        }
         TransitionPlan plan = stateMachine.evaluateSignal(validated, existingSource, activeEvent, correlatedEvents);
         if (!plan.accepted()) {
             return reject(plan.diagnosticCode(), signal.siteId(), signal.registrationId(), signal.protocol(),
@@ -818,9 +863,14 @@ public class DeviceEventManager implements DeviceSignalIngestPort {
                 gapControl.protocol(), gapMs, null, null, null, plan.reason());
         }
 
+        return persistGap(plan, existingSource, permit, gapControl.gapReason() == DeviceEventGapReasonEnum.DELETED);
+    }
+
+    private DeviceSignalIngestResult persistGap(TransitionPlan plan, EventSourceStateRow existingSource,
+                                                 SubscriptionPermit permit, boolean fenceBatch) {
         applySourceAction(plan, existingSource);
         applyEventAction(plan);
-        if (gapControl.gapReason() == DeviceEventGapReasonEnum.DELETED) {
+        if (fenceBatch) {
             // Ordered after requireSubscription's beforeCommit check. A failed fence rolls back both updates.
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override

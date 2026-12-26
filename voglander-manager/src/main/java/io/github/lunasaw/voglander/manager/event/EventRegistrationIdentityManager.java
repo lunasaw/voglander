@@ -125,6 +125,18 @@ public class EventRegistrationIdentityManager implements EventSourceRegistry, Ap
                 .map(row -> toResolvedSource(parent, row.channel())).toList()));
     }
 
+    /** A matching camera row alone cannot vouch for a registration skipped while the site was disabled. */
+    public boolean matchesOnvifEndpoint(String deviceId, String registrationId, long authVersion,
+                                        String node, String endpoint) {
+        if (!isValidIdentifier(deviceId) || !EventUtcTimestamps.isValidId32(registrationId)
+                || node == null || node.isBlank() || endpoint == null || endpoint.isBlank()) {
+            return false;
+        }
+        return currentSiteId().flatMap(site -> store.findActiveDevice(site, PROTOCOL_ONVIF, deviceId))
+            .filter(row -> registrationId.equals(row.registrationId()) && row.authVersion() == authVersion
+                && fingerprint(PROTOCOL_ONVIF, node, endpoint).equals(row.endpointFingerprint())).isPresent();
+    }
+
     @Override
     public Optional<ActiveSubscription> currentSubscription(String sourceId) {
         if (subscriptions == null || !EventUtcTimestamps.isValidId32(sourceId)) {

@@ -29,6 +29,7 @@ import io.github.lunasaw.voglander.manager.event.DeviceEventClockValidator;
 import io.github.lunasaw.voglander.manager.event.DeviceEventDiagnostics;
 import io.github.lunasaw.voglander.manager.event.DeviceEventManager;
 import io.github.lunasaw.voglander.manager.event.EventRegistrationSnapshot;
+import io.github.lunasaw.voglander.manager.event.DeviceEventStateMachine.MissedRecovery;
 import io.github.lunasaw.voglander.manager.event.OnvifSubscriptionManager;
 import io.github.lunasaw.voglander.manager.event.OnvifSubscriptionManager.Position;
 import io.github.lunasaw.voglander.service.event.OnvifCollectionProperties.Target;
@@ -67,6 +68,11 @@ public class OnvifObservationService {
 
     DeviceSignalIngestResult receive(Target target, SubscriptionPermit permit, String name,
                                      Notice notice, Instant receivedAt, BooleanSupplier admission) {
+        return receive(target, permit, name, notice, receivedAt, admission, List.of());
+    }
+
+    DeviceSignalIngestResult receive(Target target, SubscriptionPermit permit, String name, Notice notice,
+                                     Instant receivedAt, BooleanSupplier admission, List<MissedRecovery> missed) {
         Objects.requireNonNull(permit);
         Objects.requireNonNull(receivedAt);
         try {
@@ -78,8 +84,12 @@ public class OnvifObservationService {
                 throw invalid(DeviceEventDiagnosticCode.STALE_SUBSCRIPTION);
             }
             // Re-check the approved routing inside the parent registration lock, including on commit.
-            return translate(target, permit, name, notice, receivedAt,
-                () -> admission.getAsBoolean() && gate.approved(target).isPresent(), binding);
+            BooleanSupplier current = () -> admission.getAsBoolean() && gate.approved(target).isPresent();
+            var decoded = decode(target, permit, name, notice, receivedAt, binding);
+            if (decoded.gap() != null) {
+                return writer.recordGapSubscribed(decoded.gap(), permit, current, decoded.position().stateVersion());
+            }
+            return writer.ingestSubscribed(decoded.signal(), permit, current, missed);
         } catch (CodecValidationException rejected) {
             diagnostics.record(rejected.diagnosticCode(), permit.siteId(), permit.registrationId(), DeviceEventProtocolEnum.ONVIF,
                 receivedAt.toEpochMilli(), null, null, null, rejected.safeReason());
@@ -87,9 +97,39 @@ public class OnvifObservationService {
         }
     }
 
-    private DeviceSignalIngestResult translate(Target target, SubscriptionPermit token, String cameraName,
-                                                Notice notice, Instant received, BooleanSupplier admission,
-                                                EventRegistrationSnapshot binding) {
+    private record Observation(ResolvedEventSource source, Position position, DeviceSignal signal, DeviceSignalGapControl gap) {
+        @Override
+        public String toString() {
+            return "Observation[redacted]";
+        }
+    }
+
+    /** The tail remains fenced. Only retain validated ordering facts for a conflicting next synchronization. */
+    List<MissedRecovery> discarded(Target target, SubscriptionPermit previous, List<Notice> tail, Instant received) {
+        if (tail.isEmpty()) {
+            return List.of();
+        }
+        var binding = gate.approved(target).orElseThrow(() -> invalid(DeviceEventDiagnosticCode.SOURCE_DRIFT));
+        var facts = new ArrayList<MissedRecovery>();
+        for (Notice notice : tail) {
+            if (!DeviceEventCanonicalCodec.ONVIF_OP_CHANGED.equals(notice.operation())) {
+                continue;
+            }
+            try {
+                var decoded = decode(target, previous, null, notice, received, binding);
+                if (!decoded.position().gap() && decoded.signal().signalType() == DeviceSignalTypeEnum.INACTIVE) {
+                    writer.describeMissedRecovery(decoded.signal(), decoded.source(), decoded.position().stateVersion(), previous)
+                        .ifPresent(facts::add);
+                }
+            } catch (CodecValidationException ignored) {
+                // An invalid discarded notification provides no evidence about an active event.
+            }
+        }
+        return List.copyOf(facts);
+    }
+
+    private Observation decode(Target target, SubscriptionPermit token, String cameraName,
+                               Notice notice, Instant received, EventRegistrationSnapshot binding) {
         checkBudget(notice);
         if (!NAMESPACE.equals(notice.namespaceUri())) {
             throw invalid(DeviceEventDiagnosticCode.UNKNOWN_NAMESPACE);
@@ -124,7 +164,7 @@ public class OnvifObservationService {
                 .expectedCaptureEpoch(position.gap() ? position.captureEpoch() - 1 : position.captureEpoch())
                 .subscriptionEpoch(token.epoch()).gapReason(DeviceEventGapReasonEnum.DELETED)
                 .gapAt(time.formatUtc30(received)).build();
-            return writer.recordGapSubscribed(gap, token, admission, position.stateVersion());
+            return new Observation(source, position, null, gap);
         }
         var type = DeviceEventCanonicalCodec.ONVIF_OP_INITIALIZED.equals(notice.operation())
             ? DeviceSignalTypeEnum.SNAPSHOT : value ? DeviceSignalTypeEnum.ACTIVE : DeviceSignalTypeEnum.INACTIVE;
@@ -140,7 +180,7 @@ public class OnvifObservationService {
             .sourceEventId(metadata.event()).correlationScope(metadata.correlationScope())
             .sourceSequence(metadata.sequence()).sequenceScope(metadata.scope())
             .crossGapResetSafeSequence(rule.resetSafe() && metadata.sequence() != null).build();
-        return writer.ingestSubscribed(signal, token, admission);
+        return new Observation(source, position, signal, null);
     }
 
     private static void checkBudget(Notice notice) {
@@ -220,7 +260,7 @@ public class OnvifObservationService {
         }
     }
 
-    private static Extensions extensions(List<NameValuePair> data, TopicPolicy rule) {
+    private Extensions extensions(List<NameValuePair> data, TopicPolicy rule) {
         String id = single(data, "NotificationId");
         String idScope = single(data, "NotificationScope");
         String event = single(data, "EventId");
@@ -234,13 +274,17 @@ public class OnvifObservationService {
                 || (event == null) != (eventScope == null) || event != null && !eventScope.equals(rule.correlationScope())) {
             throw invalid(DeviceEventDiagnosticCode.SOURCE_DRIFT);
         }
-        return new Extensions(id, idScope, event, eventScope, sequence, scope);
+        if (id != null && id.isBlank() || event != null && event.isBlank()) {
+            throw invalid(DeviceEventDiagnosticCode.SOURCE_DRIFT);
+        }
+        // Validate every supplied sequence, even when only time can order a cross-scope deletion.
+        return new Extensions(id, idScope, event, eventScope, sequence == null ? null : codec.normalizeSequence(sequence), scope);
     }
 
     private void checkDeletionOrder(Position position, Extensions metadata, String rawTime, Instant received,
                                     ResolvedEventSource source) {
         if (metadata.sequence() != null && metadata.scope().equals(position.sequenceScope())) {
-            if (codec.compareCanonicalSequences(codec.normalizeSequence(metadata.sequence()), position.sequence()) <= 0) {
+            if (codec.compareCanonicalSequences(metadata.sequence(), position.sequence()) <= 0) {
                 throw invalid(DeviceEventDiagnosticCode.UNORDERED_INPUT);
             }
             return;

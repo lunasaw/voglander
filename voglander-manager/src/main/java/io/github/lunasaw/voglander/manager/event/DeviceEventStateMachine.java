@@ -38,6 +38,16 @@ public class DeviceEventStateMachine {
         this.codec = Objects.requireNonNull(codec, "codec must not be null");
     }
 
+    /** Evidence of a discarded recovery. Contains no replayable payload and is scoped to the next synchronization. */
+    public record MissedRecovery(String fingerprint, String dedupKey, String correlationKey,
+                                 String sequence, String sequenceScope, String occurredAt,
+                                 long stateVersion, long captureEpoch, long nextGeneration) {
+        @Override
+        public String toString() {
+            return "MissedRecovery[redacted]";
+        }
+    }
+
     record ValidatedSignal(
         String signalId,
         DeviceEventProtocolEnum protocol,
@@ -318,6 +328,10 @@ public class DeviceEventStateMachine {
                 "signal capture_epoch does not match current source capture_epoch");
         }
 
+        if (sig.sourceSequence() == null && sig.occurredAt() == null) {
+            return TransitionPlan.rejected(DeviceEventDiagnosticCode.UNORDERED_INPUT,
+                "ONVIF state requires a reliable sequence or trusted source timestamp");
+        }
         List<EventRow> correlatedUnknowns = correlatedEvents.stream()
             .filter(e -> DeviceEventStatusEnum.UNKNOWN.name().equals(e.status()))
             .toList();
@@ -342,6 +356,26 @@ public class DeviceEventStateMachine {
         };
     }
 
+    /** A newer synchronization can establish a loss, but can never stand in for the missing end. */
+    boolean confirmsLoss(ValidatedSignal snapshot, EventSourceStateRow source, EventRow active, MissedRecovery lost) {
+        if (snapshot.protocol() != DeviceEventProtocolEnum.ONVIF || snapshot.signalType() != DeviceSignalTypeEnum.SNAPSHOT
+                || !Boolean.FALSE.equals(snapshot.active()) || active == null || source == null
+                || !CONTINUITY_LIVE.equals(source.continuity()) || source.stateVersion() != lost.stateVersion()
+                || source.captureEpoch() != snapshot.captureEpoch() || source.captureEpoch() != lost.captureEpoch()
+                || !snapshot.sourceFingerprint().equals(lost.fingerprint())
+                || !Objects.equals(active.correlationKey(), lost.correlationKey())
+                || snapshot.correlationKey() != null && !snapshot.correlationKey().equals(active.correlationKey())) {
+            return false;
+        }
+        // Across different sequence scopes every comparison needs independent trusted time evidence.
+        return compareAgainstWatermark(source.lastSequence(), source.sequenceScope(), source.lastOrderAt(),
+                   lost.sequence(), lost.sequenceScope(), lost.occurredAt()) == OrderComparison.NEWER
+            && compareAgainstWatermark(lost.sequence(), lost.sequenceScope(), lost.occurredAt(),
+                   snapshot.sourceSequence(), snapshot.sequenceScope(), snapshot.occurredAt()) == OrderComparison.NEWER
+            && compareAgainstWatermark(source.lastSequence(), source.sequenceScope(), source.lastOrderAt(),
+                   snapshot.sourceSequence(), snapshot.sequenceScope(), snapshot.occurredAt()) == OrderComparison.NEWER;
+    }
+
     private TransitionPlan evaluateOnvifSnapshot(ValidatedSignal sig,
                                                  EventSourceStateRow existingSource,
                                                  EventRow activeEvent) {
@@ -349,9 +383,9 @@ public class DeviceEventStateMachine {
             return TransitionPlan.rejected(DeviceEventDiagnosticCode.INVALID_BOOLEAN,
                 "ONVIF SNAPSHOT requires boolean active state");
         }
-        if (isStaleSameScopeAfterGap(existingSource, sig)) {
+        if (isStaleAfterGap(existingSource, sig)) {
             return TransitionPlan.rejected(DeviceEventDiagnosticCode.UNORDERED_INPUT,
-                "SNAPSHOT carries stale pre-gap sequence in same sequence_scope");
+                "SNAPSHOT does not advance the comparable pre-gap watermark");
         }
         if (existingSource != null && CONTINUITY_LIVE.equals(existingSource.continuity())) {
             OrderComparison cmp = compareAgainstWatermark(
@@ -556,9 +590,9 @@ public class DeviceEventStateMachine {
         }
 
         // Case 2d: No active event and no correlated UNKNOWN event.
-        if (isStaleSameScopeAfterGap(existingSource, sig)) {
+        if (isStaleAfterGap(existingSource, sig)) {
             return TransitionPlan.rejected(DeviceEventDiagnosticCode.UNORDERED_INPUT,
-                "ACTIVE carries stale pre-gap sequence in same sequence_scope");
+                "ACTIVE does not advance the comparable pre-gap watermark");
         }
         if (existingSource != null && CONTINUITY_LIVE.equals(existingSource.continuity())) {
             OrderComparison cmp = compareAgainstWatermark(
@@ -583,12 +617,6 @@ public class DeviceEventStateMachine {
                     sig.warningCode(), sig.warningReason()
                 );
             }
-        }
-
-        // Must have at least one ordering basis (last_sequence or last_order_at) for ONVIF DURATION event (ck_ev_mode).
-        if (sig.sourceSequence() == null && sig.occurredAt() == null) {
-            return TransitionPlan.rejected(DeviceEventDiagnosticCode.UNORDERED_INPUT,
-                "ONVIF DURATION event requires at least a reliable sequence or trusted source timestamp");
         }
 
         String sourceId = existingSource != null ? existingSource.sourceId() : EventUtcTimestamps.newId32();
@@ -803,9 +831,9 @@ public class DeviceEventStateMachine {
         }
 
         // Case 3c: Unmatched recovery with no conflicting ACTIVE event -> update baseline to 0 & log UNMATCHED_RECOVERY.
-        if (isStaleSameScopeAfterGap(existingSource, sig)) {
+        if (isStaleAfterGap(existingSource, sig)) {
             return TransitionPlan.rejected(DeviceEventDiagnosticCode.UNORDERED_INPUT,
-                "INACTIVE carries stale pre-gap sequence in same sequence_scope");
+                "INACTIVE does not advance the comparable pre-gap watermark");
         }
         if (existingSource != null && CONTINUITY_LIVE.equals(existingSource.continuity())) {
             OrderComparison cmp = compareAgainstWatermark(
@@ -839,20 +867,14 @@ public class DeviceEventStateMachine {
     // Ordering & monotonic timestamp helpers
     // -------------------------------------------------------------------------
 
-    private boolean isStaleSameScopeAfterGap(EventSourceStateRow existingSource, ValidatedSignal sig) {
-        if (existingSource == null || !CONTINUITY_GAP.equals(existingSource.continuity())) {
+    private boolean isStaleAfterGap(EventSourceStateRow source, ValidatedSignal signal) {
+        if (source == null || !CONTINUITY_GAP.equals(source.continuity())) {
             return false;
         }
-        if (existingSource.lastSequence() == null || existingSource.sequenceScope() == null) {
-            return false;
-        }
-        if (sig.sourceSequence() == null || sig.sequenceScope() == null) {
-            return false;
-        }
-        if (!existingSource.sequenceScope().equals(sig.sequenceScope())) {
-            return false;
-        }
-        return codec.compareCanonicalSequences(sig.sourceSequence(), existingSource.lastSequence()) <= 0;
+        // A gap permits a different reset boundary, never a demonstrably older observation.
+        var cmp = compareAgainstWatermark(source.lastSequence(), source.sequenceScope(), source.lastOrderAt(),
+            signal.sourceSequence(), signal.sequenceScope(), signal.occurredAt());
+        return cmp == OrderComparison.STALE || cmp == OrderComparison.EQUAL_TIME_NO_SEQ;
     }
 
     private boolean canResumeUnknownByCrossGapSequence(EventRow unknownEvent, ValidatedSignal sig) {

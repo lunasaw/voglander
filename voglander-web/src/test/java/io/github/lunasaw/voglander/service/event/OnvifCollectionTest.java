@@ -22,6 +22,15 @@ import io.github.lunasaw.voglander.service.event.OnvifPullPoint.Notice;
 
 class OnvifCollectionTest extends OnvifCollectionFixture {
     @Test
+    void rejectPullQueuesThatCannotMeetTheLeaseWindowEvenOnSuccessfulEmptyCalls() {
+        List<Target> many = java.util.stream.IntStream.rangeClosed(1, 64)
+            .mapToObj(i -> new Target("camera-" + i, "%032x".formatted(i), 1, rule("on1-seq"), null, List.of()))
+            .toList();
+        assertThrows(IllegalArgumentException.class, () -> new OnvifCollectionProperties(true, "site", many, 2));
+        assertEquals(64, new OnvifCollectionProperties(true, "site", many, 16).devices().size());
+    }
+
+    @Test
     void defaultOffAndExplicitSiteRegistrationVersionAndPolicyRequired() {
         assertFalse(new OnvifV1IngestionGate(diagnostics, local).isFormalOnvifV1Enabled());
         assertTrue(gate.checkEnablement("site", device.registrationId()).enabled());
@@ -257,6 +266,22 @@ class OnvifCollectionTest extends OnvifCollectionFixture {
         assertEquals("UNKNOWN", events.findEventById(noId.eventId()).orElseThrow().status());
         assertEquals("ENDED", events.findEventById(withId.eventId()).orElseThrow().status());
         assertEquals(2, count("tb_event"));
+    }
+
+    @Test
+    void crossScopeDeletionCannotUseTimeToDisguiseAnInvalidSequence() {
+        start();
+        var original = send(change("3", "true", "A"));
+        String later = START.plusSeconds(4).toString();
+        rejected(DeviceEventDiagnosticCode.UNORDERED_INPUT, cell("gate", later, "Deleted", null, "invalid", "seq-b", null));
+        rejected(DeviceEventDiagnosticCode.OVERSIZE, cell("gate", later, "Deleted", null, "4".repeat(65), "seq-b", null));
+        assertEquals(1, count("tb_event WHERE status='ACTIVE' AND revision=1"));
+        assertEquals(1, count("tb_event_source_state WHERE continuity='LIVE' AND last_sequence='3' AND capture_epoch=1"));
+        assertEquals(1, count("tb_event_signal"));
+        assertEquals(1, published.size());
+        var ordered = send(cell("gate", later, "Deleted", null, "4", "seq-b", null));
+        assertEquals(original.eventId(), ordered.eventId());
+        assertEquals("UNKNOWN", ordered.eventStatus());
     }
 
     @Test

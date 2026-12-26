@@ -136,6 +136,40 @@ class OnvifContinuityTest extends OnvifCollectionFixture {
         assertTrue(ownership.claim(device, other.digest(codec), Duration.ofSeconds(60)).isEmpty());
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"Changed", "Initialized"})
+    void lateTimeOnlyPropertyCannotRollBackTheBaselineOrReopenAfterAGap(String operation) {
+        configure(target(rule("on1-time"), null));
+        start();
+        var recovery = send(cell("gate", START.plusSeconds(20).toString(), "Changed", "0", null, null, null));
+        assertEquals(Status.ACCEPTED, recovery.status());
+        stop();
+        start();
+        var before = events.findSourceById(recovery.sourceId()).orElseThrow();
+        for (int second : new int[] {10, 20}) {
+            rejected(DeviceEventDiagnosticCode.UNORDERED_INPUT,
+                cell("gate", START.plusSeconds(second).toString(), operation, "1", null, null, null));
+        }
+        assertEquals(before, events.findSourceById(recovery.sourceId()).orElseThrow());
+        assertEquals(0, count("tb_event"));
+        assertEquals(1, count("tb_event_signal"));
+        var fresh = send(cell("gate", START.plusSeconds(21).toString(), "Changed", "1", null, null, null));
+        assertEquals("ACTIVE", fresh.eventStatus());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Changed", "Initialized"})
+    void aStableNotificationIdWithoutOrderMustNotInstallABaseline(String operation) {
+        configure(target(rule("id1"), null));
+        start();
+        var missing = cell("gate", null, operation, "Changed".equals(operation) ? "0" : "1", null, null, null);
+        rejected(DeviceEventDiagnosticCode.UNORDERED_INPUT, identified(missing, "no-order"));
+        assertEquals(0, count("tb_event_source_state"));
+        assertEquals(0, count("tb_event_signal"));
+        assertEquals(0, published.size());
+        assertEquals("ACTIVE", send(identified(change("1", "1", "A"), "yes-order")).eventStatus());
+    }
+
     @Test
     void identityIsNotOrderAndConflictDetectionLastsUntilTrim() {
         configure(target(rule("id1"), null));

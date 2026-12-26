@@ -13,6 +13,7 @@ import org.springframework.stereotype.Component;
 import io.github.lunasaw.onvif.client.EventClient;
 import io.github.lunasaw.onvif.client.OnvifClient;
 import io.github.lunasaw.voglander.client.domain.event.DeviceSignal.NameValuePair;
+import io.github.lunasaw.voglander.common.enums.event.DeviceEventGapReasonEnum;
 import io.github.lunasaw.voglander.common.enums.event.DeviceEventDiagnosticCode;
 import io.github.lunasaw.voglander.manager.event.DeviceEventCanonicalCodec;
 import io.github.lunasaw.voglander.manager.event.EventRegistrationIdentityManager;
@@ -49,11 +50,6 @@ final class OnvifPullPointAdapter implements OnvifPullPoint {
         this.credentials = credentials;
         this.presence = presence;
         this.registry = registry;
-    }
-
-    @Override
-    public boolean confirmedOffline(Target target) {
-        return presence.confirmedOffline(cameras.get(target.cameraId()));
     }
 
     @Override
@@ -108,6 +104,7 @@ final class OnvifPullPointAdapter implements OnvifPullPoint {
         final OnvifRegistry.Camera camera;
         final URI device;
         final OnvifCredentialBook.Trust trust;
+        final OnvifPresence.Interruption atOpen;
         final String rule;
 
         Binding(Target target, OnvifRegistry.Camera camera, URI device, OnvifCredentialBook.Trust trust, String rule) {
@@ -115,6 +112,7 @@ final class OnvifPullPointAdapter implements OnvifPullPoint {
             this.camera = camera;
             this.device = device;
             this.trust = trust;
+            this.atOpen = presence.interruption(camera);
             this.rule = rule;
         }
 
@@ -124,9 +122,8 @@ final class OnvifPullPointAdapter implements OnvifPullPoint {
                     || !camera.address().equals(current.address()) || !camera.node().equals(current.node())
                     || !device.equals(network.device(current.address())) || !trust.equals(credentials.trust(current))
                     || credentials.match(trust, device).filter(r -> Objects.equals(rule, r.id())).isEmpty()
-                    || registry.resolveCurrentEventSource("ONVIF", target.deviceId(), null)
-                        .filter(d -> target.registrationId().equals(d.registrationId())
-                            && d.authVersion() == target.authVersion()).isEmpty()) {
+                    || !registry.matchesOnvifEndpoint(target.deviceId(), target.registrationId(), target.authVersion(),
+                        current.node(), current.address())) {
                 throw unavailable();
             }
             return credentials.credentials(rule, current.node(), device, trust.manufacturer());
@@ -150,6 +147,12 @@ final class OnvifPullPointAdapter implements OnvifPullPoint {
             this.binding = binding;
             this.endpoint = endpoint;
             this.client = new EventClient(sdk, endpoint);
+        }
+
+        @Override public DeviceEventGapReasonEnum interruption() {
+            var loss = presence.interruption(binding.camera);
+            if (loss == null || loss == binding.atOpen) return null;
+            return loss.identityChanged() ? DeviceEventGapReasonEnum.OBSERVATION_GAP : DeviceEventGapReasonEnum.OFFLINE;
         }
 
         @Override public String cameraName() {
@@ -185,7 +188,20 @@ final class OnvifPullPointAdapter implements OnvifPullPoint {
         }
 
         @Override public Batch pull(Duration wait, int limit) throws IOException, InterruptedException {
-            var result = client.pullLosslessV1(active, wait, limit, checkedAuth());
+            EventClient.LosslessPullResult result;
+            try {
+                result = client.pullLosslessV1(active, wait, limit, checkedAuth());
+            } catch (EventClient.InputException invalid) {
+                throw new RejectedBatch(diagnostic(invalid.code()));
+            } catch (IOException failure) {
+                // The JDK HTTP transport may wrap the bounded body subscriber's typed failure.
+                for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+                    if (cause instanceof OnvifClient.ResponseTooLargeException) {
+                        throw new RejectedBatch(DeviceEventDiagnosticCode.OVERSIZE);
+                    }
+                }
+                throw failure;
+            }
             var notices = new ArrayList<Notice>();
             for (var input : result.notifications()) {
                 // Resolution, including the narrow tns1 fallback, uses only this session's own confirmed paths.

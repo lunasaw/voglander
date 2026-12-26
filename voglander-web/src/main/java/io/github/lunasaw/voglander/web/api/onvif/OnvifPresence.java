@@ -21,7 +21,8 @@ import org.springframework.web.server.ResponseStatusException;
 class OnvifPresence {
     record Status(String state, long checkedAt, Long lastSeenAt, int failedProbes, boolean monitoring) {}
     private static final Status OFFLINE_EXAMPLE = new Status("offline", 0L, null, 0, false);
-    private record Stored(String address, String node, Status status) {}
+    record Interruption(boolean identityChanged) {}
+    private record Stored(String address, String node, Status status, Interruption interruption) {}
     private final OnvifRegistry registry;
     private final OnvifNetwork network;
     private final OnvifCredentialBook credentials;
@@ -118,10 +119,13 @@ class OnvifPresence {
         }
     }
 
-    /** Only the two-failure verdict for this exact registered endpoint confirms loss of observation. */
-    boolean confirmedOffline(OnvifRegistry.Camera camera) {
-        Status status = read(camera);
-        return "offline".equals(status.state()) && status.failedProbes() >= 2;
+    /** Keep a distinct reference even across a later successful probe, without changing the HTTP status. */
+    Interruption interruption(OnvifRegistry.Camera camera) {
+        synchronized (samples) {
+            var sample = samples.get(camera.id());
+            return sample != null && sample.address.equals(camera.address()) && sample.node.equals(camera.node())
+                ? sample.interruption() : null;
+        }
     }
 
     private Status read(OnvifRegistry.Camera camera) {
@@ -141,7 +145,12 @@ class OnvifPresence {
             String current = failures >= 2 ? "offline" : state;
             Long seen = "online".equals(state) ? Long.valueOf(now) : previous.lastSeenAt;
             var result = new Status(current, now, seen, failures, monitoring);
-            samples.put(camera.id(), new Stored(camera.address(), camera.node(), result));
+            Interruption loss = switch (current) {
+                case "identity-changed" -> new Interruption(true);
+                case "offline" -> new Interruption(false);
+                default -> interruption(camera);
+            };
+            samples.put(camera.id(), new Stored(camera.address(), camera.node(), result, loss));
             while (samples.size() > 1024) samples.remove(samples.keySet().iterator().next());
             return result;
         }

@@ -18,9 +18,13 @@ import io.github.lunasaw.voglander.manager.event.EventPlatformProperties;
 @ConfigurationProperties(prefix = "voglander.event.onvif", ignoreUnknownFields = false)
 public record OnvifCollectionProperties(boolean enabled, String siteId, List<Target> devices,
                                         @DefaultValue("2") int workers) {
+    // Four serial pulls with the SDK's eight-second deadline leave time for renewal and dispatch
+    // within the 45-second owner window. Reject an unschedulable rollout before contacting cameras.
+    private static final int MAX_TARGETS_PER_WORKER = 4;
+
     public OnvifCollectionProperties {
         devices = immutable(devices);
-        if (workers < 1 || workers > 16 || devices.size() > 64
+        if (workers < 1 || workers > 16 || devices.size() > 64 || enabled && devices.size() > workers * MAX_TARGETS_PER_WORKER
                 || enabled && (devices.isEmpty() || !EventPlatformProperties.isValidSiteId(siteId))
                 || devices.stream().map(Target::cameraId).distinct().count() != devices.size()
                 || devices.stream().map(Target::registrationId).distinct().count() != devices.size()) {

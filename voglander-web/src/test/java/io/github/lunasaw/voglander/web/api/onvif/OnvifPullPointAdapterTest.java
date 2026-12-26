@@ -26,6 +26,7 @@ import org.springframework.core.env.PropertiesPropertySource;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.ClassPathResource;
 
+import io.github.lunasaw.onvif.client.OnvifClient.DeviceInfo;
 import io.github.lunasaw.voglander.common.enums.event.DeviceEventDiagnosticCode;
 import io.github.lunasaw.voglander.manager.event.DeviceEventCanonicalCodec;
 import io.github.lunasaw.voglander.manager.event.DeviceEventClockValidator;
@@ -68,6 +69,7 @@ class OnvifPullPointAdapterTest extends OnvifCollectionFixture {
     private volatile String serial = "fixture-one";
     private volatile String subscription;
     private volatile String eventEndpoint;
+    private volatile String pullOverride;
     private volatile String activeDocument = "pull.xml";
     private volatile String properties = "properties.xml";
     private volatile boolean temporary;
@@ -90,6 +92,8 @@ class OnvifPullPointAdapterTest extends OnvifCollectionFixture {
         when(credentials.match(trust, URI.create(camera.address()))).thenReturn(Optional.of(
             new OnvifCredentialBook.RuleView("rule", "local", "local", "127.0.0.1/32", "fixture")));
         when(credentials.credentials("rule", "local", URI.create(camera.address()), "fixture")).thenReturn(auth);
+        device = registry.syncDeviceRegistration("ONVIF", device.deviceId(),
+            EventRegistrationIdentityManager.fingerprint("ONVIF", camera.node(), camera.address()), java.time.ZoneOffset.UTC);
         configure(target(new TopicPolicy("on1-seq", List.of("Rule", "VideoSourceConfigurationToken"), List.of("Rule"),
             List.of("counter-1"), "notices-1", "movements-1", true, false),
             new TopicPolicy("on1-time", List.of("VideoSourceToken"), List.of(), List.of(), null, null, false, false)));
@@ -225,6 +229,68 @@ class OnvifPullPointAdapterTest extends OnvifCollectionFixture {
     }
 
     @Test
+    void aMatchingTrustRecordCannotOverrideAnOlderRegistrationEndpoint() {
+        device = registry.syncDeviceRegistration("ONVIF", device.deviceId(),
+            EventRegistrationIdentityManager.fingerprint("ONVIF", "previous-node", camera.address()), java.time.ZoneOffset.UTC);
+        configure(target(target.cellMotion(), target.motionAlarm()));
+        try (var task = loop()) {
+            task.cycle();
+            assertEquals(Phase.BACKOFF, task.health().phase());
+            assertTrue(calls.isEmpty());
+            assertEquals(1, count("tb_event_subscription_lease WHERE lease_state='RELEASED'"));
+        }
+    }
+
+    @Test
+    void confirmedIdentityChangeDuringObservationFencesTheActiveSessionEvenAfterAnOnlineProbe() {
+        var probe = mock(OnvifSoap.class);
+        var different = new DeviceInfo("fixture", "model", "v1", "changed", "fixture");
+        var current = new DeviceInfo("fixture", "model", "v1", serial, "fixture");
+        when(probe.identity(any(), any())).thenReturn(different, current);
+        var health = new OnvifPresence(cameras, network, credentials, probe, false);
+        adapter = new OnvifPullPointAdapter(cameras, network, new OnvifSoap(network), credentials, health, registry);
+        try (var task = loop()) {
+            task.cycle();
+            task.cycle();
+            assertEquals(2, count("tb_event WHERE status='ACTIVE'"));
+            assertEquals("identity-changed", health.probe(camera.id(), auth).getData().state());
+            assertEquals("online", health.probe(camera.id(), auth).getData().state());
+            task.cycle();
+            assertEquals(Phase.BACKOFF, task.health().phase());
+            assertEquals(2, count("tb_event WHERE status='UNKNOWN' AND ended_at IS NULL"));
+            assertEquals(1, calls.stream().filter("PullMessages"::equals).count());
+        }
+    }
+
+    @Test
+    void aCachedOfflineVerdictEndsOneGenerationButCannotPreventFreshIdentityChecksForever() throws Exception {
+        var probe = mock(OnvifSoap.class);
+        var failure = new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.GATEWAY_TIMEOUT);
+        when(probe.identity(any(), any())).thenThrow(failure);
+        var health = new OnvifPresence(cameras, network, credentials, probe, false);
+        adapter = new OnvifPullPointAdapter(cameras, network, new OnvifSoap(network), credentials, health, registry);
+        try (var task = loop()) {
+            task.cycle();
+            task.cycle();
+            assertEquals(2, count("tb_event WHERE status='ACTIVE'"));
+            assertEquals("unreachable", health.probe(camera.id(), auth).getData().state());
+            assertEquals("offline", health.probe(camera.id(), auth).getData().state());
+            task.cycle();
+            assertEquals(Phase.BACKOFF, task.health().phase());
+            assertEquals(2, count("tb_event WHERE status='UNKNOWN' AND ended_at IS NULL"));
+            assertEquals(2, count("tb_event_source_state WHERE gap_reason='OFFLINE'"));
+            task.cycle();
+            assertEquals(Phase.ACTIVE, task.health().phase());
+            activeDocument = "pull-empty.xml";
+            task.cycle();
+            assertEquals(Phase.ACTIVE, task.health().phase());
+            assertEquals(2, calls.stream().filter("GetDeviceInformation"::equals).count());
+            assertEquals(2, calls.stream().filter("PullMessages"::equals).count());
+            assertEquals(2, count("tb_event_signal"));
+        }
+    }
+
+    @Test
     void unavailableCredentialUntrustedIdentityAndForeignAddressesNeverReachPull() {
         when(credentials.available()).thenReturn(false);
         try (var task = loop()) {
@@ -272,6 +338,43 @@ class OnvifPullPointAdapterTest extends OnvifCollectionFixture {
             assertEquals(0, task.health().duplicates());
         }
         assertEquals(1, count("tb_event_signal"));
+    }
+
+    @Test
+    void overLimitBatchCannotChangeAnyLiveSource() throws IOException {
+        String batch = frozen("pull.xml");
+        String end = "</wsnt:NotificationMessage>";
+        int first = batch.indexOf("<wsnt:NotificationMessage");
+        int last = batch.indexOf(end) + end.length();
+        assertTrue(first > 0 && last > first);
+        assertOversizeRejected(batch.substring(0, first) + batch.substring(first, last).repeat(32) + batch.substring(last));
+    }
+
+    @Test
+    void oversizedSoapBodyCannotChangeAnyLiveSource() throws IOException {
+        assertOversizeRejected(frozen("pull.xml") + " ".repeat(262145));
+    }
+
+    private void assertOversizeRejected(String invalid) {
+        try (var task = loop()) {
+            task.cycle();
+            task.cycle();
+            assertEquals(2, count("tb_event WHERE status='ACTIVE'"));
+            pullOverride = invalid;
+            assertFalse(task.cycle().isZero());
+            assertEquals(1, diagnostics.count(DeviceEventDiagnosticCode.OVERSIZE), diagnostics.recentRecords().toString());
+            assertEquals(1, task.health().rejected());
+            assertEquals(Phase.BACKOFF, task.health().phase());
+            assertEquals(2, count("tb_event WHERE status='ACTIVE' AND revision=1"));
+            assertEquals(2, count("tb_event_source_state WHERE continuity='LIVE' AND capture_epoch=1"));
+            assertEquals(2, count("tb_event_signal"));
+            assertEquals(2, published.size());
+            pullOverride = null;
+            task.cycle();
+            assertEquals(2, task.health().duplicates());
+            assertEquals(Phase.ACTIVE, task.health().phase());
+            assertEquals(1, calls.stream().filter("CreatePullPointSubscription"::equals).count());
+        }
     }
 
     @Test
@@ -325,7 +428,7 @@ class OnvifPullPointAdapterTest extends OnvifCollectionFixture {
                 case "CreatePullPointSubscription" -> frozen("subscribe.xml")
                     .replace("https://camera.invalid/events/subscriptions/v1", subscription);
                 case "SetSynchronizationPoint" -> frozen("sync.xml");
-                case "PullMessages" -> frozen(activeDocument);
+                case "PullMessages" -> pullOverride == null ? frozen(activeDocument) : pullOverride;
                 case "Renew" -> frozen("renew.xml");
                 case "Unsubscribe" -> frozen("unsubscribe.xml");
                 default -> throw new IOException("unexpected SOAP action");

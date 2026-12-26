@@ -5,6 +5,7 @@ import java.time.Duration;
 import java.util.List;
 
 import io.github.lunasaw.voglander.client.domain.event.DeviceSignal.NameValuePair;
+import io.github.lunasaw.voglander.common.enums.event.DeviceEventGapReasonEnum;
 import io.github.lunasaw.voglander.common.enums.event.DeviceEventDiagnosticCode;
 import io.github.lunasaw.voglander.service.event.OnvifCollectionProperties.Target;
 
@@ -33,7 +34,24 @@ public interface OnvifPullPoint {
         }
     }
 
+    /** A response was received, but no property from it can be trusted. Never carry the response or credentials. */
+    final class RejectedBatch extends IOException {
+        private static final long serialVersionUID = 1L;
+        private final DeviceEventDiagnosticCode code;
+
+        public RejectedBatch(DeviceEventDiagnosticCode code) {
+            super(code.name());
+            this.code = code;
+        }
+
+        public DeviceEventDiagnosticCode code() {
+            return code;
+        }
+    }
+
     interface Session extends AutoCloseable {
+        /** A verdict observed after the identity check for this specific subscription, if any. */
+        DeviceEventGapReasonEnum interruption();
         String cameraName();
         int capabilities() throws IOException, InterruptedException;
         Lifetime subscribe(Duration lifetime) throws IOException, InterruptedException;
@@ -45,5 +63,4 @@ public interface OnvifPullPoint {
     }
 
     Session open(Target target) throws IOException, InterruptedException;
-    boolean confirmedOffline(Target target);
 }
