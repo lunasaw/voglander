@@ -66,6 +66,19 @@ class EventMaintenanceCommandTest {
         assertEquals(PosixFilePermissions.fromString("rw-------"), Files.getPosixFilePermissions(report));
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM tb_device_registration_identity", Integer.class));
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM tb_event", Integer.class));
+        var findings = result(report, "before").getJSONArray("findings");
+        assertTrue(findings.contains("MENU_PRESENT"));
+        assertTrue(findings.contains("MIGRATION_RECORDED:1.0.50-device-event-menu"));
+
+        // Model a real pre-menu deployment. Even if the event tables exist, inspection must never seed menu grants.
+        jdbc.update("DELETE FROM tb_role_menu WHERE menu_id=503");
+        assertEquals(1, jdbc.update("DELETE FROM tb_menu WHERE id=503 AND menu_code='DeviceEventList'"));
+        assertEquals(1, jdbc.update("DELETE FROM schema_migration_history WHERE migration_key='1.0.50-device-event-menu'"));
+        var beforeUpgrade = inspect().getJSONArray("findings");
+        assertTrue(beforeUpgrade.contains("MENU_PENDING"));
+        assertTrue(beforeUpgrade.contains("MIGRATION_UNRECORDED:1.0.50-device-event-menu"));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM tb_menu WHERE id=503", Integer.class));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM tb_role_menu WHERE menu_id=503", Integer.class));
     }
 
     private int sequence;
@@ -250,11 +263,7 @@ class EventMaintenanceCommandTest {
         jdbc.update("INSERT INTO tb_role (id,role_name) VALUES (91, 'enabled')");
         jdbc.update("INSERT INTO tb_user (id, username, password) VALUES (81, 'observer', 'disabled-login')");
         jdbc.update("INSERT INTO tb_user_role (user_id, role_id) VALUES (81, 91)");
-        jdbc.update("""
-            INSERT INTO tb_menu (parent_id, menu_code, menu_name, menu_type, path, component, permission)
-            SELECT id, 'DeviceEventList', 'deviceEvent.title', 2, '/device/events', '/device-event/list', 'Device:Device:Query'
-            FROM tb_menu WHERE menu_code='Device' AND NOT EXISTS (SELECT 1 FROM tb_menu WHERE menu_code='DeviceEventList')
-            """);
+        assertEquals(503, jdbc.queryForObject("SELECT id FROM tb_menu WHERE menu_code='DeviceEventList'", Integer.class));
         jdbc.update("INSERT INTO tb_role_menu (role_id,menu_id) SELECT 91, id FROM tb_menu WHERE menu_code IN ('Device','DeviceEventList')");
     }
 
