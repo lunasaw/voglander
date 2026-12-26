@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope"
+            xmlns:tev="http://www.onvif.org/ver10/events/wsdl"
+            xmlns:wstop="http://docs.oasis-open.org/wsn/t-1"
+            xmlns:tns1="http://www.onvif.org/ver10/topics"
+            xmlns:x="urn:example:other">
+  <s:Body>
+    <tev:GetEventPropertiesResponse>
+      <wstop:TopicSet>
+        <tns1:RuleEngine>
+          <CellMotionDetector xmlns:tns1="urn:example:other">
+            <tns1:Motion wstop:topic="true"/>
+          </CellMotionDetector>
+        </tns1:RuleEngine>
+        <tns1:VideoSource><MotionAlarm wstop:topic="true"/></tns1:VideoSource>
+        <x:VideoSource xmlns:tns1="urn:example:other"><MotionAlarm wstop:topic="true"/></x:VideoSource>
+      </wstop:TopicSet>
+    </tev:GetEventPropertiesResponse>
+  </s:Body>
+</s:Envelope>
