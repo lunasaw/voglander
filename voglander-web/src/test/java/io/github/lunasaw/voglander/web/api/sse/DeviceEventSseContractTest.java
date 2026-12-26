@@ -17,6 +17,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup;
 
 import java.nio.charset.StandardCharsets;
@@ -59,17 +60,30 @@ import com.alibaba.fastjson2.JSON;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import io.github.lunasaw.gb28181.common.entity.notify.DeviceAlarmNotify;
+import io.github.lunasaw.gbproxy.server.api.ingress.GbAlarmReceipt;
+import io.github.lunasaw.gbproxy.server.api.ingress.GbRegistrationSession;
+import io.github.lunasaw.sipgateway.core.config.GatewayProperties;
+import io.github.lunasaw.sipgateway.gb28181.forwarder.Gb28181EventForwarder;
 import io.github.lunasaw.voglander.client.domain.event.ActiveSubscription;
-import io.github.lunasaw.voglander.client.domain.event.DeviceSignal;
 import io.github.lunasaw.voglander.client.domain.event.DeviceSignal.NameValuePair;
+import io.github.lunasaw.voglander.client.domain.event.DeviceSignal;
 import io.github.lunasaw.voglander.client.domain.event.DeviceSignalIngestResult;
 import io.github.lunasaw.voglander.client.domain.event.ResolvedEventSource;
+import io.github.lunasaw.voglander.client.service.device.DeviceRegisterService;
 import io.github.lunasaw.voglander.client.service.event.EventSourceRegistry;
+import io.github.lunasaw.voglander.common.domain.AjaxResult;
 import io.github.lunasaw.voglander.common.enums.event.DeviceEventDedupStrategyEnum;
 import io.github.lunasaw.voglander.common.enums.event.DeviceEventProtocolEnum;
 import io.github.lunasaw.voglander.common.enums.event.DeviceSignalTypeEnum;
 import io.github.lunasaw.voglander.common.event.DeviceEventCommittedAppEvent;
 import io.github.lunasaw.voglander.common.util.JwtUtils;
+import io.github.lunasaw.voglander.intergration.wrapper.gb28181.handler.Gb28181MotionSignalNormalizer;
+import io.github.lunasaw.voglander.intergration.wrapper.gb28181.handler.Gb28181ProtocolHandler;
+import io.github.lunasaw.voglander.intergration.wrapper.gb28181.handler.GbRegistrationBindings;
+import io.github.lunasaw.voglander.intergration.wrapper.gb28181.notifier.VoglanderBusinessNotifierFallback;
+import io.github.lunasaw.voglander.manager.domaon.dto.AlarmDTO;
+import io.github.lunasaw.voglander.manager.domaon.dto.DeviceChannelDTO;
 import io.github.lunasaw.voglander.manager.domaon.dto.RoleDTO;
 import io.github.lunasaw.voglander.manager.domaon.dto.UserDTO;
 import io.github.lunasaw.voglander.manager.event.DeviceEventCanonicalCodec;
@@ -79,10 +93,14 @@ import io.github.lunasaw.voglander.manager.event.DeviceEventManager;
 import io.github.lunasaw.voglander.manager.event.DeviceEventStateMachine;
 import io.github.lunasaw.voglander.manager.event.EventPlatformProperties;
 import io.github.lunasaw.voglander.manager.event.EventRegistrationIdentityManager;
-import io.github.lunasaw.voglander.manager.event.EventResourceAclManager;
 import io.github.lunasaw.voglander.manager.event.EventResourceAclManager.Effect;
 import io.github.lunasaw.voglander.manager.event.EventResourceAclManager.PrincipalType;
 import io.github.lunasaw.voglander.manager.event.EventResourceAclManager.ScopeType;
+import io.github.lunasaw.voglander.manager.event.EventResourceAclManager;
+import io.github.lunasaw.voglander.manager.event.InboundEventDispatcher;
+import io.github.lunasaw.voglander.manager.manager.AlarmManager;
+import io.github.lunasaw.voglander.manager.manager.DeviceChannelManager;
+import io.github.lunasaw.voglander.manager.manager.DeviceSubscriptionManager;
 import io.github.lunasaw.voglander.manager.manager.UserManager;
 import io.github.lunasaw.voglander.manager.service.AuthService;
 import io.github.lunasaw.voglander.manager.service.UserService;
@@ -95,18 +113,23 @@ import io.github.lunasaw.voglander.service.sse.DeviceEventSseBridge;
 import io.github.lunasaw.voglander.service.sse.DeviceEventSseDeploymentGuard;
 import io.github.lunasaw.voglander.service.sse.LocalSseEventBus;
 import io.github.lunasaw.voglander.service.sse.RedisBackedSseEventBus;
-import io.github.lunasaw.voglander.service.sse.SseDeliveryAuthorizer;
 import io.github.lunasaw.voglander.service.sse.SseDeliveryAuthorizer.DeliveryDecision;
+import io.github.lunasaw.voglander.service.sse.SseDeliveryAuthorizer;
 import io.github.lunasaw.voglander.service.sse.SseDomainMetrics;
 import io.github.lunasaw.voglander.service.sse.SseEvent;
 import io.github.lunasaw.voglander.service.sse.SseEventBus;
 import io.github.lunasaw.voglander.service.sse.SseSubscriptionContext;
 import io.github.lunasaw.voglander.web.api.auth.AuthenticatedUserResolver;
+import io.github.lunasaw.voglander.web.api.event.assembler.DeviceEventWebAssembler;
+import io.github.lunasaw.voglander.web.api.event.controller.DeviceEventController;
 import io.github.lunasaw.voglander.web.api.runtime.SharedApifox;
 import io.github.lunasaw.voglander.web.api.sse.controller.SseController;
 import io.github.lunasaw.voglander.web.aspect.ControllerExceptionLogAspect;
 import io.github.lunasaw.voglander.web.exception.GlobalExceptionHandler;
+import io.github.lunasaw.voglander.web.interceptor.JwtAuthInterceptor;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+
+import jakarta.xml.bind.JAXBContext;
 
 @DisplayName("PR-6 Device Event V1.0 SSE Upgrades, Bridge & Multi-Node Deployment Guard (E13/E27/E28/E30)")
 class DeviceEventSseContractTest {
@@ -591,6 +614,146 @@ class DeviceEventSseContractTest {
         assertEquals(rows, jdbc.queryForObject("SELECT COUNT(*) FROM tb_event_source_state", Integer.class));
         assertEquals(rows, jdbc.queryForObject("SELECT COUNT(*) FROM tb_event", Integer.class));
         assertEquals(rows, jdbc.queryForObject("SELECT COUNT(*) FROM tb_event_signal", Integer.class));
+    }
+
+    @Test
+    void frozenAlarmToCommittedFrameAndAuthorizedReadbackAcrossReconnectAndRevocation() throws Exception {
+        var receivedAt = Instant.parse("2026-12-26T09:00:04.123456789Z");
+        var sender = "34020000001110000001";
+        var channel = "34020000001320000009";
+        var registrations = new EventRegistrationIdentityManager(
+            new EventRegistrationIdentityStore(jdbc), new EventPlatformProperties(SITE_ID),
+            Clock.fixed(receivedAt.minusSeconds(10), ZoneOffset.UTC));
+        registrations.syncDeviceRegistration("GB28181", sender, "confirmed", null);
+        var target = registrations.syncChannelRegistration("GB28181", sender, channel, "confirmed-child");
+        var grant = aclManager.grant(PrincipalType.ROLE, 13L, SITE_ID, ScopeType.CHANNEL,
+            target.registrationId(), target.channelRegistrationId(), Effect.ALLOW);
+        var bindings = new GbRegistrationBindings(registrations);
+        var session = mock(GbRegistrationSession.class);
+        var lookup = new AtomicReference<java.util.function.Function<String, ?>>();
+        when(session.senderId()).thenReturn(sender);
+        when(session.isCurrent()).thenReturn(true);
+        when(session.receivedAt()).thenReturn(receivedAt.minusSeconds(4));
+        when(session.expiresAt()).thenReturn(receivedAt.plusSeconds(3600));
+        when(session.generation()).thenReturn(java.util.UUID.randomUUID());
+        when(session.bind(any())).thenAnswer(call -> lookup.compareAndSet(null, call.getArgument(0)));
+
+        var owner = new DeviceChannelDTO();
+        owner.setDeviceId(sender);
+        owner.setChannelId(channel);
+        var channels = mock(DeviceChannelManager.class);
+        when(channels.listByChannelId(channel)).thenReturn(List.of(owner));
+        var login = mock(DeviceRegisterService.class);
+        when(login.login(any())).thenReturn(AjaxResult.success());
+        var codec = new DeviceEventCanonicalCodec();
+        var problems = new DeviceEventDiagnostics();
+        var validator = new DeviceEventClockValidator();
+        var writer = new DeviceEventManager(eventStore, registrations, new DeviceEventStateMachine(codec),
+            codec, validator, problems, event -> sseBridge.onCommitted((DeviceEventCommittedAppEvent)event),
+            clock, 3, 0L, millis -> {});
+        var handler = new Gb28181ProtocolHandler();
+        var legacy = mock(AlarmManager.class);
+        ReflectionTestUtils.setField(handler, "deviceRegisterService", login);
+        ReflectionTestUtils.setField(handler, "alarmManager", legacy);
+        ReflectionTestUtils.setField(handler, "subscriptionManager", mock(DeviceSubscriptionManager.class));
+        ReflectionTestUtils.setField(handler, "eventPublisher", (ApplicationEventPublisher)event -> {});
+        ReflectionTestUtils.setField(handler, "registrationBindings", bindings);
+        ReflectionTestUtils.setField(handler, "motionSignalNormalizer",
+            new Gb28181MotionSignalNormalizer(registrations, null, channels, validator, problems, clock));
+        ReflectionTestUtils.setField(handler, "deviceSignalIngestPort", writer);
+        var notifier = new VoglanderBusinessNotifierFallback();
+        ReflectionTestUtils.setField(notifier, "dispatcher", new InboundEventDispatcher(List.of(handler)));
+        var forwarder = new Gb28181EventForwarder(notifier, null, new GatewayProperties(), null);
+        forwarder.onDeviceRegister(sender, null, session);
+        assertNotNull(lookup.get());
+        var resource = new org.springframework.core.io.ClassPathResource("protocol/device-event/v1/gb28181/alarm.xml");
+        DeviceAlarmNotify xml;
+        try (var input = resource.getInputStream()) {
+            xml = (DeviceAlarmNotify)JAXBContext.newInstance(DeviceAlarmNotify.class).createUnmarshaller().unmarshal(input);
+        }
+        var receipt = new GbAlarmReceipt(receivedAt, session, channel, xml.getSn(), xml.getAlarmMethod(),
+            xml.getInfo().getAlarmType(), xml.getAlarmTime(), xml.getAlarmPriority(), lookup.get().apply(channel));
+        var first = openEvents(channel1OnlyToken);
+        var denied = openEvents(noPermToken);
+        forwarder.onAlarmNotify(channel, xml, receipt);
+        forwarder.onAlarmNotify(channel, xml, receipt);
+        assertBusinessRows(1);
+        var initial = eventFrames(first);
+        assertEquals(1, initial.size());
+        assertTrue(eventFrames(denied).isEmpty());
+        String eventId = JACKSON.readTree(initial.get(0).data()).required("eventId").asText();
+        assertDeviceEventFrame(initial.get(0), "event.created", eventId, "1");
+
+        var http = eventHttp(registrations, writer);
+        var page = eventPage(http, channel1OnlyToken, 200);
+        assertEquals(1L, page.at("/data/total").longValue());
+        assertEquals(eventId, page.at("/data/items/0/eventId").textValue());
+        var detail = eventDetail(http, channel1OnlyToken, eventId, 200).required("data");
+        assertEquals("GB28181", detail.required("protocol").textValue());
+        assertEquals("INSTANT", detail.required("eventMode").textValue());
+        assertEquals(receivedAt.toEpochMilli(), detail.required("receivedTime").longValue());
+        assertEquals(receivedAt.minusSeconds(3).toEpochMilli(), detail.required("occurredTime").longValue());
+        assertTrue(detail.required("durationMs").isNull());
+        assertTrue(detail.required("endedTime").isNull());
+
+        var reconnected = openEvents(channel1OnlyToken);
+        assertTrue(eventFrames(reconnected).isEmpty());
+        assertEquals(detail, eventDetail(http, channel1OnlyToken, eventId, 200).required("data"));
+        assertTrue(aclManager.revoke(grant));
+        assertEquals(0L, eventPage(http, channel1OnlyToken, 200).at("/data/total").longValue());
+        eventDetail(http, channel1OnlyToken, eventId, 404);
+        xml.setSn("000075");
+        var next = new GbAlarmReceipt(receivedAt.plusSeconds(1), session, channel, xml.getSn(), xml.getAlarmMethod(),
+            xml.getInfo().getAlarmType(), xml.getAlarmTime(), xml.getAlarmPriority(), lookup.get().apply(channel));
+        forwarder.onAlarmNotify(channel, xml, next);
+        assertEquals(1, eventFrames(first).size());
+        assertTrue(eventFrames(reconnected).isEmpty());
+        assertTrue(eventFrames(denied).isEmpty());
+        assertEquals(2L, eventPage(http, siteAdminToken, 200).at("/data/total").longValue());
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM tb_event_source_state", Integer.class));
+        assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM tb_event", Integer.class));
+        assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM tb_event_signal", Integer.class));
+        verify(legacy, org.mockito.Mockito.times(3)).add(any(AlarmDTO.class));
+        bindings.close();
+    }
+
+    private MvcResult openEvents(String token) throws Exception {
+        var result = mvc.perform(get("/api/v1/stream/events")
+                .param("topics", "event.created,event.updated")
+                .param("token", token)
+                .header("Accept", "text/event-stream")).andReturn();
+        assertEquals(200, result.getResponse().getStatus());
+        return result;
+    }
+
+    private List<ParsedSseFrame> eventFrames(MvcResult result) throws Exception {
+        return parseSseFrames(result.getResponse().getContentAsString(StandardCharsets.UTF_8)).stream()
+            .filter(frame -> frame.event() != null && frame.event().startsWith("event.")).toList();
+    }
+
+    private MockMvc eventHttp(EventSourceRegistry registrations, DeviceEventManager writer) {
+        when(authService.hasActiveRolePermission(anyLong(), anyString())).thenAnswer(inv ->
+            activeRolePermissions.getOrDefault((Long)inv.getArgument(0), Set.of()).contains((String)inv.getArgument(1)));
+        return standaloneSetup(advised(new DeviceEventController(
+            new DeviceEventQueryService(registrations, aclManager, writer), new DeviceEventWebAssembler())))
+            .addInterceptors(new JwtAuthInterceptor(authService))
+            .setControllerAdvice(new GlobalExceptionHandler()).build();
+    }
+
+    private static JsonNode eventPage(MockMvc http, String token, int status) throws Exception {
+        var response = http.perform(post("/api/v1/events/page").servletPath("/api/v1/events/page")
+            .header("Authorization", "Bearer " + token).contentType("application/json").content("{}"))
+            .andReturn().getResponse();
+        assertEquals(status, response.getStatus());
+        return JACKSON.readTree(response.getContentAsByteArray());
+    }
+
+    private static JsonNode eventDetail(MockMvc http, String token, String id, int status) throws Exception {
+        var path = "/api/v1/events/" + id;
+        var response = http.perform(get(path).servletPath(path)
+            .header("Authorization", "Bearer " + token)).andReturn().getResponse();
+        assertEquals(status, response.getStatus());
+        return JACKSON.readTree(response.getContentAsByteArray());
     }
 
     @Test
