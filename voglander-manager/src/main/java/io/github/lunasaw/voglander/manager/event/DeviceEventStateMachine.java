@@ -381,19 +381,12 @@ public class DeviceEventStateMachine {
                 "ambiguous multiple UNKNOWN events for correlation_key");
         }
         EventRow correlatedUnknown = correlatedUnknowns.isEmpty() ? null : correlatedUnknowns.get(0);
-        // E20/E26: a specific historical movement uses its own sequence for recovery.
-        // A snapshot is never proof of identity, even if it carries the same correlation key.
-        if ((correlatedUnknown == null || sig.signalType() == DeviceSignalTypeEnum.SNAPSHOT)
-                && staleSequence(sig.retainedSequence(), sig.sourceSequence())) {
-            return TransitionPlan.rejected(DeviceEventDiagnosticCode.UNORDERED_INPUT,
-                "input does not advance its retained sequence scope");
-        }
         boolean hasCorrelatedActive = correlatedEvents.stream()
             .anyMatch(e -> DeviceEventStatusEnum.ACTIVE.name().equals(e.status()));
         boolean hasCorrelatedEnded = correlatedEvents.stream()
             .anyMatch(e -> DeviceEventStatusEnum.ENDED.name().equals(e.status()));
 
-        return switch (sig.signalType()) {
+        TransitionPlan plan = switch (sig.signalType()) {
             case SNAPSHOT -> evaluateOnvifSnapshot(sig, existingSource, activeEvent);
             case ACTIVE -> evaluateOnvifActive(sig, existingSource, activeEvent, correlatedUnknown,
                 hasCorrelatedActive, hasCorrelatedEnded);
@@ -402,6 +395,16 @@ public class DeviceEventStateMachine {
             case TRIGGER -> TransitionPlan.rejected(DeviceEventDiagnosticCode.INVALID_PROPERTY_OPERATION,
                 "ONVIF does not accept TRIGGER signalType");
         };
+        // The scoped bound can veto a transition, but must not replace a more precise
+        // correlation or slot-conflict rejection from the state machine.
+        // E20/E26: a specific historical movement uses its own sequence for recovery.
+        // A snapshot is never proof of identity, even if it carries the same correlation key.
+        if (plan.accepted() && (correlatedUnknown == null || sig.signalType() == DeviceSignalTypeEnum.SNAPSHOT)
+                && staleSequence(sig.retainedSequence(), sig.sourceSequence())) {
+            return TransitionPlan.rejected(DeviceEventDiagnosticCode.UNORDERED_INPUT,
+                "input does not advance its retained sequence scope");
+        }
+        return plan;
     }
 
     boolean staleSequence(String retained, String incoming) {

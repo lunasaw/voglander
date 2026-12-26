@@ -125,6 +125,35 @@ class OnvifContinuityTest extends OnvifCollectionFixture {
         assertEquals(expected + 2, published.size());
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"A/1", "A/0", "B/1", "B/0", "A/snapshot", "B/snapshot"})
+    void identityRejectionPrecedesSequenceRejectionWhenAnActivationWinsTheRace(String scenario) {
+        start();
+        var winner = send(change("2", "1", "B"));
+        assertEquals(Status.ACCEPTED, winner.status());
+        var event = events.findEventById(winner.eventId()).orElseThrow();
+        var source = events.findSourceById(winner.sourceId()).orElseThrow();
+        var sequences = db.queryForList("SELECT * FROM tb_event_subscription_sequence");
+        String movement = scenario.substring(0, 1);
+        String value = scenario.substring(2);
+        var attempt = value.equals("snapshot")
+            ? cell("gate", START.plusSeconds(3).toString(), "Initialized", "1", "1", "seq-a", movement)
+            : change("1", value, movement);
+        var reason = switch (scenario) {
+            case "A/1" -> DeviceEventDiagnosticCode.MULTIPLE_ACTIVE;
+            case "A/0" -> DeviceEventDiagnosticCode.UNMATCHED_RECOVERY;
+            default -> DeviceEventDiagnosticCode.UNORDERED_INPUT;
+        };
+        rejected(reason, attempt);
+        assertEquals(event, events.findEventById(winner.eventId()).orElseThrow());
+        assertEquals(source, events.findSourceById(winner.sourceId()).orElseThrow());
+        assertEquals(sequences, db.queryForList("SELECT * FROM tb_event_subscription_sequence"));
+        assertEquals(1, count("tb_event_signal"));
+        assertEquals(1, published.size());
+        assertEquals("ENDED", send(change("3", "0", "B")).eventStatus());
+        assertEquals(1, count("tb_event_subscription_sequence WHERE last_sequence='3'"));
+    }
+
     @Test
     void losingTheEventVersionRollsBackTheSourceAndRetakesLocksInANewTransaction() {
         start();
