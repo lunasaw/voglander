@@ -203,6 +203,7 @@ class TechnicalSchedulerArchitectureTest {
         schedulers.put("io.github.lunasaw.voglander.service.sse.LocalSseEventBus", "MAINTENANCE");
         schedulers.put("io.github.lunasaw.voglander.service.sse.RedisBackedSseEventBus", "MAINTENANCE");
         schedulers.put("io.github.lunasaw.voglander.service.stream.impl.StreamProxyBizServiceImpl", "MAINTENANCE");
+        schedulers.put("io.github.lunasaw.voglander.service.event.OnvifCollectionScheduler", "PROTOCOL");
         schedulers.put("io.github.lunasaw.voglander.service.subscription.SubscriptionRefreshScheduler", "PROTOCOL");
         schedulers.put("io.github.lunasaw.voglander.service.task.BusinessTaskEventRetentionScheduler", "MAINTENANCE");
         schedulers.put("io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeMediaInviteListener", "PROTOCOL");

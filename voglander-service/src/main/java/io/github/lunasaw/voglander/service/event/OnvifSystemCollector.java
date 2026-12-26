@@ -81,8 +81,8 @@ public class OnvifSystemCollector {
         return new Loop(Objects.requireNonNull(target), Objects.requireNonNull(running));
     }
 
-    int sweep() {
-        return ownership.recoverExpired(8, LIMIT, OWNER_TTL);
+    int sweep(String siteId) {
+        return gate.maintains(siteId) ? ownership.recoverExpired(8, LIMIT, OWNER_TTL) : 0;
     }
 
     private static final class Lost extends RuntimeException {

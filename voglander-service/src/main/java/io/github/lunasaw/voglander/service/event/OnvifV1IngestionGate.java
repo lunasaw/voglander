@@ -55,6 +55,11 @@ public class OnvifV1IngestionGate {
         return properties.enabled() && properties.devices().stream().anyMatch(t -> approved(t).isPresent());
     }
 
+    boolean maintains(String siteId) {
+        return registry != null && siteId != null && siteId.equals(properties.siteId())
+            && registry.currentSiteId().filter(siteId::equals).isPresent();
+    }
+
     Optional<EventRegistrationSnapshot> approved(Target target) {
         if (!properties.enabled() || registry == null || target == null || !properties.devices().contains(target)) {
             return Optional.empty();
