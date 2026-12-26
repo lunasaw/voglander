@@ -33,6 +33,7 @@ public class EventShard {
 
     private volatile boolean accepting = true;
     private volatile boolean forced;
+    private final AtomicLong cancelledAlarms = new AtomicLong();
     private final AtomicInteger pendingOffers = new AtomicInteger();
 
     private final AtomicLong processedCount = new AtomicLong(0);
@@ -52,18 +53,26 @@ public class EventShard {
         log.info("EventShard-{} 启动消费", shardId);
         // 先看入口，再看仍可能入队的生产者，最后看队列，避免空队列与最后一次投递竞争。
         while (!forced && (accepting || pendingOffers.get() != 0 || !queue.isEmpty())) {
+            DeviceEvent event = null;
             try {
-                DeviceEvent event = queue.poll(1, TimeUnit.SECONDS);
-                if (event != null) {
+                event = queue.poll(1, TimeUnit.SECONDS);
+                if (event != null && forced) {
+                    cancelled(event);
+                } else if (event != null) {
                     dispatcher.dispatch(event);
                     processedCount.incrementAndGet();
                 }
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
+                forceStop();
                 log.warn("EventShard-{} 消费线程被中断", shardId);
                 break;
             } catch (Exception e) {
-                log.error("EventShard-{} 处理事件异常", shardId, e);
+                if (event != null && "gb28181.Notify.Alarm".equals(event.type())) {
+                    log.error("EventShard-{} 处理告警异常, error={}", shardId, e.getClass().getSimpleName());
+                } else {
+                    log.error("EventShard-{} 处理事件异常", shardId, e);
+                }
             }
         }
         log.info("EventShard-{} 停止，已处理 {} 事件，丢弃 {} 个 Keepalive",
@@ -87,6 +96,9 @@ public class EventShard {
             return accepting && enqueue(event);
         } finally {
             pendingOffers.decrementAndGet();
+            if (forced) {
+                discardRemaining();
+            }
         }
     }
 
@@ -110,8 +122,7 @@ public class EventShard {
             try {
                 boolean offered = queue.offer(event, 5, TimeUnit.SECONDS);
                 if (!offered) {
-                    log.error("EventShard-{} 关键事件入队超时 5 秒，type={}, deviceId={}",
-                        shardId, event.type(), event.deviceId());
+                    log.error("EventShard-{} 关键事件入队超时 5 秒，type={}", shardId, event.type());
                 }
                 return offered;
             } catch (InterruptedException e) {
@@ -133,6 +144,25 @@ public class EventShard {
     void forceStop() {
         accepting = false;
         forced = true;
+        discardRemaining();
+    }
+
+    private void discardRemaining() {
+        DeviceEvent event;
+        while ((event = queue.poll()) != null) {
+            cancelled(event);
+        }
+    }
+
+    private void cancelled(DeviceEvent event) {
+        if ("gb28181.Notify.Alarm".equals(event.type())) {
+            log.warn("device_event_delivery protocol=GB28181 stage=shard outcome=cancelled_on_shutdown count={}",
+                cancelledAlarms.incrementAndGet());
+        }
+    }
+
+    long cancelledAlarms() {
+        return cancelledAlarms.get();
     }
 
     /**

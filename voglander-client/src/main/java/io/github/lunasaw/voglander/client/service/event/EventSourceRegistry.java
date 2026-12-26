@@ -38,6 +38,11 @@ public interface EventSourceRegistry {
      */
     Optional<ResolvedEventSource> resolveCurrentEventSource(String protocol, String deviceId, String channelId);
 
+    /** Optional pre-approved adapter scope for id1. Ordinary registrations have no such capability. */
+    default Optional<String> approvedGbNotificationScope(ResolvedEventSource source) {
+        return Optional.empty();
+    }
+
     /**
      * Resolves the currently active system-level subscription lease for a source.
      * Fail-closed ({@link Optional#empty()}) until cross-node ONVIF subscription leases are delivered.

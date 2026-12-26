@@ -208,6 +208,52 @@ class ShardDispatcherTest {
     }
 
     @Test
+    void forcedStopAccountsForUndeliveredAlarmAfterAnUninterruptibleHandler() throws Exception {
+        var first = createEvent("gb28181", "Lifecycle", "Register", "dev", 1000L);
+        var pending = createEvent("gb28181", "Notify", "Alarm", "dev", 2000L);
+        var entered = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        doAnswer(call -> {
+            entered.countDown();
+            try {
+                release.await(3, TimeUnit.SECONDS);
+            } catch (InterruptedException ignored) {
+                // A downstream API can return normally even after interruption.
+            }
+            return null;
+        }).when(mockEventDispatcher).dispatch(first);
+        try {
+            dispatcher.dispatch(first);
+            assertTrue(entered.await(3, TimeUnit.SECONDS));
+            dispatcher.dispatch(pending);
+            ReflectionTestUtils.invokeMethod(dispatcher, "forceStop");
+            assertEquals(1L, dispatcher.rejectedAlarmCount());
+            assertEquals(0, dispatcher.getShardQueueSize(dispatcher.getShardIndex(pending)));
+            verify(mockEventDispatcher, never()).dispatch(pending);
+        } finally {
+            release.countDown();
+        }
+    }
+
+    @Test
+    void interruptedEnqueueAndStoppedDispatcherCountEachRejectedAlarmOnlyOnce() {
+        var alarm = createEvent("gb28181", "Notify", "Alarm", "device", 1000L);
+        Thread.currentThread().interrupt();
+        try {
+            dispatcher.dispatch(alarm);
+            assertTrue(Thread.currentThread().isInterrupted());
+        } finally {
+            Thread.interrupted();
+        }
+        assertEquals(1L, dispatcher.rejectedAlarmCount());
+        dispatcher.shutdown();
+        dispatcher.dispatch(alarm);
+        dispatcher.dispatch(createEvent("gb28181", "Notify", "Keepalive", "device", 2000L));
+        assertEquals(2L, dispatcher.rejectedAlarmCount());
+        verifyNoInteractions(mockEventDispatcher);
+    }
+
+    @Test
     void closedShardRefusesBothCriticalAndKeepaliveEvents() {
         var shard = new EventShard(0, new LinkedBlockingQueue<>(2), mockEventDispatcher);
         shard.shutdown();

@@ -11,12 +11,21 @@ import java.util.Objects;
  * </p>
  * <p>
  * 设计为不可变值对象（accessor 命名对齐 record 风格 {@code protocol()/group()/...}）。
- * 因 voglander-client 模块按 Java 8 源码级编译，此处用普通 final 类而非 record。
+ * 仅在本进程传递入站凭据。旧构造器和非协议事件不携带凭据。
  * </p>
  *
  * @author luna
  */
 public final class DeviceEvent {
+
+    /** Opaque, local-only ingress evidence supplied by the adapter, never decoded from payload. */
+    public interface Ingress {}
+
+    private final transient Ingress ingress;
+
+    public Ingress ingress() {
+        return ingress;
+    }
 
     /** 协议标识，对应 {@code DeviceProtocolEnum} 的 code 名（小写），如 "gb28181"、"onvif"。 */
     private final String              protocol;
@@ -37,6 +46,12 @@ public final class DeviceEvent {
 
     public DeviceEvent(String protocol, String group, String name, String deviceId,
         String correlationId, long timestampMs, Map<String, Object> payload, String nodeId) {
+        this(protocol, group, name, deviceId, correlationId, timestampMs, payload, nodeId, null);
+    }
+
+    public DeviceEvent(String protocol, String group, String name, String deviceId,
+        String correlationId, long timestampMs, Map<String, Object> payload, String nodeId, Ingress ingress) {
+        this.ingress = ingress;
         this.protocol = protocol;
         this.group = group;
         this.name = name;
@@ -109,12 +124,13 @@ public final class DeviceEvent {
             && Objects.equals(deviceId, that.deviceId)
             && Objects.equals(correlationId, that.correlationId)
             && Objects.equals(payload, that.payload)
+            && Objects.equals(ingress, that.ingress)
             && Objects.equals(nodeId, that.nodeId);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(protocol, group, name, deviceId, correlationId, timestampMs, payload, nodeId);
+        return Objects.hash(protocol, group, name, deviceId, correlationId, timestampMs, payload, nodeId, ingress);
     }
 
     @Override

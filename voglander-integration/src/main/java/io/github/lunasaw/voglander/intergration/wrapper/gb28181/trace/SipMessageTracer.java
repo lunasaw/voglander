@@ -8,7 +8,7 @@ import com.alibaba.fastjson2.JSON;
 /**
  * SIP/GB28181 协议层消息链路追踪器。
  * <p>
- * 在协议层<strong>所有出站发送与入站接收</strong>的咽喉点，统一打印完整 JSON body 与
+ * 在协议层<strong>所有出站发送与入站接收</strong>的咽喉点，普通事件记录 JSON body 与
  * {@code callId}/{@code deviceId}，用于跨节点、跨线程追踪一次点播/控制的完整消息路径。
  * </p>
  *
@@ -21,7 +21,7 @@ import com.alibaba.fastjson2.JSON;
  * <h3>独立 logger</h3>
  * <p>
  * 使用独立 logger 名 {@code SIP_MSG_TRACE}，便于运维单独调整级别或关闭，
- * 不影响各业务类自身的 {@code @Slf4j} 日志。默认 INFO 级别即输出完整 body；
+ * 不影响各业务类自身的 {@code @Slf4j} 日志。入站注册和告警仅记录类型，不打印标识、凭据及负载。
  * 如需临时关闭：在 logback 中将 {@code <logger name="SIP_MSG_TRACE" level="OFF"/>}。
  * </p>
  *
@@ -45,10 +45,14 @@ public final class SipMessageTracer {
      * @param deviceId 设备 ID（可空）
      * @param callId   关联 ID（sn / callId，可空）
      * @param nodeId   产生事件的网关节点 ID（可空）
-     * @param body     原始负载对象，序列化为完整 JSON
+     * @param body     原始负载对象，注册和告警不序列化
      */
     public static void recv(String type, String deviceId, String callId, String nodeId, Object body) {
         if (!TRACE.isInfoEnabled()) {
+            return;
+        }
+        if ("gb28181.Notify.Alarm".equalsIgnoreCase(type) || "gb28181.Lifecycle.Register".equalsIgnoreCase(type)) {
+            TRACE.info("{} type={}, body=[redacted]", RECV, type);
             return;
         }
         TRACE.info("{} type={}, deviceId={}, callId={}, nodeId={}, body={}",

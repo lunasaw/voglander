@@ -108,6 +108,13 @@ class DeviceEventStateMachineAndTxTest {
     private static final class LeaseAwareRegistry implements EventSourceRegistry {
         private final EventRegistrationIdentityManager delegate;
         private final Map<String, ActiveSubscription> leases = new HashMap<>();
+        private final Map<String, String> approvedGbScopes = new HashMap<>();
+
+        @Override
+        public Optional<String> approvedGbNotificationScope(ResolvedEventSource source) {
+            return Optional.ofNullable(approvedGbScopes.get(source.registrationId()));
+        }
+
         private final AtomicInteger lockedReads = new AtomicInteger();
         private ActiveSubscription wildcardLease;
 
@@ -204,6 +211,18 @@ class DeviceEventStateMachineAndTxTest {
         gbChannelReg = regManager.syncChannelRegistration("GB28181", GB_DEV, GB_CH, "fp-gb-ch");
         regManager.syncDeviceRegistration("ONVIF", ONVIF_DEV, "fp-onvif-dev", ZoneId.of("UTC"));
         onvifChannelReg = regManager.syncChannelRegistration("ONVIF", ONVIF_DEV, ONVIF_CH, "fp-onvif-ch");
+    }
+
+    @Test
+    void transportExpiryOrEmergencyDisableBeforeCommitRollsBackAndNeverAnnounces() {
+        var checks = new AtomicInteger();
+        DeviceSignal signal = gbSignal(gbChannelReg, "9881", "2026-12-25T17:59:58", "2026-12-25T10:00:00.000000000Z");
+        var result = manager.ingestWhileCurrent(signal, () -> checks.incrementAndGet() == 1);
+        assertEquals(DeviceSignalIngestResult.Status.REJECTED, result.status());
+        assertEquals(DeviceEventDiagnosticCode.SOURCE_DRIFT, result.diagnosticCode());
+        assertTrue(committedEvents.isEmpty());
+        assertEquals(DeviceSignalIngestResult.Status.ACCEPTED, manager.ingest(signal).status());
+        assertEquals(1, committedEvents.size());
     }
 
     @Test
@@ -711,6 +730,12 @@ class DeviceEventStateMachineAndTxTest {
             .topicLocalPath("Notify.Alarm")
             .gbPacketDeviceId(GB_DEV).gbSn("3002").gbAlarmMethod("5").gbAlarmType("2")
             .build();
+        assertEquals(DeviceSignalIngestResult.Status.REJECTED, manager.ingest(gbId1).status(),
+            "a first packet cannot select id1 for an unapproved adapter");
+        registry.approvedGbScopes.put(gbDeviceReg.registrationId(), "other-scope");
+        assertEquals(DeviceSignalIngestResult.Status.REJECTED, manager.ingest(gbId1).status(),
+            "notification scope must be attested by this registration");
+        registry.approvedGbScopes.put(gbDeviceReg.registrationId(), "gw-id1");
         DeviceSignalIngestResult id1Res = manager.ingest(gbId1);
         assertEquals(DeviceSignalIngestResult.Status.ACCEPTED, id1Res.status());
         assertEquals(DeviceEventDiagnosticCode.UNTRUSTED_DEVICE_TIME, id1Res.diagnosticCode());

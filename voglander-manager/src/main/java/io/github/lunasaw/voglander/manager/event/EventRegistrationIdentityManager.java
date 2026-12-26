@@ -1,6 +1,7 @@
 package io.github.lunasaw.voglander.manager.event;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -72,6 +73,14 @@ public class EventRegistrationIdentityManager implements EventSourceRegistry, Ap
     }
 
     public Optional<EventRegistrationSnapshot> currentSnapshot(String protocol, String deviceId) {
+        return currentSnapshotAt(protocol, deviceId, null);
+    }
+
+    /**
+     * Only attest identities already known when the peer registered. A delayed REGISTER cannot
+     * bind an identity installed while the callback waited. Equal timestamps are not ordered.
+     */
+    public Optional<EventRegistrationSnapshot> currentSnapshotAt(String protocol, String deviceId, Instant registeredAt) {
         Optional<String> site = currentSiteId();
         if (site.isEmpty() || !isValidProtocol(protocol) || !isValidIdentifier(deviceId)) {
             return Optional.empty();
@@ -84,6 +93,13 @@ public class EventRegistrationIdentityManager implements EventSourceRegistry, Ap
         if (!parent.deviceId().equals(deviceId) || !parent.protocol().equals(protocol)
                 || !parent.siteId().equals(site.get()) || rows.stream().anyMatch(row -> !row.device().equals(parent))) {
             return Optional.empty();
+        }
+        if (registeredAt != null) {
+            String cutoff = EventUtcTimestamps.format(registeredAt);
+            if (parent.updatedAt().compareTo(cutoff) >= 0 || rows.stream().anyMatch(row ->
+                    row.channel() != null && row.channel().updatedAt().compareTo(cutoff) >= 0)) {
+                return Optional.empty();
+            }
         }
         return Optional.of(new EventRegistrationSnapshot(toResolvedSource(parent, null),
             rows.stream().filter(row -> row.channel() != null)

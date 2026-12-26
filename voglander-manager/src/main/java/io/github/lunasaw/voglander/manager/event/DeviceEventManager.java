@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.BooleanSupplier;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -140,6 +141,12 @@ public class DeviceEventManager implements DeviceSignalIngestPort {
 
     @Override
     public DeviceSignalIngestResult ingest(DeviceSignal signal) {
+        return ingestWhileCurrent(signal, () -> true);
+    }
+
+    @Override
+    public DeviceSignalIngestResult ingestWhileCurrent(DeviceSignal signal, BooleanSupplier admission) {
+        Objects.requireNonNull(admission, "admission");
         if (signal == null) {
             diagnostics.record(DeviceEventDiagnosticCode.SOURCE_DRIFT, null, null, null,
                 clock.millis(), null, null, null, "signal is null");
@@ -153,8 +160,14 @@ public class DeviceEventManager implements DeviceSignalIngestPort {
             return DeviceSignalIngestResult.rejected(precheck.code(), precheck.reason());
         }
 
-        return executeWithRetries(() -> store.executeInNewWriteTransaction(() -> ingestInTransaction(signal, precheck)),
-            "signal ingest");
+        try {
+            return executeWithRetries(() -> store.executeInNewWriteTransaction(
+                () -> ingestInTransaction(signal, precheck, admission)), "signal ingest");
+        } catch (IngressLostException lost) {
+            return reject(DeviceEventDiagnosticCode.SOURCE_DRIFT, signal.siteId(), signal.registrationId(),
+                signal.protocol(), precheck.receivedTimeMs(), null, precheck.normalizedSequence(), precheck.sequenceScope(),
+                "ingress expired or disabled before commit");
+        }
     }
 
     @Override
@@ -438,7 +451,11 @@ public class DeviceEventManager implements DeviceSignalIngestPort {
         }
     }
 
-    private DeviceSignalIngestResult ingestInTransaction(DeviceSignal signal, PrecheckResult pre) {
+    private static final class IngressLostException extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+    }
+
+    private DeviceSignalIngestResult ingestInTransaction(DeviceSignal signal, PrecheckResult pre, BooleanSupplier admission) {
         // 1. Check site configuration (fail-closed if siteId unavailable).
         Optional<String> siteOpt = sourceRegistry.currentSiteId();
         if (siteOpt.isEmpty()) {
@@ -468,6 +485,18 @@ public class DeviceEventManager implements DeviceSignalIngestPort {
                 "registration is not ACTIVE or authVersion drifted");
         }
         ResolvedEventSource resolved = resolvedOpt.get();
+
+        if (!admission.getAsBoolean()) {
+            throw new IngressLostException();
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void beforeCommit(boolean readOnly) {
+                if (!admission.getAsBoolean()) {
+                    throw new IngressLostException();
+                }
+            }
+        });
 
         // 4. Verify source identity verbatim & immutable dedup_strategy (§14, §15 step 2).
         DeviceEventDedupStrategyEnum effectiveStrategy;
@@ -500,6 +529,21 @@ public class DeviceEventManager implements DeviceSignalIngestPort {
                     signal.siteId(), signal.registrationId(), signal.protocol(), pre.receivedTimeMs(),
                     null, pre.normalizedSequence(), pre.sequenceScope(),
                     "missing or invalid dedupStrategy for protocol");
+            }
+        }
+
+        if (signal.protocol() == DeviceEventProtocolEnum.GB28181) {
+            String packetId = signal.channelId() == null ? signal.deviceId() : signal.channelId();
+            if (!Objects.equals(packetId, signal.gbPacketDeviceId())
+                    || !"5".equals(signal.gbAlarmMethod()) || !"2".equals(signal.gbAlarmType())) {
+                return reject(DeviceEventDiagnosticCode.SOURCE_DRIFT, signal.siteId(), signal.registrationId(),
+                    signal.protocol(), pre.receivedTimeMs(), null, null, null, "GB28181 alarm does not match the bound source");
+            }
+            if (effectiveStrategy == DeviceEventDedupStrategyEnum.ID1
+                    && sourceRegistry.approvedGbNotificationScope(resolved)
+                        .filter(scope -> scope.equals(signal.sourceNotificationScope())).isEmpty()) {
+                return reject(DeviceEventDiagnosticCode.SOURCE_DRIFT, signal.siteId(), signal.registrationId(),
+                    signal.protocol(), pre.receivedTimeMs(), null, null, null, "unapproved GB28181 notification scope");
             }
         }
 
