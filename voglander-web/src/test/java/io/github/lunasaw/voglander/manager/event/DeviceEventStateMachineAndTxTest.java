@@ -402,6 +402,14 @@ class DeviceEventStateMachineAndTxTest {
         assertEquals(threads - 1, duplicateCount);
         assertNotNull(eventId);
         assertEquals(3, committedEvents.size());
+        var committed = committedEvents.get(2);
+        assertEquals(eventId, committed.eventId());
+        for (var future : futures) {
+            var response = future.get();
+            assertEquals(eventId, response.eventId());
+            assertEquals(committed.sourceId(), response.sourceId());
+            assertEquals(1L, response.eventRevision());
+        }
     }
 
     @Test

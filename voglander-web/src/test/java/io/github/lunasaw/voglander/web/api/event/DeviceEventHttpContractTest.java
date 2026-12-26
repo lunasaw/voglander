@@ -676,6 +676,11 @@ class DeviceEventHttpContractTest {
     @Test
     @DisplayName("E21: Exhaustive invalid body, explicit null, unknown fields/params, types, ranges, enums -> 400 / 600001")
     void e21StrictInputValidationRejectsAllInvalidPayloadsAndParams() throws Exception {
+        ingestGbEvent(gbChannel1Reg, "门口摄像机", "通道1", "1801",
+            "2026-01-01T09:00:01.000000000Z", "2026-01-01T09:00:01.050000000Z");
+        var before = businessSnapshot();
+        assertTrue(before.stream().noneMatch(List::isEmpty));
+
         var pageInvalid = SharedApifox.response("device-event.v1.page.invalid", "POST", "/api/v1/events/page");
         var getInvalid = SharedApifox.response("device-event.v1.get.invalid", "GET", "/api/v1/events/{eventId}");
         var typesInvalid = SharedApifox.response("device-event.v1.types.invalid", "GET", "/api/v1/events/types");
@@ -863,6 +868,17 @@ class DeviceEventHttpContractTest {
         assertErrorMatchesApifox(performGet("/api/v1/events/types?foo=bar", siteAdminToken), typesInvalid);
         assertErrorMatchesApifox(performGet("/api/v1/events/types?protocol=ONVIF", siteAdminToken), typesInvalid);
         assertErrorMatchesApifox(performGet("/api/v1/events/types?flag", siteAdminToken), typesInvalid);
+        assertEquals(before, businessSnapshot());
+    }
+
+    private List<List<Map<String, Object>>> businessSnapshot() {
+        return List.of(
+            jdbc.queryForList("SELECT * FROM tb_event_source_state ORDER BY source_id"),
+            jdbc.queryForList("SELECT * FROM tb_event ORDER BY event_id"),
+            jdbc.queryForList("SELECT * FROM tb_event_signal ORDER BY signal_id"),
+            jdbc.queryForList("SELECT * FROM tb_event_resource_acl ORDER BY rowid"),
+            jdbc.queryForList("SELECT * FROM tb_device_registration_identity ORDER BY rowid"),
+            jdbc.queryForList("SELECT * FROM tb_channel_registration_identity ORDER BY rowid"));
     }
 
     @Test

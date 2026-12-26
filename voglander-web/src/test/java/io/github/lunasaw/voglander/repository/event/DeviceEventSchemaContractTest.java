@@ -368,6 +368,25 @@ class DeviceEventSchemaContractTest {
         assertThrows(DataAccessException.class, () -> store.insertEvent(
             onvifActiveEvent(hex32("e3"), srcOnvif, SITE_A, "dev-02", null, T1, "2", "scope-1")));
 
+        // These rows are identical to legal inputs except for the boolean or event revision being tested.
+        var sourceBefore = jdbc.queryForList("SELECT * FROM tb_event_source_state ORDER BY source_id");
+        var eventBefore = jdbc.queryForList("SELECT * FROM tb_event ORDER BY event_id");
+        var signalsBefore = jdbc.queryForList("SELECT * FROM tb_event_signal ORDER BY signal_id");
+        for (EventSignalRow invalid : List.of(
+                new EventSignalRow(hex32("b1"), srcOnvif, hex64("d5"), T1, "BASELINE", null, null,
+                    null, "SNAPSHOT", 2, ONVIF_ORIGINAL, T1, "1", null, null, "2", "scope-1", null),
+                new EventSignalRow(hex32("b2"), srcOnvif, hex64("d6"), T1, "CREATED", activeEv1, 2L,
+                    null, "ACTIVE", 1, ONVIF_ORIGINAL, T1, "1", null, null, "2", "scope-1", null),
+                new EventSignalRow(hex32("b3"), srcOnvif, hex64("d7"), T1, "UPDATED", activeEv1, 1L,
+                    null, "ACTIVE", 1, ONVIF_ORIGINAL, T1, "1", null, null, "2", "scope-1", null))) {
+            var error = assertThrows(DataAccessException.class, () -> store.insertSignal(invalid));
+            assertTrue(error.getMostSpecificCause().getMessage().contains(
+                "BASELINE".equals(invalid.outcome()) ? "ck_sg_detail" : "ck_sg_outcome"));
+            assertEquals(sourceBefore, jdbc.queryForList("SELECT * FROM tb_event_source_state ORDER BY source_id"));
+            assertEquals(eventBefore, jdbc.queryForList("SELECT * FROM tb_event ORDER BY event_id"));
+            assertEquals(signalsBefore, jdbc.queryForList("SELECT * FROM tb_event_signal ORDER BY signal_id"));
+        }
+
         // Signal with detail_cleared_at < received_at must be rejected (ck_sg_detail).
         String gbEv = hex32("e4");
         store.insertEvent(gbEvent(gbEv, srcGb, SITE_A, "dev-01", null, T1, T1));

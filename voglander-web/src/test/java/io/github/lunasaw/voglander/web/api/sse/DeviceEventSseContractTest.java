@@ -1308,6 +1308,62 @@ class DeviceEventSseContractTest {
         assertFalse(legacyDelivered.contains("id:"), "Legacy 2-field message must omit id: line");
     }
 
+    @Test
+    void droppedRedisFrameIsReadableAndDelayedDeliveryUsesCurrentChannelPermissions() throws Exception {
+        var publisher = newRedisBus(authorizer);
+        var transport = (StringRedisTemplate) ReflectionTestUtils.getField(publisher, "stringRedisTemplate");
+        var receiver = newRedisBus(authorizer);
+        var scoped = new SseEmitterTestCapture();
+        var admin = new SseEmitterTestCapture();
+        Instant expires = clock.instant().plus(Duration.ofHours(1));
+        scoped.attach(receiver.register(SseSubscriptionContext.authorized(
+            "103", Set.of("event.created"), channel1OnlySid, expires)));
+        admin.attach(receiver.register(SseSubscriptionContext.authorized(
+            "101", Set.of("event.created"), siteAdminSid, expires)));
+        var grant = aclManager.grant(PrincipalType.ROLE, 13L, SITE_ID, ScopeType.CHANNEL,
+            gbChannel2Reg.registrationId(), gbChannel2Reg.channelRegistrationId(), Effect.ALLOW);
+        eventManager = publishingWriter(eventStore, new DeviceEventSseBridge(publisher));
+        var http = eventHttp(registry, eventManager);
+
+        // Leave a real post-commit publication undelivered. Both read paths must converge without the frame.
+        var first = ingestGbSignal(gbChannel2Reg, "9510", clock.instant().minusSeconds(4));
+        assertEquals(DeviceSignalIngestResult.Status.ACCEPTED, first.status(), first.reason());
+        var wire = ArgumentCaptor.forClass(String.class);
+        verify(transport).convertAndSend(eq("sse:broadcast"), wire.capture());
+        var raw = wire.getValue();
+        assertEquals("", scoped.dump());
+        assertEquals("", admin.dump());
+        var readback = eventDetail(http, channel1OnlyToken, first.eventId(), 200).required("data");
+        var page = eventPage(http, channel1OnlyToken, 200);
+        assertEquals(1, page.at("/data/total").intValue());
+        assertEquals(readback, page.at("/data/items/0"));
+        assertEquals("1", readback.required("revision").textValue());
+
+        // Decode exactly what the other node published, but only after revocation.
+        assertTrue(aclManager.revoke(grant));
+        SseEvent delayed = ReflectionTestUtils.invokeMethod(RedisBackedSseEventBus.class, "decodeEnvelope", raw);
+        assertNotNull(delayed);
+        ReflectionTestUtils.invokeMethod(receiver, "handleRemote", delayed);
+        assertTrue(admin.dump().contains("id:" + first.eventId() + ":1"));
+        assertEquals("", scoped.dump());
+        assertEquals(0, eventPage(http, channel1OnlyToken, 200).at("/data/total").intValue());
+        assertEquals(404, eventDetail(http, channel1OnlyToken, first.eventId(), 404).required("code").intValue());
+        assertEquals(readback, eventDetail(http, siteAdminToken, first.eventId(), 200).required("data"));
+
+        // The same open session must still receive an event for its other authorized channel.
+        var allowed = ingestGbSignal(gbChannel1Reg, "9511", clock.instant().minusSeconds(3));
+        assertEquals(DeviceSignalIngestResult.Status.ACCEPTED, allowed.status(), allowed.reason());
+        var all = ArgumentCaptor.forClass(String.class);
+        verify(transport, org.mockito.Mockito.times(2)).convertAndSend(eq("sse:broadcast"), all.capture());
+        SseEvent next = ReflectionTestUtils.invokeMethod(RedisBackedSseEventBus.class, "decodeEnvelope", all.getValue());
+        ReflectionTestUtils.invokeMethod(receiver, "handleRemote", next);
+        assertTrue(scoped.dump().contains("id:" + allowed.eventId() + ":1"));
+        assertFalse(scoped.dump().contains(first.eventId()));
+        assertEquals(2, emitterCount(receiver));
+        assertEquals(allowed.eventId(), eventPage(http, channel1OnlyToken, 200).at("/data/items/0/eventId").textValue());
+        assertEquals(2, eventPage(http, siteAdminToken, 200).at("/data/total").intValue());
+    }
+
     // =========================================================================
     // Upgrade 5: E30 Multi-Node SSE Deployment Guard
     // =========================================================================
