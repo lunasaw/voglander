@@ -171,7 +171,12 @@ public class EventRegistrationIdentityStore {
      * issuing SQL so a missing table does not abort a PostgreSQL management transaction.
      */
     public List<DeviceRegistrationRow> lockActiveDevicesForInvalidation(String deviceId) {
-        boolean installed = Boolean.TRUE.equals(jdbc.execute((ConnectionCallback<Boolean>) connection -> {
+        return lockActiveDevicesForInvalidation(deviceId, null);
+    }
+
+    public List<DeviceRegistrationRow> lockActiveDevicesForInvalidation(String deviceId, String protocol) {
+        record Tables(boolean parent, boolean child) {}
+        var installed = jdbc.execute((ConnectionCallback<Tables>) connection -> {
             var metadata = connection.getMetaData();
             String schema = "PostgreSQL".equals(metadata.getDatabaseProductName()) ? connection.getSchema() : null;
             boolean parent = false;
@@ -187,9 +192,20 @@ public class EventRegistrationIdentityStore {
                     child |= "tb_channel_registration_identity".equalsIgnoreCase(table);
                 }
             }
-            return parent && child;
-        }));
-        if (!installed) {
+            return new Tables(parent, child);
+        });
+        if (!installed.parent() || !installed.child()) {
+            if (installed.parent() || installed.child()) {
+                // A partial installation can still carry an approved generation. If it belongs
+                // to this asset, roll back the edit rather than let it revive after repair.
+                String table = installed.parent() ? "tb_device_registration_identity" : "tb_channel_registration_identity";
+                var matches = jdbc.query("SELECT device_id, protocol FROM " + table
+                    + " WHERE device_id = ? AND status = 'ACTIVE'" + writeLock(jdbc),
+                    (rs, i) -> deviceId.equals(rs.getString(1)) && (protocol == null || protocol.equals(rs.getString(2))), deviceId);
+                if (matches.contains(true)) {
+                    throw new IllegalStateException("Incomplete event registration schema");
+                }
+            }
             return List.of();
         }
         return jdbc.query(SELECT_DEVICE

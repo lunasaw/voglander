@@ -65,6 +65,7 @@ import io.github.lunasaw.voglander.client.service.event.EventResourceAuthorizer.
 import io.github.lunasaw.voglander.common.enums.event.DeviceEventDiagnosticCode;
 import io.github.lunasaw.voglander.common.event.AlarmCreatedEvent;
 import io.github.lunasaw.voglander.common.event.DeviceEventCommittedAppEvent;
+import io.github.lunasaw.voglander.common.exception.ServiceException;
 import io.github.lunasaw.voglander.manager.assembler.DeviceAssembler;
 import io.github.lunasaw.voglander.manager.assembler.DeviceChannelAssembler;
 import io.github.lunasaw.voglander.manager.domaon.dto.AlarmDTO;
@@ -493,6 +494,70 @@ class Gb28181MotionSignalIntegrationTest {
         assertEquals(originalGrant, history.findById(grant).orElseThrow());
         assertTrue(history.findByUniqueKey("USER", 107, SITE_ID, "CHANNEL",
             next.registrationId(), next.channelRegistrationId()).isEmpty());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"device", "channel", "both"})
+    void partialRegistrationSchemaBlocksOnlyAffectedIdentityChanges(String missing) {
+        JdbcTemplate db = new JdbcTemplate(dataSource);
+        var before = registrationManager.resolveCurrentEventSource("GB28181", NVR_ID, CH_GB_ID).orElseThrow();
+        if (!"device".equals(missing)) {
+            db.execute("ALTER TABLE tb_channel_registration_identity RENAME TO unavailable_children");
+        }
+        if (!"channel".equals(missing)) {
+            db.execute("ALTER TABLE tb_device_registration_identity RENAME TO unavailable_parents");
+        }
+        var offline = new EventRegistrationIdentityManager(new EventRegistrationIdentityStore(db), new EventPlatformProperties());
+        assertTrue(offline.currentSiteId().isEmpty());
+        assertTrue(offline.resolveCurrentEventSource("GB28181", NVR_ID, CH_GB_ID).isEmpty());
+        var tx = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
+        var rows = mock(DeviceService.class);
+        for (long id : List.of(42L, 43L)) {
+            String deviceId = id == 42L ? NVR_ID : NVR_ID_2;
+            db.update("INSERT INTO tb_device (id, device_id, type, ip, port, server_ip) VALUES (?, ?, 2, ?, 5060, ?)",
+                id, deviceId, "192.0.2.1", "192.0.2.10");
+            DeviceDO asset = new DeviceDO();
+            asset.setId(id);
+            asset.setType(2);
+            asset.setDeviceId(deviceId);
+            asset.setIp("192.0.2.1");
+            when(rows.getById(id)).thenReturn(asset);
+        }
+        when(rows.updateById(any(DeviceDO.class))).thenAnswer(call -> {
+            DeviceDO row = call.getArgument(0);
+            return db.update("UPDATE tb_device SET name = COALESCE(?, name), ip = COALESCE(?, ip) WHERE id = ?",
+                row.getName(), row.getIp(), row.getId()) == 1;
+        });
+        var assets = new DeviceManager();
+        ReflectionTestUtils.setField(assets, "deviceService", rows);
+        ReflectionTestUtils.setField(assets, "deviceAssembler", new DeviceAssembler());
+        ReflectionTestUtils.setField(assets, "cacheManager", mock(CacheManager.class));
+        ReflectionTestUtils.setField(assets, "eventRegistrations", offline);
+
+        var edit = new DeviceDTO();
+        edit.setName("renamed");
+        tx.executeWithoutResult(status -> assertEquals(42L, assets.updateById(42L, edit)));
+        assertEquals("renamed", db.queryForObject("SELECT name FROM tb_device WHERE id = 42", String.class));
+        edit.setIp("192.0.2.2");
+        tx.executeWithoutResult(status -> assertEquals(43L, assets.updateById(43L, edit)));
+        assertEquals("192.0.2.2", db.queryForObject("SELECT ip FROM tb_device WHERE id = 43", String.class));
+        if ("both".equals(missing)) {
+            tx.executeWithoutResult(status -> assertEquals(42L, assets.updateById(42L, edit)));
+            assertEquals("192.0.2.2", db.queryForObject("SELECT ip FROM tb_device WHERE id = 42", String.class));
+            return;
+        }
+
+        tx.executeWithoutResult(status -> offline.markDeviceDeletedIfConfigured("ONVIF", NVR_ID));
+        assertThrows(ServiceException.class, () -> tx.executeWithoutResult(status -> assets.updateById(42L, edit)));
+        assertEquals("192.0.2.1", db.queryForObject("SELECT ip FROM tb_device WHERE id = 42", String.class));
+        assertThrows(IllegalStateException.class,
+            () -> tx.executeWithoutResult(status -> offline.markChannelDeletedForDeviceIfConfigured(NVR_ID, CH_GB_ID)));
+        if ("device".equals(missing)) {
+            db.execute("ALTER TABLE unavailable_parents RENAME TO tb_device_registration_identity");
+        } else {
+            db.execute("ALTER TABLE unavailable_children RENAME TO tb_channel_registration_identity");
+        }
+        assertEquals(before, registrationManager.resolveCurrentEventSource("GB28181", NVR_ID, CH_GB_ID).orElseThrow());
     }
 
     private void changeDevice(EventRegistrationIdentityManager offline, String operation) {

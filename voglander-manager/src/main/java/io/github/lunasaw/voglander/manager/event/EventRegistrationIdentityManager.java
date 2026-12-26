@@ -623,7 +623,7 @@ public class EventRegistrationIdentityManager implements EventSourceRegistry, Ap
 
     private void invalidateWithoutSite(String protocol, String deviceId, RegistrationStatus status) {
         String now = EventUtcTimestamps.format(clock.instant());
-        for (DeviceRegistrationRow existing : store.lockActiveDevicesForInvalidation(deviceId)) {
+        for (DeviceRegistrationRow existing : store.lockActiveDevicesForInvalidation(deviceId, protocol)) {
             if (protocol.equals(existing.protocol())) {
                 transitionDevice(existing, status, now);
                 changed(existing, null);
