@@ -416,14 +416,7 @@ public class EventRegistrationIdentityManager implements EventSourceRegistry, Ap
             return;
         }
         DeviceRegistrationRow existing = existingOpt.get();
-        int updated = store.updateDeviceStatus(siteId, existing.registrationId(),
-            RegistrationStatus.ACTIVE.name(), existing.authVersion(),
-            RegistrationStatus.DELETED.name(), now, now);
-        if (updated != 1) {
-            throw new IllegalStateException("Concurrent registration modification while marking device deleted");
-        }
-        store.transitionActiveChannelsForDevice(siteId, existing.registrationId(),
-            RegistrationStatus.DELETED.name(), now, now);
+        transitionDevice(existing, RegistrationStatus.DELETED, now);
         changed(existing, null);
     }
 
@@ -551,7 +544,7 @@ public class EventRegistrationIdentityManager implements EventSourceRegistry, Ap
     }
 
     // -------------------------------------------------------------------------
-    // Non-breaking CRUD hooks (no-op when voglander.site-id is unset/invalid)
+    // CRUD hooks. Without a usable site, a proven identity change can only revoke existing generations.
     // -------------------------------------------------------------------------
 
     @Transactional(rollbackFor = Exception.class)
@@ -566,7 +559,11 @@ public class EventRegistrationIdentityManager implements EventSourceRegistry, Ap
 
     @Transactional(rollbackFor = Exception.class)
     public void rotateDeviceRegistrationIfConfigured(String protocol, String deviceId, String newEndpointFingerprint) {
-        if (currentSiteId().isEmpty() || !isValidProtocol(protocol) || !isValidIdentifier(deviceId)) {
+        if (!isValidProtocol(protocol) || !isValidIdentifier(deviceId)) {
+            return;
+        }
+        if (currentSiteId().isEmpty()) {
+            invalidateWithoutSite(protocol, deviceId, RegistrationStatus.RETIRED);
             return;
         }
         rotateDeviceRegistration(protocol, deviceId, newEndpointFingerprint, null);
@@ -588,10 +585,24 @@ public class EventRegistrationIdentityManager implements EventSourceRegistry, Ap
 
     @Transactional(rollbackFor = Exception.class)
     public void markDeviceDeletedIfConfigured(String protocol, String deviceId) {
-        if (currentSiteId().isEmpty() || !isValidProtocol(protocol) || !isValidIdentifier(deviceId)) {
+        if (!isValidProtocol(protocol) || !isValidIdentifier(deviceId)) {
+            return;
+        }
+        if (currentSiteId().isEmpty()) {
+            invalidateWithoutSite(protocol, deviceId, RegistrationStatus.DELETED);
             return;
         }
         markDeviceDeleted(protocol, deviceId);
+    }
+
+    private void invalidateWithoutSite(String protocol, String deviceId, RegistrationStatus status) {
+        String now = EventUtcTimestamps.format(clock.instant());
+        for (DeviceRegistrationRow existing : store.lockActiveDevicesForInvalidation(deviceId)) {
+            if (protocol.equals(existing.protocol())) {
+                transitionDevice(existing, status, now);
+                changed(existing, null);
+            }
+        }
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -620,14 +631,16 @@ public class EventRegistrationIdentityManager implements EventSourceRegistry, Ap
 
     @Transactional(rollbackFor = Exception.class)
     public void markChannelDeletedForDeviceIfConfigured(String deviceId, String channelId) {
-        Optional<String> siteOpt = currentSiteId();
-        if (siteOpt.isEmpty() || !isValidIdentifier(deviceId) || !isValidIdentifier(channelId)) {
+        if (!isValidIdentifier(deviceId) || !isValidIdentifier(channelId)) {
             return;
         }
-        String siteId = siteOpt.get();
         String now = EventUtcTimestamps.format(clock.instant());
-        for (DeviceRegistrationRow parent : store.lockActiveDevicesByDeviceId(siteId, deviceId)) {
-            Optional<ChannelRegistrationRow> existingOpt = store.lockActiveChannel(siteId, parent.registrationId(), channelId);
+        var parents = currentSiteId().map(site -> store.lockActiveDevicesByDeviceId(site, deviceId))
+            .orElseGet(() -> store.lockActiveDevicesForInvalidation(deviceId));
+        for (DeviceRegistrationRow parent : parents) {
+            String siteId = parent.siteId();
+            Optional<ChannelRegistrationRow> existingOpt = store.lockActiveChannel(siteId, parent.registrationId(), channelId)
+                .filter(row -> deviceId.equals(row.deviceId()) && channelId.equals(row.channelId()));
             if (existingOpt.isPresent()) {
                 ChannelRegistrationRow existing = existingOpt.get();
                 int updated = store.updateChannelStatus(siteId, existing.channelRegistrationId(),
@@ -691,16 +704,18 @@ public class EventRegistrationIdentityManager implements EventSourceRegistry, Ap
         return created;
     }
 
+    private void transitionDevice(DeviceRegistrationRow existing, RegistrationStatus status, String now) {
+        int updated = store.updateDeviceStatus(existing.siteId(), existing.registrationId(),
+            RegistrationStatus.ACTIVE.name(), existing.authVersion(), status.name(), now, now);
+        if (updated != 1) {
+            throw new IllegalStateException("Concurrent registration modification while invalidating device");
+        }
+        store.transitionActiveChannelsForDevice(existing.siteId(), existing.registrationId(), status.name(), now, now);
+    }
+
     private DeviceRegistrationRow retireAndMintDevice(DeviceRegistrationRow existing, String endpointFingerprint,
                                                       String timeZone, String now) {
-        int retired = store.updateDeviceStatus(existing.siteId(), existing.registrationId(),
-            RegistrationStatus.ACTIVE.name(), existing.authVersion(),
-            RegistrationStatus.RETIRED.name(), now, now);
-        if (retired != 1) {
-            throw new IllegalStateException("Concurrent registration modification while rotating");
-        }
-        store.transitionActiveChannelsForDevice(existing.siteId(), existing.registrationId(),
-            RegistrationStatus.RETIRED.name(), now, now);
+        transitionDevice(existing, RegistrationStatus.RETIRED, now);
         DeviceRegistrationRow current = insertActiveDevice(existing.siteId(), existing.protocol(), existing.deviceId(),
             endpointFingerprint, timeZone, now);
         changed(existing, null);

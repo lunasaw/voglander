@@ -458,6 +458,54 @@ class EventRegistrationIdentityManagerTest {
     }
 
     @Test
+    void disabledSiteInvalidationIsAtomicAndLeavesOtherProtocolsAndHistoryAlone() {
+        var old = manager.syncDeviceRegistration("GB28181", "fenced", "first", ZoneId.of("UTC"));
+        var active = manager.syncDeviceRegistration("GB28181", "fenced", "second", null);
+        var channel = manager.syncChannelRegistration("GB28181", "fenced", "c", "fp");
+        var other = manager.syncDeviceRegistration("ONVIF", "fenced", "unrelated", null);
+        var original = store.findDeviceByRegistrationId(SITE_ID, old.registrationId()).orElseThrow();
+        var changes = new java.util.ArrayList<EventRegistrationChanged>();
+        manager.setApplicationEventPublisher(payload -> changes.add((EventRegistrationChanged) payload));
+        properties.setSiteId(null);
+        txTemplate.executeWithoutResult(tx -> {
+            manager.markDeviceDeletedIfConfigured("GB28181", "fenced");
+            assertTrue(store.findActiveDevice(SITE_ID, "GB28181", "fenced").isEmpty());
+            assertTrue(store.findActiveChannel(SITE_ID, active.registrationId(), "c").isEmpty());
+            assertTrue(changes.isEmpty());
+            tx.setRollbackOnly();
+        });
+        assertTrue(changes.isEmpty());
+        assertEquals(active.registrationId(), store.findActiveDevice(SITE_ID, "GB28181", "fenced").orElseThrow().registrationId());
+        assertEquals(channel.channelRegistrationId(),
+            store.findActiveChannel(SITE_ID, active.registrationId(), "c").orElseThrow().channelRegistrationId());
+
+        txTemplate.executeWithoutResult(tx -> {
+            manager.markDeviceDeletedIfConfigured("GB28181", "fenced");
+            manager.markDeviceDeletedIfConfigured("GB28181", "fenced");
+            assertTrue(changes.isEmpty());
+        });
+        assertEquals(1, changes.size());
+        assertEquals(active.registrationId(), changes.get(0).registrationId());
+        assertEquals(original, store.findDeviceByRegistrationId(SITE_ID, old.registrationId()).orElseThrow());
+        properties.setSiteId(SITE_ID);
+        assertEquals(other, manager.resolveCurrentEventSource("ONVIF", "fenced", null).orElseThrow());
+        assertEquals(RegistrationStatus.DELETED, manager.resolveEventSource("fenced", "c",
+            active.registrationId(), channel.channelRegistrationId()).orElseThrow().status());
+    }
+
+    @Test
+    void disabledSiteCrudStillSupportsLegacyDatabasesWithoutRegistrationTables() {
+        var legacy = new DriverManagerDataSource("jdbc:sqlite:" + tempDir.resolve("legacy.db"));
+        var db = new JdbcTemplate(legacy);
+        db.execute("CREATE TABLE tbXdeviceXregistrationXidentity (id INTEGER)");
+        var disabled = new EventRegistrationIdentityManager(new EventRegistrationIdentityStore(db), new EventPlatformProperties());
+        disabled.syncDeviceRegistrationIfConfigured("GB28181", "old", "endpoint", null);
+        disabled.markChannelDeletedForDeviceIfConfigured("old", "c");
+        disabled.markDeviceDeletedIfConfigured("GB28181", "old");
+        assertEquals(1, db.queryForObject("SELECT COUNT(*) FROM sqlite_master WHERE type='table'", Integer.class));
+    }
+
+    @Test
     void configuredSiteCannotAdoptAnotherSitesAssetsAndNoCrudHookWritesUnderWrongSite() {
         ResolvedEventSource owned = manager.syncDeviceRegistration("GB28181", "fenced", "fp", null);
         properties.setSiteId("site-reassigned");

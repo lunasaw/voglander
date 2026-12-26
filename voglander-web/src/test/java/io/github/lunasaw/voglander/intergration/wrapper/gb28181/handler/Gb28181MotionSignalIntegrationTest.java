@@ -2,6 +2,7 @@ package io.github.lunasaw.voglander.intergration.wrapper.gb28181.handler;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -30,9 +31,14 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.cache.CacheManager;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import com.alibaba.fastjson2.JSON;
@@ -59,6 +65,8 @@ import io.github.lunasaw.voglander.client.service.event.EventResourceAuthorizer.
 import io.github.lunasaw.voglander.common.enums.event.DeviceEventDiagnosticCode;
 import io.github.lunasaw.voglander.common.event.AlarmCreatedEvent;
 import io.github.lunasaw.voglander.common.event.DeviceEventCommittedAppEvent;
+import io.github.lunasaw.voglander.manager.assembler.DeviceAssembler;
+import io.github.lunasaw.voglander.manager.assembler.DeviceChannelAssembler;
 import io.github.lunasaw.voglander.manager.domaon.dto.AlarmDTO;
 import io.github.lunasaw.voglander.manager.domaon.dto.DeviceChannelDTO;
 import io.github.lunasaw.voglander.manager.domaon.dto.DeviceDTO;
@@ -69,13 +77,25 @@ import io.github.lunasaw.voglander.manager.event.DeviceEventManager;
 import io.github.lunasaw.voglander.manager.event.DeviceEventStateMachine;
 import io.github.lunasaw.voglander.manager.event.EventPlatformProperties;
 import io.github.lunasaw.voglander.manager.event.EventRegistrationIdentityManager;
+import io.github.lunasaw.voglander.manager.event.EventResourceAclManager;
+import io.github.lunasaw.voglander.manager.event.EventResourceAclManager.Effect;
+import io.github.lunasaw.voglander.manager.event.EventResourceAclManager.PrincipalType;
+import io.github.lunasaw.voglander.manager.event.EventResourceAclManager.ScopeType;
 import io.github.lunasaw.voglander.manager.manager.AlarmManager;
 import io.github.lunasaw.voglander.manager.manager.DeviceChannelManager;
 import io.github.lunasaw.voglander.manager.manager.DeviceManager;
 import io.github.lunasaw.voglander.manager.manager.DeviceSubscriptionManager;
+import io.github.lunasaw.voglander.manager.manager.UserManager;
+import io.github.lunasaw.voglander.manager.service.DeviceChannelService;
+import io.github.lunasaw.voglander.manager.service.DeviceService;
+import io.github.lunasaw.voglander.manager.service.UserService;
+import io.github.lunasaw.voglander.repository.cache.redis.RedisCache;
 import io.github.lunasaw.voglander.repository.config.SqliteSchemaInitializer;
+import io.github.lunasaw.voglander.repository.entity.DeviceChannelDO;
+import io.github.lunasaw.voglander.repository.entity.DeviceDO;
 import io.github.lunasaw.voglander.repository.event.DeviceEventStore;
 import io.github.lunasaw.voglander.repository.event.EventRegistrationIdentityStore;
+import io.github.lunasaw.voglander.repository.event.EventResourceAclStore;
 import io.github.lunasaw.voglander.service.event.OnvifV1IngestionGate;
 import jakarta.xml.bind.JAXBContext;
 
@@ -417,6 +437,127 @@ class Gb28181MotionSignalIntegrationTest {
         handler.handle(received(validAlarm(), NOW));
         assertEquals(1L, queryAllInSite().total());
         verify(alarmManager, times(3)).add(any(AlarmDTO.class));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"endpoint", "serial", "delete", "channel-delete", "channel-move"})
+    void assetReplacementWithoutAUsableSiteCannotReviveOldSessionsOrGrants(String operation) {
+        JdbcTemplate db = new JdbcTemplate(dataSource);
+        var before = registrationManager.resolveCurrentEventSource("GB28181", NVR_ID, CH_GB_ID).orElseThrow();
+        var history = new EventResourceAclStore(db);
+        var acl = new EventResourceAclManager(history, mock(UserService.class), mock(UserManager.class));
+        var grant = acl.grant(PrincipalType.USER, 107, SITE_ID, ScopeType.CHANNEL,
+            before.registrationId(), before.channelRegistrationId(), Effect.ALLOW);
+        var originalGrant = history.findById(grant).orElseThrow();
+        handler.handle(received(validAlarm(), NOW));
+        var first = queryAllInSite().items().get(0);
+        var payload = new java.util.LinkedHashMap<>(validAlarm());
+        payload.put("sn", "82654");
+        var queued = received(payload, NOW);
+
+        // A second process updates the assets while its site is unavailable. No cache invalidation
+        // is delivered to the first process. The committed registration alone must protect writes.
+        var config = new EventPlatformProperties(switch (operation) {
+            case "delete", "channel-move" -> "wrong-site";
+            case "serial" -> "invalid site";
+            default -> null;
+        });
+        var offline = new EventRegistrationIdentityManager(new EventRegistrationIdentityStore(db), config);
+        assertTrue(offline.currentSiteId().isEmpty());
+        var tx = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
+        tx.executeWithoutResult(status -> {
+            if (operation.startsWith("channel-")) {
+                changeChannel(offline, operation);
+            } else {
+                changeDevice(offline, operation);
+            }
+        });
+        assertEquals(1, db.queryForObject("SELECT COUNT(*) FROM tb_device_registration_identity", Integer.class));
+        assertEquals(1, db.queryForObject("SELECT COUNT(*) FROM tb_channel_registration_identity", Integer.class));
+        config.setSiteId(SITE_ID);
+        handler.handle(queued);
+        assertEquals(1L, queryAllInSite().total(), "the delayed alarm must not use the old generation");
+        assertEquals(first, queryAllInSite().items().get(0));
+        verify(alarmManager, times(2)).add(any(AlarmDTO.class));
+        assertTrue(offline.resolveCurrentEventSource("GB28181", NVR_ID, CH_GB_ID).isEmpty());
+        assertEquals(operation.startsWith("channel-"),
+            offline.resolveCurrentEventSource("GB28181", NVR_ID, null).isPresent());
+        var unapproved = new TestSession(NVR_ID, NOW.minusSeconds(1));
+        bindings.registered(register(unapproved));
+        assertTrue(unapproved.lookup == null || unapproved.lookup.apply(CH_GB_ID) == null);
+
+        registrationManager.syncDeviceRegistration("GB28181", NVR_ID, "fp-nvr-1", ZoneId.of("Asia/Shanghai"));
+        var next = registrationManager.syncChannelRegistration("GB28181", NVR_ID, CH_GB_ID, "fp-ch-1");
+        assertNotEquals(before.channelRegistrationId(), next.channelRegistrationId());
+        assertEquals(operation.startsWith("channel-"), before.registrationId().equals(next.registrationId()));
+        assertEquals(originalGrant, history.findById(grant).orElseThrow());
+        assertTrue(history.findByUniqueKey("USER", 107, SITE_ID, "CHANNEL",
+            next.registrationId(), next.channelRegistrationId()).isEmpty());
+    }
+
+    private void changeDevice(EventRegistrationIdentityManager offline, String operation) {
+        var asset = new DeviceDO();
+        asset.setId(42L);
+        asset.setType(2);
+        asset.setDeviceId(NVR_ID);
+        asset.setIp("192.0.2.1");
+        var rows = mock(DeviceService.class);
+        when(rows.getById(42L)).thenReturn(asset);
+        when(rows.getOne(any())).thenReturn(asset);
+        when(rows.removeById(42L)).thenReturn(true);
+        when(rows.updateById(any(DeviceDO.class))).thenReturn(true);
+        var manager = new DeviceManager();
+        ReflectionTestUtils.setField(manager, "deviceService", rows);
+        ReflectionTestUtils.setField(manager, "deviceAssembler", new DeviceAssembler());
+        ReflectionTestUtils.setField(manager, "cacheManager", mock(CacheManager.class));
+        ReflectionTestUtils.setField(manager, "eventRegistrations", offline);
+        var edit = new DeviceDTO();
+        edit.setName("new label");
+        assertEquals(42L, manager.updateById(42L, edit));
+        assertTrue(registrationManager.resolveCurrentEventSource("GB28181", NVR_ID, null).isPresent());
+        if ("delete".equals(operation)) {
+            var query = new DeviceDTO();
+            query.setId(42L);
+            assertTrue(manager.deleteOne(query));
+            return;
+        }
+        if ("serial".equals(operation)) {
+            var identity = new DeviceDTO.ExtendInfo();
+            identity.setSerialNumber("replacement");
+            edit.setExtendInfo(identity);
+        } else {
+            edit.setIp("192.0.2.2");
+        }
+        assertEquals(42L, manager.updateById(42L, edit));
+    }
+
+    private void changeChannel(EventRegistrationIdentityManager offline, String operation) {
+        var channel = new DeviceChannelDO();
+        channel.setId(12L);
+        channel.setDeviceId(NVR_ID);
+        channel.setChannelId(CH_GB_ID);
+        var rows = mock(DeviceChannelService.class);
+        when(rows.getOne(any())).thenReturn(channel);
+        when(rows.removeById(12L)).thenReturn(true);
+        when(rows.updateById(any(DeviceChannelDO.class))).thenReturn(true);
+        var manager = new DeviceChannelManager();
+        ReflectionTestUtils.setField(manager, "deviceChannelService", rows);
+        ReflectionTestUtils.setField(manager, "deviceChannelAssembler", new DeviceChannelAssembler());
+        ReflectionTestUtils.setField(manager, "cacheManager", mock(CacheManager.class));
+        ReflectionTestUtils.setField(manager, "redisCache", mock(RedisCache.class));
+        ReflectionTestUtils.setField(manager, "eventRegistrations", offline);
+        var edit = new DeviceChannelDTO();
+        edit.setName("new label");
+        assertEquals(12L, manager.updateById(12L, edit));
+        assertTrue(registrationManager.resolveCurrentEventSource("GB28181", NVR_ID, CH_GB_ID).isPresent());
+        if ("channel-move".equals(operation)) {
+            edit.setDeviceId(NVR_ID_2);
+            assertEquals(12L, manager.updateById(12L, edit));
+        } else {
+            var query = new DeviceChannelDTO();
+            query.setId(12L);
+            assertTrue(manager.deleteOne(query));
+        }
     }
 
     @Test

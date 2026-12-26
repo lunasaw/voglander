@@ -455,7 +455,7 @@ public class DeviceChannelManager {
             }
 
             if (result) {
-                if (hasConfiguredSite()) {
+                if (eventRegistrations != null) {
                     String effectiveDeviceId = deviceChannelDO.getDeviceId() != null
                         ? deviceChannelDO.getDeviceId() : (existingChannel != null ? existingChannel.getDeviceId() : null);
                     String effectiveChannelId = deviceChannelDO.getChannelId() != null
@@ -741,7 +741,7 @@ public class DeviceChannelManager {
             if (!success) {
                 throw new ServiceException(ServiceExceptionEnum.CHANNEL_OPERATION_FAILED, "数据库更新失败");
             }
-            if (hasConfiguredSite()) {
+            if (eventRegistrations != null) {
                 String effectiveDeviceId = updateDO.getDeviceId() != null ? updateDO.getDeviceId() : existingRecord.getDeviceId();
                 String effectiveChannelId = updateDO.getChannelId() != null ? updateDO.getChannelId() : existingRecord.getChannelId();
                 if (!Objects.equals(existingRecord.getDeviceId(), effectiveDeviceId)
@@ -1384,7 +1384,7 @@ public class DeviceChannelManager {
     }
 
     private void markEventChannelDeleted(String deviceId, String channelId) {
-        if (!hasConfiguredSite() || deviceId == null || channelId == null) {
+        if (eventRegistrations == null || deviceId == null || channelId == null) {
             return;
         }
         eventRegistrations.markChannelDeletedForDeviceIfConfigured(deviceId, channelId);

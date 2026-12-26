@@ -165,6 +165,38 @@ public class EventRegistrationIdentityStore {
             DEVICE_MAPPER, siteId, deviceId);
     }
 
+    /**
+     * Revocation only. A missing deployment site cannot be used to look up a new owner.
+     * Legacy deployments may have no registration tables at all. Check metadata before
+     * issuing SQL so a missing table does not abort a PostgreSQL management transaction.
+     */
+    public List<DeviceRegistrationRow> lockActiveDevicesForInvalidation(String deviceId) {
+        boolean installed = Boolean.TRUE.equals(jdbc.execute((ConnectionCallback<Boolean>) connection -> {
+            var metadata = connection.getMetaData();
+            String schema = "PostgreSQL".equals(metadata.getDatabaseProductName()) ? connection.getSchema() : null;
+            boolean parent = false;
+            boolean child = false;
+            try (var tables = metadata.getTables(connection.getCatalog(), schema, "tb_%_registration_identity",
+                    new String[] {"TABLE"})) {
+                while (tables.next()) {
+                    if (schema != null && !schema.equals(tables.getString("TABLE_SCHEM"))) {
+                        continue;
+                    }
+                    String table = tables.getString("TABLE_NAME");
+                    parent |= "tb_device_registration_identity".equalsIgnoreCase(table);
+                    child |= "tb_channel_registration_identity".equalsIgnoreCase(table);
+                }
+            }
+            return parent && child;
+        }));
+        if (!installed) {
+            return List.of();
+        }
+        return jdbc.query(SELECT_DEVICE
+            + " WHERE device_id = ? AND status = 'ACTIVE' ORDER BY site_id, protocol, registration_id" + writeLock(jdbc),
+            DEVICE_MAPPER, deviceId).stream().filter(row -> deviceId.equals(row.deviceId())).toList();
+    }
+
     public boolean hasPreviousOwner(String siteId, String registrationId, String deviceId, String channelId) {
         return !jdbc.queryForList("""
             SELECT 1 FROM tb_channel_registration_identity

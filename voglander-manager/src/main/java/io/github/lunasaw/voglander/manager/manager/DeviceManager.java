@@ -1264,7 +1264,7 @@ public class DeviceManager {
     }
 
     private void syncEventDeviceRegistration(DeviceDO existing, DeviceDO current) {
-        if (eventRegistrations == null || eventRegistrations.currentSiteId().isEmpty() || current == null) {
+        if (eventRegistrations == null || current == null) {
             return;
         }
         String effectiveDeviceId = current.getDeviceId() != null
@@ -1283,27 +1283,37 @@ public class DeviceManager {
         String oldProtocol = existing == null ? null : EventAssetIdentity.protocol(existing.getType());
         String newProtocol = EventAssetIdentity.protocol(effectiveType);
 
-        if (existing != null && oldProtocol != null
-                && (!Objects.equals(existing.getDeviceId(), effectiveDeviceId) || !Objects.equals(oldProtocol, newProtocol))) {
+        boolean sameAssetKey = existing != null && Objects.equals(existing.getDeviceId(), effectiveDeviceId)
+            && Objects.equals(oldProtocol, newProtocol);
+        if (existing != null && oldProtocol != null && !sameAssetKey) {
             eventRegistrations.markDeviceDeletedIfConfigured(oldProtocol, existing.getDeviceId());
         }
-        if (newProtocol != null && effectiveDeviceId != null) {
-            String fp = EventAssetIdentity.deviceFingerprint(
-                newProtocol, effectiveType, effectiveIp, effectivePort, effectiveServerIp, effectiveExtend);
-            if (existing != null
-                    && EventRegistrationIdentityManager.PROTOCOL_ONVIF.equals(oldProtocol)
-                    && EventRegistrationIdentityManager.PROTOCOL_ONVIF.equals(newProtocol)
-                    && Objects.equals(existing.getDeviceId(), effectiveDeviceId)) {
-                String previousFp = EventAssetIdentity.deviceFingerprint(
-                    oldProtocol, existing.getType(), existing.getIp(), existing.getPort(),
-                    existing.getServerIp(), existing.getExtend());
-                if (Objects.equals(previousFp, fp)
-                        && eventRegistrations.resolveCurrentEventSource(newProtocol, effectiveDeviceId, null).isPresent()) {
-                    return;
-                }
-            }
-            eventRegistrations.syncDeviceRegistrationIfConfigured(newProtocol, effectiveDeviceId, fp, null);
+        if (newProtocol == null || effectiveDeviceId == null) {
+            return;
         }
+        boolean configured = eventRegistrations.currentSiteId().isPresent();
+        if (!configured && !sameAssetKey) {
+            return;
+        }
+        String fp = EventAssetIdentity.deviceFingerprint(
+            newProtocol, effectiveType, effectiveIp, effectivePort, effectiveServerIp, effectiveExtend);
+        if (sameAssetKey && (!configured || EventRegistrationIdentityManager.PROTOCOL_ONVIF.equals(newProtocol))) {
+            String previousFp = EventAssetIdentity.deviceFingerprint(
+                oldProtocol, existing.getType(), existing.getIp(), existing.getPort(),
+                existing.getServerIp(), existing.getExtend());
+            if (!configured) {
+                // Only a persisted asset change can invalidate an identity while registration is unavailable.
+                if (!Objects.equals(previousFp, fp)) {
+                    eventRegistrations.rotateDeviceRegistrationIfConfigured(newProtocol, effectiveDeviceId, fp);
+                }
+                return;
+            }
+            if (Objects.equals(previousFp, fp)
+                    && eventRegistrations.resolveCurrentEventSource(newProtocol, effectiveDeviceId, null).isPresent()) {
+                return;
+            }
+        }
+        eventRegistrations.syncDeviceRegistrationIfConfigured(newProtocol, effectiveDeviceId, fp, null);
     }
 
     private static boolean hasExtendPayload(String extend) {
@@ -1311,7 +1321,7 @@ public class DeviceManager {
     }
 
     private void markEventDeviceDeleted(DeviceDO deleted) {
-        if (eventRegistrations == null || eventRegistrations.currentSiteId().isEmpty() || deleted == null) {
+        if (eventRegistrations == null || deleted == null) {
             return;
         }
         String protocol = EventAssetIdentity.protocol(deleted.getType());
