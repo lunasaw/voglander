@@ -2,6 +2,7 @@ package io.github.lunasaw.voglander.web.api.onvif;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.github.lunasaw.voglander.manager.manager.OnvifCredentialManager;
+import io.github.lunasaw.voglander.manager.manager.OnvifCredentialPolicy;
 import java.net.URI;
 import java.security.GeneralSecurityException;
 import java.util.List;
@@ -60,10 +61,14 @@ class OnvifCredentialBook {
         boolean create = id == null;
         if (create) id = UUID.randomUUID().toString().replace("-", "");
         var previous = create ? null : stored(id);
-        String account = in.username() == null || in.username().isBlank() ?
-            previous == null ? null : previous.account() : seal(id, "account", required(in.username(), 256));
-        String password = in.password() == null || in.password().isEmpty() ?
-            previous == null ? null : previous.password() : seal(id, "password", validPassword(in.password()));
+        String account = previous == null ? null : previous.account();
+        String password = previous == null ? null : previous.password();
+        if (in.username() != null && !in.username().isBlank()) {
+            account = seal(id, "account", required(in.username(), 256), account);
+        }
+        if (in.password() != null && !in.password().isEmpty()) {
+            password = seal(id, "password", validPassword(in.password()), password);
+        }
         if (account == null || password == null) throw bad("请输入设备账号与密码");
         try {
             var rule = new OnvifCredentialManager.Rule(id, label, node, cidr, vendor);
@@ -117,8 +122,17 @@ class OnvifCredentialBook {
         return manager.find(id).orElseThrow(OnvifCredentialBook::missing);
     }
 
-    private String seal(String id, String field, String value) {
-        try { return cipher.encrypt(id + "/" + field, value); }
+    private String seal(String id, String field, String value, String previous) {
+        String context = id + "/" + field;
+        if (previous != null) {
+            try {
+                // A fresh nonce would make the same credential look like a different identity.
+                if (value.equals(cipher.decrypt(context, previous))) return previous;
+            } catch (GeneralSecurityException | IllegalArgumentException ignored) {
+                // An administrator may replace a value that the current deployment key cannot open.
+            }
+        }
+        try { return cipher.encrypt(context, value); }
         catch (GeneralSecurityException ex) { throw unavailable(); }
     }
 

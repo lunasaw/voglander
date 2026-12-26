@@ -103,13 +103,13 @@ public class OnvifDeviceManager {
         String extend = JSON.toJSONString(Map.of("onvif",
             Map.of("schemaVersion", 1, "serviceAddress", endpoint, "mediaNodeId", node)));
 
+        boolean creating = id == null;
+        RegistrationRow previous = !creating && eventRegistrations != null ? store.lockRegistration(id) : null;
         Registration existing = find(node, endpoint);
         if (existing != null && !existing.id().equals(id)) {
             throw new DuplicateRegistration();
         }
 
-        boolean creating = id == null;
-        RegistrationRow previous = (!creating && hasConfiguredSite()) ? store.get(id) : null;
         String cameraId = creating ? UUID.randomUUID().toString() : id;
         String deviceId = assetDeviceId(cameraId);
         try {
@@ -128,18 +128,17 @@ public class OnvifDeviceManager {
             throw new DuplicateRegistration(conflict);
         }
 
-        if (hasConfiguredSite()) {
-            boolean endpointOrNodeChanged = creating || previous == null
-                || !Objects.equals(previous.serverId(), node)
-                || !Objects.equals(previous.endpoint(), endpoint);
-            if (endpointOrNodeChanged
-                    || eventRegistrations.resolveCurrentEventSource(EventRegistrationIdentityManager.PROTOCOL_ONVIF, deviceId, null).isEmpty()) {
-                eventRegistrations.syncDeviceRegistrationIfConfigured(
-                    EventRegistrationIdentityManager.PROTOCOL_ONVIF,
-                    deviceId,
-                    EventRegistrationIdentityManager.fingerprint(EventRegistrationIdentityManager.PROTOCOL_ONVIF, node, endpoint),
-                    null
-                );
+        if (eventRegistrations != null) {
+            boolean changed = previous != null && (!Objects.equals(previous.serverId(), node)
+                || !Objects.equals(previous.endpoint(), endpoint));
+            String protocol = EventRegistrationIdentityManager.PROTOCOL_ONVIF;
+            if (eventRegistrations.currentSiteId().isPresent()) {
+                if (changed || creating || eventRegistrations.resolveCurrentEventSource(protocol, deviceId, null).isEmpty()) {
+                    eventRegistrations.syncDeviceRegistrationIfConfigured(protocol, deviceId,
+                        EventRegistrationIdentityManager.fingerprint(protocol, node, endpoint), null);
+                }
+            } else if (changed) {
+                eventRegistrations.rotateDeviceRegistrationIfConfigured(protocol, deviceId, null);
             }
         }
 
@@ -163,13 +162,9 @@ public class OnvifDeviceManager {
         } else {
             deviceManager.invalidateMissingAssetAfterCommit(deviceId, ASSET_TYPE);
         }
-        if (hasConfiguredSite()) {
+        if (eventRegistrations != null) {
             eventRegistrations.markDeviceDeletedIfConfigured(EventRegistrationIdentityManager.PROTOCOL_ONVIF, deviceId);
         }
-    }
-
-    private boolean hasConfiguredSite() {
-        return eventRegistrations != null && eventRegistrations.currentSiteId().isPresent();
     }
 
     private static Registration toRegistration(RegistrationRow row) {

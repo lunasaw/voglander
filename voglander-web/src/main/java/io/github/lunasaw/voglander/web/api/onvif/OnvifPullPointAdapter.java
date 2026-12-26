@@ -15,6 +15,7 @@ import io.github.lunasaw.onvif.client.OnvifClient;
 import io.github.lunasaw.voglander.client.domain.event.DeviceSignal.NameValuePair;
 import io.github.lunasaw.voglander.common.enums.event.DeviceEventGapReasonEnum;
 import io.github.lunasaw.voglander.common.enums.event.DeviceEventDiagnosticCode;
+import io.github.lunasaw.voglander.manager.manager.OnvifCredentialPolicy;
 import io.github.lunasaw.voglander.manager.event.DeviceEventCanonicalCodec;
 import io.github.lunasaw.voglander.manager.event.EventRegistrationIdentityManager;
 import io.github.lunasaw.voglander.service.event.OnvifCollectionProperties.Target;

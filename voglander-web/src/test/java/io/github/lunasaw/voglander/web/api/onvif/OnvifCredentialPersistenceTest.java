@@ -4,7 +4,10 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.mock;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.lunasaw.voglander.manager.event.EventPlatformProperties;
+import io.github.lunasaw.voglander.manager.event.EventRegistrationIdentityManager;
 import io.github.lunasaw.voglander.manager.manager.OnvifCredentialManager;
+import io.github.lunasaw.voglander.repository.event.EventRegistrationIdentityStore;
 import io.github.lunasaw.voglander.repository.onvif.OnvifCredentialStore;
 import java.net.URI;
 import java.nio.file.Path;
@@ -21,6 +24,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -89,6 +93,24 @@ class OnvifCredentialPersistenceTest {
         assertTrue(book.rules().isEmpty());
         assertEquals(0, jdbc.queryForObject(
             "SELECT COUNT(*) FROM sqlite_master WHERE name='tb_onvif_credential_trust'", Integer.class));
+    }
+
+    @Test
+    void ruleManagementWithoutASiteDoesNotRequireOptionalTrustOrRegistrationTables() {
+        var registry = new EventRegistrationIdentityManager(new EventRegistrationIdentityStore(jdbc), new EventPlatformProperties());
+        ReflectionTestUtils.setField(ReflectionTestUtils.getField(book, "manager"), "eventRegistrations", registry);
+        var input = new OnvifCredentialBook.RuleInput("rule", "node", "", "fixture",
+            UUID.randomUUID().toString(), UUID.randomUUID().toString());
+        replace("one");
+        var rule = book.save(null, input);
+        replace("two");
+        assertEquals("two", book.trust(camera).serial());
+        jdbc.execute("DROP TABLE tb_onvif_credential_trust");
+        book.save(rule.id(), new OnvifCredentialBook.RuleInput("edited", "node", "", "fixture",
+            null, UUID.randomUUID().toString()));
+        book.delete(rule.id());
+        assertTrue(book.rules().isEmpty());
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM sqlite_master WHERE type='table'", Integer.class));
     }
 
     @Test

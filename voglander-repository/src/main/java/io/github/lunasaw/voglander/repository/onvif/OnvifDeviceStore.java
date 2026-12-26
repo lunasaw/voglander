@@ -48,6 +48,21 @@ public class OnvifDeviceStore {
             .stream().findFirst().orElse(null);
     }
 
+    static String writeLock(JdbcTemplate jdbc) {
+        return jdbc.execute((ConnectionCallback<String>) connection ->
+            "SQLite".equals(connection.getMetaData().getDatabaseProductName()) ? "" : " FOR UPDATE");
+    }
+
+    /** Lock the camera before the linked asset and its event registration. */
+    public RegistrationRow lockRegistration(String id) {
+        String lock = writeLock(jdbc);
+        if (lock.isEmpty()) {
+            jdbc.update("UPDATE tb_onvif_device SET id = id WHERE 1 = 0");
+        }
+        return jdbc.query(SELECT_REGISTRATION + " WHERE id = ?" + lock, REGISTRATION_MAPPER, id)
+            .stream().findFirst().orElse(null);
+    }
+
     public record AlarmSource(RegistrationRow registration, String deviceId, int type, String node, String host,
                               int port) {}
 
@@ -223,6 +238,10 @@ public class OnvifDeviceStore {
     }
 
     public boolean hasTrustTable() {
+        return hasTrustTable(jdbc);
+    }
+
+    static boolean hasTrustTable(JdbcTemplate jdbc) {
         return Boolean.TRUE.equals(jdbc.execute((ConnectionCallback<Boolean>) connection -> {
             String table = "tb_onvif_credential_trust";
             String schema = connection.getSchema();

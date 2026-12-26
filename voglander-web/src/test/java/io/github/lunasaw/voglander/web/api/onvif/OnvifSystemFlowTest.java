@@ -6,17 +6,22 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup;
 
+import java.net.URI;
+import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
+import org.springframework.dao.DataAccessException;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -36,6 +41,7 @@ import io.github.lunasaw.voglander.common.enums.event.DeviceSignalTypeEnum;
 import io.github.lunasaw.voglander.common.event.SseRelayEvent;
 import io.github.lunasaw.voglander.common.util.JwtUtils;
 import io.github.lunasaw.voglander.manager.domaon.dto.UserDTO;
+import io.github.lunasaw.voglander.manager.event.EventPlatformProperties;
 import io.github.lunasaw.voglander.manager.event.EventResourceAclManager;
 import io.github.lunasaw.voglander.manager.event.EventResourceAclManager.Effect;
 import io.github.lunasaw.voglander.manager.event.EventResourceAclManager.PrincipalType;
@@ -239,6 +245,205 @@ class OnvifSystemFlowTest extends OnvifCollectionFixture {
         assertSameRevision(first.eventId(), "2", "UNKNOWN", null);
         read(second.eventId(), 404);
         assertEquals(3, published.size());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"trust", "credential", "rule-recreate", "rule-precedence", "endpoint", "node", "delete"})
+    void missingSiteNeverLetsTheOldApprovalResumeAfterAnIdentityChange(String changeKind) throws Exception {
+        var fixture = new CameraFixture();
+        var old = registry.resolveCurrentEventSource("ONVIF", fixture.assetId(), null).orElseThrow();
+        configure(new Target(fixture.camera.id(), old.registrationId(), old.authVersion(), rule("on1-seq"), null, List.of()));
+        start();
+        web();
+        var grant = acl.grant(PrincipalType.USER, 107L, old.siteId(), ScopeType.DEVICE, old.registrationId(), null, Effect.ALLOW);
+        var first = send(change("1", "true", "A"));
+        assertEquals(Status.ACCEPTED, first.status(), first.reason());
+        assertSameRevision(first.eventId(), "1", "ACTIVE", null);
+        int generations = count("tb_device_registration_identity");
+        var site = (EventPlatformProperties) ReflectionTestUtils.getField(registry, "properties");
+        site.setSiteId(switch (changeKind) {
+            case "node", "rule-recreate" -> "wrong-site";
+            case "endpoint", "rule-precedence" -> "invalid site";
+            default -> null;
+        });
+        assertFalse(gate.isFormalOnvifV1Enabled());
+        fixture.change(changeKind);
+        assertEquals(generations, count("tb_device_registration_identity"));
+        assertEquals(1, count("tb_event_resource_acl"));
+        assertEquals(1, count("tb_event_signal"));
+        site.setSiteId(old.siteId());
+        assertFalse(gate.isFormalOnvifV1Enabled(), "restoring the deployment site must not reactivate the approved generation");
+        assertFalse(ownership.current(permit));
+        assertTrue(registry.currentSubscription(first.sourceId()).isEmpty());
+        assertTrue(registry.resolveCurrentEventSource("ONVIF", fixture.assetId(), null).isEmpty());
+        assertEquals(Status.REJECTED, send(change("2", "0", "A")).status());
+        assertSameRevision(first.eventId(), "1", "ACTIVE", null);
+        assertEquals(1, count("tb_event_signal"));
+        stop();
+        assertSameRevision(first.eventId(), "2", "UNKNOWN", null);
+        if ("delete".equals(changeKind)) {
+            assertNull(fixture.assets.get(fixture.camera.id()));
+            return;
+        }
+        var camera = new OnvifRegistry(fixture.assets).get(fixture.camera.id());
+        if ("node".equals(changeKind)) {
+            fixture.book.save(null, new OnvifCredentialBook.RuleInput(
+                "new node", camera.node(), fixture.input.cidr(), "fixture", fixture.input.username(), fixture.input.password()));
+        }
+        if (fixture.book.trust(camera) == null) {
+            fixture.book.trust(camera, new OnvifSoap.Information("Fixture", "", "", "one", List.of()));
+        }
+        assertTrue(fixture.book.match(fixture.book.trust(camera), URI.create(camera.address())).isPresent());
+        fixture.tx.executeWithoutResult(tx -> fixture.assets.save(camera.id(), camera.name(), camera.node(), camera.address()));
+        var next = registry.resolveCurrentEventSource("ONVIF", fixture.assetId(), null).orElseThrow();
+        assertNotEquals(old.registrationId(), next.registrationId());
+        assertFalse(gate.isFormalOnvifV1Enabled());
+        configure(new Target(camera.id(), next.registrationId(), next.authVersion(), rule("on1-seq"), null, List.of()));
+        start();
+        var second = send(change("1", "true", "A"));
+        assertEquals(Status.ACCEPTED, second.status(), second.reason());
+        assertNotEquals(first.sourceId(), second.sourceId());
+        read(second.eventId(), 404);
+        assertSameRevision(first.eventId(), "2", "UNKNOWN", null);
+        assertTrue(acl.revoke(grant));
+        acl.grant(PrincipalType.USER, 107L, old.siteId(), ScopeType.DEVICE, next.registrationId(), null, Effect.ALLOW);
+        read(first.eventId(), 404);
+        assertSameRevision(second.eventId(), "1", "ACTIVE", null);
+    }
+
+    @Test
+    void sameTrustAndCredentialsRenamesAndAnUnselectedRulePreserveTheApproval() {
+        var fixture = new CameraFixture();
+        var original = registry.resolveCurrentEventSource("ONVIF", fixture.assetId(), null).orElseThrow();
+        var site = (EventPlatformProperties) ReflectionTestUtils.getField(registry, "properties");
+        for (String deployment : new String[] {null, original.siteId()}) {
+            site.setSiteId(deployment);
+            fixture.tx.executeWithoutResult(tx ->
+                fixture.assets.save(fixture.camera.id(), "edited", "a", fixture.camera.address()));
+            fixture.confirm("one");
+            fixture.book.save(fixture.rule.id(), new OnvifCredentialBook.RuleInput(
+                "renamed", "a", "192.0.2.0/24", "fixture", null, null));
+            fixture.book.save(fixture.rule.id(), fixture.input);
+            var unused = fixture.book.save(null, new OnvifCredentialBook.RuleInput(
+                "unused", "a", "192.0.2.0/24", "", UUID.randomUUID().toString(), UUID.randomUUID().toString()));
+            fixture.book.delete(unused.id());
+            site.setSiteId(original.siteId());
+            assertEquals(original, registry.resolveCurrentEventSource("ONVIF", fixture.assetId(), null).orElseThrow());
+        }
+    }
+
+    @Test
+    void failedRevocationCannotCommitNewTrustOrLeaveAChildPartiallyRevoked() {
+        var fixture = new CameraFixture();
+        var original = registry.syncChannelRegistration("ONVIF", fixture.assetId(), "c", "camera");
+        var site = (EventPlatformProperties) ReflectionTestUtils.getField(registry, "properties");
+        site.setSiteId(null);
+        db.execute("""
+            CREATE TRIGGER refuse_child BEFORE UPDATE ON tb_channel_registration_identity
+            BEGIN SELECT RAISE(ABORT,'synthetic failure'); END
+            """);
+        assertThrows(DataAccessException.class, () -> fixture.confirm("two"));
+        assertEquals("one", fixture.book.trust(fixture.camera).serial());
+        site.setSiteId(original.siteId());
+        assertEquals(original, registry.resolveCurrentEventSource("ONVIF", fixture.assetId(), "c").orElseThrow());
+    }
+
+    @Test
+    void ruleChangesAffectOnlyCamerasThatUseTheRuleOnTheSameNode() {
+        var fixture = new CameraFixture();
+        var other = fixture.tx.execute(tx -> new OnvifRegistry(fixture.assets).save(
+            null, "other", "a", "http://192.0.2.2/onvif/device_service"));
+        fixture.book.trust(other, new OnvifSoap.Information("Other", "", "", "other", List.of()));
+        var fallback = fixture.book.save(null, new OnvifCredentialBook.RuleInput(
+            "fallback", "a", "192.0.2.0/24", "", fixture.input.username(), fixture.input.password()));
+        assertEquals(fallback.id(), fixture.book.match(fixture.book.trust(other), URI.create(other.address())).orElseThrow().id());
+        String otherId = "onvif-" + other.id();
+        var original = registry.resolveCurrentEventSource("ONVIF", otherId, null).orElseThrow();
+        var site = (EventPlatformProperties) ReflectionTestUtils.getField(registry, "properties");
+        site.setSiteId(null);
+        fixture.change("credential");
+        site.setSiteId(original.siteId());
+        assertTrue(registry.resolveCurrentEventSource("ONVIF", fixture.assetId(), null).isEmpty());
+        assertEquals(original, registry.resolveCurrentEventSource("ONVIF", otherId, null).orElseThrow());
+    }
+
+    @Test
+    void credentialEditsMustNotRevokeANewEndpointBasedOnThePreviousTrustRecord() {
+        var fixture = new CameraFixture();
+        fixture.tx.executeWithoutResult(tx -> fixture.assets.save(fixture.camera.id(), "moved", "b", fixture.camera.address()));
+        var moved = registry.resolveCurrentEventSource("ONVIF", fixture.assetId(), null).orElseThrow();
+        assertEquals("a", fixture.book.trust(fixture.camera).node());
+        var site = (EventPlatformProperties) ReflectionTestUtils.getField(registry, "properties");
+        site.setSiteId(null);
+        fixture.change("credential");
+        site.setSiteId(moved.siteId());
+        assertEquals(moved, registry.resolveCurrentEventSource("ONVIF", fixture.assetId(), null).orElseThrow());
+    }
+
+    private final class CameraFixture {
+        final OnvifDeviceManager assets;
+        final OnvifCredentialBook book;
+        final OnvifCredentialBook.RuleView rule;
+        final OnvifCredentialBook.RuleInput input = new OnvifCredentialBook.RuleInput(
+            "fixture", "a", "192.0.2.0/24", "fixture", UUID.randomUUID().toString(), UUID.randomUUID().toString());
+        final OnvifRegistry.Camera camera;
+        final OnvifCredentialDiscovery controller;
+        final TransactionTemplate tx;
+        final OnvifSoap soap = mock(OnvifSoap.class);
+
+        CameraFixture() {
+            new SqliteOnvifSchemaMigrator(db.getDataSource()).run(null);
+            var transactions = new DataSourceTransactionManager(db.getDataSource());
+            tx = new TransactionTemplate(transactions);
+            assets = new OnvifDeviceManager(new OnvifDeviceStore(db), mock(DeviceManager.class));
+            var credentials = new OnvifCredentialManager(new OnvifCredentialStore(db), transactions);
+            ReflectionTestUtils.setField(assets, "eventRegistrations", registry);
+            ReflectionTestUtils.setField(credentials, "eventRegistrations", registry);
+            var cameras = new OnvifRegistry(assets);
+            camera = tx.execute(s -> cameras.save(null, "camera", "a", "http://192.0.2.1/onvif/device_service"));
+            var network = new OnvifNetwork("192.0.2.0/24");
+            byte[] key = new byte[32];
+            new SecureRandom().nextBytes(key);
+            book = new OnvifCredentialBook(credentials, network, Base64.getEncoder().encodeToString(key));
+            rule = book.save(null, input);
+            var media = mock(OnvifMedia.class);
+            controller = new OnvifCredentialDiscovery(book, media, network, cameras, mock(OnvifEnrollment.class), soap);
+            when(media.discover("a")).thenReturn(List.of(new OnvifMedia.Discovery("camera", camera.address(), "fixture")));
+            assertEquals("pending", controller.scan("1", "a").getData().get(0).state());
+            confirm("one");
+        }
+
+        String assetId() {
+            return "onvif-" + camera.id();
+        }
+
+        void confirm(String serial) {
+            var info = new OnvifSoap.Information("Fixture", "", "", serial, List.of());
+            when(soap.inspect(eq(URI.create(camera.address())), any())).thenReturn(info);
+            var approval = new OnvifCredentialDiscovery.Approval("a", camera.address(), "camera", "fixture", rule.id());
+            var confirmed = tx.execute(s -> controller.confirm("1", approval).getData());
+            assertEquals(camera.id(), confirmed.camera().id());
+            assertEquals(serial, book.trust(camera).serial());
+        }
+
+        void change(String changeKind) {
+            switch (changeKind) {
+                case "trust" -> confirm("two");
+                case "credential" -> book.save(rule.id(), new OnvifCredentialBook.RuleInput(
+                    "fixture", "a", input.cidr(), "fixture", null, UUID.randomUUID().toString()));
+                case "rule-recreate" -> {
+                    book.delete(rule.id());
+                    assertNotEquals(rule.id(), book.save(null, input).id());
+                }
+                case "rule-precedence" -> book.save(null, new OnvifCredentialBook.RuleInput(
+                    "preferred", "a", "192.0.2.1/32", "fixture", input.username(), input.password()));
+                case "endpoint" -> tx.executeWithoutResult(s -> assets.save(camera.id(), "camera", "a",
+                    "http://192.0.2.2/onvif/device_service"));
+                case "node" -> tx.executeWithoutResult(s -> assets.save(camera.id(), "camera", "b", camera.address()));
+                case "delete" -> tx.executeWithoutResult(s -> assets.delete(camera.id()));
+                default -> fail(changeKind);
+            }
+        }
     }
 
     @Test

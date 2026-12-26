@@ -569,6 +569,32 @@ public class EventRegistrationIdentityManager implements EventSourceRegistry, Ap
         rotateDeviceRegistration(protocol, deviceId, newEndpointFingerprint, null);
     }
 
+    /** A stale trust record at the former endpoint cannot speak for the camera's new generation. */
+    @Transactional(rollbackFor = Exception.class)
+    public void rotateOnvifCredentialBinding(String deviceId, String node, String endpoint) {
+        if (!isValidIdentifier(deviceId)) {
+            return;
+        }
+        var site = currentSiteId();
+        String expected = fingerprint(PROTOCOL_ONVIF, node, endpoint);
+        var candidates = site.map(id -> store.lockActiveDevice(id, PROTOCOL_ONVIF, deviceId).stream().toList())
+            .orElseGet(() -> store.lockActiveDevicesForInvalidation(deviceId));
+        String now = EventUtcTimestamps.format(clock.instant());
+        for (var existing : candidates) {
+            if (!PROTOCOL_ONVIF.equals(existing.protocol()) || !deviceId.equals(existing.deviceId())
+                    || !expected.equals(existing.endpointFingerprint())) {
+                continue;
+            }
+            if (site.isPresent()) {
+                // A credential change alone does not change the verified camera's time zone.
+                retireAndMintDevice(existing, expected, existing.timeZone(), now);
+            } else {
+                transitionDevice(existing, RegistrationStatus.RETIRED, now);
+                changed(existing, null);
+            }
+        }
+    }
+
     @Transactional(rollbackFor = Exception.class)
     public void rotateActiveDevicesByProtocolIfConfigured(String protocol) {
         Optional<String> siteOpt = currentSiteId();
