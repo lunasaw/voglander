@@ -687,6 +687,120 @@ class OnvifSystemCollectorTest extends OnvifCollectionFixture {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "on1-seq/delete/4", "on1-seq/delete/7", "on1-seq/delete/9", "id1/delete/4", "id1/delete/7", "id1/delete/9",
+        "on1-seq/tail/4", "on1-seq/tail/7", "on1-seq/tail/9", "id1/tail/4", "id1/tail/7", "id1/tail/9",
+        "on1-seq/false/4", "on1-seq/false/7", "on1-seq/false/9", "id1/false/4", "id1/false/7", "id1/false/9",
+        "on1-seq/true/4", "on1-seq/true/7", "on1-seq/true/9", "id1/true/4", "id1/true/7", "id1/true/9"})
+    void activeOrderMustSurviveASourceOnlySnapshot(String scenario) {
+        String[] parts = scenario.split("/");
+        String strategy = parts[0];
+        String action = parts[1];
+        String order = parts[2];
+        boolean newer = "9".equals(order);
+        boolean sibling = "tail".equals(action) || "false".equals(action);
+        configure(target(rule(strategy), null));
+        try (var task = loop()) {
+            task.cycle();
+            deliver(task, 7, scoped(strategy, "gate", "A", "1", "seq-a", "7", 7),
+                scoped(strategy, "other", "X", "1", "seq-a", "1", 7));
+            deliver(task, 8, scoped(strategy, "gate", null, "1", "seq-b", "1", 8));
+            var active = events.findEventById(published.get(0).eventId()).orElseThrow();
+            var source = events.findSourceById(active.sourceId()).orElseThrow();
+            assertEquals("7", active.lastSequence());
+            assertEquals("seq-a", active.sequenceScope());
+            assertEquals("1", source.lastSequence());
+            assertEquals("seq-b", source.sequenceScope());
+            assertEquals(3, count("tb_event_signal"));
+            assertEquals(2, published.size());
+
+            // The source's newer wall clock alone cannot override the active event's same-scope sequence.
+            if (sibling) {
+                boolean checkTail = "tail".equals(action);
+                deliver(task, 9, scoped(strategy, "other", null, null, "seq-a", "9", 9),
+                    scoped(strategy, "gate", "A", "0", checkTail ? "seq-a" : "seq-b", checkTail ? order : "2", 9));
+                assertEquals(source, events.findSourceById(active.sourceId()).orElseThrow());
+                assertEquals(3, published.size());
+                deliver(task, 10, scoped(strategy, "gate", null, "0", checkTail ? "seq-b" : "seq-a",
+                    checkTail ? "2" : order, 10));
+            } else {
+                deliver(task, 9, scoped(strategy, "gate", null, "true".equals(action) ? "1" : null, "seq-a", order, 9));
+            }
+            var after = events.findSourceById(active.sourceId()).orElseThrow();
+            var observed = events.findEventById(active.eventId()).orElseThrow();
+            boolean baseline = newer && "true".equals(action);
+            boolean gap = newer && !baseline;
+            if (!newer) {
+                assertEquals(source, after);
+                assertEquals(active, observed);
+            } else if (baseline) {
+                assertEquals("seq-a", after.sequenceScope());
+                assertEquals("9", after.lastSequence());
+                assertEquals(active, observed);
+            } else {
+                assertEquals("UNKNOWN", observed.status());
+                assertEquals(2, observed.revision());
+                assertEquals(sibling ? "OBSERVATION_GAP" : "DELETED", after.gapReason());
+                assertEquals(source.captureEpoch() + 1, after.captureEpoch());
+            }
+            int deletions = sibling || newer && "delete".equals(action) ? 1 : 0;
+            assertEquals(deletions, count("tb_event_subscription_deletion"));
+            assertEquals(deletions, count("tb_event_subscription_clock"));
+            assertEquals(1, count("tb_event_subscription_lease WHERE subscription_epoch=" + (1 + deletions)));
+            assertEquals(baseline ? 4 : 3, count("tb_event_signal"));
+            assertEquals(0, count("tb_event WHERE ended_at IS NOT NULL"));
+            assertEquals((sibling ? 3 : 2) + (gap ? 1 : 0), published.size());
+        }
+    }
+
+    private OnvifPullPoint.Notice unlinkedChange(String strategy, String value, int second) {
+        var n = scoped(strategy, "gate", null, value, "seq-a", Integer.toString(second), second);
+        return new OnvifPullPoint.Notice(n.namespaceUri(), n.path(), "Changed", n.deviceTime(), n.sources(), n.keys(), n.data());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"on1-seq/ambiguous", "id1/ambiguous", "on1-seq/only", "id1/only",
+        "on1-seq/linked", "id1/linked", "on1-seq/other", "id1/other"})
+    void unidentifiedTailMustNotDisambiguateConcurrentMovements(String scenario) {
+        String strategy = scenario.substring(0, scenario.indexOf('/'));
+        boolean prior = !scenario.endsWith("/only");
+        boolean linked = scenario.endsWith("/linked");
+        boolean other = scenario.endsWith("/other");
+        configure(target(rule(strategy), null));
+        try (var task = loop()) {
+            task.cycle();
+            deliver(task, 1, scoped(strategy, "other", "X", "1", "seq-a", "1", 1));
+            if (prior) {
+                deliver(task, 2, scoped(strategy, "gate", "A", "1", "seq-a", "2", 2));
+                deliver(task, 7, scoped(strategy, "gate", null, null, "seq-a", "7", 7));
+            }
+            deliver(task, 8, linked || other ? scoped(strategy, "gate", "B", "1", "seq-a", "8", 8)
+                : unlinkedChange(strategy, "1", 8));
+            var b = events.findEventById(published.get(published.size() - 1).eventId()).orElseThrow();
+            var source = events.findSourceById(b.sourceId()).orElseThrow();
+            assertEquals("ACTIVE", b.status());
+            assertEquals(prior ? 4 : 2, published.size());
+            deliver(task, 9, scoped(strategy, "other", null, null, "seq-a", "9", 9),
+                linked || other ? scoped(strategy, "gate", linked ? "B" : "A", "0", "seq-a", "9", 9)
+                    : unlinkedChange(strategy, "0", 9));
+            deliver(task, 10, scoped(strategy, "gate", null, "0", "seq-a", "11", 10));
+            if (linked || !prior) {
+                var interrupted = events.findEventById(b.eventId()).orElseThrow();
+                assertEquals("UNKNOWN", interrupted.status());
+                assertEquals(2, interrupted.revision());
+                assertEquals(prior ? 6 : 4, published.size());
+            } else {
+                assertEquals(b, events.findEventById(b.eventId()).orElseThrow());
+                assertEquals(source, events.findSourceById(b.sourceId()).orElseThrow());
+                assertEquals(5, published.size());
+            }
+            assertEquals(0, count("tb_event WHERE ended_at IS NOT NULL"));
+            assertEquals(prior ? 3 : 2, count("tb_event_signal"));
+            assertEquals(prior ? 2 : 1, count("tb_event_subscription_deletion"));
+        }
+    }
+
     @Test
     void staleUnrelatedAndMalformedTailItemsCannotProveALostRecovery() {
         try (var task = loop()) {

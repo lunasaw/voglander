@@ -219,6 +219,9 @@ public class DeviceEventStateMachine {
         } else if (existingSource.captureEpoch() != expectedCaptureEpoch) {
             return TransitionPlan.rejected(DeviceEventDiagnosticCode.STALE_SUBSCRIPTION,
                 "stale capture_epoch on gap control");
+        } else if (order != null && !advancesLiveOrder(existingSource, activeEvent, order)) {
+            return TransitionPlan.rejected(DeviceEventDiagnosticCode.UNORDERED_INPUT,
+                "ordered interruption does not advance source and active event");
         }
 
         EventSourceStateRow nextSource = new EventSourceStateRow(
@@ -393,6 +396,15 @@ public class DeviceEventStateMachine {
         };
     }
 
+    // An Initialized observation may move the source to a different sequence scope without
+    // changing the active event. A fresh time in that scope cannot override its reliable counter.
+    private boolean advancesLiveOrder(EventSourceStateRow source, EventRow active, ObservationOrder next) {
+        return compareAgainstWatermark(source.lastSequence(), source.sequenceScope(), source.lastOrderAt(),
+                   next.sequence(), next.sequenceScope(), next.occurredAt()) == OrderComparison.NEWER
+            && (active == null || compareAgainstWatermark(active.lastSequence(), active.sequenceScope(), active.lastOrderAt(),
+                   next.sequence(), next.sequenceScope(), next.occurredAt()) == OrderComparison.NEWER);
+    }
+
     /** A newer synchronization can establish a loss, but can never stand in for the missing end. */
     boolean confirmsLoss(ValidatedSignal snapshot, EventSourceStateRow source, EventRow active, MissedRecovery lost) {
         if (snapshot.protocol() != DeviceEventProtocolEnum.ONVIF || snapshot.signalType() != DeviceSignalTypeEnum.SNAPSHOT
@@ -404,13 +416,13 @@ public class DeviceEventStateMachine {
                 || snapshot.correlationKey() != null && !snapshot.correlationKey().equals(active.correlationKey())) {
             return false;
         }
-        // Across different sequence scopes every comparison needs independent trusted time evidence.
-        return compareAgainstWatermark(source.lastSequence(), source.sequenceScope(), source.lastOrderAt(),
-                   lost.sequence(), lost.sequenceScope(), lost.occurredAt()) == OrderComparison.NEWER
+        // These comparisons are not transitive across counter scopes. Check both inputs
+        // independently, then prove that the snapshot follows the discarded recovery.
+        return advancesLiveOrder(source, active, new ObservationOrder(lost.sequence(), lost.sequenceScope(), lost.occurredAt()))
+            && advancesLiveOrder(source, active,
+                new ObservationOrder(snapshot.sourceSequence(), snapshot.sequenceScope(), snapshot.occurredAt()))
             && compareAgainstWatermark(lost.sequence(), lost.sequenceScope(), lost.occurredAt(),
-                   snapshot.sourceSequence(), snapshot.sequenceScope(), snapshot.occurredAt()) == OrderComparison.NEWER
-            && compareAgainstWatermark(source.lastSequence(), source.sequenceScope(), source.lastOrderAt(),
-                   snapshot.sourceSequence(), snapshot.sequenceScope(), snapshot.occurredAt()) == OrderComparison.NEWER;
+                snapshot.sourceSequence(), snapshot.sequenceScope(), snapshot.occurredAt()) == OrderComparison.NEWER;
     }
 
     private TransitionPlan evaluateOnvifSnapshot(ValidatedSignal sig,
@@ -425,12 +437,10 @@ public class DeviceEventStateMachine {
                 "SNAPSHOT does not advance the comparable pre-gap watermark");
         }
         if (existingSource != null && CONTINUITY_LIVE.equals(existingSource.continuity())) {
-            OrderComparison cmp = compareAgainstWatermark(
-                existingSource.lastSequence(), existingSource.sequenceScope(), existingSource.lastOrderAt(),
-                sig.sourceSequence(), sig.sequenceScope(), sig.occurredAt());
-            if (cmp != OrderComparison.NEWER) {
+            var order = new ObservationOrder(sig.sourceSequence(), sig.sequenceScope(), sig.occurredAt());
+            if (!advancesLiveOrder(existingSource, activeEvent, order)) {
                 return TransitionPlan.rejected(DeviceEventDiagnosticCode.UNORDERED_INPUT,
-                    "SNAPSHOT does not advance LIVE source watermark");
+                    "SNAPSHOT does not advance source and active event");
             }
             if (activeEvent != null && !sig.active()) {
                 return TransitionPlan.rejected(DeviceEventDiagnosticCode.UNORDERED_INPUT,

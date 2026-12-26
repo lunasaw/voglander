@@ -843,6 +843,11 @@ public class DeviceEventManager implements DeviceSignalIngestPort {
                         || store.findSignalByDedupKey(existingSource.sourceId(), lost.dedupKey()).isPresent()) {
                     continue;
                 }
+                // Matching absent keys are not identity evidence when another movement is UNKNOWN.
+                // Apply the same ambiguity veto as a directly delivered INACTIVE under the source lock.
+                if (lost.correlationKey() == null && store.hasUnknownEventForUpdate(existingSource.sourceId())) {
+                    continue;
+                }
                 // The discarded recovery may use a different sequence scope from the new snapshot.
                 // It can prove a loss only if the same removal checks would have admitted it directly.
                 if (existingSource.gapReason() != null && stateMachine.blockedByDeletion(
