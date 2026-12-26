@@ -12,6 +12,7 @@ import io.github.lunasaw.voglander.manager.assembler.DeviceChannelAssembler;
 import io.github.lunasaw.voglander.manager.cache.DeviceChannelCacheKey;
 import io.github.lunasaw.voglander.manager.domaon.dto.DeviceChannelDTO;
 import io.github.lunasaw.voglander.manager.domaon.dto.DeviceDTO;
+import io.github.lunasaw.voglander.manager.event.EventAssetIdentity;
 import io.github.lunasaw.voglander.manager.event.EventRegistrationIdentityManager;
 import io.github.lunasaw.voglander.manager.service.DeviceChannelService;
 import io.github.lunasaw.voglander.repository.cache.redis.RedisCache;
@@ -1379,7 +1380,7 @@ public class DeviceChannelManager {
             return;
         }
         eventRegistrations.syncChannelRegistrationForDeviceIfConfigured(
-            deviceId, channelId, EventRegistrationIdentityManager.fingerprint(deviceId, channelId));
+            deviceId, channelId, EventAssetIdentity.channelFingerprint(deviceId, channelId));
     }
 
     private void markEventChannelDeleted(String deviceId, String channelId) {

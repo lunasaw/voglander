@@ -2,13 +2,20 @@ package io.github.lunasaw.voglander.manager.event;
 
 import java.time.Clock;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.context.ApplicationEventPublisherAware;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import io.github.lunasaw.voglander.client.domain.event.ActiveSubscription;
 import io.github.lunasaw.voglander.client.domain.event.RegistrationStatus;
@@ -17,14 +24,16 @@ import io.github.lunasaw.voglander.client.service.event.EventSourceRegistry;
 import io.github.lunasaw.voglander.repository.event.EventRegistrationIdentityStore;
 import io.github.lunasaw.voglander.repository.event.EventRegistrationIdentityStore.ChannelRegistrationRow;
 import io.github.lunasaw.voglander.repository.event.EventRegistrationIdentityStore.DeviceRegistrationRow;
+import lombok.extern.slf4j.Slf4j;
 
 /**
  * Manages generational device and channel registration identities and frozen device timezones.
  * Implements {@link EventSourceRegistry} with strict fail-closed semantics when {@code voglander.site-id}
  * is unset or invalid.
  */
+@Slf4j
 @Component
-public class EventRegistrationIdentityManager implements EventSourceRegistry {
+public class EventRegistrationIdentityManager implements EventSourceRegistry, ApplicationEventPublisherAware {
 
     public static final String PROTOCOL_GB28181 = "GB28181";
     public static final String PROTOCOL_ONVIF = "ONVIF";
@@ -36,6 +45,12 @@ public class EventRegistrationIdentityManager implements EventSourceRegistry {
     private final EventRegistrationIdentityStore store;
     private final EventPlatformProperties properties;
     private final Clock clock;
+    private ApplicationEventPublisher publisher;
+
+    @Override
+    public void setApplicationEventPublisher(ApplicationEventPublisher publisher) {
+        this.publisher = publisher;
+    }
 
     @Autowired
     public EventRegistrationIdentityManager(EventRegistrationIdentityStore store,
@@ -53,7 +68,26 @@ public class EventRegistrationIdentityManager implements EventSourceRegistry {
 
     @Override
     public Optional<String> currentSiteId() {
-        return properties.validatedSiteId();
+        return properties.deploymentSite(store::isSiteCompatible);
+    }
+
+    public Optional<EventRegistrationSnapshot> currentSnapshot(String protocol, String deviceId) {
+        Optional<String> site = currentSiteId();
+        if (site.isEmpty() || !isValidProtocol(protocol) || !isValidIdentifier(deviceId)) {
+            return Optional.empty();
+        }
+        var rows = store.currentBindings(site.get(), protocol, deviceId);
+        if (rows.isEmpty()) {
+            return Optional.empty();
+        }
+        DeviceRegistrationRow parent = rows.get(0).device();
+        if (!parent.deviceId().equals(deviceId) || !parent.protocol().equals(protocol)
+                || !parent.siteId().equals(site.get()) || rows.stream().anyMatch(row -> !row.device().equals(parent))) {
+            return Optional.empty();
+        }
+        return Optional.of(new EventRegistrationSnapshot(toResolvedSource(parent, null),
+            rows.stream().filter(row -> row.channel() != null)
+                .map(row -> toResolvedSource(parent, row.channel())).toList()));
     }
 
     @Override
@@ -87,6 +121,21 @@ public class EventRegistrationIdentityManager implements EventSourceRegistry {
     @Override
     public Optional<ResolvedEventSource> resolveEventSource(String deviceId, String channelId,
                                                             String registrationId, String channelRegistrationId) {
+        return resolve(deviceId, channelId, registrationId, channelRegistrationId, false);
+    }
+
+    /** Called inside the writer's transaction, including when no source row exists yet. */
+    @Override
+    public Optional<ResolvedEventSource> resolveEventSourceForUpdate(String deviceId, String channelId,
+                                                                    String registrationId, String channelRegistrationId) {
+        if (!TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new IllegalStateException("Registration locking requires a write transaction");
+        }
+        return resolve(deviceId, channelId, registrationId, channelRegistrationId, true);
+    }
+
+    private Optional<ResolvedEventSource> resolve(String deviceId, String channelId, String registrationId,
+                                                  String channelRegistrationId, boolean lock) {
         Optional<String> siteOpt = currentSiteId();
         if (siteOpt.isEmpty() || !isValidIdentifier(deviceId) || !EventUtcTimestamps.isValidId32(registrationId)) {
             return Optional.empty();
@@ -95,7 +144,8 @@ public class EventRegistrationIdentityManager implements EventSourceRegistry {
             return Optional.empty();
         }
         String siteId = siteOpt.get();
-        Optional<DeviceRegistrationRow> deviceOpt = store.findDeviceByRegistrationId(siteId, registrationId);
+        Optional<DeviceRegistrationRow> deviceOpt = lock ? store.lockDevice(siteId, registrationId)
+            : store.findDeviceByRegistrationId(siteId, registrationId);
         if (deviceOpt.isEmpty() || !deviceOpt.get().deviceId().equals(deviceId)) {
             return Optional.empty();
         }
@@ -106,7 +156,8 @@ public class EventRegistrationIdentityManager implements EventSourceRegistry {
         if (!isValidIdentifier(channelId) || !EventUtcTimestamps.isValidId32(channelRegistrationId)) {
             return Optional.empty();
         }
-        Optional<ChannelRegistrationRow> channelOpt = store.findChannelByRegistrationId(siteId, channelRegistrationId);
+        Optional<ChannelRegistrationRow> channelOpt = lock ? store.lockChannel(siteId, registrationId, channelRegistrationId)
+            : store.findChannelByRegistrationId(siteId, channelRegistrationId);
         if (channelOpt.isEmpty()) {
             return Optional.empty();
         }
@@ -160,6 +211,12 @@ public class EventRegistrationIdentityManager implements EventSourceRegistry {
     @Transactional(rollbackFor = Exception.class)
     public ResolvedEventSource syncDeviceRegistration(String protocol, String deviceId,
                                                       String endpointFingerprint, ZoneId initialTimeZone) {
+        // Existing callers of this low-level API attest that the same asset moved to another endpoint.
+        return syncDevice(protocol, deviceId, endpointFingerprint, initialTimeZone, true);
+    }
+
+    private ResolvedEventSource syncDevice(String protocol, String deviceId, String endpointFingerprint,
+                                           ZoneId initialTimeZone, boolean sameAsset) {
         String siteId = requireSiteId();
         validateProtocol(protocol);
         validateIdentifier(deviceId, "deviceId");
@@ -167,9 +224,10 @@ public class EventRegistrationIdentityManager implements EventSourceRegistry {
         String normalizedZone = normalizeTimeZone(initialTimeZone);
         String now = EventUtcTimestamps.format(clock.instant());
 
-        Optional<DeviceRegistrationRow> existingOpt = store.findActiveDevice(siteId, protocol, deviceId);
+        Optional<DeviceRegistrationRow> existingOpt = store.lockActiveDevice(siteId, protocol, deviceId);
         if (existingOpt.isEmpty()) {
             DeviceRegistrationRow created = insertActiveDevice(siteId, protocol, deviceId, normalizedFp, normalizedZone, now);
+            changed(created, null);
             return toResolvedSource(created, null);
         }
 
@@ -180,7 +238,7 @@ public class EventRegistrationIdentityManager implements EventSourceRegistry {
             && !existing.timeZone().equals(normalizedZone);
 
         if (fingerprintChanged || frozenZoneChanged) {
-            String targetZone = normalizedZone != null ? normalizedZone : existing.timeZone();
+            String targetZone = normalizedZone == null && sameAsset ? existing.timeZone() : normalizedZone;
             DeviceRegistrationRow rotated = retireAndMintDevice(existing, normalizedFp, targetZone, now);
             return toResolvedSource(rotated, null);
         }
@@ -196,6 +254,7 @@ public class EventRegistrationIdentityManager implements EventSourceRegistry {
                 existing.endpointFingerprint(), normalizedZone, existing.status(),
                 existing.authVersion() + 1, existing.createdAt(), now, existing.retiredAt()
             );
+            changed(existing, null);
             return toResolvedSource(frozen, null);
         }
 
@@ -215,7 +274,7 @@ public class EventRegistrationIdentityManager implements EventSourceRegistry {
         String normalizedZone = normalizeTimeZone(newTimeZone);
         String now = EventUtcTimestamps.format(clock.instant());
 
-        Optional<DeviceRegistrationRow> existingOpt = store.findActiveDevice(siteId, protocol, deviceId);
+        Optional<DeviceRegistrationRow> existingOpt = store.lockActiveDevice(siteId, protocol, deviceId);
         if (existingOpt.isEmpty()) {
             return Optional.empty();
         }
@@ -223,8 +282,8 @@ public class EventRegistrationIdentityManager implements EventSourceRegistry {
         String targetFp = newEndpointFingerprint == null
             ? existing.endpointFingerprint()
             : normalizeFingerprint(newEndpointFingerprint, "newEndpointFingerprint");
-        String targetZone = normalizedZone != null ? normalizedZone : existing.timeZone();
-        DeviceRegistrationRow rotated = retireAndMintDevice(existing, targetFp, targetZone, now);
+        // An explicit physical replacement cannot inherit the previous camera's time zone.
+        DeviceRegistrationRow rotated = retireAndMintDevice(existing, targetFp, normalizedZone, now);
         return Optional.of(toResolvedSource(rotated, null));
     }
 
@@ -239,7 +298,7 @@ public class EventRegistrationIdentityManager implements EventSourceRegistry {
         validateIdentifier(deviceId, "deviceId");
         String now = EventUtcTimestamps.format(clock.instant());
 
-        Optional<DeviceRegistrationRow> existingOpt = store.findActiveDevice(siteId, protocol, deviceId);
+        Optional<DeviceRegistrationRow> existingOpt = store.lockActiveDevice(siteId, protocol, deviceId);
         if (existingOpt.isEmpty()) {
             return;
         }
@@ -252,6 +311,35 @@ public class EventRegistrationIdentityManager implements EventSourceRegistry {
         }
         store.transitionActiveChannelsForDevice(siteId, existing.registrationId(),
             RegistrationStatus.DELETED.name(), now, now);
+        changed(existing, null);
+    }
+
+    /** The maintenance transaction may only insert missing rows, even if another writer wins after preflight. */
+    void addMissingGbRegistrations(String deviceId, String expectedParent, String fingerprint, List<String> missing) {
+        EventMaintenance.require(TransactionSynchronizationManager.isActualTransactionActive(), "TRANSACTION_REQUIRED");
+        String siteId = requireSiteId();
+        validateIdentifier(deviceId, "deviceId");
+        String endpoint = normalizeFingerprint(fingerprint, "endpointFingerprint");
+        String now = EventUtcTimestamps.format(clock.instant());
+        var current = store.lockActiveDevice(siteId, PROTOCOL_GB28181, deviceId);
+        EventMaintenance.require(Objects.equals(current.map(DeviceRegistrationRow::registrationId).orElse(null), expectedParent),
+            "PREVIEW_CHANGED");
+        DeviceRegistrationRow parent;
+        if (current.isEmpty()) {
+            parent = insertActiveDevice(siteId, PROTOCOL_GB28181, deviceId, endpoint, null, now);
+            changed(parent, null);
+        } else {
+            parent = current.get();
+            EventMaintenance.require(endpoint.equals(parent.endpointFingerprint()), "ENDPOINT_CONFLICT");
+        }
+        for (String channelId : missing) {
+            validateIdentifier(channelId, "channelId");
+            var existing = store.lockActiveChannel(siteId, parent.registrationId(), channelId);
+            EventMaintenance.require(existing.isEmpty(), "CHANNEL_CONFLICT");
+            ChannelRegistrationRow child = insertActiveChannel(parent, channelId,
+                EventAssetIdentity.channelFingerprint(deviceId, channelId), now);
+            changed(parent, child);
+        }
     }
 
     /**
@@ -269,10 +357,11 @@ public class EventRegistrationIdentityManager implements EventSourceRegistry {
         String normalizedFp = normalizeFingerprint(channelFingerprint, "channelFingerprint");
         String now = EventUtcTimestamps.format(clock.instant());
 
-        DeviceRegistrationRow parent = store.findActiveDevice(siteId, protocol, deviceId)
+        DeviceRegistrationRow parent = store.lockActiveDevice(siteId, protocol, deviceId)
             .orElseThrow(() -> new IllegalStateException(REGISTRATION_IDENTITY_UNAVAILABLE));
 
-        ChannelRegistrationRow channel = syncChannelUnderParent(parent, channelId, normalizedFp, now);
+        Optional<ChannelRegistrationRow> existing = store.lockActiveChannel(siteId, parent.registrationId(), channelId);
+        ChannelRegistrationRow channel = syncChannelUnderParent(parent, channelId, normalizedFp, now, existing);
         return toResolvedSource(parent, channel);
     }
 
@@ -287,11 +376,11 @@ public class EventRegistrationIdentityManager implements EventSourceRegistry {
         validateIdentifier(channelId, "channelId");
         String now = EventUtcTimestamps.format(clock.instant());
 
-        Optional<DeviceRegistrationRow> parentOpt = store.findActiveDevice(siteId, protocol, deviceId);
+        Optional<DeviceRegistrationRow> parentOpt = store.lockActiveDevice(siteId, protocol, deviceId);
         if (parentOpt.isEmpty()) {
             return;
         }
-        Optional<ChannelRegistrationRow> existingOpt = store.findActiveChannel(siteId, parentOpt.get().registrationId(), channelId);
+        Optional<ChannelRegistrationRow> existingOpt = store.lockActiveChannel(siteId, parentOpt.get().registrationId(), channelId);
         if (existingOpt.isEmpty()) {
             return;
         }
@@ -302,6 +391,7 @@ public class EventRegistrationIdentityManager implements EventSourceRegistry {
         if (updated != 1) {
             throw new IllegalStateException("Concurrent channel registration modification while marking deleted");
         }
+        changed(parentOpt.get(), existing);
     }
 
     /**
@@ -322,7 +412,7 @@ public class EventRegistrationIdentityManager implements EventSourceRegistry {
         String normalizedZone = normalizeTimeZone(zoneId);
         String now = EventUtcTimestamps.format(clock.instant());
 
-        DeviceRegistrationRow existing = store.findDeviceByRegistrationId(siteId, registrationId)
+        DeviceRegistrationRow existing = store.lockDevice(siteId, registrationId)
             .filter(row -> RegistrationStatus.ACTIVE.name().equals(row.status()))
             .orElseThrow(() -> new IllegalStateException(REGISTRATION_IDENTITY_UNAVAILABLE));
 
@@ -337,6 +427,7 @@ public class EventRegistrationIdentityManager implements EventSourceRegistry {
                 existing.endpointFingerprint(), normalizedZone, existing.status(),
                 existing.authVersion() + 1, existing.createdAt(), now, existing.retiredAt()
             );
+            changed(existing, null);
             return toResolvedSource(frozen, null);
         }
         if (existing.timeZone().equals(normalizedZone)) {
@@ -356,7 +447,8 @@ public class EventRegistrationIdentityManager implements EventSourceRegistry {
         if (currentSiteId().isEmpty() || !isValidProtocol(protocol) || !isValidIdentifier(deviceId)) {
             return;
         }
-        syncDeviceRegistration(protocol, deviceId, endpointFingerprint, initialTimeZone);
+        // CRUD and protocol callbacks cannot attest a changed camera's time zone.
+        syncDevice(protocol, deviceId, endpointFingerprint, initialTimeZone, false);
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -398,9 +490,19 @@ public class EventRegistrationIdentityManager implements EventSourceRegistry {
         String siteId = siteOpt.get();
         String normalizedFp = normalizeFingerprint(channelFingerprint, "channelFingerprint");
         String now = EventUtcTimestamps.format(clock.instant());
-        for (DeviceRegistrationRow parent : store.findActiveDevicesByDeviceId(siteId, deviceId)) {
-            syncChannelUnderParent(parent, channelId, normalizedFp, now);
+        List<DeviceRegistrationRow> parents = store.lockActiveDevicesByDeviceId(siteId, deviceId);
+        if (parents.size() != 1) {
+            log.warn("Event channel registration skipped: unresolved parent count={}", parents.size());
+            return;
         }
+        DeviceRegistrationRow parent = parents.get(0);
+        Optional<ChannelRegistrationRow> existing = store.lockActiveChannel(siteId, parent.registrationId(), channelId);
+        if (existing.isEmpty() && store.hasPreviousOwner(siteId, parent.registrationId(), deviceId, channelId)) {
+            // A cached catalog row is not proof that the new generation owns a channel with the old number.
+            log.warn("Event channel registration skipped: ownership confirmation required");
+            return;
+        }
+        syncChannelUnderParent(parent, channelId, normalizedFp, now, existing);
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -411,8 +513,8 @@ public class EventRegistrationIdentityManager implements EventSourceRegistry {
         }
         String siteId = siteOpt.get();
         String now = EventUtcTimestamps.format(clock.instant());
-        for (DeviceRegistrationRow parent : store.findActiveDevicesByDeviceId(siteId, deviceId)) {
-            Optional<ChannelRegistrationRow> existingOpt = store.findActiveChannel(siteId, parent.registrationId(), channelId);
+        for (DeviceRegistrationRow parent : store.lockActiveDevicesByDeviceId(siteId, deviceId)) {
+            Optional<ChannelRegistrationRow> existingOpt = store.lockActiveChannel(siteId, parent.registrationId(), channelId);
             if (existingOpt.isPresent()) {
                 ChannelRegistrationRow existing = existingOpt.get();
                 int updated = store.updateChannelStatus(siteId, existing.channelRegistrationId(),
@@ -421,6 +523,7 @@ public class EventRegistrationIdentityManager implements EventSourceRegistry {
                 if (updated != 1) {
                     throw new IllegalStateException("Concurrent channel registration modification while marking deleted");
                 }
+                changed(parent, existing);
             }
         }
     }
@@ -434,23 +537,45 @@ public class EventRegistrationIdentityManager implements EventSourceRegistry {
     // -------------------------------------------------------------------------
 
     private ChannelRegistrationRow syncChannelUnderParent(DeviceRegistrationRow parent, String channelId,
-                                                          String normalizedFp, String now) {
-        Optional<ChannelRegistrationRow> existingOpt = store.findActiveChannel(
-            parent.siteId(), parent.registrationId(), channelId);
+                                                          String normalizedFp, String now,
+                                                          Optional<ChannelRegistrationRow> existingOpt) {
         if (existingOpt.isEmpty()) {
-            return insertActiveChannel(parent, channelId, normalizedFp, now);
+            ChannelRegistrationRow created = insertActiveChannel(parent, channelId, normalizedFp, now);
+            changed(parent, created);
+            return created;
         }
         ChannelRegistrationRow existing = existingOpt.get();
         if (existing.channelFingerprint().equals(normalizedFp)) {
             return existing;
         }
+        return replaceChannel(parent, existing, normalizedFp, now);
+    }
+
+    /** Explicit same-number replacement. Never change the fingerprint to manufacture a rotation. */
+    ResolvedEventSource rotateChannel(ResolvedEventSource expected, String fingerprint) {
+        String site = requireSiteId();
+        DeviceRegistrationRow parent = store.lockDevice(site, expected.registrationId()).orElseThrow();
+        ChannelRegistrationRow existing = store.lockChannel(site, parent.registrationId(),
+            expected.channelRegistrationId()).orElseThrow();
+        if (expected.status() != RegistrationStatus.ACTIVE || !expected.equals(toResolvedSource(parent, existing))) {
+            throw new IllegalStateException(REGISTRATION_IDENTITY_UNAVAILABLE);
+        }
+        ChannelRegistrationRow current = replaceChannel(parent, existing,
+            normalizeFingerprint(fingerprint, "channelFingerprint"), EventUtcTimestamps.format(clock.instant()));
+        return toResolvedSource(parent, current);
+    }
+
+    private ChannelRegistrationRow replaceChannel(DeviceRegistrationRow parent, ChannelRegistrationRow existing,
+                                                   String normalizedFp, String now) {
         int retired = store.updateChannelStatus(parent.siteId(), existing.channelRegistrationId(),
             RegistrationStatus.ACTIVE.name(), existing.authVersion(),
             RegistrationStatus.RETIRED.name(), now, now);
         if (retired != 1) {
             throw new IllegalStateException("Concurrent channel registration modification while retiring");
         }
-        return insertActiveChannel(parent, channelId, normalizedFp, now);
+        ChannelRegistrationRow created = insertActiveChannel(parent, existing.channelId(), normalizedFp, now);
+        changed(parent, existing);
+        return created;
     }
 
     private DeviceRegistrationRow retireAndMintDevice(DeviceRegistrationRow existing, String endpointFingerprint,
@@ -463,8 +588,10 @@ public class EventRegistrationIdentityManager implements EventSourceRegistry {
         }
         store.transitionActiveChannelsForDevice(existing.siteId(), existing.registrationId(),
             RegistrationStatus.RETIRED.name(), now, now);
-        return insertActiveDevice(existing.siteId(), existing.protocol(), existing.deviceId(),
+        DeviceRegistrationRow current = insertActiveDevice(existing.siteId(), existing.protocol(), existing.deviceId(),
             endpointFingerprint, timeZone, now);
+        changed(existing, null);
+        return current;
     }
 
     private DeviceRegistrationRow insertActiveDevice(String siteId, String protocol, String deviceId,
@@ -493,7 +620,64 @@ public class EventRegistrationIdentityManager implements EventSourceRegistry {
         return row;
     }
 
-    private static ResolvedEventSource toResolvedSource(DeviceRegistrationRow device, ChannelRegistrationRow channel) {
+    private void changed(DeviceRegistrationRow device, ChannelRegistrationRow channel) {
+        if (publisher == null) {
+            return;
+        }
+        EventRegistrationChanged change = new EventRegistrationChanged(device.siteId(), device.protocol(),
+            device.deviceId(), device.registrationId(), channel == null ? null : channel.channelId(),
+            channel == null ? null : channel.channelRegistrationId());
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            publishInvalidation(change);
+            return;
+        }
+        var pending = TransactionSynchronizationManager.getSynchronizations().stream()
+            .filter(PendingChanges.class::isInstance).map(PendingChanges.class::cast)
+            .filter(queue -> queue.owner == this).findFirst().orElseGet(() -> {
+                PendingChanges created = new PendingChanges(this);
+                TransactionSynchronizationManager.registerSynchronization(created);
+                return created;
+            });
+        pending.events.add(change);
+    }
+
+    /** A failed savepoint must not discard earlier successful changes or publish the failed item. */
+    private static final class PendingChanges implements TransactionSynchronization {
+        private final EventRegistrationIdentityManager owner;
+        private final List<EventRegistrationChanged> events = new ArrayList<>();
+        private final IdentityHashMap<Object, Integer> sizes = new IdentityHashMap<>();
+
+        private PendingChanges(EventRegistrationIdentityManager owner) {
+            this.owner = owner;
+        }
+
+        @Override
+        public void savepoint(Object savepoint) {
+            sizes.put(savepoint, events.size());
+        }
+
+        @Override
+        public void savepointRollback(Object savepoint) {
+            int kept = sizes.getOrDefault(savepoint, 0);
+            events.subList(Math.min(kept, events.size()), events.size()).clear();
+        }
+
+        @Override
+        public void afterCommit() {
+            events.forEach(owner::publishInvalidation);
+        }
+    }
+
+    private void publishInvalidation(EventRegistrationChanged change) {
+        try {
+            publisher.publishEvent(change);
+        } catch (RuntimeException ex) {
+            // A local cache miss cannot reverse committed data. Writers always re-check the exact generation.
+            log.warn("Event registration binding invalidation failed, type={}", ex.getClass().getSimpleName());
+        }
+    }
+
+    static ResolvedEventSource toResolvedSource(DeviceRegistrationRow device, ChannelRegistrationRow channel) {
         ZoneId zone = device.timeZone() == null ? null : ZoneId.of(device.timeZone());
         if (channel == null) {
             return new ResolvedEventSource(
@@ -573,11 +757,13 @@ public class EventRegistrationIdentityManager implements EventSourceRegistry {
         if (zoneId == null) {
             return null;
         }
-        String id = zoneId.getId();
+        String id = ZoneOffset.UTC.equals(zoneId) ? "UTC" : zoneId.getId();
         if (id.isBlank() || id.length() > MAX_TIME_ZONE_LENGTH || id.indexOf('\0') >= 0) {
             throw new IllegalArgumentException("Invalid time zone ID: " + id);
         }
-        // Round-trip validation to guarantee valid IANA/offset ZoneId.
-        return ZoneId.of(id).getId();
+        if (!ZoneId.getAvailableZoneIds().contains(id)) {
+            throw new IllegalArgumentException("An IANA time zone is required");
+        }
+        return id;
     }
 }

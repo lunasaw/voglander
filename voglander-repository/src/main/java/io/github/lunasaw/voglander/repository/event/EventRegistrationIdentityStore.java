@@ -1,8 +1,11 @@
 package io.github.lunasaw.voglander.repository.event;
 
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.util.List;
 import java.util.Optional;
 
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Repository;
@@ -61,7 +64,7 @@ public class EventRegistrationIdentityStore {
         rs.getString(3),
         rs.getString(4),
         rs.getString(5),
-        rs.getString(6),
+        canonicalZone(rs.getString(6)),
         rs.getString(7),
         rs.getLong(8),
         rs.getString(9),
@@ -69,25 +72,111 @@ public class EventRegistrationIdentityStore {
         rs.getString(11)
     );
 
-    private static final RowMapper<ChannelRegistrationRow> CHANNEL_MAPPER = (rs, i) -> new ChannelRegistrationRow(
-        rs.getString(1),
-        rs.getString(2),
-        rs.getString(3),
-        rs.getString(4),
-        rs.getString(5),
-        rs.getString(6),
-        rs.getString(7),
-        rs.getString(8),
-        rs.getLong(9),
-        rs.getString(10),
-        rs.getString(11),
-        rs.getString(12)
-    );
+    private static String canonicalZone(String zone) {
+        // Older integrations used the JDK ZoneOffset.UTC spelling. Do not rotate their registrations.
+        return "Z".equals(zone) ? "UTC" : zone;
+    }
+
+    private static final RowMapper<ChannelRegistrationRow> CHANNEL_MAPPER = (rs, i) -> channel(rs, 0);
+
+    private static ChannelRegistrationRow channel(ResultSet rs, int offset) throws SQLException {
+        return new ChannelRegistrationRow(
+            rs.getString(offset + 1), rs.getString(offset + 2), rs.getString(offset + 3),
+            rs.getString(offset + 4), rs.getString(offset + 5), rs.getString(offset + 6),
+            rs.getString(offset + 7), rs.getString(offset + 8), rs.getLong(offset + 9),
+            rs.getString(offset + 10), rs.getString(offset + 11), rs.getString(offset + 12));
+    }
 
     private final JdbcTemplate jdbc;
 
     public EventRegistrationIdentityStore(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
+    }
+
+    // Read the product from the bound connection. Do not open a second connection while holding a write lock.
+    static String writeLock(JdbcTemplate jdbc) {
+        return jdbc.execute((ConnectionCallback<String>) connection -> switch (connection.getMetaData().getDatabaseProductName()) {
+            case "SQLite" -> "";
+            case "PostgreSQL", "MySQL" -> " FOR UPDATE";
+            default -> throw new IllegalStateException("Unsupported event database");
+        });
+    }
+
+    /** A deployment owns one site. Indexed bounds avoid a scan of all historical generations per lookup. */
+    public boolean isSiteCompatible(String siteId) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+            SELECT (SELECT MIN(site_id) FROM tb_device_registration_identity),
+                   (SELECT MAX(site_id) FROM tb_device_registration_identity),
+                   (SELECT MIN(site_id) FROM tb_event_resource_acl),
+                   (SELECT MAX(site_id) FROM tb_event_resource_acl),
+                   (SELECT MIN(site_id) FROM tb_event_source_state),
+                   (SELECT MAX(site_id) FROM tb_event_source_state)
+            """, (rs, i) -> {
+                // Compare outside the database so case-insensitive collations cannot alias the configured site.
+                for (int column = 1; column <= 6; column++) {
+                    String bound = rs.getString(column);
+                    if (bound != null && !siteId.equals(bound)) {
+                        return false;
+                    }
+                }
+                return true;
+            }));
+    }
+
+    public record BindingRow(DeviceRegistrationRow device, ChannelRegistrationRow channel) {}
+
+    /** A single statement prevents mixing one generation of the parent with another catalog. */
+    public List<BindingRow> currentBindings(String siteId, String protocol, String deviceId) {
+        return jdbc.query("""
+            SELECT d.registration_id, d.site_id, d.protocol, d.device_id, d.endpoint_fingerprint, d.time_zone,
+                   d.status, d.auth_version, d.created_at, d.updated_at, d.retired_at,
+                   c.channel_registration_id, c.site_id, c.registration_id, c.protocol, c.device_id, c.channel_id,
+                   c.channel_fingerprint, c.status, c.auth_version, c.created_at, c.updated_at, c.retired_at
+            FROM tb_device_registration_identity d
+            LEFT JOIN tb_channel_registration_identity c
+              ON c.site_id = d.site_id AND c.registration_id = d.registration_id AND c.status = 'ACTIVE'
+                 AND c.device_id = d.device_id AND c.protocol = d.protocol
+            WHERE d.site_id = ? AND d.protocol = ? AND d.device_id = ? AND d.status = 'ACTIVE'
+            ORDER BY c.channel_id, c.channel_registration_id
+            """, (rs, i) -> new BindingRow(DEVICE_MAPPER.mapRow(rs, i),
+            rs.getString(12) == null ? null : channel(rs, 11)), siteId, protocol, deviceId);
+    }
+
+    public Optional<DeviceRegistrationRow> lockDevice(String siteId, String registrationId) {
+        return jdbc.query(SELECT_DEVICE + " WHERE site_id = ? AND registration_id = ?" + writeLock(jdbc),
+            DEVICE_MAPPER, siteId, registrationId).stream().findFirst();
+    }
+
+    public Optional<ChannelRegistrationRow> lockChannel(String siteId, String registrationId, String childId) {
+        return jdbc.query(SELECT_CHANNEL
+            + " WHERE site_id = ? AND registration_id = ? AND channel_registration_id = ?" + writeLock(jdbc),
+            CHANNEL_MAPPER, siteId, registrationId, childId).stream().findFirst();
+    }
+
+    public Optional<DeviceRegistrationRow> lockActiveDevice(String siteId, String protocol, String deviceId) {
+        return jdbc.query(SELECT_DEVICE
+            + " WHERE site_id = ? AND protocol = ? AND device_id = ? AND status = 'ACTIVE'" + writeLock(jdbc),
+            DEVICE_MAPPER, siteId, protocol, deviceId).stream().findFirst();
+    }
+
+    public List<DeviceRegistrationRow> lockActiveDevicesByDeviceId(String siteId, String deviceId) {
+        return jdbc.query(SELECT_DEVICE
+            + " WHERE site_id = ? AND device_id = ? AND status = 'ACTIVE' ORDER BY protocol, registration_id" + writeLock(jdbc),
+            DEVICE_MAPPER, siteId, deviceId);
+    }
+
+    public boolean hasPreviousOwner(String siteId, String registrationId, String deviceId, String channelId) {
+        return !jdbc.queryForList("""
+            SELECT 1 FROM tb_channel_registration_identity
+            WHERE site_id = ? AND device_id = ? AND channel_id = ? AND registration_id <> ?
+            LIMIT 1
+            """ + writeLock(jdbc), Integer.class, siteId, deviceId, channelId, registrationId).isEmpty();
+    }
+
+    public Optional<ChannelRegistrationRow> lockActiveChannel(String siteId, String registrationId, String channelId) {
+        return jdbc.query(SELECT_CHANNEL
+            + " WHERE site_id = ? AND registration_id = ? AND channel_id = ? AND status = 'ACTIVE'" + writeLock(jdbc),
+            CHANNEL_MAPPER, siteId, registrationId, channelId).stream().findFirst();
     }
 
     public Optional<DeviceRegistrationRow> findActiveDevice(String siteId, String protocol, String deviceId) {
@@ -123,6 +212,20 @@ public class EventRegistrationIdentityStore {
             SELECT_DEVICE + " WHERE site_id = ? AND protocol = ? AND device_id = ? ORDER BY created_at, registration_id",
             DEVICE_MAPPER, siteId, protocol, deviceId
         );
+    }
+
+    public List<DeviceRegistrationRow> devices(String siteId, String deviceId, boolean lock) {
+        String order = " ORDER BY device_id, protocol, registration_id" + (lock ? writeLock(jdbc) : "");
+        return deviceId == null
+            ? jdbc.query(SELECT_DEVICE + " WHERE site_id = ?" + order, DEVICE_MAPPER, siteId)
+            : jdbc.query(SELECT_DEVICE + " WHERE site_id = ? AND device_id = ?" + order, DEVICE_MAPPER, siteId, deviceId);
+    }
+
+    public List<ChannelRegistrationRow> channels(String siteId, String deviceId, boolean lock) {
+        String order = " ORDER BY device_id, channel_id, channel_registration_id" + (lock ? writeLock(jdbc) : "");
+        return deviceId == null
+            ? jdbc.query(SELECT_CHANNEL + " WHERE site_id = ?" + order, CHANNEL_MAPPER, siteId)
+            : jdbc.query(SELECT_CHANNEL + " WHERE site_id = ? AND device_id = ?" + order, CHANNEL_MAPPER, siteId, deviceId);
     }
 
     public int insertDevice(DeviceRegistrationRow row) {
