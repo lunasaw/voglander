@@ -683,6 +683,8 @@ class SqliteSchemaInitializerTest {
     }
 
     private static void removeDeviceEventsMigration(JdbcTemplate db) {
+        db.execute("DROP TABLE IF EXISTS tb_event_subscription_clock");
+        db.update("DELETE FROM schema_migration_history WHERE migration_key=?", "1.0.53-event-subscription-clock");
         db.execute("DROP TABLE IF EXISTS tb_event_subscription_deletion");
         db.update("DELETE FROM schema_migration_history WHERE migration_key=?", "1.0.52-event-subscription-deletion");
         db.execute("DROP TABLE IF EXISTS tb_event_subscription_lease");

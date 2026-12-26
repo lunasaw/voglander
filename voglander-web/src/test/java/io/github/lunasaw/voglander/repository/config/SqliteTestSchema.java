@@ -96,6 +96,10 @@ final class SqliteTestSchema {
         assertEquals(Set.of("tb_event_subscription_deletion"), removal);
         names.addAll(removal);
         assertEquals(61, names.size(), "删除顺序按属性单独持久化");
+        Set<String> clocks = tablesFrom("db/migration/sqlite/1.0.53-event-subscription-clock.sql");
+        assertEquals(Set.of("tb_event_subscription_clock"), clocks);
+        names.addAll(clocks);
+        assertEquals(62, names.size(), "已确认的删除时间与最新序号分开核验");
         return names;
     }
 }

@@ -47,6 +47,9 @@ class EventSubscriptionDeletionSchemaTest {
     @Test
     void rollbackOnlyTheUnrecordedStepThenRetryWithoutRestoringAnyMenuGrant() {
         assertEquals(1, history());
+        db.execute("DROP TABLE tb_event_subscription_clock");
+        assertEquals(1, db.update("DELETE FROM schema_migration_history WHERE migration_key=?",
+            "1.0.53-event-subscription-clock"));
         db.execute("DROP TABLE tb_event_subscription_deletion");
         db.update("DELETE FROM schema_migration_history WHERE migration_key=?", MIGRATION);
         db.update("DELETE FROM tb_role_menu WHERE menu_id IN (SELECT id FROM tb_menu WHERE menu_code='DeviceEventList')");
@@ -66,8 +69,12 @@ class EventSubscriptionDeletionSchemaTest {
         initializer.initSchemaIfEmpty();
         initializer.initSchemaIfEmpty();
         assertEquals(1, history());
+        assertEquals(1, db.queryForObject("SELECT COUNT(*) FROM schema_migration_history WHERE migration_key=?",
+            Integer.class, "1.0.53-event-subscription-clock"));
+        assertEquals(0, db.queryForObject("SELECT COUNT(*) FROM tb_event_subscription_clock", Integer.class));
         assertEquals(base, db.queryForList(
-            "SELECT * FROM schema_migration_history WHERE migration_key<>? ORDER BY migration_key", MIGRATION));
+            "SELECT * FROM schema_migration_history WHERE migration_key NOT IN (?, ?) ORDER BY migration_key",
+            MIGRATION, "1.0.53-event-subscription-clock"));
         assertEquals(prior, db.queryForList("SELECT * FROM tb_role_menu ORDER BY id"));
         db.execute("DROP TABLE tb_event_subscription_deletion");
         var error = assertThrows(IllegalStateException.class, initializer::initSchemaIfEmpty);

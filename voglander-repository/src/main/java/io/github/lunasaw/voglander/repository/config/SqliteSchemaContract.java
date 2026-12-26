@@ -32,8 +32,10 @@ final class SqliteSchemaContract {
     private static final String DEVICE_EVENTS_KEY = "1.0.49-device-events";
     private static final String SUBSCRIPTION_LEASE_KEY = "1.0.51-event-subscription-lease";
     private static final String SUBSCRIPTION_DELETION_KEY = "1.0.52-event-subscription-deletion";
+    private static final String SUBSCRIPTION_CLOCK_KEY = "1.0.53-event-subscription-clock";
     private static final Set<String> ADDITIVE_KEYS = Set.of(PAIR_KEY, IPTV_KEY, DEVICE_EXPORT_KEY, ARCHIVE_KEY, PLAN_KEY,
-        STORAGE_KEY, EVENT_PREREQUISITES_KEY, DEVICE_EVENTS_KEY, SUBSCRIPTION_LEASE_KEY, SUBSCRIPTION_DELETION_KEY);
+        STORAGE_KEY, EVENT_PREREQUISITES_KEY, DEVICE_EVENTS_KEY, SUBSCRIPTION_LEASE_KEY, SUBSCRIPTION_DELETION_KEY,
+        SUBSCRIPTION_CLOCK_KEY);
     private static final String PUSH_PROXY = "tb_push_proxy";
     private static final String PUSH_PROXY_INDEX = "uk_push_proxy_insert_token";
     private static final String ROLLBACK = "schema_migration_rollback";
@@ -119,10 +121,13 @@ final class SqliteSchemaContract {
             var subscriptionDeletion = AdditiveMigration.read(reference, SUBSCRIPTION_DELETION_KEY, SUBSCRIPTION_LEASE_KEY,
                 new ResourceDatabasePopulator(new ClassPathResource("db/migration/sqlite/1.0.52-event-subscription-deletion.sql")),
                 "tb_event_subscription_deletion");
+            var subscriptionClock = AdditiveMigration.read(reference, SUBSCRIPTION_CLOCK_KEY, SUBSCRIPTION_DELETION_KEY,
+                new ResourceDatabasePopulator(new ClassPathResource("db/migration/sqlite/1.0.53-event-subscription-clock.sql")),
+                "tb_event_subscription_clock");
             return new SqliteSchemaContract(tables, Table.read(reference, STREAM_PROXY_LIFECYCLE), streamProxyTriggers(reference),
                 Table.read(reference, PUSH_PROXY), pushProxyTriggers(reference),
                 List.of(pair, iptv, deviceExport, archives, plans, storage, eventPrerequisites, deviceEvents,
-                    subscriptionLease, subscriptionDeletion));
+                    subscriptionLease, subscriptionDeletion, subscriptionClock));
         }
     }
 
