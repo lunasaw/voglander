@@ -87,9 +87,14 @@ class TechnicalSchedulerArchitectureTest {
         if (hasCollector) {
             expectedSchedulers.put(ONVIF_COLLECTION_SCHEDULER, "PROTOCOL");
             Class<?> scheduler = Class.forName(ONVIF_COLLECTION_SCHEDULER, false, loader);
-            assertEquals(Set.of("dispatch"), Arrays.stream(scheduler.getDeclaredMethods())
-                .filter(method -> method.isAnnotationPresent(Scheduled.class))
-                .map(Method::getName).collect(Collectors.toSet()));
+            var triggers = Arrays.stream(ReflectionUtils.getUniqueDeclaredMethods(scheduler, ReflectionUtils.USER_DECLARED_METHODS))
+                .flatMap(method -> MergedAnnotations.from(method, MergedAnnotations.SearchStrategy.TYPE_HIERARCHY)
+                    .stream(Scheduled.class).map(annotation -> method))
+                .toList();
+            assertEquals(1, triggers.size(), "ONVIF 正式采集只允许一个调度入口");
+            Method trigger = triggers.get(0);
+            assertEquals("dispatch", trigger.getName());
+            assertEquals(0, trigger.getParameterCount(), trigger::toString);
         }
         long presentLabSchedulers = RETIRED_PROTOCOL_LAB_SCHEDULERS.keySet().stream()
             .filter(name -> loader.getResource(name.replace('.', '/') + ".class") != null)
