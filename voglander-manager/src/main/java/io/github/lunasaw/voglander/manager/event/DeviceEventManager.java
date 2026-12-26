@@ -59,6 +59,7 @@ import io.github.lunasaw.voglander.manager.event.DeviceEventStateMachine.SourceA
 import io.github.lunasaw.voglander.manager.event.DeviceEventStateMachine.TransitionPlan;
 import io.github.lunasaw.voglander.manager.event.DeviceEventStateMachine.ValidatedSignal;
 import io.github.lunasaw.voglander.repository.event.DeviceEventStore;
+import io.github.lunasaw.voglander.repository.event.DeviceEventStore.DeletionOrderRow;
 import io.github.lunasaw.voglander.repository.event.DeviceEventStore.EventPageQuery;
 import io.github.lunasaw.voglander.repository.event.DeviceEventStore.EventPageSlice;
 import io.github.lunasaw.voglander.repository.event.DeviceEventStore.EventRow;
@@ -825,6 +826,15 @@ public class DeviceEventManager implements DeviceSignalIngestPort {
             }
         }
 
+        if (permit != null && existingSource != null && existingSource.gapReason() != null
+                && stateMachine.blockedByDeletion(
+                    store.findDeletionOrdersForUpdate(existingSource.sourceId(), validated.sequenceScope()),
+                    validated, activeEvent, correlatedEvents)) {
+            return reject(DeviceEventDiagnosticCode.UNORDERED_INPUT, signal.siteId(), signal.registrationId(),
+                signal.protocol(), pre.receivedTimeMs(), dedupKey, pre.normalizedSequence(), pre.sequenceScope(),
+                "observation does not advance a confirmed removal");
+        }
+
         // 10. Evaluate state machine.
         if (permit != null && activeEvent != null && existingSource != null && !missed.isEmpty()) {
             for (var lost : missed) {
@@ -964,6 +974,21 @@ public class DeviceEventManager implements DeviceSignalIngestPort {
                 gapControl.protocol(), gapMs, null, null, null, plan.reason());
         }
 
+        if (order != null) {
+            var previous = store.findDeletionOrdersForUpdate(existingSource.sourceId(), order.sequenceScope());
+            if (stateMachine.blockedByDeletion(previous, order, false)) {
+                return reject(DeviceEventDiagnosticCode.UNORDERED_INPUT, gapControl.siteId(), gapControl.registrationId(),
+                    gapControl.protocol(), gapMs, null, null, null, "removal does not advance its retained order");
+            }
+            Long previousVersion = previous.stream()
+                .filter(row -> Objects.equals(row.sequenceScope(), order.sequenceScope()))
+                .map(DeletionOrderRow::sourceVersion).findFirst().orElse(null);
+            var next = new DeletionOrderRow(order.sequenceScope(), order.sequence(), order.occurredAt(),
+                plan.nextSource().stateVersion());
+            if (store.writeDeletionOrder(existingSource.sourceId(), next, previousVersion) != 1) {
+                throw new ConditionalUpdateZeroRowsException("Cannot persist property deletion order");
+            }
+        }
         // Ordered deletions rotate once at the end of their transaction, after every property check.
         return persistGap(plan, existingSource, permit,
             order == null && gapControl.gapReason() == DeviceEventGapReasonEnum.DELETED);

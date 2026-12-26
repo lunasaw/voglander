@@ -158,6 +158,14 @@ public class DeviceEventStore {
         int size
     ) {}
 
+    /** Last confirmed removal in one sequence scope. A null scope denotes a time-only control. */
+    public record DeletionOrderRow(String sequenceScope, String lastSequence, String lastOrderAt, long sourceVersion) {
+        @Override
+        public String toString() {
+            return "DeletionOrderRow[redacted]";
+        }
+    }
+
     public record EventPageSlice(List<EventRow> items, long total) {}
 
     private record AuthorizedEventProjection(EventRow event, ResourceTarget target) {}
@@ -322,6 +330,43 @@ public class DeviceEventStore {
             SELECT_SOURCE + " WHERE source_id = ?",
             SOURCE_MAPPER, sourceId
         ).stream().findFirst();
+    }
+
+    private static final String SELECT_DELETION = """
+        SELECT sequence_scope, last_sequence, last_order_at, source_version
+        FROM tb_event_subscription_deletion WHERE source_id = ?
+        """;
+    private static final RowMapper<DeletionOrderRow> DELETION_MAPPER = (rs, index) ->
+        new DeletionOrderRow(rs.getString(2) == null ? null : rs.getString(1),
+            rs.getString(2), rs.getString(3), rs.getLong(4));
+
+    /** Called under the parent source lock. Both reads are bounded by a unique index and a single row. */
+    public List<DeletionOrderRow> findDeletionOrdersForUpdate(String sourceId, String scope) {
+        var latest = jdbc.query(SELECT_DELETION + " ORDER BY source_version DESC LIMIT 1" + forUpdateClause(),
+            DELETION_MAPPER, sourceId);
+        if (latest.isEmpty() || Objects.equals(scope, latest.get(0).sequenceScope())) {
+            return latest;
+        }
+        var matching = jdbc.query(SELECT_DELETION + " AND sequence_scope = ?" + forUpdateClause(),
+            DELETION_MAPPER, sourceId, Objects.toString(scope, ""));
+        return matching.isEmpty() ? latest : List.of(latest.get(0), matching.get(0));
+    }
+
+    /** One retained bound per property and scope. No credential, observation body or user data is copied. */
+    public int writeDeletionOrder(String sourceId, DeletionOrderRow next, Long previousVersion) {
+        String scope = Objects.toString(next.sequenceScope(), "");
+        if (previousVersion == null) {
+            return executeWriteUpdate("""
+                INSERT INTO tb_event_subscription_deletion
+                    (source_id, sequence_scope, last_sequence, last_order_at, source_version)
+                VALUES (?, ?, ?, ?, ?)
+                """, sourceId, scope, next.lastSequence(), next.lastOrderAt(), next.sourceVersion());
+        }
+        return executeWriteUpdate("""
+            UPDATE tb_event_subscription_deletion SET last_sequence = ?, last_order_at = ?, source_version = ?
+            WHERE source_id = ? AND sequence_scope = ? AND source_version = ? AND source_version < ?
+            """, next.lastSequence(), next.lastOrderAt(), next.sourceVersion(), sourceId, scope,
+            previousVersion, next.sourceVersion());
     }
 
     public int insertSource(EventSourceStateRow row) {

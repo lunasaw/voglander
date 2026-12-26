@@ -347,6 +347,185 @@ class OnvifContinuityTest extends OnvifCollectionFixture {
         assertEquals(1, count("tb_event WHERE status='ACTIVE'"));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"handoff", "handoff-clear", "handoff-restart", "live-false", "live-true",
+        "live-restart", "live-id1", "different-scope", "different-scope-id1", "same-scope-clear"})
+    void aDeletionStillOrdersReactivationAfterOwnershipOrSynchronization(String path) {
+        boolean byId = path.endsWith("-id1");
+        boolean handoff = path.startsWith("handoff");
+        boolean switched = path.startsWith("different-scope");
+        boolean sync = !handoff;
+        configure(target(rule(byId ? "id1" : "on1-seq"), null));
+        start();
+        var first = send(byId ? identified(change("1", "1", "A"), "one") : change("1", "1", "A"));
+        assertEquals(Status.ACCEPTED, first.status());
+        if (handoff) {
+            stop();
+            start();
+        }
+        var removal = cell("gate", null, "Deleted", null, "7", "seq-a", null);
+        assertEquals(Status.ACCEPTED, send(removal).status());
+        if (!handoff) {
+            permit = permit.afterDeletion();
+        }
+        if (sync) {
+            var snapshot = cell("gate", START.plusSeconds(8).toString(), "Initialized",
+                path.endsWith("true") ? "1" : "0", switched ? "1" : "8", switched ? "seq-b" : "seq-a", null);
+            assertEquals(Status.ACCEPTED, send(byId ? identified(snapshot, "eight") : snapshot).status());
+        }
+        if (path.endsWith("clear")) {
+            assertEquals(sync ? 2 : 1, new DeviceEventRetentionManager(events)
+                .clearSignalDetailsBatch(START.plusSeconds(3), START.plusSeconds(2), 8).cleared());
+        }
+        if (path.endsWith("restart")) {
+            stop();
+            connect();
+            configure(target);
+            start();
+        }
+        var source = events.findSourceById(first.sourceId()).orElseThrow();
+        var before = events.findEventById(first.eventId()).orElseThrow();
+        assertEquals("UNKNOWN", before.status());
+        assertEquals(2L, before.revision());
+        var credentials = db.queryForList("SELECT * FROM tb_event_signal ORDER BY signal_id");
+        for (var older : List.of("4", "7")) {
+            var signal = change(older, "1", "A");
+            rejected(DeviceEventDiagnosticCode.UNORDERED_INPUT, byId ? identified(signal, "old-" + older) : signal);
+            assertEquals(source, events.findSourceById(first.sourceId()).orElseThrow());
+            assertEquals(before, events.findEventById(first.eventId()).orElseThrow());
+            assertEquals(credentials, db.queryForList("SELECT * FROM tb_event_signal ORDER BY signal_id"));
+            assertEquals(2, published.size());
+        }
+        var next = change("9", "1", "A");
+        var resumed = send(byId ? identified(next, "nine") : next);
+        assertEquals(Status.ACCEPTED, resumed.status(), resumed.reason());
+        assertEquals(first.eventId(), resumed.eventId());
+        assertEquals("ACTIVE", resumed.eventStatus());
+        assertEquals(3L, resumed.eventRevision());
+        assertEquals(3, published.size());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"ACTIVE", "INACTIVE", "SNAPSHOT", "DELETED"})
+    void anOlderSequenceCannotDriveAnotherScopeEvenWhenItsClockLooksNewer(String kind) {
+        start();
+        var a = send(change("1", "1", "A"));
+        var deletion = cell("gate", START.plusSeconds(7).toString(), "Deleted", null, "7", "seq-a", null);
+        assertEquals("UNKNOWN", send(deletion).eventStatus());
+        permit = permit.afterDeletion();
+        var b = send(cell("gate", START.plusSeconds(8).toString(), "Changed", "1", "1", "seq-b", "B"));
+        assertEquals("ACTIVE", b.eventStatus());
+        assertNotEquals(a.eventId(), b.eventId());
+        var state = events.findSourceById(a.sourceId()).orElseThrow();
+        var active = events.findEventById(b.eventId()).orElseThrow();
+        var before = db.queryForList("SELECT * FROM tb_event_subscription_deletion");
+        var at = START.plusSeconds(9).toString();
+        var stale = switch (kind) {
+            case "ACTIVE" -> cell("gate", at, "Changed", "1", "4", "seq-a", "B");
+            case "INACTIVE" -> cell("gate", at, "Changed", "0", "4", "seq-a", "B");
+            case "SNAPSHOT" -> cell("gate", at, "Initialized", "0", "4", "seq-a", null);
+            case "DELETED" -> cell("gate", at, "Deleted", null, "4", "seq-a", null);
+            default -> throw new IllegalArgumentException();
+        };
+        rejected(DeviceEventDiagnosticCode.UNORDERED_INPUT, stale);
+        assertEquals(before, db.queryForList("SELECT * FROM tb_event_subscription_deletion"));
+        assertEquals(state, events.findSourceById(a.sourceId()).orElseThrow());
+        assertEquals(active, events.findEventById(b.eventId()).orElseThrow());
+        assertEquals(2, count("tb_event_signal"));
+        assertEquals(3, published.size());
+        rejected(DeviceEventDiagnosticCode.MULTIPLE_ACTIVE, change("4", "1", "A"));
+        var closed = send(change("4", "0", "A"));
+        assertEquals(a.eventId(), closed.eventId());
+        assertEquals("ENDED", closed.eventStatus());
+        assertEquals(active, events.findEventById(b.eventId()).orElseThrow());
+        assertEquals(1, events.findSourceById(b.sourceId()).orElseThrow().baselineActive());
+        assertEquals("ENDED", send(cell("gate", START.plusSeconds(10).toString(),
+            "Changed", "0", "2", "seq-b", "B")).eventStatus());
+    }
+
+    @Test
+    void aSecondScopeRemovalMustNotEraseTheFirstEvenWhenTrimmedAndReopened() {
+        start();
+        var first = send(change("1", "1", "A"));
+        assertEquals("UNKNOWN", send(cell("gate", START.plusSeconds(7).toString(),
+            "Deleted", null, "7", "seq-a", null)).eventStatus());
+        permit = permit.afterDeletion();
+        assertEquals("ACTIVE", send(cell("gate", START.plusSeconds(8).toString(),
+            "Changed", "1", "1", "seq-b", "B")).eventStatus());
+        assertEquals("UNKNOWN", send(cell("gate", START.plusSeconds(9).toString(),
+            "Deleted", null, "2", "seq-b", null)).eventStatus());
+        permit = permit.afterDeletion();
+        assertEquals(2, count("tb_event_subscription_deletion"));
+        assertEquals(2, new DeviceEventRetentionManager(events)
+            .clearSignalDetailsBatch(START.plusSeconds(3), START.plusSeconds(2), 8).cleared());
+        stop();
+        connect();
+        configure(target);
+        start();
+        rejected(DeviceEventDiagnosticCode.UNORDERED_INPUT, cell("gate", START.plusSeconds(10).toString(),
+            "Changed", "1", "4", "seq-a", "A"));
+        rejected(DeviceEventDiagnosticCode.UNORDERED_INPUT, cell("gate", START.plusSeconds(10).toString(),
+            "Deleted", null, "6", "seq-a", null));
+        assertEquals(2, count("tb_event WHERE status='UNKNOWN'"));
+        assertEquals(2, count("tb_event_signal"));
+        assertEquals(4, published.size());
+        var newer = send(cell("gate", START.plusSeconds(11).toString(),
+            "Changed", "1", "8", "seq-a", "A"));
+        assertEquals(first.eventId(), newer.eventId());
+        assertEquals("ACTIVE", newer.eventStatus());
+        assertEquals(3L, newer.eventRevision());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"on1-seq", "id1"})
+    void resumptionNeedsOrderAgainstTheRemovalEvenWhenTheMovementSequenceAdvances(String strategy) {
+        boolean id = strategy.equals("id1");
+        configure(target(rule(strategy), null));
+        start();
+        var first = send(id ? identified(change("1", "1", "A"), "start") : change("1", "1", "A"));
+        var removal = cell("gate", START.plusSeconds(7).toString(), "Deleted", null, null, null, null);
+        assertEquals("UNKNOWN", send(removal).eventStatus());
+        permit = permit.afterDeletion();
+        var old = events.findSourceById(first.sourceId()).orElseThrow();
+        var uncertain = cell("gate", null, "Changed", "1", "4", "seq-a", "A");
+        rejected(DeviceEventDiagnosticCode.UNORDERED_INPUT, id ? identified(uncertain, "uncertain") : uncertain);
+        assertEquals(old, events.findSourceById(first.sourceId()).orElseThrow());
+        assertEquals(1, count("tb_event WHERE status='UNKNOWN' AND revision=2"));
+        assertEquals(1, count("tb_event_signal"));
+        assertEquals(2, published.size());
+        var live = send(id ? identified(change("9", "1", "A"), "later") : change("9", "1", "A"));
+        assertEquals(first.eventId(), live.eventId());
+        assertEquals("ACTIVE", live.eventStatus());
+        assertEquals(3, published.size());
+    }
+
+    @Test
+    void aRemovalFenceMustCommitTogetherWithItsGapOrLeaveNoSideEffects() {
+        start();
+        var a = send(change("1", "1", "A"));
+        var before = events.findEventById(a.eventId()).orElseThrow();
+        var source = events.findSourceById(a.sourceId()).orElseThrow();
+        var leases = db.queryForList("SELECT * FROM tb_event_subscription_lease");
+        var removal = cell("gate", null, "Deleted", null, "7", "seq-a", null);
+        db.execute("""
+            CREATE TRIGGER lose_deletion_order AFTER INSERT ON tb_event_subscription_deletion
+            BEGIN SELECT RAISE(ABORT, 'injected after fence'); END
+            """);
+        assertThrows(org.springframework.dao.DataAccessException.class, () -> send(removal));
+        assertEquals(source, events.findSourceById(a.sourceId()).orElseThrow());
+        assertEquals(before, events.findEventById(a.eventId()).orElseThrow());
+        assertEquals(leases, db.queryForList("SELECT * FROM tb_event_subscription_lease"));
+        assertEquals(0, count("tb_event_subscription_deletion"));
+        assertEquals(1, count("tb_event_signal"));
+        assertEquals(1, published.size());
+        db.execute("DROP TRIGGER lose_deletion_order");
+        assertEquals(Status.ACCEPTED, send(removal).status());
+        assertEquals(1, count("tb_event_subscription_deletion WHERE sequence_scope='seq-a' AND last_sequence='7'"));
+        assertEquals(1, count("tb_event WHERE status='UNKNOWN' AND revision=2"));
+        assertEquals(1, count("tb_event_signal"));
+        assertEquals(2, published.size());
+    }
+
     @Test
     void correlationCannotReactivateAPropertyBeforeItsConfirmedDeletion() {
         start();

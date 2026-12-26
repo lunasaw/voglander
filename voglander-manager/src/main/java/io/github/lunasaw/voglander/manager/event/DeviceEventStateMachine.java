@@ -15,6 +15,7 @@ import io.github.lunasaw.voglander.common.enums.event.DeviceEventSignalOutcomeEn
 import io.github.lunasaw.voglander.common.enums.event.DeviceEventStatusEnum;
 import io.github.lunasaw.voglander.common.enums.event.DeviceSignalTypeEnum;
 import io.github.lunasaw.voglander.common.event.DeviceEventCommittedAppEvent;
+import io.github.lunasaw.voglander.repository.event.DeviceEventStore.DeletionOrderRow;
 import io.github.lunasaw.voglander.repository.event.DeviceEventStore.EventRow;
 import io.github.lunasaw.voglander.repository.event.DeviceEventStore.EventSignalRow;
 import io.github.lunasaw.voglander.repository.event.DeviceEventStore.EventSourceStateRow;
@@ -903,6 +904,38 @@ public class DeviceEventStateMachine {
     // -------------------------------------------------------------------------
     // Ordering & monotonic timestamp helpers
     // -------------------------------------------------------------------------
+
+    /**
+     * Deletion is a lower bound even when synchronization replaces the source watermark or the gap
+     * began with a different reason. The source pre-gap snapshot alone is not such a deletion.
+     */
+    boolean blockedByDeletion(List<DeletionOrderRow> removals, ValidatedSignal signal,
+                              EventRow active, List<EventRow> correlated) {
+        if (removals.isEmpty()) {
+            return false;
+        }
+        boolean unknown = correlated.stream().anyMatch(row -> DeviceEventStatusEnum.UNKNOWN.name().equals(row.status()));
+        // An UNKNOWN movement can end on its own timeline. Its conflicting activation is rejected
+        // by evaluateOnvifActive as MULTIPLE_ACTIVE (E26). Neither case can change the current slot.
+        if (unknown && (signal.signalType() == DeviceSignalTypeEnum.INACTIVE
+                || signal.signalType() == DeviceSignalTypeEnum.ACTIVE && active != null)) {
+            return false;
+        }
+        var order = new ObservationOrder(signal.sourceSequence(), signal.sequenceScope(), signal.occurredAt());
+        return blockedByDeletion(removals, order, unknown && signal.signalType() == DeviceSignalTypeEnum.ACTIVE);
+    }
+
+    boolean blockedByDeletion(List<DeletionOrderRow> removals, ObservationOrder next, boolean resuming) {
+        for (var removal : removals) {
+            var comparison = compareAgainstWatermark(removal.lastSequence(), removal.sequenceScope(),
+                removal.lastOrderAt(), next.sequence(), next.sequenceScope(), next.occurredAt());
+            if (comparison == OrderComparison.STALE || comparison == OrderComparison.EQUAL_TIME_NO_SEQ
+                    || resuming && comparison == OrderComparison.UNORDERABLE) {
+                return true;
+            }
+        }
+        return false;
+    }
 
     private boolean advancesSource(EventSourceStateRow source, ValidatedSignal signal, String orderAt) {
         var comparison = compareAgainstWatermark(source.lastSequence(), source.sequenceScope(), source.lastOrderAt(),
