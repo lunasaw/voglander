@@ -100,6 +100,10 @@ final class SqliteTestSchema {
         assertEquals(Set.of("tb_event_subscription_clock"), clocks);
         names.addAll(clocks);
         assertEquals(62, names.size(), "已确认的删除时间与最新序号分开核验");
+        Set<String> sequences = tablesFrom("db/migration/sqlite/1.0.54-event-subscription-sequence.sql");
+        assertEquals(Set.of("tb_event_subscription_sequence"), sequences);
+        names.addAll(sequences);
+        assertEquals(63, names.size(), "各来源的可靠序号按范围独立保存");
         return names;
     }
 }

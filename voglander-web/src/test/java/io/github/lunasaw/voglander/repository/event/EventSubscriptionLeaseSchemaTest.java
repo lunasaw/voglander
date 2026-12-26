@@ -74,6 +74,9 @@ class EventSubscriptionLeaseSchemaTest {
         var existing = db.queryForList("SELECT id, menu_code FROM tb_menu ORDER BY id");
         db.execute("DROP TABLE tb_event_subscription_lease");
         // Reconstruct the last complete schema before lease installation.
+        db.execute("DROP TABLE tb_event_subscription_sequence");
+        assertEquals(1, db.update("DELETE FROM schema_migration_history WHERE migration_key=?",
+            "1.0.54-event-subscription-sequence"));
         db.execute("DROP TABLE tb_event_subscription_clock");
         assertEquals(1, db.update("DELETE FROM schema_migration_history WHERE migration_key=?",
             "1.0.53-event-subscription-clock"));
