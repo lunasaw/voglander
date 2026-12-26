@@ -92,6 +92,10 @@ final class SqliteTestSchema {
         assertEquals(Set.of("tb_event_subscription_lease"), leases);
         names.addAll(leases);
         assertEquals(60, names.size(), "系统订阅独立于原 59 张表");
+        Set<String> removal = tablesFrom("db/migration/sqlite/1.0.52-event-subscription-deletion.sql");
+        assertEquals(Set.of("tb_event_subscription_deletion"), removal);
+        names.addAll(removal);
+        assertEquals(61, names.size(), "删除顺序按属性单独持久化");
         return names;
     }
 }

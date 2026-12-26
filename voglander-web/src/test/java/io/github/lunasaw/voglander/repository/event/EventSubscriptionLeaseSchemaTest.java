@@ -73,6 +73,10 @@ class EventSubscriptionLeaseSchemaTest {
         assertEquals(1, history());
         var existing = db.queryForList("SELECT id, menu_code FROM tb_menu ORDER BY id");
         db.execute("DROP TABLE tb_event_subscription_lease");
+        // Reconstruct the last complete schema before lease installation.
+        db.execute("DROP TABLE tb_event_subscription_deletion");
+        assertEquals(1, db.update("DELETE FROM schema_migration_history WHERE migration_key=?",
+            "1.0.52-event-subscription-deletion"));
         db.update("DELETE FROM schema_migration_history WHERE migration_key=?", MIGRATION);
         db.execute("""
             CREATE TRIGGER fail_lease_history BEFORE INSERT ON schema_migration_history
