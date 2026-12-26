@@ -39,6 +39,7 @@ import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.CannotCreateTransactionException;
 
 import io.github.lunasaw.voglander.client.domain.event.ActiveSubscription;
@@ -107,6 +108,7 @@ class DeviceEventStateMachineAndTxTest {
     private static final class LeaseAwareRegistry implements EventSourceRegistry {
         private final EventRegistrationIdentityManager delegate;
         private final Map<String, ActiveSubscription> leases = new HashMap<>();
+        private final AtomicInteger lockedReads = new AtomicInteger();
         private ActiveSubscription wildcardLease;
 
         LeaseAwareRegistry(EventRegistrationIdentityManager delegate) {
@@ -135,6 +137,14 @@ class DeviceEventStateMachineAndTxTest {
         public Optional<ResolvedEventSource> resolveEventSource(String deviceId, String channelId,
                                                                 String registrationId, String channelRegistrationId) {
             return delegate.resolveEventSource(deviceId, channelId, registrationId, channelRegistrationId);
+        }
+
+        @Override
+        public Optional<ResolvedEventSource> resolveEventSourceForUpdate(String deviceId, String channelId,
+                                                                        String registrationId, String channelRegistrationId) {
+            assertTrue(TransactionSynchronizationManager.isActualTransactionActive());
+            lockedReads.incrementAndGet();
+            return delegate.resolveEventSourceForUpdate(deviceId, channelId, registrationId, channelRegistrationId);
         }
 
         @Override
@@ -194,6 +204,15 @@ class DeviceEventStateMachineAndTxTest {
         gbChannelReg = regManager.syncChannelRegistration("GB28181", GB_DEV, GB_CH, "fp-gb-ch");
         regManager.syncDeviceRegistration("ONVIF", ONVIF_DEV, "fp-onvif-dev", ZoneId.of("UTC"));
         onvifChannelReg = regManager.syncChannelRegistration("ONVIF", ONVIF_DEV, ONVIF_CH, "fp-onvif-ch");
+    }
+
+    @Test
+    void firstWriteAndReplayFenceTheRegistrationInsideTheirOwnTransactions() {
+        DeviceSignal signal = gbSignal(gbChannelReg, "1001", "2026-12-25T17:59:58", "2026-12-25T10:00:00.000000000Z");
+        assertEquals(DeviceSignalIngestResult.Status.ACCEPTED, manager.ingest(signal).status());
+        assertEquals(1, registry.lockedReads.get());
+        assertEquals(DeviceSignalIngestResult.Status.DUPLICATE, manager.ingest(signal).status());
+        assertEquals(2, registry.lockedReads.get());
     }
 
     @Test

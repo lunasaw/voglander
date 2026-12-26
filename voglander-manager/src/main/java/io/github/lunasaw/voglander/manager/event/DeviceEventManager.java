@@ -756,7 +756,7 @@ public class DeviceEventManager implements DeviceSignalIngestPort {
         if (expectedAuthVersion < 1) {
             return Optional.empty();
         }
-        Optional<ResolvedEventSource> resolvedOpt = sourceRegistry.resolveEventSource(
+        Optional<ResolvedEventSource> resolvedOpt = sourceRegistry.resolveEventSourceForUpdate(
             deviceId, channelId, registrationId, channelRegistrationId);
         if (resolvedOpt.isEmpty()) {
             return Optional.empty();
@@ -765,6 +765,10 @@ public class DeviceEventManager implements DeviceSignalIngestPort {
         if (resolved.status() != RegistrationStatus.ACTIVE
                 || !resolved.siteId().equals(siteId)
                 || !resolved.protocol().equals(protocol.name())
+                || !resolved.deviceId().equals(deviceId)
+                || !Objects.equals(resolved.channelId(), channelId)
+                || !resolved.registrationId().equals(registrationId)
+                || !Objects.equals(resolved.channelRegistrationId(), channelRegistrationId)
                 || resolved.authVersion() != expectedAuthVersion) {
             return Optional.empty();
         }
