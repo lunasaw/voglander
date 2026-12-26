@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CyclicBarrier;
@@ -13,11 +14,15 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import io.github.lunasaw.voglander.client.domain.event.DeviceSignalIngestResult;
 import io.github.lunasaw.voglander.client.domain.event.DeviceSignalIngestResult.Status;
 import io.github.lunasaw.voglander.common.enums.event.DeviceEventDiagnosticCode;
+import io.github.lunasaw.voglander.common.event.DeviceEventCommittedAppEvent;
+import io.github.lunasaw.voglander.manager.event.DeviceEventManager;
 import io.github.lunasaw.voglander.manager.event.DeviceEventRetentionManager;
+import io.github.lunasaw.voglander.manager.event.DeviceEventStateMachine;
 import io.github.lunasaw.voglander.service.event.OnvifCollectionProperties.Channel;
 import io.github.lunasaw.voglander.service.event.OnvifCollectionProperties.Target;
 import io.github.lunasaw.voglander.service.event.OnvifPullPoint.Notice;
@@ -49,6 +54,10 @@ class OnvifContinuityTest extends OnvifCollectionFixture {
         assertEquals(state, result.eventStatus());
         assertEquals(pair.get(0).eventId(), pair.get(1).eventId());
         assertEquals(pair.get(0).eventRevision(), pair.get(1).eventRevision());
+        assertEquals(revision, events.findEventById(result.eventId()).orElseThrow().revision());
+        assertEquals(1, db.queryForObject("""
+            SELECT count(*) FROM tb_event_signal WHERE source_id=? AND event_id=? AND event_revision=? AND outcome=?
+            """, Integer.class, result.sourceId(), result.eventId(), revision, revision == 1 ? "CREATED" : "UPDATED"));
         assertEquals("ACTIVE".equals(state) ? 1 : 0, count("tb_event WHERE status='ACTIVE'"));
         return result;
     }
@@ -66,6 +75,58 @@ class OnvifContinuityTest extends OnvifCollectionFixture {
         assertEquals(2, count("tb_event"));
         assertEquals(4, count("tb_event_signal"));
         assertEquals(4, published.size());
+    }
+
+    @Test
+    void losingTheEventVersionRollsBackTheSourceAndRetakesLocksInANewTransaction() {
+        start();
+        var first = send(change("1", "true", "A"));
+        var original = events.findSourceById(first.sourceId()).orElseThrow();
+        var before = events.findEventById(first.eventId()).orElseThrow();
+        var traced = spy(events);
+        var attempts = new ArrayList<Object>();
+        doAnswer(invocation -> {
+            assertTrue(TransactionSynchronizationManager.isActualTransactionActive());
+            var holder = TransactionSynchronizationManager.getResource(db.getDataSource());
+            assertNotNull(holder);
+            attempts.add(holder);
+            assertEquals(original, events.findSourceById(first.sourceId()).orElseThrow());
+            assertEquals(before, events.findEventById(first.eventId()).orElseThrow());
+            assertEquals(1, count("tb_event_signal"));
+            assertEquals(1, published.size());
+            return invocation.callRealMethod();
+        }).when(traced).findSourceByFingerprintForUpdate(eq(original.siteId()), eq(original.sourceFingerprint()));
+        doAnswer(invocation -> {
+            assertEquals(2, events.findSourceById(first.sourceId()).orElseThrow().stateVersion());
+            return attempts.size() == 1 ? 0 : invocation.callRealMethod();
+        }).when(traced).updateEventConditional(eq(first.sourceId()), eq(first.eventId()), eq("ACTIVE"), eq(1L), any());
+        var delays = new ArrayList<Long>();
+        var retrying = new DeviceEventManager(traced, registry, new DeviceEventStateMachine(codec), codec, time, diagnostics,
+            event -> published.add((DeviceEventCommittedAppEvent) event), local, 3, 10L, delay -> {
+                assertFalse(TransactionSynchronizationManager.isActualTransactionActive());
+                assertEquals(original, events.findSourceById(first.sourceId()).orElseThrow());
+                delays.add(delay);
+            });
+        var adapter = new OnvifObservationService(gate, ownership, retrying, codec, time, diagnostics);
+        var result = adapter.receive(target, permit, "camera", change("2", "true", "A"), now.get(), () -> true);
+        assertEquals(Status.ACCEPTED, result.status(), result.reason());
+        assertEquals(List.of(10L), delays);
+        assertEquals(2, attempts.size());
+        assertNotSame(attempts.get(0), attempts.get(1));
+        var order = inOrder(traced);
+        for (int i = 0; i < 2; i++) {
+            order.verify(traced).findSourceByFingerprintForUpdate(original.siteId(), original.sourceFingerprint());
+            order.verify(traced).findEventsByCorrelationKeyForUpdate(first.sourceId(), before.correlationKey());
+            order.verify(traced).findActiveEventBySourceForUpdate(first.sourceId());
+            order.verify(traced).updateSourceConditional(eq(first.sourceId()), eq(1L), eq(1L), eq("LIVE"), any());
+            order.verify(traced).updateEventConditional(eq(first.sourceId()), eq(first.eventId()), eq("ACTIVE"), eq(1L), any());
+        }
+        order.verify(traced).insertSignal(any());
+        verify(traced, times(1)).insertSignal(any());
+        assertEquals(2, count("tb_event_signal"));
+        assertEquals(2, events.findEventById(first.eventId()).orElseThrow().revision());
+        assertEquals(2, published.size());
+        assertEquals(2, published.get(1).revision());
     }
 
     @Test

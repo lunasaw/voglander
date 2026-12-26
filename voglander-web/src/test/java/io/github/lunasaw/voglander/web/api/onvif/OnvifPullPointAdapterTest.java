@@ -19,6 +19,9 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.regex.Pattern;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
@@ -27,6 +30,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.config.YamlPropertiesFactoryBean;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.core.env.PropertiesPropertySource;
@@ -438,6 +442,8 @@ class OnvifPullPointAdapterTest extends OnvifCollectionFixture {
             assertEquals(6, task.health().rejected());
             assertTrue(diagnostics.count(DeviceEventDiagnosticCode.UNKNOWN_NAMESPACE) >= 2);
             assertEquals(1, diagnostics.count(DeviceEventDiagnosticCode.MULTI_VALUE_PROPERTY));
+            assertEquals(1, diagnostics.count(DeviceEventDiagnosticCode.INVALID_PROPERTY_OPERATION));
+            assertEquals(1, diagnostics.count(DeviceEventDiagnosticCode.INVALID_BOOLEAN));
         }
         properties = "properties-shadow.xml";
         try (var task = loop()) {
@@ -447,6 +453,61 @@ class OnvifPullPointAdapterTest extends OnvifCollectionFixture {
             assertEquals(0, task.health().duplicates());
         }
         assertEquals(1, count("tb_event_signal"));
+    }
+
+    @Test
+    void oversizedPropertyIsIsolatedFromItsValidSiblingAndDiagnosticsNeverContainInput() throws IOException {
+        var logger = (Logger) LoggerFactory.getLogger(DeviceEventDiagnostics.class);
+        var captured = new ListAppender<ILoggingEvent>();
+        captured.start();
+        logger.addAppender(captured);
+        String marker = "sensitive-rule-canary";
+        try (var task = loop()) {
+            task.cycle();
+            task.cycle();
+            assertEquals(2, count("tb_event WHERE status='ACTIVE' AND revision=1"));
+            String source = db.queryForObject(
+                "SELECT source_id FROM tb_event_source_state WHERE dedup_strategy='on1-seq'", String.class);
+            var before = propertyRows(source);
+            assertTrue(before.stream().allMatch(rows -> rows.size() == 1));
+            String batch = frozen("pull.xml");
+            String extra = "<tt:SimpleItem Name=\"Rule\" Value=\"" + marker + "\"/>";
+            // The original CellMotion property has three Source entries. The adjacent video alarm is valid.
+            pullOverride = batch.replaceFirst("</tt:Source>", extra.repeat(62) + "</tt:Source>")
+                .replace("08:00:01+08:00", "08:00:02+08:00");
+            task.cycle();
+            assertEquals(Phase.ACTIVE, task.health().phase());
+            assertEquals(1, task.health().rejected());
+            assertEquals(3, task.health().accepted());
+            assertEquals(1, diagnostics.count(DeviceEventDiagnosticCode.OVERSIZE));
+            assertEquals(before, propertyRows(source));
+            assertEquals(1, count("tb_event WHERE status='ACTIVE' AND revision=2"));
+            assertEquals(3, count("tb_event_signal"));
+            assertEquals(3, published.size());
+            task.cycle();
+            assertEquals(2, task.health().rejected());
+            assertEquals(1, task.health().duplicates());
+            assertEquals(2, diagnostics.count(DeviceEventDiagnosticCode.OVERSIZE));
+            assertEquals(before, propertyRows(source));
+            assertEquals(3, count("tb_event_signal"));
+            assertEquals(3, published.size());
+            var lines = captured.list.stream().map(ILoggingEvent::getFormattedMessage).toList();
+            assertEquals(2, lines.stream().filter(line -> line.contains("OVERSIZE")).count());
+            for (String value : List.of(marker, "fixture-pass", "notice-21")) {
+                assertFalse(lines.toString().contains(value));
+                assertFalse(diagnostics.recentRecords().toString().contains(value));
+            }
+        } finally {
+            logger.detachAppender(captured);
+            captured.stop();
+        }
+    }
+
+    private List<List<java.util.Map<String, Object>>> propertyRows(String source) {
+        return List.of(
+            db.queryForList("SELECT * FROM tb_event_source_state WHERE source_id=?", source),
+            db.queryForList("SELECT * FROM tb_event WHERE source_id=? ORDER BY event_id", source),
+            db.queryForList("SELECT * FROM tb_event_signal WHERE source_id=? ORDER BY signal_id", source));
     }
 
     @Test
