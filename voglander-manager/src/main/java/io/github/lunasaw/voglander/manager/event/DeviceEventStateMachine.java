@@ -843,16 +843,19 @@ public class DeviceEventStateMachine {
                     sig.receivedAt()
                 );
             } else {
-                // An old movement can end behind a newer LIVE synchronization. Preserve its baseline
-                // together with its watermark, or a repeated true would fabricate a fresh activation.
-                boolean shouldAdvanceWatermark = advancesSource(existingSource, sig, endOutcome.effectiveOrderAt());
-                int baseline = !shouldAdvanceWatermark && CONTINUITY_LIVE.equals(existingSource.continuity())
+                // The recovery can follow the LIVE snapshot by time even if its old counter
+                // cannot replace the retained high-water mark. Keep these decisions separate.
+                String endedAt = endOutcome.effectiveOrderAt();
+                boolean advancesOrder = advancesCurrentObservation(existingSource, sig, endedAt);
+                boolean replacesCounter = advancesOrder && !staleSequence(sig.retainedSequence(), sig.sourceSequence());
+                int baseline = !advancesOrder && CONTINUITY_LIVE.equals(existingSource.continuity())
                     && Integer.valueOf(1).equals(existingSource.baselineActive()) ? 1 : 0;
                 nextSource = buildLiveSource(
                     sig, existingSource, existingSource.sourceId(), baseline,
-                    shouldAdvanceWatermark ? sig.sourceSequence() : existingSource.lastSequence(),
-                    shouldAdvanceWatermark ? sig.sequenceScope() : existingSource.sequenceScope(),
-                    shouldAdvanceWatermark ? endOutcome.effectiveOrderAt() : existingSource.lastOrderAt()
+                    replacesCounter ? sig.sourceSequence() : existingSource.lastSequence(),
+                    replacesCounter ? sig.sequenceScope() : existingSource.sequenceScope(),
+                    replacesCounter || advancesOrder && CONTINUITY_LIVE.equals(existingSource.continuity())
+                        ? endedAt : existingSource.lastOrderAt()
                 );
             }
 
@@ -1024,9 +1027,11 @@ public class DeviceEventStateMachine {
     private boolean advancesSource(EventSourceStateRow source, ValidatedSignal signal, String orderAt) {
         // Resuming or ending an older movement must not replace the live source with a
         // counter already superseded before the source switched to a different scope.
-        if (staleSequence(signal.retainedSequence(), signal.sourceSequence())) {
-            return false;
-        }
+        return !staleSequence(signal.retainedSequence(), signal.sourceSequence())
+            && advancesCurrentObservation(source, signal, orderAt);
+    }
+
+    private boolean advancesCurrentObservation(EventSourceStateRow source, ValidatedSignal signal, String orderAt) {
         var comparison = compareAgainstWatermark(source.lastSequence(), source.sequenceScope(), source.lastOrderAt(),
             signal.sourceSequence(), signal.sequenceScope(), orderAt);
         // A reset boundary allows a new scope but never erases proof of an already newer observation.

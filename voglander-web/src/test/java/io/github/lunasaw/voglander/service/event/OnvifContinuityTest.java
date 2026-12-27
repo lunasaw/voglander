@@ -669,6 +669,67 @@ class OnvifContinuityTest extends OnvifCollectionFixture {
         assertEquals(1, count("tb_event_subscription_sequence WHERE last_sequence='101' AND sequence_scope='seq-a'"));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"before", "equal", "after", "unknown", "sameScopeLaterTime", "sameScopeNewer"})
+    void historicalRecoveryCanUpdateOnlyANewerCurrentBaseline(String timing) {
+        configure(target(new OnvifCollectionProperties.TopicPolicy("on1-seq", List.of("Rule"), List.of(),
+            List.of("seq-a", "seq-b", "seq-c"), null, "movements", true, false), null));
+        start();
+        var a = send(change("1", "1", "A"));
+        assertEquals(Status.ACCEPTED, a.status());
+        assertEquals(Status.ACCEPTED, send(cell("gate", START.plusSeconds(2).toString(),
+            "Initialized", "1", "100", "seq-a", null)).status());
+        assertEquals(Status.ACCEPTED, send(cell("gate", START.plusSeconds(3).toString(),
+            "Initialized", "1", "1", "seq-b", null)).status());
+        for (String id : db.queryForList("SELECT signal_id FROM tb_event_signal", String.class)) {
+            String at = time.formatUtc30(START.plusSeconds(4));
+            assertEquals(1, events.clearSignalDetailsConditional(id, at, at));
+        }
+        stop();
+        connect();
+        configure(target);
+        start();
+        boolean sameScope = timing.startsWith("sameScope");
+        String scope = sameScope ? "seq-a" : "seq-b";
+        String watermark = sameScope ? "101" : "2";
+        assertEquals(Status.ACCEPTED, send(cell("gate", START.plusSeconds(4).toString(),
+            "Initialized", "1", watermark, scope, null)).status());
+        String at = switch (timing) {
+            case "before" -> START.plusSeconds(3).toString();
+            case "equal" -> START.plusSeconds(4).toString();
+            case "unknown" -> null;
+            default -> START.plusSeconds(5).toString();
+        };
+        boolean newerCounter = "sameScopeNewer".equals(timing);
+        boolean newer = "after".equals(timing) || newerCounter;
+        var recovery = cell("gate", at, "Changed", "0", newerCounter ? "102" : "3", "seq-a", "A");
+        var end = send(recovery);
+        assertEquals(Status.ACCEPTED, end.status(), end.reason());
+        assertEquals(a.eventId(), end.eventId());
+        assertEquals("ENDED", end.eventStatus());
+        assertEquals(3L, end.eventRevision());
+        var state = events.findSourceById(a.sourceId()).orElseThrow();
+        assertEquals(newer ? 0 : 1, state.baselineActive());
+        assertEquals(scope, state.sequenceScope());
+        assertEquals(newerCounter ? "102" : watermark, state.lastSequence());
+        assertEquals(time.formatUtc30(START.plusSeconds(newer ? 5 : 4)), state.lastOrderAt());
+        assertEquals(sameScope ? (newerCounter ? "102" : "101") : "100",
+            db.queryForObject("SELECT last_sequence FROM tb_event_subscription_sequence WHERE sequence_scope='seq-a'", String.class));
+        assertEquals(3, count("tb_event_signal WHERE detail_cleared_at IS NOT NULL AND source_sequence IS NULL"));
+        assertEquals(Status.DUPLICATE, send(recovery).status());
+        if (newer) {
+            rejected(DeviceEventDiagnosticCode.UNORDERED_INPUT,
+                cell("gate", START.plusMillis(4500).toString(), "Changed", "1", "1", "seq-c", null));
+        }
+        assertEquals(state, events.findSourceById(a.sourceId()).orElseThrow());
+        assertEquals(3, published.size());
+        assertEquals(Status.ACCEPTED, send(cell("gate", START.plusSeconds(6).toString(),
+            "Changed", "1", "2", "seq-c", null)).status());
+        assertEquals(newer ? 2 : 1, count("tb_event"));
+        assertEquals(newer ? 1 : 0, count("tb_event WHERE status='ACTIVE'"));
+        assertEquals(newer ? 4 : 3, published.size());
+    }
+
     @Test
     void endingHistoricalAWithAHigherSequenceMustNotPoisonBsIndependentOrder() {
         start();
