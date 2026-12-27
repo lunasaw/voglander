@@ -8,8 +8,6 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.security.MessageDigest;
-import java.security.SecureRandom;
-import java.util.Arrays;
 import java.util.Base64;
 import java.util.List;
 import java.util.Objects;
@@ -32,14 +30,15 @@ public class SipBusinessSettings {
         @Override public String toString() { return "SipBusinessSettings.Update"; }
     }
 
-    record Stored(String host, int port, String server, String device, String revision, String sealed) {
+    record Stored(String host, int port, String server, String device, String revision, String storedPassword) {
         @Override public String toString() { return "SipBusinessSettings.Stored"; }
     }
 
-    private static final SecureRandom RANDOM = new SecureRandom();
+    // ':' is outside the legacy Base64 alphabet. Unmarked files must still authenticate.
+    private static final String PLAIN_PREFIX = "plain:";
     private static final String NETWORK_NAME = "[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*";
     private final Path path;
-    private final String key;
+    private final String legacyKey;
     private final Stored effective;
     private final String effectivePassword;
     private final int commandPort;
@@ -51,7 +50,7 @@ public class SipBusinessSettings {
     @Autowired
     public SipBusinessSettings(
         @Value("${voglander.business-settings.sip-file:${user.home}/.voglander/sip-settings}") String file,
-        @Value("${VOG_JWT_SECRET:}") String key,
+        @Value("${VOG_JWT_SECRET:}") String legacyKey,
         @Value("${voglander.external-simulator.server-host:127.0.0.1}") String host,
         @Value("${sip.server.port:5060}") int port,
         @Value("${sip.server.server-id:${sip.server.serverId:34020000002000000001}}") String server,
@@ -61,7 +60,7 @@ public class SipBusinessSettings {
         @Value("${sip.client.port:5061}") int commandPort) {
         this.commandPort = commandPort;
         this.path = file.isBlank() ? null : Path.of(file).toAbsolutePath();
-        this.key = key;
+        this.legacyKey = legacyKey;
         this.effective = new Stored(host, port, server, device, effectiveRevision, "");
         this.effectivePassword = password == null ? "" : password.stripTrailing();
     }
@@ -83,9 +82,8 @@ public class SipBusinessSettings {
         if (!current.revision().equals(input.expectedRevision())) {
             throw new ResponseStatusException(CONFLICT, "配置已改变，请重新读取");
         }
-        // Authenticate the previous file before replacing anything, including a new password.
-        // A stale deployment key or a damaged file must leave the recoverable bytes intact.
-        if (!current.sealed().isEmpty()) password(current);
+        // Validate even when replacing the password, so a corrupt file is never overwritten.
+        if (!current.storedPassword().isEmpty()) password(current);
         String next;
         try { next = Long.toString(Math.addExact(Long.parseLong(current.revision()), 1)); }
         catch (ArithmeticException e) { throw unavailable(); }
@@ -93,19 +91,15 @@ public class SipBusinessSettings {
         if (password != null && !validPassword(password)) {
             throw new ResponseStatusException(BAD_REQUEST, "SIP Server 口令格式无效");
         }
-        String sealed = current.sealed();
-        if (password != null) {
-            if (key.length() < 32) throw new ResponseStatusException(CONFLICT, "部署未配置存储加密密钥");
-            sealed = crypt(password, key, true);
-        }
-        Stored value = new Stored(input.serverHost(), input.serverPort(), input.serverId(), input.deviceId(), next, sealed);
+        String storedPassword = password == null ? current.storedPassword() : PLAIN_PREFIX + password;
+        Stored value = new Stored(input.serverHost(), input.serverPort(), input.serverId(), input.deviceId(), next, storedPassword);
         Path pending = null;
         try {
             Files.createDirectories(path.getParent());
             pending = Files.createTempFile(path.getParent(), "sip-settings-", ".tmp",
                 PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
             Files.write(pending, List.of(value.revision(), value.host(), Integer.toString(value.port()),
-                value.server(), value.device(), value.sealed()), StandardCharsets.US_ASCII);
+                value.server(), value.device(), value.storedPassword()), StandardCharsets.UTF_8);
             Files.move(pending, path, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
         } catch (Exception e) { throw unavailable(); }
         finally { if (pending != null) try { Files.deleteIfExists(pending); } catch (Exception ignored) {} }
@@ -116,7 +110,7 @@ public class SipBusinessSettings {
         if (file == null || Files.notExists(file)) return java.util.Optional.empty();
         try {
             if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) || Files.size(file) > 2048) throw unavailable();
-            var lines = Files.readAllLines(file, StandardCharsets.US_ASCII);
+            var lines = Files.readAllLines(file, StandardCharsets.UTF_8);
             if (lines.size() != 6) throw unavailable();
             Stored s = new Stored(lines.get(1), Integer.parseInt(lines.get(2)), lines.get(3), lines.get(4), lines.get(0), lines.get(5));
             validate(new Update(s.host(), s.port(), s.server(), s.device(), s.revision(), null));
@@ -129,7 +123,16 @@ public class SipBusinessSettings {
             !password(s).isBlank(), s.revision(), s.revision().equals(effective.revision()) ? "active" : "pending");
     }
 
-    private String password(Stored s) { return s.sealed().isEmpty() ? effectivePassword : crypt(s.sealed(), key, false); }
+    private String password(Stored s) {
+        return s.storedPassword().isEmpty() ? effectivePassword : readPassword(s.storedPassword(), legacyKey);
+    }
+
+    static String readPassword(String stored, String legacyKey) {
+        String password = stored.startsWith(PLAIN_PREFIX)
+            ? stored.substring(PLAIN_PREFIX.length()) : decryptLegacy(stored, legacyKey);
+        if (!validPassword(password)) throw unavailable();
+        return password;
+    }
 
     // ServerStart binds both the registrar and command client even in a non-lab deployment.
     static void requireSeparatePort(int port, int commandPort) {
@@ -157,28 +160,17 @@ public class SipBusinessSettings {
         catch (NumberFormatException e) { throw new ResponseStatusException(BAD_REQUEST, "配置版本无效"); }
     }
 
-    static String crypt(String value, String secret, boolean seal) {
+    private static String decryptLegacy(String value, String secret) {
         try {
             if (secret.length() < 32) throw unavailable();
             byte[] digest = MessageDigest.getInstance("SHA-256").digest(
                 ("voglander-sip-server-settings:v1:" + secret).getBytes(StandardCharsets.UTF_8));
             var key = new SecretKeySpec(digest, "AES");
             var cipher = Cipher.getInstance("AES/GCM/NoPadding");
-            if (seal) {
-                byte[] nonce = new byte[12];
-                RANDOM.nextBytes(nonce);
-                cipher.init(Cipher.ENCRYPT_MODE, key, new GCMParameterSpec(128, nonce));
-                byte[] data = cipher.doFinal(value.getBytes(StandardCharsets.UTF_8));
-                byte[] packed = Arrays.copyOf(nonce, nonce.length + data.length);
-                System.arraycopy(data, 0, packed, nonce.length, data.length);
-                return Base64.getEncoder().encodeToString(packed);
-            }
             byte[] packed = Base64.getDecoder().decode(value);
             if (packed.length < 28) throw unavailable();
             cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(128, packed, 0, 12));
-            String password = new String(cipher.doFinal(packed, 12, packed.length - 12), StandardCharsets.UTF_8);
-            if (!validPassword(password)) throw unavailable();
-            return password;
+            return new String(cipher.doFinal(packed, 12, packed.length - 12), StandardCharsets.UTF_8);
         } catch (Exception e) { throw unavailable(); }
     }
 

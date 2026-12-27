@@ -1,0 +1,24 @@
+{
+  "files": [
+    "voglander-web/src/main/java/io/github/lunasaw/voglander/web/api/business/sip/SipBusinessSettings.java",
+    "voglander-web/src/main/java/io/github/lunasaw/voglander/web/api/business/sip/SipBusinessSettingsBootstrap.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/business/sip/SipBusinessSettingsTest.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/runtime/OperationalSettingsContractTest.java"
+  ],
+  "reason": "关联 #213 的国标 SIP 口令保存。核对有无 JWT 配置时的明文写入、文件权限、重启回读、管理员显隐、留空保留、版本冲突和历史密文保护。原无密钥请求按同版 9147961 保存成功场景核验。",
+  "tests": [
+    "io.github.lunasaw.voglander.web.api.business.sip.SipBusinessSettingsTest#aPendingWriteKeepsExistingPasswordAndRejectsAStalePage",
+    "io.github.lunasaw.voglander.web.api.business.sip.SipBusinessSettingsTest#storesNewPasswordLiterallyEvenWithJwtConfigured",
+    "io.github.lunasaw.voglander.web.api.business.sip.SipBusinessSettingsTest#restartAppliesOnlyTheSavedFieldsAndPublishesTheSameServerSecret",
+    "io.github.lunasaw.voglander.web.api.business.sip.SipBusinessSettingsTest#optedInFirstBootCreatesOneStrongServerDefaultAndReusesIt",
+    "io.github.lunasaw.voglander.web.api.business.sip.SipBusinessSettingsTest#plainPasswordSurvivesRestartAndUnrelatedEditsWithoutJwt",
+    "io.github.lunasaw.voglander.web.api.business.sip.SipBusinessSettingsTest#invalidPlainPasswordCannotBeAppliedOrOverwritten",
+    "io.github.lunasaw.voglander.web.api.business.sip.SipBusinessSettingsTest#leavesStoredOrDeploymentManagedCredentialsAndOptedOutHostsAlone",
+    "io.github.lunasaw.voglander.web.api.business.sip.SipBusinessSettingsTest#preservesEncryptedPasswordUntilExplicitReplacement",
+    "io.github.lunasaw.voglander.web.api.business.sip.SipBusinessSettingsTest#wrongKeyCannotResetOrRewriteAnExistingCredential",
+    "io.github.lunasaw.voglander.web.api.business.sip.SipBusinessSettingsTest#refusesPasswordTemplatesBeforeSavingOrApplyingMigratedFiles",
+    "io.github.lunasaw.voglander.web.api.business.sip.SipBusinessSettingsControllerTest#samePageGateControlsMetadataSaveAndDeliberateReveal",
+    "io.github.lunasaw.voglander.web.api.runtime.OperationalSettingsContractTest#sipPasswordEditsWithoutJwtUseTheNormalSaveAndReadback",
+    "io.github.lunasaw.voglander.web.api.runtime.OperationalSettingsContractTest#sipRevisionRotationRestartAndDamageRecovery"
+  ]
+}
