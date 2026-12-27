@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope"
+            xmlns:tev="http://www.onvif.org/ver10/events/wsdl"
+            xmlns:wsnt="http://docs.oasis-open.org/wsn/b-2"
+            xmlns:tt="http://www.onvif.org/ver10/schema"
+            xmlns:t="http://www.onvif.org/ver10/topics">
+  <s:Body>
+    <tev:PullMessagesResponse>
+      <tev:CurrentTime>2026-12-26T00:00:03Z</tev:CurrentTime>
+      <tev:TerminationTime>2026-12-26T00:01:00Z</tev:TerminationTime>
+      <wsnt:NotificationMessage>
+        <wsnt:Topic>tns1:VideoSource/MotionAlarm</wsnt:Topic>
+        <wsnt:Message><tt:Message UtcTime="2026-12-26T00:00:02Z" PropertyOperation="Initialized">
+          <tt:Data><tt:SimpleItem Name="State" Value="0"/></tt:Data>
+        </tt:Message></wsnt:Message>
+      </wsnt:NotificationMessage>
+      <wsnt:NotificationMessage>
+        <wsnt:Topic xmlns:tns1="urn:example:other">tns1:VideoSource/MotionAlarm</wsnt:Topic>
+        <wsnt:Message><tt:Message PropertyOperation="Changed">
+          <tt:Data><tt:SimpleItem Name="State" Value="true"/></tt:Data>
+        </tt:Message></wsnt:Message>
+      </wsnt:NotificationMessage>
+      <wsnt:NotificationMessage>
+        <wsnt:Topic xmlns:x="urn:example:other">t:RuleEngine/x:CellMotionDetector/t:Motion</wsnt:Topic>
+        <wsnt:Message><tt:Message PropertyOperation="Initialized">
+          <tt:Data><tt:SimpleItem Name="IsMotion" Value="true"/></tt:Data>
+        </tt:Message></wsnt:Message>
+      </wsnt:NotificationMessage>
+      <wsnt:NotificationMessage>
+        <wsnt:Topic>t:VideoSource/MotionAlarm</wsnt:Topic>
+        <wsnt:Message><tt:Message>
+          <tt:Data><tt:SimpleItem Name="State" Value="false"/></tt:Data>
+        </tt:Message></wsnt:Message>
+      </wsnt:NotificationMessage>
+      <wsnt:NotificationMessage>
+        <wsnt:Topic>t:VideoSource/MotionAlarm</wsnt:Topic>
+        <wsnt:Message><tt:Message PropertyOperation="Changed">
+          <tt:Data>
+            <tt:SimpleItem Name="State" Value="true"/>
+            <tt:SimpleItem Name="State" Value="false"/>
+          </tt:Data>
+        </tt:Message></wsnt:Message>
+      </wsnt:NotificationMessage>
+      <wsnt:NotificationMessage>
+        <wsnt:Topic>t:VideoSource/MotionAlarm</wsnt:Topic>
+        <wsnt:Message><tt:Message PropertyOperation="Deleted"/></wsnt:Message>
+      </wsnt:NotificationMessage>
+      <wsnt:NotificationMessage>
+        <wsnt:Topic>t:VideoSource/MotionAlarm</wsnt:Topic>
+        <wsnt:Message><tt:Message PropertyOperation="Changed" UtcTime="unavailable">
+          <tt:Data>
+            <tt:SimpleItem Name="State" Value="TRUE"/>
+            <tt:SimpleItem Name="Sequence" Value="4"/>
+            <tt:SimpleItem Name="Sequence" Value="5"/>
+          </tt:Data>
+        </tt:Message></wsnt:Message>
+      </wsnt:NotificationMessage>
+    </tev:PullMessagesResponse>
+  </s:Body>
+</s:Envelope>

@@ -437,6 +437,11 @@ VALUES
  'Device:Device:Query',
  '{"icon": "mdi:cctv", "title": "device.title", "hideInMenu": false}'),
 
+-- 设备感知事件只读入口，资源范围由独立 ACL 决定。
+(503, 500, 'DeviceEventList', 'deviceEvent.title', 2, '/device/events', '/device-event/list',
+ 'mdi:bell-ring-outline', 3, 1, 'Device:Device:Query',
+ '{"icon": "mdi:bell-ring-outline", "title": "deviceEvent.title", "hideInMenu": false}'),
+
 -- 设备通道列表(S5 钻取页,隐藏于菜单,由设备列表「通道数」path 导航进入)
 (502, 500, 'DeviceChannelList', 'device.channel.title', 2, '/device/channel/:deviceId', '/device/channel/list',
  'mdi:video-input-component', 2, 1, 'Device:Device:Query',

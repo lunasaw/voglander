@@ -4,9 +4,11 @@ import java.util.Optional;
 
 import io.github.lunasaw.voglander.client.domain.event.ActiveSubscription;
 import io.github.lunasaw.voglander.client.domain.event.ResolvedEventSource;
+import io.github.lunasaw.voglander.client.domain.event.SubscriptionPermit;
+import io.github.lunasaw.voglander.client.domain.event.SubscriptionWrite;
 
 /**
- * Read-only registry contract for site identity, generational device/channel registration identity,
+ * Registry contract for site identity, generational device/channel registration identity,
  * frozen device timezone, and active system-level subscription leases.
  */
 public interface EventSourceRegistry {
@@ -25,13 +27,34 @@ public interface EventSourceRegistry {
                                                      String registrationId, String channelRegistrationId);
 
     /**
+     * Resolve the exact generation for a write in the calling transaction. Persistent registries
+     * lock the parent and then the child until commit. Immutable adapters retain their read contract.
+     */
+    default Optional<ResolvedEventSource> resolveEventSourceForUpdate(String deviceId, String channelId,
+                                                                      String registrationId, String channelRegistrationId) {
+        return resolveEventSource(deviceId, channelId, registrationId, channelRegistrationId);
+    }
+
+    /**
      * Resolves the currently {@code ACTIVE} registration generation for the given canonical protocol, device, and optional channel.
      */
     Optional<ResolvedEventSource> resolveCurrentEventSource(String protocol, String deviceId, String channelId);
 
-    /**
-     * Resolves the currently active system-level subscription lease for a source.
-     * Fail-closed ({@link Optional#empty()}) until cross-node ONVIF subscription leases are delivered.
-     */
+    /** Optional pre-approved adapter scope for id1. Ordinary registrations have no such capability. */
+    default Optional<String> approvedGbNotificationScope(ResolvedEventSource source) {
+        return Optional.empty();
+    }
+
+    /** Only a persisted source ID can be used for this read-only lookup. */
     Optional<ActiveSubscription> currentSubscription(String sourceId);
+
+    /** Only the trusted formal adapter has a permit. The default registry grants no write authority. */
+    default Optional<SubscriptionWrite.Window> authorizeSubscription(SubscriptionWrite write) {
+        return Optional.empty();
+    }
+
+    /** Fence earlier deliveries atomically with a confirmed property deletion in the current transaction. */
+    default boolean rotateAfterDeletion(SubscriptionPermit permit) {
+        return false;
+    }
 }

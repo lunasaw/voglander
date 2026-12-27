@@ -158,6 +158,26 @@ public class DeviceEventStore {
         int size
     ) {}
 
+    /** Last confirmed removal in one sequence scope. A null scope denotes a time-only control. */
+    public record DeletionOrderRow(String sequenceScope, String lastSequence, String lastOrderAt, long sourceVersion) {
+        @Override
+        public String toString() {
+            return "DeletionOrderRow[redacted]";
+        }
+    }
+
+    /** A cross-scope time may rule out stale data. It is never the time of an untimed sequence. */
+    public record DeletionBounds(List<DeletionOrderRow> orders, String otherScopeClock) {
+        public DeletionBounds {
+            orders = List.copyOf(orders);
+        }
+
+        @Override
+        public String toString() {
+            return "DeletionBounds[redacted]";
+        }
+    }
+
     public record EventPageSlice(List<EventRow> items, long total) {}
 
     private record AuthorizedEventProjection(EventRow event, ResourceTarget target) {}
@@ -298,6 +318,11 @@ public class DeviceEventStore {
     // Source operations (tb_event_source_state)
     // -------------------------------------------------------------------------
 
+    public Optional<EventSourceStateRow> findSourceByFingerprint(String siteId, String sourceFingerprint) {
+        return jdbc.query(SELECT_SOURCE + " WHERE site_id = ? AND source_fingerprint = ?",
+            SOURCE_MAPPER, siteId, sourceFingerprint).stream().findFirst();
+    }
+
     public Optional<EventSourceStateRow> findSourceByFingerprintForUpdate(String siteId, String sourceFingerprint) {
         return jdbc.query(
             SELECT_SOURCE + " WHERE site_id = ? AND source_fingerprint = ?" + forUpdateClause(),
@@ -317,6 +342,101 @@ public class DeviceEventStore {
             SELECT_SOURCE + " WHERE source_id = ?",
             SOURCE_MAPPER, sourceId
         ).stream().findFirst();
+    }
+
+    private static final String SELECT_DELETION = """
+        SELECT sequence_scope, last_sequence, last_order_at, source_version
+        FROM tb_event_subscription_deletion WHERE source_id = ?
+        """;
+    private static final RowMapper<DeletionOrderRow> DELETION_MAPPER = (rs, index) ->
+        new DeletionOrderRow(rs.getString(2) == null ? null : rs.getString(1),
+            rs.getString(2), rs.getString(3), rs.getLong(4));
+
+    /** One canonical unsigned counter per source and verified sequence scope, independent of event status. */
+    public String findSourceSequenceForUpdate(String sourceId, String scope) {
+        return jdbc.queryForList("SELECT last_sequence FROM tb_event_subscription_sequence "
+            + "WHERE source_id = ? AND sequence_scope = ?" + forUpdateClause(),
+            String.class, sourceId, scope).stream().findFirst().orElse(null);
+    }
+
+    /** Compare and swap under the owning source lock. The domain compares canonical decimal strings. */
+    public int writeSourceSequence(String sourceId, String scope, String next, String previous) {
+        if (previous == null) {
+            return executeWriteUpdate("""
+                INSERT INTO tb_event_subscription_sequence (source_id, sequence_scope, last_sequence)
+                VALUES (?, ?, ?)
+                """, sourceId, scope, next);
+        }
+        return executeWriteUpdate("""
+            UPDATE tb_event_subscription_sequence SET last_sequence = ?
+            WHERE source_id = ? AND sequence_scope = ? AND last_sequence = ?
+            """, next, sourceId, scope, previous);
+    }
+
+    /** Under the source lock, keep sequence comparisons and independent time exclusions separate. */
+    public DeletionBounds findDeletionBoundsForUpdate(String sourceId, String scope) {
+        var orders = findDeletionOrdersForUpdate(sourceId, scope);
+        if (orders.isEmpty()) {
+            return new DeletionBounds(orders, null);
+        }
+        // The same scope is ordered by its reliable sequence even when the device clock goes back.
+        String query = "SELECT confirmed_at FROM tb_event_subscription_clock WHERE source_id = ?"
+            + (scope == null ? "" : " AND sequence_scope <> ?")
+            + " ORDER BY confirmed_at DESC LIMIT 1" + forUpdateClause();
+        Object[] args = scope == null ? new Object[] {sourceId} : new Object[] {sourceId, scope};
+        var clock = jdbc.queryForList(query, String.class, args).stream().findFirst().orElse(null);
+        return new DeletionBounds(orders, clock);
+    }
+
+    private List<DeletionOrderRow> findDeletionOrdersForUpdate(String sourceId, String scope) {
+        var latest = jdbc.query(SELECT_DELETION + " ORDER BY source_version DESC LIMIT 1" + forUpdateClause(),
+            DELETION_MAPPER, sourceId);
+        if (latest.isEmpty() || Objects.equals(scope, latest.get(0).sequenceScope())) {
+            return latest;
+        }
+        var matching = jdbc.query(SELECT_DELETION + " AND sequence_scope = ?" + forUpdateClause(),
+            DELETION_MAPPER, sourceId, Objects.toString(scope, ""));
+        return matching.isEmpty() ? latest : List.of(latest.get(0), matching.get(0));
+    }
+
+    /** One retained bound per property and scope. No credential, observation body or user data is copied. */
+    public int writeDeletionOrder(String sourceId, DeletionOrderRow next, Long previousVersion) {
+        String scope = Objects.toString(next.sequenceScope(), "");
+        int writes = replaceDeletionOrder(sourceId, scope, next, previousVersion);
+        if (writes != 1 || next.lastOrderAt() == null) {
+            return writes;
+        }
+        // A later untimed or clock-regressed sequence cannot erase an earlier confirmed exclusion.
+        var clock = jdbc.queryForList("SELECT confirmed_at FROM tb_event_subscription_clock "
+            + "WHERE source_id = ? AND sequence_scope = ?" + forUpdateClause(), String.class, sourceId, scope);
+        if (clock.isEmpty()) {
+            return executeWriteUpdate("""
+                INSERT INTO tb_event_subscription_clock (source_id, sequence_scope, confirmed_at, source_version)
+                VALUES (?, ?, ?, ?)
+                """, sourceId, scope, next.lastOrderAt(), next.sourceVersion());
+        }
+        if (clock.get(0).compareTo(next.lastOrderAt()) >= 0) {
+            return writes;
+        }
+        return executeWriteUpdate("""
+            UPDATE tb_event_subscription_clock SET confirmed_at = ?, source_version = ?
+            WHERE source_id = ? AND sequence_scope = ? AND confirmed_at = ? AND source_version < ?
+            """, next.lastOrderAt(), next.sourceVersion(), sourceId, scope, clock.get(0), next.sourceVersion());
+    }
+
+    private int replaceDeletionOrder(String sourceId, String scope, DeletionOrderRow next, Long previousVersion) {
+        if (previousVersion == null) {
+            return executeWriteUpdate("""
+                INSERT INTO tb_event_subscription_deletion
+                    (source_id, sequence_scope, last_sequence, last_order_at, source_version)
+                VALUES (?, ?, ?, ?, ?)
+                """, sourceId, scope, next.lastSequence(), next.lastOrderAt(), next.sourceVersion());
+        }
+        return executeWriteUpdate("""
+            UPDATE tb_event_subscription_deletion SET last_sequence = ?, last_order_at = ?, source_version = ?
+            WHERE source_id = ? AND sequence_scope = ? AND source_version = ? AND source_version < ?
+            """, next.lastSequence(), next.lastOrderAt(), next.sourceVersion(), sourceId, scope,
+            previousVersion, next.sourceVersion());
     }
 
     public int insertSource(EventSourceStateRow row) {
@@ -386,6 +506,11 @@ public class DeviceEventStore {
             SELECT_EVENT + " WHERE e.source_id = ? AND e.active_slot = 1" + forUpdateClause(),
             EVENT_MAPPER, sourceId
         ).stream().findFirst();
+    }
+
+    public boolean hasUnknownEventForUpdate(String sourceId) {
+        return !jdbc.query("SELECT e.event_id FROM tb_event e WHERE e.source_id = ? AND e.status = 'UNKNOWN' LIMIT 1"
+            + forUpdateClause(), (rs, rowNum) -> rs.getString(1), sourceId).isEmpty();
     }
 
     public List<EventRow> findEventsByCorrelationKeyForUpdate(String sourceId, String correlationKey) {
@@ -521,26 +646,28 @@ public class DeviceEventStore {
         appendScopeFilter(fromWhere, args, scope);
         appendOptionalFilters(fromWhere, args, query);
 
-        Long totalCount = jdbc.queryForObject("SELECT COUNT(*) " + fromWhere, Long.class, args.toArray());
-        long total = totalCount == null ? 0L : totalCount;
-        if (total == 0L) {
-            return new EventPageSlice(List.of(), 0L);
-        }
-
-        long offset = (long) (query.page() - 1) * query.size();
-        if (offset >= total) {
-            return new EventPageSlice(List.of(), total);
-        }
-
-        List<Object> pageArgs = new ArrayList<>(args.size() + 2);
-        pageArgs.addAll(args);
-        pageArgs.add(query.size());
-        pageArgs.add(offset);
-
-        String pageSql = "SELECT " + EVENT_COLUMNS_ALIASED + " " + fromWhere
-            + " ORDER BY e.search_at DESC, e.event_id DESC LIMIT ? OFFSET ?";
-        List<EventRow> items = jdbc.query(pageSql, EVENT_MAPPER, pageArgs.toArray());
-        return new EventPageSlice(items, total);
+        // One statement gives the count and keys the same read view, including on an empty last page.
+        // Materialize only the keys before LIMIT. Read the 28 event columns for the requested page only.
+        String sql = "WITH matching_events AS (SELECT e.event_id, e.search_at " + fromWhere + "), "
+            + "page_keys AS (SELECT event_id, search_at FROM matching_events "
+            + "ORDER BY search_at DESC, event_id DESC LIMIT ? OFFSET ?) "
+            + "SELECT " + EVENT_COLUMNS_ALIASED + ", totals.matched_count "
+            + "FROM (SELECT COUNT(*) AS matched_count FROM matching_events) totals "
+            + "LEFT JOIN page_keys k ON 1 = 1 LEFT JOIN tb_event e ON e.event_id = k.event_id "
+            + "ORDER BY k.search_at DESC, k.event_id DESC";
+        args.add(query.size());
+        args.add((long) (query.page() - 1) * query.size());
+        return jdbc.query(sql, rs -> {
+            List<EventRow> items = new ArrayList<>();
+            long total = 0L;
+            while (rs.next()) {
+                total = rs.getLong("matched_count");
+                if (rs.getString(1) != null) {
+                    items.add(mapEventRow(rs, 0));
+                }
+            }
+            return new EventPageSlice(items, total);
+        }, args.toArray());
     }
 
     // -------------------------------------------------------------------------

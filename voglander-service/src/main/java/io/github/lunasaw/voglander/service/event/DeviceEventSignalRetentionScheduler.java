@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.Objects;
+import java.util.Optional;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -25,7 +26,7 @@ import lombok.extern.slf4j.Slf4j;
  * Never runs immediately at application startup ({@code initialDelayString} matches interval).
  * In Redis mode ({@code sse.type=redis}), acquires raw business key
  * {@code voglander:event:signal-retention} outside the batch loop, renews the lease across
- * batches when elapsed exceeds half TTL, and releases explicitly in {@code finally}.
+ * batches before starting another batch, and releases explicitly in {@code finally}.
  * Never deletes rows and never emits SSE notifications.
  */
 @Slf4j
@@ -40,6 +41,7 @@ public class DeviceEventSignalRetentionScheduler {
         COMPLETED,
         PAUSED_UNSET,
         INVALID_CONFIG,
+        SKIPPED_UNSAFE_DEPLOYMENT,
         SKIPPED_LOCK_CONTENTION,
         SKIPPED_REDIS_UNAVAILABLE,
         STOPPED_LEASE_LOST
@@ -64,12 +66,22 @@ public class DeviceEventSignalRetentionScheduler {
     private final RedisLockUtil redisLockUtil;
     private final boolean redisMode;
     private final Clock clock;
+    private final boolean singleNode;
 
     @Autowired
     public DeviceEventSignalRetentionScheduler(DeviceEventRetentionManager retentionManager,
                                                DeviceEventRetentionProperties properties,
-                                               @Autowired(required = false) RedisLockUtil redisLockUtil,
-                                               @Value("${sse.type:local}") String sseType) {
+                                               Optional<RedisLockUtil> redisLockUtil,
+                                               @Value("${sse.type:local}") String sseType,
+                                               @Value("${voglander.event.deployment-mode:single-node}") String deploymentMode) {
+        this(retentionManager, properties, redisLockUtil.orElse(null), "redis".equalsIgnoreCase(sseType),
+            Clock.systemUTC(), "single-node".equalsIgnoreCase(deploymentMode));
+    }
+
+    public DeviceEventSignalRetentionScheduler(DeviceEventRetentionManager retentionManager,
+                                               DeviceEventRetentionProperties properties,
+                                               RedisLockUtil redisLockUtil,
+                                               String sseType) {
         this(retentionManager, properties, redisLockUtil, "redis".equalsIgnoreCase(sseType), Clock.systemUTC());
     }
 
@@ -78,6 +90,16 @@ public class DeviceEventSignalRetentionScheduler {
                                                RedisLockUtil redisLockUtil,
                                                boolean redisMode,
                                                Clock clock) {
+        this(retentionManager, properties, redisLockUtil, redisMode, clock, true);
+    }
+
+    private DeviceEventSignalRetentionScheduler(DeviceEventRetentionManager retentionManager,
+                                                DeviceEventRetentionProperties properties,
+                                                RedisLockUtil redisLockUtil,
+                                                boolean redisMode,
+                                                Clock clock,
+                                                boolean singleNode) {
+        this.singleNode = singleNode;
         this.retentionManager = Objects.requireNonNull(retentionManager, "retentionManager must not be null");
         this.properties = Objects.requireNonNull(properties, "properties must not be null");
         this.redisLockUtil = redisLockUtil;
@@ -140,6 +162,10 @@ public class DeviceEventSignalRetentionScheduler {
         Duration maxDuration = properties.getSignalDetailRetentionMaxDuration();
 
         if (!redisMode) {
+            if (!singleNode) {
+                log.warn("Skipping event detail cleanup: multi-node deployment requires a Redis lease even with SSE disabled");
+                return RetentionRunResult.ofStatus(RunStatus.SKIPPED_UNSAFE_DEPLOYMENT);
+            }
             return executeBatches(now, cutoff, batchSize, maxDuration, null, 0);
         }
 
@@ -164,9 +190,6 @@ public class DeviceEventSignalRetentionScheduler {
     private RetentionRunResult executeBatches(Instant now, Instant cutoff, int batchSize, Duration maxDuration,
                                               RedisLockUtil.WriteLock lock, int lockTtlSeconds) {
         Instant roundStarted = now;
-        Instant lastRenewAt = now;
-        long renewThresholdSeconds = Math.max(1L, lockTtlSeconds / 2L);
-
         int batchesExecuted = 0;
         int totalCleared = 0;
         int totalSkippedAlreadyCleared = 0;
@@ -196,14 +219,11 @@ public class DeviceEventSignalRetentionScheduler {
                 break;
             }
 
-            if (lock != null && Duration.between(lastRenewAt, afterBatch).toSeconds() >= renewThresholdSeconds) {
-                if (!lock.renew(lockTtlSeconds)) {
-                    log.warn("Lost Redis lock {} during device event signal-detail retention; stopping after committed batch",
-                        LOCK_KEY);
-                    finalStatus = RunStatus.STOPPED_LEASE_LOST;
-                    break;
-                }
-                lastRenewAt = afterBatch;
+            if (lock != null && !lock.renew(lockTtlSeconds)) {
+                log.warn("Lost Redis lock {} during device event signal-detail retention; stopping after committed batch",
+                    LOCK_KEY);
+                finalStatus = RunStatus.STOPPED_LEASE_LOST;
+                break;
             }
         }
 

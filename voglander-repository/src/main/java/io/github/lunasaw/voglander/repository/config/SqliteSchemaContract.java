@@ -30,11 +30,17 @@ final class SqliteSchemaContract {
     private static final String STORAGE_KEY = "1.0.46-recording-storage";
     private static final String EVENT_PREREQUISITES_KEY = "1.0.48-event-platform-prerequisites";
     private static final String DEVICE_EVENTS_KEY = "1.0.49-device-events";
+    private static final String SUBSCRIPTION_LEASE_KEY = "1.0.51-event-subscription-lease";
+    private static final String SUBSCRIPTION_DELETION_KEY = "1.0.52-event-subscription-deletion";
+    private static final String SUBSCRIPTION_CLOCK_KEY = "1.0.53-event-subscription-clock";
+    private static final String SUBSCRIPTION_SEQUENCE_KEY = "1.0.54-event-subscription-sequence";
     private static final Set<String> ADDITIVE_KEYS = Set.of(PAIR_KEY, IPTV_KEY, DEVICE_EXPORT_KEY, ARCHIVE_KEY, PLAN_KEY,
-        STORAGE_KEY, EVENT_PREREQUISITES_KEY, DEVICE_EVENTS_KEY);
+        STORAGE_KEY, EVENT_PREREQUISITES_KEY, DEVICE_EVENTS_KEY, SUBSCRIPTION_LEASE_KEY, SUBSCRIPTION_DELETION_KEY,
+        SUBSCRIPTION_CLOCK_KEY, SUBSCRIPTION_SEQUENCE_KEY);
     private static final String PUSH_PROXY = "tb_push_proxy";
     private static final String PUSH_PROXY_INDEX = "uk_push_proxy_insert_token";
     private static final String ROLLBACK = "schema_migration_rollback";
+    private static final String EVENT_MENU_KEY = "1.0.50-device-event-menu";
     private static final String HISTORY = "schema_migration_history";
     private static final String STREAM_PROXY_LIFECYCLE = "tb_stream_proxy_lifecycle";
     private static final Set<String> TASK = Set.of("tb_biz_task", "tb_biz_task_execution", "tb_biz_task_event");
@@ -110,9 +116,22 @@ final class SqliteSchemaContract {
             var deviceEvents = AdditiveMigration.read(reference, DEVICE_EVENTS_KEY, EVENT_PREREQUISITES_KEY,
                 new ResourceDatabasePopulator(new ClassPathResource("db/migration/sqlite/1.0.49-device-events.sql")),
                 "tb_event_source_state", "tb_event", "tb_event_signal");
+            var subscriptionLease = AdditiveMigration.read(reference, SUBSCRIPTION_LEASE_KEY, DEVICE_EVENTS_KEY,
+                new ResourceDatabasePopulator(new ClassPathResource("db/migration/sqlite/1.0.51-event-subscription-lease.sql")),
+                "tb_event_subscription_lease");
+            var subscriptionDeletion = AdditiveMigration.read(reference, SUBSCRIPTION_DELETION_KEY, SUBSCRIPTION_LEASE_KEY,
+                new ResourceDatabasePopulator(new ClassPathResource("db/migration/sqlite/1.0.52-event-subscription-deletion.sql")),
+                "tb_event_subscription_deletion");
+            var subscriptionClock = AdditiveMigration.read(reference, SUBSCRIPTION_CLOCK_KEY, SUBSCRIPTION_DELETION_KEY,
+                new ResourceDatabasePopulator(new ClassPathResource("db/migration/sqlite/1.0.53-event-subscription-clock.sql")),
+                "tb_event_subscription_clock");
+            var subscriptionSequence = AdditiveMigration.read(reference, SUBSCRIPTION_SEQUENCE_KEY, SUBSCRIPTION_CLOCK_KEY,
+                new ResourceDatabasePopulator(new ClassPathResource("db/migration/sqlite/1.0.54-event-subscription-sequence.sql")),
+                "tb_event_subscription_sequence");
             return new SqliteSchemaContract(tables, Table.read(reference, STREAM_PROXY_LIFECYCLE), streamProxyTriggers(reference),
                 Table.read(reference, PUSH_PROXY), pushProxyTriggers(reference),
-                List.of(pair, iptv, deviceExport, archives, plans, storage, eventPrerequisites, deviceEvents));
+                List.of(pair, iptv, deviceExport, archives, plans, storage, eventPrerequisites, deviceEvents,
+                    subscriptionLease, subscriptionDeletion, subscriptionClock, subscriptionSequence));
         }
     }
 
@@ -409,6 +428,27 @@ final class SqliteSchemaContract {
         return triggers;
     }
 
+    /** Data only. A recorded migration must never restore a later manual revocation. */
+    boolean migrateDeviceEventMenu(Connection connection) throws SQLException {
+        var history = migrationKeys(connection, tables(connection));
+        if (history.contains(EVENT_MENU_KEY)) {
+            return false;
+        }
+        if (!history.contains(DEVICE_EVENTS_KEY)) {
+            throw incompatible(HISTORY + " 缺少 " + DEVICE_EVENTS_KEY);
+        }
+        try {
+            new ResourceDatabasePopulator(new ClassPathResource("db/migration/sqlite/" + EVENT_MENU_KEY + ".sql"))
+                .populate(connection);
+        } catch (RuntimeException failure) {
+            throw new IllegalStateException("设备事件菜单升级失败，检查目录、路径、组件、启用状态、ID 和角色关联冲突", failure);
+        }
+        if (!migrationKeys(connection, tables(connection)).contains(EVENT_MENU_KEY)) {
+            throw incompatible(HISTORY + " 未能登记 " + EVENT_MENU_KEY);
+        }
+        return true;
+    }
+
     private static int recordMigration(Connection connection, String key) throws SQLException {
         try (var insert = connection.prepareStatement("""
             INSERT INTO schema_migration_history(migration_key, applied_at)
@@ -480,7 +520,8 @@ final class SqliteSchemaContract {
                 String key = rows.getString(1);
                 if ((!SqliteBusinessTaskSchemaMigrator.MIGRATION_KEY.equals(key)
                     && !SqliteImageSchemaMigrator.MIGRATION_KEY.equals(key) && !RUNTIME_KEY.equals(key)
-                    && !STREAM_PROXY_KEY.equals(key) && !PUSH_PROXY_KEY.equals(key) && (key == null || !ADDITIVE_KEYS.contains(key)))
+                    && !STREAM_PROXY_KEY.equals(key) && !PUSH_PROXY_KEY.equals(key)
+                    && !EVENT_MENU_KEY.equals(key) && (key == null || !ADDITIVE_KEYS.contains(key)))
                     || rows.getString(2) == null || !keys.add(key)) {
                     throw incompatible(HISTORY + " 存在未知或无效迁移记录");
                 }

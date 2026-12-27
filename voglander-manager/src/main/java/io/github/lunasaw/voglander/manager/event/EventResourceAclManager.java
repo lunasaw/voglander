@@ -1,14 +1,16 @@
 package io.github.lunasaw.voglander.manager.event;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import io.github.lunasaw.voglander.client.service.event.EventResourceAuthorizer;
@@ -48,6 +50,9 @@ public class EventResourceAclManager implements EventResourceAuthorizer {
     private final Clock clock;
 
     @Autowired
+    private EventRegistrationIdentityManager registrations;
+
+    @Autowired
     public EventResourceAclManager(EventResourceAclStore aclStore,
                                    UserService userService,
                                    UserManager userManager) {
@@ -73,6 +78,18 @@ public class EventResourceAclManager implements EventResourceAuthorizer {
     @Transactional(rollbackFor = Exception.class)
     public String grant(PrincipalType principalType, long principalId, String siteId, ScopeType scopeType,
                         String registrationId, String channelRegistrationId, Effect effect) {
+        validateRule(principalType, principalId, siteId, scopeType, registrationId, channelRegistrationId, effect);
+        if (!servesSite(siteId)) {
+            throw new IllegalStateException("SITE_MISMATCH");
+        }
+        AclRuleRow existing = aclStore.findByUniqueKey(
+            principalType.name(), principalId, siteId, scopeType.name(), registrationId, channelRegistrationId).orElse(null);
+        return grant(aclStore, clock, principalType, principalId, siteId, scopeType, registrationId,
+            channelRegistrationId, effect, existing);
+    }
+
+    static void validateRule(PrincipalType principalType, long principalId, String siteId, ScopeType scopeType,
+                             String registrationId, String channelRegistrationId, Effect effect) {
         Objects.requireNonNull(principalType, "principalType must not be null");
         Objects.requireNonNull(scopeType, "scopeType must not be null");
         Objects.requireNonNull(effect, "effect must not be null");
@@ -83,23 +100,36 @@ public class EventResourceAclManager implements EventResourceAuthorizer {
             throw new IllegalArgumentException("Invalid siteId");
         }
         validateScope(scopeType, registrationId, channelRegistrationId);
+    }
 
-        String now = EventUtcTimestamps.format(clock.instant());
-        Optional<AclRuleRow> existing = aclStore.findByUniqueKey(
-            principalType.name(), principalId, siteId, scopeType.name(), registrationId, channelRegistrationId);
-        if (existing.isPresent()) {
-            String aclId = existing.get().aclId();
-            if (!existing.get().effect().equals(effect.name())) {
-                if (aclStore.updateEffect(aclId, effect.name(), now) != 1) {
-                    throw new IllegalStateException("Failed to update ACL rule effect");
+    /** Apply only to the version already inspected by the caller. Never turn a lost insert into an update. */
+    static String grant(EventResourceAclStore aclStore, Clock clock, PrincipalType principalType, long principalId,
+                        String siteId, ScopeType scopeType, String registrationId, String channelRegistrationId,
+                        Effect effect, AclRuleRow expected) {
+        validateRule(principalType, principalId, siteId, scopeType, registrationId, channelRegistrationId, effect);
+        Instant now = clock.instant();
+        if (expected != null) {
+            if (!expected.principalType().equals(principalType.name()) || expected.principalId() != principalId
+                    || !expected.siteId().equals(siteId) || !expected.scopeType().equals(scopeType.name())
+                    || !Objects.equals(expected.registrationId(), registrationId)
+                    || !Objects.equals(expected.channelRegistrationId(), channelRegistrationId)) {
+                throw new IllegalArgumentException("ACL target mismatch");
+            }
+            if (!expected.effect().equals(effect.name())) {
+                // Keep the version strictly monotone even on a coarse clock or a backward wall-clock step.
+                Instant previous = Instant.parse(expected.updatedAt());
+                String next = EventUtcTimestamps.format(now.isAfter(previous) ? now : previous.plusNanos(1));
+                if (aclStore.updateEffect(expected, effect.name(), next) != 1) {
+                    throw new IllegalStateException("ACL version conflict");
                 }
             }
-            return aclId;
+            return expected.aclId();
         }
         String aclId = EventUtcTimestamps.newId32();
+        String timestamp = EventUtcTimestamps.format(now);
         AclRuleRow row = new AclRuleRow(
             aclId, principalType.name(), principalId, siteId, scopeType.name(),
-            registrationId, channelRegistrationId, effect.name(), now, now
+            registrationId, channelRegistrationId, effect.name(), timestamp, timestamp
         );
         if (aclStore.insert(row) != 1) {
             throw new IllegalStateException("Failed to insert ACL rule");
@@ -112,7 +142,12 @@ public class EventResourceAclManager implements EventResourceAuthorizer {
         if (!EventUtcTimestamps.isValidId32(aclId)) {
             throw new IllegalArgumentException("aclId must be a 32-char lowercase hex ID");
         }
-        return aclStore.deleteById(aclId) > 0;
+        return aclStore.findById(aclId).filter(row -> servesSite(row.siteId()))
+            .map(row -> revoke(aclStore, row)).orElse(false);
+    }
+
+    static boolean revoke(EventResourceAclStore aclStore, AclRuleRow expected) {
+        return aclStore.deleteIfUnchanged(expected) == 1;
     }
 
     @Override
@@ -121,17 +156,29 @@ public class EventResourceAclManager implements EventResourceAuthorizer {
     }
 
     @Override
-    public Decision authorize(SessionPrincipal principal, String requiredPermission, ResourceTarget target) {
+    public boolean hasActivePermission(SessionPrincipal principal, String requiredPermission) {
+        return authorizedUser(principal, requiredPermission) != null;
+    }
+
+    private UserDTO authorizedUser(SessionPrincipal principal, String requiredPermission) {
         UserDTO user = resolveActiveSessionUser(principal);
+        if (user == null || requiredPermission == null || requiredPermission.isBlank()
+                || !userManager.hasActiveRolePermission(principal.userId(), requiredPermission)) {
+            return null;
+        }
+        return user;
+    }
+
+    // A frame must see one committed set of session, function, user and role rules across all batches.
+    @Override
+    @Transactional(readOnly = true, propagation = Propagation.REQUIRES_NEW, isolation = Isolation.REPEATABLE_READ)
+    public Decision authorize(SessionPrincipal principal, String requiredPermission, ResourceTarget target) {
+        UserDTO user = authorizedUser(principal, requiredPermission);
         if (user == null) {
             return Decision.DENY;
         }
-        if (requiredPermission == null || requiredPermission.isBlank()
-                || !userManager.hasActiveRolePermission(principal.userId(), requiredPermission)) {
-            return Decision.DENY;
-        }
         if (target == null
-                || !EventPlatformProperties.isValidSiteId(target.siteId())
+                || !servesSite(target.siteId())
                 || !EventUtcTimestamps.isValidId32(target.registrationId())
                 || (target.channelRegistrationId() != null && !EventUtcTimestamps.isValidId32(target.channelRegistrationId()))) {
             return Decision.DENY;
@@ -157,23 +204,22 @@ public class EventResourceAclManager implements EventResourceAuthorizer {
         return allowed ? Decision.ALLOW : Decision.DENY;
     }
 
+    // Each HTTP recheck needs a fresh view, including when called from an existing transaction.
     @Override
+    @Transactional(readOnly = true, propagation = Propagation.REQUIRES_NEW, isolation = Isolation.REPEATABLE_READ)
     public AuthorizedScope resolveQueryScope(SessionPrincipal principal, String requiredPermission, String siteId) {
-        UserDTO user = resolveActiveSessionUser(principal);
-        if (user == null) {
-            return AuthorizedScope.denied(siteId);
-        }
-        if (requiredPermission == null || requiredPermission.isBlank()
-                || !userManager.hasActiveRolePermission(principal.userId(), requiredPermission)) {
-            return AuthorizedScope.denied(siteId);
-        }
-        if (!EventPlatformProperties.isValidSiteId(siteId)) {
+        UserDTO user = authorizedUser(principal, requiredPermission);
+        if (user == null || !servesSite(siteId)) {
             return AuthorizedScope.denied(siteId);
         }
 
         Set<Long> enabledRoleIds = enabledRoleIds(user);
         List<AclRuleRow> rules = aclStore.findAllForPrincipalsInSite(siteId, principal.userId(), enabledRoleIds);
 
+        return scopeForRules(siteId, rules);
+    }
+
+    static AuthorizedScope scopeForRules(String siteId, List<AclRuleRow> rules) {
         boolean siteAllow = false;
         Set<String> deniedRegs = new LinkedHashSet<>();
         Set<ChannelScope> deniedChannels = new LinkedHashSet<>();
@@ -234,6 +280,11 @@ public class EventResourceAclManager implements EventResourceAuthorizer {
         return new AuthorizedScope(ScopeMode.SCOPED, siteId, allowedRegs, allowedChannels, deniedRegs, deniedChannels);
     }
 
+    private boolean servesSite(String siteId) {
+        return EventPlatformProperties.isValidSiteId(siteId)
+            && (registrations == null || registrations.currentSiteId().filter(siteId::equals).isPresent());
+    }
+
     private UserDTO resolveActiveSessionUser(SessionPrincipal principal) {
         if (principal == null
                 || principal.userId() < 1
@@ -244,7 +295,7 @@ public class EventResourceAclManager implements EventResourceAuthorizer {
             return null;
         }
         UserDTO user = userService.getUserBySession(principal.userId(), principal.sessionId());
-        if (user == null || !Integer.valueOf(1).equals(user.getStatus())) {
+        if (user == null || !Objects.equals(user.getId(), principal.userId()) || !Integer.valueOf(1).equals(user.getStatus())) {
             return null;
         }
         return user;

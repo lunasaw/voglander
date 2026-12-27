@@ -12,6 +12,7 @@ import io.github.lunasaw.voglander.manager.assembler.DeviceChannelAssembler;
 import io.github.lunasaw.voglander.manager.cache.DeviceChannelCacheKey;
 import io.github.lunasaw.voglander.manager.domaon.dto.DeviceChannelDTO;
 import io.github.lunasaw.voglander.manager.domaon.dto.DeviceDTO;
+import io.github.lunasaw.voglander.manager.event.EventAssetIdentity;
 import io.github.lunasaw.voglander.manager.event.EventRegistrationIdentityManager;
 import io.github.lunasaw.voglander.manager.service.DeviceChannelService;
 import io.github.lunasaw.voglander.repository.cache.redis.RedisCache;
@@ -393,6 +394,10 @@ public class DeviceChannelManager {
         }
 
         DeviceChannelDO deviceChannelDO = DeviceChannelAssembler.toLegacyEntity(deviceChannelDTO);
+        if (deviceChannelDTO.getExtendInfo() == null) {
+            // 只更新传入的字段，避免旧版转换器的 JSON null 文本覆盖已存通道信息。
+            deviceChannelDO.setExtend(null);
+        }
         deviceChannelDO.setUpdateTime(LocalDateTime.now());
 
         // 调用统一入口方法
@@ -454,7 +459,7 @@ public class DeviceChannelManager {
             }
 
             if (result) {
-                if (hasConfiguredSite()) {
+                if (eventRegistrations != null) {
                     String effectiveDeviceId = deviceChannelDO.getDeviceId() != null
                         ? deviceChannelDO.getDeviceId() : (existingChannel != null ? existingChannel.getDeviceId() : null);
                     String effectiveChannelId = deviceChannelDO.getChannelId() != null
@@ -740,7 +745,7 @@ public class DeviceChannelManager {
             if (!success) {
                 throw new ServiceException(ServiceExceptionEnum.CHANNEL_OPERATION_FAILED, "数据库更新失败");
             }
-            if (hasConfiguredSite()) {
+            if (eventRegistrations != null) {
                 String effectiveDeviceId = updateDO.getDeviceId() != null ? updateDO.getDeviceId() : existingRecord.getDeviceId();
                 String effectiveChannelId = updateDO.getChannelId() != null ? updateDO.getChannelId() : existingRecord.getChannelId();
                 if (!Objects.equals(existingRecord.getDeviceId(), effectiveDeviceId)
@@ -1379,11 +1384,11 @@ public class DeviceChannelManager {
             return;
         }
         eventRegistrations.syncChannelRegistrationForDeviceIfConfigured(
-            deviceId, channelId, EventRegistrationIdentityManager.fingerprint(deviceId, channelId));
+            deviceId, channelId, EventAssetIdentity.channelFingerprint(deviceId, channelId));
     }
 
     private void markEventChannelDeleted(String deviceId, String channelId) {
-        if (!hasConfiguredSite() || deviceId == null || channelId == null) {
+        if (eventRegistrations == null || deviceId == null || channelId == null) {
             return;
         }
         eventRegistrations.markChannelDeletedForDeviceIfConfigured(deviceId, channelId);

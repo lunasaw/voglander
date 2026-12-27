@@ -5,6 +5,8 @@ import io.github.lunasaw.voglander.repository.onvif.OnvifCredentialStore;
 import io.github.lunasaw.voglander.repository.onvif.OnvifCredentialStore.RuleRow;
 import io.github.lunasaw.voglander.repository.onvif.OnvifCredentialStore.SealedRow;
 import io.github.lunasaw.voglander.repository.onvif.OnvifCredentialStore.TrustRow;
+import java.net.URI;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -45,22 +47,25 @@ public class OnvifCredentialManager {
         var row = new SealedRow(new RuleRow(rule.id(), rule.label(), rule.node(), rule.cidr(), rule.vendor()),
             sealed.account(), sealed.password());
         transaction.executeWithoutResult(status -> {
-            Optional<SealedRow> previous = (!create && hasConfiguredSite()) ? store.find(rule.id()) : Optional.empty();
+            List<RuleRow> before = eventRegistrations == null ? List.of() : store.lockRulesForChange(rule.id(), rule.node());
+            Optional<SealedRow> previous = !create && eventRegistrations != null ? store.find(rule.id(), true) : Optional.empty();
             // Legacy edits already checked existence on read. A no-op update may report zero affected rows.
             int affected = create ? store.insert(row) : store.update(row);
             if (affected != 1 && affected != 0) throw new IllegalStateException("Unexpected ONVIF rule count");
-            if (affected == 1 && hasConfiguredSite()
-                    && (create || (previous.isPresent() && credentialIdentityChanged(previous.get(), row)))) {
-                eventRegistrations.rotateActiveDevicesByProtocolIfConfigured(EventRegistrationIdentityManager.PROTOCOL_ONVIF);
+            if (affected == 1 && eventRegistrations != null
+                    && (create || previous.filter(old -> credentialIdentityChanged(old, row)).isPresent())) {
+                invalidateRuleBindings(before, previous.map(SealedRow::rule).orElse(null), row.rule());
             }
         });
     }
 
     public boolean delete(String id) {
         return Boolean.TRUE.equals(transaction.execute(status -> {
+            List<RuleRow> before = eventRegistrations == null ? List.of() : store.lockRulesForChange(id, null);
+            var previous = eventRegistrations == null ? Optional.<SealedRow>empty() : store.find(id, true);
             boolean deleted = store.delete(id) == 1;
-            if (deleted && hasConfiguredSite()) {
-                eventRegistrations.rotateActiveDevicesByProtocolIfConfigured(EventRegistrationIdentityManager.PROTOCOL_ONVIF);
+            if (deleted && previous.isPresent()) {
+                invalidateRuleBindings(before, previous.get().rule(), null);
             }
             return deleted;
         }));
@@ -74,7 +79,8 @@ public class OnvifCredentialManager {
     public void replaceTrust(Trust trust) {
         // REQUIRED also joins the transaction that enrolled the camera.
         transaction.executeWithoutResult(status -> {
-            Optional<TrustRow> previous = hasConfiguredSite() ? store.findTrustByCameraId(trust.cameraId()) : Optional.empty();
+            Optional<TrustRow> previous = eventRegistrations == null
+                ? Optional.empty() : store.findTrustByCameraId(trust.cameraId());
             int deleted = store.deleteTrust(trust.cameraId());
             if (deleted > 1 || store.insertTrust(new TrustRow(trust.cameraId(), trust.node(), trust.endpoint(),
                     trust.vendor(), trust.serial())) != 1) {
@@ -90,8 +96,33 @@ public class OnvifCredentialManager {
         });
     }
 
-    private boolean hasConfiguredSite() {
-        return eventRegistrations != null && eventRegistrations.currentSiteId().isPresent();
+    private void invalidateRuleBindings(List<RuleRow> before, RuleRow previous, RuleRow current) {
+        String id = previous == null ? current.id() : previous.id();
+        String oldNode = previous == null ? current.node() : previous.node();
+        String newNode = current == null ? oldNode : current.node();
+        var after = new ArrayList<>(before);
+        after.removeIf(row -> row.id().equals(id));
+        if (current != null) after.add(current);
+
+        // An added/deleted selector can displace a more general rule. An edit of the winner
+        // can replace its sealed credentials even when the same rule ID still wins.
+        for (var trust : store.lockTrusts(oldNode, newNode)) {
+            var former = selected(before, trust);
+            if (former.filter(id::equals).isPresent() || !former.equals(selected(after, trust))) {
+                eventRegistrations.rotateOnvifCredentialBinding(OnvifDeviceManager.assetDeviceId(trust.cameraId()),
+                    trust.node(), trust.endpoint());
+            }
+        }
+    }
+
+    private static Optional<String> selected(List<RuleRow> rules, TrustRow trust) {
+        var selectors = rules.stream().filter(rule -> trust.node().equals(rule.node()))
+            .map(rule -> new OnvifCredentialPolicy.Rule(rule.id(),
+                rule.cidr().isEmpty() ? null : OnvifCredentialPolicy.Range.parse(rule.cidr()),
+                OnvifCredentialPolicy.vendor(rule.vendor())))
+            .toList();
+        return OnvifCredentialPolicy.select(selectors, URI.create(trust.endpoint()).getHost(), trust.vendor())
+            .map(OnvifCredentialPolicy.Rule::id);
     }
 
     private static boolean credentialIdentityChanged(SealedRow previous, SealedRow current) {

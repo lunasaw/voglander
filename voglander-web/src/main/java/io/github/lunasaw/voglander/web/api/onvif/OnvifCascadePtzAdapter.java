@@ -1,6 +1,7 @@
 package io.github.lunasaw.voglander.web.api.onvif;
 
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeOnvifPtz;
+import io.github.lunasaw.voglander.manager.manager.OnvifCredentialPolicy;
 import io.github.lunasaw.voglander.manager.domaon.dto.cascade.CascadeChannelDTO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;

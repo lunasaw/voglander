@@ -35,6 +35,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.PreparedStatementCreator;
+import org.springframework.jdbc.core.PreparedStatementSetter;
+import org.springframework.jdbc.core.ResultSetExtractor;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DataSourceUtils;
@@ -91,6 +94,65 @@ class DeviceEventSchemaContractTest {
 
         jdbc = new JdbcTemplate(rawDataSource);
         store = new DeviceEventStore(jdbc);
+    }
+
+    @Test
+    void sqliteUsesExistingTimeDeviceAndChannelIndexesForTheActualAuthorizedStatement() {
+        List<String> plan = new ArrayList<>();
+        DeviceEventStore reader = new DeviceEventStore(new JdbcTemplate(rawDataSource) {
+            @Override
+            public <T> T query(String sql, ResultSetExtractor<T> extractor, Object... args) {
+                plan.clear();
+                plan.addAll(jdbc.query("EXPLAIN QUERY PLAN " + sql,
+                    (rs, rowNum) -> rs.getString("detail"), args));
+                return super.query(sql, extractor, args);
+            }
+        });
+        var scope = new AuthorizedScope(ScopeMode.ALL_IN_SITE, SITE_A, Set.of(), Set.of(), Set.of(), Set.of());
+        for (String index : List.of("ix_ev_time", "ix_ev_device", "ix_ev_channel")) {
+            var device = "ix_ev_time".equals(index) ? null : "device-1";
+            var channel = "ix_ev_channel".equals(index) ? "channel-1" : null;
+            var query = new EventPageQuery(SITE_A, scope, device, channel, null, null, null, null, T0, T2, 1, 20);
+            assertEquals(0L, reader.queryAuthorizedPage(query).total());
+            assertTrue(plan.stream().anyMatch(line -> line.contains(index)), () -> "expected " + index + " in " + plan);
+        }
+    }
+
+    @Test
+    void pageAndCountShareTheStatementWhenAnotherConnectionInsertsAfterTheFirstRead() {
+        String source = hex32("44");
+        store.executeInWriteTransaction(() -> {
+            store.insertSource(gbSource(source, SITE_A, "dev-1", null, hex32("11"), null, hex64("fa")));
+            store.insertEvent(gbEvent(hex32("22"), source, SITE_A, "dev-1", null, T0, T0));
+            return null;
+        });
+        AtomicInteger reads = new AtomicInteger();
+        DeviceEventStore reader = new DeviceEventStore(new JdbcTemplate(rawDataSource) {
+            @Override
+            public <R> R query(PreparedStatementCreator creator, PreparedStatementSetter setter,
+                                ResultSetExtractor<R> extractor) {
+                R rows = super.query(creator, setter, extractor);
+                if (reads.incrementAndGet() == 1) {
+                    store.executeInWriteTransaction(() -> {
+                        store.insertEvent(gbEvent(hex32("33"), source, SITE_A, "dev-1", null, T1, T1));
+                        return null;
+                    });
+                }
+                return rows;
+            }
+        });
+
+        AuthorizedScope all = new AuthorizedScope(ScopeMode.ALL_IN_SITE, SITE_A, Set.of(), Set.of(), Set.of(), Set.of());
+        EventPageSlice page = reader.queryAuthorizedPage(pageQuery(SITE_A, all, null, null, 1, 20));
+        assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM tb_event", Integer.class));
+        assertEquals(1L, page.total());
+        assertEquals(page.total(), page.items().size(), "another commit cannot split count and page");
+        assertEquals(1, reads.get());
+        assertEquals(hex32("22"), page.items().get(0).eventId());
+        EventPageSlice pastEnd = reader.queryAuthorizedPage(pageQuery(SITE_A, all, null, null, 3, 1));
+        assertEquals(2L, pastEnd.total());
+        assertTrue(pastEnd.items().isEmpty());
+        assertEquals(2, reads.get());
     }
 
     @Test
@@ -305,6 +367,25 @@ class DeviceEventSchemaContractTest {
         // Second simultaneous ACTIVE ONVIF event on same source must be rejected (uq_ev_active).
         assertThrows(DataAccessException.class, () -> store.insertEvent(
             onvifActiveEvent(hex32("e3"), srcOnvif, SITE_A, "dev-02", null, T1, "2", "scope-1")));
+
+        // These rows are identical to legal inputs except for the boolean or event revision being tested.
+        var sourceBefore = jdbc.queryForList("SELECT * FROM tb_event_source_state ORDER BY source_id");
+        var eventBefore = jdbc.queryForList("SELECT * FROM tb_event ORDER BY event_id");
+        var signalsBefore = jdbc.queryForList("SELECT * FROM tb_event_signal ORDER BY signal_id");
+        for (EventSignalRow invalid : List.of(
+                new EventSignalRow(hex32("b1"), srcOnvif, hex64("d5"), T1, "BASELINE", null, null,
+                    null, "SNAPSHOT", 2, ONVIF_ORIGINAL, T1, "1", null, null, "2", "scope-1", null),
+                new EventSignalRow(hex32("b2"), srcOnvif, hex64("d6"), T1, "CREATED", activeEv1, 2L,
+                    null, "ACTIVE", 1, ONVIF_ORIGINAL, T1, "1", null, null, "2", "scope-1", null),
+                new EventSignalRow(hex32("b3"), srcOnvif, hex64("d7"), T1, "UPDATED", activeEv1, 1L,
+                    null, "ACTIVE", 1, ONVIF_ORIGINAL, T1, "1", null, null, "2", "scope-1", null))) {
+            var error = assertThrows(DataAccessException.class, () -> store.insertSignal(invalid));
+            assertTrue(error.getMostSpecificCause().getMessage().contains(
+                "BASELINE".equals(invalid.outcome()) ? "ck_sg_detail" : "ck_sg_outcome"));
+            assertEquals(sourceBefore, jdbc.queryForList("SELECT * FROM tb_event_source_state ORDER BY source_id"));
+            assertEquals(eventBefore, jdbc.queryForList("SELECT * FROM tb_event ORDER BY event_id"));
+            assertEquals(signalsBefore, jdbc.queryForList("SELECT * FROM tb_event_signal ORDER BY signal_id"));
+        }
 
         // Signal with detail_cleared_at < received_at must be rejected (ck_sg_detail).
         String gbEv = hex32("e4");

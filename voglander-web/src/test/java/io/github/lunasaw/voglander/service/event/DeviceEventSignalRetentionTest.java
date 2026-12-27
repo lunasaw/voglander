@@ -42,6 +42,8 @@ import org.springframework.data.redis.serializer.RedisSerializer;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.boot.test.util.TestPropertyValues;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import io.github.lunasaw.voglander.common.anno.TechnicalScheduler;
@@ -100,6 +102,52 @@ class DeviceEventSignalRetentionTest {
                 baseTs, baseTs, baseTs, baseTs, null, null, null, null, null, "1", "scope-1", baseTs));
             return null;
         });
+    }
+
+    @Test
+    void disablingSseDoesNotPermitMultiNodeCleanupWithALocalBus() {
+        String id = hex32("6001");
+        insertFullOnvifSignal(id, hex64("6001"), formatUtc30(Instant.now().minus(10, ChronoUnit.DAYS)),
+            "OBSERVED", EV_ID, 1L, "10");
+        DeviceEventRetentionProperties props = new DeviceEventRetentionProperties();
+        props.setSignalDetailRetentionDays("7");
+        try (var context = new AnnotationConfigApplicationContext()) {
+            TestPropertyValues.of("voglander.event.deployment-mode=multi-node", "sse.type=local",
+                "voglander.event.sse.enabled=false").applyTo(context);
+            context.registerBean(DeviceEventRetentionManager.class, () -> retentionManager);
+            context.registerBean(DeviceEventRetentionProperties.class, () -> props);
+            context.getBeanFactory().registerSingleton("redisLockUtil", new FakeRawKeyRedis().lockUtil);
+            context.register(DeviceEventSignalRetentionScheduler.class);
+            context.refresh();
+            RetentionRunResult result = context.getBean(DeviceEventSignalRetentionScheduler.class).runOnce();
+            assertEquals(0, result.batchesExecuted());
+            assertNull(store.findSignalById(id).orElseThrow().detailClearedAt());
+        }
+    }
+
+    @Test
+    void lossOfLockImmediatelyAfterFirstCommitStopsEvenBeforeHalfTtl() {
+        String time = formatUtc30(NOW.minus(10, ChronoUnit.DAYS));
+        insertFullOnvifSignal(hex32("6002"), hex64("6002"), time, "OBSERVED", EV_ID, 1L, "11");
+        insertFullOnvifSignal(hex32("6003"), hex64("6003"), time, "OBSERVED", EV_ID, 1L, "12");
+        DeviceEventRetentionProperties props = new DeviceEventRetentionProperties();
+        props.setSignalDetailRetentionDays("7");
+        props.setSignalDetailRetentionBatchSize(1);
+        FakeRawKeyRedis redis = new FakeRawKeyRedis();
+        DeviceEventRetentionManager interrupted = new DeviceEventRetentionManager(store) {
+            @Override
+            public RetentionBatchResult clearSignalDetailsBatch(Instant now, Instant cutoff, int batchSize) {
+                RetentionBatchResult batch = super.clearSignalDetailsBatch(now, cutoff, batchSize);
+                redis.store.put(DeviceEventSignalRetentionScheduler.LOCK_KEY, "successor-node");
+                return batch;
+            }
+        };
+        RetentionRunResult result = new DeviceEventSignalRetentionScheduler(
+            interrupted, props, redis.lockUtil, true, Clock.fixed(NOW, ZoneOffset.UTC)).runOnce();
+        assertEquals(RunStatus.STOPPED_LEASE_LOST, result.status());
+        assertEquals(1, result.batchesExecuted());
+        assertEquals(1, result.totalCleared());
+        assertEquals("successor-node", redis.store.get(DeviceEventSignalRetentionScheduler.LOCK_KEY));
     }
 
     @Test

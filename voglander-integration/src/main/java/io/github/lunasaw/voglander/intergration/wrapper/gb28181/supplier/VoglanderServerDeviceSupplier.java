@@ -20,6 +20,7 @@ import org.springframework.stereotype.Component;
 import io.github.lunasaw.sip.common.entity.Device;
 import io.github.lunasaw.sip.common.entity.FromDevice;
 import io.github.lunasaw.sip.common.entity.ToDevice;
+import io.github.lunasaw.sip.common.service.RegistrationDecision;
 import io.github.lunasaw.sip.common.service.ServerDeviceSupplier;
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.config.properties.VoglanderSipServerProperties;
 import io.github.lunasaw.voglander.manager.manager.DeviceManager;
@@ -82,14 +83,18 @@ public class VoglanderServerDeviceSupplier implements ServerDeviceSupplier {
 
     @Override
     public boolean authenticate(String deviceId, SIPRequest request) {
+        return authenticateRegistration(deviceId, request) != RegistrationDecision.DENIED;
+    }
+
+    @Override
+    public RegistrationDecision authenticateRegistration(String deviceId, SIPRequest request) {
         String password = serverProperties.getPassword();
         if (password == null) {
-            // Do not alter deployments which have not opted into password validation.
-            return !serverProperties.isRequireRegistrationPassword();
+            return serverProperties.isRequireRegistrationPassword() ? RegistrationDecision.DENIED : RegistrationDecision.UNVERIFIED;
         }
         password = password.stripTrailing();
-        if (password.isEmpty()) return false;
-        return SipRegistrationDigest.matches(deviceId, request, password);
+        return !password.isEmpty() && SipRegistrationDigest.matches(deviceId, request, password)
+            ? RegistrationDecision.VERIFIED : RegistrationDecision.DENIED;
     }
 
     @Override

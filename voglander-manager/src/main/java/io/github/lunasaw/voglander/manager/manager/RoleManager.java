@@ -733,7 +733,7 @@ public class RoleManager {
      *
      * @param roleId 角色ID（可为null）
      */
-    private void clearRoleCache(Long roleId) {
+    void clearRoleCache(Long roleId) {
         clearCache(roleId, null, null);
     }
 

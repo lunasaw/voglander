@@ -1,5 +1,6 @@
 package io.github.lunasaw.voglander.web.api.onvif;
 
+import io.github.lunasaw.voglander.manager.manager.OnvifCredentialPolicy;
 import java.io.IOException;
 import java.net.URI;
 

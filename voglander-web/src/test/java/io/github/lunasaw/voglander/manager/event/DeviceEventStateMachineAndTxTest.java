@@ -2,10 +2,13 @@ package io.github.lunasaw.voglander.manager.event;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.spy;
@@ -39,9 +42,11 @@ import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.CannotCreateTransactionException;
 
 import io.github.lunasaw.voglander.client.domain.event.ActiveSubscription;
+import io.github.lunasaw.voglander.client.domain.event.SubscriptionWrite;
 import io.github.lunasaw.voglander.client.domain.event.DeviceEventDTO;
 import io.github.lunasaw.voglander.client.domain.event.DeviceEventPageDTO;
 import io.github.lunasaw.voglander.client.domain.event.DeviceEventQueryDTO;
@@ -107,6 +112,14 @@ class DeviceEventStateMachineAndTxTest {
     private static final class LeaseAwareRegistry implements EventSourceRegistry {
         private final EventRegistrationIdentityManager delegate;
         private final Map<String, ActiveSubscription> leases = new HashMap<>();
+        private final Map<String, String> approvedGbScopes = new HashMap<>();
+
+        @Override
+        public Optional<String> approvedGbNotificationScope(ResolvedEventSource source) {
+            return Optional.ofNullable(approvedGbScopes.get(source.registrationId()));
+        }
+
+        private final AtomicInteger lockedReads = new AtomicInteger();
         private ActiveSubscription wildcardLease;
 
         LeaseAwareRegistry(EventRegistrationIdentityManager delegate) {
@@ -138,8 +151,24 @@ class DeviceEventStateMachineAndTxTest {
         }
 
         @Override
+        public Optional<ResolvedEventSource> resolveEventSourceForUpdate(String deviceId, String channelId,
+                                                                        String registrationId, String channelRegistrationId) {
+            assertTrue(TransactionSynchronizationManager.isActualTransactionActive());
+            lockedReads.incrementAndGet();
+            return delegate.resolveEventSourceForUpdate(deviceId, channelId, registrationId, channelRegistrationId);
+        }
+
+        @Override
         public Optional<ResolvedEventSource> resolveCurrentEventSource(String protocol, String deviceId, String channelId) {
             return delegate.resolveCurrentEventSource(protocol, deviceId, channelId);
+        }
+
+        @Override
+        public Optional<SubscriptionWrite.Window> authorizeSubscription(SubscriptionWrite write) {
+            ActiveSubscription fixture = write.lookup() instanceof SubscriptionWrite.StoredSource stored
+                ? leases.getOrDefault(stored.sourceId(), wildcardLease) : wildcardLease;
+            return Optional.ofNullable(fixture).map(lease -> new SubscriptionWrite.Window(
+                lease.subscriptionEpoch(), write.processingTime(), lease.leaseExpiresAt()));
         }
 
         @Override
@@ -194,6 +223,123 @@ class DeviceEventStateMachineAndTxTest {
         gbChannelReg = regManager.syncChannelRegistration("GB28181", GB_DEV, GB_CH, "fp-gb-ch");
         regManager.syncDeviceRegistration("ONVIF", ONVIF_DEV, "fp-onvif-dev", ZoneId.of("UTC"));
         onvifChannelReg = regManager.syncChannelRegistration("ONVIF", ONVIF_DEV, ONVIF_CH, "fp-onvif-ch");
+    }
+
+    private DeviceSignal delayedObservation() {
+        return onvifSignal(DeviceEventCanonicalCodec.ONVIF_TOPIC_CELL_MOTION, "IsMotion",
+            List.of(new NameValuePair("Rule", "entrance")), DeviceSignalTypeEnum.ACTIVE, true, "Changed",
+            DeviceEventDedupStrategyEnum.ON1_SEQ, "10", "scope-ep1", "2026-12-25T09:59:57Z",
+            "2026-12-25T09:59:57.000000000Z", 1L, "sub-epoch-1", "movement", false);
+    }
+
+    @Test
+    void delayedObservationCannotEnterAtTheExactLeaseExpiryEvenIfReceivedEarlier() {
+        registry.setWildcardLease("sub-epoch-1", BASE_NOW);
+        var rejected = manager.ingest(delayedObservation());
+        assertEquals(DeviceSignalIngestResult.Status.REJECTED, rejected.status());
+        assertEquals(DeviceEventDiagnosticCode.STALE_SUBSCRIPTION, rejected.diagnosticCode());
+        for (String name : List.of("tb_event_source_state", "tb_event", "tb_event_signal")) {
+            assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM " + name, Integer.class));
+        }
+        assertTrue(committedEvents.isEmpty());
+    }
+
+    @Test
+    void unownedGapCannotCloseAnActiveObservationDuringTakeover() {
+        var initial = manager.ingest(delayedObservation());
+        assertEquals(DeviceSignalIngestResult.Status.ACCEPTED, initial.status());
+        registry.clearLeases();
+        var rejected = manager.recordGap(DeviceSignalGapControl.builder().siteId(SITE_ID)
+            .deviceId(ONVIF_DEV).channelId(ONVIF_CH).registrationId(onvifChannelReg.registrationId())
+            .channelRegistrationId(onvifChannelReg.channelRegistrationId()).authVersion(onvifChannelReg.authVersion())
+            .sourceId(initial.sourceId()).expectedCaptureEpoch(1L).subscriptionEpoch("sub-epoch-1")
+            .gapReason(DeviceEventGapReasonEnum.OFFLINE).gapAt("2026-12-25T10:00:00.000000000Z").build());
+        assertEquals(DeviceEventDiagnosticCode.STALE_SUBSCRIPTION, rejected.diagnosticCode());
+        assertEquals("ACTIVE", store.findEventById(initial.eventId()).orElseThrow().status());
+        assertEquals(1, committedEvents.size());
+    }
+
+    @Test
+    void concurrentSourceAndDedupInsertUseDriverUniqueCodeAndRetryOnlyTheirOwnTransaction() {
+        String received = "2026-12-25T10:00:00.000000000Z";
+        String occurred = "2026-12-25T17:59:58";
+        var first = manager.ingest(gbSignal(gbDeviceReg, "11", occurred, received));
+        assertEquals(DeviceSignalIngestResult.Status.ACCEPTED, first.status());
+        for (boolean sourceRace : new boolean[] {true, false}) {
+            var race = spy(store);
+            var reads = new AtomicInteger();
+            org.mockito.stubbing.Answer<Object> firstReadBeforeConcurrentCommit =
+                invocation -> reads.incrementAndGet() == 1 ? Optional.empty() : invocation.callRealMethod();
+            if (sourceRace) {
+                doAnswer(firstReadBeforeConcurrentCommit).when(race).findSourceByFingerprintForUpdate(any(), any());
+            } else {
+                doAnswer(firstReadBeforeConcurrentCommit).when(race).findSignalByDedupKey(any(), any());
+            }
+            var retrying = new DeviceEventManager(race, registry, stateMachine, codec, clockValidator, diagnostics,
+                event -> fail("duplicate publication"), Clock.fixed(BASE_NOW, ZoneOffset.UTC), 3, 10L, recordedBackoffs::add);
+            recordedBackoffs.clear();
+            var replay = retrying.ingest(gbSignal(gbDeviceReg, "11", occurred, received));
+            assertEquals(DeviceSignalIngestResult.Status.DUPLICATE, replay.status());
+            assertEquals(first.eventId(), replay.eventId());
+            assertEquals(List.of(10L), recordedBackoffs);
+            assertEquals(2, reads.get());
+            assertEquals(1L, replay.eventRevision());
+        }
+        assertEquals(1, committedEvents.size());
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM tb_event_source_state", Integer.class));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM tb_event", Integer.class));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM tb_event_signal", Integer.class));
+    }
+
+    @Test
+    void occupiedSignalPrimaryKeyExhaustsExactlyThreeRetriesAndRollsBackTheNewEvent() {
+        String id = "a".repeat(32);
+        String received = "2026-12-25T10:00:00.000000000Z";
+        String occurred = "2026-12-25T17:59:58";
+        var first = manager.ingest(gbSignalBuilder(gbDeviceReg, "1", occurred, received).signalId(id).build());
+        var second = manager.ingest(gbSignalBuilder(gbDeviceReg, "2", occurred, received).signalId(id).build());
+        assertEquals(DeviceSignalIngestResult.Status.ACCEPTED, first.status());
+        assertEquals(DeviceSignalIngestResult.Status.RETRYABLE_FAILURE, second.status());
+        assertEquals(List.of(10L, 20L, 40L), recordedBackoffs);
+        assertEquals(1, committedEvents.size());
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM tb_event_source_state", Integer.class));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM tb_event", Integer.class));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM tb_event_signal", Integer.class));
+        assertEquals(first.eventId(), store.findSignalById(id).orElseThrow().eventId());
+    }
+
+    @Test
+    void sqliteIntegrityClassAloneDoesNotMakeCheckNotNullOrForeignKeyRetryable() {
+        jdbc.execute("CREATE TABLE test_check (id INTEGER PRIMARY KEY, n INTEGER NOT NULL CHECK (n>0), "
+            + "ref TEXT REFERENCES tb_event(event_id))");
+        for (String row : List.of("(1,-1,NULL)", "(1,NULL,NULL)", "(1,1,'absent')")) {
+            var failure = assertThrows(org.springframework.dao.DataAccessException.class,
+                () -> store.executeInNewWriteTransaction(() -> jdbc.update("INSERT INTO test_check VALUES " + row)));
+            assertInstanceOf(org.sqlite.SQLiteException.class, failure.getMostSpecificCause());
+            assertEquals(19, ((java.sql.SQLException)failure.getMostSpecificCause()).getErrorCode());
+            assertFalse(DeviceEventManager.isRetryableConcurrencyError(failure));
+        }
+    }
+
+    @Test
+    void transportExpiryOrEmergencyDisableBeforeCommitRollsBackAndNeverAnnounces() {
+        var checks = new AtomicInteger();
+        DeviceSignal signal = gbSignal(gbChannelReg, "9881", "2026-12-25T17:59:58", "2026-12-25T10:00:00.000000000Z");
+        var result = manager.ingestWhileCurrent(signal, () -> checks.incrementAndGet() == 1);
+        assertEquals(DeviceSignalIngestResult.Status.REJECTED, result.status());
+        assertEquals(DeviceEventDiagnosticCode.SOURCE_DRIFT, result.diagnosticCode());
+        assertTrue(committedEvents.isEmpty());
+        assertEquals(DeviceSignalIngestResult.Status.ACCEPTED, manager.ingest(signal).status());
+        assertEquals(1, committedEvents.size());
+    }
+
+    @Test
+    void firstWriteAndReplayFenceTheRegistrationInsideTheirOwnTransactions() {
+        DeviceSignal signal = gbSignal(gbChannelReg, "1001", "2026-12-25T17:59:58", "2026-12-25T10:00:00.000000000Z");
+        assertEquals(DeviceSignalIngestResult.Status.ACCEPTED, manager.ingest(signal).status());
+        assertEquals(1, registry.lockedReads.get());
+        assertEquals(DeviceSignalIngestResult.Status.DUPLICATE, manager.ingest(signal).status());
+        assertEquals(2, registry.lockedReads.get());
     }
 
     @Test
@@ -256,6 +402,14 @@ class DeviceEventStateMachineAndTxTest {
         assertEquals(threads - 1, duplicateCount);
         assertNotNull(eventId);
         assertEquals(3, committedEvents.size());
+        var committed = committedEvents.get(2);
+        assertEquals(eventId, committed.eventId());
+        for (var future : futures) {
+            var response = future.get();
+            assertEquals(eventId, response.eventId());
+            assertEquals(committed.sourceId(), response.sourceId());
+            assertEquals(1L, response.eventRevision());
+        }
     }
 
     @Test
@@ -482,7 +636,7 @@ class DeviceEventStateMachineAndTxTest {
             .deviceId(ONVIF_DEV).channelId(ONVIF_CH)
             .registrationId(onvifChannelReg.registrationId()).channelRegistrationId(onvifChannelReg.channelRegistrationId())
             .authVersion(onvifChannelReg.authVersion())
-            .sourceId(sourceId).expectedCaptureEpoch(1L)
+            .sourceId(sourceId).expectedCaptureEpoch(1L).subscriptionEpoch("sub-epoch-1")
             .gapReason(DeviceEventGapReasonEnum.OFFLINE)
             .gapAt("2026-12-25T10:00:05.000000000Z")
             .build();
@@ -583,7 +737,7 @@ class DeviceEventStateMachineAndTxTest {
             .deviceId(ONVIF_DEV).channelId(ONVIF_CH)
             .registrationId(onvifChannelReg.registrationId()).channelRegistrationId(onvifChannelReg.channelRegistrationId())
             .authVersion(onvifChannelReg.authVersion())
-            .sourceId(c1.sourceId()).expectedCaptureEpoch(1L)
+            .sourceId(c1.sourceId()).expectedCaptureEpoch(1L).subscriptionEpoch("sub-epoch-1")
             .gapReason(DeviceEventGapReasonEnum.OBSERVATION_GAP)
             .gapAt("2026-12-25T10:00:02.000000000Z").build());
         registry.setLease(c1.sourceId(), "sub-epoch-e20", BASE_NOW.plusSeconds(3600));
@@ -615,7 +769,7 @@ class DeviceEventStateMachineAndTxTest {
             .deviceId(ONVIF_DEV).channelId(ONVIF_CH)
             .registrationId(onvifChannelReg.registrationId()).channelRegistrationId(onvifChannelReg.channelRegistrationId())
             .authVersion(onvifChannelReg.authVersion())
-            .sourceId(c2.sourceId()).expectedCaptureEpoch(1L)
+            .sourceId(c2.sourceId()).expectedCaptureEpoch(1L).subscriptionEpoch("sub-epoch-1")
             .gapReason(DeviceEventGapReasonEnum.OBSERVATION_GAP)
             .gapAt("2026-12-25T10:00:02.000000000Z").build());
         registry.setLease(c2.sourceId(), "sub-epoch-e20b", BASE_NOW.plusSeconds(3600));
@@ -692,6 +846,12 @@ class DeviceEventStateMachineAndTxTest {
             .topicLocalPath("Notify.Alarm")
             .gbPacketDeviceId(GB_DEV).gbSn("3002").gbAlarmMethod("5").gbAlarmType("2")
             .build();
+        assertEquals(DeviceSignalIngestResult.Status.REJECTED, manager.ingest(gbId1).status(),
+            "a first packet cannot select id1 for an unapproved adapter");
+        registry.approvedGbScopes.put(gbDeviceReg.registrationId(), "other-scope");
+        assertEquals(DeviceSignalIngestResult.Status.REJECTED, manager.ingest(gbId1).status(),
+            "notification scope must be attested by this registration");
+        registry.approvedGbScopes.put(gbDeviceReg.registrationId(), "gw-id1");
         DeviceSignalIngestResult id1Res = manager.ingest(gbId1);
         assertEquals(DeviceSignalIngestResult.Status.ACCEPTED, id1Res.status());
         assertEquals(DeviceEventDiagnosticCode.UNTRUSTED_DEVICE_TIME, id1Res.diagnosticCode());
@@ -928,7 +1088,7 @@ class DeviceEventStateMachineAndTxTest {
             .deviceId(ONVIF_DEV).channelId(ONVIF_CH)
             .registrationId(onvifChannelReg.registrationId()).channelRegistrationId(onvifChannelReg.channelRegistrationId())
             .authVersion(onvifChannelReg.authVersion())
-            .sourceId(sourceId).expectedCaptureEpoch(1L)
+            .sourceId(sourceId).expectedCaptureEpoch(1L).subscriptionEpoch("sub-epoch-1")
             .gapReason(DeviceEventGapReasonEnum.OBSERVATION_GAP)
             .gapAt("2026-12-25T10:00:02.000000000Z").build());
         registry.setLease(sourceId, "sub-epoch-2", BASE_NOW.plusSeconds(3600));
@@ -1135,6 +1295,10 @@ class DeviceEventStateMachineAndTxTest {
     // -------------------------------------------------------------------------
 
     private DeviceSignal gbSignal(ResolvedEventSource reg, String sn, String rawAlarmTime, String receivedAt) {
+        return gbSignalBuilder(reg, sn, rawAlarmTime, receivedAt).build();
+    }
+
+    private DeviceSignal.Builder gbSignalBuilder(ResolvedEventSource reg, String sn, String rawAlarmTime, String receivedAt) {
         return DeviceSignal.builder()
             .protocol(DeviceEventProtocolEnum.GB28181)
             .siteId(reg.siteId())
@@ -1157,8 +1321,7 @@ class DeviceEventStateMachineAndTxTest {
             .gbSn(sn)
             .gbAlarmMethod("5")
             .gbAlarmType("2")
-            .sourceLevel("1")
-            .build();
+            .sourceLevel("1");
     }
 
     private DeviceSignal onvifSignal(String topicLocalPath,

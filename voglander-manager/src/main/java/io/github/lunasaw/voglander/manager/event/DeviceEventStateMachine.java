@@ -5,6 +5,7 @@ import java.util.Objects;
 
 import org.springframework.stereotype.Component;
 
+import io.github.lunasaw.voglander.client.domain.event.SubscriptionPermit;
 import io.github.lunasaw.voglander.common.enums.event.DeviceEventDedupStrategyEnum;
 import io.github.lunasaw.voglander.common.enums.event.DeviceEventDiagnosticCode;
 import io.github.lunasaw.voglander.common.enums.event.DeviceEventGapReasonEnum;
@@ -14,6 +15,7 @@ import io.github.lunasaw.voglander.common.enums.event.DeviceEventSignalOutcomeEn
 import io.github.lunasaw.voglander.common.enums.event.DeviceEventStatusEnum;
 import io.github.lunasaw.voglander.common.enums.event.DeviceSignalTypeEnum;
 import io.github.lunasaw.voglander.common.event.DeviceEventCommittedAppEvent;
+import io.github.lunasaw.voglander.repository.event.DeviceEventStore.DeletionBounds;
 import io.github.lunasaw.voglander.repository.event.DeviceEventStore.EventRow;
 import io.github.lunasaw.voglander.repository.event.DeviceEventStore.EventSignalRow;
 import io.github.lunasaw.voglander.repository.event.DeviceEventStore.EventSourceStateRow;
@@ -36,6 +38,46 @@ public class DeviceEventStateMachine {
 
     public DeviceEventStateMachine(DeviceEventCanonicalCodec codec) {
         this.codec = Objects.requireNonNull(codec, "codec must not be null");
+    }
+
+    /** Evidence of a discarded recovery. Contains no replayable payload and is scoped to the next synchronization. */
+    public record MissedRecovery(String fingerprint, String dedupKey, String correlationKey,
+                                 String sequence, String sequenceScope, String occurredAt,
+                                 long stateVersion, long captureEpoch, String holder, long nextGeneration) {
+        /** A property fence on the same live session does not erase evidence for unrelated properties. */
+        public MissedRecovery afterPropertyFence(SubscriptionPermit previous, SubscriptionPermit next) {
+            if (previous.generation() != nextGeneration || !previous.holderNodeId().equals(holder)
+                    || !previous.afterDeletion().equals(next)) {
+                throw new IllegalStateException("Mismatched property fence");
+            }
+            return new MissedRecovery(fingerprint, dedupKey, correlationKey, sequence, sequenceScope, occurredAt,
+                stateVersion, captureEpoch, holder, next.generation());
+        }
+
+        boolean currentFor(SubscriptionPermit permit, EventSourceStateRow source) {
+            return permit != null && source != null && nextGeneration == permit.generation()
+                && holder.equals(permit.holderNodeId()) && fingerprint.equals(source.sourceFingerprint())
+                && stateVersion == source.stateVersion() && captureEpoch == source.captureEpoch();
+        }
+
+        boolean conflictsWith(ValidatedSignal incoming) {
+            return dedupKey.equals(incoming.dedupKey())
+                && (incoming.signalType() != DeviceSignalTypeEnum.INACTIVE
+                    || !Objects.equals(correlationKey, incoming.correlationKey())
+                    || !Objects.equals(sequence, incoming.sourceSequence())
+                    || !Objects.equals(sequenceScope, incoming.sequenceScope())
+                    || !Objects.equals(occurredAt, incoming.occurredAt()));
+        }
+
+        MissedRecovery afterObservation() {
+            return new MissedRecovery(fingerprint, dedupKey, correlationKey, sequence, sequenceScope, occurredAt,
+                Math.incrementExact(stateVersion), captureEpoch, holder, nextGeneration);
+        }
+
+        @Override
+        public String toString() {
+            return "MissedRecovery[redacted]";
+        }
     }
 
     record ValidatedSignal(
@@ -66,6 +108,7 @@ public class DeviceEventStateMachine {
         String correlationKey,
         String sourceSequence,
         String sequenceScope,
+        String retainedSequence,
         boolean crossGapResetSafeSequence,
         String description,
         String sourceLevel,
@@ -141,6 +184,9 @@ public class DeviceEventStateMachine {
         return evaluateOnvif(sig, existingSource, activeEvent, correlatedEvents == null ? List.of() : correlatedEvents);
     }
 
+    /** A single validated watermark. Never combine the sequence of one input with another input's time. */
+    public record ObservationOrder(String sequence, String sequenceScope, String occurredAt) {}
+
     /**
      * Evaluates an independent gap control transition ({@code OFFLINE}, {@code DELETED},
      * {@code SUBSCRIPTION_LOST}, {@code OBSERVATION_GAP}). Never produces a {@code tb_event_signal} row.
@@ -150,6 +196,11 @@ public class DeviceEventStateMachine {
                                long expectedCaptureEpoch,
                                DeviceEventGapReasonEnum gapReason,
                                String gapAt) {
+        return evaluateGap(existingSource, activeEvent, expectedCaptureEpoch, gapReason, gapAt, null);
+    }
+
+    TransitionPlan evaluateGap(EventSourceStateRow existingSource, EventRow activeEvent, long expectedCaptureEpoch,
+                               DeviceEventGapReasonEnum gapReason, String gapAt, ObservationOrder order) {
         if (existingSource == null) {
             return TransitionPlan.rejected(DeviceEventDiagnosticCode.SOURCE_DRIFT, "event source does not exist");
         }
@@ -159,19 +210,39 @@ public class DeviceEventStateMachine {
         if (gapReason == null || gapAt == null) {
             return TransitionPlan.rejected(DeviceEventDiagnosticCode.SOURCE_DRIFT, "gapReason and gapAt are required");
         }
-        // Idempotent duplicate check: already transitioned from expectedCaptureEpoch into GAP with same reason.
-        if (CONTINUITY_GAP.equals(existingSource.continuity())
-                && existingSource.captureEpoch() == expectedCaptureEpoch + 1
-                && gapReason.name().equals(existingSource.gapReason())) {
-            return TransitionPlan.duplicateGap(existingSource.captureEpoch());
-        }
-        if (existingSource.captureEpoch() != expectedCaptureEpoch) {
+        boolean interrupted = CONTINUITY_GAP.equals(existingSource.continuity());
+        if (interrupted) {
+            if (existingSource.captureEpoch() != expectedCaptureEpoch + 1 || activeEvent != null) {
+                return TransitionPlan.rejected(DeviceEventDiagnosticCode.STALE_SUBSCRIPTION,
+                    "gap control is outside the interrupted generation");
+            }
+            if (gapReason != DeviceEventGapReasonEnum.DELETED || order == null) {
+                return gapReason.name().equals(existingSource.gapReason())
+                    ? TransitionPlan.duplicateGap(existingSource.captureEpoch())
+                    : TransitionPlan.rejected(DeviceEventDiagnosticCode.STALE_SUBSCRIPTION,
+                        "another control already interrupted this generation");
+            }
+            // A later property deletion is ordering evidence within the same interruption. A second
+            // notification can have been decoded against the pre-transaction version of this source.
+            var previous = new ObservationOrder(existingSource.lastSequence(), existingSource.sequenceScope(),
+                existingSource.lastOrderAt());
+            boolean sameSequence = previous.sequence() != null && order.sequence() != null
+                && Objects.equals(previous.sequenceScope(), order.sequenceScope());
+            if (sameSequence ? previous.sequence().equals(order.sequence())
+                    : previous.occurredAt() != null && previous.occurredAt().equals(order.occurredAt())) {
+                return TransitionPlan.duplicateGap(existingSource.captureEpoch());
+            }
+            if (compareAgainstWatermark(previous.sequence(), previous.sequenceScope(), previous.occurredAt(),
+                    order.sequence(), order.sequenceScope(), order.occurredAt()) != OrderComparison.NEWER) {
+                return TransitionPlan.rejected(DeviceEventDiagnosticCode.UNORDERED_INPUT,
+                    "deletion does not advance the interrupted source");
+            }
+        } else if (existingSource.captureEpoch() != expectedCaptureEpoch) {
             return TransitionPlan.rejected(DeviceEventDiagnosticCode.STALE_SUBSCRIPTION,
                 "stale capture_epoch on gap control");
-        }
-        if (CONTINUITY_GAP.equals(existingSource.continuity())) {
-            return TransitionPlan.rejected(DeviceEventDiagnosticCode.STALE_SUBSCRIPTION,
-                "source is already in GAP for current epoch");
+        } else if (order != null && !advancesLiveOrder(existingSource, activeEvent, order)) {
+            return TransitionPlan.rejected(DeviceEventDiagnosticCode.UNORDERED_INPUT,
+                "ordered interruption does not advance source and active event");
         }
 
         EventSourceStateRow nextSource = new EventSourceStateRow(
@@ -189,12 +260,12 @@ public class DeviceEventStateMachine {
             existingSource.dedupStrategy(),
             CONTINUITY_GAP,
             null,
-            existingSource.captureEpoch() + 1,
-            existingSource.lastSequence(),
-            existingSource.sequenceScope(),
-            existingSource.lastOrderAt(),
-            gapReason.name(),
-            gapAt,
+            interrupted ? existingSource.captureEpoch() : existingSource.captureEpoch() + 1,
+            order == null ? existingSource.lastSequence() : order.sequence(),
+            order == null ? existingSource.sequenceScope() : order.sequenceScope(),
+            order == null ? existingSource.lastOrderAt() : order.occurredAt(),
+            interrupted ? existingSource.gapReason() : gapReason.name(),
+            interrupted ? existingSource.gapAt() : gapAt,
             existingSource.stateVersion() + 1,
             gapAt
         );
@@ -318,6 +389,10 @@ public class DeviceEventStateMachine {
                 "signal capture_epoch does not match current source capture_epoch");
         }
 
+        if (sig.sourceSequence() == null && sig.occurredAt() == null) {
+            return TransitionPlan.rejected(DeviceEventDiagnosticCode.UNORDERED_INPUT,
+                "ONVIF state requires a reliable sequence or trusted source timestamp");
+        }
         List<EventRow> correlatedUnknowns = correlatedEvents.stream()
             .filter(e -> DeviceEventStatusEnum.UNKNOWN.name().equals(e.status()))
             .toList();
@@ -331,7 +406,7 @@ public class DeviceEventStateMachine {
         boolean hasCorrelatedEnded = correlatedEvents.stream()
             .anyMatch(e -> DeviceEventStatusEnum.ENDED.name().equals(e.status()));
 
-        return switch (sig.signalType()) {
+        TransitionPlan plan = switch (sig.signalType()) {
             case SNAPSHOT -> evaluateOnvifSnapshot(sig, existingSource, activeEvent);
             case ACTIVE -> evaluateOnvifActive(sig, existingSource, activeEvent, correlatedUnknown,
                 hasCorrelatedActive, hasCorrelatedEnded);
@@ -340,6 +415,79 @@ public class DeviceEventStateMachine {
             case TRIGGER -> TransitionPlan.rejected(DeviceEventDiagnosticCode.INVALID_PROPERTY_OPERATION,
                 "ONVIF does not accept TRIGGER signalType");
         };
+        // The scoped bound can veto a transition, but must not replace a more precise
+        // correlation or slot-conflict rejection from the state machine.
+        // E20/E26: a specific historical movement uses its own sequence for recovery.
+        // A snapshot is never proof of identity, even if it carries the same correlation key.
+        if (plan.accepted() && (correlatedUnknown == null || sig.signalType() == DeviceSignalTypeEnum.SNAPSHOT)
+                && staleSequence(sig.retainedSequence(), sig.sourceSequence())) {
+            return TransitionPlan.rejected(DeviceEventDiagnosticCode.UNORDERED_INPUT,
+                "input does not advance its retained sequence scope");
+        }
+        return plan;
+    }
+
+    boolean staleSequence(String retained, String incoming) {
+        return retained != null && incoming != null && codec.compareCanonicalSequences(incoming, retained) <= 0;
+    }
+
+    // An Initialized observation may move the source to a different sequence scope without
+    // changing the active event. A fresh time in that scope cannot override its reliable counter.
+    private boolean advancesLiveOrder(EventSourceStateRow source, EventRow active, ObservationOrder next) {
+        return compareAgainstWatermark(source.lastSequence(), source.sequenceScope(), source.lastOrderAt(),
+                   next.sequence(), next.sequenceScope(), next.occurredAt()) == OrderComparison.NEWER
+            && (active == null || compareAgainstWatermark(active.lastSequence(), active.sequenceScope(), active.lastOrderAt(),
+                   next.sequence(), next.sequenceScope(), next.occurredAt()) == OrderComparison.NEWER);
+    }
+
+    // A reliable counter can order an observation, but cannot supply an on1-time notification key.
+    // In particular the event being closed may be a historical A, not the currently active B.
+    boolean invalidTimeKey(ValidatedSignal sig, EventRow active, List<EventRow> correlated) {
+        if (sig.dedupStrategy() != DeviceEventDedupStrategyEnum.ON1_TIME) {
+            return false;
+        }
+        EventRow target = sig.signalType() == DeviceSignalTypeEnum.SNAPSHOT ? active
+            : correlated.stream().filter(e -> DeviceEventStatusEnum.UNKNOWN.name().equals(e.status()))
+                .findFirst().orElse(active);
+        return sig.occurredAt() == null || target != null && rolledBack(target, sig.occurredAt());
+    }
+
+    private boolean couldRecover(EventSourceStateRow source, EventRow active, MissedRecovery lost) {
+        return active != null && DeviceEventStatusEnum.ACTIVE.name().equals(active.status())
+            && CONTINUITY_LIVE.equals(source.continuity()) && lost.captureEpoch() == source.captureEpoch()
+            && Objects.equals(active.correlationKey(), lost.correlationKey())
+            && (!DeviceEventDedupStrategyEnum.ON1_TIME.wireValue().equals(source.dedupStrategy())
+                || lost.occurredAt() != null && !rolledBack(active, lost.occurredAt()))
+            && advancesLiveOrder(source, active, new ObservationOrder(lost.sequence(), lost.sequenceScope(), lost.occurredAt()));
+    }
+
+    /** Transfer evidence only over one known transition, never across an unseen write or another movement. */
+    boolean remainsUnresolved(EventSourceStateRow source, EventRow active, TransitionPlan plan, MissedRecovery lost) {
+        if (!couldRecover(source, active, lost) || plan.nextSource().stateVersion() != lost.stateVersion() + 1) {
+            return false;
+        }
+        EventRow changed = plan.nextEvent();
+        EventRow nextActive = changed != null && changed.eventId().equals(active.eventId()) ? changed : active;
+        return couldRecover(plan.nextSource(), nextActive, lost);
+    }
+
+    /** A newer synchronization can establish a loss, but can never stand in for the missing end. */
+    boolean confirmsLoss(ValidatedSignal snapshot, EventSourceStateRow source, EventRow active, MissedRecovery lost) {
+        if (snapshot.protocol() != DeviceEventProtocolEnum.ONVIF || snapshot.signalType() != DeviceSignalTypeEnum.SNAPSHOT
+                || !Boolean.FALSE.equals(snapshot.active()) || active == null || source == null
+                || staleSequence(snapshot.retainedSequence(), snapshot.sourceSequence())
+                || source.stateVersion() != lost.stateVersion() || source.captureEpoch() != snapshot.captureEpoch()
+                || !snapshot.sourceFingerprint().equals(lost.fingerprint()) || lost.dedupKey().equals(snapshot.dedupKey())
+                || snapshot.correlationKey() != null && !snapshot.correlationKey().equals(active.correlationKey())) {
+            return false;
+        }
+        // These comparisons are not transitive across counter scopes. Check both inputs
+        // independently, then prove that the snapshot follows the discarded recovery.
+        return couldRecover(source, active, lost)
+            && advancesLiveOrder(source, active,
+                new ObservationOrder(snapshot.sourceSequence(), snapshot.sequenceScope(), snapshot.occurredAt()))
+            && compareAgainstWatermark(lost.sequence(), lost.sequenceScope(), lost.occurredAt(),
+                snapshot.sourceSequence(), snapshot.sequenceScope(), snapshot.occurredAt()) == OrderComparison.NEWER;
     }
 
     private TransitionPlan evaluateOnvifSnapshot(ValidatedSignal sig,
@@ -349,17 +497,15 @@ public class DeviceEventStateMachine {
             return TransitionPlan.rejected(DeviceEventDiagnosticCode.INVALID_BOOLEAN,
                 "ONVIF SNAPSHOT requires boolean active state");
         }
-        if (isStaleSameScopeAfterGap(existingSource, sig)) {
+        if (isStaleAfterGap(existingSource, sig)) {
             return TransitionPlan.rejected(DeviceEventDiagnosticCode.UNORDERED_INPUT,
-                "SNAPSHOT carries stale pre-gap sequence in same sequence_scope");
+                "SNAPSHOT does not advance the comparable pre-gap watermark");
         }
         if (existingSource != null && CONTINUITY_LIVE.equals(existingSource.continuity())) {
-            OrderComparison cmp = compareAgainstWatermark(
-                existingSource.lastSequence(), existingSource.sequenceScope(), existingSource.lastOrderAt(),
-                sig.sourceSequence(), sig.sequenceScope(), sig.occurredAt());
-            if (cmp != OrderComparison.NEWER) {
+            var order = new ObservationOrder(sig.sourceSequence(), sig.sequenceScope(), sig.occurredAt());
+            if (!advancesLiveOrder(existingSource, activeEvent, order)) {
                 return TransitionPlan.rejected(DeviceEventDiagnosticCode.UNORDERED_INPUT,
-                    "SNAPSHOT does not advance LIVE source watermark");
+                    "SNAPSHOT does not advance source and active event");
             }
             if (activeEvent != null && !sig.active()) {
                 return TransitionPlan.rejected(DeviceEventDiagnosticCode.UNORDERED_INPUT,
@@ -413,6 +559,13 @@ public class DeviceEventStateMachine {
                 return TransitionPlan.rejected(DeviceEventDiagnosticCode.UNORDERED_INPUT,
                     "resuming UNKNOWN event requires correlation_key and cross-gap reset-safe sequence");
             }
+            // A matching movement can establish identity, but cannot make an activation
+            // older than the latest confirmed removal of this property current again.
+            if (DeviceEventGapReasonEnum.DELETED.name().equals(existingSource.gapReason())
+                    && isStaleAfterGap(existingSource, sig)) {
+                return TransitionPlan.rejected(DeviceEventDiagnosticCode.UNORDERED_INPUT,
+                    "activation predates the property deletion");
+            }
             String sourceId = existingSource.sourceId();
             TimeAdvance observed = computeActiveTimeAdvance(correlatedUnknown, sig.occurredAt());
             EventRow resumed = new EventRow(
@@ -447,10 +600,7 @@ public class DeviceEventStateMachine {
             );
 
             // P2-4: Guard source watermark so resuming A never regresses a newer post-gap SNAPSHOT watermark.
-            boolean shouldAdvanceWatermark = CONTINUITY_GAP.equals(existingSource.continuity())
-                || compareAgainstWatermark(
-                    existingSource.lastSequence(), existingSource.sequenceScope(), existingSource.lastOrderAt(),
-                    sig.sourceSequence(), sig.sequenceScope(), observed.effectiveOrderAt()) == OrderComparison.NEWER;
+            boolean shouldAdvanceWatermark = advancesSource(existingSource, sig, observed.effectiveOrderAt());
             EventSourceStateRow nextSource = buildLiveSource(
                 sig, existingSource, sourceId, 1,
                 shouldAdvanceWatermark ? sig.sourceSequence() : existingSource.lastSequence(),
@@ -556,9 +706,9 @@ public class DeviceEventStateMachine {
         }
 
         // Case 2d: No active event and no correlated UNKNOWN event.
-        if (isStaleSameScopeAfterGap(existingSource, sig)) {
+        if (isStaleAfterGap(existingSource, sig)) {
             return TransitionPlan.rejected(DeviceEventDiagnosticCode.UNORDERED_INPUT,
-                "ACTIVE carries stale pre-gap sequence in same sequence_scope");
+                "ACTIVE does not advance the comparable pre-gap watermark");
         }
         if (existingSource != null && CONTINUITY_LIVE.equals(existingSource.continuity())) {
             OrderComparison cmp = compareAgainstWatermark(
@@ -583,12 +733,6 @@ public class DeviceEventStateMachine {
                     sig.warningCode(), sig.warningReason()
                 );
             }
-        }
-
-        // Must have at least one ordering basis (last_sequence or last_order_at) for ONVIF DURATION event (ck_ev_mode).
-        if (sig.sourceSequence() == null && sig.occurredAt() == null) {
-            return TransitionPlan.rejected(DeviceEventDiagnosticCode.UNORDERED_INPUT,
-                "ONVIF DURATION event requires at least a reliable sequence or trusted source timestamp");
         }
 
         String sourceId = existingSource != null ? existingSource.sourceId() : EventUtcTimestamps.newId32();
@@ -699,16 +843,19 @@ public class DeviceEventStateMachine {
                     sig.receivedAt()
                 );
             } else {
-                // E20: No other active event B. Set baseline_active = 0, advance source watermark only if newer (never regress!).
-                boolean shouldAdvanceWatermark = CONTINUITY_GAP.equals(existingSource.continuity())
-                    || compareAgainstWatermark(
-                        existingSource.lastSequence(), existingSource.sequenceScope(), existingSource.lastOrderAt(),
-                        sig.sourceSequence(), sig.sequenceScope(), endOutcome.effectiveOrderAt()) == OrderComparison.NEWER;
+                // The recovery can follow the LIVE snapshot by time even if its old counter
+                // cannot replace the retained high-water mark. Keep these decisions separate.
+                String endedAt = endOutcome.effectiveOrderAt();
+                boolean advancesOrder = advancesCurrentObservation(existingSource, sig, endedAt);
+                boolean replacesCounter = advancesOrder && !staleSequence(sig.retainedSequence(), sig.sourceSequence());
+                int baseline = !advancesOrder && CONTINUITY_LIVE.equals(existingSource.continuity())
+                    && Integer.valueOf(1).equals(existingSource.baselineActive()) ? 1 : 0;
                 nextSource = buildLiveSource(
-                    sig, existingSource, existingSource.sourceId(), 0,
-                    shouldAdvanceWatermark ? sig.sourceSequence() : existingSource.lastSequence(),
-                    shouldAdvanceWatermark ? sig.sequenceScope() : existingSource.sequenceScope(),
-                    shouldAdvanceWatermark ? endOutcome.effectiveOrderAt() : existingSource.lastOrderAt()
+                    sig, existingSource, existingSource.sourceId(), baseline,
+                    replacesCounter ? sig.sourceSequence() : existingSource.lastSequence(),
+                    replacesCounter ? sig.sequenceScope() : existingSource.sequenceScope(),
+                    replacesCounter || advancesOrder && CONTINUITY_LIVE.equals(existingSource.continuity())
+                        ? endedAt : existingSource.lastOrderAt()
                 );
             }
 
@@ -803,9 +950,9 @@ public class DeviceEventStateMachine {
         }
 
         // Case 3c: Unmatched recovery with no conflicting ACTIVE event -> update baseline to 0 & log UNMATCHED_RECOVERY.
-        if (isStaleSameScopeAfterGap(existingSource, sig)) {
+        if (isStaleAfterGap(existingSource, sig)) {
             return TransitionPlan.rejected(DeviceEventDiagnosticCode.UNORDERED_INPUT,
-                "INACTIVE carries stale pre-gap sequence in same sequence_scope");
+                "INACTIVE does not advance the comparable pre-gap watermark");
         }
         if (existingSource != null && CONTINUITY_LIVE.equals(existingSource.continuity())) {
             OrderComparison cmp = compareAgainstWatermark(
@@ -839,20 +986,67 @@ public class DeviceEventStateMachine {
     // Ordering & monotonic timestamp helpers
     // -------------------------------------------------------------------------
 
-    private boolean isStaleSameScopeAfterGap(EventSourceStateRow existingSource, ValidatedSignal sig) {
-        if (existingSource == null || !CONTINUITY_GAP.equals(existingSource.continuity())) {
+    /**
+     * Deletion is a lower bound even when synchronization replaces the source watermark or the gap
+     * began with a different reason. The source pre-gap snapshot alone is not such a deletion.
+     */
+    boolean blockedByDeletion(DeletionBounds removals, ValidatedSignal signal,
+                              EventRow active, List<EventRow> correlated) {
+        if (removals.orders().isEmpty()) {
             return false;
         }
-        if (existingSource.lastSequence() == null || existingSource.sequenceScope() == null) {
+        boolean unknown = correlated.stream().anyMatch(row -> DeviceEventStatusEnum.UNKNOWN.name().equals(row.status()));
+        // An UNKNOWN movement can end on its own timeline. Its conflicting activation is rejected
+        // by evaluateOnvifActive as MULTIPLE_ACTIVE (E26). Neither case can change the current slot.
+        if (unknown && (signal.signalType() == DeviceSignalTypeEnum.INACTIVE
+                || signal.signalType() == DeviceSignalTypeEnum.ACTIVE && active != null)) {
             return false;
         }
-        if (sig.sourceSequence() == null || sig.sequenceScope() == null) {
+        var order = new ObservationOrder(signal.sourceSequence(), signal.sequenceScope(), signal.occurredAt());
+        return blockedByDeletion(removals, order, unknown && signal.signalType() == DeviceSignalTypeEnum.ACTIVE);
+    }
+
+    boolean blockedByDeletion(DeletionBounds removals, ObservationOrder next, boolean resuming) {
+        // A prior confirmed removal can disprove a later-looking activation in another scope.
+        // It cannot prove that the input is newer than a subsequent observation lacking a clock.
+        if (next.occurredAt() != null && removals.otherScopeClock() != null
+                && next.occurredAt().compareTo(removals.otherScopeClock()) <= 0) {
+            return true;
+        }
+        for (var removal : removals.orders()) {
+            var comparison = compareAgainstWatermark(removal.lastSequence(), removal.sequenceScope(),
+                removal.lastOrderAt(), next.sequence(), next.sequenceScope(), next.occurredAt());
+            if (comparison == OrderComparison.STALE || comparison == OrderComparison.EQUAL_TIME_NO_SEQ
+                    || resuming && comparison == OrderComparison.UNORDERABLE) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean advancesSource(EventSourceStateRow source, ValidatedSignal signal, String orderAt) {
+        // Resuming or ending an older movement must not replace the live source with a
+        // counter already superseded before the source switched to a different scope.
+        return !staleSequence(signal.retainedSequence(), signal.sourceSequence())
+            && advancesCurrentObservation(source, signal, orderAt);
+    }
+
+    private boolean advancesCurrentObservation(EventSourceStateRow source, ValidatedSignal signal, String orderAt) {
+        var comparison = compareAgainstWatermark(source.lastSequence(), source.sequenceScope(), source.lastOrderAt(),
+            signal.sourceSequence(), signal.sequenceScope(), orderAt);
+        // A reset boundary allows a new scope but never erases proof of an already newer observation.
+        return comparison == OrderComparison.NEWER
+            || comparison == OrderComparison.UNORDERABLE && CONTINUITY_GAP.equals(source.continuity());
+    }
+
+    private boolean isStaleAfterGap(EventSourceStateRow source, ValidatedSignal signal) {
+        if (source == null || !CONTINUITY_GAP.equals(source.continuity())) {
             return false;
         }
-        if (!existingSource.sequenceScope().equals(sig.sequenceScope())) {
-            return false;
-        }
-        return codec.compareCanonicalSequences(sig.sourceSequence(), existingSource.lastSequence()) <= 0;
+        // A gap permits a different reset boundary, never a demonstrably older observation.
+        var cmp = compareAgainstWatermark(source.lastSequence(), source.sequenceScope(), source.lastOrderAt(),
+            signal.sourceSequence(), signal.sequenceScope(), signal.occurredAt());
+        return cmp == OrderComparison.STALE || cmp == OrderComparison.EQUAL_TIME_NO_SEQ;
     }
 
     private boolean canResumeUnknownByCrossGapSequence(EventRow unknownEvent, ValidatedSignal sig) {
@@ -905,15 +1099,16 @@ public class DeviceEventStateMachine {
         String warningReason
     ) {}
 
+    private static boolean rolledBack(EventRow event, String incomingOccurredAt) {
+        return event.occurredAt() != null && incomingOccurredAt.compareTo(event.occurredAt()) < 0
+            || event.lastObservedAt() != null && incomingOccurredAt.compareTo(event.lastObservedAt()) < 0;
+    }
+
     private static TimeAdvance computeActiveTimeAdvance(EventRow event, String incomingOccurredAt) {
         if (incomingOccurredAt == null) {
             return new TimeAdvance(event.lastObservedAt(), false, null, null, null);
         }
-        boolean rolledBackBeforeOccurred = event.occurredAt() != null
-            && incomingOccurredAt.compareTo(event.occurredAt()) < 0;
-        boolean rolledBackBeforeObserved = event.lastObservedAt() != null
-            && incomingOccurredAt.compareTo(event.lastObservedAt()) < 0;
-        if (rolledBackBeforeOccurred || rolledBackBeforeObserved) {
+        if (rolledBack(event, incomingOccurredAt)) {
             return new TimeAdvance(
                 event.lastObservedAt(), false, null,
                 DeviceEventDiagnosticCode.UNTRUSTED_DEVICE_TIME,
@@ -938,11 +1133,7 @@ public class DeviceEventStateMachine {
         if (incomingOccurredAt == null) {
             return new EndTimeOutcome(event.lastObservedAt(), null, null, null, null);
         }
-        boolean rolledBackBeforeOccurred = event.occurredAt() != null
-            && incomingOccurredAt.compareTo(event.occurredAt()) < 0;
-        boolean rolledBackBeforeObserved = event.lastObservedAt() != null
-            && incomingOccurredAt.compareTo(event.lastObservedAt()) < 0;
-        if (rolledBackBeforeOccurred || rolledBackBeforeObserved) {
+        if (rolledBack(event, incomingOccurredAt)) {
             return new EndTimeOutcome(
                 event.lastObservedAt(), null, null,
                 DeviceEventDiagnosticCode.UNTRUSTED_DEVICE_TIME,

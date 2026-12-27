@@ -108,5 +108,10 @@ public interface EventResourceAuthorizer {
 
     boolean isSessionActive(SessionPrincipal principal);
 
+    /** Distinguish functional denial from an empty resource scope without checking whether an event exists. */
+    default boolean hasActivePermission(SessionPrincipal principal, String requiredPermission) {
+        return false;
+    }
+
     AuthorizedScope resolveQueryScope(SessionPrincipal principal, String requiredPermission, String siteId);
 }

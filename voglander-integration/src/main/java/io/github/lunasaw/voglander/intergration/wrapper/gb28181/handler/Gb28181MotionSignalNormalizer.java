@@ -1,19 +1,15 @@
 package io.github.lunasaw.voglander.intergration.wrapper.gb28181.handler;
 
 import java.time.Clock;
-import java.time.Instant;
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
-import io.github.lunasaw.gb28181.common.entity.notify.DeviceAlarmNotify;
+import io.github.lunasaw.gbproxy.server.api.ingress.GbAlarmReceipt;
 import io.github.lunasaw.voglander.client.domain.event.DeviceEvent;
 import io.github.lunasaw.voglander.client.domain.event.DeviceSignal;
 import io.github.lunasaw.voglander.client.domain.event.DeviceSignal.NameValuePair;
@@ -40,10 +36,8 @@ import io.github.lunasaw.voglander.manager.manager.DeviceManager;
  * <ul>
  *   <li>Only {@code Notify.Alarm} with {@code AlarmMethod=5} AND nested {@code Info.AlarmType=2} enters V1
  *       (top-level-only {@code alarmType=2}, missing {@code Info}, or other methods/types are ignored).</li>
- *   <li>Handles {@code Sip-Proxy 1.8.10} NVR sub-channel disambiguation where {@code <DeviceID>} may carry
- *       the channel ID; rejects unowned or ambiguous (>1 parent device) channels with {@code SOURCE_DRIFT}.</li>
- *   <li>Sets {@code description = null} under {@code Sip-Proxy 1.8.10}, {@code sourceKey = null}, and
- *       {@code originalType = "GB28181/Notify.Alarm;AlarmMethod=5;Info.AlarmType=2"}.</li>
+ *   <li>A receipt must already identify an authenticated parent and one precise generation.
+ *       Current inventory checks may veto that identity, never select a replacement.</li>
  * </ul>
  */
 @Component
@@ -92,67 +86,42 @@ public class Gb28181MotionSignalNormalizer {
                 || !"Notify".equals(event.group()) || !"Alarm".equals(event.name())) {
             return Optional.empty();
         }
-        Map<String, Object> payload = event.payload();
-        if (payload == null || payload.isEmpty()) {
+        GbAlarmReceipt receipt = event.ingress() instanceof GbRegistrationBindings.Alarm alarm ? alarm.receipt() : null;
+        if (receipt == null || receipt.receivedAt() == null || receipt.session() == null || receipt.binding() == null) {
+            return reject(DeviceEventDiagnosticCode.REGISTRATION_IDENTITY_UNAVAILABLE, null,
+                receipt == null || receipt.receivedAt() == null ? clock.millis() : receipt.receivedAt().toEpochMilli(),
+                "verified GB28181 ingress binding unavailable");
+        }
+        if (!GB_MOTION_METHOD.equals(trimmed(receipt.alarmMethod()))
+                || !GB_MOTION_NESTED_TYPE.equals(trimmed(receipt.alarmType()))) {
             return Optional.empty();
         }
 
-        String cmdType = trimmed(firstValue(payload, "cmdType", "CmdType"));
-        if (cmdType != null && !"Alarm".equals(cmdType)) {
-            return Optional.empty();
-        }
-
-        // Strict V1 filter: AlarmMethod=5 AND nested Info.AlarmType=2 (NEVER top-level alarmType).
-        String alarmMethod = trimmed(firstValue(payload, "alarmMethod", "AlarmMethod"));
-        String nestedAlarmType = extractNestedAlarmType(payload);
-        if (!GB_MOTION_METHOD.equals(alarmMethod) || !GB_MOTION_NESTED_TYPE.equals(nestedAlarmType)) {
-            return Optional.empty();
-        }
-
-        Instant receivedInstant = clock.instant();
-        String receivedAtUtc30 = clockValidator.formatUtc30(receivedInstant);
+        String receivedAtUtc30 = clockValidator.formatUtc30(receipt.receivedAt());
         long receivedMs = clockValidator.toUnixMillisTruncated(receivedAtUtc30);
-
-        Optional<String> siteOpt = eventSourceRegistry.currentSiteId();
-        if (siteOpt.isEmpty()) {
-            diagnostics.record(DeviceEventDiagnosticCode.REGISTRATION_IDENTITY_UNAVAILABLE,
-                null, null, DeviceEventProtocolEnum.GB28181, receivedMs,
-                null, null, null, "siteId unavailable during GB28181 motion normalization");
-            return Optional.empty();
+        ResolvedEventSource resolved = GbRegistrationBindings.boundSource(receipt);
+        String packetDeviceId = receipt.deviceId();
+        if (resolved == null || !Objects.equals(event.deviceId(), packetDeviceId)) {
+            return reject(DeviceEventDiagnosticCode.SOURCE_DRIFT, null, receivedMs, "invalid or stale SIP registration");
         }
-        String siteId = siteOpt.get();
-
-        String packetDeviceId = firstNonBlank(
-            trimmed(firstValue(payload, "deviceId", "DeviceID")),
-            trimmed(event.deviceId())
-        );
-        if (packetDeviceId == null) {
-            diagnostics.record(DeviceEventDiagnosticCode.SOURCE_DRIFT,
-                siteId, null, DeviceEventProtocolEnum.GB28181, receivedMs,
-                null, null, null, "missing packet DeviceID in GB28181 Notify.Alarm");
-            return Optional.empty();
+        var site = eventSourceRegistry.currentSiteId();
+        if (site.isEmpty()) {
+            return reject(DeviceEventDiagnosticCode.REGISTRATION_IDENTITY_UNAVAILABLE, resolved, receivedMs,
+                "GB28181 site identity unavailable");
         }
-
-        Optional<ResolvedEventSource> resolvedOpt = disambiguateOwnership(siteId, packetDeviceId, receivedMs);
-        if (resolvedOpt.isEmpty()) {
-            return Optional.empty();
+        if (!site.get().equals(resolved.siteId()) || !"GB28181".equals(resolved.protocol())
+                || !hasUniqueOwner(resolved, packetDeviceId)
+                || eventSourceRegistry.resolveEventSource(resolved.deviceId(), resolved.channelId(),
+                    resolved.registrationId(), resolved.channelRegistrationId()).filter(resolved::equals).isEmpty()) {
+            return reject(DeviceEventDiagnosticCode.SOURCE_DRIFT, resolved, receivedMs,
+                "bound GB28181 generation or unique ownership changed");
         }
-        ResolvedEventSource resolved = resolvedOpt.get();
 
         String deviceName = resolveDeviceName(resolved.deviceId());
-        String channelName = resolved.channelId() == null
-            ? null
-            : resolveChannelName(resolved.deviceId(), resolved.channelId());
-
-        String sn = trimmed(firstValue(payload, "sn", "SN"));
-        String alarmTime = trimmed(firstValue(payload, "alarmTime", "AlarmTime"));
-        String alarmPriority = trimmed(firstValue(payload, "alarmPriority", "AlarmPriority"));
-
-        String explicitNotificationId = trimmed(firstValue(payload, "sourceNotificationId"));
-        String explicitNotificationScope = trimmed(firstValue(payload, "sourceNotificationScope"));
-        DeviceEventDedupStrategyEnum strategy = (explicitNotificationId != null && explicitNotificationScope != null)
-            ? DeviceEventDedupStrategyEnum.ID1
-            : DeviceEventDedupStrategyEnum.GB1;
+        String channelName = resolved.channelId() == null ? null : resolveChannelName(resolved.deviceId(), resolved.channelId());
+        String sn = trimmed(receipt.sn());
+        String alarmTime = trimmed(receipt.alarmTime());
+        String alarmPriority = trimmed(receipt.alarmPriority());
 
         List<NameValuePair> attrs = new ArrayList<>(4);
         attrs.add(new NameValuePair("AlarmMethod", GB_MOTION_METHOD));
@@ -178,14 +147,12 @@ public class Gb28181MotionSignalNormalizer {
             .originalType(DeviceEventCanonicalCodec.GB_ORIGINAL_TYPE)
             .signalType(DeviceSignalTypeEnum.TRIGGER)
             .active(null)
-            .dedupStrategy(strategy)
+            .dedupStrategy(DeviceEventDedupStrategyEnum.GB1)
             .captureEpoch(1L)
             .subscriptionEpoch(null)
             .receivedAt(receivedAtUtc30)
             .rawOccurredAt(alarmTime)
-            .sourceNotificationId(explicitNotificationId)
-            .sourceNotificationScope(explicitNotificationScope)
-            .description(null) // Sip-Proxy 1.8.10 DeviceAlarmNotify does not bind <AlarmDescription>.
+            .description(null)
             .sourceLevel(alarmPriority)
             .topicNamespaceUri(null)
             .topicLocalPath(DeviceEventCanonicalCodec.GB_TOPIC_LOCAL_PATH)
@@ -199,65 +166,31 @@ public class Gb28181MotionSignalNormalizer {
         return Optional.of(signal);
     }
 
-    /**
-     * Disambiguates {@code Sip-Proxy 1.8.10} XML {@code <DeviceID>} into an active GB28181
-     * {@link ResolvedEventSource} (either unique channel ownership or device-level source).
-     * Rejects unowned or multi-parent ambiguous channels with {@code SOURCE_DRIFT}.
-     */
-    private Optional<ResolvedEventSource> disambiguateOwnership(String siteId,
-                                                                String packetDeviceId,
-                                                                long receivedMs) {
-        List<ResolvedEventSource> channelMatches = new ArrayList<>();
-        if (deviceChannelManager != null) {
-            List<DeviceChannelDTO> candidates = deviceChannelManager.listByChannelId(packetDeviceId);
-            if (candidates != null && !candidates.isEmpty()) {
-                Set<String> parentDeviceIds = new LinkedHashSet<>();
-                for (DeviceChannelDTO ch : candidates) {
-                    if (ch != null && ch.getDeviceId() != null && !ch.getDeviceId().isBlank()) {
-                        parentDeviceIds.add(ch.getDeviceId());
-                    }
-                }
-                if (parentDeviceIds.size() > 1) {
-                    diagnostics.record(DeviceEventDiagnosticCode.SOURCE_DRIFT,
-                        siteId, null, DeviceEventProtocolEnum.GB28181, receivedMs,
-                        null, null, null, "ambiguous GB28181 channel ownership across multiple parent devices");
-                    return Optional.empty();
-                }
-                for (String parentDeviceId : parentDeviceIds) {
-                    eventSourceRegistry.resolveCurrentEventSource(
-                            DeviceEventProtocolEnum.GB28181.name(), parentDeviceId, packetDeviceId)
-                        .ifPresent(channelMatches::add);
-                }
-            }
-        }
-
-        Optional<ResolvedEventSource> deviceMatch = eventSourceRegistry.resolveCurrentEventSource(
-            DeviceEventProtocolEnum.GB28181.name(), packetDeviceId, null);
-
-        if (channelMatches.size() > 1) {
-            diagnostics.record(DeviceEventDiagnosticCode.SOURCE_DRIFT,
-                siteId, null, DeviceEventProtocolEnum.GB28181, receivedMs,
-                null, null, null, "ambiguous GB28181 channel ownership across multiple parent devices");
-            return Optional.empty();
-        }
-        if (channelMatches.size() == 1) {
-            ResolvedEventSource channelSource = channelMatches.get(0);
-            if (deviceMatch.isPresent() && !deviceMatch.get().deviceId().equals(channelSource.deviceId())) {
-                diagnostics.record(DeviceEventDiagnosticCode.SOURCE_DRIFT,
-                    siteId, null, DeviceEventProtocolEnum.GB28181, receivedMs,
-                    null, null, null, "ambiguous GB28181 identifier matches both channel and distinct device");
-                return Optional.empty();
-            }
-            return Optional.of(channelSource);
-        }
-        if (deviceMatch.isPresent()) {
-            return deviceMatch;
-        }
-
-        diagnostics.record(DeviceEventDiagnosticCode.SOURCE_DRIFT,
-            siteId, null, DeviceEventProtocolEnum.GB28181, receivedMs,
-            null, null, null, "unowned or unregistered GB28181 device/channel identifier");
+    private Optional<DeviceSignal> reject(DeviceEventDiagnosticCode code, ResolvedEventSource source,
+                                           long receivedMs, String reason) {
+        diagnostics.record(code, source == null ? null : source.siteId(), source == null ? null : source.registrationId(),
+            DeviceEventProtocolEnum.GB28181, receivedMs, null, null, null, reason);
         return Optional.empty();
+    }
+
+    private boolean hasUniqueOwner(ResolvedEventSource bound, String packetId) {
+        if (deviceChannelManager == null || packetId == null) {
+            return false;
+        }
+        List<DeviceChannelDTO> candidates = deviceChannelManager.listByChannelId(packetId);
+        if (candidates == null) {
+            return false;
+        }
+        if (bound.channelId() == null) {
+            return candidates.isEmpty();
+        }
+        if (candidates.size() != 1 || candidates.get(0) == null
+                || !bound.deviceId().equals(candidates.get(0).getDeviceId())
+                || !packetId.equals(candidates.get(0).getChannelId())) {
+            return false;
+        }
+        // The same XML identifier must not also name another device.
+        return eventSourceRegistry.resolveCurrentEventSource("GB28181", packetId, null).isEmpty();
     }
 
     private String resolveDeviceName(String deviceId) {
@@ -284,40 +217,11 @@ public class Gb28181MotionSignalNormalizer {
         }
     }
 
-    private static String extractNestedAlarmType(Map<String, Object> payload) {
-        Object infoObj = firstValue(payload, "info", "Info");
-        if (infoObj == null) {
-            return null;
-        }
-        if (infoObj instanceof DeviceAlarmNotify.AlarmInfo alarmInfo) {
-            return trimmed(alarmInfo.getAlarmType());
-        }
-        if (infoObj instanceof Map<?, ?> infoMap) {
-            Object raw = infoMap.containsKey("alarmType") ? infoMap.get("alarmType") : infoMap.get("AlarmType");
-            return trimmed(raw);
-        }
-        return null;
-    }
-
-    private static Object firstValue(Map<String, Object> map, String... keys) {
-        for (String key : keys) {
-            Object v = map.get(key);
-            if (v != null) {
-                return v;
-            }
-        }
-        return null;
-    }
-
     private static String trimmed(Object raw) {
         if (raw == null) {
             return null;
         }
         String s = raw.toString().trim();
         return s.isEmpty() ? null : s;
-    }
-
-    private static String firstNonBlank(String a, String b) {
-        return a != null ? a : b;
     }
 }

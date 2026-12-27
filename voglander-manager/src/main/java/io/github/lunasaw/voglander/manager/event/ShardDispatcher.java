@@ -40,6 +40,12 @@ public class ShardDispatcher {
     private final List<EventShard> shards;
 
     private final ExecutorService executor;
+    private final java.util.concurrent.atomic.LongAdder rejectedAlarms = new java.util.concurrent.atomic.LongAdder();
+
+    public long rejectedAlarmCount() {
+        return rejectedAlarms.sum() + shards.stream().mapToLong(EventShard::cancelledAlarms).sum();
+    }
+
     private volatile boolean stopping;
     private boolean started;
 
@@ -93,13 +99,17 @@ public class ShardDispatcher {
      * 分发事件到对应分片。
      */
     public void dispatch(DeviceEvent event) {
-        if (event == null || stopping) {
+        if (event == null) {
             return;
         }
-
-        int shardIndex = getShardIndex(event);
-        EventShard shard = shards.get(shardIndex);
-        shard.offer(event);
+        if (!stopping && shards.get(getShardIndex(event)).offer(event)) {
+            return;
+        }
+        if ("gb28181.Notify.Alarm".equals(event.type())) {
+            rejectedAlarms.increment();
+            log.warn("device_event_delivery protocol=GB28181 stage=shard outcome={} count={}",
+                stopping ? "shutdown" : "rejected", rejectedAlarms.sum());
+        }
     }
 
     /**
@@ -154,6 +164,7 @@ public class ShardDispatcher {
     }
 
     private void forceStop() {
+        stopping = true;
         // 即使下游吞掉中断，返回后也不能继续投递剩余事件。
         shards.forEach(EventShard::forceStop);
         executor.shutdownNow();

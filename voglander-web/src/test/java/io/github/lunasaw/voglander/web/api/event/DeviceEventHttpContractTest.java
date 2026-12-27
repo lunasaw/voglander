@@ -8,7 +8,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -34,6 +36,7 @@ import java.util.UUID;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.lunasaw.voglander.client.domain.event.ActiveSubscription;
+import io.github.lunasaw.voglander.client.domain.event.SubscriptionWrite;
 import io.github.lunasaw.voglander.client.domain.event.DeviceSignal;
 import io.github.lunasaw.voglander.client.domain.event.DeviceSignal.NameValuePair;
 import io.github.lunasaw.voglander.client.domain.event.DeviceSignalIngestResult;
@@ -162,6 +165,13 @@ class DeviceEventHttpContractTest {
         @Override
         public Optional<ResolvedEventSource> resolveCurrentEventSource(String protocol, String deviceId, String channelId) {
             return delegate.resolveCurrentEventSource(protocol, deviceId, channelId);
+        }
+
+        @Override
+        public Optional<SubscriptionWrite.Window> authorizeSubscription(SubscriptionWrite write) {
+            ActiveSubscription fixture = wildcardLease;
+            return Optional.ofNullable(fixture).map(lease -> new SubscriptionWrite.Window(
+                lease.subscriptionEpoch(), write.processingTime(), lease.leaseExpiresAt()));
         }
 
         @Override
@@ -406,6 +416,85 @@ class DeviceEventHttpContractTest {
     // 2. E13: Bearer-Only Auth, Active-Role Permission, Partial Channel ACL, 404 Non-Leak
     // -------------------------------------------------------------------------
 
+    private DeviceEventManager interceptCompletedQuery() {
+        DeviceEventManager manager = spy(eventManager);
+        var service = new DeviceEventQueryService(registry, aclManager, manager);
+        mvc = standaloneSetup(withControllerAdvice(new DeviceEventController(service, new DeviceEventWebAssembler())))
+            .addInterceptors(interceptor)
+            .setControllerAdvice(new GlobalExceptionHandler()).build();
+        return manager;
+    }
+
+    @Test
+    void pageRechecksChannelDenyAndRecomputesItsTotalBeforeReturning() throws Exception {
+        seedApifoxOnvifEndedEvent();
+        String retained = ingestGbEvent(gbChannel1Reg, "门口摄像机", "通道1", "1001",
+            "2026-01-01T09:00:01.000000000Z", "2026-01-01T09:00:01.050000000Z");
+        DeviceEventManager manager = interceptCompletedQuery();
+        doAnswer(invocation -> {
+            Object result = invocation.callRealMethod();
+            aclManager.grant(PrincipalType.USER, 10L, SITE_ID, ScopeType.CHANNEL,
+                onvifChannelReg.registrationId(), onvifChannelReg.channelRegistrationId(), Effect.DENY);
+            return result;
+        }).doCallRealMethod().when(manager).queryAuthorizedPage(any(), any());
+        var page = assertJsonResponse(performPost("/api/v1/events/page", siteAdminToken, "{}"), 200, true);
+        assertEquals(1L, page.at("/data/total").longValue());
+        assertEquals(1, page.at("/data/items").size());
+        assertEquals(retained, page.at("/data/items/0/eventId").textValue());
+    }
+
+    @Test
+    void pageDropsRowsOnFunctionalPermissionLossAfterTheSql() throws Exception {
+        seedApifoxOnvifEndedEvent();
+        DeviceEventManager manager = interceptCompletedQuery();
+        doAnswer(invocation -> {
+            Object result = invocation.callRealMethod();
+            activeRolePermissions.remove(10L);
+            return result;
+        }).when(manager).queryAuthorizedPage(any(), any());
+        assertErrorMatchesApifox(performPost("/api/v1/events/page", siteAdminToken, "{}"),
+            SharedApifox.response("device-event.v1.page.forbidden", "POST", "/api/v1/events/page"));
+    }
+
+    @Test
+    void detailRechecksSessionAfterReadAndRejectsRevokedSid() throws Exception {
+        String id = seedApifoxOnvifEndedEvent();
+        DeviceEventManager manager = interceptCompletedQuery();
+        doAnswer(invocation -> {
+            Object result = invocation.callRealMethod();
+            revokedSessions.add(JwtUtils.parseSession(siteAdminToken).id());
+            return result;
+        }).when(manager).getAuthorizedEvent(anyString(), any());
+        assertErrorMatchesApifox(performGet("/api/v1/events/" + id, siteAdminToken),
+            SharedApifox.response("device-event.v1.get.unauthorized", "GET", "/api/v1/events/{eventId}"));
+    }
+
+    @Test
+    void detailReturnsForbiddenWhenTheActiveRoleLosesItsFunctionAfterTheRead() throws Exception {
+        String id = seedApifoxOnvifEndedEvent();
+        DeviceEventManager manager = interceptCompletedQuery();
+        doAnswer(invocation -> {
+            Object result = invocation.callRealMethod();
+            activeRolePermissions.remove(10L);
+            return result;
+        }).when(manager).getAuthorizedEvent(anyString(), any());
+        assertErrorMatchesApifox(performGet("/api/v1/events/" + id, siteAdminToken),
+            SharedApifox.response("device-event.v1.get.forbidden", "GET", "/api/v1/events/{eventId}"));
+    }
+
+    @Test
+    void detailHidesTheReadIfResourceIsRevokedBeforeReturn() throws Exception {
+        String id = seedApifoxOnvifEndedEvent();
+        DeviceEventManager manager = interceptCompletedQuery();
+        doAnswer(invocation -> {
+            Object result = invocation.callRealMethod();
+            aclManager.grant(PrincipalType.USER, 10L, SITE_ID, ScopeType.SITE, null, null, Effect.DENY);
+            return result;
+        }).when(manager).getAuthorizedEvent(anyString(), any());
+        assertErrorMatchesApifox(performGet("/api/v1/events/" + id, siteAdminToken),
+            SharedApifox.response("device-event.v1.get.notFound", "GET", "/api/v1/events/{eventId}"));
+    }
+
     @Test
     @DisplayName("E13: Bearer-only auth (reject ?token=, body token, malformed, expired, revoked) and ACL boundaries")
     void e13AuthAndPartialChannelAclBoundaries() throws Exception {
@@ -587,6 +676,11 @@ class DeviceEventHttpContractTest {
     @Test
     @DisplayName("E21: Exhaustive invalid body, explicit null, unknown fields/params, types, ranges, enums -> 400 / 600001")
     void e21StrictInputValidationRejectsAllInvalidPayloadsAndParams() throws Exception {
+        ingestGbEvent(gbChannel1Reg, "门口摄像机", "通道1", "1801",
+            "2026-01-01T09:00:01.000000000Z", "2026-01-01T09:00:01.050000000Z");
+        var before = businessSnapshot();
+        assertTrue(before.stream().noneMatch(List::isEmpty));
+
         var pageInvalid = SharedApifox.response("device-event.v1.page.invalid", "POST", "/api/v1/events/page");
         var getInvalid = SharedApifox.response("device-event.v1.get.invalid", "GET", "/api/v1/events/{eventId}");
         var typesInvalid = SharedApifox.response("device-event.v1.types.invalid", "GET", "/api/v1/events/types");
@@ -774,6 +868,17 @@ class DeviceEventHttpContractTest {
         assertErrorMatchesApifox(performGet("/api/v1/events/types?foo=bar", siteAdminToken), typesInvalid);
         assertErrorMatchesApifox(performGet("/api/v1/events/types?protocol=ONVIF", siteAdminToken), typesInvalid);
         assertErrorMatchesApifox(performGet("/api/v1/events/types?flag", siteAdminToken), typesInvalid);
+        assertEquals(before, businessSnapshot());
+    }
+
+    private List<List<Map<String, Object>>> businessSnapshot() {
+        return List.of(
+            jdbc.queryForList("SELECT * FROM tb_event_source_state ORDER BY source_id"),
+            jdbc.queryForList("SELECT * FROM tb_event ORDER BY event_id"),
+            jdbc.queryForList("SELECT * FROM tb_event_signal ORDER BY signal_id"),
+            jdbc.queryForList("SELECT * FROM tb_event_resource_acl ORDER BY rowid"),
+            jdbc.queryForList("SELECT * FROM tb_device_registration_identity ORDER BY rowid"),
+            jdbc.queryForList("SELECT * FROM tb_channel_registration_identity ORDER BY rowid"));
     }
 
     @Test

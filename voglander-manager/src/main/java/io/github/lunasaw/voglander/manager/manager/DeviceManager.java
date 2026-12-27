@@ -15,7 +15,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-import com.alibaba.fastjson2.JSON;
 import com.baomidou.mybatisplus.annotation.DbType;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
@@ -33,6 +32,7 @@ import io.github.lunasaw.voglander.manager.cache.DeviceCacheKey;
 import io.github.lunasaw.voglander.manager.domaon.dto.DeviceDTO;
 import io.github.lunasaw.voglander.manager.domaon.dto.DeviceQueryDTO;
 import io.github.lunasaw.voglander.manager.domaon.qo.DeviceExactQuery;
+import io.github.lunasaw.voglander.manager.event.EventAssetIdentity;
 import io.github.lunasaw.voglander.manager.event.EventRegistrationIdentityManager;
 import io.github.lunasaw.voglander.manager.service.DeviceService;
 import io.github.lunasaw.voglander.repository.config.DatabaseTypeDetector;
@@ -47,6 +47,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BooleanSupplier;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -217,7 +218,7 @@ public class DeviceManager {
             }
 
             // 应用更新内容
-            DeviceDO updateDO = deviceAssembler.toDeviceDO(updateDTO);
+            DeviceDO updateDO = toUpdateRow(updateDTO);
             updateDO.setId(existingRecord.getId());
             updateDO.setUpdateTime(LocalDateTime.now());
 
@@ -261,7 +262,7 @@ public class DeviceManager {
                 throw new ServiceException(ServiceExceptionEnum.DEVICE_NOT_FOUND, "设备不存在，ID: " + id);
             }
 
-            DeviceDO updateDO = deviceAssembler.toDeviceDO(updateDTO);
+            DeviceDO updateDO = toUpdateRow(updateDTO);
             updateDO.setId(id);
             updateDO.setUpdateTime(LocalDateTime.now());
 
@@ -873,6 +874,29 @@ public class DeviceManager {
      */
     @Transactional(rollbackFor = Exception.class)
     public Long saveOrUpdate(DeviceDTO deviceDTO) {
+        return saveOrUpdate(deviceDTO, false);
+    }
+
+    /** REGISTER 不携带设备种类。按同一写事务内的资产决定种类，提交前复核其接入会话。 */
+    @Transactional(rollbackFor = Exception.class)
+    public Long saveGbRegistration(DeviceDTO deviceDTO, BooleanSupplier currentSession) {
+        requireCurrentRegistration(currentSession);
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void beforeCommit(boolean readOnly) {
+                requireCurrentRegistration(currentSession);
+            }
+        });
+        return saveOrUpdate(deviceDTO, true);
+    }
+
+    private static void requireCurrentRegistration(BooleanSupplier currentSession) {
+        if (!currentSession.getAsBoolean()) {
+            throw new ServiceException("设备注册会话已失效");
+        }
+    }
+
+    private Long saveOrUpdate(DeviceDTO deviceDTO, boolean gbRegistration) {
         Assert.notNull(deviceDTO, "设备信息不能为空");
         Assert.hasText(deviceDTO.getDeviceId(), "设备ID不能为空");
 
@@ -880,6 +904,12 @@ public class DeviceManager {
         DeviceDTO queryDTO = new DeviceDTO();
         queryDTO.setDeviceId(deviceDTO.getDeviceId());
         DeviceDTO existingDevice = get(queryDTO);
+
+        if (gbRegistration) {
+            Integer existingType = existingDevice == null ? null : existingDevice.getType();
+            deviceDTO.setType(DeviceAgreementEnum.GB28181_NVR.getType().equals(existingType)
+                ? existingType : DeviceAgreementEnum.GB28181_IPC.getType());
+        }
 
         log.debug("saveOrUpdate - 检查设备是否存在: deviceId={}, existingDevice={}, newTransport={}",
             deviceDTO.getDeviceId(), existingDevice != null ? existingDevice.getId() : "null",
@@ -948,7 +978,7 @@ public class DeviceManager {
             // 使用合并后的 extendInfo
             deviceDTO.setExtendInfo(existingExtend);
 
-            Long result = updateById(existingDevice.getId(), deviceDTO);
+            Long result = updateById(existingDevice.getId(), deviceDTO, gbRegistration);
             log.debug("saveOrUpdate - 更新设备完成: deviceId={}, result={}",
                 deviceDTO.getDeviceId(), result);
             return result;
@@ -957,7 +987,7 @@ public class DeviceManager {
             log.debug("saveOrUpdate - 创建新设备: deviceId={}, transport={}",
                 deviceDTO.getDeviceId(),
                 deviceDTO.getExtendInfo() != null ? deviceDTO.getExtendInfo().getTransport() : "null");
-            Long result = add(deviceDTO);
+            Long result = add(deviceDTO, gbRegistration);
             log.debug("saveOrUpdate - 创建设备完成: deviceId={}, result={}",
                 deviceDTO.getDeviceId(), result);
             return result;
@@ -1264,8 +1294,17 @@ public class DeviceManager {
         });
     }
 
+    private DeviceDO toUpdateRow(DeviceDTO patch) {
+        DeviceDO row = deviceAssembler.toDeviceDO(patch);
+        if (patch.getExtendInfo() == null) {
+            // 创建时沿用 JSON null 文本。局部更新未传扩展时让 MyBatis 跳过该列，保留已登记的序列号和凭据。
+            row.setExtend(null);
+        }
+        return row;
+    }
+
     private void syncEventDeviceRegistration(DeviceDO existing, DeviceDO current) {
-        if (eventRegistrations == null || eventRegistrations.currentSiteId().isEmpty() || current == null) {
+        if (eventRegistrations == null || current == null) {
             return;
         }
         String effectiveDeviceId = current.getDeviceId() != null
@@ -1281,30 +1320,40 @@ public class DeviceManager {
         String effectiveExtend = hasExtendPayload(current.getExtend())
             ? current.getExtend() : (existing != null ? existing.getExtend() : null);
 
-        String oldProtocol = existing == null ? null : resolveEventProtocol(existing.getType());
-        String newProtocol = resolveEventProtocol(effectiveType);
+        String oldProtocol = existing == null ? null : EventAssetIdentity.protocol(existing.getType());
+        String newProtocol = EventAssetIdentity.protocol(effectiveType);
 
-        if (existing != null && oldProtocol != null
-                && (!Objects.equals(existing.getDeviceId(), effectiveDeviceId) || !Objects.equals(oldProtocol, newProtocol))) {
+        boolean sameAssetKey = existing != null && Objects.equals(existing.getDeviceId(), effectiveDeviceId)
+            && Objects.equals(oldProtocol, newProtocol);
+        if (existing != null && oldProtocol != null && !sameAssetKey) {
             eventRegistrations.markDeviceDeletedIfConfigured(oldProtocol, existing.getDeviceId());
         }
-        if (newProtocol != null && effectiveDeviceId != null) {
-            String fp = buildDeviceEndpointFingerprint(
-                newProtocol, effectiveType, effectiveIp, effectivePort, effectiveServerIp, effectiveExtend);
-            if (existing != null
-                    && EventRegistrationIdentityManager.PROTOCOL_ONVIF.equals(oldProtocol)
-                    && EventRegistrationIdentityManager.PROTOCOL_ONVIF.equals(newProtocol)
-                    && Objects.equals(existing.getDeviceId(), effectiveDeviceId)) {
-                String previousFp = buildDeviceEndpointFingerprint(
-                    oldProtocol, existing.getType(), existing.getIp(), existing.getPort(),
-                    existing.getServerIp(), existing.getExtend());
-                if (Objects.equals(previousFp, fp)
-                        && eventRegistrations.resolveCurrentEventSource(newProtocol, effectiveDeviceId, null).isPresent()) {
-                    return;
-                }
-            }
-            eventRegistrations.syncDeviceRegistrationIfConfigured(newProtocol, effectiveDeviceId, fp, null);
+        if (newProtocol == null || effectiveDeviceId == null) {
+            return;
         }
+        boolean configured = eventRegistrations.currentSiteId().isPresent();
+        if (!configured && !sameAssetKey) {
+            return;
+        }
+        String fp = EventAssetIdentity.deviceFingerprint(
+            newProtocol, effectiveType, effectiveIp, effectivePort, effectiveServerIp, effectiveExtend);
+        if (sameAssetKey && (!configured || EventRegistrationIdentityManager.PROTOCOL_ONVIF.equals(newProtocol))) {
+            String previousFp = EventAssetIdentity.deviceFingerprint(
+                oldProtocol, existing.getType(), existing.getIp(), existing.getPort(),
+                existing.getServerIp(), existing.getExtend());
+            if (!configured) {
+                // Only a persisted asset change can invalidate an identity while registration is unavailable.
+                if (!Objects.equals(previousFp, fp)) {
+                    eventRegistrations.rotateDeviceRegistrationIfConfigured(newProtocol, effectiveDeviceId, fp);
+                }
+                return;
+            }
+            if (Objects.equals(previousFp, fp)
+                    && eventRegistrations.resolveCurrentEventSource(newProtocol, effectiveDeviceId, null).isPresent()) {
+                return;
+            }
+        }
+        eventRegistrations.syncDeviceRegistrationIfConfigured(newProtocol, effectiveDeviceId, fp, null);
     }
 
     private static boolean hasExtendPayload(String extend) {
@@ -1312,73 +1361,12 @@ public class DeviceManager {
     }
 
     private void markEventDeviceDeleted(DeviceDO deleted) {
-        if (eventRegistrations == null || eventRegistrations.currentSiteId().isEmpty() || deleted == null) {
+        if (eventRegistrations == null || deleted == null) {
             return;
         }
-        String protocol = resolveEventProtocol(deleted.getType());
+        String protocol = EventAssetIdentity.protocol(deleted.getType());
         if (protocol != null && deleted.getDeviceId() != null) {
             eventRegistrations.markDeviceDeletedIfConfigured(protocol, deleted.getDeviceId());
         }
-    }
-
-    private static String resolveEventProtocol(Integer type) {
-        DeviceAgreementEnum agreement = DeviceAgreementEnum.getByType(type);
-        if (agreement == null) {
-            return null;
-        }
-        return switch (agreement) {
-            case GB28181_IPC, GB28181_NVR -> EventRegistrationIdentityManager.PROTOCOL_GB28181;
-            case ONVIF_IPC -> EventRegistrationIdentityManager.PROTOCOL_ONVIF;
-        };
-    }
-
-    private static String buildDeviceEndpointFingerprint(String protocol, Integer type, String ip, Integer port,
-                                                         String serverIp, String extend) {
-        if (EventRegistrationIdentityManager.PROTOCOL_ONVIF.equals(protocol)) {
-            if (extend != null && !extend.isBlank()) {
-                try {
-                    var root = JSON.parseObject(extend);
-                    var onvif = root == null ? null : root.getJSONObject("onvif");
-                    if (onvif != null) {
-                        String node = onvif.getString("mediaNodeId");
-                        String serviceAddress = onvif.getString("serviceAddress");
-                        if (node != null && serviceAddress != null) {
-                            return EventRegistrationIdentityManager.fingerprint(
-                                EventRegistrationIdentityManager.PROTOCOL_ONVIF, node, serviceAddress);
-                        }
-                    }
-                } catch (RuntimeException ignored) {
-                    // Fallback to standard host/port/serverIp fingerprint if ONVIF extend JSON is absent or malformed.
-                }
-            }
-            return EventRegistrationIdentityManager.fingerprint(
-                EventRegistrationIdentityManager.PROTOCOL_ONVIF,
-                serverIp,
-                ip,
-                port == null ? null : String.valueOf(port)
-            );
-        }
-        String password = null;
-        String serialNumber = null;
-        if (extend != null && !extend.isBlank()) {
-            try {
-                DeviceDTO.ExtendInfo info = JSON.parseObject(extend, DeviceDTO.ExtendInfo.class);
-                if (info != null) {
-                    password = info.getPassword();
-                    serialNumber = info.getSerialNumber();
-                }
-            } catch (RuntimeException ignored) {
-                // Non-standard JSON extend does not block device registration identity.
-            }
-        }
-        return EventRegistrationIdentityManager.fingerprint(
-            protocol,
-            type == null ? null : String.valueOf(type),
-            ip,
-            port == null ? null : String.valueOf(port),
-            serverIp,
-            password,
-            serialNumber
-        );
     }
 }

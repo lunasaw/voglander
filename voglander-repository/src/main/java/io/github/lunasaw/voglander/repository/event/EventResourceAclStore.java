@@ -88,14 +88,28 @@ public class EventResourceAclStore {
         return jdbc.query(SELECT_ACL + " WHERE acl_id = ?", ACL_MAPPER, aclId).stream().findFirst();
     }
 
-    public int updateEffect(String aclId, String effect, String updatedAt) {
-        return jdbc.update(
-            "UPDATE tb_event_resource_acl SET effect = ?, updated_at = ? WHERE acl_id = ?",
-            effect, updatedAt, aclId);
+    private static final String MATCH_VERSION = """
+        WHERE acl_id = ? AND principal_type = ? AND principal_id = ? AND site_id = ?
+          AND scope_type = ? AND registration_ref = COALESCE(?, '') AND channel_registration_ref = COALESCE(?, '')
+          AND effect = ? AND updated_at = ?
+        """;
+
+    public int updateEffect(AclRuleRow expected, String effect, String updatedAt) {
+        return jdbc.update("UPDATE tb_event_resource_acl SET effect = ?, updated_at = ? " + MATCH_VERSION,
+            effect, updatedAt, expected.aclId(), expected.principalType(), expected.principalId(), expected.siteId(),
+            expected.scopeType(), expected.registrationId(), expected.channelRegistrationId(),
+            expected.effect(), expected.updatedAt());
     }
 
-    public int deleteById(String aclId) {
-        return jdbc.update("DELETE FROM tb_event_resource_acl WHERE acl_id = ?", aclId);
+    public int deleteIfUnchanged(AclRuleRow expected) {
+        return jdbc.update("DELETE FROM tb_event_resource_acl " + MATCH_VERSION,
+            expected.aclId(), expected.principalType(), expected.principalId(), expected.siteId(),
+            expected.scopeType(), expected.registrationId(), expected.channelRegistrationId(),
+            expected.effect(), expected.updatedAt());
+    }
+
+    public List<AclRuleRow> listSite(String siteId) {
+        return jdbc.query(SELECT_ACL + " WHERE site_id = ? ORDER BY acl_id", ACL_MAPPER, siteId);
     }
 
     /**

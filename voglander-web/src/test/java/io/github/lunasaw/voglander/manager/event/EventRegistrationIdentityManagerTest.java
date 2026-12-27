@@ -77,6 +77,43 @@ class EventRegistrationIdentityManagerTest {
     }
 
     @Test
+    void registrationCannotBindAnIdentityBeforeItsTransactionCommits() {
+        String protocol = "GB28181";
+        String recorder = "same-recorder";
+        manager.syncDeviceRegistration(protocol, recorder, "unchanged", null);
+        var writerClock = mock(Clock.class);
+        var maintenance = new EventRegistrationIdentityManager(store, properties, writerClock);
+        var observerStore = new EventRegistrationIdentityStore(
+            new JdbcTemplate(new DriverManagerDataSource(dataSource.getUrl())));
+        var receiver = new EventRegistrationIdentityManager(observerStore, properties,
+            Clock.fixed(T0.plusSeconds(30), ZoneOffset.UTC));
+        for (int step = 1; step <= 3; step++) {
+            int action = step;
+            Instant start = T0.plusSeconds(step * 5L);
+            Instant beforeCommit = start.plusSeconds(1);
+            Instant committed = start.plusSeconds(2);
+            org.mockito.Mockito.when(writerClock.instant()).thenReturn(start);
+            txTemplate.executeWithoutResult(tx -> {
+                if (action == 1) {
+                    maintenance.rotateDeviceRegistration(protocol, recorder, null, null).orElseThrow();
+                } else if (action == 2) {
+                    maintenance.syncChannelRegistration(protocol, recorder, "channel", "camera");
+                } else {
+                    var parent = maintenance.currentSnapshot(protocol, recorder).orElseThrow().device();
+                    maintenance.freezeDeviceTimeZone(parent.registrationId(), ZoneId.of("Asia/Shanghai"));
+                }
+                org.mockito.Mockito.when(writerClock.instant()).thenReturn(committed);
+            });
+            // The delayed callback runs after commit, on an independently constructed reader.
+            assertTrue(receiver.currentSnapshotAt(protocol, recorder, beforeCommit).isEmpty(), "queued " + step);
+            assertTrue(receiver.currentSnapshotAt(protocol, recorder, committed).isEmpty(), "equal " + step);
+            var fresh = receiver.currentSnapshotAt(protocol, recorder, committed.plusSeconds(1)).orElseThrow();
+            assertEquals(manager.currentSnapshot(protocol, recorder).orElseThrow(), fresh);
+            assertEquals(step == 1 ? 0 : 1, fresh.channels().size());
+        }
+    }
+
+    @Test
     void siteIdValidationFailsClosedWhenUnsetBlankOrInvalid() {
         for (String invalid : new String[] {
             null, "", "   ", " leading", "trailing ", "-starts-with-dash", ".starts-with-dot",
@@ -107,6 +144,35 @@ class EventRegistrationIdentityManagerTest {
     void currentSubscriptionIsFailClosedUntilPr7() {
         assertTrue(manager.currentSubscription("a".repeat(32)).isEmpty());
         assertTrue(manager.currentSubscription(null).isEmpty());
+    }
+
+    @Test
+    void explicitJavaUtcAndLegacyZResolveAsTheSameNamedUtcGeneration() {
+        var parent = manager.syncDeviceRegistration("GB28181", "dev-01", "fp", ZoneOffset.UTC);
+        assertEquals(ZoneId.of("UTC"), parent.deviceTimeZone());
+        jdbc.update("UPDATE tb_device_registration_identity SET time_zone='Z' WHERE registration_id=?", parent.registrationId());
+        assertEquals(parent, manager.resolveCurrentEventSource("GB28181", "dev-01", null).orElseThrow());
+        assertEquals(parent, manager.freezeDeviceTimeZone(parent.registrationId(), ZoneId.of("UTC")));
+        assertEquals(parent, manager.syncDeviceRegistration("GB28181", "dev-01", "fp", ZoneOffset.UTC));
+    }
+
+    @Test
+    void replacementDoesNotReuseACachedCatalogUntilChannelOwnershipIsConfirmed() {
+        manager.syncDeviceRegistration("GB28181", "dev-01", "fp", ZoneId.of("UTC"));
+        var old = manager.syncChannelRegistration("GB28181", "dev-01", "ch-01", "catalog-id");
+        var replacement = manager.rotateDeviceRegistration("GB28181", "dev-01", "fp", null).orElseThrow();
+
+        // A regular metadata update carries neither the generation nor proof of current ownership.
+        manager.syncChannelRegistrationForDeviceIfConfigured("dev-01", "ch-01", "catalog-id");
+        assertTrue(manager.currentSnapshot("GB28181", "dev-01").orElseThrow().channels().isEmpty());
+        assertFalse(manager.verifyActiveRegistration(old.registrationId(), old.channelRegistrationId(), old.authVersion()));
+        assertNull(replacement.deviceTimeZone());
+
+        var confirmed = manager.syncChannelRegistration("GB28181", "dev-01", "ch-01", "catalog-id");
+        assertNotEquals(old.channelRegistrationId(), confirmed.channelRegistrationId());
+        assertEquals(replacement.registrationId(), confirmed.registrationId());
+        manager.syncChannelRegistrationForDeviceIfConfigured("dev-01", "ch-01", "catalog-id");
+        assertEquals(confirmed, manager.resolveCurrentEventSource("GB28181", "dev-01", "ch-01").orElseThrow());
     }
 
     @Test
@@ -426,5 +492,204 @@ class EventRegistrationIdentityManagerTest {
         assertTrue(manager.resolveCurrentEventSource("ONVIF", deviceId, null).isEmpty());
         assertEquals(RegistrationStatus.DELETED,
             manager.resolveEventSource(deviceId, null, gen6.registrationId(), null).orElseThrow().status());
+    }
+
+    @Test
+    void disabledSiteInvalidationIsAtomicAndLeavesOtherProtocolsAndHistoryAlone() {
+        var old = manager.syncDeviceRegistration("GB28181", "fenced", "first", ZoneId.of("UTC"));
+        var active = manager.syncDeviceRegistration("GB28181", "fenced", "second", null);
+        var channel = manager.syncChannelRegistration("GB28181", "fenced", "c", "fp");
+        var other = manager.syncDeviceRegistration("ONVIF", "fenced", "unrelated", null);
+        var original = store.findDeviceByRegistrationId(SITE_ID, old.registrationId()).orElseThrow();
+        var changes = new java.util.ArrayList<EventRegistrationChanged>();
+        manager.setApplicationEventPublisher(payload -> changes.add((EventRegistrationChanged) payload));
+        properties.setSiteId(null);
+        txTemplate.executeWithoutResult(tx -> {
+            manager.markDeviceDeletedIfConfigured("GB28181", "fenced");
+            assertTrue(store.findActiveDevice(SITE_ID, "GB28181", "fenced").isEmpty());
+            assertTrue(store.findActiveChannel(SITE_ID, active.registrationId(), "c").isEmpty());
+            assertTrue(changes.isEmpty());
+            tx.setRollbackOnly();
+        });
+        assertTrue(changes.isEmpty());
+        assertEquals(active.registrationId(), store.findActiveDevice(SITE_ID, "GB28181", "fenced").orElseThrow().registrationId());
+        assertEquals(channel.channelRegistrationId(),
+            store.findActiveChannel(SITE_ID, active.registrationId(), "c").orElseThrow().channelRegistrationId());
+
+        txTemplate.executeWithoutResult(tx -> {
+            manager.markDeviceDeletedIfConfigured("GB28181", "fenced");
+            manager.markDeviceDeletedIfConfigured("GB28181", "fenced");
+            assertTrue(changes.isEmpty());
+        });
+        assertEquals(1, changes.size());
+        assertEquals(active.registrationId(), changes.get(0).registrationId());
+        assertEquals(original, store.findDeviceByRegistrationId(SITE_ID, old.registrationId()).orElseThrow());
+        properties.setSiteId(SITE_ID);
+        assertEquals(other, manager.resolveCurrentEventSource("ONVIF", "fenced", null).orElseThrow());
+        assertEquals(RegistrationStatus.DELETED, manager.resolveEventSource("fenced", "c",
+            active.registrationId(), channel.channelRegistrationId()).orElseThrow().status());
+    }
+
+    @Test
+    void disabledSiteCrudStillSupportsLegacyDatabasesWithoutRegistrationTables() {
+        var legacy = new DriverManagerDataSource("jdbc:sqlite:" + tempDir.resolve("legacy.db"));
+        var db = new JdbcTemplate(legacy);
+        db.execute("CREATE TABLE tbXdeviceXregistrationXidentity (id INTEGER)");
+        var disabled = new EventRegistrationIdentityManager(new EventRegistrationIdentityStore(db), new EventPlatformProperties());
+        disabled.syncDeviceRegistrationIfConfigured("GB28181", "old", "endpoint", null);
+        disabled.markChannelDeletedForDeviceIfConfigured("old", "c");
+        disabled.markDeviceDeletedIfConfigured("GB28181", "old");
+        assertEquals(1, db.queryForObject("SELECT COUNT(*) FROM sqlite_master WHERE type='table'", Integer.class));
+    }
+
+    @Test
+    void configuredSiteCannotAdoptAnotherSitesAssetsAndNoCrudHookWritesUnderWrongSite() {
+        ResolvedEventSource owned = manager.syncDeviceRegistration("GB28181", "fenced", "fp", null);
+        properties.setSiteId("site-reassigned");
+        manager.syncDeviceRegistrationIfConfigured("GB28181", "fenced", "fp", null);
+        assertTrue(manager.currentSiteId().isEmpty());
+        assertTrue(store.findAllDevices("site-reassigned", "GB28181", "fenced").isEmpty());
+        assertThrows(IllegalStateException.class, () -> manager.syncDeviceRegistration("GB28181", "other", "fp", null));
+        properties.setSiteId(SITE_ID);
+        assertEquals(owned, manager.resolveCurrentEventSource("GB28181", "fenced", null).orElseThrow());
+    }
+
+    @Test
+    void replacementAndFirstTimeZoneFreezeRequireAnExplicitIanaZone() {
+        ResolvedEventSource first = manager.syncDeviceRegistration("GB28181", "frozen", "fp-1", null);
+        assertThrows(IllegalArgumentException.class, () ->
+            manager.freezeDeviceTimeZone(first.registrationId(), ZoneId.of("+08:00")));
+        ResolvedEventSource frozen = manager.freezeDeviceTimeZone(first.registrationId(), ZoneId.of("Asia/Shanghai"));
+        ResolvedEventSource replaced = manager.rotateDeviceRegistration("GB28181", "frozen", "fp-2", null).orElseThrow();
+        assertNotEquals(frozen.registrationId(), replaced.registrationId());
+        assertNull(replaced.deviceTimeZone(), "a replacement must confirm its own zone");
+        assertEquals(frozen.deviceTimeZone(),
+            manager.resolveEventSource("frozen", null, frozen.registrationId(), null).orElseThrow().deviceTimeZone());
+    }
+
+    @Test
+    void ambiguousChannelOwnershipDoesNotMintAnIdentityForEveryProtocol() {
+        manager.syncDeviceRegistration("GB28181", "ambiguous", "fp1", null);
+        manager.syncDeviceRegistration("ONVIF", "ambiguous", "fp2", null);
+        manager.syncChannelRegistrationForDeviceIfConfigured("ambiguous", "camera", "fp");
+        assertTrue(manager.resolveCurrentEventSource("GB28181", "ambiguous", "camera").isEmpty());
+        assertTrue(manager.resolveCurrentEventSource("ONVIF", "ambiguous", "camera").isEmpty());
+    }
+
+    @Test
+    void snapshotAndChangeSignalsFollowTheCommittedParentAndChildren() {
+        var changes = new java.util.ArrayList<EventRegistrationChanged>();
+        manager.setApplicationEventPublisher(payload -> changes.add((EventRegistrationChanged) payload));
+        txTemplate.executeWithoutResult(tx -> {
+            manager.syncDeviceRegistration("GB28181", "parent", "fp", null);
+            manager.syncChannelRegistration("GB28181", "parent", "b", "fp-b");
+            manager.syncChannelRegistration("GB28181", "parent", "a", "fp-a");
+            assertTrue(changes.isEmpty());
+        });
+        var snapshot = manager.currentSnapshot("GB28181", "parent").orElseThrow();
+        assertEquals(java.util.List.of("a", "b"), snapshot.channels().stream().map(ResolvedEventSource::channelId).toList());
+        assertThrows(UnsupportedOperationException.class, snapshot.channels()::clear);
+        assertEquals(3, changes.size());
+        assertEquals("a", changes.get(2).channelId());
+        changes.clear();
+        var a = snapshot.channels().get(0);
+        txTemplate.executeWithoutResult(tx -> {
+            assertEquals(a, manager.resolveEventSourceForUpdate("parent", "a", a.registrationId(),
+                a.channelRegistrationId()).orElseThrow());
+            assertTrue(manager.resolveEventSourceForUpdate("parent", "b", a.registrationId(),
+                a.channelRegistrationId()).isEmpty());
+            manager.freezeDeviceTimeZone(a.registrationId(), ZoneId.of("Asia/Tokyo"));
+            manager.markChannelDeleted("GB28181", "parent", "b");
+            tx.setRollbackOnly();
+        });
+        assertTrue(changes.isEmpty());
+        assertEquals(snapshot, manager.currentSnapshot("GB28181", "parent").orElseThrow());
+        txTemplate.executeWithoutResult(tx -> {
+            manager.syncDeviceRegistration("GB28181", "parent", "fp", null);
+            manager.syncChannelRegistration("GB28181", "parent", "a", "fp-a");
+            manager.freezeDeviceTimeZone(a.registrationId(), ZoneId.of("Asia/Tokyo"));
+            manager.markChannelDeleted("GB28181", "parent", "b");
+        });
+        assertEquals(2, changes.size());
+        assertEquals(a.registrationId(), changes.get(0).registrationId());
+        assertNull(changes.get(0).channelId());
+        assertEquals(snapshot.channels().get(1).channelRegistrationId(), changes.get(1).channelRegistrationId());
+        var current = manager.currentSnapshot("GB28181", "parent").orElseThrow();
+        assertEquals(1, current.channels().size());
+        assertEquals(2, current.channels().get(0).authVersion());
+        txTemplate.executeWithoutResult(tx -> manager.rotateDeviceRegistration("GB28181", "parent", null, null));
+        assertEquals(a.registrationId(), changes.get(2).registrationId());
+        assertTrue(manager.currentSnapshot("GB28181", "parent").orElseThrow().channels().isEmpty());
+        assertEquals(1, current.channels().size(), "the old immutable snapshot must never change");
+    }
+
+    @Test
+    void liveCredentialOrPhysicalReplacementMustNotAcquireTheOldTimeZone() {
+        String original = EventRegistrationIdentityManager.fingerprint("serial-1");
+        manager.syncDeviceRegistrationIfConfigured("GB28181", "cam-live", original, ZoneId.of("Asia/Tokyo"));
+        ResolvedEventSource first = manager.resolveCurrentEventSource("GB28181", "cam-live", null).orElseThrow();
+        manager.syncDeviceRegistrationIfConfigured("GB28181", "cam-live", original, null);
+        assertEquals(first, manager.resolveCurrentEventSource("GB28181", "cam-live", null).orElseThrow());
+        String replacement = EventRegistrationIdentityManager.fingerprint("serial-2");
+        manager.syncDeviceRegistrationIfConfigured("GB28181", "cam-live", replacement, null);
+        ResolvedEventSource second = manager.resolveCurrentEventSource("GB28181", "cam-live", null).orElseThrow();
+        assertNotEquals(first.registrationId(), second.registrationId());
+        assertNull(second.deviceTimeZone());
+        assertEquals(ZoneId.of("Asia/Tokyo"),
+            manager.resolveEventSource("cam-live", null, first.registrationId(), null).orElseThrow().deviceTimeZone());
+    }
+
+    @Test
+    void batchSavepointRollbacksPreserveOnlyCommittedInvalidations() {
+        var changes = new java.util.ArrayList<EventRegistrationChanged>();
+        manager.setApplicationEventPublisher(payload -> changes.add((EventRegistrationChanged) payload));
+        txTemplate.executeWithoutResult(tx -> {
+            manager.syncDeviceRegistration("GB28181", "parent", "fp", null);
+            Object savepoint = tx.createSavepoint();
+            manager.syncChannelRegistration("GB28181", "parent", "b", "fp-b");
+            tx.rollbackToSavepoint(savepoint);
+            tx.releaseSavepoint(savepoint);
+            manager.syncChannelRegistration("GB28181", "parent", "a", "fp-a");
+        });
+        assertEquals(2, changes.size());
+        assertNull(changes.get(0).channelId());
+        assertEquals("a", changes.get(1).channelId());
+        assertTrue(manager.resolveCurrentEventSource("GB28181", "parent", "b").isEmpty());
+    }
+
+    @Test
+    void writerSnapshotRejectsConcurrentRotationAndCannotCommitUnderTheWrongParent() throws Exception {
+        var first = manager.syncDeviceRegistration("GB28181", "fenced", "fp", null);
+        var channel = manager.syncChannelRegistration("GB28181", "fenced", "c", "fp-c");
+        assertThrows(IllegalStateException.class, () -> manager.resolveEventSourceForUpdate(
+            "fenced", "c", first.registrationId(), channel.channelRegistrationId()));
+        var eventStore = new io.github.lunasaw.voglander.repository.event.DeviceEventStore(jdbc);
+        var competing = new DriverManagerDataSource(dataSource.getUrl().replace("busy_timeout=10000", "busy_timeout=25"));
+        var rival = new EventRegistrationIdentityManager(new EventRegistrationIdentityStore(new JdbcTemplate(competing)),
+            properties, Clock.fixed(T0, ZoneOffset.UTC));
+        var transactions = new TransactionTemplate(new DataSourceTransactionManager(competing));
+        var worker = java.util.concurrent.Executors.newSingleThreadExecutor();
+        try {
+            eventStore.executeInWriteTransaction(() -> {
+                assertEquals(channel, manager.resolveEventSourceForUpdate("fenced", "c",
+                    first.registrationId(), channel.channelRegistrationId()).orElseThrow());
+                var attempt = worker.submit(() -> assertThrows(DataAccessException.class, () ->
+                    transactions.executeWithoutResult(tx -> rival.rotateDeviceRegistration("GB28181", "fenced", "fp2", null))));
+                try {
+                    var error = attempt.get(5, java.util.concurrent.TimeUnit.SECONDS);
+                    assertTrue(error.getMostSpecificCause().getMessage().contains("SQLITE_BUSY"));
+                } catch (Exception e) {
+                    throw new AssertionError(e);
+                }
+                assertTrue(manager.verifyActiveRegistration(first.registrationId(), channel.channelRegistrationId(), 1));
+                return null;
+            });
+        } finally {
+            worker.shutdownNow();
+            assertTrue(worker.awaitTermination(5, java.util.concurrent.TimeUnit.SECONDS));
+        }
+        transactions.executeWithoutResult(tx -> rival.rotateDeviceRegistration("GB28181", "fenced", "fp2", null));
+        assertFalse(manager.verifyActiveRegistration(first.registrationId(), channel.channelRegistrationId(), 1));
+        assertTrue(manager.resolveCurrentEventSource("GB28181", "fenced", "c").isEmpty());
     }
 }

@@ -38,6 +38,7 @@ import io.github.lunasaw.voglander.manager.event.EventResourceAclManager.ScopeTy
 import io.github.lunasaw.voglander.manager.manager.UserManager;
 import io.github.lunasaw.voglander.manager.service.UserService;
 import io.github.lunasaw.voglander.repository.config.SqliteSchemaInitializer;
+import io.github.lunasaw.voglander.repository.event.EventRegistrationIdentityStore;
 import io.github.lunasaw.voglander.repository.event.EventResourceAclStore;
 
 @DisplayName("PR-1 — EventResourceAclManager 历史登记资源 ACL 与统一授权契约测试")
@@ -129,6 +130,7 @@ class EventResourceAclManagerTest {
         ResourceTarget target = new ResourceTarget(SITE_A, REG_OLD, null);
 
         // Missing functional permission -> DENY even with SITE ALLOW.
+        assertFalse(aclManager.hasActivePermission(principal, PERM_QUERY));
         assertEquals(Decision.DENY, aclManager.authorize(principal, PERM_QUERY, target));
         assertEquals(ScopeMode.DENIED, aclManager.resolveQueryScope(principal, PERM_QUERY, SITE_A).mode());
 
@@ -141,9 +143,37 @@ class EventResourceAclManagerTest {
         assertEquals(Decision.DENY, aclManager.authorize(principal, PERM_QUERY, target));
         assertEquals(ScopeMode.DENIED, aclManager.resolveQueryScope(principal, PERM_QUERY, SITE_A).mode());
 
+        // Detail readback needs to distinguish missing resources from missing functional permission.
+        assertTrue(aclManager.hasActivePermission(principal, PERM_QUERY));
+        assertFalse(aclManager.hasActivePermission(principal, " "));
+        assertFalse(aclManager.hasActivePermission(activePrincipal(20L, "sid-revoked"), PERM_QUERY));
+
         // Granting enabled role 101 -> ALLOW!
         aclManager.grant(PrincipalType.ROLE, 101L, SITE_A, ScopeType.DEVICE, REG_OLD, null, Effect.ALLOW);
         assertEquals(Decision.ALLOW, aclManager.authorize(principal, PERM_QUERY, target));
+        when(userManager.hasActiveRolePermission(20L, PERM_QUERY)).thenReturn(false);
+        assertFalse(aclManager.hasActivePermission(principal, PERM_QUERY));
+    }
+
+    @Test
+    void aChangedDeploymentSiteCannotReadOrReassignAnExistingAcl() {
+        var properties = new EventPlatformProperties(SITE_A);
+        var authority = new EventRegistrationIdentityManager(new EventRegistrationIdentityStore(jdbc), properties);
+        ReflectionTestUtils.setField(aclManager, "registrations", authority);
+        when(userService.getUserBySession(20L, "sid-20")).thenReturn(activeUser(20L, role(101L, 1)));
+        when(userManager.hasActiveRolePermission(20L, PERM_QUERY)).thenReturn(true);
+        SessionPrincipal principal = activePrincipal(20L, "sid-20");
+        String id = aclManager.grant(PrincipalType.USER, 20L, SITE_A, ScopeType.SITE, null, null, Effect.ALLOW);
+        ResourceTarget target = new ResourceTarget(SITE_A, REG_OLD, null);
+        assertEquals(Decision.ALLOW, aclManager.authorize(principal, PERM_QUERY, target));
+        properties.setSiteId(SITE_B);
+        assertEquals(Decision.DENY, aclManager.authorize(principal, PERM_QUERY, target));
+        assertEquals(ScopeMode.DENIED, aclManager.resolveQueryScope(principal, PERM_QUERY, SITE_B).mode());
+        assertFalse(aclManager.revoke(id));
+        assertThrows(IllegalStateException.class,
+            () -> aclManager.grant(PrincipalType.USER, 20L, SITE_B, ScopeType.SITE, null, null, Effect.ALLOW));
+        properties.setSiteId(SITE_A);
+        assertTrue(aclManager.revoke(id));
     }
 
     @Test
@@ -378,5 +408,44 @@ class EventResourceAclManagerTest {
             assertEquals(decision == Decision.ALLOW, scope.permits(target),
                 "authorize() and resolveQueryScope().permits() must match for " + target);
         }
+    }
+
+    @Test
+    void changingEffectTwiceWithAFixedClockDoesNotReuseThePreviousVersion() {
+        String id = aclManager.grant(PrincipalType.ROLE, 1, SITE_A, ScopeType.SITE, null, null, Effect.ALLOW);
+        EventResourceAclStore store = new EventResourceAclStore(jdbc);
+        String original = store.findById(id).orElseThrow().updatedAt();
+        aclManager.grant(PrincipalType.ROLE, 1, SITE_A, ScopeType.SITE, null, null, Effect.DENY);
+        String denied = store.findById(id).orElseThrow().updatedAt();
+        assertTrue(denied.compareTo(original) > 0);
+        aclManager.grant(PrincipalType.ROLE, 1, SITE_A, ScopeType.SITE, null, null, Effect.ALLOW);
+        String restored = store.findById(id).orElseThrow().updatedAt();
+        assertTrue(restored.compareTo(denied) > 0);
+        aclManager.grant(PrincipalType.ROLE, 1, SITE_A, ScopeType.SITE, null, null, Effect.ALLOW);
+        assertEquals(restored, store.findById(id).orElseThrow().updatedAt());
+    }
+
+    @Test
+    void wrongSessionOwnerCannotBorrowAnEnabledUsersRegistrationRights() {
+        when(userService.getUserBySession(30L, "sid-30")).thenReturn(activeUser(31L, role(200L, 1)));
+        when(userManager.hasActiveRolePermission(30L, PERM_QUERY)).thenReturn(true);
+        aclManager.grant(PrincipalType.ROLE, 200L, SITE_A, ScopeType.SITE, null, null, Effect.ALLOW);
+        SessionPrincipal principal = activePrincipal(30L, "sid-30");
+        assertFalse(aclManager.isSessionActive(principal));
+        assertEquals(Decision.DENY, aclManager.authorize(principal, PERM_QUERY, new ResourceTarget(SITE_A, REG_OLD, null)));
+        assertEquals(ScopeMode.DENIED, aclManager.resolveQueryScope(principal, PERM_QUERY, SITE_A).mode());
+    }
+
+    @Test
+    void staleExactVersionCannotModifyOrDeleteALaterIdenticalEffect() {
+        String id = aclManager.grant(PrincipalType.ROLE, 1, SITE_A, ScopeType.CHANNEL, REG_OLD, CH_1, Effect.ALLOW);
+        var store = new EventResourceAclStore(jdbc);
+        var first = store.findById(id).orElseThrow();
+        aclManager.grant(PrincipalType.ROLE, 1, SITE_A, ScopeType.CHANNEL, REG_OLD, CH_1, Effect.DENY);
+        aclManager.grant(PrincipalType.ROLE, 1, SITE_A, ScopeType.CHANNEL, REG_OLD, CH_1, Effect.ALLOW);
+        var current = store.findById(id).orElseThrow();
+        assertEquals(0, store.updateEffect(first, "DENY", first.updatedAt()));
+        assertEquals(0, store.deleteIfUnchanged(first));
+        assertEquals(current, store.findById(id).orElseThrow());
     }
 }

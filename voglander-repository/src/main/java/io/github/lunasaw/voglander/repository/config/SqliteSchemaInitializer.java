@@ -34,6 +34,12 @@ public class SqliteSchemaInitializer {
     @Autowired(required = false)
     private SqliteBusinessTaskSchemaMigrator businessTaskSchemaMigrator;
 
+    private volatile boolean eventMenuMigrated;
+
+    public boolean isEventMenuMigrated() {
+        return eventMenuMigrated;
+    }
+
     @PostConstruct
     public void initSchemaIfEmpty() {
         if (dataSource == null || DatabaseTypeDetector.detectDbType(dataSource) != DbType.SQLITE) {
@@ -77,6 +83,10 @@ public class SqliteSchemaInitializer {
                 contract.migratePushProxyInsertToken(connection, pushProxyInsertToken);
                 contract.migrateAdditiveTables(connection);
             });
+            // Do not move this data migration into the additive DDL verifier.
+            var applied = new java.util.concurrent.atomic.AtomicBoolean();
+            inTransaction(connection -> applied.set(contract.migrateDeviceEventMenu(connection)));
+            this.eventMenuMigrated = applied.get();
         } catch (SQLException e) {
             throw new IllegalStateException("SQLite 初始化失败，保留原库并核验备份与结构", e);
         }
