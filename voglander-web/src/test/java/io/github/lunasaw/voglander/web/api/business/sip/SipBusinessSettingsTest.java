@@ -1,7 +1,13 @@
 package io.github.lunasaw.voglander.web.api.business.sip;
 
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.util.Base64;
+import javax.crypto.Cipher;
+import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.http.HttpStatus;
@@ -42,10 +48,11 @@ class SipBusinessSettingsTest {
             .isInstanceOfSatisfying(ResponseStatusException.class, e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
     }
 
-    @Test void encryptsOnlyTheOneServerPasswordAndCanReadItAfterReopen() throws Exception {
+    @Test void storesNewPasswordLiterallyEvenWithJwtConfigured() throws Exception {
         var s = settings(CONFIGURED);
         s.write(new SipBusinessSettings.Update("127.0.0.1", 5060, SERVER, NEXT, "0", REPLACEMENT));
-        assertThat(Files.readString(folder.resolve("sip-settings"))).doesNotContain(REPLACEMENT, CONFIGURED);
+        assertThat(Files.readAllLines(folder.resolve("sip-settings")).get(5)).isEqualTo("plain:" + REPLACEMENT);
+        assertThat(Files.readString(folder.resolve("sip-settings"))).doesNotContain(CONFIGURED);
         var reopened = settings(CONFIGURED);
         assertThat(reopened.read().deviceId()).isEqualTo(NEXT);
         assertThat(reopened.reveal()).isEqualTo(REPLACEMENT);
@@ -81,15 +88,51 @@ class SipBusinessSettingsTest {
 
     @Test void optedInFirstBootCreatesOneStrongServerDefaultAndReusesIt() throws Exception {
         var file=folder.resolve("first-boot");
-        var first=environment(file).withProperty("voglander.business-settings.bootstrap-sip-password","true");
+        var first=environment(file).withProperty("VOG_JWT_SECRET", "")
+            .withProperty("voglander.business-settings.bootstrap-sip-password","true");
         new SipBusinessSettingsBootstrap().postProcessEnvironment(first,null);
         String password=first.getRequiredProperty("sip.server.password");
         assertThat(password).hasSizeGreaterThanOrEqualTo(32).matches("[A-Za-z0-9_-]+");
-        assertThat(Files.readString(file)).doesNotContain(password);
+        assertThat(Files.readAllLines(file).get(5)).isEqualTo("plain:" + password);
         var second=environment(file).withProperty("voglander.business-settings.bootstrap-sip-password","true");
         new SipBusinessSettingsBootstrap().postProcessEnvironment(second,null);
         assertThat(second.getProperty("sip.server.password")).isEqualTo(password);
         assertThat(second.getProperty("voglander.business-settings.effective-sip-revision")).isEqualTo("1");
+    }
+
+    @Test
+    void plainPasswordSurvivesRestartAndUnrelatedEditsWithoutJwt() throws Exception {
+        Path file = folder.resolve("sip-settings");
+        var service = new SipBusinessSettings(file.toString(), "", "127.0.0.1", 5060, SERVER, DEVICE, "");
+        String password = "plain:测试 口令+/";
+        service.write(new SipBusinessSettings.Update("127.0.0.1", 5060, SERVER, NEXT, "0", password));
+        service.write(new SipBusinessSettings.Update("127.0.0.1", 5070, SERVER, NEXT, "1", null));
+        assertThat(Files.readAllLines(file).get(5)).isEqualTo("plain:" + password);
+        assertThat(service.reveal()).isEqualTo(password);
+        var env = environment(file).withProperty("VOG_JWT_SECRET", "");
+        new SipBusinessSettingsBootstrap().postProcessEnvironment(env, null);
+        assertThat(env.getProperty("sip.server.password")).isEqualTo(password);
+        assertThat(env.getProperty("voglander.business-settings.effective-sip-revision")).isEqualTo("2");
+        assertThat(settings("").reveal()).isEqualTo(password);
+    }
+
+    @Test
+    void invalidPlainPasswordCannotBeAppliedOrOverwritten() throws Exception {
+        Path file = folder.resolve("sip-settings");
+        for (String value : java.util.List.of("", "bad\tinput", "x${unsafe}", "x#{unsafe}", "trailing ")) {
+            Files.write(file, java.util.List.of("1", "127.0.0.1", "5060", SERVER, NEXT, "plain:" + value));
+            byte[] before = Files.readAllBytes(file);
+            var env = environment(file);
+            assertThatThrownBy(() -> new SipBusinessSettingsBootstrap().postProcessEnvironment(env, null))
+                .isInstanceOf(ResponseStatusException.class);
+            assertThat(env.getProperty("sip.server.password")).isNull();
+            var service = settings("");
+            assertThatThrownBy(service::read).isInstanceOf(ResponseStatusException.class);
+            assertThatThrownBy(service::reveal).isInstanceOf(ResponseStatusException.class);
+            assertThatThrownBy(() -> service.write(new SipBusinessSettings.Update(
+                "127.0.0.1", 5060, SERVER, DEVICE, "1", REPLACEMENT))).isInstanceOf(ResponseStatusException.class);
+            assertThat(Files.readAllBytes(file)).isEqualTo(before);
+        }
     }
 
     @Test void leavesStoredOrDeploymentManagedCredentialsAndOptedOutHostsAlone() {
@@ -110,10 +153,44 @@ class SipBusinessSettingsTest {
         assertThat(fromFile.getProperty("voglander.external-simulator.device-id")).isEqualTo(NEXT);
     }
 
+    private static String legacyCiphertext(String password) throws Exception {
+        byte[] key = MessageDigest.getInstance("SHA-256").digest(
+            ("voglander-sip-server-settings:v1:" + KEY).getBytes(StandardCharsets.UTF_8));
+        var cipher = Cipher.getInstance("AES/GCM/NoPadding");
+        cipher.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(key, "AES"));
+        byte[] data = cipher.doFinal(password.getBytes(StandardCharsets.UTF_8));
+        byte[] iv = cipher.getIV();
+        return Base64.getEncoder().encodeToString(ByteBuffer.allocate(iv.length + data.length).put(iv).put(data).array());
+    }
+
+    private Path legacyFile() throws Exception {
+        var file = folder.resolve("sip-settings");
+        Files.write(file, java.util.List.of("1", "127.0.0.1", "5060", SERVER, NEXT,
+            legacyCiphertext(REPLACEMENT)));
+        return file;
+    }
+
+    @Test
+    void preservesEncryptedPasswordUntilExplicitReplacement() throws Exception {
+        Path file = legacyFile();
+        byte[] before = Files.readAllBytes(file);
+        String original = Files.readAllLines(file).get(5);
+        var env = environment(file);
+        new SipBusinessSettingsBootstrap().postProcessEnvironment(env, null);
+        assertThat(env.getProperty("sip.server.password")).isEqualTo(REPLACEMENT);
+        assertThat(Files.readAllBytes(file)).isEqualTo(before);
+        settings("").write(new SipBusinessSettings.Update("127.0.0.1", 5060, SERVER, NEXT, "1", null));
+        assertThat(Files.readAllLines(file).get(5)).isEqualTo(original);
+        settings("").write(new SipBusinessSettings.Update("127.0.0.1", 5060, SERVER, NEXT, "2", CONFIGURED));
+        var restarted = environment(file).withProperty("VOG_JWT_SECRET", "");
+        new SipBusinessSettingsBootstrap().postProcessEnvironment(restarted, null);
+        assertThat(restarted.getProperty("sip.server.password")).isEqualTo(CONFIGURED);
+        assertThat(Files.readAllLines(file).get(5)).isEqualTo("plain:" + CONFIGURED);
+    }
+
     @Test
     void wrongKeyCannotResetOrRewriteAnExistingCredential() throws Exception {
-        var file = folder.resolve("sip-settings");
-        settings(CONFIGURED).write(new SipBusinessSettings.Update("127.0.0.1", 5060, SERVER, NEXT, "0", REPLACEMENT));
+        var file = legacyFile();
         byte[] before = Files.readAllBytes(file);
         String wrongKey = KEY + "-rotated";
         var env = environment(file)
@@ -143,7 +220,7 @@ class SipBusinessSettingsTest {
                     e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
             assertThat(file).doesNotExist();
             Files.write(file, java.util.List.of("1", "127.0.0.1", "5060", SERVER, NEXT,
-                SipBusinessSettings.crypt(unsafe, KEY, true)));
+                legacyCiphertext(unsafe)));
             byte[] before = Files.readAllBytes(file);
             var env = environment(file);
             assertThatThrownBy(() -> new SipBusinessSettingsBootstrap().postProcessEnvironment(env, null))
