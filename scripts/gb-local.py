@@ -31,6 +31,8 @@ SIM_LISTENERS = range(20100, 21000)
 SIM_RTP = range(33100, 33164)
 SIM_ZLM_MEDIA = range(33000, 33064)
 TALK_RTP = range(33200, 33216)
+SIP_MODULES = ("sip-common", "gb28181-common", "gb28181-client", "gb28181-server",
+               "gateway-core", "gateway-gb28181", "sip-gateway-spring-boot-starter")
 SERVICES = {
     "vog": (VOG_PORT, VOG, DIST / "app.pid", VOG / "voglander-web/logs/app.log"),
     "sim": (SIM_PORT, SIM, RELEASE / "pid", RELEASE.parent / f"integration-logs/{SIM_PORT}.out.log"),
@@ -108,6 +110,24 @@ def simulator_talk_channels():
     return ",".join(targets)
 
 
+def check_sip_bundle(entries, mode=None):
+    """Reject missing or mixed libraries before stopping a working instance."""
+    snapshot = "1.8.13-event-v1-SNAPSHOT"
+    prefixes = tuple(f"BOOT-INF/lib/{name}-" for name in SIP_MODULES)
+    actual = sorted(name for name in entries if name.startswith(prefixes) and name.endswith(".jar"))
+    # The original local build only replaced sip-common. Retain that rollback path.
+    bundles = {"release": ("1.8.14", "1.8.14"), "workspace": (snapshot, snapshot),
+               "pinned": (snapshot, "1.8.13")}
+    for kind, (common, sdk) in bundles.items():
+        if mode is not None and mode != kind:
+            continue
+        expected = sorted(f"BOOT-INF/lib/{name}-{common if name == 'sip-common' else sdk}.jar"
+                          for name in SIP_MODULES)
+        if actual == expected:
+            return
+    raise RuntimeError("Unsupported or incomplete SIP SDK in the local Voglander bundle")
+
+
 def preflight(key):
     """Check the local deployment before taking down a running service."""
     if key == "vog":
@@ -122,7 +142,7 @@ def preflight(key):
                     raise RuntimeError(f"Set the SIP server port to {SIP_SERVER} in Voglander first")
         with zipfile.ZipFile(DIST / "voglander.jar") as package:
             package.getinfo("BOOT-INF/classes/embedded-zlm/macos-arm64/MediaServer")
-            package.getinfo("BOOT-INF/lib/sip-common-1.8.13-event-v1-SNAPSHOT.jar")
+            check_sip_bundle(package.namelist())
     elif key == "sim":
         simulator_preset()
         if not STATE.is_dir():

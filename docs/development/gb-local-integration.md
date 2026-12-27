@@ -70,9 +70,27 @@ python3 -B voglander/scripts/gb-local.py restart all
 
 ## 复现后端包
 
-[构建脚本](../../scripts/build-gb-local.sh)从 Git 对象中读取以下三个已验证的 Java 版本。脚本按共同祖先提取内置媒体分支的差异，在临时目录应用到后端版本。无需切换分支或保留第二个后端工作树。若要更新源码版本，请同步检查脚本中的三个提交引用，重新验证。
+[构建脚本](../../scripts/build-gb-local.sh)默认在临时目录从当前 Voglander 的 `HEAD` 打包。内置媒体代码已随主仓合入。默认模式使用 POM 指定的 SIP SDK 1.8.14，无需检出 SIP 源码。离线构建前请确认 Maven 已缓存依赖。本机若还没有带 MediaServer 的包，可用 `GB_ZLM_BINARY` 指定与发布清单校验值一致的 macOS ARM64 二进制文件。
 
-| 仓库与分支 | 本次代码版本 |
+```sh
+bash voglander/scripts/build-gb-local.sh
+```
+
+默认输出到 `~/tmp/voglander-gb/`，也可传入尚不存在的目标文件路径。脚本在复制前核对媒体程序和七个 SIP 模块，保留运行包与数据库。首次安装时，创建权限为 0700 的 `voglander/.gb-local` 目录，再将候选包放到 `voglander/.gb-local/voglander.jar`，文件权限设为 0600。更新时在同一目录准备新文件并原子替换，执行 `python3 -B voglander/scripts/gb-local.py restart vog` 后核对注册、通道、点播和事件。
+
+### 联调本地源码
+
+仅在需要测试未发布的 Java 改动时使用此模式。先用 `git status --short` 核对两个仓库的输入。脚本以 Voglander 当前提交为基础叠加工作区主代码，包含未跟踪的 Java 源文件。SIP 源码使用下表固定的快照 POM 构建，安装到本机 Maven 快照坐标，保留正式版依赖。
+
+```sh
+GB_LOCAL_SOURCE=workspace bash voglander/scripts/build-gb-local.sh
+```
+
+### 复现升级前的固定基线
+
+仅用于历史对比和回退。该模式合成下表的后端及内置媒体版本，只覆盖 `sip-common` 快照。模拟器和管理端需另行准备。
+
+| 仓库与分支 | 历史代码版本 |
 | --- | --- |
 | sip-proxy · dev | `85707dae2a1d8ebbd9a1bee2f966595ae709d813` |
 | voglander · dev | `cac9403548e8ca115683d0d6abb9336e86ba3b5f` |
@@ -80,23 +98,9 @@ python3 -B voglander/scripts/gb-local.py restart all
 | device-simulator · feat/embedded-zlm-mediaserver | `06de4402a311c51454be7343220cbc5f0e48ac47` |
 | vue-vben-admin · feat/embedded-zlm | `9fd1715e4d8b17cd6838a9885e3fb540740aca07` |
 
-构建依赖本机已缓存的 Maven 依赖、上述 Git 对象和已安装包内的 macOS MediaServer。首次安装可用 `GB_ZLM_BINARY` 指定与发布清单校验值一致的二进制。构建会安装本地 `sip-common` 快照，仅打包并打印候选文件校验值，保留运行包和数据库。
-
 ```sh
-bash voglander/scripts/build-gb-local.sh
+GB_LOCAL_SOURCE=pinned bash voglander/scripts/build-gb-local.sh
 ```
-
-默认输出到 `~/tmp/voglander-gb/`。也可传入一个尚不存在的目标文件路径。首次安装时，先创建权限为 0700 的 `voglander/.gb-local` 目录，再将校验后的候选包放到 `voglander/.gb-local/voglander.jar`，文件权限设为 0600。更新时在同一目录准备新文件并原子替换，执行 `python3 -B voglander/scripts/gb-local.py restart vog` 后核对注册、通道、点播和事件。
-
-### 重建本次设备详情修复
-
-下列命令在固定的内置媒体版本上叠加当前工作区 `voglander` 与 `sip-proxy` 的主代码 Java 改动，包含未跟踪的新增源码。构建前用 `git status --short` 核对两个仓库的输入。默认固定版本命令只用于复现历史基线。
-
-```sh
-GB_LOCAL_SOURCE=workspace bash voglander/scripts/build-gb-local.sh
-```
-
-工作区模式会将联调所需的 SIP、GB28181 和网关模块安装到本机 Maven 快照仓库，并检查产物内的版本。它只生成后端候选包。配套使用包含本次外部上级、订阅、控制和 PCMA 实现的模拟器构建，以及上文所指管理端工作树。
 
 ## 2026-12-27 设备详情联调记录
 
@@ -110,7 +114,7 @@ GB_LOCAL_SOURCE=workspace bash voglander/scripts/build-gb-local.sh
 | 广播和点播 | 浏览器一秒测试音在模拟器解码 50 帧。重启后反向广播复测 80 帧，双方释放会话。设备详情播放器进度持续增加。FFmpeg 在内网 HTTP-FLV 地址解码 24 个不同的视频帧。最后一次点播回收后设备确认 BYE，活动会话归零。 |
 | 远程重启 | 收到命令回执、设备离线及重新注册事件，出现新的心跳。三个订阅开关均开启，查询、广播与点播复测通过。 |
 
-按设备详情影响范围选测。模拟器 83 项、SIP 10 项通过。平台两批分别通过 41 项和 24 项，其中部分订阅用例重复。管理端设备操作等单测 135 项、事件合并选测 9 项、DeviceCommandPanel 单测 14 项和浏览器回放 6 项通过。DeviceList 桌面及窄屏回放共 20 项通过，管理端类型检查通过。对照当前分支的 HEAD，`views/device/list.vue` 仍有相同的 4 项 ESLint 格式错误。
+按设备详情影响范围选测。模拟器 83 项、SIP 10 项通过。平台两批分别通过 41 项和 24 项，其中部分订阅用例重复。管理端设备操作等单测 135 项、事件合并选测 9 项、DeviceCommandPanel 单测 14 项和浏览器回放 6 项通过。DeviceList 桌面及窄屏回放共 20 项通过，管理端类型检查通过。提交时管理端钩子自动整理了 `views/device/list.vue` 原有的格式问题，Oxlint、ESLint、Stylelint 与类型检查均通过。
 
 以上为同一台工作站上的模拟设备联调，使用固定模拟位置、合成视频及测试音。未使用实体球机、物理麦克风或扬声器，未在另一台内网主机上验证，未执行全站回归。
 

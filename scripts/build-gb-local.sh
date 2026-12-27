@@ -4,9 +4,8 @@ set -euo pipefail
 umask 077
 vog="$(cd "$(dirname "$0")/.." && pwd -P)"
 sip="$(dirname "$vog")/sip-proxy"
-# The embedded ZLM changes live on a separate branch of the same repository.
-backend_ref=cac9403548e8ca115683d0d6abb9336e86ba3b5f
-embedded_ref=bf790349490cd91dd90b110a67fbdccf81be8689
+mode="${GB_LOCAL_SOURCE:-release}"
+# Use the development POMs only for local SDK snapshots. Never overwrite a Central release.
 sip_ref=85707dae2a1d8ebbd9a1bee2f966595ae709d813
 if [[ $# -eq 0 ]]; then mkdir -p "$HOME/tmp/voglander-gb"; fi
 output="${1:-$HOME/tmp/voglander-gb/voglander-$(date +%Y%m%d-%H%M%S).jar}"
@@ -16,11 +15,25 @@ if [[ -e "$output" || -L "$output" || ! -d "$(dirname "$output")" ]]; then
 fi
 temp="$(mktemp -d "${TMPDIR:-/tmp}/gb-local-build.XXXXXXXX")"
 trap 'rm -rf "$temp"' EXIT
-mkdir "$temp/app" "$temp/sip"
-base="$(git -C "$vog" merge-base "$backend_ref" "$embedded_ref")"
+mkdir "$temp/app"
+case "$mode" in
+    release|workspace) backend_ref="$(git -C "$vog" rev-parse HEAD)" ;;
+    pinned)
+        # Historical bundle before embedded ZLM was part of the release tree.
+        backend_ref=cac9403548e8ca115683d0d6abb9336e86ba3b5f
+        embedded_ref=bf790349490cd91dd90b110a67fbdccf81be8689
+        ;;
+    *) echo "GB_LOCAL_SOURCE must be release, pinned or workspace" >&2; exit 1 ;;
+esac
 git -C "$vog" archive "$backend_ref" | tar -x -C "$temp/app"
-git -C "$vog" diff --binary "$base" "$embedded_ref" -- | (cd "$temp/app" && git apply --whitespace=nowarn -)
-git -C "$sip" archive "$sip_ref" | tar -x -C "$temp/sip"
+if [[ "$mode" == pinned ]]; then
+    base="$(git -C "$vog" merge-base "$backend_ref" "$embedded_ref")"
+    git -C "$vog" diff --binary "$base" "$embedded_ref" -- | (cd "$temp/app" && git apply --whitespace=nowarn -)
+fi
+if [[ "$mode" != release ]]; then
+    mkdir "$temp/sip"
+    git -C "$sip" archive "$sip_ref" | tar -x -C "$temp/sip"
+fi
 
 # Only the explicit workspace build overlays local Java sources. Keep the pinned build reproducible.
 overlay_java() {
@@ -34,14 +47,10 @@ overlay_java() {
         cp "$repo/$file" "$dest/$file"
     done < <(git -C "$repo" ls-files --others --exclude-standard -z -- "$pathspec")
 }
-case "${GB_LOCAL_SOURCE:-pinned}" in
-    pinned) ;;
-    workspace)
-        overlay_java "$vog" "$backend_ref" "$temp/app"
-        overlay_java "$sip" "$sip_ref" "$temp/sip"
-        ;;
-    *) echo "GB_LOCAL_SOURCE must be pinned or workspace" >&2; exit 1 ;;
-esac
+if [[ "$mode" == workspace ]]; then
+    overlay_java "$vog" "$backend_ref" "$temp/app"
+    overlay_java "$sip" "$sip_ref" "$temp/sip"
+fi
 
 resource="embedded-zlm/macos-arm64"
 binary="${GB_ZLM_BINARY:-}"
@@ -59,21 +68,28 @@ if [[ -z "$expected" || "$(shasum -a 256 "$binary" | awk '{print $1}')" != "$exp
     exit 1
 fi
 
-version=1.8.13-event-v1-SNAPSHOT
 build=(mvn -o -B -s "$temp/app/settings.xml" -DskipTests -Dgpg.skip=true -Dmaven.javadoc.skip=true)
-if [[ "${GB_LOCAL_SOURCE:-pinned}" == workspace ]]; then
-    (cd "$temp/sip" && "${build[@]}" -pl sip-gateway/sip-gateway-bom,sip-gateway/sip-gateway-spring-boot-starter,sip-gb28181/gb28181-client -am install)
-    build+=(-Dsip-gateway.version="$version" -Dgb28181-proxy.version="$version")
-else
-    (cd "$temp/sip" && "${build[@]}" -pl sip-common -am install)
+if [[ "$mode" != release ]]; then
+    version=1.8.13-event-v1-SNAPSHOT
+    modules=sip-common
+    if [[ "$mode" == workspace ]]; then
+        modules=sip-gateway/sip-gateway-bom,sip-gateway/sip-gateway-spring-boot-starter,sip-gb28181/gb28181-client
+    fi
+    (cd "$temp/sip" && "${build[@]}" -pl "$modules" -am install)
+    build+=(-Dsip-proxy-common.version="$version")
+    if [[ "$mode" == workspace ]]; then
+        build+=(-Dsip-gateway.version="$version" -Dgb28181-proxy.version="$version")
+    fi
 fi
 (cd "$temp/app" && "${build[@]}" -pl voglander-web -am -Pembedded-zlm \
-    -Dembedded.zlm.binary="$binary" -Dsip-proxy-common.version="$version" package)
+    -Dembedded.zlm.binary="$binary" package)
 jar="$temp/app/voglander-web/target/embedded/voglander.jar"
-unzip -tqq "$jar" "BOOT-INF/lib/sip-common-$version.jar" "BOOT-INF/classes/$resource/MediaServer"
-if [[ "${GB_LOCAL_SOURCE:-pinned}" == workspace ]]; then
-    unzip -tqq "$jar" "BOOT-INF/lib/gb28181-server-$version.jar" "BOOT-INF/lib/gateway-gb28181-$version.jar"
-fi
+unzip -tqq "$jar" "BOOT-INF/classes/$resource/MediaServer"
+python3 -B - "$vog/scripts/gb-local.py" "$jar" "$mode" <<'PY'
+import runpy, sys, zipfile
+with zipfile.ZipFile(sys.argv[2]) as bundle:
+    runpy.run_path(sys.argv[1])["check_sip_bundle"](bundle.namelist(), sys.argv[3])
+PY
 cp -n "$jar" "$output"
 echo "Candidate only, no running services changed"
 shasum -a 256 "$output"
