@@ -4,6 +4,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Consumer;
 
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -121,6 +122,21 @@ public class EventRegistrationIdentityStore {
                 }
                 return true;
             }));
+    }
+
+    public record GbVersion(String siteId, String registrationId, String channelRegistrationId, long authVersion) {}
+
+    /** Preload only immutable version keys. Never fetch credentials or construct a transport binding here. */
+    public void visitActiveGbVersions(String siteId, Consumer<GbVersion> visitor) {
+        jdbc.query("""
+            SELECT registration_id, NULL AS channel_registration_id, auth_version
+              FROM tb_device_registration_identity WHERE site_id = ? AND protocol = 'GB28181' AND status = 'ACTIVE'
+            UNION ALL
+            SELECT registration_id, channel_registration_id, auth_version
+              FROM tb_channel_registration_identity WHERE site_id = ? AND protocol = 'GB28181' AND status = 'ACTIVE'
+            """, rs -> {
+                visitor.accept(new GbVersion(siteId, rs.getString(1), rs.getString(2), rs.getLong(3)));
+            }, siteId, siteId);
     }
 
     public record BindingRow(DeviceRegistrationRow device, ChannelRegistrationRow channel) {}

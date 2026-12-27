@@ -77,6 +77,43 @@ class EventRegistrationIdentityManagerTest {
     }
 
     @Test
+    void registrationCannotBindAnIdentityBeforeItsTransactionCommits() {
+        String protocol = "GB28181";
+        String recorder = "same-recorder";
+        manager.syncDeviceRegistration(protocol, recorder, "unchanged", null);
+        var writerClock = mock(Clock.class);
+        var maintenance = new EventRegistrationIdentityManager(store, properties, writerClock);
+        var observerStore = new EventRegistrationIdentityStore(
+            new JdbcTemplate(new DriverManagerDataSource(dataSource.getUrl())));
+        var receiver = new EventRegistrationIdentityManager(observerStore, properties,
+            Clock.fixed(T0.plusSeconds(30), ZoneOffset.UTC));
+        for (int step = 1; step <= 3; step++) {
+            int action = step;
+            Instant start = T0.plusSeconds(step * 5L);
+            Instant beforeCommit = start.plusSeconds(1);
+            Instant committed = start.plusSeconds(2);
+            org.mockito.Mockito.when(writerClock.instant()).thenReturn(start);
+            txTemplate.executeWithoutResult(tx -> {
+                if (action == 1) {
+                    maintenance.rotateDeviceRegistration(protocol, recorder, null, null).orElseThrow();
+                } else if (action == 2) {
+                    maintenance.syncChannelRegistration(protocol, recorder, "channel", "camera");
+                } else {
+                    var parent = maintenance.currentSnapshot(protocol, recorder).orElseThrow().device();
+                    maintenance.freezeDeviceTimeZone(parent.registrationId(), ZoneId.of("Asia/Shanghai"));
+                }
+                org.mockito.Mockito.when(writerClock.instant()).thenReturn(committed);
+            });
+            // The delayed callback runs after commit, on an independently constructed reader.
+            assertTrue(receiver.currentSnapshotAt(protocol, recorder, beforeCommit).isEmpty(), "queued " + step);
+            assertTrue(receiver.currentSnapshotAt(protocol, recorder, committed).isEmpty(), "equal " + step);
+            var fresh = receiver.currentSnapshotAt(protocol, recorder, committed.plusSeconds(1)).orElseThrow();
+            assertEquals(manager.currentSnapshot(protocol, recorder).orElseThrow(), fresh);
+            assertEquals(step == 1 ? 0 : 1, fresh.channels().size());
+        }
+    }
+
+    @Test
     void siteIdValidationFailsClosedWhenUnsetBlankOrInvalid() {
         for (String invalid : new String[] {
             null, "", "   ", " leading", "trailing ", "-starts-with-dash", ".starts-with-dot",

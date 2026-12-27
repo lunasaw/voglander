@@ -23,6 +23,7 @@ import com.luna.common.check.Assert;
 
 import io.github.lunasaw.voglander.common.anno.TechnicalScheduler;
 import io.github.lunasaw.voglander.common.constant.device.DeviceConstant;
+import io.github.lunasaw.voglander.common.enums.DeviceAgreementEnum;
 import io.github.lunasaw.voglander.common.exception.ServiceException;
 import io.github.lunasaw.voglander.common.exception.ServiceExceptionEnum;
 import io.github.lunasaw.voglander.manager.assembler.DeviceAssembler;
@@ -46,6 +47,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BooleanSupplier;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -872,6 +874,29 @@ public class DeviceManager {
      */
     @Transactional(rollbackFor = Exception.class)
     public Long saveOrUpdate(DeviceDTO deviceDTO) {
+        return saveOrUpdate(deviceDTO, false);
+    }
+
+    /** REGISTER 不携带设备种类。按同一写事务内的资产决定种类，提交前复核其接入会话。 */
+    @Transactional(rollbackFor = Exception.class)
+    public Long saveGbRegistration(DeviceDTO deviceDTO, BooleanSupplier currentSession) {
+        requireCurrentRegistration(currentSession);
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void beforeCommit(boolean readOnly) {
+                requireCurrentRegistration(currentSession);
+            }
+        });
+        return saveOrUpdate(deviceDTO, true);
+    }
+
+    private static void requireCurrentRegistration(BooleanSupplier currentSession) {
+        if (!currentSession.getAsBoolean()) {
+            throw new ServiceException("设备注册会话已失效");
+        }
+    }
+
+    private Long saveOrUpdate(DeviceDTO deviceDTO, boolean gbRegistration) {
         Assert.notNull(deviceDTO, "设备信息不能为空");
         Assert.hasText(deviceDTO.getDeviceId(), "设备ID不能为空");
 
@@ -879,6 +904,12 @@ public class DeviceManager {
         DeviceDTO queryDTO = new DeviceDTO();
         queryDTO.setDeviceId(deviceDTO.getDeviceId());
         DeviceDTO existingDevice = get(queryDTO);
+
+        if (gbRegistration) {
+            Integer existingType = existingDevice == null ? null : existingDevice.getType();
+            deviceDTO.setType(DeviceAgreementEnum.GB28181_NVR.getType().equals(existingType)
+                ? existingType : DeviceAgreementEnum.GB28181_IPC.getType());
+        }
 
         log.debug("saveOrUpdate - 检查设备是否存在: deviceId={}, existingDevice={}, newTransport={}",
             deviceDTO.getDeviceId(), existingDevice != null ? existingDevice.getId() : "null",
@@ -947,7 +978,7 @@ public class DeviceManager {
             // 使用合并后的 extendInfo
             deviceDTO.setExtendInfo(existingExtend);
 
-            Long result = updateById(existingDevice.getId(), deviceDTO);
+            Long result = updateById(existingDevice.getId(), deviceDTO, gbRegistration);
             log.debug("saveOrUpdate - 更新设备完成: deviceId={}, result={}",
                 deviceDTO.getDeviceId(), result);
             return result;
@@ -956,7 +987,7 @@ public class DeviceManager {
             log.debug("saveOrUpdate - 创建新设备: deviceId={}, transport={}",
                 deviceDTO.getDeviceId(),
                 deviceDTO.getExtendInfo() != null ? deviceDTO.getExtendInfo().getTransport() : "null");
-            Long result = add(deviceDTO);
+            Long result = add(deviceDTO, gbRegistration);
             log.debug("saveOrUpdate - 创建设备完成: deviceId={}, result={}",
                 deviceDTO.getDeviceId(), result);
             return result;

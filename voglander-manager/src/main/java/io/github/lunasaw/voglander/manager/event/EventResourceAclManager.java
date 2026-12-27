@@ -9,6 +9,8 @@ import java.util.Set;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import io.github.lunasaw.voglander.client.service.event.EventResourceAuthorizer;
@@ -167,7 +169,9 @@ public class EventResourceAclManager implements EventResourceAuthorizer {
         return user;
     }
 
+    // A frame must see one committed set of session, function, user and role rules across all batches.
     @Override
+    @Transactional(readOnly = true, propagation = Propagation.REQUIRES_NEW, isolation = Isolation.REPEATABLE_READ)
     public Decision authorize(SessionPrincipal principal, String requiredPermission, ResourceTarget target) {
         UserDTO user = authorizedUser(principal, requiredPermission);
         if (user == null) {
@@ -200,7 +204,9 @@ public class EventResourceAclManager implements EventResourceAuthorizer {
         return allowed ? Decision.ALLOW : Decision.DENY;
     }
 
+    // Each HTTP recheck needs a fresh view, including when called from an existing transaction.
     @Override
+    @Transactional(readOnly = true, propagation = Propagation.REQUIRES_NEW, isolation = Isolation.REPEATABLE_READ)
     public AuthorizedScope resolveQueryScope(SessionPrincipal principal, String requiredPermission, String siteId) {
         UserDTO user = authorizedUser(principal, requiredPermission);
         if (user == null || !servesSite(siteId)) {

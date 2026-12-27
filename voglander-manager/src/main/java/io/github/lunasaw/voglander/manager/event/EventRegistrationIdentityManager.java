@@ -6,13 +6,16 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.ApplicationEventPublisherAware;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -29,6 +32,7 @@ import io.github.lunasaw.voglander.repository.event.EventSubscriptionLeaseStore;
 import io.github.lunasaw.voglander.repository.event.EventRegistrationIdentityStore;
 import io.github.lunasaw.voglander.repository.event.EventRegistrationIdentityStore.ChannelRegistrationRow;
 import io.github.lunasaw.voglander.repository.event.EventRegistrationIdentityStore.DeviceRegistrationRow;
+import io.github.lunasaw.voglander.repository.event.EventRegistrationIdentityStore.GbVersion;
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -95,6 +99,78 @@ public class EventRegistrationIdentityManager implements EventSourceRegistry, Ap
         return currentSnapshotAt(protocol, deviceId, null);
     }
 
+    // A mutation timestamp is sampled before COMMIT. Keep the first positive observation
+    // of each immutable generation in this JVM, shared by the maintenance and ingress readers.
+    // No cached value replaces the live database checks. Eviction only requires a new REGISTER.
+    private static final int MAX_GB_VERSIONS = 65536;
+    private static final LinkedHashMap<GbVersion, Instant> GB_VISIBLE = new LinkedHashMap<>(256, 0.75f, true);
+
+    private static synchronized Instant observed(GbVersion version, Instant at) {
+        Instant first = GB_VISIBLE.get(version);
+        if (first == null && at != null) {
+            if (GB_VISIBLE.size() >= MAX_GB_VERSIONS) {
+                GB_VISIBLE.remove(GB_VISIBLE.keySet().iterator().next());
+            }
+            GB_VISIBLE.put(version, at);
+            first = at;
+        }
+        return first;
+    }
+
+    @EventListener(ApplicationReadyEvent.class)
+    public void observeCommittedGbInventory() {
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            return;
+        }
+        try {
+            currentSiteId().ifPresent(site -> store.visitActiveGbVersions(site, v -> observed(v, clock.instant())));
+        } catch (RuntimeException ex) {
+            log.warn("GB registration visibility unavailable, type={}", ex.getClass().getSimpleName());
+        }
+    }
+
+    private void committedVersion(String protocol, GbVersion version) {
+        if (!PROTOCOL_GB28181.equals(protocol)) {
+            return;
+        }
+        if (!TransactionSynchronizationManager.isActualTransactionActive()) {
+            observed(version, clock.instant());
+        } else if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                private boolean discarded;
+
+                @Override
+                public void savepointRollback(Object savepoint) {
+                    discarded = true;
+                }
+
+                @Override
+                public void afterCommit() {
+                    if (!discarded) {
+                        observed(version, clock.instant());
+                    }
+                }
+            });
+        }
+    }
+
+    private boolean visibleBefore(DeviceRegistrationRow parent, List<EventRegistrationIdentityStore.BindingRow> rows,
+                                  Instant receivedAt) {
+        // Only a committed read can teach this node about changes made by another process.
+        Instant readAt = TransactionSynchronizationManager.isActualTransactionActive() ? null : clock.instant();
+        Instant known = observed(new GbVersion(parent.siteId(), parent.registrationId(), null, parent.authVersion()), readAt);
+        boolean ready = known != null && known.isBefore(receivedAt);
+        for (var row : rows) {
+            var child = row.channel();
+            if (child != null) {
+                known = observed(new GbVersion(parent.siteId(), parent.registrationId(),
+                    child.channelRegistrationId(), child.authVersion()), readAt);
+                ready &= known != null && known.isBefore(receivedAt);
+            }
+        }
+        return ready;
+    }
+
     /**
      * Only attest identities already known when the peer registered. A delayed REGISTER cannot
      * bind an identity installed while the callback waited. Equal timestamps are not ordered.
@@ -115,7 +191,8 @@ public class EventRegistrationIdentityManager implements EventSourceRegistry, Ap
         }
         if (registeredAt != null) {
             String cutoff = EventUtcTimestamps.format(registeredAt);
-            if (parent.updatedAt().compareTo(cutoff) >= 0 || rows.stream().anyMatch(row ->
+            if (PROTOCOL_GB28181.equals(protocol) && !visibleBefore(parent, rows, registeredAt)
+                    || parent.updatedAt().compareTo(cutoff) >= 0 || rows.stream().anyMatch(row ->
                     row.channel() != null && row.channel().updatedAt().compareTo(cutoff) >= 0)) {
                 return Optional.empty();
             }
@@ -367,6 +444,7 @@ public class EventRegistrationIdentityManager implements EventSourceRegistry, Ap
                 existing.endpointFingerprint(), normalizedZone, existing.status(),
                 existing.authVersion() + 1, existing.createdAt(), now, existing.retiredAt()
             );
+            committedVersion(frozen.protocol(), new GbVersion(siteId, frozen.registrationId(), null, frozen.authVersion()));
             changed(existing, null);
             return toResolvedSource(frozen, null);
         }
@@ -533,6 +611,7 @@ public class EventRegistrationIdentityManager implements EventSourceRegistry, Ap
                 existing.endpointFingerprint(), normalizedZone, existing.status(),
                 existing.authVersion() + 1, existing.createdAt(), now, existing.retiredAt()
             );
+            committedVersion(frozen.protocol(), new GbVersion(siteId, frozen.registrationId(), null, frozen.authVersion()));
             changed(existing, null);
             return toResolvedSource(frozen, null);
         }
@@ -758,6 +837,7 @@ public class EventRegistrationIdentityManager implements EventSourceRegistry, Ap
         if (store.insertDevice(row) != 1) {
             throw new IllegalStateException("Failed to insert device registration identity");
         }
+        committedVersion(protocol, new GbVersion(siteId, row.registrationId(), null, row.authVersion()));
         return row;
     }
 
@@ -771,6 +851,7 @@ public class EventRegistrationIdentityManager implements EventSourceRegistry, Ap
         if (store.insertChannel(row) != 1) {
             throw new IllegalStateException("Failed to insert channel registration identity");
         }
+        committedVersion(row.protocol(), new GbVersion(row.siteId(), row.registrationId(), row.channelRegistrationId(), row.authVersion()));
         return row;
     }
 

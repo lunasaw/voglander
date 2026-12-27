@@ -1,5 +1,6 @@
 package io.github.lunasaw.voglander.web.api.sse;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -22,6 +23,7 @@ import static org.springframework.test.web.servlet.setup.MockMvcBuilders.standal
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.sql.Connection;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -38,25 +40,35 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
+import org.apache.ibatis.mapping.Environment;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
+import org.mybatis.spring.SqlSessionTemplate;
+import org.mybatis.spring.transaction.SpringManagedTransactionFactory;
 import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
+import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
+import org.springframework.transaction.interceptor.TransactionInterceptor;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitterTestCapture;
 
 import com.alibaba.fastjson2.JSON;
+import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.MybatisSqlSessionFactoryBuilder;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
@@ -113,6 +125,7 @@ import io.github.lunasaw.voglander.repository.config.SqliteSchemaInitializer;
 import io.github.lunasaw.voglander.repository.event.DeviceEventStore;
 import io.github.lunasaw.voglander.repository.event.EventRegistrationIdentityStore;
 import io.github.lunasaw.voglander.repository.event.EventResourceAclStore;
+import io.github.lunasaw.voglander.repository.mapper.UserRoleMapper;
 import io.github.lunasaw.voglander.service.event.DeviceEventQueryService;
 import io.github.lunasaw.voglander.service.sse.DeviceEventSseBridge;
 import io.github.lunasaw.voglander.service.sse.DeviceEventSseDeploymentGuard;
@@ -1306,6 +1319,154 @@ class DeviceEventSseContractTest {
         assertTrue(legacyDelivered.contains("event:device.online"), legacyDelivered);
         assertTrue(legacyDelivered.contains("dev-legacy-1"), legacyDelivered);
         assertFalse(legacyDelivered.contains("id:"), "Legacy 2-field message must omit id: line");
+    }
+
+    @Test
+    void channelDenyCannotDisappearBetweenUserAndRoleReads() throws Exception {
+        verifyContinuousDenial(DenyTransfer.ROLE_TO_USER);
+    }
+
+    @Test
+    void channelDenyCannotDisappearBetweenRoleBatches() throws Exception {
+        verifyContinuousDenial(DenyTransfer.LAST_TO_FIRST_ROLE);
+    }
+
+    @Test
+    void functionalGrantCannotCombineWithALaterResourceGrant() throws Exception {
+        verifyContinuousDenial(DenyTransfer.REVOKE_FUNCTION_FIRST);
+    }
+
+    private void verifyContinuousDenial(DenyTransfer transfer) throws Exception {
+        var visible = ingestGbSignal(gbChannel1Reg, "9520", clock.instant().minusSeconds(3));
+        assertEquals(DeviceSignalIngestResult.Status.ACCEPTED, visible.status(), visible.reason());
+        var publisher = newRedisBus(authorizer);
+        var transport = (StringRedisTemplate) ReflectionTestUtils.getField(publisher, "stringRedisTemplate");
+        eventManager = publishingWriter(eventStore, new DeviceEventSseBridge(publisher));
+        var hidden = ingestGbSignal(gbChannel2Reg, "9521", clock.instant().minusSeconds(2));
+        assertEquals(DeviceSignalIngestResult.Status.ACCEPTED, hidden.status(), hidden.reason());
+        var wire = ArgumentCaptor.forClass(String.class);
+        verify(transport).convertAndSend(eq("sse:broadcast"), wire.capture());
+        SseEvent delayed = ReflectionTestUtils.invokeMethod(RedisBackedSseEventBus.class, "decodeEnvelope", wire.getValue());
+        assertNotNull(delayed);
+
+        var race = new InterleavedAclReads(transfer);
+        aclManager = race.reader();
+        var http = eventHttp(registry, eventManager);
+        var receiver = newRedisBus(new SseDeliveryAuthorizer(aclManager, eventManager, clock));
+        var capture = new SseEmitterTestCapture();
+        capture.attach(receiver.register(SseSubscriptionContext.authorized(
+            "103", Set.of("event.created"), channel1OnlySid, clock.instant().plusSeconds(300))));
+        ReflectionTestUtils.invokeMethod(receiver, "handleRemote", delayed);
+        var page = eventPage(http, channel1OnlyToken, 200);
+        assertAll(
+            () -> assertEquals("", capture.dump(), "remote frame"),
+            () -> assertEquals(1, page.required("data").required("total").intValue(), "authorized total"),
+            () -> assertEquals(1, page.required("data").required("items").size(), "authorized rows"),
+            () -> assertEquals(visible.eventId(), page.at("/data/items/0/eventId").textValue()),
+            () -> assertEquals(404, eventDetail(http, channel1OnlyToken, hidden.eventId(), 404).required("code").intValue()),
+            () -> assertEquals(5, race.completed, "one frame plus both checks of page and detail"),
+            () -> assertEquals(Connection.TRANSACTION_REPEATABLE_READ, race.isolation));
+
+        // Remove the last restriction for real. A new decision on the same open session must see it.
+        race.allow();
+        ReflectionTestUtils.invokeMethod(receiver, "handleRemote", delayed);
+        assertTrue(capture.dump().contains("id:" + hidden.eventId() + ":1"));
+        assertEquals(2, eventPage(http, channel1OnlyToken, 200).at("/data/total").intValue());
+        assertEquals(hidden.eventId(), eventDetail(http, channel1OnlyToken, hidden.eventId(), 200).at("/data/eventId").textValue());
+    }
+
+    private enum DenyTransfer { ROLE_TO_USER, LAST_TO_FIRST_ROLE, REVOKE_FUNCTION_FIRST }
+
+    // The reader and the committing writer have distinct DataSource identities on the same temporary WAL file.
+    // Each handoff adds the new restriction first, then restores the original in the same safe order.
+    private final class InterleavedAclReads extends JdbcTemplate {
+        private final EventResourceAclManager writer = aclManager;
+        private final DenyTransfer transfer;
+        private final long lastRole;
+        private String deny;
+        private String replacement;
+        private int completed;
+        private Integer isolation;
+
+        InterleavedAclReads(DenyTransfer transfer) {
+            super(new DriverManagerDataSource(((DriverManagerDataSource) jdbc.getDataSource()).getUrl()));
+            this.transfer = transfer;
+            jdbc.execute("PRAGMA journal_mode=WAL");
+            jdbc.update("INSERT INTO tb_role(id,role_name,status) VALUES(13,'event-reader',1)");
+            jdbc.update("INSERT INTO tb_user_role(user_id,role_id) VALUES(103,13)");
+            jdbc.update("INSERT INTO tb_role_menu(role_id,menu_id) VALUES(13,503)");
+            lastRole = transfer == DenyTransfer.LAST_TO_FIRST_ROLE ? 1013L : 13L;
+            List<RoleDTO> roles = new ArrayList<>();
+            for (long id = 13L; id <= lastRole; id++) {
+                roles.add(role(id, 1));
+            }
+            users.get(103L).setRoles(roles);
+            writer.grant(PrincipalType.ROLE, 13L, SITE_ID, ScopeType.DEVICE, gbChannel2Reg.registrationId(), null, Effect.ALLOW);
+            deny = denyChannel(PrincipalType.ROLE, lastRole);
+        }
+
+        EventResourceAclManager reader() {
+            var cfg = new MybatisConfiguration(new Environment("acl", new SpringManagedTransactionFactory(), getDataSource()));
+            cfg.addMapper(UserRoleMapper.class);
+            var session = new SqlSessionTemplate(new MybatisSqlSessionFactoryBuilder().build(cfg));
+            var permissions = new UserManager();
+            ReflectionTestUtils.setField(permissions, "userRoleMapper", session.getMapper(UserRoleMapper.class));
+            var sessions = mock(UserService.class);
+            when(sessions.getUserBySession(103L, channel1OnlySid)).thenReturn(users.get(103L));
+            var target = new EventResourceAclManager(new EventResourceAclStore(this), sessions, permissions, clock);
+            var advice = new TransactionInterceptor();
+            advice.setTransactionManager(new DataSourceTransactionManager(getDataSource()));
+            advice.setTransactionAttributeSource(new AnnotationTransactionAttributeSource());
+            var proxy = new ProxyFactory(target);
+            proxy.setProxyTargetClass(true);
+            proxy.addAdvice(advice);
+            return (EventResourceAclManager) proxy.getProxy();
+        }
+
+        private String denyChannel(PrincipalType type, long id) {
+            return writer.grant(type, id, SITE_ID, ScopeType.CHANNEL, gbChannel2Reg.registrationId(),
+                gbChannel2Reg.channelRegistrationId(), Effect.DENY);
+        }
+
+        @Override
+        public <T> List<T> query(String sql, RowMapper<T> mapper, Object... args) {
+            if (deny == null) {
+                return super.query(sql, mapper, args);
+            }
+            boolean user = sql.contains("principal_type = 'USER'");
+            if (user && transfer == DenyTransfer.REVOKE_FUNCTION_FIRST) {
+                assertEquals(1, jdbc.update("DELETE FROM tb_role_menu WHERE role_id=13 AND menu_id=503"));
+                assertTrue(writer.revoke(deny));
+            }
+            List<T> rows = super.query(sql, mapper, args);
+            if (user && transfer == DenyTransfer.ROLE_TO_USER) {
+                replacement = denyChannel(PrincipalType.USER, 103L);
+                assertTrue(writer.revoke(deny));
+            }
+            if (sql.contains("principal_type = 'ROLE'")) {
+                assertTrue(args.length <= 104, "at most 100 role parameters plus site and historical target");
+                if (transfer == DenyTransfer.LAST_TO_FIRST_ROLE && args[1].equals(13L)) {
+                    replacement = denyChannel(PrincipalType.ROLE, 13L);
+                    assertTrue(writer.revoke(deny));
+                }
+                if (List.of(args).contains(lastRole)) {
+                    deny = denyChannel(PrincipalType.ROLE, lastRole);
+                    if (transfer == DenyTransfer.REVOKE_FUNCTION_FIRST) {
+                        assertEquals(1, jdbc.update("INSERT INTO tb_role_menu(role_id,menu_id) VALUES(13,503)"));
+                    } else {
+                        assertTrue(writer.revoke(replacement));
+                    }
+                    isolation = TransactionSynchronizationManager.getCurrentTransactionIsolationLevel();
+                    completed++;
+                }
+            }
+            return rows;
+        }
+
+        void allow() {
+            assertTrue(writer.revoke(deny));
+            deny = null;
+        }
     }
 
     @Test

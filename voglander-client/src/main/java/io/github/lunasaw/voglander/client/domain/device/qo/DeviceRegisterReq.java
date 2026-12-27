@@ -1,9 +1,13 @@
 package io.github.lunasaw.voglander.client.domain.device.qo;
 
 import io.github.lunasaw.voglander.common.enums.DeviceAgreementEnum;
+import lombok.AccessLevel;
 import lombok.Data;
+import lombok.Getter;
+import lombok.ToString;
 
 import java.time.LocalDateTime;
+import java.util.function.BooleanSupplier;
 
 /**
  * @author luna
@@ -11,6 +15,23 @@ import java.time.LocalDateTime;
  */
 @Data
 public class DeviceRegisterReq {
+
+    // 只在本进程复核入站代次，不从设备报文反序列化，也不写入设备扩展。
+    @Getter(AccessLevel.NONE)
+    @ToString.Exclude
+    private final transient BooleanSupplier currentSession;
+
+    public DeviceRegisterReq() {
+        this(null);
+    }
+
+    public DeviceRegisterReq(BooleanSupplier currentSession) {
+        this.currentSession = currentSession;
+    }
+
+    public boolean sessionCurrent() {
+        return currentSession == null || currentSession.getAsBoolean();
+    }
 
     /**
      * 设备Id

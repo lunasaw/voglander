@@ -33,7 +33,7 @@ import io.github.lunasaw.voglander.client.service.device.DeviceRegisterService;
 import io.github.lunasaw.voglander.common.constant.device.DeviceConstant;
 import io.github.lunasaw.voglander.common.constant.device.SubscriptionConstant;
 import io.github.lunasaw.voglander.common.constant.protocol.ProtocolConstants;
-import io.github.lunasaw.voglander.common.enums.DeviceAgreementEnum;
+import io.github.lunasaw.voglander.common.enums.DeviceProtocolEnum;
 import io.github.lunasaw.voglander.manager.domaon.dto.DeviceChannelDTO;
 import io.github.lunasaw.voglander.manager.event.ProtocolEventHandler;
 import io.github.lunasaw.voglander.manager.manager.DeviceChannelManager;
@@ -318,9 +318,19 @@ public class Gb28181ProtocolHandler implements ProtocolEventHandler {
         String deviceId = event.deviceId();
         Map<String, Object> payload = event.payload();
 
-        DeviceRegisterReq req = new DeviceRegisterReq();
+        DeviceRegisterReq req;
+        if (event.ingress() instanceof GbRegistrationBindings.Registration registration) {
+            var session = registration.session();
+            if (session == null || deviceId == null || !deviceId.equals(session.senderId()) || !session.isCurrent()) {
+                return;
+            }
+            req = new DeviceRegisterReq(session::isCurrent);
+        } else {
+            req = new DeviceRegisterReq();
+        }
         req.setDeviceId(deviceId);
-        req.setType(DeviceAgreementEnum.GB28181_IPC.getType());
+        // GB28181 REGISTER 只确认协议，不能据此把已登记的 NVR 改成 IPC。
+        req.setProtocol(DeviceProtocolEnum.GB28181.getType());
         if (payload != null) {
             req.setExpire(intValue(payload.get("expire")));
             req.setTransport(stringValue(payload.get("transport")));
@@ -335,6 +345,9 @@ public class Gb28181ProtocolHandler implements ProtocolEventHandler {
             req.setRegisterTime(LocalDateTime.now());
         }
         var registration = deviceRegisterService.login(req);
+        if (!req.sessionCurrent()) {
+            return;
+        }
         if (registration != null && registration.isSuccess() && registrationBindings != null) {
             registrationBindings.registered(event);
         }

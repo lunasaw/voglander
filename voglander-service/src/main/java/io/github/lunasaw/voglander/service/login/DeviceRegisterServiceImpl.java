@@ -18,6 +18,7 @@ import io.github.lunasaw.voglander.common.constant.device.DeviceConstant;
 import io.github.lunasaw.voglander.common.constant.device.StartupExampleIdentity;
 import io.github.lunasaw.voglander.common.domain.AjaxResult;
 import io.github.lunasaw.voglander.common.enums.DeviceAgreementEnum;
+import io.github.lunasaw.voglander.common.enums.DeviceProtocolEnum;
 import io.github.lunasaw.voglander.common.exception.ServiceException;
 import io.github.lunasaw.voglander.manager.domaon.dto.DeviceChannelDTO;
 import io.github.lunasaw.voglander.manager.domaon.dto.DeviceDTO;
@@ -74,7 +75,12 @@ public class DeviceRegisterServiceImpl implements DeviceRegisterService {
             log.info("设备登录请求开始，设备ID：{}", deviceRegisterReq.getDeviceId());
 
             DeviceDTO dto = DeviceDTO.req2dto(deviceRegisterReq);
-            Long deviceId = deviceManager.saveOrUpdate(dto);
+            Long deviceId = dto.getType() == null && DeviceProtocolEnum.GB28181.getType().equals(deviceRegisterReq.getProtocol())
+                ? deviceManager.saveGbRegistration(dto, deviceRegisterReq::sessionCurrent)
+                : deviceManager.saveOrUpdate(dto);
+            if (!deviceRegisterReq.sessionCurrent()) {
+                return AjaxResult.error(409, "设备注册会话已失效");
+            }
 
             log.info("设备登录成功，设备ID：{}，数据库ID：{}", deviceRegisterReq.getDeviceId(), deviceId);
 
