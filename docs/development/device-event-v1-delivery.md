@@ -7,10 +7,10 @@
 | 输入 | 核实方式 |
 |---|---|
 | HTTP、页面及事件流 | 平台与前端均核对原始 contract.json 及 lock.json 字节。当前共同输入为 `vog-shared-2cc17605c90074e8`。缺少的菜单及回放规则需要从 Apifox 同一版本导出、脱敏、两仓校验并独立交付。正式场景未通过前保留原有兼容约定 |
-| 国标 | 平台从 1.8.10 升级到同组 1.8.13-event-v1-SNAPSHOT。核对 [协议与接收条件](../../voglander-web/src/test/resources/protocol/device-event/v1/gb28181/README.md)、该目录的 SHA256SUMS、7 个依赖 JAR 在隔离仓及应用包内的摘要 |
-| ONVIF | 平台从 0.1.2 升级到 0.1.5-event-v1-SNAPSHOT。核对 [无损输入](../../voglander-web/src/test/resources/protocol/device-event/v1/onvif/README.md) 和 [兼容输入](../../voglander-web/src/test/resources/protocol/device-event/v1/onvif-compat/README.md) 两套清单、客户端与父 POM 以及包内唯一的 onvif-client JAR。临时诊断与正式采集分开 |
+| 国标 | 平台从 1.8.10 升级到同组 1.8.13。核对 [协议与接收条件](../../voglander-web/src/test/resources/protocol/device-event/v1/gb28181/README.md)、该目录的 SHA256SUMS、7 个依赖 JAR 在隔离仓及应用包内的摘要 |
+| ONVIF | 平台从 0.1.2 升级到 0.1.5。核对 [无损输入](../../voglander-web/src/test/resources/protocol/device-event/v1/onvif/README.md) 和 [兼容输入](../../voglander-web/src/test/resources/protocol/device-event/v1/onvif-compat/README.md) 两套清单、客户端与父 POM 以及包内唯一的 onvif-client JAR。临时诊断与正式采集分开 |
 
-构建按 Sip-Proxy 和 Onvif-Proxy 分别选测、同一隔离 Maven 仓安装、平台离线打包并检查 BOOT-INF/lib 的顺序执行。平台源码和 POM 不包含外部 SDK 的实现。SNAPSHOT 为本地候选坐标，跨环境使用前须复核对应源提交、POM、实际 JAR 和兼容性。前端保持独立构建，页面标识为 `DeviceEventList`。
+从 Maven Central 解析 SIP 1.8.13 和 ONVIF 客户端 0.1.5，先核对 BOM、父 POM 与实际 JAR，再打包并检查 BOOT-INF/lib。原生输入说明中的 SNAPSHOT 仅用于历史隔离验证。ONVIF 临时实验服务端仍使用 0.1.2。前端保持独立构建，页面标识为 `DeviceEventList`。
 
 ## 迁移和授权顺序
 

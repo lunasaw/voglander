@@ -27,7 +27,7 @@
        <!-- 可运行主应用(Spring Boot 可执行 jar),非库,不发布到 Maven Central/GitHub Packages。 -->
        <skipPublishing>true</skipPublishing>
        <onvif-sdk.version>0.1.2</onvif-sdk.version>
-       <onvif-client.version>0.1.5-event-v1-SNAPSHOT</onvif-client.version>
+       <onvif-client.version>0.1.5</onvif-client.version>
     </properties>
     <dependencies>
         <!-- Inspect compiled call sites and generic signatures in architecture tests only. -->
