@@ -4,11 +4,13 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.DatagramSocket;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.ProxySelector;
 import java.net.ServerSocket;
 import java.net.URI;
 import java.net.URLEncoder;
+import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -27,20 +29,25 @@ import java.util.Properties;
 import java.util.concurrent.TimeUnit;
 
 import com.alibaba.fastjson2.JSON;
+import io.github.lunasaw.zlm.entity.PlayUrl;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
+import org.springframework.web.util.UriComponentsBuilder;
 
 @Slf4j
 @Component
 public class EmbeddedZlmProcess {
     public static final String HOST = "http://127.0.0.1:28082";
+    private static final int RTC_PORT = 28000;
+    private static final String LOOPBACK = "127.0.0.1";
     private static final String BUNDLE = "/embedded-zlm/macos-arm64/";
     private static final Properties RELEASE = release();
     public static final String SERVER_ID = "zlm-embedded";
     private final boolean enabled;
     private final boolean hooks;
     private final String secret;
+    private final String mediaIp;
     private final String platform = platform(System.getProperty("os.name"), System.getProperty("os.arch"));
     private final String issue = platformIssue(System.getProperty("os.name"), System.getProperty("os.arch"),
         System.getProperty("os.version"));
@@ -48,10 +55,52 @@ public class EmbeddedZlmProcess {
     private volatile boolean checked;
 
     public EmbeddedZlmProcess(@Value("${zlm.enable:false}") boolean enabled,
-            @Value("${zlm.hook-enable:false}") boolean hooks, @Value("${local.zlm.secret:zlm}") String secret) {
+            @Value("${zlm.hook-enable:false}") boolean hooks, @Value("${local.zlm.secret:zlm}") String secret,
+            @Value("${local.zlm.embedded.lan-ip:}") String lanIp) {
         this.enabled = enabled;
         this.hooks = hooks;
         this.secret = secret;
+        this.mediaIp = mediaAddress(lanIp);
+    }
+
+    static String mediaAddress(String lanIp) {
+        if (lanIp == null || lanIp.isBlank() || LOOPBACK.equals(lanIp)) return LOOPBACK;
+        if (lanIp.matches("[0-9]{1,3}(?:\\.[0-9]{1,3}){3}")) {
+            try {
+                var address = InetAddress.getByName(lanIp);
+                if (address.isSiteLocalAddress()) return address.getHostAddress();
+            } catch (UnknownHostException ignored) {
+                // Report invalid configuration before generating an INI or starting a listener.
+            }
+        }
+        throw new IllegalArgumentException("local.zlm.embedded.lan-ip must be a private IPv4 address");
+    }
+
+    private static String bindAddress(String mediaIp) {
+        return LOOPBACK.equals(mediaIp) ? LOOPBACK : "0.0.0.0";
+    }
+
+    /** The SDK builds playback URLs from the control address, which stays on loopback. */
+    public PlayUrl playbackUrls(String serverId, PlayUrl original) {
+        if (original == null || LOOPBACK.equals(mediaIp) || !SERVER_ID.equals(serverId)) return original;
+        var urls = new PlayUrl();
+        urls.setRtsp(advertise(original.getRtsp()));
+        urls.setRtmp(advertise(original.getRtmp()));
+        urls.setHttpFlv(advertise(original.getHttpFlv()));
+        urls.setWsFlv(advertise(original.getWsFlv()));
+        urls.setHls(advertise(original.getHls()));
+        urls.setHttpTs(advertise(original.getHttpTs()));
+        urls.setWsTs(advertise(original.getWsTs()));
+        urls.setHttpFmp4(advertise(original.getHttpFmp4()));
+        urls.setWsFmp4(advertise(original.getWsFmp4()));
+        return urls;
+    }
+
+    private String advertise(String url) {
+        if (url == null || url.isBlank()) return url;
+        URI uri = URI.create(url);
+        if (!LOOPBACK.equals(uri.getHost()) || uri.getRawUserInfo() != null) return url;
+        return UriComponentsBuilder.fromUri(uri).host(mediaIp).build(true).toUriString();
     }
 
     private static Properties release() {
@@ -119,16 +168,19 @@ public class EmbeddedZlmProcess {
         if (problem != null) return problem;
         if (!enabled) return "ZLM_DISABLED";
         if (!hooks) return "HOOK_DISABLED";
-        String bind = "127.0.0.1";
+        String bind = bindAddress(mediaIp);
         try {
-            for (int port : new int[] {28082, 28554, 21935, 21000}) {
+            for (int port : new int[] {28082, 28554, 21935, 21000, RTC_PORT}) {
                 try (var socket = new ServerSocket()) {
                     socket.bind(new InetSocketAddress(bind, port));
                 }
             }
-            try (var udp = new DatagramSocket(new InetSocketAddress(bind, 21000))) {
-                return null;
+            for (int port : new int[] {21000, RTC_PORT}) {
+                try (var udp = new DatagramSocket(null)) {
+                    udp.bind(new InetSocketAddress(bind, port));
+                }
             }
+            return null;
         } catch (IOException e) {
             return "PORT_IN_USE";
         }
@@ -147,7 +199,7 @@ public class EmbeddedZlmProcess {
             Files.createDirectory(dir.resolve("www"));
             var ini = Files.createFile(dir.resolve("config.ini"),
                 PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
-            Files.writeString(ini, configuration(SERVER_ID, secret, callback, dir));
+            Files.writeString(ini, configuration(SERVER_ID, secret, callback, dir, mediaIp));
             var builder = new ProcessBuilder(binary.toString(), "-c", ini.toString(), "-t", "2").directory(dir.toFile());
             builder.environment().clear();
             builder.redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD);
@@ -159,6 +211,10 @@ public class EmbeddedZlmProcess {
     }
 
     static String configuration(String id, String secret, String callback, Path dir) {
+        return configuration(id, secret, callback, dir, LOOPBACK);
+    }
+
+    static String configuration(String id, String secret, String callback, Path dir, String mediaIp) {
         String hook = callback + "/index/hook/";
         return """
             [api]
@@ -166,7 +222,7 @@ public class EmbeddedZlmProcess {
             secret=%s
             [general]
             mediaServerId=%s
-            listen_ip=127.0.0.1
+            listen_ip=%6$s
             [http]
             port=28082
             sslport=0
@@ -185,8 +241,9 @@ public class EmbeddedZlmProcess {
             [shell]
             port=0
             [rtc]
-            port=0
-            tcpPort=0
+            externIP=%7$s
+            port=%8$d
+            tcpPort=%8$d
             signalingPort=0
             signalingSslPort=0
             icePort=0
@@ -208,7 +265,8 @@ public class EmbeddedZlmProcess {
             on_server_keepalive=%5$son_server_keepalive
             on_server_exited=%5$son_server_exited
             """.formatted(secret, id, dir.resolve("www"),
-                Path.of(System.getProperty("user.home"), ".voglander", "recordings"), hook);
+                Path.of(System.getProperty("user.home"), ".voglander", "recordings"), hook,
+                bindAddress(mediaIp), mediaIp, RTC_PORT);
     }
 
     private static void cleanup(Path dir) {
@@ -251,6 +309,7 @@ public class EmbeddedZlmProcess {
                 if (!Integer.valueOf(0).equals(body.getInteger("code"))) return false;
                 var config = body.getJSONArray("data").getJSONObject(0);
                 return SERVER_ID.equals(config.getString("general.mediaServerId")) && config.getIntValue("http.port") == 28082
+                    && config.getIntValue("rtc.port") == RTC_PORT && config.getIntValue("rtc.tcpPort") == RTC_PORT
                     && directory.resolve("www").toString().equals(config.getString("http.rootPath")) && alive();
             } catch (IOException | RuntimeException e) {
                 return false;

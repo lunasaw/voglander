@@ -6,6 +6,7 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import io.github.lunasaw.zlm.entity.PlayUrl;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -41,6 +42,50 @@ class EmbeddedZlmProcessTest {
         verify(child, never()).destroyForcibly();
         assertFalse(Files.exists(dir));
         assertTrue(Files.exists(archive));
+    }
+
+    @Test
+    void servesBrowserMediaOnDedicatedRtcPort() {
+        String ini = EmbeddedZlmProcess.configuration("synthetic", "fake", "http://127.0.0.1:19818", temp);
+        assertTrue(ini.contains("[rtc]\nexternIP=127.0.0.1\nport=28000\ntcpPort=28000\n"));
+        assertTrue(ini.contains("allow_ip_range=127.0.0.1\n"));
+        assertTrue(ini.contains("signalingPort=0\n"));
+        assertTrue(ini.contains("icePort=0\n"));
+    }
+
+    @Test
+    void privateMediaAddressDoesNotOpenZlmAdministration() {
+        String address = EmbeddedZlmProcess.mediaAddress("192.168.1.2");
+        String ini = EmbeddedZlmProcess.configuration("synthetic", "fake", "http://127.0.0.1:19818", temp, address);
+        assertTrue(ini.contains("listen_ip=0.0.0.0\n"));
+        assertTrue(ini.contains("externIP=192.168.1.2\n"));
+        assertTrue(ini.contains("allow_ip_range=127.0.0.1\n"));
+        assertEquals("127.0.0.1", EmbeddedZlmProcess.mediaAddress(""));
+        for (String value : new String[] {"0.0.0.0", "203.0.113.4", "192.168.0.256", "example.org", "192.168.0.1\nport=80"}) {
+            assertThrows(IllegalArgumentException.class, () -> EmbeddedZlmProcess.mediaAddress(value));
+        }
+    }
+
+    @Test
+    void onlyAdvertisesPrivatePlaybackForItsOwnEmbeddedNode() {
+        var lan = new EmbeddedZlmProcess(true, true, "fake", "192.168.1.2");
+        var local = new EmbeddedZlmProcess(true, true, "fake", "");
+        var original = new PlayUrl();
+        original.setHttpFlv("http://127.0.0.1:28082/rtp/cam%20one.live.flv?part=a%2Fb");
+        original.setWsFmp4("ws://127.0.0.1:28082/rtp/cam.live.mp4");
+        original.setRtsp("rtsp://127.0.0.1:28554/rtp/cam");
+        original.setRtmp("rtmp://media.example.org:21935/rtp/cam");
+        assertSame(original, local.playbackUrls(EmbeddedZlmProcess.SERVER_ID, original));
+        assertSame(original, lan.playbackUrls("remote", original));
+        assertNull(lan.playbackUrls(EmbeddedZlmProcess.SERVER_ID, null));
+
+        var urls = lan.playbackUrls(EmbeddedZlmProcess.SERVER_ID, original);
+        assertEquals("http://192.168.1.2:28082/rtp/cam%20one.live.flv?part=a%2Fb", urls.getHttpFlv());
+        assertEquals("ws://192.168.1.2:28082/rtp/cam.live.mp4", urls.getWsFmp4());
+        assertEquals("rtsp://192.168.1.2:28554/rtp/cam", urls.getRtsp());
+        assertEquals(original.getRtmp(), urls.getRtmp());
+        assertNull(urls.getHls());
+        assertTrue(original.getHttpFlv().startsWith(EmbeddedZlmProcess.HOST + "/"));
     }
 
     @Test
