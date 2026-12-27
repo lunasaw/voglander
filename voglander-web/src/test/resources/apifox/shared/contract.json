@@ -1,8 +1,8 @@
 {
   "projectId": 6629203,
   "branchId": 6336767,
-  "version": "vog-shared-2cc17605c90074e8",
-  "exportSha256": "c758e8224a98422734444ac0f77be237c1ea8e8dc87d4bd539f2765f252586ba",
+  "version": "vog-shared-ee3e892f73961474",
+  "exportSha256": "698cc2bc5e63d30fd83b350f1b8abb8f2414fa528f85b63ea8a0cf8f2d91bad1",
   "endpoints": [
     {
       "id": 468952793,
@@ -6106,6 +6106,22 @@
       "id": 552102655,
       "method": "get",
       "path": "/api/v1/events/types",
+      "parameters": {
+        "path": []
+      }
+    },
+    {
+      "id": 552333101,
+      "method": "get",
+      "path": "/business-settings/embedded-zlm",
+      "parameters": {
+        "path": []
+      }
+    },
+    {
+      "id": 552333108,
+      "method": "put",
+      "path": "/business-settings/embedded-zlm",
       "parameters": {
         "path": []
       }
@@ -30857,6 +30873,862 @@
           }
         ]
       }
+    },
+    {
+      "id": 17932645,
+      "apiDetailId": 552333101,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"enabled\":false,\"version\":0,\"platform\":\"macos-arm64\",\"supported\":true,\"state\":\"STOPPED\",\"reason\":null}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17932646,
+      "apiDetailId": 468952880,
+      "conditions": [],
+      "response": {
+        "code": 409,
+        "bodyType": "json",
+        "bodyData": "{\"code\":409,\"msg\":\"内置 ZLM 请在业务设置中管理\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17932647,
+      "apiDetailId": 468952876,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"items\":[{\"id\":401,\"serverId\":\"external-example\",\"name\":\"外部媒体节点\",\"host\":\"http://media.example.invalid:18082\",\"createTime\":1770000000000,\"updateTime\":1770000000000,\"enabled\":true,\"enabledName\":\"启用\",\"hookEnabled\":true,\"hookEnabledName\":\"启用\",\"weight\":1,\"keepalive\":1770000000000,\"keepaliveTime\":1770000000000,\"status\":1,\"statusName\":\"在线\",\"description\":\"\",\"secret\":\"abc***def\",\"extend\":\"\"},{\"id\":402,\"serverId\":\"embedded-10000000000000000000000000000001\",\"name\":\"内置 ZLM\",\"host\":\"http://127.0.0.1:28082\",\"createTime\":1770000000000,\"updateTime\":1770000000000,\"enabled\":true,\"enabledName\":\"启用\",\"hookEnabled\":true,\"hookEnabledName\":\"启用\",\"weight\":1,\"keepalive\":1770000000000,\"keepaliveTime\":1770000000000,\"status\":1,\"statusName\":\"在线\",\"description\":\"\",\"secret\":\"abc***def\",\"extend\":\"\",\"managedBy\":\"EMBEDDED_ZLM\"}],\"total\":2}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17932648,
+      "apiDetailId": 468952877,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"items\":[{\"id\":401,\"serverId\":\"external-example\",\"name\":\"外部媒体节点\",\"host\":\"http://media.example.invalid:18082\",\"createTime\":1770000000000,\"updateTime\":1770000000000,\"enabled\":true,\"enabledName\":\"启用\",\"hookEnabled\":true,\"hookEnabledName\":\"启用\",\"weight\":1,\"keepalive\":1770000000000,\"keepaliveTime\":1770000000000,\"status\":1,\"statusName\":\"在线\",\"description\":\"\",\"secret\":\"abc***def\",\"extend\":\"\"},{\"id\":402,\"serverId\":\"embedded-10000000000000000000000000000001\",\"name\":\"内置 ZLM\",\"host\":\"http://127.0.0.1:28082\",\"createTime\":1770000000000,\"updateTime\":1770000000000,\"enabled\":true,\"enabledName\":\"启用\",\"hookEnabled\":true,\"hookEnabledName\":\"启用\",\"weight\":1,\"keepalive\":1770000000000,\"keepaliveTime\":1770000000000,\"status\":1,\"statusName\":\"在线\",\"description\":\"\",\"secret\":\"abc***def\",\"extend\":\"\",\"managedBy\":\"EMBEDDED_ZLM\"}],\"total\":2}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17932649,
+      "apiDetailId": 468952881,
+      "conditions": [],
+      "response": {
+        "code": 409,
+        "bodyType": "json",
+        "bodyData": "{\"code\":409,\"msg\":\"内置 ZLM 请在业务设置中管理\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17932650,
+      "apiDetailId": 468952882,
+      "conditions": [],
+      "response": {
+        "code": 409,
+        "bodyType": "json",
+        "bodyData": "{\"code\":409,\"msg\":\"内置 ZLM 请在业务设置中管理\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17932651,
+      "apiDetailId": 468952884,
+      "conditions": [],
+      "response": {
+        "code": 409,
+        "bodyType": "json",
+        "bodyData": "{\"code\":409,\"msg\":\"内置 ZLM 请在业务设置中管理\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17932652,
+      "apiDetailId": 468952885,
+      "conditions": [],
+      "response": {
+        "code": 409,
+        "bodyType": "json",
+        "bodyData": "{\"code\":409,\"msg\":\"内置 ZLM 请在业务设置中管理\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17932653,
+      "apiDetailId": 468952883,
+      "conditions": [],
+      "response": {
+        "code": 409,
+        "bodyType": "json",
+        "bodyData": "{\"code\":409,\"msg\":\"内置 ZLM 请在业务设置中管理\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17932654,
+      "apiDetailId": 468952886,
+      "conditions": [],
+      "response": {
+        "code": 409,
+        "bodyType": "json",
+        "bodyData": "{\"code\":409,\"msg\":\"内置 ZLM 请在业务设置中管理\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17932655,
+      "apiDetailId": 552333101,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"enabled\":true,\"version\":1,\"platform\":\"macos-arm64\",\"supported\":true,\"state\":\"STARTING\",\"reason\":null}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17932656,
+      "apiDetailId": 552333108,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"enabled\":true,\"version\":1,\"platform\":\"macos-arm64\",\"supported\":true,\"state\":\"STARTING\",\"reason\":null}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17932657,
+      "apiDetailId": 552333101,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"enabled\":true,\"version\":1,\"platform\":\"macos-arm64\",\"supported\":true,\"state\":\"RUNNING\",\"reason\":null}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17932658,
+      "apiDetailId": 552333108,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"enabled\":false,\"version\":2,\"platform\":\"macos-arm64\",\"supported\":true,\"state\":\"STOPPING\",\"reason\":null}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17932659,
+      "apiDetailId": 552333108,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"enabled\":true,\"version\":1,\"platform\":\"macos-arm64\",\"supported\":true,\"state\":\"RUNNING\",\"reason\":null}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17932660,
+      "apiDetailId": 552333101,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"enabled\":false,\"version\":2,\"platform\":\"macos-arm64\",\"supported\":true,\"state\":\"STOPPING\",\"reason\":null}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17932661,
+      "apiDetailId": 552333101,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"enabled\":false,\"version\":2,\"platform\":\"macos-arm64\",\"supported\":true,\"state\":\"STOPPED\",\"reason\":null}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17932662,
+      "apiDetailId": 552333108,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"enabled\":false,\"version\":2,\"platform\":\"macos-arm64\",\"supported\":true,\"state\":\"STOPPED\",\"reason\":null}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17932663,
+      "apiDetailId": 552333101,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"enabled\":false,\"version\":0,\"platform\":\"linux-x86_64\",\"supported\":false,\"state\":\"STOPPED\",\"reason\":\"UNSUPPORTED_PLATFORM\"}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17932664,
+      "apiDetailId": 552333108,
+      "conditions": [],
+      "response": {
+        "code": 401,
+        "bodyType": "json",
+        "bodyData": "{\"code\":401,\"msg\":\"未登录或 token 已过期\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17932665,
+      "apiDetailId": 552333101,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"enabled\":false,\"version\":0,\"platform\":\"macos-arm64\",\"supported\":false,\"state\":\"STOPPED\",\"reason\":\"MACOS_TOO_OLD\"}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17932666,
+      "apiDetailId": 552333108,
+      "conditions": [],
+      "response": {
+        "code": 403,
+        "bodyType": "json",
+        "bodyData": "{\"code\":403,\"msg\":\"仅站点管理员可管理内置 ZLM\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17932667,
+      "apiDetailId": 552333101,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"enabled\":false,\"version\":0,\"platform\":\"macos-arm64\",\"supported\":true,\"state\":\"STOPPED\",\"reason\":\"BINARY_MISSING\"}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17932668,
+      "apiDetailId": 552333108,
+      "conditions": [],
+      "response": {
+        "code": 503,
+        "bodyType": "json",
+        "bodyData": "{\"code\":503,\"msg\":\"内置 ZLM 设置未能保存\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17932669,
+      "apiDetailId": 552333101,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"enabled\":false,\"version\":0,\"platform\":\"macos-arm64\",\"supported\":true,\"state\":\"STOPPED\",\"reason\":\"BINARY_INVALID\"}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17932670,
+      "apiDetailId": 552333108,
+      "conditions": [],
+      "response": {
+        "code": 400,
+        "bodyType": "json",
+        "bodyData": "{\"code\":400,\"msg\":\"设置需要布尔值和合法版本\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17932671,
+      "apiDetailId": 552333108,
+      "conditions": [],
+      "response": {
+        "code": 409,
+        "bodyType": "json",
+        "bodyData": "{\"code\":409,\"msg\":\"设置已变更，请刷新后重试\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17932672,
+      "apiDetailId": 552333101,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"enabled\":false,\"version\":2,\"platform\":\"macos-arm64\",\"supported\":true,\"state\":\"FAILED\",\"reason\":\"STOP_FAILED\"}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17932673,
+      "apiDetailId": 552333108,
+      "conditions": [],
+      "response": {
+        "code": 409,
+        "bodyType": "json",
+        "bodyData": "{\"code\":409,\"msg\":\"当前平台暂不支持内置 ZLM\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17932674,
+      "apiDetailId": 552333101,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"enabled\":true,\"version\":1,\"platform\":\"macos-arm64\",\"supported\":true,\"state\":\"FAILED\",\"reason\":\"ZLM_DISABLED\"}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17932675,
+      "apiDetailId": 552333108,
+      "conditions": [],
+      "response": {
+        "code": 409,
+        "bodyType": "json",
+        "bodyData": "{\"code\":409,\"msg\":\"内置 ZLM 端口已被占用\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17932676,
+      "apiDetailId": 552333101,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"enabled\":true,\"version\":1,\"platform\":\"macos-arm64\",\"supported\":true,\"state\":\"FAILED\",\"reason\":\"HOOK_DISABLED\"}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17932677,
+      "apiDetailId": 552333108,
+      "conditions": [],
+      "response": {
+        "code": 409,
+        "bodyType": "json",
+        "bodyData": "{\"code\":409,\"msg\":\"当前安装包缺少内置 ZLM 程序\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17932678,
+      "apiDetailId": 552333101,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"enabled\":true,\"version\":1,\"platform\":\"macos-arm64\",\"supported\":true,\"state\":\"FAILED\",\"reason\":\"PORT_IN_USE\"}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17932679,
+      "apiDetailId": 552333108,
+      "conditions": [],
+      "response": {
+        "code": 409,
+        "bodyType": "json",
+        "bodyData": "{\"code\":409,\"msg\":\"请先启用 ZLM 接入与 Hook\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17932680,
+      "apiDetailId": 552333101,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"enabled\":true,\"version\":1,\"platform\":\"macos-arm64\",\"supported\":true,\"state\":\"FAILED\",\"reason\":\"NODE_CONFLICT\"}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17932681,
+      "apiDetailId": 552333101,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"enabled\":true,\"version\":1,\"platform\":\"macos-arm64\",\"supported\":true,\"state\":\"FAILED\",\"reason\":\"INSTANCE_BUSY\"}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17932682,
+      "apiDetailId": 552333101,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"enabled\":true,\"version\":1,\"platform\":\"macos-arm64\",\"supported\":true,\"state\":\"FAILED\",\"reason\":\"START_FAILED\"}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17932683,
+      "apiDetailId": 552333101,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"enabled\":true,\"version\":1,\"platform\":\"macos-arm64\",\"supported\":true,\"state\":\"FAILED\",\"reason\":\"START_TIMEOUT\"}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17932684,
+      "apiDetailId": 552333101,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"enabled\":true,\"version\":1,\"platform\":\"macos-arm64\",\"supported\":true,\"state\":\"FAILED\",\"reason\":\"PROCESS_EXITED\"}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17932685,
+      "apiDetailId": 552333101,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"enabled\":true,\"version\":1,\"platform\":\"macos-arm64\",\"supported\":true,\"state\":\"FAILED\",\"reason\":\"PROBE_FAILED\"}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17932686,
+      "apiDetailId": 552333101,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"enabled\":true,\"version\":1,\"platform\":\"macos-arm64\",\"supported\":true,\"state\":\"FAILED\",\"reason\":\"NODE_REGISTRATION_FAILED\"}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17932687,
+      "apiDetailId": 552333101,
+      "conditions": [],
+      "response": {
+        "code": 401,
+        "bodyType": "json",
+        "bodyData": "{\"code\":401,\"msg\":\"未登录或 token 已过期\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17932688,
+      "apiDetailId": 552333101,
+      "conditions": [],
+      "response": {
+        "code": 403,
+        "bodyType": "json",
+        "bodyData": "{\"code\":403,\"msg\":\"仅站点管理员可管理内置 ZLM\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17932689,
+      "apiDetailId": 552333101,
+      "conditions": [],
+      "response": {
+        "code": 503,
+        "bodyType": "json",
+        "bodyData": "{\"code\":503,\"msg\":\"内置 ZLM 设置暂不可读\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
     }
   ],
   "bindings": {
@@ -33608,7 +34480,54 @@
     "page:DeviceEventList:detail": 17932076,
     "page:DeviceEventList:detailNotFound": 17932077,
     "page:DeviceEventList:events": 17932079,
-    "device-event.v1.stream.events": 17932079
+    "device-event.v1.stream.events": 17932079,
+    "page:MediaNode:zlmRows": 17932647,
+    "page:MediaNode:zlmSimpleRows": 17932648,
+    "page:MediaNode:zlmRejectUpdate": 17932646,
+    "page:MediaNode:zlmRejectUpdateBatch": 17932649,
+    "page:MediaNode:zlmRejectUpdateStatus": 17932650,
+    "page:MediaNode:zlmRejectDelete": 17932653,
+    "page:MediaNode:zlmRejectDeleteByServerId": 17932651,
+    "page:MediaNode:zlmRejectDeleteIds": 17932652,
+    "page:MediaNode:zlmRejectDeleteByCondition": 17932654,
+    "page:BusinessSettings:zlmDefault": 17932645,
+    "page:BusinessSettings:zlmStarting": 17932655,
+    "page:BusinessSettings:zlmRunning": 17932657,
+    "page:BusinessSettings:zlmStopping": 17932660,
+    "page:BusinessSettings:zlmStopped": 17932661,
+    "page:BusinessSettings:zlmUnsupported": 17932663,
+    "page:BusinessSettings:zlmOldMac": 17932665,
+    "page:BusinessSettings:zlmMissing": 17932667,
+    "page:BusinessSettings:zlmInvalid": 17932669,
+    "page:BusinessSettings:zlmStopFailed": 17932672,
+    "page:BusinessSettings:zlmZlmDisabled": 17932674,
+    "page:BusinessSettings:zlmHookDisabled": 17932676,
+    "page:BusinessSettings:zlmPortInUse": 17932678,
+    "page:BusinessSettings:zlmNodeConflict": 17932680,
+    "page:BusinessSettings:zlmInstanceBusy": 17932681,
+    "page:BusinessSettings:zlmStartFailed": 17932682,
+    "page:BusinessSettings:zlmStartTimeout": 17932683,
+    "page:BusinessSettings:zlmProcessExited": 17932684,
+    "page:BusinessSettings:zlmProbeFailed": 17932685,
+    "page:BusinessSettings:zlmNodeRegistrationFailed": 17932686,
+    "page:BusinessSettings:zlmReadUnauthorized": 17932687,
+    "page:BusinessSettings:zlmReadForbidden": 17932688,
+    "page:BusinessSettings:zlmReadUnavailable": 17932689,
+    "page:BusinessSettings:zlmEnable": 17932656,
+    "page:BusinessSettings:zlmDisable": 17932658,
+    "page:BusinessSettings:zlmAlreadyRunning": 17932659,
+    "page:BusinessSettings:zlmAlreadyStopped": 17932662,
+    "page:BusinessSettings:zlmWriteUnauthorized": 17932664,
+    "page:BusinessSettings:zlmWriteForbidden": 17932666,
+    "page:BusinessSettings:zlmWriteUnavailable": 17932668,
+    "page:BusinessSettings:zlmInvalidRequest": 17932670,
+    "page:BusinessSettings:zlmVersionConflict": 17932671,
+    "page:BusinessSettings:zlmUnsupportedWrite": 17932673,
+    "page:BusinessSettings:zlmPortConflict": 17932675,
+    "page:BusinessSettings:zlmMissingWrite": 17932677,
+    "page:BusinessSettings:zlmDependencies": 17932679,
+    "preview:552333101": 17932645,
+    "preview:552333108": 17932656
   },
   "preview": {
     "login": "preview:468952853",
@@ -35928,6 +36847,18 @@
         "path": "/api/v1/events/types",
         "id": 552102655,
         "key": "preview:552102655"
+      },
+      {
+        "method": "GET",
+        "path": "/business-settings/embedded-zlm",
+        "id": 552333101,
+        "key": "preview:552333101"
+      },
+      {
+        "method": "PUT",
+        "path": "/business-settings/embedded-zlm",
+        "id": 552333108,
+        "key": "preview:552333108"
       }
     ],
     "transitions": [
@@ -48165,6 +49096,12 @@
                           },
                           "secret": {
                             "type": "string"
+                          },
+                          "managedBy": {
+                            "type": "string",
+                            "enum": [
+                              "EMBEDDED_ZLM"
+                            ]
                           }
                         },
                         "type": "object"
@@ -48317,6 +49254,12 @@
                           },
                           "secret": {
                             "type": "string"
+                          },
+                          "managedBy": {
+                            "type": "string",
+                            "enum": [
+                              "EMBEDDED_ZLM"
+                            ]
                           }
                         },
                         "type": "object"
@@ -48645,6 +49588,31 @@
                 }
               }
             }
+          },
+          {
+            "code": 409,
+            "contentType": "json",
+            "mediaType": "",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    409
+                  ]
+                },
+                "msg": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ]
+            },
+            "itemSchema": {}
           }
         ]
       },
@@ -48742,6 +49710,31 @@
                 }
               }
             }
+          },
+          {
+            "code": 409,
+            "contentType": "json",
+            "mediaType": "",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    409
+                  ]
+                },
+                "msg": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ]
+            },
+            "itemSchema": {}
           }
         ]
       },
@@ -48817,6 +49810,31 @@
                 }
               }
             }
+          },
+          {
+            "code": 409,
+            "contentType": "json",
+            "mediaType": "",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    409
+                  ]
+                },
+                "msg": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ]
+            },
+            "itemSchema": {}
           }
         ]
       },
@@ -48875,6 +49893,31 @@
                 }
               }
             }
+          },
+          {
+            "code": 409,
+            "contentType": "json",
+            "mediaType": "",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    409
+                  ]
+                },
+                "msg": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ]
+            },
+            "itemSchema": {}
           }
         ]
       },
@@ -48933,6 +49976,31 @@
                 }
               }
             }
+          },
+          {
+            "code": 409,
+            "contentType": "json",
+            "mediaType": "",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    409
+                  ]
+                },
+                "msg": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ]
+            },
+            "itemSchema": {}
           }
         ]
       },
@@ -48990,6 +50058,31 @@
                 }
               }
             }
+          },
+          {
+            "code": 409,
+            "contentType": "json",
+            "mediaType": "",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    409
+                  ]
+                },
+                "msg": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ]
+            },
+            "itemSchema": {}
           }
         ]
       },
@@ -49093,6 +50186,31 @@
                 }
               }
             }
+          },
+          {
+            "code": 409,
+            "contentType": "json",
+            "mediaType": "",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    409
+                  ]
+                },
+                "msg": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ]
+            },
+            "itemSchema": {}
           }
         ]
       },
@@ -104962,6 +106080,522 @@
                   "minLength": 1
                 }
               }
+            },
+            "itemSchema": {}
+          }
+        ]
+      },
+      "552333101": {
+        "moduleId": 5669278,
+        "status": "testing",
+        "parameters": {
+          "query": [],
+          "header": [
+            {
+              "name": "Authorization",
+              "required": true,
+              "type": "string",
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "path": [],
+          "cookie": []
+        },
+        "requestBody": {
+          "type": "none",
+          "parameters": []
+        },
+        "responses": [
+          {
+            "code": 200,
+            "contentType": "json",
+            "mediaType": "",
+            "headers": [
+              {
+                "name": "Cache-Control",
+                "required": true,
+                "type": "string",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            ],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    0
+                  ]
+                },
+                "msg": {
+                  "type": "string"
+                },
+                "data": {
+                  "type": "object",
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "version": {
+                      "type": "integer",
+                      "format": "int64",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "platform": {
+                      "type": "string"
+                    },
+                    "supported": {
+                      "type": "boolean"
+                    },
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "STOPPED",
+                        "STARTING",
+                        "RUNNING",
+                        "STOPPING",
+                        "FAILED"
+                      ]
+                    },
+                    "reason": {
+                      "type": "string",
+                      "nullable": true,
+                      "enum": [
+                        "UNSUPPORTED_PLATFORM",
+                        "MACOS_TOO_OLD",
+                        "BINARY_MISSING",
+                        "BINARY_INVALID",
+                        "ZLM_DISABLED",
+                        "HOOK_DISABLED",
+                        "PORT_IN_USE",
+                        "NODE_CONFLICT",
+                        "INSTANCE_BUSY",
+                        "START_FAILED",
+                        "START_TIMEOUT",
+                        "PROCESS_EXITED",
+                        "PROBE_FAILED",
+                        "NODE_REGISTRATION_FAILED",
+                        "STOP_FAILED",
+                        null
+                      ]
+                    }
+                  },
+                  "required": [
+                    "enabled",
+                    "version",
+                    "platform",
+                    "supported",
+                    "state",
+                    "reason"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "code",
+                "msg",
+                "data"
+              ]
+            },
+            "itemSchema": {}
+          },
+          {
+            "code": 401,
+            "contentType": "json",
+            "mediaType": "",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    401
+                  ]
+                },
+                "msg": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ]
+            },
+            "itemSchema": {}
+          },
+          {
+            "code": 403,
+            "contentType": "json",
+            "mediaType": "",
+            "headers": [
+              {
+                "name": "Cache-Control",
+                "required": true,
+                "type": "string",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            ],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    403
+                  ]
+                },
+                "msg": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ]
+            },
+            "itemSchema": {}
+          },
+          {
+            "code": 503,
+            "contentType": "json",
+            "mediaType": "",
+            "headers": [
+              {
+                "name": "Cache-Control",
+                "required": true,
+                "type": "string",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            ],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    503
+                  ]
+                },
+                "msg": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ]
+            },
+            "itemSchema": {}
+          }
+        ]
+      },
+      "552333108": {
+        "moduleId": 5669278,
+        "status": "testing",
+        "parameters": {
+          "query": [],
+          "header": [
+            {
+              "name": "Authorization",
+              "required": true,
+              "type": "string",
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "path": [],
+          "cookie": []
+        },
+        "requestBody": {
+          "type": "application/json",
+          "required": true,
+          "schema": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "expectedVersion": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "enabled",
+              "expectedVersion"
+            ],
+            "additionalProperties": false
+          },
+          "parameters": []
+        },
+        "responses": [
+          {
+            "code": 200,
+            "contentType": "json",
+            "mediaType": "",
+            "headers": [
+              {
+                "name": "Cache-Control",
+                "required": true,
+                "type": "string",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            ],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    0
+                  ]
+                },
+                "msg": {
+                  "type": "string"
+                },
+                "data": {
+                  "type": "object",
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "version": {
+                      "type": "integer",
+                      "format": "int64",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "platform": {
+                      "type": "string"
+                    },
+                    "supported": {
+                      "type": "boolean"
+                    },
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "STOPPED",
+                        "STARTING",
+                        "RUNNING",
+                        "STOPPING",
+                        "FAILED"
+                      ]
+                    },
+                    "reason": {
+                      "type": "string",
+                      "nullable": true,
+                      "enum": [
+                        "UNSUPPORTED_PLATFORM",
+                        "MACOS_TOO_OLD",
+                        "BINARY_MISSING",
+                        "BINARY_INVALID",
+                        "ZLM_DISABLED",
+                        "HOOK_DISABLED",
+                        "PORT_IN_USE",
+                        "NODE_CONFLICT",
+                        "INSTANCE_BUSY",
+                        "START_FAILED",
+                        "START_TIMEOUT",
+                        "PROCESS_EXITED",
+                        "PROBE_FAILED",
+                        "NODE_REGISTRATION_FAILED",
+                        "STOP_FAILED",
+                        null
+                      ]
+                    }
+                  },
+                  "required": [
+                    "enabled",
+                    "version",
+                    "platform",
+                    "supported",
+                    "state",
+                    "reason"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "code",
+                "msg",
+                "data"
+              ]
+            },
+            "itemSchema": {}
+          },
+          {
+            "code": 400,
+            "contentType": "json",
+            "mediaType": "",
+            "headers": [
+              {
+                "name": "Cache-Control",
+                "required": true,
+                "type": "string",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            ],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    400
+                  ]
+                },
+                "msg": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ]
+            },
+            "itemSchema": {}
+          },
+          {
+            "code": 401,
+            "contentType": "json",
+            "mediaType": "",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    401
+                  ]
+                },
+                "msg": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ]
+            },
+            "itemSchema": {}
+          },
+          {
+            "code": 403,
+            "contentType": "json",
+            "mediaType": "",
+            "headers": [
+              {
+                "name": "Cache-Control",
+                "required": true,
+                "type": "string",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            ],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    403
+                  ]
+                },
+                "msg": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ]
+            },
+            "itemSchema": {}
+          },
+          {
+            "code": 409,
+            "contentType": "json",
+            "mediaType": "",
+            "headers": [
+              {
+                "name": "Cache-Control",
+                "required": true,
+                "type": "string",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            ],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    409
+                  ]
+                },
+                "msg": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ]
+            },
+            "itemSchema": {}
+          },
+          {
+            "code": 503,
+            "contentType": "json",
+            "mediaType": "",
+            "headers": [
+              {
+                "name": "Cache-Control",
+                "required": true,
+                "type": "string",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            ],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    503
+                  ]
+                },
+                "msg": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ]
             },
             "itemSchema": {}
           }
