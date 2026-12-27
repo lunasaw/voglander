@@ -485,6 +485,9 @@ public class Gb28181ProtocolHandler implements ProtocolEventHandler {
         }
         DeviceInfoReq req = new DeviceInfoReq();
         req.setDeviceId(event.deviceId());
+        if ("OK".equalsIgnoreCase(info.getResult())) {
+            req.setDeviceName(info.getDeviceName());
+        }
         req.setDeviceInfo(JSON.toJSONString(info));
         deviceRegisterService.updateDeviceInfo(req);
         log.info("设备信息更新, deviceId={}, model={}", event.deviceId(), info.getModel());

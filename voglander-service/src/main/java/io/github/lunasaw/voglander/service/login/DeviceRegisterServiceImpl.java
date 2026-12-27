@@ -216,7 +216,7 @@ public class DeviceRegisterServiceImpl implements DeviceRegisterService {
             }
             extendInfo.setDeviceInfo(req.getDeviceInfo());
 
-            Long deviceId = deviceManager.saveOrUpdate(dtoByDeviceId);
+            Long deviceId = deviceManager.updateReportedInfo(dtoByDeviceId, req.getDeviceName());
 
             log.info("更新设备信息成功，设备ID：{}，数据库ID：{}", req.getDeviceId(), deviceId);
             return AjaxResult.success("设备信息更新成功");

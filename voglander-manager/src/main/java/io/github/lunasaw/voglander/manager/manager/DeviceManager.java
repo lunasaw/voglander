@@ -994,6 +994,24 @@ public class DeviceManager {
         }
     }
 
+    /** 只写入设备信息快照。名称为空时按原值条件回填，避免覆盖并发的人工改名。 */
+    @Transactional(rollbackFor = Exception.class)
+    public Long updateReportedInfo(DeviceDTO current, String reportedName) {
+        String name = reportedName == null ? "" : reportedName.strip();
+        String previous = current.getName();
+        if ((previous == null || previous.isBlank()) && !name.isEmpty() && name.length() <= 255) {
+            deviceService.update(new LambdaUpdateWrapper<DeviceDO>()
+                .eq(DeviceDO::getId, current.getId())
+                .eq(DeviceDO::getDeviceId, current.getDeviceId())
+                .isNull(previous == null, DeviceDO::getName)
+                .eq(previous != null, DeviceDO::getName, previous)
+                .set(DeviceDO::getName, name));
+        }
+        DeviceDTO patch = new DeviceDTO();
+        patch.setExtendInfo(current.getExtendInfo());
+        return updateById(current.getId(), patch, true);
+    }
+
     /**
      * 合并回填设备扩展信息（S3 入站响应回填）。
      *

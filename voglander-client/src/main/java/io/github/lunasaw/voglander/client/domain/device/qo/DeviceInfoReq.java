@@ -11,5 +11,8 @@ public class DeviceInfoReq {
 
     private String deviceId;
 
+    /** 成功响应中的设备自报名，只用于补全未命名设备。 */
+    private String deviceName;
+
     private String deviceInfo;
 }
