@@ -8,6 +8,8 @@ logging:
   config: classpath:log/logback-spring.xml
   level:
     root: INFO
+    # 启动 Hook 包含完整的 ZLM 配置及 API 密钥。
+    io.github.lunasaw.zlm.hook.controller.ZlmHookController: WARN
     # SIP 调试日志（级联注册诊断）
     io.github.lunasaw.gbproxy: DEBUG
     io.github.lunasaw.sip: DEBUG
