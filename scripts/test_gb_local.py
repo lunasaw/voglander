@@ -19,6 +19,8 @@ class LocalPortTest(unittest.TestCase):
         self.assertIn("--server.port=19818", vog)
         self.assertIn("--local.sip.server.port=19060", vog)
         self.assertIn("--local.sip.client.port=19061", vog)
+        self.assertIn("--voglander.gb-talk.port-range=33200-33215", vog)
+        self.assertIn("--voglander.gb-talk.bind-ip=127.0.0.1", vog)
         self.assertIn(str(gb.VOG / ".gb-local/voglander.jar"), vog)
         web, env = gb.command("web")
         self.assertEqual("19666", web[web.index("--port") + 1])
@@ -39,6 +41,30 @@ class LocalPortTest(unittest.TestCase):
                 result = subprocess.CompletedProcess([], 0, main + connection + extra, "")
                 with patch.object(gb.sp, "run", return_value=result):
                     self.assertEqual(valid, gb.check_ports("web", 42, report=False))
+
+    def test_talk_channels_are_opt_in_and_strictly_paired(self):
+        with patch.object(Path, "is_file", return_value=False):
+            self.assertEqual("", gb.simulator_talk_channels())
+        first, second = "1" * 20 + "/" + "2" * 20, "3" * 20 + "/" + "4" * 20
+        with patch.object(Path, "is_file", return_value=True):
+            with patch.object(Path, "read_text", return_value=f"{first}\n{second}\n"):
+                self.assertEqual(f"{first},{second}", gb.simulator_talk_channels())
+            with patch.object(Path, "read_text", return_value=f"{first}/*"):
+                with self.assertRaisesRegex(RuntimeError, "expected deviceId/channelId"):
+                    gb.simulator_talk_channels()
+
+    def test_voglander_accepts_only_the_talk_udp_range(self):
+        main = "p42\n" + "".join(f"f{n}\nPTCP\nn*:{n}\nTST=LISTEN\n" for n in (19818, 19060, 19061))
+        main += "f4\nPUDP\nn*:19060\nf5\nPUDP\nn*:19061\n"
+        child = "p43\n" + "".join(f"f{n}\nPTCP\nn*:{n}\nTST=LISTEN\n" for n in (21000, 21935, 28000, 28082, 28554))
+        child += "f4\nPUDP\nn*:21000\nf5\nPUDP\nn*:28000\n"
+        for proto, port, valid in [("UDP", 33200, True), ("UDP", 33215, True), ("UDP", 33216, False),
+                                   ("UDP", 33199, False), ("TCP", 33200, False)]:
+            with self.subTest(proto=proto, port=port):
+                socket = f"f7\nP{proto}\nn127.0.0.1:{port}\n" + ("TST=LISTEN\n" if proto == "TCP" else "")
+                results = [subprocess.CompletedProcess([], 0, data, "") for data in (main + socket, "43\n", child)]
+                with patch.object(gb.sp, "run", side_effect=results):
+                    self.assertEqual(valid, gb.check_ports("vog", 42, report=False))
 
     @patch.object(gb.os, "kill")
     def test_restart_does_not_stop_another_process(self, kill):

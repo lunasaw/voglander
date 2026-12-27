@@ -63,6 +63,11 @@ class Gb28181ProtocolHandlerResponseTest {
     @Mock
     private io.github.lunasaw.voglander.manager.routing.DeviceNodeRouteService deviceNodeRouteService;
 
+    @Mock
+    private io.github.lunasaw.voglander.manager.manager.DevicePositionManager devicePositionManager;
+    @Mock
+    private io.github.lunasaw.voglander.manager.manager.DeviceSubscriptionManager subscriptionManager;
+
     @InjectMocks
     private Gb28181ProtocolHandler handler;
 
@@ -162,6 +167,53 @@ class Gb28181ProtocolHandlerResponseTest {
     void emptyPayload_noop() {
         handler.handle(event("DeviceStatus", "sn", Map.of()));
         verify(deviceManager, never()).patchExtendInfo(anyString(), any());
+    }
+
+    @Test
+    void alarmHistoryIsAReplyNotANewAlarm() {
+        handler.handle(event("Alarm", "74", Map.of("sumNum", 2, "result", "OK")));
+        verifyNoInteractions(alarmManager);
+        verifySse("device.alarm_query");
+    }
+
+    @Test
+    void controlAndBroadcastRepliesKeepTheirResultAndType() {
+        handler.handle(event("DeviceControl", "75", Map.of("controlType", "RecordCmd", "result", "ERROR")));
+        handler.handle(event("Broadcast", "76", Map.of("result", "OK")));
+        verifySse("device.control");
+        verifySse("device.broadcast");
+        verify(eventPublisher).publishEvent(argThat((SseRelayEvent e) ->
+            "device.control".equals(e.getTopic()) && "RecordCmd".equals(e.getData().get("controlType"))
+                && "ERROR".equals(e.getData().get("result")) && "75".equals(e.getData().get("sn"))));
+    }
+
+    @Test
+    void ptzAcknowledgementNeedsAChannelOfTheRegisteredOwner() {
+        var target = "34020000001310000002";
+        var response = event("DeviceControl", "82", Map.of("deviceId", target, "controlType", "PTZCmd", "result", "OK"));
+        handler.handle(response);
+        verifyNoInteractions(eventPublisher);
+        when(deviceChannelManager.getDtoByDeviceId(DEVICE_ID, target)).thenReturn(
+            new io.github.lunasaw.voglander.manager.domaon.dto.DeviceChannelDTO());
+        handler.handle(response);
+        verify(eventPublisher).publishEvent(argThat((SseRelayEvent e) ->
+            "device.control".equals(e.getTopic()) && DEVICE_ID.equals(e.getData().get("deviceId"))
+                && target.equals(e.getData().get("channelId")) && "PTZCmd".equals(e.getData().get("controlType"))));
+    }
+
+    @Test
+    void mobileQueryDoesNotRenewOrSynthesizeSubscriptionTraffic() {
+        handler.handle(event("MobilePosition", "77", Map.of("result", "OK", "longitude", 120.0, "latitude", 30.0)));
+        verify(devicePositionManager).record(eq(DEVICE_ID), isNull(), eq("120.0"), eq("30.0"), any(), any(), any(), any());
+        verifyNoInteractions(subscriptionManager);
+        verifySse("device.mobileposition");
+    }
+
+    @Test
+    void missingCoordinatesAreReportedWithoutPersistingAFakePosition() {
+        handler.handle(event("MobilePosition", "78", Map.of("result", "ERROR")));
+        verifyNoInteractions(devicePositionManager, subscriptionManager);
+        verifySse("device.mobileposition");
     }
 
     private void verifySse(String topic) {

@@ -52,6 +52,7 @@ import io.github.lunasaw.voglander.manager.domaon.dto.MediaSessionDTO;
 import io.github.lunasaw.voglander.manager.routing.DeviceNodeRouteService;
 import io.github.lunasaw.voglander.common.event.SseRelayEvent;
 import org.springframework.context.ApplicationEventPublisher;
+import io.github.lunasaw.voglander.intergration.wrapper.gb28181.talk.GbBroadcastInvites;
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.talk.GbTalkService;
 import lombok.extern.slf4j.Slf4j;
 
@@ -106,6 +107,9 @@ public class Gb28181ProtocolHandler implements ProtocolEventHandler {
 
     @Autowired(required = false)
     private GbTalkService talk;
+
+    @Autowired(required = false)
+    private GbBroadcastInvites broadcastInvites;
 
     @Autowired(required = false)
     private Gb28181MotionSignalNormalizer motionSignalNormalizer;
@@ -187,7 +191,7 @@ public class Gb28181ProtocolHandler implements ProtocolEventHandler {
                 handleAlarm(event);
                 break;
             case "Notify.MobilePosition":
-                handleMobilePosition(event);
+                handleMobilePosition(event, true);
                 break;
             case "Notify.MediaStatus":
                 handleMediaStatus(event);
@@ -223,6 +227,18 @@ public class Gb28181ProtocolHandler implements ProtocolEventHandler {
                 break;
             case "Response.ConfigDownload":
                 handleConfigDownload(event);
+                break;
+            case "Response.MobilePosition":
+                handleMobilePosition(event, false);
+                break;
+            case "Response.Alarm":
+                publishReceipt("device.alarm_query", event);
+                break;
+            case "Response.DeviceControl":
+                publishReceipt("device.control", event);
+                break;
+            case "Response.Broadcast":
+                publishReceipt("device.broadcast", event);
                 break;
             case "Response.RecordInfo":
                 handleRecordInfo(event);
@@ -292,12 +308,9 @@ public class Gb28181ProtocolHandler implements ProtocolEventHandler {
                 log.warn("会话结束异常, deviceId={}, payload={}", event.deviceId(), event.payload());
                 break;
             case "Session.ServerInvite":
-                /*
-                 * 平台收到设备主动 INVITE（级联/语音对讲场景）。
-                 * G2 收尾：纯拉流场景不受影响；级联/语音对讲需在此处路由回包，
-                 * 通过框架 InviteContextStore 找到原 INVITE 节点并 HTTP 转发。
-                 * 当前只记录日志，级联/对讲场景的回包逻辑留待后续扩展。
-                 */
+                if (broadcastInvites != null && event.payload() != null
+                    && event.payload().get("ctxKey") instanceof String contextKey
+                    && broadcastInvites.answer(event.correlationId(), contextKey)) break;
                 log.info("收到设备 INVITE, callId={}", event.correlationId());
                 break;
 
@@ -491,7 +504,8 @@ public class Gb28181ProtocolHandler implements ProtocolEventHandler {
         req.setDeviceInfo(JSON.toJSONString(info));
         deviceRegisterService.updateDeviceInfo(req);
         log.info("设备信息更新, deviceId={}, model={}", event.deviceId(), info.getModel());
-        publishVisual("device.info", event.deviceId(), "manufacturer", info.getManufacturer() != null ? info.getManufacturer() : "");
+        publishVisual("device.info", event.deviceId(), Map.of("manufacturer", java.util.Objects.toString(info.getManufacturer(), ""),
+            "model", java.util.Objects.toString(info.getModel(), ""), "firmware", java.util.Objects.toString(info.getFirmware(), "")));
     }
 
     // ================================
@@ -536,7 +550,9 @@ public class Gb28181ProtocolHandler implements ProtocolEventHandler {
         }
         deviceManager.patchExtendInfo(event.deviceId(), ext -> ext.setPresets(JSON.toJSONString(preset)));
         log.info("预置位回填, deviceId={}", event.deviceId());
-        publishVisual("device.preset", event.deviceId(), "sn", preset.getSn() != null ? preset.getSn() : "");
+        Integer total = preset.getPresetList() == null ? null : preset.getPresetList().getNum();
+        publishVisual("device.preset", event.deviceId(), Map.of("sn", java.util.Objects.toString(preset.getSn(), ""),
+            "sumNum", total == null ? 0 : total));
     }
 
     /**
@@ -562,7 +578,11 @@ public class Gb28181ProtocolHandler implements ProtocolEventHandler {
         }
         deviceManager.patchExtendInfo(event.deviceId(), ext -> ext.setConfigDownload(JSON.toJSONString(cfg)));
         log.info("配置下载回填, deviceId={}, result={}", event.deviceId(), cfg.getResult());
-        publishVisual("device.config_download", event.deviceId(), "result", cfg.getResult() != null ? cfg.getResult() : "");
+        // Signal only metadata. The caller reads the matching snapshot with its existing device-list permission.
+        String section = cfg.getBasicParam() != null ? "BASIC" : cfg.getVideoParamAttribute() != null ? "VIDEO"
+            : event.payload().containsKey("audioParam") ? "AUDIO" : "";
+        publishVisual("device.config_download", event.deviceId(), Map.of("result", java.util.Objects.toString(cfg.getResult(), ""),
+            "sn", java.util.Objects.toString(cfg.getSn(), ""), "configType", section));
     }
 
     /**
@@ -583,17 +603,31 @@ public class Gb28181ProtocolHandler implements ProtocolEventHandler {
             event.deviceId(), JSON.toJSONString(record)));
     }
 
-    /**
-     * 移动位置通知：上报型 GPS 坐标，落库 tb_device_position + 更新订阅 last_notify_time；
-     * 推 SSE device.mobileposition 供前端时间线展示。
-     * <p>
-     * 框架 {@code MobilePositionNotify} 的经纬度/速度/方向/海拔为 {@code Double}，存 VARCHAR 列前 String 转换。
-     * </p>
-     */
-    private void handleMobilePosition(DeviceEvent event) {
+    private void publishReceipt(String topic, DeviceEvent event) {
+        if (event.payload() == null || event.payload().isEmpty()) return;
+        Map<String, Object> data = new HashMap<>();
+        String target = stringValue(event.payload().get("deviceId"));
+        if (target != null && !target.equals(event.deviceId())) {
+            if (!"device.control".equals(topic) || !"PTZCmd".equals(event.payload().get("controlType"))
+                || deviceChannelManager.getDtoByDeviceId(event.deviceId(), target) == null) return;
+            data.put("channelId", target);
+        }
+        if (event.correlationId() != null) data.put("sn", event.correlationId());
+        for (String field : java.util.List.of("result", "sumNum", "controlType")) {
+            Object value = event.payload().get(field);
+            if (value instanceof String || value instanceof Number) data.put(field, value);
+        }
+        publishVisual(topic, event.deviceId(), data);
+    }
+
+    /** 单次查询与订阅共用位置写入，只有 NOTIFY 才更新订阅的最近通知时间。 */
+    private void handleMobilePosition(DeviceEvent event, boolean notification) {
         io.github.lunasaw.gb28181.common.entity.notify.MobilePositionNotify pos =
             toEntity(event.payload(), io.github.lunasaw.gb28181.common.entity.notify.MobilePositionNotify.class);
-        if (pos == null) {
+        if (pos == null) return;
+        if (pos.getLongitude() == null || pos.getLatitude() == null ||
+                "ERROR".equalsIgnoreCase(stringValue(event.payload().get("result")))) {
+            if (!notification) publishVisual("device.mobileposition", event.deviceId(), "result", "ERROR");
             return;
         }
         LocalDateTime now = LocalDateTime.now();
@@ -601,11 +635,12 @@ public class Gb28181ProtocolHandler implements ProtocolEventHandler {
         devicePositionManager.record(event.deviceId(), null,
             nzStr(pos.getLongitude()), nzStr(pos.getLatitude()), nzStr(pos.getSpeed()),
             nzStr(pos.getDirection()), nzStr(pos.getAltitude()), parsePositionTime(pos.getTime()));
-        subscriptionTouch(event.deviceId(), SubscriptionConstant.Type.MOBILE_POSITION, now);
+        if (notification) subscriptionTouch(event.deviceId(), SubscriptionConstant.Type.MOBILE_POSITION, now);
         String position = (pos.getLongitude() != null ? pos.getLongitude() : "")
             + "," + (pos.getLatitude() != null ? pos.getLatitude() : "");
         log.info("移动位置通知, deviceId={}, position={}", event.deviceId(), position);
-        publishVisual("device.mobileposition", event.deviceId(), "position", position);
+        publishVisual("device.mobileposition", event.deviceId(), Map.of("position", position, "source", notification ? "NOTIFY" : "QUERY"));
+        if (!notification) return;
         // 级联桥接：发本地位置事件，供 CascadeEventBridge 主动 NOTIFY 推送已订阅 MobilePosition 的上级
         eventPublisher.publishEvent(new io.github.lunasaw.voglander.common.event.LocalMobilePositionEvent(
             event.deviceId(), null, pos.getTime(),
@@ -682,17 +717,24 @@ public class Gb28181ProtocolHandler implements ProtocolEventHandler {
     private void handleLegacyAlarm(DeviceEvent event) {
         Map<String, Object> ap = event.payload() != null ? event.payload() : java.util.Collections.emptyMap();
         AlarmDTO dto = new AlarmDTO();
-        dto.setDeviceId(event.deviceId());
-        dto.setChannelId(stringValue(ap.get("channelId")));
-        dto.setAlarmType(intValue(ap.get("alarmType")));
-        dto.setAlarmLevel(intValue(ap.get("alarmLevel")));
-        dto.setAlarmTime(java.time.LocalDateTime.now());
-        dto.setDescription(stringValue(ap.get("description")));
+        // GB alarm XML targets the channel. Resolve the parent only from the authenticated registration.
+        var source = event.ingress() instanceof GbRegistrationBindings.Alarm alarm
+            ? GbRegistrationBindings.boundSource(alarm.receipt()) : null;
+        String deviceId = source != null ? source.deviceId() : event.deviceId();
+        String channelId = source != null ? source.channelId() : stringValue(ap.get("channelId"));
+        Object nestedType = ap.get("info") instanceof Map<?, ?> info ? info.get("alarmType") : null;
+        dto.setDeviceId(deviceId);
+        dto.setChannelId(channelId);
+        dto.setAlarmType(intValue(ap.getOrDefault("alarmType", nestedType)));
+        dto.setAlarmLevel(intValue(ap.getOrDefault("alarmLevel", ap.get("alarmPriority"))));
+        LocalDateTime at = parsePositionTime(stringValue(ap.get("alarmTime")));
+        dto.setAlarmTime(at == null ? LocalDateTime.now() : at);
+        dto.setDescription(stringValue(ap.getOrDefault("description", ap.get("alarmDescription"))));
         Long id = alarmManager.add(dto);
-        subscriptionTouch(event.deviceId(), SubscriptionConstant.Type.ALARM, LocalDateTime.now());
+        subscriptionTouch(deviceId, SubscriptionConstant.Type.ALARM, LocalDateTime.now());
         log.info("告警落库, id={}", id);
         // 推 SSE alarm.new（通过 ApplicationEventPublisher 解耦）
-        eventPublisher.publishEvent(new io.github.lunasaw.voglander.common.event.AlarmCreatedEvent(event.deviceId(), ap));
+        eventPublisher.publishEvent(new io.github.lunasaw.voglander.common.event.AlarmCreatedEvent(deviceId, ap));
     }
 
     private void handleMotionEventV1(DeviceEvent event) {
@@ -794,7 +836,10 @@ public class Gb28181ProtocolHandler implements ProtocolEventHandler {
             return null;
         }
         try {
-            return LocalDateTime.parse(time.trim());
+            var parsed = java.time.format.DateTimeFormatter.ISO_DATE_TIME.parseBest(time.trim(),
+                java.time.OffsetDateTime::from, LocalDateTime::from);
+            return parsed instanceof java.time.OffsetDateTime absolute
+                ? absolute.atZoneSameInstant(java.time.ZoneId.systemDefault()).toLocalDateTime() : LocalDateTime.from(parsed);
         } catch (Exception e) {
             log.debug("解析定位时间失败, time={}", time);
             return null;
@@ -830,13 +875,12 @@ public class Gb28181ProtocolHandler implements ProtocolEventHandler {
      * @param extraVal 额外字段值（可 null）
      */
     private void publishVisual(String topic, String deviceId, String extraKey, Object extraVal) {
-        Map<String, Object> data = new HashMap<>();
-        if (deviceId != null) {
-            data.put("deviceId", deviceId);
-        }
-        if (extraKey != null) {
-            data.put(extraKey, extraVal != null ? extraVal : "");
-        }
+        publishVisual(topic, deviceId, extraKey == null ? Map.of() : Map.of(extraKey, extraVal == null ? "" : extraVal));
+    }
+
+    private void publishVisual(String topic, String deviceId, Map<String, Object> fields) {
+        Map<String, Object> data = new HashMap<>(fields);
+        if (deviceId != null) data.put("deviceId", deviceId);
         data.put("ts", System.currentTimeMillis());
         eventPublisher.publishEvent(new SseRelayEvent(topic, data));
     }

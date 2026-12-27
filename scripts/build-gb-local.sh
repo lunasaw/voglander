@@ -22,6 +22,27 @@ git -C "$vog" archive "$backend_ref" | tar -x -C "$temp/app"
 git -C "$vog" diff --binary "$base" "$embedded_ref" -- | (cd "$temp/app" && git apply --whitespace=nowarn -)
 git -C "$sip" archive "$sip_ref" | tar -x -C "$temp/sip"
 
+# Only the explicit workspace build overlays local Java sources. Keep the pinned build reproducible.
+overlay_java() {
+    local repo="$1" ref="$2" dest="$3" file
+    local pathspec=':(glob)**/src/main/java/**/*.java'
+    git -C "$repo" diff --binary "$ref" -- "$pathspec" |
+        (cd "$dest" && git apply --allow-empty --whitespace=nowarn -)
+    while IFS= read -r -d '' file; do
+        [[ -f "$repo/$file" && ! -L "$repo/$file" ]] || exit 1
+        mkdir -p "$dest/$(dirname "$file")"
+        cp "$repo/$file" "$dest/$file"
+    done < <(git -C "$repo" ls-files --others --exclude-standard -z -- "$pathspec")
+}
+case "${GB_LOCAL_SOURCE:-pinned}" in
+    pinned) ;;
+    workspace)
+        overlay_java "$vog" "$backend_ref" "$temp/app"
+        overlay_java "$sip" "$sip_ref" "$temp/sip"
+        ;;
+    *) echo "GB_LOCAL_SOURCE must be pinned or workspace" >&2; exit 1 ;;
+esac
+
 resource="embedded-zlm/macos-arm64"
 binary="${GB_ZLM_BINARY:-}"
 if [[ -z "$binary" ]]; then
@@ -40,11 +61,19 @@ fi
 
 version=1.8.13-event-v1-SNAPSHOT
 build=(mvn -o -B -s "$temp/app/settings.xml" -DskipTests -Dgpg.skip=true -Dmaven.javadoc.skip=true)
-(cd "$temp/sip" && "${build[@]}" -pl sip-common -am install)
+if [[ "${GB_LOCAL_SOURCE:-pinned}" == workspace ]]; then
+    (cd "$temp/sip" && "${build[@]}" -pl sip-gateway/sip-gateway-bom,sip-gateway/sip-gateway-spring-boot-starter,sip-gb28181/gb28181-client -am install)
+    build+=(-Dsip-gateway.version="$version" -Dgb28181-proxy.version="$version")
+else
+    (cd "$temp/sip" && "${build[@]}" -pl sip-common -am install)
+fi
 (cd "$temp/app" && "${build[@]}" -pl voglander-web -am -Pembedded-zlm \
     -Dembedded.zlm.binary="$binary" -Dsip-proxy-common.version="$version" package)
 jar="$temp/app/voglander-web/target/embedded/voglander.jar"
 unzip -tqq "$jar" "BOOT-INF/lib/sip-common-$version.jar" "BOOT-INF/classes/$resource/MediaServer"
+if [[ "${GB_LOCAL_SOURCE:-pinned}" == workspace ]]; then
+    unzip -tqq "$jar" "BOOT-INF/lib/gb28181-server-$version.jar" "BOOT-INF/lib/gateway-gb28181-$version.jar"
+fi
 cp -n "$jar" "$output"
 echo "Candidate only, no running services changed"
 shasum -a 256 "$output"

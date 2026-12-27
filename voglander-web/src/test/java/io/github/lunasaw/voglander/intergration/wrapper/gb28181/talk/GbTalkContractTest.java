@@ -90,6 +90,101 @@ class GbTalkContractTest {
     }
 
     @Test
+    void reverseAudioIsBoundToOwnerAndARealPendingCommand() throws Exception {
+        assertNull(talk.broadcastChannel(DEVICE));
+        var loop = (Inet4Address) InetAddress.getByName("127.0.0.1");
+        var signaling = new GbTalkService.Signaling() {
+            public String invite(String device, String channel, String ip, int port, String ssrc, boolean duplex) {
+                throw new AssertionError("Broadcast must not issue a second INVITE");
+            }
+
+            public void bye(String call) { closed.add(call); }
+        };
+        var reverse = new GbTalkService(signaling, (d, c) -> loop, DEVICE + "/" + channel(0), "127.0.0.1", "127.0.0.1");
+        org.springframework.test.util.ReflectionTestUtils.setField(reverse, "reverseBroadcast", true);
+        org.springframework.test.util.ReflectionTestUtils.setField(talk, "reverseBroadcast", true);
+        assertNull(talk.broadcastChannel(DEVICE), "a device-only broadcast cannot pick one of several channels");
+        assertEquals(channel(0), reverse.broadcastChannel(DEVICE));
+        try (var sink = new DatagramSocket(new InetSocketAddress(loop, 0))) {
+            String sdp = "v=0\r\ns=Broadcast\r\nc=IN IP4 127.0.0.1\r\nm=audio " + sink.getLocalPort()
+                + " RTP/AVP 8\r\na=recvonly\r\n";
+            GbTalkService.BroadcastAnswer reply = (ip, port) -> ports.add(port);
+            assertFalse(reverse.acceptBroadcast(DEVICE, channel(0), "rx", sdp, 123, reply));
+            var cancelled = reverse.prepareBroadcast(DEVICE, channel(0), "1");
+            reverse.cancelBroadcast(cancelled.id(), "1");
+            assertFalse(reverse.acceptBroadcast(DEVICE, channel(0), "rx", sdp, 123, reply));
+            var seat = reverse.prepareBroadcast(DEVICE, channel(0), "1");
+            assertThrows(ResponseStatusException.class, () -> reverse.start(DEVICE, channel(0), "2", false));
+            assertThrows(IllegalArgumentException.class, () ->
+                reverse.acceptBroadcast(DEVICE, channel(0), "rx", sdp.replace("127.0.0.1", "127.0.0.2"), 123, reply));
+            assertTrue(reverse.acceptBroadcast(DEVICE, channel(0), "rx", sdp, 123, reply));
+            assertFalse(reverse.acceptBroadcast(DEVICE, channel(0), "other", sdp, 123, reply));
+            var claimed = reverse.start(DEVICE, channel(0), "1", false);
+            assertEquals(seat.id(), claimed.id());
+            assertEquals("ready", claimed.state());
+            assertThrows(ResponseStatusException.class, () -> reverse.start(DEVICE, channel(0), "1", false));
+            reverse.beginTicks();
+            reverse.audio(claimed.id(), "1", new byte[320]);
+            sink.setSoTimeout(750);
+            var packet = new java.net.DatagramPacket(new byte[512], 512);
+            sink.receive(packet);
+            assertEquals(123, java.nio.ByteBuffer.wrap(packet.getData()).getInt(8));
+            assertEquals(ports.get(0), packet.getPort());
+            reverse.stop(claimed.id(), "1");
+            assertEquals(List.of("rx"), closed);
+            reusable(ports.get(0));
+            var early = reverse.prepareBroadcast(DEVICE, channel(0), "1");
+            assertEquals("negotiating", reverse.start(DEVICE, channel(0), "1", false).state());
+            assertTrue(reverse.acceptBroadcast(DEVICE, channel(0), "rx2", sdp, 124,
+                (ip, port) -> reverse.stop(early.id(), "1")));
+            assertEquals(List.of("rx", "rx2"), closed);
+        } finally {
+            reverse.shutdown();
+        }
+    }
+
+    @Test
+    void steadyAudioDoesNotAccumulateTickerJitter() throws Exception {
+        try (var receiver = new DatagramSocket(new InetSocketAddress("127.0.0.1", 0))) {
+            receiver.setReceiveBufferSize(256 * 1024);
+            receiver.setSoTimeout(500);
+            var session = talk.start(DEVICE, channel(0), "1", false);
+            String sdp = "v=0\r\nc=IN IP4 127.0.0.1\r\nm=audio " + receiver.getLocalPort()
+                + " RTP/AVP 8\r\na=recvonly\r\n";
+            assertTrue(talk.inviteOk("call-1", channel(0), sdp));
+            talk.beginTicks();
+            long origin = System.nanoTime();
+            for (int i = 0; i < 30; i++) {
+                java.util.concurrent.TimeUnit.NANOSECONDS.sleep(origin + i * 80_000_000L - System.nanoTime());
+                talk.audio(session.id(), "1", new byte[4 * 320]);
+            }
+            for (int i = 0; i < 120; i++) {
+                var packet = new java.net.DatagramPacket(new byte[2048], 2048);
+                receiver.receive(packet);
+                assertEquals(172, packet.getLength());
+            }
+            talk.stop(session.id(), "1");
+        }
+    }
+
+    @Test
+    void configuredRangeIsExclusiveAndReusableAfterClose() throws Exception {
+        assertThrows(IllegalArgumentException.class, () -> talk.setPortRange("33210-33201"));
+        assertThrows(IllegalArgumentException.class, () -> talk.setPortRange("33210-70000"));
+        try (var busy = new DatagramSocket(new InetSocketAddress("127.0.0.1", 0))) {
+            int port = busy.getLocalPort();
+            talk.setPortRange(port + "-" + port);
+            assertThrows(ResponseStatusException.class, () -> talk.start(DEVICE, channel(0), "1", false));
+            assertTrue(ports.isEmpty());
+            busy.close();
+            var session = talk.start(DEVICE, channel(0), "1", false);
+            assertEquals(List.of(port), ports);
+            talk.stop(session.id(), "1");
+            reusable(port);
+        }
+    }
+
+    @Test
     void permissionAndOwnerChecksPrecedeAudioAndClose() throws Exception {
         rejects(start(0), 3, 403, "没有语音喊话权限");
         rejects(start(13), 1, 422, "此通道未启用国标语音喊话");

@@ -69,6 +69,22 @@ public class GbTalkService {
     private final String advertisedIp;
     private final Inet4Address advertised;
     private final Inet4Address bind;
+    private int firstPort;
+    private int lastPort;
+    @Value("${voglander.gb-talk.reverse-broadcast:false}")
+    private boolean reverseBroadcast;
+
+    @Value("${voglander.gb-talk.port-range:}")
+    void setPortRange(String range) {
+        if (range == null || range.isBlank()) return;
+        var match = java.util.regex.Pattern.compile("(\\d{1,5})-(\\d{1,5})").matcher(range.trim());
+        if (!match.matches()) throw new IllegalArgumentException("Invalid GB talk UDP port range");
+        int low = Integer.parseInt(match.group(1));
+        int high = Integer.parseInt(match.group(2));
+        if (low < 1 || high > 65535 || high < low) throw new IllegalArgumentException("Invalid GB talk UDP port range");
+        firstPort = low;
+        lastPort = high;
+    }
     private final boolean sdkSupportsTalk;
     private final ScheduledExecutorService ticker = Executors.newSingleThreadScheduledExecutor(r -> {
         var t = new Thread(r, "gb-talk-audio"); t.setDaemon(true); return t;
@@ -100,6 +116,9 @@ public class GbTalkService {
         final CompletableFuture<Void> closeCompleted = new CompletableFuture<>();
         boolean closing;
         boolean repeatBye;
+        boolean broadcast;
+        boolean claimed;
+        boolean answering;
         String call;
         GbTalkRtp rtp;
         GbTalkRtp.Receiver receiver;
@@ -165,6 +184,81 @@ public class GbTalkService {
         return sdkSupportsTalk && bind != null && advertised != null && !advertised.isAnyLocalAddress() && allowed.contains(device + "/" + channel);
     }
 
+    /** A device-only Broadcast command is unambiguous only on a single configured talk target. */
+    public String broadcastChannel(String device) {
+        if (!reverseBroadcast || device == null) return null;
+        var targets = allowed.stream().filter(id -> id.startsWith(device + "/")).toList();
+        if (targets.size() != 1) return null;
+        String channel = targets.get(0).substring(device.length() + 1);
+        return enabled(device, channel) ? channel : null;
+    }
+
+    /** Reserve before sending the MESSAGE so an immediate device INVITE cannot race registration. */
+    public synchronized State prepareBroadcast(String device, String channel, String owner) {
+        if (shuttingDown || channel == null || !channel.equals(broadcastChannel(device)))
+            throw error(HttpStatus.UNPROCESSABLE_ENTITY, "此设备未启用语音广播");
+        var session = reserve(device, channel, owner, admit(device, channel), false, GbUtil.genSsrc(channel));
+        session.broadcast = true;
+        return session.state();
+    }
+
+    public void cancelBroadcast(String id, String owner) {
+        Talk bye;
+        synchronized (this) {
+            var s = sessions.get(id);
+            if (s == null || !s.broadcast || !s.lease.owner().equals(owner)) return;
+            bye = close(s, true);
+        }
+        dispatchClose(bye);
+    }
+
+    interface BroadcastAnswer {
+        void send(String ip, int port) throws Exception;
+    }
+
+    boolean acceptBroadcast(String device, String channel, String call, String offer, int ssrc,
+                            BroadcastAnswer answer) throws Exception {
+        Talk session;
+        InetSocketAddress destination;
+        synchronized (this) {
+            if (shuttingDown || call == null || calls.containsKey(call) || retired.containsKey(call)) return false;
+            session = sessions.values().stream().filter(s -> s.broadcast && !s.closing && !s.answering
+                && s.call == null && s.lease.device().equals(device) && s.lease.channel().equals(channel))
+                .findFirst().orElse(null);
+            if (session == null || session.lease.expired(System.currentTimeMillis())) return false;
+            destination = GbTalkRtp.answer(offer, session.peer, false);
+            session.answering = true;
+        }
+
+        // Never hold the audio ticker lock while writing to a SIP connection.
+        boolean sent = false;
+        boolean compensate = false;
+        try {
+            answer.send(advertisedIp, session.socket.socket().getLocalPort());
+            sent = true;
+        } finally {
+            synchronized (this) {
+                session.answering = false;
+                if (!sent) {
+                    close(session, false);
+                    release(session);
+                } else {
+                    session.call = call;
+                    if (session.closing) {
+                        retire(session, false);
+                        compensate = true;
+                    } else {
+                        session.rtp = new GbTalkRtp(session.socket, destination, ssrc);
+                        calls.put(call, session);
+                        LOG.info("[AUDIT] broadcast ready actor={} device={} channel={}", session.lease.owner(), device, channel);
+                    }
+                }
+            }
+        }
+        if (compensate) dispatchClose(session);
+        return true;
+    }
+
     public State start(String device, String channel, String owner, boolean duplex) {
         if (!enabled(device, channel)) throw error(HttpStatus.UNPROCESSABLE_ENTITY, "此通道未启用国标语音喊话");
         while (true) {
@@ -176,6 +270,17 @@ public class GbTalkService {
                 int port = 0;
                 synchronized (this) {
                     if (shuttingDown) throw error(HttpStatus.BAD_GATEWAY, "国标设备喊话信令未发出");
+                    if (!duplex) {
+                        for (var s : sessions.values()) {
+                            if (s.broadcast && !s.claimed && !s.closing && s.lease.device().equals(device)
+                                && s.lease.channel().equals(channel)
+                                && TalkLease.access(s.lease, owner, System.currentTimeMillis()) == TalkLease.Access.GRANTED) {
+                                s.claimed = true;
+                                if (s.rtp != null) s.lease.renew(System.currentTimeMillis());
+                                return s.state();
+                            }
+                        }
+                    }
                     precedingClose = closeBeforeStart(device, channel);
                     if (precedingClose == null) {
                         Inet4Address peer = admit(device, channel);
@@ -264,6 +369,9 @@ public class GbTalkService {
                 throw error(HttpStatus.BAD_REQUEST, "需要 8 kHz 单声道 16 位 PCM 帧");
             if (s.frames.size() + pcm.length / bytes > QUEUE_FRAMES)
                 throw error(HttpStatus.TOO_MANY_REQUESTS, "音频队列已满");
+            if (s.frames.isEmpty() && System.nanoTime() - s.nextFrame >= TimeUnit.MILLISECONDS.toNanos(20)) {
+                s.nextFrame = 0; // start a fresh sample clock after silence
+            }
             for (int i = 0; i < pcm.length; i += bytes) s.frames.addLast(Arrays.copyOfRange(pcm, i, i + bytes));
             s.lease.renew(System.currentTimeMillis());
             return null;
@@ -371,9 +479,14 @@ public class GbTalkService {
                         s.downlink.addLast(pcm);
                     }
                 }
-                if (s.rtp != null && !s.frames.isEmpty() && System.nanoTime() >= s.nextFrame) {
+                long clock = System.nanoTime();
+                if (s.rtp != null && !s.frames.isEmpty() && (s.nextFrame == 0 || clock - s.nextFrame >= 0)) {
                     s.rtp.send(s.frames.removeFirst(), 0);
-                    s.nextFrame = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(20);
+                    // Keep the 8 kHz sample clock. Adding 20 ms after each late poll slowly fills the queue.
+                    // Recover at most one queued frame per poll after a scheduling pause, bounded by the queue.
+                    long frame = TimeUnit.MILLISECONDS.toNanos(20);
+                    s.nextFrame = s.nextFrame == 0 ? clock + frame
+                        : Math.max(s.nextFrame + frame, clock - (QUEUE_FRAMES - 1) * frame);
                 }
             } catch (IOException failure) {
                 closeOnCleanupWorker(s);
@@ -410,7 +523,11 @@ public class GbTalkService {
         s.downlink.clear();
         try { s.socket.close(); } catch (IOException ignored) { /* lease is already closed locally */ }
         LOG.info("[AUDIT] talk closed actor={} device={} channel={}", s.lease.owner(), s.lease.device(), s.lease.channel());
-        if (s.call == null) return null; // INVITE still owns the reservation and will release or compensate.
+        if (s.call == null) {
+            // A dispatched INVITE owns its reservation until it can release or compensate.
+            if (s.broadcast && !s.answering) release(s);
+            return null;
+        }
         calls.remove(s.call, s);
         retire(s, bye && s.rtp == null);
         if (bye) return s;
@@ -481,14 +598,17 @@ public class GbTalkService {
     }
 
     private DatagramChannel openSocket() throws IOException {
-        var channel = DatagramChannel.open(StandardProtocolFamily.INET);
-        try {
-            channel.configureBlocking(false);
-            return channel.bind(new InetSocketAddress(bind, 0));
-        } catch (IOException failure) {
-            channel.close();
-            throw failure;
+        for (int port = firstPort; port <= lastPort; port++) {
+            var channel = DatagramChannel.open(StandardProtocolFamily.INET);
+            try {
+                channel.configureBlocking(false);
+                return channel.bind(new InetSocketAddress(bind, port));
+            } catch (IOException failure) {
+                channel.close();
+                if (!(failure instanceof java.net.BindException) || port == lastPort) throw failure;
+            }
         }
+        throw new java.net.BindException("No available GB talk UDP port");
     }
 
     private static Inet4Address registeredPeer(DeviceManager devices, DeviceChannelManager channels,

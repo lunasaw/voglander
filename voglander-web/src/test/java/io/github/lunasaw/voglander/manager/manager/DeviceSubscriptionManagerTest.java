@@ -118,6 +118,14 @@ public class DeviceSubscriptionManagerTest extends BaseTest {
     }
 
     @Test
+    public void disabledIntentIgnoresLateNotification() {
+        String deviceId = UniqueKeyFactory.deviceId();
+        subscriptionManager.upsertIntent(deviceId, SubscriptionConstant.Type.ALARM, false);
+        subscriptionManager.touchLastNotify(deviceId, SubscriptionConstant.Type.ALARM, LocalDateTime.now());
+        assertNull(subscriptionManager.getByDeviceAndType(deviceId, SubscriptionConstant.Type.ALARM).getLastNotifyTime());
+    }
+
+    @Test
     public void testTouchLastNotify() {
         String deviceId = UniqueKeyFactory.deviceId();
         subscriptionManager.upsertIntent(deviceId, SubscriptionConstant.Type.CATALOG, true);

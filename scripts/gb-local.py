@@ -30,6 +30,7 @@ SIM_ZLM_HTTP, SIM_ZLM_RTP = 29190, 29191
 SIM_LISTENERS = range(20100, 21000)
 SIM_RTP = range(33100, 33164)
 SIM_ZLM_MEDIA = range(33000, 33064)
+TALK_RTP = range(33200, 33216)
 SERVICES = {
     "vog": (VOG_PORT, VOG, DIST / "app.pid", VOG / "voglander-web/logs/app.log"),
     "sim": (SIM_PORT, SIM, RELEASE / "pid", RELEASE.parent / f"integration-logs/{SIM_PORT}.out.log"),
@@ -96,11 +97,23 @@ def owners(port):
     return {int(x) for x in result.stdout.split()}
 
 
+def simulator_talk_channels():
+    """Explicit local opt-in, limited to the selected device/channel pairs."""
+    path = DIST / "talk-channels"
+    if not path.is_file():
+        return ""
+    targets = path.read_text().split()
+    if not all(re.fullmatch(r"[0-9]{20}/[0-9]{20}", target) for target in targets):
+        raise RuntimeError("Invalid .gb-local/talk-channels entry, expected deviceId/channelId")
+    return ",".join(targets)
+
+
 def preflight(key):
     """Check the local deployment before taking down a running service."""
     if key == "vog":
         if not (DIST / "voglander.jar").is_file():
             raise RuntimeError(f"Missing {DIST}/voglander.jar, see docs/development/gb-local-integration.md")
+        simulator_talk_channels()
         settings = HOME / ".voglander/sip-settings"
         if settings.exists():
             # SipBusinessSettingsBootstrap gives the stored port precedence over the CLI.
@@ -134,7 +147,8 @@ def check_ports(key, pid, report=True):
             bound = re.search(r"(?m)^n.*:(\d+)$", entry)
             if bound:
                 actual.add(int(bound[1]))
-        extra = {p for p in actual - required if not any(p in r for r in ranges)}
+        allowed = (TALK_RTP,) if (key, proto) == ("vog", "UDP") else ranges
+        extra = {p for p in actual - required if not any(p in r for r in allowed)}
         missing = required - actual
         if report and (actual or missing):
             print(f"  {key} {proto}", *sorted(actual))
@@ -175,6 +189,10 @@ def command(key):
         return ["/usr/bin/java", "-jar", str(DIST / "voglander.jar"),
                 "--spring.profiles.active=prod,repo,inte", f"--server.port={VOG_PORT}",
                 "--voglander.site-id=voglander-local",
+                "--voglander.gb-talk.channels=" + simulator_talk_channels(),
+                "--voglander.gb-talk.bind-ip=127.0.0.1", "--voglander.gb-talk.media-ip=127.0.0.1",
+                f"--voglander.gb-talk.port-range={TALK_RTP.start}-{TALK_RTP.stop - 1}",
+                "--voglander.gb-talk.reverse-broadcast=true",
                 "--local.zlm.embedded.lan-ip=" + address,
                 "--server.address=0.0.0.0", f"--local.sip.server.port={SIP_SERVER}",
                 f"--local.sip.client.port={SIP_CLIENT}", "--local.sip.client.domain=127.0.0.1",
