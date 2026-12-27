@@ -262,7 +262,7 @@ public class MenuManager {
      *
      * @param menuId 菜单ID（可为null）
      */
-    private void clearMenuCache(Long menuId) {
+    void clearMenuCache(Long menuId) {
         try {
             // 清理单个菜单缓存
             if (menuId != null) {

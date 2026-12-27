@@ -20,6 +20,7 @@ import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import io.github.lunasaw.sip.common.service.RegistrationDecision;
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.config.properties.VoglanderSipServerProperties;
 
 class VoglanderServerDeviceSupplierRegistrationTest {
@@ -28,6 +29,18 @@ class VoglanderServerDeviceSupplierRegistrationTest {
     private static final String URI = "sip:34020000002000000001@127.0.0.1:5060";
     private static final String NONCE = "synthetic-challenge";
     private static final String FIXTURE = "synthetic test fixture";
+
+    @Test
+    void distinguishesLegacyAcceptanceFromVerifiedRegistrationForMotion() throws Exception {
+        assertThat(supplier(false, null).authenticateRegistration(DEVICE, register(FIXTURE)))
+            .isEqualTo(RegistrationDecision.UNVERIFIED);
+        assertThat(supplier(false, FIXTURE).authenticateRegistration(DEVICE, register(FIXTURE)))
+            .isEqualTo(RegistrationDecision.VERIFIED);
+        assertThat(supplier(true, FIXTURE).authenticateRegistration(DEVICE, register("invalid synthetic value")))
+            .isEqualTo(RegistrationDecision.DENIED);
+        assertThat(supplier(true, null).authenticateRegistration(DEVICE, register(FIXTURE)))
+            .isEqualTo(RegistrationDecision.DENIED);
+    }
 
     @Test
     void acceptsTheConfiguredPassword() throws Exception {

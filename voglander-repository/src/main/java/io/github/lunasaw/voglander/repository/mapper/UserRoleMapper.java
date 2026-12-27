@@ -27,6 +27,15 @@ public interface UserRoleMapper extends BaseMapper<UserRoleDO> {
     List<UserRoleDO> selectLinksByUserIds(@Param("userIds") List<Long> userIds);
 
     @Select("""
+        SELECT DISTINCT m.id FROM tb_user_role ur
+        JOIN tb_role r ON r.id = ur.role_id AND r.status = 1
+        JOIN tb_role_menu rm ON rm.role_id = r.id
+        JOIN tb_menu m ON m.id = rm.menu_id AND m.status = 1
+        WHERE ur.user_id = #{userId} AND m.menu_code = #{menuCode}
+        """)
+    List<Long> selectActiveMenuIds(@Param("userId") Long userId, @Param("menuCode") String menuCode);
+
+    @Select("""
         SELECT m.permission FROM tb_user_role ur
         JOIN tb_role r ON r.id = ur.role_id AND r.status = 1
         JOIN tb_role_menu rm ON rm.role_id = r.id

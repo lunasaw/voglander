@@ -1,8 +1,9 @@
 package io.github.lunasaw.voglander.web.api.onvif;
 
-import static io.github.lunasaw.voglander.web.api.onvif.OnvifCredentialPolicy.select;
+import static io.github.lunasaw.voglander.manager.manager.OnvifCredentialPolicy.select;
 import static org.junit.jupiter.api.Assertions.*;
 
+import io.github.lunasaw.voglander.manager.manager.OnvifCredentialPolicy;
 import java.security.GeneralSecurityException;
 import java.security.SecureRandom;
 import java.util.Base64;

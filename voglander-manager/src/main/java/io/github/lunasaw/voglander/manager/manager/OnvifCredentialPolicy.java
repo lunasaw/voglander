@@ -1,15 +1,15 @@
-package io.github.lunasaw.voglander.web.api.onvif;
+package io.github.lunasaw.voglander.manager.manager;
 
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 
 /** Pure rule selection. Only a locally confirmed manufacturer is eligible for matching. */
-final class OnvifCredentialPolicy {
+public final class OnvifCredentialPolicy {
     private OnvifCredentialPolicy() {}
 
-    record Range(long base, long mask, int prefix) {
-        static Range parse(String cidr) {
+    public record Range(long base, long mask, int prefix) {
+        public static Range parse(String cidr) {
             String[] parts = cidr.strip().split("/", -1);
             if (parts.length != 2 || !parts[1].matches("[0-9]{1,2}")) throw new IllegalArgumentException("IPv4 CIDR");
             int prefix = Integer.parseInt(parts[1]);
@@ -20,11 +20,11 @@ final class OnvifCredentialPolicy {
             return new Range(base, mask, prefix);
         }
 
-        boolean contains(String host) { return (address(host) & mask) == base; }
+        public boolean contains(String host) { return (address(host) & mask) == base; }
         boolean covers(Range child) { return prefix <= child.prefix && (child.base & mask) == base; }
     }
 
-    record Rule(String id, Range range, String manufacturer) {
+    public record Rule(String id, Range range, String manufacturer) {
         int rank(String host, String verifiedVendor) {
             if (range != null && !range.contains(host)) return -1;
             if (!manufacturer.isEmpty() && !manufacturer.equals(verifiedVendor)) return -1;
@@ -32,7 +32,7 @@ final class OnvifCredentialPolicy {
         }
     }
 
-    static Optional<Rule> select(List<Rule> rules, String host, String verifiedVendor) {
+    public static Optional<Rule> select(List<Rule> rules, String host, String verifiedVendor) {
         Rule winner = null;
         int rank = -1;
         boolean ambiguous = false;
@@ -50,7 +50,7 @@ final class OnvifCredentialPolicy {
         return ambiguous ? Optional.empty() : Optional.ofNullable(winner);
     }
 
-    static String vendor(String name) { return name == null ? "" : name.strip().toLowerCase(Locale.ROOT); }
+    public static String vendor(String name) { return name == null ? "" : name.strip().toLowerCase(Locale.ROOT); }
 
     static long address(String host) {
         if (host == null || !host.matches("(0|[1-9][0-9]{0,2})(\\.(0|[1-9][0-9]{0,2})){3}")) throw new IllegalArgumentException("IPv4 address");

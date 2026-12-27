@@ -2,8 +2,10 @@ package io.github.lunasaw.voglander.web.interceptor;
 
 import com.alibaba.fastjson2.JSON;
 import io.github.lunasaw.voglander.common.domain.AjaxResult;
+import io.github.lunasaw.voglander.common.util.JwtUtils;
 import io.github.lunasaw.voglander.manager.service.AuthService;
 import io.github.lunasaw.voglander.web.api.device.DeviceExportController;
+import io.github.lunasaw.voglander.web.api.event.controller.DeviceEventController;
 import io.github.lunasaw.voglander.web.api.live.controller.RecordingArchiveController;
 import io.github.lunasaw.voglander.web.api.live.controller.RecordingArchiveContentController;
 import io.github.lunasaw.voglander.web.api.role.RoleController;
@@ -60,11 +62,20 @@ public class JwtAuthInterceptor implements HandlerInterceptor {
         String header = req.getHeader("Authorization");
         boolean export = handler instanceof HandlerMethod method
             && DeviceExportController.class.isAssignableFrom(method.getBeanType());
-        String token = role || onvif || orchestration || export || archives
+        String eventPath = path.isEmpty() ? req.getRequestURI() : path;
+        boolean events = (handler instanceof HandlerMethod method
+            && DeviceEventController.class.isAssignableFrom(method.getBeanType()))
+            || (eventPath != null && (eventPath.equals("/api/v1/events") || eventPath.startsWith("/api/v1/events/")));
+        String token = role || onvif || orchestration || export || archives || events
             ? (header != null && header.startsWith("Bearer ") ? header.substring(7) : null)
             : extractToken(req);
         var user = token == null ? null : authService.getUserByToken(token);
-        if (user == null) {
+        JwtUtils.Session eventSession = events && token != null ? JwtUtils.parseSession(token) : null;
+        if (user == null || (events && (eventSession == null || user.getId() == null
+            || !user.getId().equals(eventSession.userId()) || !Integer.valueOf(1).equals(user.getStatus())))) {
+            if (events) {
+                resp.setHeader("Cache-Control", "no-store");
+            }
             resp.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
             resp.setContentType("application/json;charset=UTF-8");
             resp.getWriter().write(JSON.toJSONString(AjaxResult.error(401, "未登录或 token 已过期")));
@@ -74,14 +85,19 @@ public class JwtAuthInterceptor implements HandlerInterceptor {
         boolean permissionDenied = role
             ? permission == null || !authService.hasActiveRolePermission(user.getId(), permission)
             : permission != null && (user.getPermissions() == null || !user.getPermissions().contains(permission));
+        boolean eventsDenied = events
+            && !authService.hasActiveRolePermission(user.getId(), DeviceEventController.REQUIRED_PERMISSION);
         boolean proxyPlayback = path.startsWith("/api/v1/proxy-playback/");
         boolean onvifDenied = onvif && (user.getId() == null || user.getPermissions() == null
             || !user.getPermissions().contains("Media:Onvif:List")
             || (!"GET".equals(req.getMethod()) && !user.getPermissions().contains("Media:Onvif:Operate")));
         boolean administratorDenied = (orchestration || archives)
             && (!Long.valueOf(1).equals(user.getId()) || !Integer.valueOf(1).equals(user.getStatus()));
-        if (administratorDenied || onvifDenied || permissionDenied
+        if (administratorDenied || onvifDenied || permissionDenied || eventsDenied
             || (proxyPlayback && (user.getPermissions() == null || !user.getPermissions().contains("Media:StreamProxy:Play")))) {
+            if (events) {
+                resp.setHeader("Cache-Control", "no-store");
+            }
             resp.setStatus(HttpServletResponse.SC_FORBIDDEN);
             resp.setContentType("application/json;charset=UTF-8");
             resp.getWriter().write(JSON.toJSONString(AjaxResult.error(403, "无权限执行此操作")));
@@ -89,6 +105,7 @@ public class JwtAuthInterceptor implements HandlerInterceptor {
         }
         if (orchestration) req.setAttribute("orchestrationActor", user.getId().toString());
         if (onvif) req.setAttribute("onvifActor", user.getId().toString());
+        if (events) req.setAttribute(DeviceEventController.SESSION_ATTR, eventSession);
         return true;
     }
 

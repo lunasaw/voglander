@@ -12,6 +12,7 @@
 | IPTV | [元数据目录、查询和同步](iptv-api-integration.md) | [三库升级、授权和回退](../../sql/migration/1.0.39-IPTV-CATALOG.md) |
 | 录像计划 | [周时段、运行归属和三库回退](recording-plans.md) | [需求 #483](https://github.com/lunasaw/voglander/issues/483) |
 | ONVIF | [网络设置与发现范围](onvif-network-business-settings.md) | [设备管理与实验室](../acceptance/onvif/README.md) |
+| 设备感知事件 | [移动侦测契约 V1.0](../contracts/device-event/v1/README.md)，涵盖国标瞬时事件与 ONVIF 持续事件 | [存储设计与建表脚本](../contracts/device-event/v1/README.md#三份完整-ddl) · [评审记录](../contracts/device-event/v1/README.md#评审记录) |
 | 区域媒体 | [节点选择、回退与会话租约](regional-media-workbench.md) | [区域调度](../benchmarks/regional-media-20261206/README.md) · [节点恢复](../benchmarks/regional-media-20261206/node-health.md) |
 | 节点流量 | [ZLM 回调开关、节点名单和统计口径](zlm-flow-report.md) | [Mock 接口选测](../../.github/backend-tests/436.json) |
 | 国标级联 | [上下级关系与会话处理](../cascade/README.md) | [录像控制与预览租约](../benchmarks/cascade-replay-20261206/README.md) |

@@ -7,6 +7,8 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.annotation.EnableAsync;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 
+import java.util.concurrent.Future;
+import java.util.concurrent.atomic.LongAdder;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.ThreadPoolExecutor;
@@ -16,10 +18,17 @@ import java.util.concurrent.ThreadPoolExecutor;
  *
  * @author ruoyi
  **/
+@lombok.extern.slf4j.Slf4j
 @Configuration
 @EnableAsync
 public class ThreadPoolConfig
 {
+    private final LongAdder rejectedSipTasks = new LongAdder();
+
+    public long rejectedSipTaskCount() {
+        return rejectedSipTasks.sum();
+    }
+
     // 核心线程池大小
     private final int corePoolSize     = 50;
 
@@ -49,22 +58,37 @@ public class ThreadPoolConfig
      * SIP 网关事件 Ingress 执行器（Phase 4）。
      * <p>
      * 供 {@code VoglanderBusinessNotifier#notify} 使用，仅做轻量翻译 + 分片路由，
-     * 立即归还 SIP 线程。核心 2~4 线程 + 大队列，<strong>禁用 CallerRunsPolicy</strong>，
-     * 满载时丢弃冗余 Keepalive（保 Register/Invite/Offline）。
+     * 立即归还 SIP 线程。共享队列饱和、停机后拒绝及停机时未启动的任务均计数，禁止回退到监听线程执行。
      * </p>
      */
     @Bean(name = "sipNotifierExecutor")
     public ThreadPoolTaskExecutor sipNotifierExecutor()
     {
-        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor() {
+            @Override
+            protected void cancelRemainingTask(Runnable task) {
+                super.cancelRemainingTask(task);
+                reportSipRejection("cancelled_on_shutdown");
+            }
+        };
         executor.setCorePoolSize(4);
         executor.setMaxPoolSize(4);
         executor.setQueueCapacity(10000);
         executor.setKeepAliveSeconds(300);
         executor.setThreadNamePrefix("sip-ingress-");
-        // Phase 4: 禁用 CallerRunsPolicy，满载时丢弃（由 ShardDispatcher 处理）
-        executor.setRejectedExecutionHandler(new ThreadPoolExecutor.DiscardPolicy());
+        // Never block or run business work on the SIP listener. Shared executor tasks have no trusted payload here.
+        executor.setRejectedExecutionHandler((task, pool) -> {
+            if (task instanceof Future<?> future) {
+                future.cancel(false);
+            }
+            reportSipRejection(pool.isShutdown() ? "shutdown" : "saturated");
+        });
         return executor;
+    }
+
+    private void reportSipRejection(String reason) {
+        rejectedSipTasks.increment();
+        log.warn("device_event_delivery protocol=SIP stage=async outcome={} count={}", reason, rejectedSipTasks.sum());
     }
 
     /**

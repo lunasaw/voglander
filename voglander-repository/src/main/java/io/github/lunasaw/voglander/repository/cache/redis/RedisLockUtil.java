@@ -289,6 +289,18 @@ public class RedisLockUtil {
             release();
         }
 
+        /** Extend this lock's lease only if the stored value still matches this lock's token. */
+        public boolean renew(int ttlSeconds) {
+            if (ttlSeconds <= 0) {
+                throw new IllegalArgumentException("锁超时时间必须大于0");
+            }
+            String redisKey = rawKey ? key : LOCK_PREFIX + key;
+            Long renewed = redisCache.executeLuaWithSerializedArguments(RENEW_SCRIPT, List.of(redisKey),
+                redisCache.serializeValue(token),
+                Integer.toString(ttlSeconds).getBytes(StandardCharsets.UTF_8));
+            return Long.valueOf(1).equals(renewed);
+        }
+
         @Override
         public void close() {
             if (!transactional) release();

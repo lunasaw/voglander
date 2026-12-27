@@ -331,6 +331,14 @@
       "backend",
       "default-backend"
     ],
+    "GET /api/v1/events/types": [
+      "backend",
+      "default-backend"
+    ],
+    "GET /api/v1/events/{eventId}": [
+      "backend",
+      "default-backend"
+    ],
     "GET /api/v1/health": [
       "backend",
       "default-backend"
@@ -983,6 +991,10 @@
       "default-backend"
     ],
     "POST /api/v1/deviceChannel/insertBatch": [
+      "backend",
+      "default-backend"
+    ],
+    "POST /api/v1/events/page": [
       "backend",
       "default-backend"
     ],

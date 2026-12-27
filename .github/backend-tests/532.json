@@ -1,0 +1,10 @@
+{
+  "files": [
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/architecture/TechnicalSchedulerArchitectureTest.java"
+  ],
+  "reason": "#532 按事件清理管理器与调度器是否同时存在核对 DeviceEventSignalRetentionScheduler 的 MAINTENANCE 技术调度分类，保留应用级调度开关与业务任务隔离检查。",
+  "tests": [
+    "io.github.lunasaw.voglander.architecture.TechnicalSchedulerArchitectureTest#scheduledComponentsMustBeExplicitlyClassifiedOutsideBusinessTaskScope",
+    "io.github.lunasaw.voglander.architecture.TechnicalSchedulerArchitectureTest#technicalSchedulersRemainEnabledIndependentlyOfBusinessTaskEngine"
+  ]
+}

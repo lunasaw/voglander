@@ -3,6 +3,7 @@ package org.springframework.web.servlet.mvc.method.annotation;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
 import org.springframework.http.MediaType;
@@ -17,6 +18,7 @@ import org.springframework.http.MediaType;
 public class SseEmitterTestCapture {
 
     private final List<String> sent = new CopyOnWriteArrayList<>();
+    private final AtomicBoolean completed = new AtomicBoolean(false);
     private Runnable timeoutCallback;
     private Consumer<Throwable> errorCallback;
     private Runnable completionCallback;
@@ -54,10 +56,12 @@ public class SseEmitterTestCapture {
 
             @Override
             public void complete() {
+                completed.set(true);
             }
 
             @Override
             public void completeWithError(Throwable failure) {
+                completed.set(true);
             }
 
             @Override
@@ -85,6 +89,10 @@ public class SseEmitterTestCapture {
      */
     public String dump() {
         return String.join("|", sent);
+    }
+
+    public boolean isCompleted() {
+        return completed.get();
     }
 
     public void triggerTimeout() {

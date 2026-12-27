@@ -36,6 +36,12 @@ class TechnicalSchedulerArchitectureTest {
 
     private static final Map<String, String> EXPECTED_SCHEDULERS = expectedSchedulers();
     private static final String IPTV_SYNC_JOB = "io.github.lunasaw.voglander.service.iptv.IptvSyncJob";
+    private static final String ONVIF_SYSTEM_COLLECTOR =
+        "io.github.lunasaw.voglander.service.event.OnvifSystemCollector";
+    private static final String ONVIF_COLLECTION_SCHEDULER =
+        "io.github.lunasaw.voglander.service.event.OnvifCollectionScheduler";
+    private static final String EVENT_SIGNAL_RETENTION_SCHEDULER =
+        "io.github.lunasaw.voglander.service.event.DeviceEventSignalRetentionScheduler";
 
     // These entry points schedule or reconcile durable work. They must never be marked as
     // technical infrastructure, which would incorrectly require task-engine independence.
@@ -63,6 +69,33 @@ class TechnicalSchedulerArchitectureTest {
             assertIptvTriggers(Class.forName(IPTV_SYNC_JOB, false, loader));
         }
         Map<String, String> expectedSchedulers = new LinkedHashMap<>(EXPECTED_SCHEDULERS);
+        boolean hasEventRetentionManager =
+            loader.getResource("io/github/lunasaw/voglander/manager/event/DeviceEventRetentionManager.class") != null;
+        boolean hasEventRetentionScheduler =
+            loader.getResource(EVENT_SIGNAL_RETENTION_SCHEDULER.replace('.', '/') + ".class") != null;
+        assertEquals(hasEventRetentionManager, hasEventRetentionScheduler,
+            "DeviceEventRetentionManager 和 DeviceEventSignalRetentionScheduler 必须同时存在");
+        if (hasEventRetentionScheduler) {
+            expectedSchedulers.put(EVENT_SIGNAL_RETENTION_SCHEDULER, "MAINTENANCE");
+        }
+        // Land this classification on its own before the formal PullPoint collector. An incomplete
+        // installation, missing dispatch trigger or business task dependency must fail the check.
+        boolean hasCollector = loader.getResource(ONVIF_SYSTEM_COLLECTOR.replace('.', '/') + ".class") != null;
+        boolean hasCollectorScheduler = loader.getResource(ONVIF_COLLECTION_SCHEDULER.replace('.', '/') + ".class") != null;
+        assertEquals(hasCollector, hasCollectorScheduler,
+            "OnvifSystemCollector 和 OnvifCollectionScheduler 必须同时存在");
+        if (hasCollector) {
+            expectedSchedulers.put(ONVIF_COLLECTION_SCHEDULER, "PROTOCOL");
+            Class<?> scheduler = Class.forName(ONVIF_COLLECTION_SCHEDULER, false, loader);
+            var triggers = Arrays.stream(ReflectionUtils.getUniqueDeclaredMethods(scheduler, ReflectionUtils.USER_DECLARED_METHODS))
+                .flatMap(method -> MergedAnnotations.from(method, MergedAnnotations.SearchStrategy.TYPE_HIERARCHY)
+                    .stream(Scheduled.class).map(annotation -> method))
+                .toList();
+            assertEquals(1, triggers.size(), "ONVIF 正式采集只允许一个调度入口");
+            Method trigger = triggers.get(0);
+            assertEquals("dispatch", trigger.getName());
+            assertEquals(0, trigger.getParameterCount(), trigger::toString);
+        }
         long presentLabSchedulers = RETIRED_PROTOCOL_LAB_SCHEDULERS.keySet().stream()
             .filter(name -> loader.getResource(name.replace('.', '/') + ".class") != null)
             .count();

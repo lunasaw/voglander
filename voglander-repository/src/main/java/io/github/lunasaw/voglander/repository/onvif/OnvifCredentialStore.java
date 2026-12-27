@@ -27,11 +27,41 @@ public class OnvifCredentialStore {
     }
 
     public Optional<SealedRow> find(String id) {
+        return find(id, false);
+    }
+
+    public Optional<SealedRow> find(String id, boolean lock) {
         return jdbc.query("""
             SELECT id, label, node_id, cidr, vendor, sealed_account, sealed_password
             FROM tb_onvif_credential_rule WHERE id = ?
-            """, (rs, i) -> new SealedRow(new RuleRow(rs.getString(1), rs.getString(2), rs.getString(3),
-                rs.getString(4), rs.getString(5)), rs.getString(6), rs.getString(7)), id).stream().findFirst();
+            """ + (lock ? OnvifDeviceStore.writeLock(jdbc) : ""), (rs, i) ->
+                new SealedRow(new RuleRow(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5)),
+                    rs.getString(6), rs.getString(7)), id).stream().findFirst();
+    }
+
+    /** Lock both nodes' selectors in ID order before changing any one rule. */
+    public List<RuleRow> lockRulesForChange(String ruleId, String newNode) {
+        String lock = OnvifDeviceStore.writeLock(jdbc);
+        if (lock.isEmpty()) {
+            jdbc.update("UPDATE tb_onvif_credential_rule SET id = id WHERE 1 = 0");
+        }
+        return jdbc.query("""
+            SELECT id, label, node_id, cidr, vendor FROM tb_onvif_credential_rule
+            WHERE node_id = ? OR node_id = (SELECT node_id FROM tb_onvif_credential_rule WHERE id = ?)
+            ORDER BY id
+            """ + lock, (rs, i) -> new RuleRow(rs.getString(1), rs.getString(2), rs.getString(3),
+                rs.getString(4), rs.getString(5)), newNode, ruleId);
+    }
+
+    public List<TrustRow> lockTrusts(String oldNode, String newNode) {
+        if (!OnvifDeviceStore.hasTrustTable(jdbc)) {
+            return List.of();
+        }
+        return jdbc.query("""
+            SELECT camera_id, node_id, endpoint, vendor, serial_number FROM tb_onvif_credential_trust
+            WHERE node_id IN (?, ?) ORDER BY camera_id
+            """ + OnvifDeviceStore.writeLock(jdbc), (rs, i) -> new TrustRow(rs.getString(1), rs.getString(2), rs.getString(3),
+                rs.getString(4), rs.getString(5)), oldNode, newNode);
     }
 
     public int insert(SealedRow row) {
@@ -60,6 +90,14 @@ public class OnvifCredentialStore {
             WHERE camera_id = ? AND node_id = ? AND endpoint = ?
             """, (rs, i) -> new TrustRow(rs.getString(1), rs.getString(2), rs.getString(3),
                 rs.getString(4), rs.getString(5)), cameraId, node, endpoint).stream().findFirst();
+    }
+
+    public Optional<TrustRow> findTrustByCameraId(String cameraId) {
+        return jdbc.query("""
+            SELECT camera_id, node_id, endpoint, vendor, serial_number FROM tb_onvif_credential_trust
+            WHERE camera_id = ?
+            """ + OnvifDeviceStore.writeLock(jdbc), (rs, i) -> new TrustRow(rs.getString(1), rs.getString(2), rs.getString(3),
+                rs.getString(4), rs.getString(5)), cameraId).stream().findFirst();
     }
 
     public int deleteTrust(String cameraId) {

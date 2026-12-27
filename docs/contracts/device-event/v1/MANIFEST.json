@@ -1,0 +1,69 @@
+{
+  "contractVersion": "device-event-v1.0",
+  "eventType": "motion.detected",
+  "baseCommit": "293b530d93dfece15f9f1fad73ce35febed31f7e",
+  "readme": {
+    "file": "README.md",
+    "sha256": "d4ed4704b617112bbdd487d96bfe916793f212a3776c695ca4c4c26562757216"
+  },
+  "apifox": {
+    "projectId": 6629203,
+    "branchId": 6336767,
+    "moduleId": 5669278,
+    "folderId": 102494920,
+    "endpointStatus": "developing",
+    "endpointIds": {
+      "device-event.v1.page": 552102476,
+      "device-event.v1.get": 552102619,
+      "device-event.v1.types": 552102655
+    },
+    "mockHeader": "X-Voglander-Scenario",
+    "mockIds": {
+      "device-event.v1.page.success": 17931968,
+      "device-event.v1.page.empty": 17931970,
+      "device-event.v1.page.invalid": 17931975,
+      "device-event.v1.page.unauthorized": 17931981,
+      "device-event.v1.page.forbidden": 17931986,
+      "device-event.v1.page.error": 17931991,
+      "device-event.v1.get.success": 17931994,
+      "device-event.v1.get.invalid": 17931999,
+      "device-event.v1.get.unauthorized": 17932000,
+      "device-event.v1.get.forbidden": 17932005,
+      "device-event.v1.get.notFound": 17932006,
+      "device-event.v1.get.error": 17932007,
+      "device-event.v1.types.success": 17932008,
+      "device-event.v1.types.invalid": 17932009,
+      "device-event.v1.types.unauthorized": 17932010,
+      "device-event.v1.types.forbidden": 17932011,
+      "device-event.v1.types.error": 17932012
+    },
+    "openapiExport": {
+      "file": "apifox-openapi.json",
+      "sha256": "ba9eb50b5b70d2ec9230f0fa4c2992f2178534f24a894cf30ffec1b7eeaf51ed"
+    },
+    "sharedContract": {
+      "status": "awaiting_dual_repo_shared_snapshot_install",
+      "project": "Voglander",
+      "requiredFiles": [
+        "contract.json",
+        "lock.json"
+      ]
+    }
+  },
+  "sql": {
+    "sqlite.sql": "8e225bdc2a58c8ec37cca7a03f750b968aefed1dbdbd3fdb440eac8e19ddd9db",
+    "mysql.sql": "6e904b4432c56f94d89639c09b142ff5edc69a6e493f7ff2e6370533d2690419",
+    "postgresql.sql": "753788c4131edaa0f84ae780d2885926cd7484e5530741be97585aa0bbfe83fe"
+  },
+  "sqlColumns": {
+    "tb_event_source_state": 22,
+    "tb_event": 28,
+    "tb_event_signal": 18,
+    "total": 68
+  },
+  "scenarios": {
+    "business": "E01-E30",
+    "storage": "D01-D13",
+    "status": "designed_not_executed"
+  }
+}

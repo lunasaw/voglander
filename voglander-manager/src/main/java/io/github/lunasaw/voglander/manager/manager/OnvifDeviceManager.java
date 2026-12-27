@@ -3,6 +3,7 @@ package io.github.lunasaw.voglander.manager.manager;
 import java.net.URI;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -15,6 +16,7 @@ import org.springframework.util.StringUtils;
 import com.alibaba.fastjson2.JSON;
 
 import io.github.lunasaw.voglander.common.enums.DeviceAgreementEnum;
+import io.github.lunasaw.voglander.manager.event.EventRegistrationIdentityManager;
 import io.github.lunasaw.voglander.repository.device.DeviceRegistrationStore;
 import io.github.lunasaw.voglander.repository.onvif.OnvifDeviceStore;
 import io.github.lunasaw.voglander.repository.onvif.OnvifDeviceStore.RegistrationRow;
@@ -33,6 +35,9 @@ public class OnvifDeviceManager {
 
     @Autowired
     private DeviceRegistrationStore associations;
+
+    @Autowired(required = false)
+    private EventRegistrationIdentityManager eventRegistrations;
 
     record CascadeTarget(Integer type, String cameraId, boolean conflict) {
         boolean registered() {
@@ -98,12 +103,13 @@ public class OnvifDeviceManager {
         String extend = JSON.toJSONString(Map.of("onvif",
             Map.of("schemaVersion", 1, "serviceAddress", endpoint, "mediaNodeId", node)));
 
+        boolean creating = id == null;
+        RegistrationRow previous = !creating && eventRegistrations != null ? store.lockRegistration(id) : null;
         Registration existing = find(node, endpoint);
         if (existing != null && !existing.id().equals(id)) {
             throw new DuplicateRegistration();
         }
 
-        boolean creating = id == null;
         String cameraId = creating ? UUID.randomUUID().toString() : id;
         String deviceId = assetDeviceId(cameraId);
         try {
@@ -120,6 +126,20 @@ public class OnvifDeviceManager {
             }
         } catch (OnvifDeviceStore.EndpointConflict conflict) {
             throw new DuplicateRegistration(conflict);
+        }
+
+        if (eventRegistrations != null) {
+            boolean changed = previous != null && (!Objects.equals(previous.serverId(), node)
+                || !Objects.equals(previous.endpoint(), endpoint));
+            String protocol = EventRegistrationIdentityManager.PROTOCOL_ONVIF;
+            if (eventRegistrations.currentSiteId().isPresent()) {
+                if (changed || creating || eventRegistrations.resolveCurrentEventSource(protocol, deviceId, null).isEmpty()) {
+                    eventRegistrations.syncDeviceRegistrationIfConfigured(protocol, deviceId,
+                        EventRegistrationIdentityManager.fingerprint(protocol, node, endpoint), null);
+                }
+            } else if (changed) {
+                eventRegistrations.rotateDeviceRegistrationIfConfigured(protocol, deviceId, null);
+            }
         }
 
         Long assetId = store.findAssetId(deviceId, ASSET_TYPE);
@@ -141,6 +161,9 @@ public class OnvifDeviceManager {
             deviceManager.invalidateAfterCommit(assetId, deviceId, null);
         } else {
             deviceManager.invalidateMissingAssetAfterCommit(deviceId, ASSET_TYPE);
+        }
+        if (eventRegistrations != null) {
+            eventRegistrations.markDeviceDeletedIfConfigured(EventRegistrationIdentityManager.PROTOCOL_ONVIF, deviceId);
         }
     }
 

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope"
+            xmlns:tev="http://www.onvif.org/ver10/events/wsdl"
+            xmlns:wsa="http://www.w3.org/2005/08/addressing"
+            xmlns:wsnt="http://docs.oasis-open.org/wsn/b-2">
+  <s:Header>
+    <wsa:To>https://camera.invalid/events/subscriptions/v1</wsa:To>
+    <wsa:Action>http://www.onvif.org/ver10/events/wsdl/PullPointSubscription/SetSynchronizationPointRequest</wsa:Action>
+  </s:Header>
+  <s:Body>
+    <tev:SetSynchronizationPoint></tev:SetSynchronizationPoint>
+  </s:Body>
+</s:Envelope>

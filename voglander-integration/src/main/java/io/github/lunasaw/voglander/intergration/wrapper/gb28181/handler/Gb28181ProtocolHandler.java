@@ -7,8 +7,10 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.LongAdder;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import com.alibaba.fastjson2.JSON;
@@ -31,7 +33,7 @@ import io.github.lunasaw.voglander.client.service.device.DeviceRegisterService;
 import io.github.lunasaw.voglander.common.constant.device.DeviceConstant;
 import io.github.lunasaw.voglander.common.constant.device.SubscriptionConstant;
 import io.github.lunasaw.voglander.common.constant.protocol.ProtocolConstants;
-import io.github.lunasaw.voglander.common.enums.DeviceAgreementEnum;
+import io.github.lunasaw.voglander.common.enums.DeviceProtocolEnum;
 import io.github.lunasaw.voglander.manager.domaon.dto.DeviceChannelDTO;
 import io.github.lunasaw.voglander.manager.event.ProtocolEventHandler;
 import io.github.lunasaw.voglander.manager.manager.DeviceChannelManager;
@@ -40,6 +42,9 @@ import io.github.lunasaw.voglander.manager.manager.GbEventResultManager;
 import io.github.lunasaw.voglander.manager.manager.DevicePositionManager;
 import io.github.lunasaw.voglander.manager.manager.DeviceSubscriptionManager;
 import io.github.lunasaw.voglander.manager.manager.MediaSessionManager;
+import io.github.lunasaw.voglander.client.domain.event.DeviceSignalIngestResult;
+import io.github.lunasaw.voglander.client.service.event.DeviceSignalIngestPort;
+import io.github.lunasaw.voglander.manager.event.DeviceEventDiagnostics;
 import io.github.lunasaw.voglander.manager.manager.AlarmManager;
 import io.github.lunasaw.voglander.manager.manager.RecordInfoCacheManager;
 import io.github.lunasaw.voglander.manager.domaon.dto.AlarmDTO;
@@ -102,6 +107,33 @@ public class Gb28181ProtocolHandler implements ProtocolEventHandler {
     @Autowired(required = false)
     private GbTalkService talk;
 
+    @Autowired(required = false)
+    private Gb28181MotionSignalNormalizer motionSignalNormalizer;
+
+    @Autowired(required = false)
+    private DeviceSignalIngestPort deviceSignalIngestPort;
+
+    @Autowired(required = false)
+    private GbRegistrationBindings registrationBindings;
+
+    @Value("${voglander.event.gb28181.ingestion-enabled:true}")
+    private volatile boolean motionIngestionEnabled = true;
+
+    public enum MotionDelivery {
+        DISABLED, NOT_NORMALIZED, ACCEPTED, DUPLICATE, REJECTED, RETRYABLE_FAILURE, UNEXPECTED_FAILURE
+    }
+
+    private final ConcurrentHashMap<MotionDelivery, LongAdder> motionCounts = new ConcurrentHashMap<>();
+
+    public long motionCount(MotionDelivery delivery) {
+        var count = motionCounts.get(delivery);
+        return count == null ? 0 : count.sum();
+    }
+
+    private void countMotion(MotionDelivery delivery) {
+        motionCounts.computeIfAbsent(delivery, ignored -> new LongAdder()).increment();
+    }
+
     /** 心跳 SSE 节流：deviceId → 上次推送的毫秒时间戳（≥5s 才推） */
     private final ConcurrentHashMap<String, Long> keepaliveLastSseMs = new ConcurrentHashMap<>();
     private static final long KEEPALIVE_SSE_THROTTLE_MS = 5_000L;
@@ -130,6 +162,9 @@ public class Gb28181ProtocolHandler implements ProtocolEventHandler {
                 publishVisual("device.online", event.deviceId(), null, null);
                 break;
             case "Lifecycle.Offline":
+                if (registrationBindings != null) {
+                    registrationBindings.disconnected(event);
+                }
                 if (talk != null) talk.deviceOffline(event.deviceId());
                 deviceRegisterService.offline(event.deviceId());
                 // 🔴 Stage 2（1.0.4）：级联通道下线
@@ -283,9 +318,19 @@ public class Gb28181ProtocolHandler implements ProtocolEventHandler {
         String deviceId = event.deviceId();
         Map<String, Object> payload = event.payload();
 
-        DeviceRegisterReq req = new DeviceRegisterReq();
+        DeviceRegisterReq req;
+        if (event.ingress() instanceof GbRegistrationBindings.Registration registration) {
+            var session = registration.session();
+            if (session == null || deviceId == null || !deviceId.equals(session.senderId()) || !session.isCurrent()) {
+                return;
+            }
+            req = new DeviceRegisterReq(session::isCurrent);
+        } else {
+            req = new DeviceRegisterReq();
+        }
         req.setDeviceId(deviceId);
-        req.setType(DeviceAgreementEnum.GB28181_IPC.getType());
+        // GB28181 REGISTER 只确认协议，不能据此把已登记的 NVR 改成 IPC。
+        req.setProtocol(DeviceProtocolEnum.GB28181.getType());
         if (payload != null) {
             req.setExpire(intValue(payload.get("expire")));
             req.setTransport(stringValue(payload.get("transport")));
@@ -299,7 +344,13 @@ public class Gb28181ProtocolHandler implements ProtocolEventHandler {
         if (req.getRegisterTime() == null) {
             req.setRegisterTime(LocalDateTime.now());
         }
-        deviceRegisterService.login(req);
+        var registration = deviceRegisterService.login(req);
+        if (!req.sessionCurrent()) {
+            return;
+        }
+        if (registration != null && registration.isSuccess() && registrationBindings != null) {
+            registrationBindings.registered(event);
+        }
         log.info("设备注册, deviceId={}, transport={}, remoteIp={}, remotePort={}",
             deviceId, req.getTransport(), req.getRemoteIp(), req.getRemotePort());
         /* SSE device.register */
@@ -612,6 +663,20 @@ public class Gb28181ProtocolHandler implements ProtocolEventHandler {
     }
 
     private void handleAlarm(DeviceEvent event) {
+        RuntimeException legacyFailure = null;
+        try {
+            handleLegacyAlarm(event);
+        } catch (RuntimeException ex) {
+            legacyFailure = ex;
+            log.warn("旧告警分支处理异常, type={}", ex.getClass().getSimpleName());
+        }
+        handleMotionEventV1(event);
+        if (legacyFailure != null) {
+            throw legacyFailure;
+        }
+    }
+
+    private void handleLegacyAlarm(DeviceEvent event) {
         Map<String, Object> ap = event.payload() != null ? event.payload() : java.util.Collections.emptyMap();
         AlarmDTO dto = new AlarmDTO();
         dto.setDeviceId(event.deviceId());
@@ -622,9 +687,36 @@ public class Gb28181ProtocolHandler implements ProtocolEventHandler {
         dto.setDescription(stringValue(ap.get("description")));
         Long id = alarmManager.add(dto);
         subscriptionTouch(event.deviceId(), SubscriptionConstant.Type.ALARM, LocalDateTime.now());
-        log.info("告警落库, deviceId={}, id={}", event.deviceId(), id);
+        log.info("告警落库, id={}", id);
         // 推 SSE alarm.new（通过 ApplicationEventPublisher 解耦）
         eventPublisher.publishEvent(new io.github.lunasaw.voglander.common.event.AlarmCreatedEvent(event.deviceId(), ap));
+    }
+
+    private void handleMotionEventV1(DeviceEvent event) {
+        if (!motionIngestionEnabled || motionSignalNormalizer == null || deviceSignalIngestPort == null) {
+            countMotion(MotionDelivery.DISABLED);
+            return;
+        }
+        try {
+            var normalized = motionSignalNormalizer.normalize(event);
+            if (normalized.isEmpty()) {
+                countMotion(MotionDelivery.NOT_NORMALIZED);
+                return;
+            }
+            var signal = normalized.get();
+            var result = deviceSignalIngestPort.ingestWhileCurrent(signal,
+                () -> motionIngestionEnabled && event.ingress() instanceof GbRegistrationBindings.Alarm alarm
+                    && GbRegistrationBindings.boundSource(alarm.receipt()) != null);
+            countMotion(MotionDelivery.valueOf(result.status().name()));
+            if (result.status() == DeviceSignalIngestResult.Status.RETRYABLE_FAILURE) {
+                log.error("device_event_delivery protocol=GB28181 stage=write outcome=retry_exhausted registrationDigest={}",
+                    DeviceEventDiagnostics.sha256RawUtf8(signal.registrationId()));
+            }
+        } catch (RuntimeException failure) {
+            countMotion(MotionDelivery.UNEXPECTED_FAILURE);
+            log.warn("device_event_delivery protocol=GB28181 stage=ingest outcome=exception type={}",
+                failure.getClass().getSimpleName());
+        }
     }
 
     /**
@@ -634,7 +726,7 @@ public class Gb28181ProtocolHandler implements ProtocolEventHandler {
         try {
             subscriptionManager.touchLastNotify(deviceId, type, when);
         } catch (Exception e) {
-            log.warn("更新订阅通知时间失败, deviceId={}, type={}, 错误={}", deviceId, type, e.getMessage());
+            log.warn("更新订阅通知时间失败, type={}, error={}", type, e.getClass().getSimpleName());
         }
     }
 

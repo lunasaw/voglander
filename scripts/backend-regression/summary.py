@@ -124,7 +124,7 @@ def verify_routes(out, runtime, probes, revision, digest, snapshot):
             raise ValueError('Extension route evidence incomplete or failed')
         extension_routes.update(rows)
     expected = json.loads((ROOT / 'voglander-web/src/test/resources/runtime-routes-v1.json').read_bytes())
-    if (len(runtime) != 437 or inventory.get('distinct') != 437
+    if (len(runtime) != 440 or inventory.get('distinct') != 440
             or len(probes) != 31 or probes != expected['routes']
             or not optional or not extension_routes
             or not (set(probes) | optional | extension_routes | EXPORT_ROUTES) <= runtime

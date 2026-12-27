@@ -23,6 +23,7 @@ import com.luna.common.check.Assert;
 
 import io.github.lunasaw.voglander.common.anno.TechnicalScheduler;
 import io.github.lunasaw.voglander.common.constant.device.DeviceConstant;
+import io.github.lunasaw.voglander.common.enums.DeviceAgreementEnum;
 import io.github.lunasaw.voglander.common.exception.ServiceException;
 import io.github.lunasaw.voglander.common.exception.ServiceExceptionEnum;
 import io.github.lunasaw.voglander.manager.assembler.DeviceAssembler;
@@ -31,6 +32,8 @@ import io.github.lunasaw.voglander.manager.cache.DeviceCacheKey;
 import io.github.lunasaw.voglander.manager.domaon.dto.DeviceDTO;
 import io.github.lunasaw.voglander.manager.domaon.dto.DeviceQueryDTO;
 import io.github.lunasaw.voglander.manager.domaon.qo.DeviceExactQuery;
+import io.github.lunasaw.voglander.manager.event.EventAssetIdentity;
+import io.github.lunasaw.voglander.manager.event.EventRegistrationIdentityManager;
 import io.github.lunasaw.voglander.manager.service.DeviceService;
 import io.github.lunasaw.voglander.repository.config.DatabaseTypeDetector;
 import io.github.lunasaw.voglander.repository.device.DevicePageProjection;
@@ -44,6 +47,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BooleanSupplier;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -99,6 +103,9 @@ public class DeviceManager {
 
     @Autowired(required = false)
     private io.github.lunasaw.voglander.manager.routing.DeviceNodeRouteService deviceNodeRouteService;
+
+    @Autowired(required = false)
+    private EventRegistrationIdentityManager eventRegistrations;
 
     private DelayedCacheEviction delayedEviction;
 
@@ -163,6 +170,7 @@ public class DeviceManager {
             if (!success) {
                 throw new ServiceException(ServiceExceptionEnum.DEVICE_OPERATION_FAILED, "数据库插入失败");
             }
+            syncEventDeviceRegistration(null, deviceDO);
 
             // 清理相关缓存
             evictAfterWrite(deferEviction, () -> clearCache(deviceDO.getId(), null, deviceDO.getDeviceId()));
@@ -210,7 +218,7 @@ public class DeviceManager {
             }
 
             // 应用更新内容
-            DeviceDO updateDO = deviceAssembler.toDeviceDO(updateDTO);
+            DeviceDO updateDO = toUpdateRow(updateDTO);
             updateDO.setId(existingRecord.getId());
             updateDO.setUpdateTime(LocalDateTime.now());
 
@@ -223,6 +231,7 @@ public class DeviceManager {
             if (!success) {
                 throw new ServiceException(ServiceExceptionEnum.DEVICE_OPERATION_FAILED, "数据库更新失败");
             }
+            syncEventDeviceRegistration(existingRecord, updateDO);
 
             clearAfterUpdate(existingRecord, updateDO);
             return updateDO.getId();
@@ -253,7 +262,7 @@ public class DeviceManager {
                 throw new ServiceException(ServiceExceptionEnum.DEVICE_NOT_FOUND, "设备不存在，ID: " + id);
             }
 
-            DeviceDO updateDO = deviceAssembler.toDeviceDO(updateDTO);
+            DeviceDO updateDO = toUpdateRow(updateDTO);
             updateDO.setId(id);
             updateDO.setUpdateTime(LocalDateTime.now());
 
@@ -266,6 +275,7 @@ public class DeviceManager {
             if (!success) {
                 throw new ServiceException(ServiceExceptionEnum.DEVICE_OPERATION_FAILED, "数据库更新失败");
             }
+            syncEventDeviceRegistration(existingRecord, updateDO);
 
             evictAfterWrite(deferEviction, () -> clearAfterUpdate(existingRecord, updateDO));
             return id;
@@ -350,6 +360,7 @@ public class DeviceManager {
 
             boolean success = deviceService.removeById(existingRecord.getId());
             if (success) {
+                markEventDeviceDeleted(existingRecord);
                 evictAfterWrite(deferEviction, () -> clearCache(existingRecord.getId(), existingRecord.getDeviceId(), null));
                 return true;
             } else {
@@ -378,11 +389,12 @@ public class DeviceManager {
             return false;
         }
         List<DeviceDO> targets = deviceService.lambdaQuery()
-            .select(DeviceDO::getId, DeviceDO::getDeviceId)
+            .select(DeviceDO::getId, DeviceDO::getDeviceId, DeviceDO::getType)
             .in(DeviceDO::getId, ids)
             .list();
         boolean success = deviceService.removeBatchByIds(ids);
         if (success) {
+            targets.forEach(this::markEventDeviceDeleted);
             evictAfterWrite(deferEviction, () -> targets.forEach(device ->
                 clearCache(device.getId(), device.getDeviceId(), null)));
         }
@@ -420,6 +432,7 @@ public class DeviceManager {
 
             boolean success = deviceService.remove(queryWrapper);
             if (success) {
+                toDelete.forEach(this::markEventDeviceDeleted);
                 // 清理每个删除记录的缓存
                 for (DeviceDO deleted : toDelete) {
                     clearCache(deleted.getId(), deleted.getDeviceId(), null);
@@ -861,6 +874,29 @@ public class DeviceManager {
      */
     @Transactional(rollbackFor = Exception.class)
     public Long saveOrUpdate(DeviceDTO deviceDTO) {
+        return saveOrUpdate(deviceDTO, false);
+    }
+
+    /** REGISTER 不携带设备种类。按同一写事务内的资产决定种类，提交前复核其接入会话。 */
+    @Transactional(rollbackFor = Exception.class)
+    public Long saveGbRegistration(DeviceDTO deviceDTO, BooleanSupplier currentSession) {
+        requireCurrentRegistration(currentSession);
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void beforeCommit(boolean readOnly) {
+                requireCurrentRegistration(currentSession);
+            }
+        });
+        return saveOrUpdate(deviceDTO, true);
+    }
+
+    private static void requireCurrentRegistration(BooleanSupplier currentSession) {
+        if (!currentSession.getAsBoolean()) {
+            throw new ServiceException("设备注册会话已失效");
+        }
+    }
+
+    private Long saveOrUpdate(DeviceDTO deviceDTO, boolean gbRegistration) {
         Assert.notNull(deviceDTO, "设备信息不能为空");
         Assert.hasText(deviceDTO.getDeviceId(), "设备ID不能为空");
 
@@ -868,6 +904,12 @@ public class DeviceManager {
         DeviceDTO queryDTO = new DeviceDTO();
         queryDTO.setDeviceId(deviceDTO.getDeviceId());
         DeviceDTO existingDevice = get(queryDTO);
+
+        if (gbRegistration) {
+            Integer existingType = existingDevice == null ? null : existingDevice.getType();
+            deviceDTO.setType(DeviceAgreementEnum.GB28181_NVR.getType().equals(existingType)
+                ? existingType : DeviceAgreementEnum.GB28181_IPC.getType());
+        }
 
         log.debug("saveOrUpdate - 检查设备是否存在: deviceId={}, existingDevice={}, newTransport={}",
             deviceDTO.getDeviceId(), existingDevice != null ? existingDevice.getId() : "null",
@@ -936,7 +978,7 @@ public class DeviceManager {
             // 使用合并后的 extendInfo
             deviceDTO.setExtendInfo(existingExtend);
 
-            Long result = updateById(existingDevice.getId(), deviceDTO);
+            Long result = updateById(existingDevice.getId(), deviceDTO, gbRegistration);
             log.debug("saveOrUpdate - 更新设备完成: deviceId={}, result={}",
                 deviceDTO.getDeviceId(), result);
             return result;
@@ -945,7 +987,7 @@ public class DeviceManager {
             log.debug("saveOrUpdate - 创建新设备: deviceId={}, transport={}",
                 deviceDTO.getDeviceId(),
                 deviceDTO.getExtendInfo() != null ? deviceDTO.getExtendInfo().getTransport() : "null");
-            Long result = add(deviceDTO);
+            Long result = add(deviceDTO, gbRegistration);
             log.debug("saveOrUpdate - 创建设备完成: deviceId={}, result={}",
                 deviceDTO.getDeviceId(), result);
             return result;
@@ -1250,5 +1292,81 @@ public class DeviceManager {
             // 非空批删重试仍成功。锁定时全缺失的主键不再交给 DELETE，避免命中后来新增的资产。
             return Optional.of(existing.isEmpty() ? !ids.isEmpty() : deleteBatchByIds(existing, true));
         });
+    }
+
+    private DeviceDO toUpdateRow(DeviceDTO patch) {
+        DeviceDO row = deviceAssembler.toDeviceDO(patch);
+        if (patch.getExtendInfo() == null) {
+            // 创建时沿用 JSON null 文本。局部更新未传扩展时让 MyBatis 跳过该列，保留已登记的序列号和凭据。
+            row.setExtend(null);
+        }
+        return row;
+    }
+
+    private void syncEventDeviceRegistration(DeviceDO existing, DeviceDO current) {
+        if (eventRegistrations == null || current == null) {
+            return;
+        }
+        String effectiveDeviceId = current.getDeviceId() != null
+            ? current.getDeviceId() : (existing != null ? existing.getDeviceId() : null);
+        Integer effectiveType = current.getType() != null
+            ? current.getType() : (existing != null ? existing.getType() : null);
+        String effectiveIp = current.getIp() != null
+            ? current.getIp() : (existing != null ? existing.getIp() : null);
+        Integer effectivePort = current.getPort() != null
+            ? current.getPort() : (existing != null ? existing.getPort() : null);
+        String effectiveServerIp = current.getServerIp() != null
+            ? current.getServerIp() : (existing != null ? existing.getServerIp() : null);
+        String effectiveExtend = hasExtendPayload(current.getExtend())
+            ? current.getExtend() : (existing != null ? existing.getExtend() : null);
+
+        String oldProtocol = existing == null ? null : EventAssetIdentity.protocol(existing.getType());
+        String newProtocol = EventAssetIdentity.protocol(effectiveType);
+
+        boolean sameAssetKey = existing != null && Objects.equals(existing.getDeviceId(), effectiveDeviceId)
+            && Objects.equals(oldProtocol, newProtocol);
+        if (existing != null && oldProtocol != null && !sameAssetKey) {
+            eventRegistrations.markDeviceDeletedIfConfigured(oldProtocol, existing.getDeviceId());
+        }
+        if (newProtocol == null || effectiveDeviceId == null) {
+            return;
+        }
+        boolean configured = eventRegistrations.currentSiteId().isPresent();
+        if (!configured && !sameAssetKey) {
+            return;
+        }
+        String fp = EventAssetIdentity.deviceFingerprint(
+            newProtocol, effectiveType, effectiveIp, effectivePort, effectiveServerIp, effectiveExtend);
+        if (sameAssetKey && (!configured || EventRegistrationIdentityManager.PROTOCOL_ONVIF.equals(newProtocol))) {
+            String previousFp = EventAssetIdentity.deviceFingerprint(
+                oldProtocol, existing.getType(), existing.getIp(), existing.getPort(),
+                existing.getServerIp(), existing.getExtend());
+            if (!configured) {
+                // Only a persisted asset change can invalidate an identity while registration is unavailable.
+                if (!Objects.equals(previousFp, fp)) {
+                    eventRegistrations.rotateDeviceRegistrationIfConfigured(newProtocol, effectiveDeviceId, fp);
+                }
+                return;
+            }
+            if (Objects.equals(previousFp, fp)
+                    && eventRegistrations.resolveCurrentEventSource(newProtocol, effectiveDeviceId, null).isPresent()) {
+                return;
+            }
+        }
+        eventRegistrations.syncDeviceRegistrationIfConfigured(newProtocol, effectiveDeviceId, fp, null);
+    }
+
+    private static boolean hasExtendPayload(String extend) {
+        return extend != null && !extend.isBlank() && !"null".equals(extend.trim());
+    }
+
+    private void markEventDeviceDeleted(DeviceDO deleted) {
+        if (eventRegistrations == null || deleted == null) {
+            return;
+        }
+        String protocol = EventAssetIdentity.protocol(deleted.getType());
+        if (protocol != null && deleted.getDeviceId() != null) {
+            eventRegistrations.markDeviceDeletedIfConfigured(protocol, deleted.getDeviceId());
+        }
     }
 }

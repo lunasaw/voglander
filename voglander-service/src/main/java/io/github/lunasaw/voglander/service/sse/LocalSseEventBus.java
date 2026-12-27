@@ -6,6 +6,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.MediaType;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import com.alibaba.fastjson2.JSON;
@@ -13,6 +14,7 @@ import com.alibaba.fastjson2.JSON;
 import io.github.lunasaw.voglander.common.anno.TechnicalScheduler;
 import io.github.lunasaw.voglander.common.exception.ServiceException;
 import io.github.lunasaw.voglander.common.exception.ServiceExceptionEnum;
+import io.github.lunasaw.voglander.service.sse.SseDeliveryAuthorizer.DeliveryDecision;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.extern.slf4j.Slf4j;
@@ -86,16 +88,36 @@ public class LocalSseEventBus implements SseEventBus {
 
     @Override
     public void publishLocal(SseEvent event) {
+        if (event == null) {
+            return;
+        }
         String data = JSON.toJSONString(event.getData());
         emitters.forEach((id, holder) -> {
-            if (!authorizer.allow(holder.context, event)) {
+            DeliveryDecision decision;
+            try {
+                decision = authorizer.decide(holder.context, event);
+            } catch (RuntimeException e) {
+                if (metrics != null) metrics.deliveryFiltered("LOCAL");
+                log.warn("SSE 投递授权判定异常，已安全丢弃本帧 (本地模式), emitterId={}, topic={}, error={}",
+                    id, event.getTopic(), e.getClass().getSimpleName());
+                return;
+            }
+            if (decision == DeliveryDecision.DISCONNECT) {
+                if (metrics != null) metrics.deliveryFiltered("LOCAL");
+                disconnectEmitter(id, holder);
+                return;
+            }
+            if (decision != DeliveryDecision.ALLOW) {
                 if (metrics != null) metrics.deliveryFiltered("LOCAL");
                 return;
             }
             try {
-                holder.emitter.send(SseEmitter.event()
-                    .name(event.getTopic())
-                    .data(data, MediaType.APPLICATION_JSON));
+                SseEmitter.SseEventBuilder builder = SseEmitter.event().name(event.getTopic());
+                if (SseDeliveryAuthorizer.isDeviceEventTopic(event.getTopic()) && StringUtils.hasText(event.getId())) {
+                    builder.id(event.getId());
+                }
+                builder.data(data, MediaType.APPLICATION_JSON);
+                holder.emitter.send(builder);
             } catch (Exception e) {
                 emitters.remove(id);
                 if (metrics != null) metrics.sendFailure("LOCAL");
@@ -104,11 +126,23 @@ public class LocalSseEventBus implements SseEventBus {
     }
 
     /**
-     * 15s 心跳，防止 Nginx/代理超时断连，并回收已死连接。
+     * 15s 心跳，防止 Nginx/代理超时断连，并回收已死连接与会话失效的事件订阅连接。
      */
     @Scheduled(fixedDelay = HEARTBEAT_MS)
     public void heartbeat() {
         emitters.forEach((id, holder) -> {
+            boolean disconnect;
+            try {
+                disconnect = authorizer.shouldDisconnectOnHeartbeat(holder.context);
+            } catch (RuntimeException e) {
+                log.warn("SSE 心跳会话核验异常，本轮跳过该连接 (本地模式), emitterId={}, error={}",
+                    id, e.getClass().getSimpleName());
+                return;
+            }
+            if (disconnect) {
+                disconnectEmitter(id, holder);
+                return;
+            }
             try {
                 holder.emitter.send(SseEmitter.event().name("ping").data(""));
             } catch (Exception e) {
@@ -116,6 +150,15 @@ public class LocalSseEventBus implements SseEventBus {
                 if (metrics != null) metrics.sendFailure("LOCAL");
             }
         });
+    }
+
+    private void disconnectEmitter(String id, EmitterHolder holder) {
+        emitters.remove(id);
+        try {
+            holder.emitter.complete();
+        } catch (Exception e) {
+            log.debug("SSE emitter complete on session disconnect failed (本地模式), emitterId={}", id, e);
+        }
     }
 
     /**

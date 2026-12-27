@@ -532,7 +532,181 @@ class SqliteSchemaInitializerTest {
         assertTrue(!tableExists(dataSource, "tb_iptv_sync_log"));
     }
 
+    private static final String EVENT_PREREQUISITES_KEY = "1.0.48-event-platform-prerequisites";
+    private static final List<String> EVENT_PREREQUISITES_TABLES = List.of(
+        "tb_event_resource_acl", "tb_channel_registration_identity", "tb_device_registration_identity");
+
+    @Test
+    void eventPrerequisitesUpgradeIsAtomicAndRollsBackOnHistoryFailure() throws Exception {
+        var db = new JdbcTemplate(dataSource);
+        var initializer = newInitializer(dataSource);
+        initializer.initSchemaIfEmpty();
+        for (String table : EVENT_PREREQUISITES_TABLES) {
+            assertTrue(tableExists(dataSource, table), table);
+        }
+        removeEventPrerequisitesMigration(db);
+        db.update("INSERT INTO tb_cascade_peer_offer VALUES (?,?,?,?,?)", "legacy", "lower", "upper", "UPPER", "owner");
+        var existing = db.queryForMap("SELECT * FROM tb_cascade_peer_offer");
+
+        db.execute("""
+            CREATE TRIGGER fail_event_prereq_history BEFORE INSERT ON schema_migration_history
+            WHEN NEW.migration_key='1.0.48-event-platform-prerequisites'
+            BEGIN SELECT RAISE(ABORT, 'injected history write failure'); END;
+            """);
+        assertThrows(IllegalStateException.class, initializer::initSchemaIfEmpty);
+        for (String table : EVENT_PREREQUISITES_TABLES) {
+            assertTrue(!tableExists(dataSource, table), table);
+        }
+        assertEquals(0, db.queryForObject(
+            "SELECT COUNT(*) FROM schema_migration_history WHERE migration_key=?",
+            Integer.class, EVENT_PREREQUISITES_KEY));
+        assertEquals(existing, db.queryForMap("SELECT * FROM tb_cascade_peer_offer"));
+
+        db.execute("DROP TRIGGER fail_event_prereq_history");
+        initializer.initSchemaIfEmpty();
+        initializer.initSchemaIfEmpty();
+        for (String table : EVENT_PREREQUISITES_TABLES) {
+            assertTrue(tableExists(dataSource, table), table);
+        }
+        assertEquals(1, db.queryForObject(
+            "SELECT COUNT(*) FROM schema_migration_history WHERE migration_key=?",
+            Integer.class, EVENT_PREREQUISITES_KEY));
+        // Generated STORED columns must be visible via pragma_table_xinfo.
+        assertEquals(1, db.queryForObject(
+            "SELECT COUNT(*) FROM pragma_table_xinfo('tb_device_registration_identity') WHERE name='active_slot' AND hidden=3",
+            Integer.class));
+        assertEquals(2, db.queryForObject(
+            "SELECT COUNT(*) FROM pragma_table_xinfo('tb_event_resource_acl') WHERE name IN ('registration_ref','channel_registration_ref') AND hidden=3",
+            Integer.class));
+        assertEquals(existing, db.queryForMap("SELECT * FROM tb_cascade_peer_offer"));
+    }
+
+    @Test
+    void rejectsDamagedEventPrerequisitesTableCheckAndMissingHistory() throws Exception {
+        var db = new JdbcTemplate(dataSource);
+        var initializer = newInitializer(dataSource);
+        initializer.initSchemaIfEmpty();
+
+        // Missing history key must fail without repairing.
+        db.update("DELETE FROM schema_migration_history WHERE migration_key=?", EVENT_PREREQUISITES_KEY);
+        assertThrows(IllegalStateException.class, initializer::initSchemaIfEmpty);
+        db.update("INSERT INTO schema_migration_history(migration_key, applied_at) VALUES (?, CURRENT_TIMESTAMP)",
+            EVENT_PREREQUISITES_KEY);
+
+        // Weakened CHECK constraint on tb_device_registration_identity must fail without repairing.
+        String definition = "SELECT sql FROM sqlite_master WHERE type='table' AND name='tb_device_registration_identity'";
+        String ddl = db.queryForObject(definition, String.class);
+        String weakened = ddl.replace("auth_version >= 1", "auth_version >= 0");
+        assertNotEquals(ddl, weakened);
+        db.execute("DROP TABLE tb_channel_registration_identity");
+        db.execute("DROP TABLE tb_device_registration_identity");
+        db.execute(weakened);
+        db.execute("CREATE INDEX ix_dri_lookup ON tb_device_registration_identity (site_id, protocol, device_id, status)");
+        var failure = assertThrows(IllegalStateException.class, initializer::initSchemaIfEmpty);
+        assertTrue(failure.getMessage().contains("tb_device_registration_identity"), failure::getMessage);
+        assertEquals(weakened, db.queryForObject(definition, String.class));
+    }
+
+    private static final String DEVICE_EVENTS_KEY = "1.0.49-device-events";
+    private static final List<String> DEVICE_EVENTS_TABLES = List.of(
+        "tb_event_signal", "tb_event", "tb_event_source_state");
+
+    @Test
+    void deviceEventsUpgradeIsAtomicAndRollsBackOnHistoryFailure() throws Exception {
+        var db = new JdbcTemplate(dataSource);
+        var initializer = newInitializer(dataSource);
+        initializer.initSchemaIfEmpty();
+        for (String table : DEVICE_EVENTS_TABLES) {
+            assertTrue(tableExists(dataSource, table), table);
+        }
+        removeDeviceEventsMigration(db);
+        db.update("INSERT INTO tb_cascade_peer_offer VALUES (?,?,?,?,?)", "legacy", "lower", "upper", "UPPER", "owner");
+        var existing = db.queryForMap("SELECT * FROM tb_cascade_peer_offer");
+
+        db.execute("""
+            CREATE TRIGGER fail_device_events_history BEFORE INSERT ON schema_migration_history
+            WHEN NEW.migration_key='1.0.49-device-events'
+            BEGIN SELECT RAISE(ABORT, 'injected history write failure'); END;
+            """);
+        assertThrows(IllegalStateException.class, initializer::initSchemaIfEmpty);
+        for (String table : DEVICE_EVENTS_TABLES) {
+            assertTrue(!tableExists(dataSource, table), table);
+        }
+        assertEquals(0, db.queryForObject(
+            "SELECT COUNT(*) FROM schema_migration_history WHERE migration_key=?",
+            Integer.class, DEVICE_EVENTS_KEY));
+        assertEquals(existing, db.queryForMap("SELECT * FROM tb_cascade_peer_offer"));
+
+        db.execute("DROP TRIGGER fail_device_events_history");
+        initializer.initSchemaIfEmpty();
+        initializer.initSchemaIfEmpty();
+        for (String table : DEVICE_EVENTS_TABLES) {
+            assertTrue(tableExists(dataSource, table), table);
+        }
+        assertEquals(1, db.queryForObject(
+            "SELECT COUNT(*) FROM schema_migration_history WHERE migration_key=?",
+            Integer.class, DEVICE_EVENTS_KEY));
+        // Verify all 4 STORED generated columns via pragma_table_xinfo (hidden=3).
+        assertEquals(1, db.queryForObject(
+            "SELECT COUNT(*) FROM pragma_table_xinfo('tb_event_source_state') WHERE name='channel_ref' AND hidden=3",
+            Integer.class));
+        assertEquals(3, db.queryForObject(
+            "SELECT COUNT(*) FROM pragma_table_xinfo('tb_event') WHERE name IN ('channel_ref','active_slot','search_at') AND hidden=3",
+            Integer.class));
+        assertEquals(existing, db.queryForMap("SELECT * FROM tb_cascade_peer_offer"));
+    }
+
+    @Test
+    void rejectsDamagedDeviceEventsTableCheckAndMissingHistory() throws Exception {
+        var db = new JdbcTemplate(dataSource);
+        var initializer = newInitializer(dataSource);
+        initializer.initSchemaIfEmpty();
+
+        // Missing history key must fail without repairing.
+        db.update("DELETE FROM schema_migration_history WHERE migration_key=?", DEVICE_EVENTS_KEY);
+        assertThrows(IllegalStateException.class, initializer::initSchemaIfEmpty);
+        db.update("INSERT INTO schema_migration_history(migration_key, applied_at) VALUES (?, CURRENT_TIMESTAMP)",
+            DEVICE_EVENTS_KEY);
+
+        // Weakened CHECK constraint on tb_event_signal must fail without repairing.
+        String definition = "SELECT sql FROM sqlite_master WHERE type='table' AND name='tb_event_signal'";
+        String ddl = db.queryForObject(definition, String.class);
+        String weakened = ddl.replace("detail_cleared_at >= received_at", "detail_cleared_at IS NOT NULL");
+        assertNotEquals(ddl, weakened);
+        db.execute("DROP TABLE tb_event_signal");
+        db.execute(weakened);
+        db.execute("CREATE INDEX ix_sg_event ON tb_event_signal (source_id, event_id, event_revision)");
+        db.execute("CREATE INDEX ix_sg_retention ON tb_event_signal (detail_cleared_at, received_at, signal_id)");
+        var failure = assertThrows(IllegalStateException.class, initializer::initSchemaIfEmpty);
+        assertTrue(failure.getMessage().contains("tb_event_signal"), failure::getMessage);
+        assertEquals(weakened, db.queryForObject(definition, String.class));
+    }
+
+    private static void removeDeviceEventsMigration(JdbcTemplate db) {
+        db.execute("DROP TABLE IF EXISTS tb_event_subscription_sequence");
+        db.update("DELETE FROM schema_migration_history WHERE migration_key=?", "1.0.54-event-subscription-sequence");
+        db.execute("DROP TABLE IF EXISTS tb_event_subscription_clock");
+        db.update("DELETE FROM schema_migration_history WHERE migration_key=?", "1.0.53-event-subscription-clock");
+        db.execute("DROP TABLE IF EXISTS tb_event_subscription_deletion");
+        db.update("DELETE FROM schema_migration_history WHERE migration_key=?", "1.0.52-event-subscription-deletion");
+        db.execute("DROP TABLE IF EXISTS tb_event_subscription_lease");
+        db.update("DELETE FROM schema_migration_history WHERE migration_key=?", "1.0.51-event-subscription-lease");
+        for (String table : DEVICE_EVENTS_TABLES) {
+            db.execute("DROP TABLE IF EXISTS " + table);
+        }
+        db.update("DELETE FROM schema_migration_history WHERE migration_key=?", DEVICE_EVENTS_KEY);
+    }
+
+    private static void removeEventPrerequisitesMigration(JdbcTemplate db) {
+        removeDeviceEventsMigration(db);
+        for (String table : EVENT_PREREQUISITES_TABLES) {
+            db.execute("DROP TABLE IF EXISTS " + table);
+        }
+        db.update("DELETE FROM schema_migration_history WHERE migration_key=?", EVENT_PREREQUISITES_KEY);
+    }
+
     private static void removeIptvMigration(JdbcTemplate db) {
+        removeEventPrerequisitesMigration(db);
         db.execute("DROP TABLE IF EXISTS tb_recording_storage");
         db.update("DELETE FROM schema_migration_history WHERE migration_key=?", "1.0.46-recording-storage");
         db.execute("DROP TABLE IF EXISTS tb_recording_run");

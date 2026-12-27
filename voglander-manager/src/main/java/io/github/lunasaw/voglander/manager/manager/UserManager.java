@@ -392,7 +392,7 @@ public class UserManager {
             .isNotNull(MenuDO::getPermission)
             .ne(MenuDO::getPermission, "");
 
-        List<MenuDO> menuList = menuMapper.selectList(menuWrapper);
+        List<MenuDO> menuList = enabledEventMenus(userId, menuMapper.selectList(menuWrapper));
         return menuList.stream()
             .map(MenuDO::getPermission)
             .filter(StringUtils::isNotBlank)
@@ -459,7 +459,19 @@ public class UserManager {
             .eq(MenuDO::getStatus, 1)
             .orderByAsc(MenuDO::getSortOrder);
 
-        return menuMapper.selectList(menuWrapper);
+        return enabledEventMenus(userId, menuMapper.selectList(menuWrapper));
+    }
+
+    // Legacy routes retain their link semantics. This new route requires an enabled role that
+    // owns the actual page, not merely an enabled sibling with the same Device:Device:Query code.
+    private List<MenuDO> enabledEventMenus(Long userId, List<MenuDO> rows) {
+        final String eventPage = "DeviceEventList";
+        if (rows.stream().noneMatch(row -> eventPage.equals(row.getMenuCode()))) {
+            return rows;
+        }
+        List<Long> granted = userRoleMapper.selectActiveMenuIds(userId, eventPage);
+        return rows.stream().filter(row -> !eventPage.equals(row.getMenuCode()) || granted.contains(row.getId()))
+            .collect(Collectors.toList());
     }
 
     /**
