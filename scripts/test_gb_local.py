@@ -13,6 +13,28 @@ spec.loader.exec_module(gb)
 
 
 class LocalPortTest(unittest.TestCase):
+    @patch.dict(os.environ, GB_LAN_INTERFACE="")
+    def test_local_sqlite_serializes_concurrent_registration_writes(self):
+        key = "SPRING_DATASOURCE_DYNAMIC_DATASOURCE_MASTER_URL"
+        os.environ.pop(key, None)
+        _, env = gb.command("vog")
+        self.assertEqual(env[key], "jdbc:sqlite:app.db?journal_mode=WAL&busy_timeout=5000&foreign_keys=on&transaction_mode=IMMEDIATE")
+        os.environ[key] = "jdbc:sqlite:custom.db"
+        self.assertEqual(gb.command("vog")[1][key], "jdbc:sqlite:custom.db")
+
+    @patch.dict(os.environ, GB_LAN_INTERFACE="", DS_GB_LAB_PORT="5060", DS_GB_LAB_PORTS="5060,5061")
+    def test_baseline_is_isolated_from_the_actual_voglander_target(self):
+        _, sim = gb.command("sim")
+        peer, _ = gb.command("sim-lab")
+        self.assertNotIn("DS_GB_LAB_PORTS", sim)
+        self.assertEqual("20060", sim["DS_GB_LAB_PORT"])
+        self.assertNotEqual(str(gb.SIP_SERVER), sim["DS_GB_LAB_PORT"])
+        self.assertEqual(peer[-4:-2], ["20060", "20061"])
+        self.assertEqual(sim["DEVICE_SIMULATOR_SIP_PASSWORD_FILE"], peer[-1])
+        self.assertIn(int(sim["DS_BASELINE_ONVIF_PORT"]) + 31, gb.BASELINE_ONVIF)
+        self.assertEqual(int(sim["DS_BASELINE_RTSP_PORT"]), gb.BASELINE_ONVIF[-1])
+        self.assertTrue(set(gb.BASELINE_ONVIF).isdisjoint(gb.SIM_LISTENERS))
+
     def test_release_and_known_local_bundles_pass_before_restart(self):
         snapshot = "1.8.13-event-v1-SNAPSHOT"
         for mode, common, sdk in [("release", "1.8.14", "1.8.14"), ("workspace", snapshot, snapshot),
