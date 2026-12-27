@@ -4,8 +4,11 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import io.github.lunasaw.voglander.client.domain.event.DeviceSignalGapControl;
 import io.github.lunasaw.voglander.client.domain.event.DeviceSignalIngestResult;
@@ -75,7 +78,7 @@ public class OnvifSubscriptionManager {
                 || !policy.matches("[0-9a-f]{64}") || !valid(ttl)) {
             return Claim.INVALID;
         }
-        return events.executeInNewWriteTransaction(() -> {
+        return updateLease(Claim.STANDBY, () -> {
             if (registry.resolveEventSourceForUpdate(device.deviceId(), null, device.registrationId(), null)
                     .filter(device::equals).isEmpty()) {
                 return Claim.INVALID;
@@ -102,7 +105,8 @@ public class OnvifSubscriptionManager {
             State.GAPPING, 0, policy, old != null && old.state() == State.GAPPING
                 ? old.gapReason() : DeviceEventGapReasonEnum.SUBSCRIPTION_LOST);
         boolean stored = old == null ? leases.insert(next, now) : leases.replace(old, next, now);
-        return stored ? Optional.of(next) : Optional.empty();
+        // Acquisition fences an expired or released predecessor. Only the new lease must still be valid.
+        return stored ? confirmAtCommit(next, next.expiresAt()) : Optional.empty();
     }
 
     public Optional<SubscriptionPermit> activate(SubscriptionPermit token, int topics, Duration ttl) {
@@ -156,7 +160,7 @@ public class OnvifSubscriptionManager {
         if (!local(token)) {
             return Optional.empty();
         }
-        return events.executeInNewWriteTransaction(() -> {
+        return updateLease(Optional.empty(), () -> {
             if (!owns(token, state == State.ACTIVE || state == State.STARTING)) {
                 return Optional.empty();
             }
@@ -166,14 +170,43 @@ public class OnvifSubscriptionManager {
                 return Optional.empty();
             }
             if (pending) {
-                return Optional.of(token);
+                return confirmAtCommit(token, token.expiresAt());
             }
             Instant until = state == State.RELEASED ? now : ttl == null ? token.expiresAt() : now.plus(ttl);
             var next = new SubscriptionPermit(token.siteId(), token.registrationId(), token.deviceId(),
                 token.holderNodeId(), token.generation(), Math.incrementExact(token.version()), token.authVersion(),
                 until, state, topics, token.policyDigest(), reason);
-            return leases.replace(token, next, now) ? Optional.of(next) : Optional.empty();
+            if (!leases.replace(token, next, now)) {
+                return Optional.empty();
+            }
+            // Renewing cannot outlive the old right to write. A shorter replacement must also be usable.
+            Instant deadline = state != State.RELEASED && until.isBefore(token.expiresAt()) ? until : token.expiresAt();
+            return confirmAtCommit(next, deadline);
         });
+    }
+
+    private static final class LeaseExpiredException extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+    }
+
+    private <T> T updateLease(T expired, Supplier<T> update) {
+        try {
+            return events.executeInNewWriteTransaction(update);
+        } catch (LeaseExpiredException ex) {
+            return expired;
+        }
+    }
+
+    private Optional<SubscriptionPermit> confirmAtCommit(SubscriptionPermit token, Instant deadline) {
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void beforeCommit(boolean readOnly) {
+                if (!leases.databaseNow().isBefore(deadline)) {
+                    throw new LeaseExpiredException();
+                }
+            }
+        });
+        return Optional.of(token);
     }
 
     /**
@@ -221,7 +254,7 @@ public class OnvifSubscriptionManager {
         }
         int released = 0;
         for (var old : leases.expired(site.get(), limit)) {
-            Optional<SubscriptionPermit> token = events.executeInNewWriteTransaction(() -> {
+            Optional<SubscriptionPermit> token = updateLease(Optional.empty(), () -> {
                 var device = registry.resolveEventSourceForUpdate(old.deviceId(), null, old.registrationId(), null);
                 if (device.isEmpty() || !"ONVIF".equals(device.get().protocol())
                         || !Objects.equals(old.siteId(), device.get().siteId())

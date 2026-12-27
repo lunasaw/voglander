@@ -45,6 +45,7 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitterTestCaptu
 
 import io.github.lunasaw.onvif.client.OnvifClient.DeviceInfo;
 import io.github.lunasaw.voglander.common.enums.event.DeviceEventDiagnosticCode;
+import io.github.lunasaw.voglander.common.enums.event.DeviceEventGapReasonEnum;
 import io.github.lunasaw.voglander.common.event.DeviceEventCommittedAppEvent;
 import io.github.lunasaw.voglander.manager.event.DeviceEventCanonicalCodec;
 import io.github.lunasaw.voglander.manager.event.DeviceEventClockValidator;
@@ -354,6 +355,140 @@ class OnvifPullPointAdapterTest extends OnvifReadFixture {
             resume.countDown();
             worker.shutdownNow();
             assertTrue(worker.awaitTermination(10, TimeUnit.SECONDS));
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"offline, false, 1", "identity-changed, true, 1", "identity-changed, false, 2",
+        "offline, true, 2", "online, false, 1"})
+    void lateProbeBeforePropertyDeletionCannotInterruptTheResynchronizedPullPoint(
+            String delayedState, boolean scheduled, int deletions) throws Exception {
+        var started = new CountDownLatch(1);
+        var resume = new CountDownLatch(1);
+        var probe = mock(OnvifSoap.class);
+        when(cameras.list()).thenReturn(List.of(camera));
+        var health = new OnvifPresence(cameras, network, credentials, probe, scheduled);
+        adapter = new OnvifPullPointAdapter(cameras, network, new OnvifSoap(network), credentials, health, registry);
+        var timeout = new ResponseStatusException(HttpStatus.GATEWAY_TIMEOUT);
+        when(probe.identity(any(), any())).thenThrow(timeout).thenAnswer(invocation -> {
+            started.countDown();
+            assertTrue(resume.await(10, TimeUnit.SECONDS));
+            if ("offline".equals(delayedState)) throw timeout;
+            return new DeviceInfo("fixture", "model", "v1", "online".equals(delayedState) ? serial : "changed", "fixture");
+        }).thenThrow(timeout);
+        String pull = frozen("pull.xml");
+        String tag = "<wsnt:NotificationMessage>";
+        String active = pull.substring(0, pull.indexOf(tag)) + pull.substring(pull.lastIndexOf(tag));
+        String deleted = active.replace("Changed", "Deleted").replace("<tt:SimpleItem Name=\"State\" Value=\"1\"/>", "");
+        var worker = Executors.newSingleThreadExecutor();
+        try (var task = loop()) {
+            pullOverride = active;
+            task.cycle();
+            task.cycle();
+            assertEquals(1, count("tb_event WHERE status='ACTIVE' AND revision=1"));
+            assertEquals("unreachable", health.probe(camera.id(), auth).getData().state());
+            var delayed = worker.submit(() -> {
+                if (!scheduled) return health.probe(camera.id(), auth).getData();
+                health.monitor();
+                return health.get(camera.id()).getData();
+            });
+            assertTrue(started.await(10, TimeUnit.SECONDS));
+            for (int i = 1; i <= deletions; i++) {
+                pullOverride = deleted.replace("08:00:01+", "08:00:0" + (i * 2) + "+");
+                task.cycle();
+                assertEquals(i, count("tb_event WHERE status='UNKNOWN' AND revision=2 AND ended_at IS NULL"));
+                assertEquals(1, count("tb_event_source_state WHERE continuity='GAP' AND gap_reason='DELETED'"));
+                pullOverride = active.replace("08:00:01+", "08:00:0" + (i * 2 + 1) + "+");
+                task.cycle();
+                assertEquals(1, count("tb_event WHERE status='ACTIVE' AND revision=1"));
+            }
+            assertEquals(1, calls.stream().filter("CreatePullPointSubscription"::equals).count());
+            assertEquals(deletions + 1, calls.stream().filter("SetSynchronizationPoint"::equals).count());
+            String source = db.queryForObject("SELECT source_id FROM tb_event_source_state", String.class);
+            var before = propertyRows(source);
+            // An older successful probe must not erase this generation's first failure either.
+            boolean lateSuccess = "online".equals(delayedState);
+            if (lateSuccess) health.probe(camera.id(), auth);
+            resume.countDown();
+            assertEquals(delayedState, delayed.get(10, TimeUnit.SECONDS).state());
+            pullOverride = null;
+            activeDocument = "pull-empty.xml";
+            task.cycle();
+            assertAll(() -> assertEquals(Phase.ACTIVE, task.health().phase()),
+                () -> assertEquals(1, count("tb_event WHERE status='ACTIVE' AND revision=1")),
+                () -> assertEquals(deletions, count("tb_event WHERE status='UNKNOWN' AND revision=2")),
+                () -> assertEquals(1, count("tb_event_subscription_lease WHERE lease_state='ACTIVE'")));
+            assertEquals(before, propertyRows(source));
+            if (!lateSuccess) health.probe(camera.id(), auth);
+            task.cycle();
+            assertEquals(Phase.ACTIVE, task.health().phase());
+            assertEquals(before, propertyRows(source));
+            assertEquals(1, count("tb_event_subscription_lease WHERE lease_state='ACTIVE' AND subscription_epoch=" + (deletions + 1)));
+            assertEquals(2 * deletions + 1, published.size());
+            health.probe(camera.id(), auth);
+            task.cycle();
+            assertEquals(Phase.BACKOFF, task.health().phase());
+            assertEquals(deletions + 1, count("tb_event WHERE status='UNKNOWN' AND revision=2 AND ended_at IS NULL"));
+            assertEquals(1, count("tb_event_source_state WHERE gap_reason='OFFLINE' AND capture_epoch=" + (deletions + 2)));
+            assertEquals(1, count("tb_event_subscription_lease WHERE lease_state='RELEASED'"));
+            assertEquals(deletions + 1, count("tb_event_signal"));
+            assertEquals(2 * deletions + 2, published.size());
+        } finally {
+            resume.countDown();
+            worker.shutdownNow();
+            assertTrue(worker.awaitTermination(10, TimeUnit.SECONDS));
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void synchronizationPreservesConfirmedInterruptionsAndInitialProbeHistory(boolean identityChanged) throws Exception {
+        var probe = mock(OnvifSoap.class);
+        var timeout = new ResponseStatusException(HttpStatus.GATEWAY_TIMEOUT);
+        if (identityChanged) {
+            when(probe.identity(any(), any())).thenReturn(new DeviceInfo("fixture", "model", "v1", "changed", "fixture"));
+        } else {
+            when(probe.identity(any(), any())).thenThrow(timeout);
+        }
+        var health = new OnvifPresence(cameras, network, credentials, probe, false);
+        adapter = new OnvifPullPointAdapter(cameras, network, new OnvifSoap(network), credentials, health, registry);
+        try (var session = adapter.open(target)) {
+            session.capabilities();
+            session.subscribe(Duration.ofSeconds(60));
+            health.probe(camera.id(), auth);
+            session.synchronize();
+            if (!identityChanged) {
+                assertNull(session.interruption());
+                health.probe(camera.id(), auth);
+            }
+            var reason = identityChanged ? DeviceEventGapReasonEnum.OBSERVATION_GAP : DeviceEventGapReasonEnum.OFFLINE;
+            assertEquals(reason, session.interruption());
+            session.synchronize();
+            assertEquals(reason, session.interruption());
+        }
+    }
+
+    @Test
+    void resynchronizationResetsOnlyItsOwnUnconfirmedFailures() throws Exception {
+        var probe = mock(OnvifSoap.class);
+        when(probe.identity(any(), any())).thenThrow(new ResponseStatusException(HttpStatus.GATEWAY_TIMEOUT));
+        var health = new OnvifPresence(cameras, network, credentials, probe, false);
+        adapter = new OnvifPullPointAdapter(cameras, network, new OnvifSoap(network), credentials, health, registry);
+        try (var first = adapter.open(target)) {
+            first.capabilities();
+            first.subscribe(Duration.ofSeconds(60));
+            first.synchronize();
+            health.probe(camera.id(), auth);
+            first.synchronize();
+            assertEquals("offline", health.probe(camera.id(), auth).getData().state());
+            assertNull(first.interruption());
+            try (var other = adapter.open(target)) {
+                health.probe(camera.id(), auth);
+                first.synchronize();
+                health.probe(camera.id(), auth);
+                assertNull(first.interruption());
+                assertEquals(DeviceEventGapReasonEnum.OFFLINE, other.interruption());
+            }
         }
     }
 

@@ -276,7 +276,7 @@ public class OnvifSystemCollector {
                     for (var fact : delivery.unresolved()) {
                         unresolved.add(fact.afterPropertyFence(previous, token));
                     }
-                    unresolved.addAll(observations.discarded(target, previous, tail, received));
+                    observations.collectDiscarded(target, previous, tail, received, unresolved);
                     if (unresolved.size() > 256) {
                         // A new synchronization cannot safely resolve an unbounded history. Drain the session.
                         throw new Lost();

@@ -1,6 +1,10 @@
 package io.github.lunasaw.voglander.service.event;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.spy;
 
 import java.io.IOException;
 import java.time.Duration;
@@ -17,6 +21,9 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 import io.github.lunasaw.voglander.common.enums.event.DeviceEventGapReasonEnum;
 import io.github.lunasaw.voglander.common.enums.event.DeviceEventDiagnosticCode;
+import io.github.lunasaw.voglander.common.event.DeviceEventCommittedAppEvent;
+import io.github.lunasaw.voglander.manager.event.DeviceEventManager;
+import io.github.lunasaw.voglander.manager.event.DeviceEventStateMachine;
 import io.github.lunasaw.voglander.service.event.OnvifCollectionProperties.Target;
 import io.github.lunasaw.voglander.service.event.OnvifPullPoint.Batch;
 import io.github.lunasaw.voglander.service.event.OnvifPullPoint.Lifetime;
@@ -956,6 +963,316 @@ class OnvifSystemCollectorTest extends OnvifCollectionFixture {
             assertEquals(0, count("tb_event WHERE ended_at IS NOT NULL"));
             assertEquals(prior ? 3 : 2, count("tb_event_signal"));
             assertEquals(prior ? 2 : 1, count("tb_event_subscription_deletion"));
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"on1-seq/history", "id1/history", "on1-seq/earlier", "id1/earlier",
+        "on1-seq/snapshot", "id1/snapshot", "on1-seq/newer", "id1/newer"})
+    void discardedRecoveryMustSurviveEarlierIndependentUpdates(String scenario) {
+        String strategy = scenario.split("/")[0];
+        boolean history = scenario.endsWith("/history");
+        boolean snapshot = scenario.endsWith("/snapshot");
+        boolean newer = scenario.endsWith("/newer");
+        configure(target(rule(strategy), null));
+        try (var task = loop()) {
+            task.cycle();
+            deliver(task, 1, scoped(strategy, "other", "X", "1", "seq-a", "1", 1));
+            deliver(task, 2, scoped(strategy, "gate", "A", "1", "seq-a", "2", 2));
+            var a = published.get(1).eventId();
+            deliver(task, 7, scoped(strategy, "gate", null, null, "seq-a", "7", 7));
+            deliver(task, 8, scoped(strategy, "gate", "B", "1", "seq-a", "8", 8));
+            var b = published.get(3).eventId();
+            deliver(task, 10, scoped(strategy, "other", null, null, "seq-a", "10", 10),
+                scoped(strategy, "gate", "B", "0", "seq-a", "10", 10));
+            assertEquals(5, published.size());
+            assertEquals(3, count("tb_event_signal"));
+            int second = newer ? 11 : 9;
+            deliver(task, 11, history ? scoped(strategy, "gate", "A", "0", "seq-a", "3", 3)
+                : scoped(strategy, "gate", snapshot ? null : "B", "1", "seq-a", Integer.toString(second), second));
+            var prior = events.findEventById(b).orElseThrow();
+            assertEquals(history ? "ENDED" : "UNKNOWN", events.findEventById(a).orElseThrow().status());
+            assertEquals("ACTIVE", prior.status());
+            assertEquals(history || snapshot ? 1 : 2, prior.revision());
+            assertEquals(4, count("tb_event_signal"));
+            int before = published.size();
+            deliver(task, 12, scoped(strategy, "gate", null, "0", "seq-a", "12", 12));
+            var after = events.findEventById(b).orElseThrow();
+            assertEquals(newer ? "ACTIVE" : "UNKNOWN", after.status());
+            assertEquals(prior.revision() + (newer ? 0 : 1), after.revision());
+            assertNull(after.endedAt());
+            assertEquals(before + (newer ? 0 : 1), published.size());
+            assertEquals(newer ? 0 : 1, count("tb_event_source_state WHERE gap_reason='OBSERVATION_GAP'"));
+            assertEquals(4, count("tb_event_signal"));
+            assertEquals(history ? 1 : 0, count("tb_event WHERE ended_at IS NOT NULL"));
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void conflictingNotificationIdCannotProveLoss(boolean conflict) {
+        configure(target(rule("id1"), null));
+        try (var task = loop()) {
+            task.cycle();
+            deliver(task, 1, scoped("id1", "gate", "B", "1", "seq-a", "1", 1),
+                scoped("id1", "other", "X", "1", "seq-a", "1", 1));
+            var b = published.get(0).eventId();
+            deliver(task, 2, scoped("id1", "other", null, null, "seq-a", "2", 2),
+                scoped("id1", "gate", "B", "0", "seq-a", "2", 2));
+            var before = db.queryForList("SELECT * FROM tb_event_source_state ORDER BY source_id");
+            var proof = append(scoped("on1-seq", "gate", null, "0", "seq-a", "3", 3),
+                pair("NotificationId", conflict ? "gate-seq-a-2-2" : "gate-seq-a-3-3"),
+                pair("NotificationScope", "device-notices"));
+            deliver(task, 3, proof);
+            assertEquals(conflict ? "ACTIVE" : "UNKNOWN", events.findEventById(b).orElseThrow().status());
+            assertEquals(conflict ? 3 : 4, published.size());
+            assertEquals(2, count("tb_event_signal"));
+            if (conflict) {
+                assertEquals(before, db.queryForList("SELECT * FROM tb_event_source_state ORDER BY source_id"));
+                assertEquals(1, diagnostics.count(DeviceEventDiagnosticCode.DEDUP_FACT_CONFLICT));
+                // Neither competing fact was ever committed. A new key cannot rehabilitate the disputed proof.
+                deliver(task, 4, scoped("id1", "gate", null, "0", "seq-a", "4", 4));
+                assertEquals("ACTIVE", events.findEventById(b).orElseThrow().status());
+                assertEquals(3, published.size());
+                assertEquals(2, count("tb_event_signal"));
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"on1-seq", "id1", "on1-time"})
+    void historicalRecoveryBehindLiveSynchronizationDoesNotResetTrueBaseline(String strategy) {
+        configure(target(rule(strategy), null));
+        try (var task = loop()) {
+            task.cycle();
+            deliver(task, 1, scoped(strategy, "gate", "A", "1", "seq-a", "1", 1));
+            deliver(task, 2, scoped(strategy, "gate", null, null, "seq-a", "2", 2));
+            deliver(task, 10, scoped(strategy, "gate", null, "1", "seq-a", "10", 10));
+            assertEquals(1, count("tb_event_source_state WHERE baseline_active=1 AND last_sequence='10'"));
+            deliver(task, 11, scoped(strategy, "gate", "A", "0", "seq-a", "3", 3));
+            assertEquals(1, count("tb_event WHERE status='ENDED' AND revision=3 AND last_sequence='3'"));
+            assertEquals(1, count("tb_event_source_state WHERE baseline_active=1 AND last_sequence='10'"));
+            deliver(task, 12, unlinkedChange(strategy, "1", 12));
+            assertEquals(1, count("tb_event"));
+            assertEquals(1, count("tb_event_source_state WHERE baseline_active=1 AND last_sequence='12'"));
+            assertEquals(4, count("tb_event_signal"));
+            assertEquals(3, published.size());
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"on1-time/active", "on1-time/unknown", "on1-time/update", "on1-seq/active",
+        "on1-seq/unknown", "id1/active", "id1/unknown"})
+    void rolledBackClockCannotSupplyATimeBasedNotificationKey(String scenario) {
+        String strategy = scenario.split("/")[0];
+        boolean unknown = scenario.endsWith("/unknown");
+        boolean update = scenario.endsWith("/update");
+        boolean timeKey = "on1-time".equals(strategy);
+        configure(target(rule(strategy), null));
+        try (var task = loop()) {
+            task.cycle();
+            deliver(task, 10, scoped(strategy, "gate", "A", "1", "seq-a", "1", 10));
+            if (unknown) {
+                deliver(task, 11, scoped(strategy, "gate", null, null, "seq-a", "2", 11));
+            }
+            var before = db.queryForList("SELECT * FROM tb_event_source_state");
+            var event = db.queryForList("SELECT * FROM tb_event");
+            deliver(task, 12, scoped(strategy, "gate", "A", update ? "1" : "0", "seq-a", "3", 5));
+            if (timeKey) {
+                assertEquals(event, db.queryForList("SELECT * FROM tb_event"));
+                assertEquals(before, db.queryForList("SELECT * FROM tb_event_source_state"));
+                assertEquals(1, count("tb_event_signal"));
+                assertEquals(1, diagnostics.count(DeviceEventDiagnosticCode.UNTRUSTED_DEVICE_TIME));
+                assertEquals(unknown ? 2 : 1, published.size());
+                deliver(task, 13, scoped(strategy, "gate", "A", update ? "1" : "0", "seq-a", "3", 13));
+                assertEquals(1, count("tb_event WHERE status='" + (update ? "ACTIVE" : "ENDED") + "'"));
+            } else {
+                assertEquals(1, count("tb_event WHERE status='ENDED' AND ended_at IS NULL"));
+            }
+            assertEquals(2, count("tb_event_signal"));
+            assertEquals(unknown ? 3 : 2, published.size());
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"on1-time/proof", "on1-time/tail", "on1-time/legal", "id1/legal", "on1-seq/legal"})
+    void discardedAndConfirmingTimesAreCheckedIndependently(String scenario) {
+        String strategy = scenario.split("/")[0];
+        boolean valid = scenario.endsWith("/legal");
+        configure(target(rule(strategy), null));
+        try (var task = loop()) {
+            task.cycle();
+            deliver(task, 10, scoped(strategy, "gate", "B", "1", "seq-a", "1", 10),
+                scoped(strategy, "other", "X", "1", "seq-a", "1", 10));
+            var b = published.get(0).eventId();
+            deliver(task, 11, scoped(strategy, "other", null, null, "seq-a", "2", 11),
+                scoped(strategy, "gate", "B", "0", "seq-a", "2", scenario.endsWith("/tail") ? 5 : 11));
+            deliver(task, 12, scoped(strategy, "gate", null, "0", "seq-a", "3", scenario.endsWith("/proof") ? 5 : 12));
+            assertEquals(valid ? "UNKNOWN" : "ACTIVE", events.findEventById(b).orElseThrow().status());
+            assertEquals(valid ? 4 : 3, published.size());
+            assertEquals(2, count("tb_event_signal"));
+            if (scenario.endsWith("/proof")) {
+                assertEquals(1, diagnostics.count(DeviceEventDiagnosticCode.UNTRUSTED_DEVICE_TIME));
+                deliver(task, 13, scoped(strategy, "gate", null, "0", "seq-a", "4", 13));
+                assertEquals("UNKNOWN", events.findEventById(b).orElseThrow().status());
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"on1-seq", "id1", "on1-time"})
+    void lateRecoveryCannotLiftAnEarlierAmbiguity(String strategy) {
+        configure(target(rule(strategy), null));
+        try (var task = loop()) {
+            task.cycle();
+            deliver(task, 1, scoped(strategy, "other", "X", "1", "seq-a", "1", 1));
+            deliver(task, 2, scoped(strategy, "gate", "A", "1", "seq-a", "2", 2));
+            deliver(task, 7, scoped(strategy, "gate", null, null, "seq-a", "7", 7));
+            deliver(task, 8, unlinkedChange(strategy, "1", 8));
+            var b = events.findEventById(published.get(3).eventId()).orElseThrow();
+            deliver(task, 9, scoped(strategy, "other", null, null, "seq-a", "9", 9),
+                unlinkedChange(strategy, "0", 9));
+            deliver(task, 10, scoped(strategy, "gate", "A", "0", "seq-a", "3", 3));
+            assertEquals(1, count("tb_event WHERE status='ENDED' AND revision=3"));
+            deliver(task, 11, scoped(strategy, "gate", null, "0", "seq-a", "11", 11));
+            assertEquals(b, events.findEventById(b.eventId()).orElseThrow());
+            assertEquals(4, count("tb_event_signal"));
+            assertEquals(6, published.size());
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"snapshot", "close", "update", "resume"})
+    void timeKeyMustAlsoRespectTheLastTrustedObservation(String step) {
+        configure(target(rule("on1-time"), null));
+        try (var task = loop()) {
+            task.cycle();
+            deliver(task, 1, scoped("on1-time", "gate", "B", "1", "seq-a", "1", 1));
+            deliver(task, 10, scoped("on1-time", "gate", "B", "1", "seq-a", "2", 10));
+            if ("resume".equals(step)) {
+                deliver(task, 11, scoped("on1-time", "gate", null, null, "seq-a", "3", 11));
+            }
+            var before = db.queryForList("SELECT * FROM tb_event_source_state");
+            var event = db.queryForList("SELECT * FROM tb_event");
+            int prior = published.size();
+            deliver(task, 12, scoped("on1-time", "gate", "snapshot".equals(step) ? null : "B",
+                "close".equals(step) ? "0" : "1", "seq-a", "4", 5));
+            assertEquals(prior, published.size());
+            assertEquals(2, count("tb_event_signal"));
+            assertEquals(event, db.queryForList("SELECT * FROM tb_event"));
+            assertEquals(before, db.queryForList("SELECT * FROM tb_event_source_state"));
+            assertEquals(1, diagnostics.count(DeviceEventDiagnosticCode.UNTRUSTED_DEVICE_TIME));
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"on1-seq/duplicate", "id1/duplicate", "on1-seq/conflict", "id1/conflict",
+        "on1-time/conflict", "id1/retransmit", "id1/independent"})
+    void recoveryEvidenceIsNotStrongerThanItsNotificationKey(String scenario) {
+        String strategy = scenario.split("/")[0];
+        boolean conflict = scenario.endsWith("/conflict");
+        boolean retransmit = scenario.endsWith("/retransmit");
+        boolean independent = scenario.endsWith("/independent");
+        configure(target(rule(strategy), null));
+        try (var task = loop()) {
+            task.cycle();
+            deliver(task, 1, scoped(strategy, "gate", "B", "1", "seq-a", "1", 1),
+                scoped(strategy, "other", "X", "1", "seq-a", "1", 1));
+            var b = published.get(0).eventId();
+            var lost = scoped(strategy, "gate", "B", "0", "seq-a", "2", 2);
+            var second = lost;
+            if ("on1-time".equals(strategy)) {
+                second = scoped(strategy, "gate", "B", "0", "seq-a", "3", 2);
+            } else if (conflict || independent) {
+                second = scoped("on1-seq", "gate", "B", "0", "seq-a", "2", 3);
+                if ("id1".equals(strategy)) {
+                    second = append(second, pair("NotificationId", "gate-seq-a-2-2"),
+                        pair("NotificationScope", "device-notices"));
+                }
+            }
+            var control = independent ? scoped(strategy, "gate", "B", "0", "seq-a", "4", 4) : lost;
+            deliver(task, 4, scoped(strategy, "other", null, null, "seq-a", "2", 2), lost, second, control);
+            assertEquals(2, count("tb_event_signal"));
+            assertEquals(3, published.size());
+            deliver(task, 5, retransmit ? lost : scoped(strategy, "gate", null, "0", "seq-a", "5", 5));
+            assertEquals(conflict ? "ACTIVE" : retransmit ? "ENDED" : "UNKNOWN",
+                events.findEventById(b).orElseThrow().status());
+            assertEquals(conflict ? 3 : 4, published.size());
+            assertEquals(retransmit ? 3 : 2, count("tb_event_signal"));
+            assertEquals(conflict || independent ? 1 : 0, diagnostics.count(DeviceEventDiagnosticCode.DEDUP_FACT_CONFLICT));
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"same/active", "same/snapshot", "later/active", "later/snapshot", "other/source"})
+    void notificationIdentityIsScopedToThePropertyAcrossSuccessiveFences(String scenario) {
+        configure(target(rule("id1"), null));
+        boolean later = scenario.startsWith("later");
+        boolean unrelated = scenario.startsWith("other");
+        try (var task = loop()) {
+            task.cycle();
+            deliver(task, 1, scoped("id1", "gate", "B", "1", "seq-a", "1", 1),
+                scoped("id1", "x", "X", "1", "seq-a", "1", 1),
+                scoped("id1", "y", "Y", "1", "seq-a", "1", 1));
+            var b = published.get(0).eventId();
+            var lost = scoped("id1", "gate", "B", "0", "seq-a", "2", 2);
+            var other = append(scoped("on1-seq", unrelated ? "y" : "gate", scenario.endsWith("snapshot") ? null : "B",
+                    "1", "seq-a", "3", 3), pair("NotificationId", "gate-seq-a-2-2"),
+                pair("NotificationScope", "device-notices"));
+            var deletion = scoped("id1", "x", null, null, "seq-a", "2", 2);
+            if (later) {
+                deliver(task, 2, deletion, lost);
+                deliver(task, 3, scoped("id1", "y", null, null, "seq-a", "3", 3), other);
+            } else {
+                deliver(task, 3, deletion, other, lost);
+            }
+            int before = published.size();
+            deliver(task, 4, scoped("id1", "gate", null, "0", "seq-a", "4", 4));
+            assertEquals(unrelated ? "UNKNOWN" : "ACTIVE", events.findEventById(b).orElseThrow().status());
+            assertEquals(before + (unrelated ? 1 : 0), published.size());
+            assertEquals(3, count("tb_event_signal"));
+            assertEquals(unrelated ? 0 : 1, diagnostics.count(DeviceEventDiagnosticCode.DEDUP_FACT_CONFLICT));
+        }
+    }
+
+    @Test
+    void transferOfFencedEvidenceWaitsForTheObservationToCommit() {
+        var traced = spy(events);
+        var failures = new AtomicLong();
+        var retry = new DeviceEventManager(traced, registry,
+            new DeviceEventStateMachine(codec), codec, time, diagnostics,
+            e -> published.add((DeviceEventCommittedAppEvent) e),
+            local, 3, 1, delay -> {
+                assertFalse(TransactionSynchronizationManager.isActualTransactionActive());
+                assertEquals(3, published.size());
+                assertEquals(2, count("tb_event_signal"));
+            });
+        observations = new OnvifObservationService(gate, ownership, retry, codec, time, diagnostics);
+        try (var task = loop()) {
+            task.cycle();
+            deliver(task, 1, scoped("on1-seq", "gate", "B", "1", "seq-a", "1", 1),
+                scoped("on1-seq", "other", "X", "1", "seq-a", "1", 1));
+            var b = events.findEventById(published.get(0).eventId()).orElseThrow();
+            deliver(task, 3, scoped("on1-seq", "other", null, null, "seq-a", "3", 3),
+                scoped("on1-seq", "gate", "B", "0", "seq-a", "3", 3));
+            doAnswer(invocation -> {
+                Object changed = invocation.callRealMethod();
+                assertEquals(1, changed);
+                assertEquals(2, events.findEventById(b.eventId()).orElseThrow().revision());
+                return failures.getAndIncrement() == 0 ? 0 : changed;
+            }).when(traced).updateEventConditional(eq(b.sourceId()),
+                eq(b.eventId()), eq("ACTIVE"),
+                eq(1L), any());
+            deliver(task, 4, scoped("on1-seq", "gate", "B", "1", "seq-a", "2", 2));
+            assertEquals(2, failures.get());
+            assertEquals(4, published.size());
+            deliver(task, 5, scoped("on1-seq", "gate", null, "0", "seq-a", "5", 5));
+            var interrupted = events.findEventById(b.eventId()).orElseThrow();
+            assertEquals("UNKNOWN", interrupted.status());
+            assertEquals(3, interrupted.revision());
+            assertNull(interrupted.endedAt());
+            assertEquals(3, count("tb_event_signal"));
+            assertEquals(5, published.size());
         }
     }
 

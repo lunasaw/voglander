@@ -151,12 +151,13 @@ public class OnvifObservationService {
                 }
                 return results;
             }
-            var result = writer.ingestSubscribed(decoded.signal(), permit, current, delivery.missed);
-            if (result.status() == DeviceSignalIngestResult.Status.ACCEPTED) {
+            var recorded = writer.recordObservation(decoded.signal(), permit, current, delivery.missed);
+            var result = recorded.result();
+            delivery.missed.clear();
+            delivery.missed.addAll(recorded.unresolved());
+            if (result.status() == DeviceSignalIngestResult.Status.ACCEPTED && result.outcome() == null) {
                 delivery.missed.removeIf(lost -> decoded.fingerprint().equals(lost.fingerprint()));
-                if (result.outcome() == null) {
-                    delivery.interrupted.add(decoded.fingerprint());
-                }
+                delivery.interrupted.add(decoded.fingerprint());
             }
             return List.of(result);
         } catch (CodecValidationException rejected) {
@@ -178,28 +179,57 @@ public class OnvifObservationService {
         }
     }
 
-    /** The tail remains fenced. Only retain validated ordering facts for a conflicting next synchronization. */
-    List<MissedRecovery> discarded(Target target, SubscriptionPermit previous, List<Notice> tail, Instant received) {
+    private record NotificationKey(String fingerprint, String dedupKey) {
+        NotificationKey(MissedRecovery fact) {
+            this(fact.fingerprint(), fact.dedupKey());
+        }
+    }
+
+    /** The tail remains fenced. Keep only unambiguous evidence on the continuing PullPoint. */
+    void collectDiscarded(Target target, SubscriptionPermit previous, List<Notice> tail, Instant received,
+                          Set<MissedRecovery> facts) {
         if (tail.isEmpty()) {
-            return List.of();
+            return;
         }
         var binding = gate.approved(target).orElseThrow(() -> invalid(DeviceEventDiagnosticCode.SOURCE_DRIFT));
-        var facts = new ArrayList<MissedRecovery>();
+        var keys = new HashSet<NotificationKey>();
         for (Notice notice : tail) {
-            if (!DeviceEventCanonicalCodec.ONVIF_OP_CHANGED.equals(notice.operation())) {
+            if (!DeviceEventCanonicalCodec.ONVIF_OP_CHANGED.equals(notice.operation())
+                    && !DeviceEventCanonicalCodec.ONVIF_OP_INITIALIZED.equals(notice.operation())) {
                 continue;
             }
             try {
                 var decoded = decode(target, previous, null, notice, received, binding);
-                if (!decoded.position().gap() && decoded.signal().signalType() == DeviceSignalTypeEnum.INACTIVE) {
-                    writer.describeMissedRecovery(decoded.signal(), decoded.source(), decoded.position().stateVersion(), previous)
+                var signal = decoded.signal();
+                if (decoded.position().gap() || signal == null) {
+                    continue;
+                }
+                if (signal.signalType() == DeviceSignalTypeEnum.INACTIVE) {
+                    writer.describeMissedRecovery(signal, decoded.source(), decoded.position().stateVersion(), previous)
                         .ifPresent(facts::add);
+                } else if (signal.dedupStrategy() == DeviceEventDedupStrategyEnum.ID1) {
+                    // Only id1 can reuse an INACTIVE key for a different operation or value.
+                    String key = codec.encodeId1(signal.sourceNotificationScope(), signal.sourceNotificationId()).sha256Hex();
+                    keys.add(new NotificationKey(decoded.fingerprint(), key));
                 }
             } catch (CodecValidationException ignored) {
                 // An invalid discarded notification provides no evidence about an active event.
             }
         }
-        return List.copyOf(facts);
+        // Equal retransmissions already collapsed in the set. Multiple remaining facts
+        // with one key conflict, including those carried across a prior property fence.
+        var disputed = new HashSet<NotificationKey>();
+        for (var fact : facts) {
+            var key = new NotificationKey(fact);
+            if (!keys.add(key) && disputed.add(key)) {
+                diagnostics.record(DeviceEventDiagnosticCode.DEDUP_FACT_CONFLICT, previous.siteId(),
+                    previous.registrationId(), DeviceEventProtocolEnum.ONVIF, received.toEpochMilli(), null, null, null,
+                    "conflicting fenced notification facts");
+            }
+        }
+        if (!disputed.isEmpty()) {
+            facts.removeIf(fact -> disputed.contains(new NotificationKey(fact)));
+        }
     }
 
     private Observation decode(Target target, SubscriptionPermit token, String cameraName,

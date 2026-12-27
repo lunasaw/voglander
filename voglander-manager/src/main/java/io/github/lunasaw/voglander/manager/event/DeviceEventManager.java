@@ -191,32 +191,48 @@ public class DeviceEventManager implements DeviceSignalIngestPort {
 
     public DeviceSignalIngestResult ingestSubscribed(DeviceSignal signal, SubscriptionPermit permit,
                                                       BooleanSupplier admission, List<MissedRecovery> missed) {
+        return recordObservation(signal, permit, admission, missed).result();
+    }
+
+    public record RecordedObservation(DeviceSignalIngestResult result, List<MissedRecovery> unresolved) {
+        public RecordedObservation {
+            unresolved = List.copyOf(unresolved);
+        }
+    }
+
+    /** A failed attempt can never consume, transfer or duplicate in-memory recovery evidence. */
+    public RecordedObservation recordObservation(DeviceSignal signal, SubscriptionPermit permit,
+                                                 BooleanSupplier admission, List<MissedRecovery> missed) {
         Objects.requireNonNull(admission, "admission");
         var witnesses = List.copyOf(missed);
         if (signal == null) {
             diagnostics.record(DeviceEventDiagnosticCode.SOURCE_DRIFT, null, null, null,
                 clock.millis(), null, null, null, "signal is null");
-            return DeviceSignalIngestResult.rejected(DeviceEventDiagnosticCode.SOURCE_DRIFT, "signal is null");
+            return new RecordedObservation(
+                DeviceSignalIngestResult.rejected(DeviceEventDiagnosticCode.SOURCE_DRIFT, "signal is null"), witnesses);
         }
 
         PrecheckResult precheck = precheckSignal(signal);
         if (!precheck.ok()) {
             diagnostics.record(precheck.code(), signal.siteId(), signal.registrationId(), signal.protocol(),
                 precheck.receivedTimeMs(), null, precheck.safeSequence(), precheck.safeScope(), precheck.reason());
-            return DeviceSignalIngestResult.rejected(precheck.code(), precheck.reason());
+            return new RecordedObservation(DeviceSignalIngestResult.rejected(precheck.code(), precheck.reason()), witnesses);
         }
 
         try {
-            return executeWithRetries(() -> store.executeInNewWriteTransaction(
-                () -> ingestInTransaction(signal, precheck, admission, permit, witnesses)), "signal ingest");
+            return executeWithRetries(() -> store.executeInNewWriteTransaction(() -> {
+                List<MissedRecovery> pending = witnesses.isEmpty() ? List.of() : new ArrayList<>(witnesses);
+                var result = ingestInTransaction(signal, precheck, admission, permit, pending);
+                return new RecordedObservation(result, pending);
+            }), "signal ingest", reason -> new RecordedObservation(DeviceSignalIngestResult.retryableFailure(reason), witnesses));
         } catch (SubscriptionLostException lost) {
-            return reject(DeviceEventDiagnosticCode.STALE_SUBSCRIPTION, signal.siteId(), signal.registrationId(),
+            return new RecordedObservation(reject(DeviceEventDiagnosticCode.STALE_SUBSCRIPTION, signal.siteId(), signal.registrationId(),
                 signal.protocol(), precheck.receivedTimeMs(), null, precheck.normalizedSequence(), precheck.sequenceScope(),
-                "subscription unavailable or expired");
+                "subscription unavailable or expired"), witnesses);
         } catch (IngressLostException lost) {
-            return reject(DeviceEventDiagnosticCode.SOURCE_DRIFT, signal.siteId(), signal.registrationId(),
+            return new RecordedObservation(reject(DeviceEventDiagnosticCode.SOURCE_DRIFT, signal.siteId(), signal.registrationId(),
                 signal.protocol(), precheck.receivedTimeMs(), null, precheck.normalizedSequence(), precheck.sequenceScope(),
-                "ingress expired or disabled before commit");
+                "ingress expired or disabled before commit"), witnesses);
         }
     }
 
@@ -827,6 +843,19 @@ public class DeviceEventManager implements DeviceSignalIngestPort {
             }
         }
 
+        if (stateMachine.invalidTimeKey(validated, activeEvent, correlatedEvents)) {
+            return reject(DeviceEventDiagnosticCode.UNTRUSTED_DEVICE_TIME, signal.siteId(), signal.registrationId(),
+                signal.protocol(), pre.receivedTimeMs(), dedupKey, pre.normalizedSequence(), pre.sequenceScope(),
+                "rolled-back device time cannot identify a time-keyed observation");
+        }
+        // A fenced recovery has no committed first result to prefer. Neither contradictory fact
+        // can be used later to prove a gap. Other keys on this property remain independent.
+        if (!missed.isEmpty() && discardDisputedEvidence(missed, permit, existingSource, validated)) {
+            return reject(DeviceEventDiagnosticCode.DEDUP_FACT_CONFLICT, signal.siteId(), signal.registrationId(),
+                signal.protocol(), pre.receivedTimeMs(), dedupKey, pre.normalizedSequence(), pre.sequenceScope(),
+                "fenced recovery and new observation disagree on the same notification key");
+        }
+
         if (permit != null && existingSource != null && existingSource.gapReason() != null
                 && stateMachine.blockedByDeletion(
                     store.findDeletionBoundsForUpdate(existingSource.sourceId(), validated.sequenceScope()),
@@ -839,7 +868,7 @@ public class DeviceEventManager implements DeviceSignalIngestPort {
         // 10. Evaluate state machine.
         if (permit != null && activeEvent != null && existingSource != null && !missed.isEmpty()) {
             for (var lost : missed) {
-                if (lost.nextGeneration() != permit.generation() || !permit.holderNodeId().equals(lost.holder())
+                if (!lost.currentFor(permit, existingSource)
                         || !stateMachine.confirmsLoss(validated, existingSource, activeEvent, lost)
                         || stateMachine.staleSequence(retainedSequence(permit, existingSource, lost.sequenceScope()),
                             lost.sequence())
@@ -875,6 +904,11 @@ public class DeviceEventManager implements DeviceSignalIngestPort {
         }
 
         // 11. Persist source -> event -> full signal (checking affected rows == 1).
+        // Check ambiguity while the pre-transition rows are still locked. In particular, ending
+        // historical A must not retroactively identify an unlinked recovery as belonging to B.
+        if (!missed.isEmpty()) {
+            advanceEvidence(missed, permit, validated, existingSource, activeEvent, plan);
+        }
         applySourceAction(plan, existingSource, permit, validated.retainedSequence());
         applyEventAction(plan);
         int sigRows = store.insertSignal(plan.signalToInsert());
@@ -910,6 +944,29 @@ public class DeviceEventManager implements DeviceSignalIngestPort {
             plan.postCommitWarningCode(),
             plan.postCommitWarningReason()
         );
+    }
+
+    private static boolean discardDisputedEvidence(List<MissedRecovery> missed, SubscriptionPermit permit,
+                                                    EventSourceStateRow source, ValidatedSignal signal) {
+        return missed.removeIf(lost -> lost.currentFor(permit, source) && lost.conflictsWith(signal));
+    }
+
+    private void advanceEvidence(List<MissedRecovery> missed, SubscriptionPermit permit, ValidatedSignal signal,
+                                 EventSourceStateRow source, EventRow active, TransitionPlan plan) {
+        var iterator = missed.listIterator();
+        while (iterator.hasNext()) {
+            var lost = iterator.next();
+            if (!lost.fingerprint().equals(signal.sourceFingerprint())) {
+                continue;
+            }
+            if (lost.currentFor(permit, source) && !lost.dedupKey().equals(signal.dedupKey())
+                    && stateMachine.remainsUnresolved(source, active, plan, lost)
+                    && (lost.correlationKey() != null || !store.hasUnknownEventForUpdate(source.sourceId()))) {
+                iterator.set(lost.afterObservation());
+            } else {
+                iterator.remove();
+            }
+        }
     }
 
     private DeviceSignalIngestResult recordGapInTransaction(DeviceSignalGapControl gapControl,

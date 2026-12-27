@@ -8,12 +8,15 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -21,6 +24,8 @@ import org.junit.jupiter.api.io.TempDir;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import io.github.lunasaw.voglander.client.domain.event.DeviceSignal;
 import io.github.lunasaw.voglander.client.domain.event.DeviceSignal.NameValuePair;
@@ -204,6 +209,172 @@ class OnvifSubscriptionManagerTest {
         assertEquals(0, published.get());
         assertTrue(first.owner.renew(token, TTL).isEmpty());
         assertTrue(first.owner.interrupt(token, DeviceEventGapReasonEnum.OFFLINE).isEmpty());
+    }
+
+    private SubscriptionPermit storedLease() {
+        return first.leases.lock(device.siteId(), device.registrationId()).orElseThrow();
+    }
+
+    @Test
+    void renewalCannotUpdateTheRowAtThePreviousDeadline() {
+        var held = active(first);
+        databaseTime.set(held.expiresAt().minusSeconds(1));
+        var updated = new AtomicBoolean();
+        var leases = new EventSubscriptionLeaseStore(first.db, databaseTime::get) {
+            @Override
+            public boolean replace(SubscriptionPermit expected, SubscriptionPermit next, Instant now) {
+                assertEquals(held, expected);
+                assertEquals(held.expiresAt().minusSeconds(1), now);
+                databaseTime.set(held.expiresAt());
+                updated.set(super.replace(expected, next, now));
+                return updated.get();
+            }
+        };
+        var delayed = new OnvifSubscriptionManager(first.events, leases, first.registry, first.writer);
+        var result = delayed.renew(held, Duration.ofSeconds(45));
+        assertEquals(held.expiresAt(), databaseTime.get());
+        assertAll(() -> assertEquals(Optional.empty(), result),
+            () -> assertFalse(updated.get()), () -> assertEquals(held, storedLease()));
+        assertEquals(held.generation() + 1, active(second).generation());
+    }
+
+    private OnvifSubscriptionManager beforeCommit(Runnable delay) {
+        var store = new DeviceEventStore(first.db) {
+            @Override
+            public <T> T executeInNewWriteTransaction(Supplier<T> work) {
+                return super.executeInNewWriteTransaction(() -> {
+                    TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                        @Override
+                        public void beforeCommit(boolean readOnly) {
+                            delay.run();
+                        }
+                    });
+                    return work.get();
+                });
+            }
+        };
+        return new OnvifSubscriptionManager(store, first.leases, first.registry, first.writer);
+    }
+
+    private OnvifSubscriptionManager expireAtCommit(SubscriptionPermit held, State state, Instant deadline) {
+        databaseTime.set(deadline.minusSeconds(1));
+        return beforeCommit(() -> {
+            var written = storedLease();
+            assertEquals(held.version() + 1, written.version());
+            assertEquals(state, written.state());
+            databaseTime.set(deadline);
+        });
+    }
+
+    @Test
+    void renewalCannotReviveAnOwnerExpiringBeforeCommit() {
+        var held = active(first);
+        var delayed = expireAtCommit(held, State.ACTIVE, held.expiresAt());
+        var result = delayed.renew(held, Duration.ofSeconds(45));
+        assertEquals(held.expiresAt(), databaseTime.get());
+        assertTrue(result.isEmpty());
+        assertEquals(held, storedLease());
+        stale(ingest(first, held, "one", 1));
+        var next = active(second);
+        assertEquals(held.generation() + 1, next.generation());
+        assertTrue(first.owner.renew(held, TTL).isEmpty());
+        assertTrue(first.owner.interrupt(held, DeviceEventGapReasonEnum.OFFLINE).isEmpty());
+        assertEquals(next, storedLease());
+        stale(ingest(first, held, "one", 1));
+        for (String table : List.of("tb_event_source_state", "tb_event", "tb_event_signal")) {
+            assertEquals(0, count(table));
+        }
+        assertEquals(0, published.get());
+        assertEquals(Status.ACCEPTED, ingest(second, next, "one", 1).status());
+        assertEquals(1, published.get());
+    }
+
+    @Test
+    void renewalCannotReturnAnAlreadyExpiredShorterLease() {
+        var held = active(first);
+        var delayed = expireAtCommit(held, State.ACTIVE, START.plusSeconds(1));
+        assertTrue(delayed.renew(held, Duration.ofSeconds(1)).isEmpty());
+        assertEquals(held, storedLease());
+        assertTrue(first.owner.current(held));
+        assertTrue(second.owner.claim(device, POLICY, TTL).isEmpty());
+    }
+
+    @Test
+    void activationCannotExtendAStartingLeaseAcrossItsDeadline() {
+        var token = first.owner.claim(device, POLICY, TTL).orElseThrow();
+        var starting = first.owner.advance(token, 1, true).orElseThrow();
+        var delayed = expireAtCommit(starting, State.ACTIVE, starting.expiresAt());
+        assertTrue(delayed.activate(starting, 1, TTL).isEmpty());
+        assertEquals(starting, storedLease());
+        assertEquals(starting.generation() + 1, active(second).generation());
+    }
+
+    @Test
+    void interruptionCannotOverrideTheTakeoverReasonAfterExpiry() {
+        var held = active(first);
+        var delayed = expireAtCommit(held, State.GAPPING, held.expiresAt());
+        assertTrue(delayed.interrupt(held, DeviceEventGapReasonEnum.OFFLINE).isEmpty());
+        assertEquals(held, storedLease());
+        var takeover = second.owner.claim(device, POLICY, TTL).orElseThrow();
+        assertEquals(DeviceEventGapReasonEnum.SUBSCRIPTION_LOST, takeover.gapReason());
+    }
+
+    @Test
+    void expiredGapOwnerCannotStartOrReleaseAtCommit() {
+        for (boolean start : List.of(true, false)) {
+            var held = first.owner.claim(device, POLICY, TTL).orElseThrow();
+            var delayed = expireAtCommit(held, start ? State.STARTING : State.RELEASED, held.expiresAt());
+            assertTrue(delayed.advance(held, 1, start).isEmpty());
+            assertEquals(held, storedLease());
+        }
+        assertEquals(1, second.owner.recoverExpired(1, 1, TTL));
+    }
+
+    @Test
+    void claimExpiringAtCommitLeavesNoOwnerAndReportsStandby() {
+        var delayed = beforeCommit(() -> databaseTime.set(storedLease().expiresAt()));
+        var result = delayed.claimForCollection(device, POLICY, TTL);
+        assertFalse(result.configurationMismatch());
+        assertTrue(result.permit().isEmpty());
+        assertEquals(0, count("tb_event_subscription_lease"));
+        assertEquals(1, active(second).generation());
+    }
+
+    @Test
+    void renewalPropagatesUnrelatedCommitFailures() {
+        var held = active(first);
+        var failure = new IllegalStateException("commit failed");
+        var delayed = beforeCommit(() -> {
+            assertEquals(held.version() + 1, storedLease().version());
+            throw failure;
+        });
+        assertSame(failure, assertThrows(IllegalStateException.class, () -> delayed.renew(held, TTL)));
+        assertEquals(held, storedLease());
+    }
+
+    @Test
+    void expiredRecoveryAttemptLeavesThePreviousGenerationUntouched() {
+        var old = active(second);
+        databaseTime.set(old.expiresAt());
+        var delayed = beforeCommit(() -> databaseTime.set(storedLease().expiresAt()));
+        assertEquals(0, delayed.recoverExpired(1, 1, TTL));
+        assertEquals(old, storedLease());
+        assertEquals(1, first.owner.recoverExpired(1, 1, TTL));
+        assertEquals(old.generation() + 1, storedLease().generation());
+    }
+
+    @Test
+    void partialDrainCannotReportAStillHeldLeaseAtItsDeadline() {
+        var active = active(first);
+        assertEquals(Status.ACCEPTED, ingest(first, active, "one", 1).status());
+        assertEquals(Status.ACCEPTED, ingest(first, active, "two", 1).status());
+        var closing = first.owner.interrupt(active, DeviceEventGapReasonEnum.OFFLINE).orElseThrow();
+        var delayed = beforeCommit(() -> databaseTime.set(closing.expiresAt()));
+        assertTrue(delayed.advance(closing, 1, false).isEmpty());
+        assertEquals(closing, storedLease());
+        assertEquals(1, count("tb_event WHERE status='UNKNOWN'"));
+        assertEquals(1, second.owner.recoverExpired(1, 1, TTL));
+        assertEquals(2, count("tb_event WHERE status='UNKNOWN' AND revision=2 AND ended_at IS NULL"));
     }
 
     @Test

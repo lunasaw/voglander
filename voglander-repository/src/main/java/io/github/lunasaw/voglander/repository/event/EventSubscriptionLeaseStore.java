@@ -104,6 +104,7 @@ public class EventSubscriptionLeaseStore {
                     || next.generation() != expected.generation() && !deletion) {
             return false;
         }
+        // Preserve the requested operation, but test its deadline against the clock at the write.
         String condition = takeover ? " AND (lease_state='RELEASED' OR lease_until<=?)" : " AND lease_until>?";
         return jdbc.update("""
             UPDATE tb_event_subscription_lease
@@ -115,7 +116,7 @@ public class EventSubscriptionLeaseStore {
             UTC.format(next.expiresAt()), next.state().name(), next.topicMask(), reason(next), UTC.format(now),
             expected.siteId(), expected.registrationId(), expected.deviceId(), expected.holderNodeId(),
             expected.generation(), expected.version(), expected.authVersion(), UTC.format(expected.expiresAt()),
-            expected.state().name(), expected.policyDigest(), UTC.format(now)) == 1;
+            expected.state().name(), expected.policyDigest(), UTC.format(databaseNow())) == 1;
     }
 
     private static String reason(SubscriptionPermit value) {

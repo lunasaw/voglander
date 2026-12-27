@@ -111,7 +111,7 @@ final class OnvifPullPointAdapter implements OnvifPullPoint {
         final OnvifRegistry.Camera camera;
         final URI device;
         final OnvifCredentialBook.Trust trust;
-        final OnvifPresence.Observation observation;
+        volatile OnvifPresence.Observation observation;
         final String rule;
 
         Binding(Target target, OnvifRegistry.Camera camera, URI device, OnvifCredentialBook.Trust trust, String rule) {
@@ -157,6 +157,7 @@ final class OnvifPullPointAdapter implements OnvifPullPoint {
         private String cameraName;
         private EventClient.EventProperties properties;
         private EventClient.Subscription active;
+        private boolean synchronizedOnce;
         private boolean closed;
 
         private BoundSession(Binding binding, URI endpoint) {
@@ -199,7 +200,14 @@ final class OnvifPullPointAdapter implements OnvifPullPoint {
         }
 
         @Override public void synchronize() throws IOException, InterruptedException {
+            // Initial synchronization belongs to open(). A later property gap reuses the remote
+            // PullPoint, but probes already in flight must stay with the previous observation.
+            if (synchronizedOnce) {
+                var next = new OnvifPresence.Observation(binding.camera);
+                if (presence.replaceAfterGap(binding.observation, next)) binding.observation = next;
+            }
             client.setSynchronizationPoint(active, checkedAuth());
+            synchronizedOnce = true;
         }
 
         @Override public Batch pull(Duration wait, int limit) throws IOException, InterruptedException {

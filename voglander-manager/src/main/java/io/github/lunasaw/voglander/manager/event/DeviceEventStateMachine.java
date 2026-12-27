@@ -54,6 +54,26 @@ public class DeviceEventStateMachine {
                 stateVersion, captureEpoch, holder, next.generation());
         }
 
+        boolean currentFor(SubscriptionPermit permit, EventSourceStateRow source) {
+            return permit != null && source != null && nextGeneration == permit.generation()
+                && holder.equals(permit.holderNodeId()) && fingerprint.equals(source.sourceFingerprint())
+                && stateVersion == source.stateVersion() && captureEpoch == source.captureEpoch();
+        }
+
+        boolean conflictsWith(ValidatedSignal incoming) {
+            return dedupKey.equals(incoming.dedupKey())
+                && (incoming.signalType() != DeviceSignalTypeEnum.INACTIVE
+                    || !Objects.equals(correlationKey, incoming.correlationKey())
+                    || !Objects.equals(sequence, incoming.sourceSequence())
+                    || !Objects.equals(sequenceScope, incoming.sequenceScope())
+                    || !Objects.equals(occurredAt, incoming.occurredAt()));
+        }
+
+        MissedRecovery afterObservation() {
+            return new MissedRecovery(fingerprint, dedupKey, correlationKey, sequence, sequenceScope, occurredAt,
+                Math.incrementExact(stateVersion), captureEpoch, holder, nextGeneration);
+        }
+
         @Override
         public String toString() {
             return "MissedRecovery[redacted]";
@@ -420,21 +440,50 @@ public class DeviceEventStateMachine {
                    next.sequence(), next.sequenceScope(), next.occurredAt()) == OrderComparison.NEWER);
     }
 
+    // A reliable counter can order an observation, but cannot supply an on1-time notification key.
+    // In particular the event being closed may be a historical A, not the currently active B.
+    boolean invalidTimeKey(ValidatedSignal sig, EventRow active, List<EventRow> correlated) {
+        if (sig.dedupStrategy() != DeviceEventDedupStrategyEnum.ON1_TIME) {
+            return false;
+        }
+        EventRow target = sig.signalType() == DeviceSignalTypeEnum.SNAPSHOT ? active
+            : correlated.stream().filter(e -> DeviceEventStatusEnum.UNKNOWN.name().equals(e.status()))
+                .findFirst().orElse(active);
+        return sig.occurredAt() == null || target != null && rolledBack(target, sig.occurredAt());
+    }
+
+    private boolean couldRecover(EventSourceStateRow source, EventRow active, MissedRecovery lost) {
+        return active != null && DeviceEventStatusEnum.ACTIVE.name().equals(active.status())
+            && CONTINUITY_LIVE.equals(source.continuity()) && lost.captureEpoch() == source.captureEpoch()
+            && Objects.equals(active.correlationKey(), lost.correlationKey())
+            && (!DeviceEventDedupStrategyEnum.ON1_TIME.wireValue().equals(source.dedupStrategy())
+                || lost.occurredAt() != null && !rolledBack(active, lost.occurredAt()))
+            && advancesLiveOrder(source, active, new ObservationOrder(lost.sequence(), lost.sequenceScope(), lost.occurredAt()));
+    }
+
+    /** Transfer evidence only over one known transition, never across an unseen write or another movement. */
+    boolean remainsUnresolved(EventSourceStateRow source, EventRow active, TransitionPlan plan, MissedRecovery lost) {
+        if (!couldRecover(source, active, lost) || plan.nextSource().stateVersion() != lost.stateVersion() + 1) {
+            return false;
+        }
+        EventRow changed = plan.nextEvent();
+        EventRow nextActive = changed != null && changed.eventId().equals(active.eventId()) ? changed : active;
+        return couldRecover(plan.nextSource(), nextActive, lost);
+    }
+
     /** A newer synchronization can establish a loss, but can never stand in for the missing end. */
     boolean confirmsLoss(ValidatedSignal snapshot, EventSourceStateRow source, EventRow active, MissedRecovery lost) {
         if (snapshot.protocol() != DeviceEventProtocolEnum.ONVIF || snapshot.signalType() != DeviceSignalTypeEnum.SNAPSHOT
                 || !Boolean.FALSE.equals(snapshot.active()) || active == null || source == null
                 || staleSequence(snapshot.retainedSequence(), snapshot.sourceSequence())
-                || !CONTINUITY_LIVE.equals(source.continuity()) || source.stateVersion() != lost.stateVersion()
-                || source.captureEpoch() != snapshot.captureEpoch() || source.captureEpoch() != lost.captureEpoch()
-                || !snapshot.sourceFingerprint().equals(lost.fingerprint())
-                || !Objects.equals(active.correlationKey(), lost.correlationKey())
+                || source.stateVersion() != lost.stateVersion() || source.captureEpoch() != snapshot.captureEpoch()
+                || !snapshot.sourceFingerprint().equals(lost.fingerprint()) || lost.dedupKey().equals(snapshot.dedupKey())
                 || snapshot.correlationKey() != null && !snapshot.correlationKey().equals(active.correlationKey())) {
             return false;
         }
         // These comparisons are not transitive across counter scopes. Check both inputs
         // independently, then prove that the snapshot follows the discarded recovery.
-        return advancesLiveOrder(source, active, new ObservationOrder(lost.sequence(), lost.sequenceScope(), lost.occurredAt()))
+        return couldRecover(source, active, lost)
             && advancesLiveOrder(source, active,
                 new ObservationOrder(snapshot.sourceSequence(), snapshot.sequenceScope(), snapshot.occurredAt()))
             && compareAgainstWatermark(lost.sequence(), lost.sequenceScope(), lost.occurredAt(),
@@ -794,10 +843,13 @@ public class DeviceEventStateMachine {
                     sig.receivedAt()
                 );
             } else {
-                // E20: No other active event B. Set baseline_active = 0, advance source watermark only if newer (never regress!).
+                // An old movement can end behind a newer LIVE synchronization. Preserve its baseline
+                // together with its watermark, or a repeated true would fabricate a fresh activation.
                 boolean shouldAdvanceWatermark = advancesSource(existingSource, sig, endOutcome.effectiveOrderAt());
+                int baseline = !shouldAdvanceWatermark && CONTINUITY_LIVE.equals(existingSource.continuity())
+                    && Integer.valueOf(1).equals(existingSource.baselineActive()) ? 1 : 0;
                 nextSource = buildLiveSource(
-                    sig, existingSource, existingSource.sourceId(), 0,
+                    sig, existingSource, existingSource.sourceId(), baseline,
                     shouldAdvanceWatermark ? sig.sourceSequence() : existingSource.lastSequence(),
                     shouldAdvanceWatermark ? sig.sequenceScope() : existingSource.sequenceScope(),
                     shouldAdvanceWatermark ? endOutcome.effectiveOrderAt() : existingSource.lastOrderAt()
@@ -1042,15 +1094,16 @@ public class DeviceEventStateMachine {
         String warningReason
     ) {}
 
+    private static boolean rolledBack(EventRow event, String incomingOccurredAt) {
+        return event.occurredAt() != null && incomingOccurredAt.compareTo(event.occurredAt()) < 0
+            || event.lastObservedAt() != null && incomingOccurredAt.compareTo(event.lastObservedAt()) < 0;
+    }
+
     private static TimeAdvance computeActiveTimeAdvance(EventRow event, String incomingOccurredAt) {
         if (incomingOccurredAt == null) {
             return new TimeAdvance(event.lastObservedAt(), false, null, null, null);
         }
-        boolean rolledBackBeforeOccurred = event.occurredAt() != null
-            && incomingOccurredAt.compareTo(event.occurredAt()) < 0;
-        boolean rolledBackBeforeObserved = event.lastObservedAt() != null
-            && incomingOccurredAt.compareTo(event.lastObservedAt()) < 0;
-        if (rolledBackBeforeOccurred || rolledBackBeforeObserved) {
+        if (rolledBack(event, incomingOccurredAt)) {
             return new TimeAdvance(
                 event.lastObservedAt(), false, null,
                 DeviceEventDiagnosticCode.UNTRUSTED_DEVICE_TIME,
@@ -1075,11 +1128,7 @@ public class DeviceEventStateMachine {
         if (incomingOccurredAt == null) {
             return new EndTimeOutcome(event.lastObservedAt(), null, null, null, null);
         }
-        boolean rolledBackBeforeOccurred = event.occurredAt() != null
-            && incomingOccurredAt.compareTo(event.occurredAt()) < 0;
-        boolean rolledBackBeforeObserved = event.lastObservedAt() != null
-            && incomingOccurredAt.compareTo(event.lastObservedAt()) < 0;
-        if (rolledBackBeforeOccurred || rolledBackBeforeObserved) {
+        if (rolledBack(event, incomingOccurredAt)) {
             return new EndTimeOutcome(
                 event.lastObservedAt(), null, null,
                 DeviceEventDiagnosticCode.UNTRUSTED_DEVICE_TIME,

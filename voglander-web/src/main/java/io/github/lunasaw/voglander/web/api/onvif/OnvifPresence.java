@@ -75,6 +75,13 @@ class OnvifPresence {
         observations.put(observation.camera.id(), observation);
     }
 
+    /** Serialize the handoff with probe completion. A confirmed interruption must still drain this session. */
+    boolean replaceAfterGap(Observation previous, Observation next) {
+        synchronized (samples) {
+            return previous.interruption() == null && observations.replace(previous.camera.id(), previous, next);
+        }
+    }
+
     void unwatch(Observation observation) {
         observations.remove(observation.camera.id(), observation);
     }
