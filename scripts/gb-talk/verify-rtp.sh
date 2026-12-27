@@ -4,7 +4,7 @@ cd "$(dirname "$0")/../.."
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 pkg=io.github.lunasaw.voglander.intergration.wrapper.gb28181.talk
-javac --release 17 -d "$tmp" "voglander-integration/src/main/java/${pkg//./\/}/GbTalkRtp.java" scripts/gb-talk/RtpToneProbe.java
+javac --release 17 -d "$tmp" "voglander-integration/src/main/java/${pkg//.//}/GbTalkRtp.java" scripts/gb-talk/RtpToneProbe.java
 java -cp "$tmp" "$pkg.RtpToneProbe" "$tmp/audio.alaw"
 ffmpeg -nostdin -v error -f alaw -ar 8000 -ac 1 -i "$tmp/audio.alaw" -f s16le "$tmp/audio.pcm"
 python3 - "$tmp/audio.pcm" <<'PY'

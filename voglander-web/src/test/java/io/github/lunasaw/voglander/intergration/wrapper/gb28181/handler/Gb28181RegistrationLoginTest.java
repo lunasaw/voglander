@@ -47,6 +47,7 @@ import com.baomidou.mybatisplus.core.MybatisSqlSessionFactoryBuilder;
 import com.luna.common.dto.ResultDTOUtils;
 
 import io.github.lunasaw.gb28181.common.entity.notify.DeviceAlarmNotify;
+import io.github.lunasaw.gb28181.common.entity.response.DeviceInfo;
 import io.github.lunasaw.gbproxy.server.api.ingress.GbAlarmReceipt;
 import io.github.lunasaw.gbproxy.server.api.ingress.GbRegistrationSession;
 import io.github.lunasaw.gbproxy.server.transmit.request.register.RegisterInfo;
@@ -373,6 +374,43 @@ class Gb28181RegistrationLoginTest {
         gateway.onDeviceRegister(DEVICE, register(OTHER), other);
         assertNull(other.lookup);
         assertOwnerUnchanged(original, current);
+    }
+
+    @Test
+    void deviceInfoFillsBlankNameButPreservesOperatorEdits() {
+        gateway.onDeviceRegister(DEVICE, register(PEER));
+        DeviceInfo report = new DeviceInfo();
+        report.setResult("OK");
+        report.setDeviceName("  Gate camera  ");
+        gateway.onDeviceInfoResponse(DEVICE, "101", report);
+        var first = devices.getByDeviceId(DEVICE);
+        assertEquals("Gate camera", first.getName());
+        assertNotNull(first.getExtendInfo().getDeviceInfo());
+
+        var edit = new DeviceDTO();
+        edit.setName("Local alias");
+        devices.updateById(first.getId(), edit);
+        gateway.onDeviceRegister(DEVICE, register(PEER));
+        report.setDeviceName("Updated camera");
+        gateway.onDeviceInfoResponse(DEVICE, "102", report);
+        var updated = devices.getByDeviceId(DEVICE);
+        assertEquals("Local alias", updated.getName());
+        assertTrue(updated.getExtendInfo().getDeviceInfo().contains("Updated camera"));
+    }
+
+    @Test
+    void ignoresMissingOrRejectedReportedName() {
+        gateway.onDeviceRegister(DEVICE, register(PEER));
+        String original = devices.getByDeviceId(DEVICE).getName();
+        DeviceInfo report = new DeviceInfo();
+        report.setResult("ERROR");
+        report.setDeviceName("Not accepted");
+        gateway.onDeviceInfoResponse(DEVICE, "103", report);
+        assertEquals(original, devices.getByDeviceId(DEVICE).getName());
+        report.setResult("OK");
+        report.setDeviceName("  ");
+        gateway.onDeviceInfoResponse(DEVICE, "104", report);
+        assertEquals(original, devices.getByDeviceId(DEVICE).getName());
     }
 
     @Test

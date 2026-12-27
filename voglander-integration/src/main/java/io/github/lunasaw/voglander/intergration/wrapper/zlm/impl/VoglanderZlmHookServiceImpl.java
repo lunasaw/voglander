@@ -264,7 +264,7 @@ public class VoglanderZlmHookServiceImpl extends AbstractZlmHookService {
     @Override
     public void onServerStarted(ServerNodeConfig param, HttpServletRequest request) {
         if (isStockNode(param.getGeneralMediaServerId())) return;
-        log.info("ZLM服务器启动回调 - 服务器配置: {}", param);
+        log.info("ZLM服务器启动回调 - 服务器ID: {}", param.getGeneralMediaServerId());
 
         try {
             // 从ServerNodeConfig中获取节点信息

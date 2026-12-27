@@ -78,7 +78,7 @@ def run(a):
         if not re.fullmatch(r"\d{20}", value): raise ValueError("Expected isolated fixture GB IDs")
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as signaling, socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as audio:
         signaling.bind((host, a.sip_port))
-        audio.bind((host, 0))
+        audio.bind((host, a.audio_port))
         local_port, media_port = signaling.getsockname()[1], audio.getsockname()[1]
         contact = f"<sip:{a.device}@{host}:{local_port}>"
         origin = f"<sip:{a.device}@{host}>;tag={tag()}"
@@ -265,6 +265,7 @@ if __name__ == "__main__":
     p.add_argument("--platform", default="34020000002000000001")
     p.add_argument("--platform-port", type=int, default=5060)
     p.add_argument("--sip-port", type=int, default=0)
+    p.add_argument("--audio-port", type=int, default=0)
     p.add_argument("--duration", type=int, default=120)
     p.add_argument("--zlm-port", type=int, default=0)
     args = p.parse_args()

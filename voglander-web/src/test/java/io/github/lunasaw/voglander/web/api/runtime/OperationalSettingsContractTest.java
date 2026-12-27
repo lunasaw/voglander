@@ -38,6 +38,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -151,20 +152,31 @@ class OperationalSettingsContractTest extends WorkflowReplay {
     }
 
     @Test
+    void sipPasswordEditsWithoutJwtUseTheNormalSaveAndReadback(@TempDir Path root) throws Exception {
+        // The original no-key request now follows the successful save contract, including readback.
+        vars.put("sipFirst", vars.get("sipNoKey"));
+        assertEquals(expand(cases.at("/9147991/2/body").asText()), expand(cases.at("/9147961/2/body").asText()));
+        var file = root.resolve("no-key");
+        run(sip(file, "", false), 9147961);
+        assertEquals(PosixFilePermissions.fromString("rw-------"), Files.getPosixFilePermissions(file));
+        assertTrue(Files.readAllLines(file).get(5).equals("plain:" + vars.get("sipNext")));
+        run(sip(file, "", true), 9147977);
+        assertEquals(cases.get("9147961").size() + cases.get("9147977").size(), calls.size());
+    }
+
+    @Test
     void sipRevisionRotationRestartAndDamageRecovery(@TempDir Path root) throws Exception {
         var file = root.resolve("sip");
         run(sip(file, storageKey, false), 9147958, 9147959, 9147960, 9147961);
         byte[] saved = Files.readAllBytes(file);
-        assertFalse(Files.readString(file).contains(vars.get("sipNext")));
+        assertTrue(Files.readAllLines(file).get(5).equals("plain:" + vars.get("sipNext")));
         run(sip(file, storageKey, true), 9147977);
         Files.writeString(file, "invalid");
         run(sip(file, storageKey, true), 9147982);
         assertEquals("invalid", Files.readString(file));
         Files.write(file, saved);
         run(sip(file, storageKey, true), 9147984);
-        run(sip(root.resolve("no-key"), "", false), 9147991);
-        assertFalse(Files.exists(root.resolve("no-key")));
-        assertEquals(75, calls.size());
+        assertEquals(69, calls.size());
     }
 
     private List<?> maps(Path file, String key) {

@@ -26,13 +26,13 @@ public class SipBusinessSettingsBootstrap implements EnvironmentPostProcessor, O
         int commandPort = env.getProperty("sip.client.port", Integer.class, 5061);
         var stored = SipBusinessSettings.readStored(path);
         if (env.getProperty("voglander.business-settings.bootstrap-sip-password", Boolean.class, false)
-            && existingPassword.isBlank() && stored.map(s -> s.sealed().isEmpty()).orElse(true)) {
+            && existingPassword.isBlank() && stored.map(s -> s.storedPassword().isEmpty()).orElse(true)) {
             String host = env.getProperty("voglander.external-simulator.server-host", "127.0.0.1");
             int port = env.getProperty("sip.server.port", Integer.class, 5060);
             String id = env.getProperty("sip.server.server-id",
                 env.getProperty("sip.server.serverId", "34020000002000000001"));
             String device = env.getProperty("voglander.external-simulator.device-id", "34020000001320000321");
-            var settings = new SipBusinessSettings(path.toString(), env.getProperty("VOG_JWT_SECRET", ""),
+            var settings = new SipBusinessSettings(path.toString(), "",
                 host, port, id, device, existingPassword, "0", commandPort);
             var current = settings.read();
             byte[] entropy = new byte[24];
@@ -52,9 +52,9 @@ public class SipBusinessSettingsBootstrap implements EnvironmentPostProcessor, O
             // Advertised/bind addresses are deliberately not changed by editing the client route.
             values.put("voglander.external-simulator.server-host", saved.host());
             values.put("voglander.business-settings.effective-sip-revision", saved.revision());
-            if (!saved.sealed().isEmpty()) {
+            if (!saved.storedPassword().isEmpty()) {
                 values.put("sip.server.password",
-                    SipBusinessSettings.crypt(saved.sealed(), env.getProperty("VOG_JWT_SECRET", ""), false));
+                    SipBusinessSettings.readPassword(saved.storedPassword(), env.getProperty("VOG_JWT_SECRET", "")));
             }
             env.getPropertySources().addFirst(new MapPropertySource("approvedGb28181BusinessSettings", values));
         });

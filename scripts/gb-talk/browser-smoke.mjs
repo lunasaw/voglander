@@ -9,7 +9,7 @@ const env = process.env;
 const fixture = env.GB_TALK_EVENTS;
 const dist = path.resolve(env.VOG_FRONTEND_DIST);
 const output = path.resolve(env.GB_TALK_EVIDENCE);
-const target = 'http://127.0.0.1:18181';
+const target = 'http://127.0.0.1:28781';
 const deviceId = '34020000001320000091';
 const channelId = '34020000001320000092';
 const { chromium } = createRequire(path.resolve(env.VOG_PLAYWRIGHT, 'package.json'))('playwright');
@@ -34,7 +34,7 @@ const proxy = createServer((req,res) => {
   res.setHeader('Content-Type', mime[path.extname(file)] ?? 'application/octet-stream');
   createReadStream(file).on('error', () => { if (!res.headersSent) res.statusCode = 404; res.end(); }).pipe(res);
 });
-await new Promise(resolve => proxy.listen(18182, '127.0.0.1', resolve));
+await new Promise(resolve => proxy.listen(28782, '127.0.0.1', resolve));
 const site = `http://127.0.0.1:${proxy.address().port}`;
 const browser = await chromium.launch({ executablePath: env.CHROME, args: [
   '--no-sandbox', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream',
@@ -78,7 +78,7 @@ async function api(endpoint, method = 'GET', data) {
 try {
   await page.route('**/*', route => {
     const u = new URL(route.request().url());
-    if (['http:', 'https:'].includes(u.protocol) && u.origin !== site && u.origin !== target && u.origin !== "http://127.0.0.1:18082")
+    if (['http:', 'https:'].includes(u.protocol) && u.origin !== site && u.origin !== target && u.origin !== "http://127.0.0.1:28783")
       return route.abort();
     return route.continue();
   });
@@ -94,7 +94,7 @@ try {
     method: 'POST', signal: AbortSignal.timeout(4000),
     headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
     body: JSON.stringify({ serverId: 'zlm-lab', name: 'Talk fixture media',
-      host: 'http://127.0.0.1:18082', secret: 'voglander-local-lab', enabled: true, hookEnabled: true, weight: 1 }),
+      host: 'http://127.0.0.1:28783', secret: env.GB_TALK_ZLM_SECRET, enabled: true, hookEnabled: true, weight: 1 }),
   });
   const nodeResult = await node.json();
   assert.equal(nodeResult.code, 0, nodeResult.msg);

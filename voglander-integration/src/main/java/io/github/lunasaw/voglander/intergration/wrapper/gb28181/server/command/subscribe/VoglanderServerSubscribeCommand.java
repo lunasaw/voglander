@@ -2,11 +2,16 @@ package io.github.lunasaw.voglander.intergration.wrapper.gb28181.server.command.
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
+
+import javax.sip.DialogState;
+import javax.sip.address.SipURI;
 
 import org.springframework.stereotype.Component;
 
 import com.luna.common.dto.ResultDTO;
 
+import io.github.lunasaw.sip.common.transmit.DialogRegistry;
 import io.github.lunasaw.voglander.common.constant.device.SubscriptionConstant;
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.command.Gb28181CommandType;
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.server.command.AbstractVoglanderServerCommand;
@@ -88,6 +93,19 @@ public class VoglanderServerSubscribeCommand extends AbstractVoglanderServerComm
         payload.put("callId", callId);
         payload.put("expires", expires);
         return dispatchEnvelopeWithCallId(Gb28181CommandType.SUBSCRIBE_REFRESH.type(), callId, payload);
+    }
+
+    /** 重新注册时只回收本机仍有效且属于此设备的订阅，不触及其他媒体对话。 */
+    public boolean ownsSubscription(String deviceId, String callId) {
+        var entry = DialogRegistry.getEntry(callId);
+        if (entry == null || !DialogRegistry.KIND_SUBSCRIBE.equals(entry.getKind())
+            || entry.getExpiresAtMs() <= System.currentTimeMillis()) {
+            return false;
+        }
+        var dialog = entry.getDialog();
+        var peer = dialog.getRemoteParty();
+        return dialog.getState() == DialogState.CONFIRMED && peer != null
+            && peer.getURI() instanceof SipURI target && Objects.equals(deviceId, target.getUser());
     }
 
     /**

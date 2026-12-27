@@ -28,6 +28,7 @@ import com.alibaba.fastjson2.JSON;
 import io.github.lunasaw.voglander.common.constant.media.MediaSessionConstant;
 import io.github.lunasaw.voglander.common.exception.ServiceException;
 import io.github.lunasaw.voglander.common.exception.ServiceExceptionEnum;
+import io.github.lunasaw.voglander.intergration.wrapper.zlm.embedded.EmbeddedZlmProcess;
 import io.github.lunasaw.voglander.manager.domaon.dto.MediaSessionDTO;
 import io.github.lunasaw.voglander.manager.domaon.media.MediaEstablishmentRecovery;
 import io.github.lunasaw.voglander.manager.domaon.media.MediaEstablishmentRecovery.Attempt;
@@ -114,6 +115,8 @@ public class MediaPlayServiceImpl implements CaptureReferences.Source, Recording
     private io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.managed.ManagedSettings managedSettings;
     @Autowired(required = false)
     private CloudRecordingService cloudRecordingService;
+    @Autowired(required = false)
+    private EmbeddedZlmProcess embeddedZlm;
 
     @Autowired
     private CaptureReferences captureReferences;
@@ -1130,7 +1133,7 @@ public class MediaPlayServiceImpl implements CaptureReferences.Source, Recording
             mediaReq.setStream(streamId);
             ServerResponse<PlayUrl> resp = ZlmRestService.getPlaybackUrls(node.getHost(), node.getSecret(), mediaReq);
             if (resp != null && resp.getCode() != null && resp.getCode() == 0) {
-                return resp.getData();
+                return embeddedZlm == null ? resp.getData() : embeddedZlm.playbackUrls(node.getServerId(), resp.getData());
             }
             log.warn("getPlaybackUrls 返回非成功, streamId={}, resp={}", streamId, resp);
         } catch (Exception e) {
