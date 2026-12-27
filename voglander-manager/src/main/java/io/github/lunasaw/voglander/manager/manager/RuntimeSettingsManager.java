@@ -11,6 +11,7 @@ import io.github.lunasaw.voglander.repository.runtime.RuntimeSettingsStore;
 @Component
 public class RuntimeSettingsManager {
     public enum Definition {
+        EMBEDDED_ZLM_ENABLED(RuntimeSettingsStore.Definition.EMBEDDED_ZLM_ENABLED),
         PYTHON_PLUGIN_MANAGEMENT_ENABLED(RuntimeSettingsStore.Definition.PYTHON_PLUGIN_MANAGEMENT_ENABLED);
 
         private final RuntimeSettingsStore.Definition key;

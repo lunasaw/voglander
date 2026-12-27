@@ -11,6 +11,7 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class RuntimeSettingsStore {
     public enum Definition {
+        EMBEDDED_ZLM_ENABLED("embeddedZlmEnabled"),
         PYTHON_PLUGIN_MANAGEMENT_ENABLED("pythonPluginManagementEnabled");
         private final String id;
         Definition(String id) { this.id = id; }
