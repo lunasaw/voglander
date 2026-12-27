@@ -4,6 +4,8 @@
 
 [项目强制约束](../../AGENTS.md) · [架构总览](../architecture/overview.md) · [开发及交付流程](workflow.md) · [治理自审](governance-review.md)
 
+[国标模拟器与内置媒体联调工作站的固定端口及启动命令](gb-local-integration.md)
+
 后端日常验收按[接口契约测试](workflow.md#后端独立验收)使用 Mock 数据。只有用户明确要求真实验收时才读对应环境步骤，全量另需明确要求。交付、菜单和历史指南沿用这一范围。
 
 **先保留现有外部行为。** 新代码执行专项规则，旧实现先固定契约再逐个迁移。修复若影响已有调用者，停止该项行为变更并记录差异。MUST 强制，MUST NOT 禁止，SHOULD 推荐，MAY 按场景选用。

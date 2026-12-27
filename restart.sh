@@ -14,6 +14,12 @@ SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 # 所有相对路径统一以仓库根目录解析，避免从其他目录调用脚本时路径漂移。
 cd "$SCRIPT_DIR" || exit 1
 
+# 仅在本仓库已安装国标联调包时复用验证过的程序和端口，避免另起一个 8181 实例。
+# 联调包单独构建，见 docs/development/gb-local-integration.md。
+if [[ -d "$SCRIPT_DIR/.gb-local" ]]; then
+    exec python3 -B "$SCRIPT_DIR/scripts/gb-local.py" restart vog
+fi
+
 is_running() {
     local pid=$1
     local state
