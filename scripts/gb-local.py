@@ -27,6 +27,8 @@ JDK = Path(os.environ.get("GB_JAVA_HOME", "/Library/Java/JavaVirtualMachines/zul
 VOG_PORT, SIP_SERVER, SIP_CLIENT = 19818, 19060, 19061
 SIM_PORT, WEB_PORT = 19090, 19666
 SIM_ZLM_HTTP, SIM_ZLM_RTP = 29190, 29191
+BASELINE_SIP, BASELINE_EVIDENCE = 20060, 20061
+BASELINE_ONVIF = range(20010, 20043)
 SIM_LISTENERS = range(20100, 21000)
 SIM_RTP = range(33100, 33164)
 SIM_ZLM_MEDIA = range(33000, 33064)
@@ -35,6 +37,7 @@ SIP_MODULES = ("sip-common", "gb28181-common", "gb28181-client", "gb28181-server
                "gateway-core", "gateway-gb28181", "sip-gateway-spring-boot-starter")
 SERVICES = {
     "vog": (VOG_PORT, VOG, DIST / "app.pid", VOG / "voglander-web/logs/app.log"),
+    "sim-lab": (BASELINE_EVIDENCE, SIM, RUN / "baseline.pid", RUN / "baseline.log"),
     "sim": (SIM_PORT, SIM, RELEASE / "pid", RELEASE.parent / f"integration-logs/{SIM_PORT}.out.log"),
     "web": (WEB_PORT, APP, RUN / "vite.pid", RUN / "vite.log"),
 }
@@ -43,7 +46,8 @@ HTTP = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 PORTS = {
     "vog": ({VOG_PORT, SIP_SERVER, SIP_CLIENT}, {SIP_SERVER, SIP_CLIENT}, ()),
     "vog-zlm": ({21000, 21935, 28000, 28082, 28554}, {21000, 28000}, (range(32000, 32064),)),
-    "sim": ({SIM_PORT}, set(), (SIM_LISTENERS, SIM_RTP)),
+    "sim-lab": ({BASELINE_EVIDENCE, BASELINE_SIP}, {BASELINE_SIP}, ()),
+    "sim": ({SIM_PORT}, set(), (SIM_LISTENERS, SIM_RTP, BASELINE_ONVIF)),
     "sim-zlm": ({SIM_ZLM_HTTP, SIM_ZLM_RTP}, {SIM_ZLM_RTP}, (SIM_ZLM_MEDIA,)),
     "web": ({WEB_PORT}, set(), ()),
 }
@@ -143,11 +147,14 @@ def preflight(key):
         with zipfile.ZipFile(DIST / "voglander.jar") as package:
             package.getinfo("BOOT-INF/classes/embedded-zlm/macos-arm64/MediaServer")
             check_sip_bundle(package.namelist())
-    elif key == "sim":
+    elif key in ("sim", "sim-lab"):
         simulator_preset()
         if not STATE.is_dir():
             raise RuntimeError(f"Missing simulator state at {STATE}")
         classes = RELEASE / "build/target/classes/io/github/lunasaw/devicesimulator"
+        if key == "sim-lab" and (not (classes / "peer/SipLabPeer.class").is_file()
+                                 or not (RELEASE / "fixture.pass").is_file()):
+            raise RuntimeError("Missing the simulator baseline peer or its local fixture")
         if not (classes / "v2/adapter/RtpSockets.class").is_file() or not (JDK / "bin/java").is_file():
             raise RuntimeError("Missing port-aware simulator release or Java 17")
     elif not (WEB / "node_modules/vite/bin/vite.js").is_file() or not shutil.which("node"):
@@ -205,6 +212,10 @@ def stop_owned(pid, port, cwd):
 def command(key):
     env = os.environ.copy()
     if key == "vog":
+        # With simultaneous SIP registrations a deferred read-to-write upgrade can
+        # fail immediately under WAL. Acquire the writer lock at transaction start.
+        env.setdefault("SPRING_DATASOURCE_DYNAMIC_DATASOURCE_MASTER_URL",
+                       "jdbc:sqlite:app.db?journal_mode=WAL&busy_timeout=5000&foreign_keys=on&transaction_mode=IMMEDIATE")
         address = lan_ip() or "127.0.0.1"
         return ["/usr/bin/java", "-jar", str(DIST / "voglander.jar"),
                 "--spring.profiles.active=prod,repo,inte", f"--server.port={VOG_PORT}",
@@ -217,11 +228,23 @@ def command(key):
                 "--server.address=0.0.0.0", f"--local.sip.server.port={SIP_SERVER}",
                 f"--local.sip.client.port={SIP_CLIENT}", "--local.sip.client.domain=127.0.0.1",
                 "--sip.server.listen-ip=0.0.0.0", "--sip.client.listen-ip=0.0.0.0"], env
+    if key == "sim-lab":
+        # The lab peer must run in its own JVM. No baseline identities are sent to Voglander.
+        target = RELEASE / "build/target"
+        return [str(JDK / "bin/java"), "-Xmx256m", "-cp",
+                str(target / "classes") + os.pathsep + str(target / "lib/*"),
+                "io.github.lunasaw.devicesimulator.peer.SipLabPeer", str(BASELINE_SIP), str(BASELINE_EVIDENCE),
+                "34020000002000000001", str(RELEASE / "fixture.pass")], env
     if key == "sim":
         lib = RELEASE / "build/target/lib"
         for name in ("DS_GB_LAB_PORT", "DS_GB_LAB_PORTS", "DS_ZLM_API_URL"):
             env.pop(name, None)
         env.update(simulator_preset())
+        for name in ("DEVICE_SIMULATOR_SIP_DEVICE_PASSWORDS_FILE", "DS_ONVIF_RTSP_MAIN", "DS_ONVIF_RTSP_SUB"):
+            env.pop(name, None)
+        env.update(DS_GB_LAB_PORT=str(BASELINE_SIP), DEVICE_SIMULATOR_SIP_SERVER_ID="34020000002000000001",
+                   DEVICE_SIMULATOR_SIP_PASSWORD_FILE=str(RELEASE / "fixture.pass"),
+                   DS_BASELINE_ONVIF_PORT=str(BASELINE_ONVIF[0]), DS_BASELINE_RTSP_PORT=str(BASELINE_ONVIF[-1]))
         env["DS_V2_CONSOLE_IP"] = lan_ip() or ""
         env.update(DS_STATE_DIR=str(STATE),
                    DS_MEDIA_DECODER="auto", DS_SINGLE_DEMO="1", DS_NATIVE_ENABLED="1",
@@ -240,9 +263,11 @@ def command(key):
 
 
 def healthy(key, port):
-    path = {"vog": "/actuator/health", "sim": "/lab", "web": "/device/list"}[key]
+    path = {"vog": "/actuator/health", "sim": "/lab", "sim-lab": "/api/evidence", "web": "/device/list"}[key]
     try:
         with HTTP.open("http://127.0.0.1:" + str(port) + path, timeout=3) as response:
+            if key == "sim-lab":
+                return json.load(response).get("protocol") == "GB28181"
             if key == "vog":
                 return json.load(response).get("status") == "UP"
             return response.status == 200 and "html" in response.headers.get_content_type()
@@ -284,6 +309,8 @@ def main():
     parser.add_argument("service", nargs="?", default="all", choices=[*SERVICES, "all"])
     opts = parser.parse_args()
     selected = list(SERVICES) if opts.service == "all" else [opts.service]
+    if opts.service == "sim":
+        selected.insert(0, "sim-lab")
     if opts.action != "status":
         for key in selected:
             preflight(key)
