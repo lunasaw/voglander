@@ -10,9 +10,28 @@ final class CascadeRtpRelay {
     private CascadeRtpRelay() {}
 
     static int start(CascadeLiveSource.Stream stream, String peer, int port, String ssrc) {
-        var result = call(stream, "startSendRtp", Map.of(
-            "vhost", stream.vhost(), "app", stream.app(), "stream", stream.stream(),
-            "ssrc", ssrc, "dst_url", peer, "dst_port", port, "is_udp", 1, "use_ps", 1, "pt", 96));
+        return start(stream, peer, port, ssrc, null);
+    }
+
+    static int start(CascadeLiveSource.Stream stream, String peer, int port, String ssrc, String offeredSetup) {
+        // setup 描述的是上级收流端的角色。被动收流时由本端主动连接上级给出的端口。
+        boolean listen = "active".equalsIgnoreCase(offeredSetup);
+        if (offeredSetup != null && !listen && !"passive".equalsIgnoreCase(offeredSetup)) {
+            throw new IllegalArgumentException("Invalid RTP setup");
+        }
+        var args = new java.util.LinkedHashMap<String, Object>();
+        args.put("vhost", stream.vhost());
+        args.put("app", stream.app());
+        args.put("stream", stream.stream());
+        args.put("ssrc", ssrc);
+        args.put("use_ps", 1);
+        args.put("pt", 96);
+        if (!listen) {
+            args.put("dst_url", peer);
+            args.put("dst_port", port);
+            args.put("is_udp", offeredSetup == null ? 1 : 0);
+        }
+        var result = call(stream, listen ? "startSendRtpPassive" : "startSendRtp", args);
         Integer local = result.getInteger("local_port");
         if (local == null || local < 1 || local > 65535) throw new IllegalStateException("Invalid RTP source port");
         return local;

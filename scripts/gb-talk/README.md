@@ -13,7 +13,9 @@
 
 1. 在包含对应 Sip-Proxy 候选实现的本机 Maven 仓库构建 Voglander，构建对应 Vben 前端。不要将候选 JAR 当作 Maven Central 正式版本。
 2. 先跑 `bash scripts/gb-talk/verify-rtp.sh`。使用两个 UDP socket 和 FFmpeg 独立解码验证 50 个 PCMA RTP 包。
-3. 用隔离机器或隔离网络（固定回环端口，不能与在线实例混用）执行：
+3. 在隔离环境执行以下命令。验收脚本使用当前平台的 `/api/v1/health` 探活，直接启动独立的 Redis、SQLite 和国标服务。浏览器阶段从本目录的 `zlm.ini.in` 生成临时媒体配置。脚本退出时清理运行目录，保留验收结果。
+
+本地回环端口 `28781–28792` 依次用于平台、前端、ZLM 的 HTTP、RTMP、RTSP、WebRTC 和 RTP 代理、Redis、平台 SIP 服务端和客户端、模拟设备 SIP 和音频。ZLM 收流使用 `31700–31763`，平台对讲使用 `31764–31779`。这些端口须空闲。
 
 ```bash
 export VOG_JAR=/absolute/path/to/voglander.jar

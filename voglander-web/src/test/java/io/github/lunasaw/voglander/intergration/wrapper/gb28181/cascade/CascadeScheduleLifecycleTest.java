@@ -72,6 +72,8 @@ class CascadeScheduleLifecycleTest {
         setField(platforms, "cascadePlatformService", service);
         setField(controller, "cascadePlatformManager", platforms);
         setField(controller, "cascadeClientScheduler", scheduler);
+        setField(controller, "sipClientProperties",
+            new io.github.lunasaw.voglander.intergration.wrapper.gb28181.config.properties.VoglanderSipClientProperties());
 
         var clock = mock(ScheduledExecutorService.class);
         doAnswer(call -> {

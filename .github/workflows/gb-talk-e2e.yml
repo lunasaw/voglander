@@ -16,7 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 24
     env:
-      SCRIPT_FRONTCOMMIT: 6cde6b09793a903c2cb90a3eabd7dec6e51f0b95
+      SCRIPT_FRONTCOMMIT: a6bcc92d4300bf2825c4da522244e25d16ee0f8b
     steps:
       - uses: actions/checkout@v4
         with:

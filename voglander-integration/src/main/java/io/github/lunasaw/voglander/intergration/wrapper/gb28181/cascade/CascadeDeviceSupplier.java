@@ -3,6 +3,7 @@ package io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade;
 import io.github.lunasaw.sip.common.entity.FromDevice;
 import io.github.lunasaw.sip.common.entity.ToDevice;
 import io.github.lunasaw.voglander.manager.domaon.dto.cascade.CascadePlatformDTO;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 /**
@@ -12,12 +13,15 @@ import org.springframework.stereotype.Component;
 @Component
 public class CascadeDeviceSupplier {
 
+    @Value("${sip.client.domain:}")
+    private String clientDomain;
+
     public FromDevice buildFromDevice(CascadePlatformDTO platform) {
-        FromDevice from = new FromDevice();
-        from.setUserId(platform.getLocalClientId());
-        // localIp/localPort 由 Controller 在 add/enable 时回填保证不为空
-        from.setIp(platform.getLocalIp());
-        from.setPort(platform.getLocalPort() != null ? platform.getLocalPort() : 5061);
+        // 兼容服务启动时直接恢复的存量平台，不能依赖管理端再次点击启用。
+        String ip = CascadeLocalAddress.resolve(platform.getLocalIp(), clientDomain, platform.getPlatformIp());
+        FromDevice from = FromDevice.getInstance(platform.getLocalClientId(), ip,
+            platform.getLocalPort() != null ? platform.getLocalPort() : 5061);
+        from.setAuthenticationUsername(platform.getUsername());
         from.setRealm(extractRealm(platform.getLocalClientId()));
         from.setPassword(platform.getPassword());
         return from;

@@ -57,7 +57,9 @@ class CascadeAlarmNotificationTest extends BaseTest {
         platform.setPlatformPort(19991);
         platform.setLocalIp("127.0.0.1");
         platform.setLocalPort(19992);
-        var savedPlatform = platforms.getById(platforms.add(platform));
+        var platformKey = platforms.add(platform);
+        platforms.updateRegisterStatus(platformKey, 1);
+        var savedPlatform = platforms.getById(platformKey);
 
         var channel = new CascadeChannelDTO();
         channel.setPlatformId(platform.getPlatformId());
@@ -107,7 +109,7 @@ class CascadeAlarmNotificationTest extends BaseTest {
         var from = ArgumentCaptor.forClass(FromDevice.class);
         var to = ArgumentCaptor.forClass(ToDevice.class);
         var body = ArgumentCaptor.forClass(DeviceAlarmNotify.class);
-        sender.verify(() -> ClientCommandSender.sendAlarmNotify(from.capture(), to.capture(), body.capture()));
+        sender.verify(() -> ClientCommandSender.sendSubscribedAlarm(from.capture(), to.capture(), body.capture()));
         sender.verifyNoMoreInteractions();
         assertEquals(platform.getLocalClientId(), from.getValue().getUserId());
         assertEquals(platform.getLocalPort(), from.getValue().getPort());

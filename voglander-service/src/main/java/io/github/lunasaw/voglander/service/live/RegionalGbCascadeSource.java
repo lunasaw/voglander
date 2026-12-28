@@ -23,12 +23,11 @@ public class RegionalGbCascadeSource implements CascadeLiveSource {
             || type.equals(DeviceAgreementEnum.GB28181_NVR.getType()));
     }
 
-    @Override public boolean supports(Integer type, String deviceId) {
-        return supports(type) && admissions.governed(deviceId);
-    }
-
     @Override public Stream acquire(CascadeChannelDTO channel) {
-        return playback.startRegionalGbCascade(request(channel), null, null);
+        var dto = request(channel);
+        return admissions.governed(channel.getLocalDeviceId())
+            ? playback.startRegionalGbCascade(dto, null, null)
+            : playback.startGbCascadeLive(dto);
     }
 
     @Override public boolean routesNativeArchive() { return true; }
@@ -36,9 +35,14 @@ public class RegionalGbCascadeSource implements CascadeLiveSource {
     @Override public boolean supportsNativeArchive(Integer type, String deviceId) { return supports(type); }
 
     @Override public Stream acquireNativeArchive(CascadeChannelDTO channel, Instant start, Instant end) {
-        // The SDK converts the ISO local timestamp as UTC into SDP/NTP.
+        // 无偏移量的字符串按 UTC 解析，保持上级给出的绝对时刻。
         return playback.startGbCascadeArchive(request(channel), LocalDateTime.ofInstant(start, ZoneOffset.UTC).toString(),
             LocalDateTime.ofInstant(end, ZoneOffset.UTC).toString());
+    }
+
+    @Override public Stream acquireNativeArchive(CascadeChannelDTO channel, Instant start, Instant end, ArchiveOptions options) {
+        return playback.startGbCascadeArchive(request(channel), LocalDateTime.ofInstant(start, ZoneOffset.UTC).toString(),
+            LocalDateTime.ofInstant(end, ZoneOffset.UTC).toString(), options);
     }
 
     private static LiveStartDTO request(CascadeChannelDTO channel) {

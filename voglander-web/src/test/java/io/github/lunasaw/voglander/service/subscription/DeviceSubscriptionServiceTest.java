@@ -220,6 +220,50 @@ public class DeviceSubscriptionServiceTest {
     }
 
     @Test
+    public void registrationReplacesOnlySupersededSubscription() {
+        DeviceSubscriptionDTO previous = new DeviceSubscriptionDTO();
+        previous.setDeviceId(DEVICE_ID);
+        previous.setSubType("MOBILE_POSITION");
+        previous.setCallId("old-position");
+        when(subscriptionManager.listEnabledByDevice(DEVICE_ID)).thenReturn(List.of(previous));
+        when(subscribeCommand.subscribeMobilePosition(DEVICE_ID, 5, 3600))
+            .thenReturn(ResultDTOUtils.failure(500, "dispatch failed", null))
+            .thenReturn(ResultDTOUtils.success("old-position"))
+            .thenReturn(ResultDTOUtils.success("new-position"));
+        when(subscribeCommand.ownsSubscription(DEVICE_ID, "old-position")).thenReturn(true);
+        when(subscribeCommand.unsubscribe("old-position")).thenReturn(ResultDTOUtils.success(null));
+
+        service.resubscribeOnRegister(DEVICE_ID);
+        service.resubscribeOnRegister(DEVICE_ID);
+        verify(subscribeCommand, never()).unsubscribe(anyString());
+
+        service.resubscribeOnRegister(DEVICE_ID);
+        verify(subscriptionManager).markActive(DEVICE_ID, SubscriptionConstant.Type.MOBILE_POSITION, "new-position", 3600);
+        verify(subscribeCommand).unsubscribe("old-position");
+        verify(subscribeCommand, never()).unsubscribe("new-position");
+    }
+
+    @Test
+    public void newSubscriptionSurvivesAnExpiredOrUnreachablePreviousDialog() {
+        DeviceSubscriptionDTO previous = new DeviceSubscriptionDTO();
+        previous.setDeviceId(DEVICE_ID);
+        previous.setSubType("ALARM");
+        previous.setCallId("old-alarm");
+        when(subscriptionManager.getByDeviceAndType(DEVICE_ID, SubscriptionConstant.Type.ALARM)).thenReturn(previous);
+        when(deviceManager.getDtoByDeviceId(DEVICE_ID)).thenReturn(onlineDevice());
+        when(subscribeCommand.subscribeAlarm(DEVICE_ID, 3600)).thenReturn(ResultDTOUtils.success("new-alarm"));
+        when(subscribeCommand.ownsSubscription(DEVICE_ID, "old-alarm")).thenReturn(false, true);
+        when(subscribeCommand.unsubscribe("old-alarm")).thenThrow(new IllegalStateException("gone"));
+
+        assertTrue(service.enable(DEVICE_ID, SubscriptionConstant.Type.ALARM));
+        verify(subscribeCommand, never()).unsubscribe(anyString());
+        assertTrue(service.enable(DEVICE_ID, SubscriptionConstant.Type.ALARM));
+        verify(subscribeCommand).unsubscribe("old-alarm");
+        verify(subscriptionManager, times(2)).markActive(DEVICE_ID, SubscriptionConstant.Type.ALARM, "new-alarm", 3600);
+        verify(subscriptionManager, never()).markFailed(DEVICE_ID, SubscriptionConstant.Type.ALARM);
+    }
+
+    @Test
     @DisplayName("refreshExpiring 成功 → markActive；失败 → 回退完整 SUBSCRIBE")
     public void refreshExpiringSuccessAndFallback() {
         DeviceSubscriptionDTO ok = new DeviceSubscriptionDTO();

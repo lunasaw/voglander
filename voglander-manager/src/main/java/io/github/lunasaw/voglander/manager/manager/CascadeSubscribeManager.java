@@ -107,6 +107,21 @@ public class CascadeSubscribeManager {
         return cascadeSubscribeService.getBaseMapper().update(null, update);
     }
 
+    /** 只更新当前这次订阅。续订替换、超时或取消之后，迟到的发送结果不能恢复已失效的记录。 */
+    public boolean saveDialog(CascadeSubscribeDTO current, String callId, String extend) {
+        if (current == null || current.getId() == null || current.getSn() == null || callId == null) return false;
+        var update = new LambdaUpdateWrapper<CascadeSubscribeDO>()
+            .eq(CascadeSubscribeDO::getId, current.getId())
+            .eq(CascadeSubscribeDO::getPlatformId, current.getPlatformId())
+            .eq(CascadeSubscribeDO::getSubType, current.getSubType())
+            .eq(CascadeSubscribeDO::getSn, current.getSn())
+            .eq(CascadeSubscribeDO::getStatus, CascadeConstant.SubStatus.ACTIVE)
+            .gt(CascadeSubscribeDO::getExpireTime, LocalDateTime.now())
+            .set(CascadeSubscribeDO::getCallId, callId)
+            .set(CascadeSubscribeDO::getExtend, extend);
+        return cascadeSubscribeService.getBaseMapper().update(null, update) == 1;
+    }
+
     private CascadeSubscribeDO getDOByPlatformAndType(String platformId, CascadeConstant.SubType type) {
         if (platformId == null || type == null) {
             return null;

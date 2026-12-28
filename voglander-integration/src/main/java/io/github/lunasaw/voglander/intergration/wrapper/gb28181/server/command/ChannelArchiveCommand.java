@@ -9,7 +9,10 @@ import io.github.lunasaw.gb28181.common.entity.enums.CmdTypeEnum;
 import io.github.lunasaw.gb28181.common.entity.enums.StreamModeEnum;
 import io.github.lunasaw.gb28181.common.entity.query.DeviceRecordQuery;
 import io.github.lunasaw.gb28181.common.transmit.cmd.CommandContext;
+import io.github.lunasaw.gb28181.common.entity.enums.InviteSessionNameEnum;
+import io.github.lunasaw.gbproxy.server.entity.InviteEntity;
 import io.github.lunasaw.gbproxy.server.entity.InviteRequest;
+import io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeLiveSource;
 import io.github.lunasaw.gbproxy.server.transmit.cmd.DeviceSessionCache;
 import io.github.lunasaw.gbproxy.server.transmit.cmd.ServerCommandSender;
 import io.github.lunasaw.sip.common.entity.ToDevice;
@@ -44,11 +47,18 @@ public class ChannelArchiveCommand {
 
     public String invite(String deviceId, String channelId, String ip, int port, StreamModeEnum mode,
                          String startTime, String endTime) {
-        InviteRequest invite = new InviteRequest(channelId, mode, ip, port, startTime, endTime);
-        var command = address(deviceId, channelId, "INVITE").content(invite.getBackContent()).build();
-        command.getToDevice().setStreamMode(mode.name());
-        // An initial playback INVITE leaves the remote dialog tag to the answering device.
-        command.getToDevice().setToTag(null);
+        return invite(deviceId, channelId, ip, port, mode, startTime, endTime,
+            new CascadeLiveSource.ArchiveOptions(0, false, null));
+    }
+
+    public String invite(String deviceId, String channelId, String ip, int port, StreamModeEnum mode,
+                         String startTime, String endTime, CascadeLiveSource.ArchiveOptions options) {
+        var request = new InviteRequest(channelId, mode, ip, port, startTime, endTime);
+        var command = address(deviceId, channelId, "INVITE").build();
+        request.prepareVideo(command.getToDevice(), command.getFromDevice().getUserId());
+        var purpose = options.download() ? InviteSessionNameEnum.DOWNLOAD : InviteSessionNameEnum.PLAY_BACK;
+        command.setContent(InviteEntity.getArchiveBody(purpose, mode, channelId, ip, port, request.getSsrc(),
+            startTime, endTime, options.recordType(), options.speed()).toString());
         return sender.send(command);
     }
 

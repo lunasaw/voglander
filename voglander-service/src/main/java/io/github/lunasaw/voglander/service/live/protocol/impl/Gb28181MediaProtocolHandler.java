@@ -113,8 +113,12 @@ public class Gb28181MediaProtocolHandler implements MediaProtocolHandler.SourceR
 
         if (ctx.getInviteRequested() != null) ctx.getInviteRequested().run();
         if (ctx.isPlayback()) {
-            String callId = archive.invite(ctx.getDeviceId(), ctx.getChannelId(), sdpIp, rtpPort,
-                toStreamModeEnum(ctx.getStreamMode()), ctx.getPlaybackStart(), ctx.getPlaybackEnd());
+            StreamModeEnum mode = toStreamModeEnum(ctx.getStreamMode());
+            String callId = ctx.getArchiveOptions() == null
+                ? archive.invite(ctx.getDeviceId(), ctx.getChannelId(), sdpIp, rtpPort, mode,
+                    ctx.getPlaybackStart(), ctx.getPlaybackEnd())
+                : archive.invite(ctx.getDeviceId(), ctx.getChannelId(), sdpIp, rtpPort, mode,
+                    ctx.getPlaybackStart(), ctx.getPlaybackEnd(), ctx.getArchiveOptions());
             return MediaEstablishResult.success(callId, sdpIp, rtpPort);
         }
 

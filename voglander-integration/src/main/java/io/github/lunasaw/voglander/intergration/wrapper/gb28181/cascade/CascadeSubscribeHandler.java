@@ -8,7 +8,8 @@ import io.github.lunasaw.gb28181.common.entity.query.DeviceAlarmQuery;
 import io.github.lunasaw.gb28181.common.entity.query.DeviceMobileQuery;
 import io.github.lunasaw.gb28181.common.entity.query.DeviceQuery;
 import io.github.lunasaw.gbproxy.client.api.SubscribeListener;
-import io.github.lunasaw.voglander.common.constant.cascade.CascadeConstant;
+import io.github.lunasaw.gb28181.common.entity.query.PTZPositionQuery;
+import org.springframework.beans.factory.annotation.Autowired;
 import io.github.lunasaw.voglander.common.constant.cascade.CascadeConstant.SubType;
 import io.github.lunasaw.voglander.manager.manager.CascadeSubscribeManager;
 import lombok.RequiredArgsConstructor;
@@ -18,13 +19,12 @@ import lombok.extern.slf4j.Slf4j;
  * 级联订阅接收器（C2）。
  *
  * <p>本平台作为下级，接收上级的 SUBSCRIBE（Catalog/Alarm/MobilePosition），
- * 登记订阅意图到 {@code tb_cascade_subscribe}，供后续数据变更���主动 NOTIFY 推送上级。
+ * 登记订阅意图到 {@code tb_cascade_subscribe}，供后续数据变更时主动 NOTIFY 推送上级。
  *
  * <p>{@code SubscribeListener} 为框架多实例观察者，回调返回 {@code void}——框架仅把订阅请求转给我方，
  * 我方须自行持久化订阅意图。expires<=0 语义为退订（RFC 6665 / GB28181 §9.11）。
  *
- * <p>dialog/callId（V2 核验）：框架主动 NOTIFY 命令均无 callId 入参，按 From/To 自管订阅 dialog，
- * 故此处不强制存 callId。lab 模式由 LabSubscribeListener 承担，本 Bean 不注册避免重复登记。
+ * <p>订阅意图持久化，实际通知严格使用 SDK 内存中的有效对话。
  *
  * @author luna
  */
@@ -35,6 +35,13 @@ import lombok.extern.slf4j.Slf4j;
 public class CascadeSubscribeHandler implements SubscribeListener {
 
     private final CascadeSubscribeManager cascadeSubscribeManager;
+    @Autowired
+    private CascadeNotifyPublisher notifications;
+
+    @Override
+    public void onPtzPositionSubscribe(String platformId, Integer expires, PTZPositionQuery query) {
+        registerOrCancel(platformId, SubType.PTZ_POSITION, expires, query != null ? query.getSn() : null, null);
+    }
 
     @Override
     public void onCatalogSubscribe(String platformId, Integer expires, DeviceQuery query) {
@@ -64,6 +71,10 @@ public class CascadeSubscribeHandler implements SubscribeListener {
             return;
         }
         cascadeSubscribeManager.upsertActive(platformId, type, sn, expires, interval);
+        if (notifications != null) {
+            notifications.initial(platformId, type, sn);
+            if (type == SubType.PTZ_POSITION) notifications.pushPtz(platformId, null);
+        }
         log.info("上级订阅登记: platformId={}, type={}, expires={}, interval={}", platformId, type, expires, interval);
     }
 

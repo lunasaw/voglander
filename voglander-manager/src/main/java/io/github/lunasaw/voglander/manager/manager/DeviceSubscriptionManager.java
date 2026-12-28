@@ -192,7 +192,7 @@ public class DeviceSubscriptionManager {
     }
 
     /**
-     * upsert 意图：UNIQUE(device,type) 约束前先查（CLAUDE.md 规范）。
+     * 按唯一业务键更新订阅意图，复查主键后才允许插入新行。
      *
      * @return 该订阅行主键 ID
      */
@@ -201,14 +201,17 @@ public class DeviceSubscriptionManager {
         Assert.hasText(deviceId, "设备ID不能为空");
         Assert.notNull(type, "订阅类型不能为空");
 
-        DeviceSubscriptionDO exist = getDoByDeviceAndType(deviceId, type);
+        // SQLite 的延迟事务若先读后写，遇到同时入库的 NOTIFY 会在锁升级时直接 SQLITE_BUSY。
+        // 第一条语句按唯一键写，使并发写者正常等待。再按键查 ID，避免用影响行数判断幂等写。
         LocalDateTime now = LocalDateTime.now();
+        LambdaUpdateWrapper<DeviceSubscriptionDO> uw = new LambdaUpdateWrapper<>();
+        uw.eq(DeviceSubscriptionDO::getDeviceId, deviceId)
+            .eq(DeviceSubscriptionDO::getSubType, type.name())
+            .set(DeviceSubscriptionDO::getEnabled, enabled ? 1 : 0)
+            .set(DeviceSubscriptionDO::getUpdateTime, now);
+        subscriptionService.update(null, uw);
+        DeviceSubscriptionDO exist = getDoByDeviceAndType(deviceId, type);
         if (exist != null) {
-            LambdaUpdateWrapper<DeviceSubscriptionDO> uw = new LambdaUpdateWrapper<>();
-            uw.eq(DeviceSubscriptionDO::getId, exist.getId())
-                .set(DeviceSubscriptionDO::getEnabled, enabled ? 1 : 0)
-                .set(DeviceSubscriptionDO::getUpdateTime, now);
-            subscriptionService.update(null, uw);
             return exist.getId();
         }
         DeviceSubscriptionDO src = new DeviceSubscriptionDO();
@@ -281,6 +284,7 @@ public class DeviceSubscriptionManager {
             LambdaUpdateWrapper<DeviceSubscriptionDO> uw = new LambdaUpdateWrapper<>();
             uw.eq(DeviceSubscriptionDO::getDeviceId, deviceId)
                 .eq(DeviceSubscriptionDO::getSubType, type.name())
+                .eq(DeviceSubscriptionDO::getEnabled, 1)
                 .set(DeviceSubscriptionDO::getLastNotifyTime, when != null ? when : LocalDateTime.now())
                 .set(DeviceSubscriptionDO::getUpdateTime, LocalDateTime.now());
             subscriptionService.update(null, uw);

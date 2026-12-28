@@ -10,6 +10,8 @@ import io.github.lunasaw.voglander.client.service.device.DeviceCommandService;
 import io.github.lunasaw.voglander.client.service.device.Gb28181DeviceCommandService;
 import io.github.lunasaw.voglander.common.constant.ApiConstant;
 import io.github.lunasaw.voglander.common.domain.AjaxResult;
+import io.github.lunasaw.voglander.intergration.wrapper.gb28181.talk.GbTalkService;
+import io.github.lunasaw.voglander.web.api.auth.AuthenticatedUserResolver;
 import io.github.lunasaw.voglander.web.api.device.req.DeviceBroadcastReq;
 import io.github.lunasaw.voglander.web.api.device.req.DeviceConfigDownloadReq;
 import io.github.lunasaw.voglander.web.api.device.req.DeviceMobilePositionReq;
@@ -56,6 +58,12 @@ public class DeviceCmdController {
      */
     @Autowired
     private Gb28181DeviceCommandService gbCommandService;
+
+    @Autowired(required = false)
+    private GbTalkService talk;
+
+    @Autowired(required = false)
+    private AuthenticatedUserResolver auth;
 
     @Autowired
     private io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeChannelGuard channelGuard;
@@ -199,7 +207,28 @@ public class DeviceCmdController {
     @Operation(summary = "语音广播（记录操作日志）")
     public AjaxResult<Boolean> broadcast(@Valid @RequestBody DeviceBroadcastReq req, HttpServletRequest request) {
         log.info("[AUDIT] broadcast device={}, ip={}", req.getDeviceId(), request.getRemoteAddr());
-        ResultDTO<Void> r = gbCommandService.broadcast(req.getDeviceId());
-        return r.isSuccess() ? AjaxResult.success(true) : AjaxResult.error(r.getMessage());
+        String device = req.getDeviceId();
+        String channel = talk == null ? null : talk.broadcastChannel(device);
+        String owner = null;
+        GbTalkService.State seat = null;
+        if (channel != null) {
+            var actor = auth == null ? null : auth.resolveBearer(request.getHeader("Authorization"));
+            if (actor == null || actor.getPermissions() == null || !actor.getPermissions().contains("Device:Cmd:Broadcast"))
+                return AjaxResult.error(403, "没有语音喊话权限");
+            owner = actor.getId().toString();
+            try {
+                seat = talk.prepareBroadcast(device, channel, owner);
+            } catch (org.springframework.web.server.ResponseStatusException unavailable) {
+                return AjaxResult.error(unavailable.getStatusCode().value(), unavailable.getReason());
+            }
+        }
+        boolean sent = false;
+        try {
+            ResultDTO<Void> r = gbCommandService.broadcast(device);
+            sent = r.isSuccess();
+            return sent ? AjaxResult.success(true) : AjaxResult.error(r.getMessage());
+        } finally {
+            if (!sent && seat != null) talk.cancelBroadcast(seat.id(), owner);
+        }
     }
 }

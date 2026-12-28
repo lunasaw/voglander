@@ -147,8 +147,10 @@ class CascadeSubscribeCleanupTest extends BaseAsyncTest {
         var upper = new CascadePlatformDTO();
         upper.setPlatformId(platform);
         upper.setEnabled(1);
+        upper.setRegisterStatus(1);
         upper.setPlatformIp("127.0.0.1");
         var channel = new CascadeChannelDTO();
+        channel.setLocalDeviceId("device");
         channel.setCascadeChannelId("mapped");
         channel.setEnabled(1);
         when(platforms.getByPlatformId(platform)).thenReturn(upper);
@@ -163,7 +165,7 @@ class CascadeSubscribeCleanupTest extends BaseAsyncTest {
             } else {
                 assertEquals(1, active.size());
                 assertEquals(sn, active.get(0).getSn());
-                sender.verify(() -> ClientCommandSender.sendCatalogChangeNotify(any(), any(), eq(sn), anyList()));
+                sender.verify(() -> ClientCommandSender.sendSubscribedCatalog(any(), any(), eq(sn), anyList()));
                 sender.verifyNoMoreInteractions();
             }
         }

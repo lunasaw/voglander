@@ -8,7 +8,9 @@ import static org.springframework.test.util.ReflectionTestUtils.setField;
 
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import javax.sip.ClientTransaction;
 import javax.sip.ResponseEvent;
+import javax.sip.header.AuthorizationHeader;
 import javax.sip.SipListener;
 import javax.sip.header.CSeqHeader;
 import javax.sip.message.Request;
@@ -46,10 +48,13 @@ class CascadeClientRegisterListenerTest {
     private final CascadeClientScheduler scheduler = new CascadeClientScheduler(platforms, new CascadeDeviceSupplier(), null);
     private final SipListener sdk = mock(SipListener.class);
     private SipListener listener;
+    private Runnable renew;
+    private Runnable keepalive;
+    private CascadePlatformDTO platform;
 
     @BeforeEach
     void start() {
-        var platform = new CascadePlatformDTO();
+        platform = new CascadePlatformDTO();
         platform.setId(7L);
         platform.setEnabled(1);
         platform.setPlatformId(PLATFORM_ID);
@@ -62,9 +67,12 @@ class CascadeClientRegisterListenerTest {
         scheduler.startPlatform(platform);
         var task = ArgumentCaptor.forClass(Runnable.class);
         verify(timer).scheduleWithFixedDelay(task.capture(), eq(0L), anyLong(), eq(TimeUnit.SECONDS));
+        renew = task.getValue();
+        verify(timer).scheduleWithFixedDelay(task.capture(), longThat(delay -> delay > 0), anyLong(), eq(TimeUnit.SECONDS));
+        keepalive = task.getValue();
         try (var sender = mockStatic(ClientCommandSender.class)) {
             sender.when(() -> ClientCommandSender.sendRegisterCommand(any(), any(), anyInt())).thenReturn(CALL_ID);
-            task.getValue().run();
+            renew.run();
         }
         clearInvocations(platforms);
 
@@ -116,8 +124,50 @@ class CascadeClientRegisterListenerTest {
     }
 
     @Test
+    void authenticatedRejectionFailsOnlyTheMatchingAttempt() throws Exception {
+        receive(Request.REGISTER, 401, CALL_ID, PLATFORM_ID);
+        verifyNoInteractions(platforms, publisher);
+        var headers = new HeaderFactoryImpl();
+        var response = new SIPResponse();
+        response.setStatusCode(401);
+        response.setHeader(headers.createCSeqHeader(2L, Request.REGISTER));
+        response.setHeader(headers.createCallIdHeader(CALL_ID));
+        response.setHeader(headers.createToHeader(new AddressFactoryImpl().createAddress("sip:" + PLATFORM_ID + "@127.0.0.1"), "test"));
+        var tx = mock(ClientTransaction.class);
+        var request = mock(Request.class);
+        when(tx.getRequest()).thenReturn(request);
+        when(request.getHeader(AuthorizationHeader.NAME)).thenReturn(headers.createAuthorizationHeader("Digest"));
+        when(platforms.completeRegistration(7L, PLATFORM_ID, LOCAL_ID, FAILED)).thenReturn(true);
+        var event = new ResponseEvent(this, tx, null, response);
+        listener.processResponse(event);
+        listener.processResponse(event);
+        verify(platforms).completeRegistration(7L, PLATFORM_ID, LOCAL_ID, FAILED);
+        verify(sdk, times(2)).processResponse(event);
+        platform.setRegisterStatus(FAILED);
+        try (var sender = mockStatic(ClientCommandSender.class)) {
+            renew.run();
+            keepalive.run();
+            sender.verifyNoInteractions();
+            platform.setUpdateTime(java.time.LocalDateTime.of(2026, 1, 1, 1, 0));
+            keepalive.run();
+            sender.verify(() -> ClientCommandSender.sendRegisterCommand(any(), any(), eq(3600)));
+        }
+    }
+
+    @Test
     void successEvent_shouldResolveByPlatformId() throws Exception {
         assertAccepted(ONLINE, PLATFORM_ID, 200);
+    }
+
+    @Test
+    void waitForInitialQueryIsReleasedByTheMatchingCallOnly() throws Exception {
+        when(platforms.completeRegistration(7L, PLATFORM_ID, LOCAL_ID, ONLINE)).thenReturn(true);
+        var result = java.util.concurrent.CompletableFuture.supplyAsync(() -> scheduler.awaitRegistration(platform));
+        receive(Request.REGISTER, 200, "stale", PLATFORM_ID);
+        receive(Request.REGISTER, 200, CALL_ID, PLATFORM_ID);
+        assertEquals(true, result.get(1, TimeUnit.SECONDS));
+        scheduler.stopPlatform(7L);
+        assertEquals(false, scheduler.awaitRegistration(platform));
     }
 
     @Test

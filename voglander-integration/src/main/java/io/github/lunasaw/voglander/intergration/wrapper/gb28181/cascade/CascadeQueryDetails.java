@@ -1,8 +1,33 @@
 package io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade;
 
 import gov.nist.javax.sip.message.SIPRequest;
+import io.github.lunasaw.gb28181.common.entity.query.HomePositionQuery;
+import io.github.lunasaw.gb28181.common.entity.query.CruiseTrackListQuery;
+import io.github.lunasaw.gb28181.common.entity.query.CruiseTrackQuery;
+import io.github.lunasaw.gb28181.common.entity.query.SDCardStatusQuery;
+import io.github.lunasaw.gb28181.common.entity.response.HomePositionResponse;
+import io.github.lunasaw.gb28181.common.entity.response.CruiseTrackListResponse;
+import io.github.lunasaw.gb28181.common.entity.response.CruiseTrackResponse;
+import io.github.lunasaw.gb28181.common.entity.response.SDCardStatusResponse;
+import io.github.lunasaw.gbproxy.server.transmit.request.message.response.HomePositionMessageHandler;
+import io.github.lunasaw.gbproxy.server.transmit.request.message.response.CruiseTrackListMessageHandler;
+import io.github.lunasaw.gbproxy.server.transmit.request.message.response.CruiseTrackMessageHandler;
+import io.github.lunasaw.gbproxy.server.transmit.request.message.response.SdCardStatusMessageHandler;
+import io.github.lunasaw.gbproxy.client.transmit.request.message.handler.query.HomePositionQueryMessageClientHandler;
+import io.github.lunasaw.gbproxy.client.transmit.request.message.handler.query.CruiseTrackListQueryMessageClientHandler;
+import io.github.lunasaw.gbproxy.client.transmit.request.message.handler.query.CruiseTrackQueryMessageClientHandler;
+import io.github.lunasaw.gbproxy.client.transmit.request.message.handler.query.SdCardStatusQueryMessageClientHandler;
 import io.github.lunasaw.gb28181.common.entity.query.DeviceConfigDownload;
 import io.github.lunasaw.gb28181.common.entity.query.PresetQuery;
+import io.github.lunasaw.gb28181.common.entity.query.PTZPositionQuery;
+import io.github.lunasaw.gb28181.common.entity.query.MobilePositionQuery;
+import io.github.lunasaw.gb28181.common.entity.notify.MobilePositionNotify;
+import io.github.lunasaw.gb28181.common.entity.response.PTZPositionResponse;
+import io.github.lunasaw.gbproxy.client.transmit.request.message.handler.query.PtzPositionQueryMessageClientHandler;
+import io.github.lunasaw.gbproxy.client.transmit.request.message.handler.query.DeviceMobileQueryMessageClientHandler;
+import io.github.lunasaw.gbproxy.server.transmit.request.message.response.PtzPositionMessageHandler;
+import io.github.lunasaw.gbproxy.server.transmit.request.message.notify.MobilePositionNotifyMessageHandler;
+import io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeQueryExchange.Kind;
 import io.github.lunasaw.gb28181.common.entity.response.DeviceConfigDownloadResponse;
 import io.github.lunasaw.gb28181.common.entity.response.DeviceConfigResponse;
 import io.github.lunasaw.gb28181.common.entity.response.PresetQueryResponse;
@@ -11,6 +36,12 @@ import io.github.lunasaw.gbproxy.client.transmit.request.message.handler.query.C
 import io.github.lunasaw.gbproxy.client.transmit.request.message.handler.query.ConfigDownloadMessageHandler;
 import io.github.lunasaw.gbproxy.client.transmit.request.message.handler.query.PresetQueryMessageClientHandler;
 import io.github.lunasaw.gbproxy.server.transmit.cmd.DeviceSessionCache;
+import io.github.lunasaw.gbproxy.server.transmit.event.ServerLifecycleEvent;
+import io.github.lunasaw.gbproxy.server.api.ingress.GbRegistrationSession;
+import io.github.lunasaw.gbproxy.server.api.dto.LifecycleType;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
+import org.springframework.context.event.EventListener;
 import io.github.lunasaw.gbproxy.server.transmit.request.message.response.ConfigDownloadResponseMessageHandler;
 import io.github.lunasaw.gbproxy.server.transmit.request.message.response.PresetQueryResponseMessageHandler;
 import io.github.lunasaw.sip.common.service.ServerDeviceSupplier;
@@ -48,6 +79,46 @@ class CascadeQueryDetails {
     private final DeviceChannelManager channels;
     private final CascadeInviteAuthorization authorization;
     private final CascadeQueryExchange exchange;
+    private final ConcurrentHashMap<String, Connection> tcp = new ConcurrentHashMap<>();
+
+    private record Connection(String ip, Integer port, long deadline, GbRegistrationSession session) {
+        boolean live() {
+            return deadline - System.nanoTime() > 0 && (session == null || session.isCurrent());
+        }
+    }
+
+    @EventListener
+    public void onConnection(ServerLifecycleEvent event) {
+        var id = event.getDeviceId();
+        if (id == null) return;
+        if (event.getType() == LifecycleType.OFFLINE) {
+            tcp.computeIfPresent(id, (key, link) -> link.session() == null || !link.live() ? null : link);
+            return;
+        }
+        var info = event.getRegisterInfo();
+        if (event.getType() != LifecycleType.REGISTER || info == null) return;
+        if (!"TCP".equalsIgnoreCase(info.getTransport()) || info.getExpire() == null || info.getExpire() <= 0) {
+            tcp.remove(id);
+            return;
+        }
+        var current = new Connection(info.getRemoteIp(), info.getRemotePort(),
+            System.nanoTime() + TimeUnit.SECONDS.toNanos(info.getExpire()), event.getSession());
+        if (current.live()) tcp.put(id, current);
+    }
+
+    // 持久化的 TCP 临时源端口不代表本次启动时仍有连接。未经本次 REGISTER，不发起反向连接。
+    boolean connected(String id) {
+        var device = devices.getByDeviceId(id);
+        if (device == null) return false;
+        if (device.getExtendInfo() == null || !"TCP".equalsIgnoreCase(device.getExtendInfo().getTransport())) return true;
+        var current = tcp.get(id);
+        if (current == null) return false;
+        if (!current.live()) {
+            tcp.remove(id, current);
+            return false;
+        }
+        return java.util.Objects.equals(device.getIp(), current.ip()) && java.util.Objects.equals(device.getPort(), current.port());
+    }
 
     @Bean
     static CascadeQueryExchange cascadeQueryExchange(ObjectProvider<DeviceSessionCache> sessions,
@@ -62,8 +133,14 @@ class CascadeQueryDetails {
             @Override
             public Object postProcessAfterInitialization(Object bean, String name) {
                 boolean reply = bean instanceof PresetQueryResponseMessageHandler
+                    || bean.getClass() == PtzPositionMessageHandler.class || bean.getClass() == MobilePositionNotifyMessageHandler.class
+                    || bean.getClass() == HomePositionMessageHandler.class || bean.getClass() == SdCardStatusMessageHandler.class
+                    || bean.getClass() == CruiseTrackListMessageHandler.class || bean.getClass() == CruiseTrackMessageHandler.class
                     || bean instanceof ConfigDownloadResponseMessageHandler;
                 if (!reply && !(bean instanceof CatalogQueryMessageClientHandler)
+                    && !(bean instanceof PtzPositionQueryMessageClientHandler) && !(bean instanceof DeviceMobileQueryMessageClientHandler)
+                    && !(bean instanceof HomePositionQueryMessageClientHandler) && !(bean instanceof SdCardStatusQueryMessageClientHandler)
+                    && !(bean instanceof CruiseTrackListQueryMessageClientHandler) && !(bean instanceof CruiseTrackQueryMessageClientHandler)
                     && !(bean instanceof PresetQueryMessageClientHandler) && !(bean instanceof ConfigDownloadMessageHandler)) {
                     return bean;
                 }
@@ -146,19 +223,124 @@ class CascadeQueryDetails {
         return target != null && target.device().equals(device) && target.channel().equals(channel);
     }
 
-    private Object query(CascadePlatformDTO peer, String alias, String configType) {
+    private Object query(CascadePlatformDTO peer, String alias, Kind kind, CascadeQueryExchange.Body message) {
+        if (peer == null) return null;
         String platform = peer.getPlatformId();
         var target = current(platform, alias);
         if (target == null || !target.online() || (target.type() != DeviceAgreementEnum.GB28181_IPC
             && target.type() != DeviceAgreementEnum.GB28181_NVR)) return null;
-        var reply = exchange.query(target.device(), target.channel(), configType);
+        if (!connected(target.device())) return null;
+        var reply = exchange.query(target.device(), target.channel(), kind, message);
         // No transaction or lock spans the lower device's round trip.
         return reply != null && peer.equals(upper(platform)) && target.equals(current(platform, alias)) ? reply : null;
     }
 
+    HomePositionResponse home(CascadePlatformDTO peer, HomePositionQuery request) {
+        if (!StringUtils.hasText(request.getSn()) || !(query(peer, request.getDeviceId(), Kind.HOME,
+            (sn, channel) -> new HomePositionQuery(Kind.HOME.command, sn, channel)) instanceof HomePositionResponse lower)) return null;
+        var value = lower.getHomePosition();
+        if (value != null && (!between(value.getEnabled(), 0, 1)
+            || (value.getPresetIndex() != null && !between(value.getPresetIndex(), 0, 255))
+            || (value.getResetTime() != null && value.getResetTime() < 0))) return null;
+        var reply = new HomePositionResponse(request.getSn(), request.getDeviceId());
+        reply.setHomePosition(value);
+        return reply;
+    }
+
+    CruiseTrackListResponse tracks(CascadePlatformDTO peer, CruiseTrackListQuery request) {
+        if (!StringUtils.hasText(request.getSn()) || !(query(peer, request.getDeviceId(), Kind.TRACKS,
+            (sn, channel) -> new CruiseTrackListQuery(Kind.TRACKS.command, sn, channel)) instanceof CruiseTrackListResponse lower)) return null;
+        var list = lower.getCruiseTrackList();
+        var rows = complete(lower.getSumNum(), list == null ? Integer.valueOf(0) : list.getNum(), list == null ? null : list.getTracks());
+        if (rows == null || rows.stream().anyMatch(row -> row == null || !between(row.getNumber(), 0, 255))) return null;
+        var reply = new CruiseTrackListResponse(request.getSn(), request.getDeviceId());
+        reply.setSumNum(rows.size());
+        reply.setCruiseTrackList(new CruiseTrackListResponse.CruiseTrackList(rows.size(), rows));
+        return reply;
+    }
+
+    CruiseTrackResponse track(CascadePlatformDTO peer, CruiseTrackQuery request) {
+        Integer number = request.getNumber();
+        if (!StringUtils.hasText(request.getSn()) || !between(number, 0, 255)
+            || !(query(peer, request.getDeviceId(), Kind.TRACK, (sn, channel) -> {
+                var track = new CruiseTrackQuery(Kind.TRACK.command, sn, channel);
+                track.setNumber(number);
+                return track;
+            }) instanceof CruiseTrackResponse lower) || !number.equals(lower.getNumber())) return null;
+        var list = lower.getCruisePointList();
+        var rows = complete(lower.getSumNum(), list == null ? Integer.valueOf(0) : list.getNum(), list == null ? null : list.getPoints());
+        if (rows == null || rows.stream().anyMatch(point -> point == null || !between(point.getPresetIndex(), 0, 255)
+            || point.getStayTime() == null || point.getStayTime() < 0 || !between(point.getSpeed(), 1, 15))) return null;
+        var reply = new CruiseTrackResponse(request.getSn(), request.getDeviceId());
+        reply.setNumber(number);
+        reply.setName(lower.getName());
+        reply.setSumNum(rows.size());
+        reply.setCruisePointList(new CruiseTrackResponse.CruisePointList(rows.size(), rows));
+        return reply;
+    }
+
+    SDCardStatusResponse card(CascadePlatformDTO peer, SDCardStatusQuery request) {
+        if (!StringUtils.hasText(request.getSn()) || !(query(peer, request.getDeviceId(), Kind.CARD,
+            (sn, channel) -> new SDCardStatusQuery(Kind.CARD.command, sn, channel)) instanceof SDCardStatusResponse lower)) return null;
+        var list = lower.getSdCardStatusInfo();
+        var rows = complete(lower.getSumNum(), list == null ? Integer.valueOf(0) : list.getNum(), list == null ? null : list.getItems());
+        if (rows == null || rows.size() > 8 || rows.stream().anyMatch(item -> item == null || item.getId() == null
+            || !StringUtils.hasText(item.getHddName()) || !StringUtils.hasText(item.getStatus())
+            || item.getCapacity() == null || item.getFreeSpace() == null
+            || !between(item.getFreeSpace(), 0, item.getCapacity())
+            || (item.getFormatProgress() != null && !between(item.getFormatProgress(), 0, 100)))) return null;
+        var reply = new SDCardStatusResponse(request.getSn(), request.getDeviceId());
+        reply.setSumNum(rows.size());
+        reply.setSdCardStatusInfo(new SDCardStatusResponse.SDCardStatusInfo(rows.size(), rows));
+        return reply;
+    }
+
+    private static boolean between(Integer value, int min, int max) {
+        return value != null && value >= min && value <= max;
+    }
+
+    // GB/T 28181 A.2.6.13–16 permits an absent list when SumNum is zero. Never report a partial page as a full list.
+    private static <T> java.util.List<T> complete(Integer total, Integer num, java.util.List<T> items) {
+        if (num == null || !num.equals(total)) return null;
+        if (items == null && num == 0) return java.util.List.of();
+        return items != null && items.size() == num ? items : null;
+    }
+
+    PTZPositionResponse ptz(CascadePlatformDTO peer, PTZPositionQuery request) {
+        if (peer == null || !StringUtils.hasText(request.getSn())
+            || !(query(peer, request.getDeviceId(), Kind.PTZ,
+                (sn, channel) -> new PTZPositionQuery(Kind.PTZ.command, sn, channel)) instanceof PTZPositionResponse lower)
+            || lower.getPan() == null || lower.getTilt() == null || lower.getZoom() == null
+            || !Double.isFinite(lower.getPan()) || !Double.isFinite(lower.getTilt()) || !Double.isFinite(lower.getZoom())) return null;
+        var reply = new PTZPositionResponse(request.getSn(), request.getDeviceId());
+        reply.setPan(lower.getPan());
+        reply.setTilt(lower.getTilt());
+        reply.setZoom(lower.getZoom());
+        reply.setHorizontalFieldAngle(lower.getHorizontalFieldAngle());
+        reply.setVerticalFieldAngle(lower.getVerticalFieldAngle());
+        reply.setMaxViewDistance(lower.getMaxViewDistance());
+        return reply;
+    }
+
+    MobilePositionNotify mobile(CascadePlatformDTO peer, MobilePositionQuery request) {
+        if (peer == null || !StringUtils.hasText(request.getSn())
+            || !(query(peer, request.getDeviceId(), Kind.MOBILE,
+                (sn, channel) -> new MobilePositionQuery(sn, channel, null)) instanceof MobilePositionNotify lower)
+            || !StringUtils.hasText(lower.getTime()) || lower.getLatitude() == null || lower.getLongitude() == null
+            || !Double.isFinite(lower.getLatitude()) || !Double.isFinite(lower.getLongitude())) return null;
+        var reply = new MobilePositionNotify("MobilePosition", request.getSn(), request.getDeviceId());
+        reply.setTime(lower.getTime());
+        reply.setLongitude(lower.getLongitude());
+        reply.setLatitude(lower.getLatitude());
+        reply.setSpeed(lower.getSpeed());
+        reply.setDirection(lower.getDirection());
+        reply.setAltitude(lower.getAltitude());
+        return reply;
+    }
+
     PresetQueryResponse presets(CascadePlatformDTO peer, PresetQuery request) {
         if (!StringUtils.hasText(request.getSn())
-            || !(query(peer, request.getDeviceId(), null) instanceof PresetQueryResponse response)) return null;
+            || !(query(peer, request.getDeviceId(), Kind.PRESETS, PresetQuery::new) instanceof PresetQueryResponse response)) return null;
         var list = response.getPresetList();
         if (list == null || list.getNum() == null) return null;
         var items = list.getItems();
@@ -170,10 +352,36 @@ class CascadeQueryDetails {
     }
 
     DeviceConfigResponse config(CascadePlatformDTO peer, DeviceConfigDownload request) {
+        var reply = download(peer, request);
+        return reply == null ? null : new DeviceConfigResponse(request.getSn(), request.getDeviceId(), reply.getResult());
+    }
+
+    DeviceConfigDownloadResponse download(CascadePlatformDTO peer, DeviceConfigDownload request) {
         if (!StringUtils.hasText(request.getSn()) || !StringUtils.hasText(request.getConfigType())
-            || !(query(peer, request.getDeviceId(), request.getConfigType()) instanceof DeviceConfigDownloadResponse reply)
+            || !(query(peer, request.getDeviceId(), Kind.CONFIG, (sn, channel) -> {
+                var config = new DeviceConfigDownload(Kind.CONFIG.command, sn, channel);
+                config.setConfigType(request.getConfigType());
+                return config;
+            }) instanceof DeviceConfigDownloadResponse reply)
             || !("OK".equals(reply.getResult()) || "ERROR".equals(reply.getResult()))) return null;
-        // QueryListener 1.8.10 returns only the result envelope, never the lower device's configuration fields.
-        return new DeviceConfigResponse(request.getSn(), request.getDeviceId(), reply.getResult());
+        // 仅投影所查的参数；下级标识、名称和未请求的其他配置不向上透传。
+        var result = new DeviceConfigDownloadResponse();
+        result.setSn(request.getSn());
+        result.setDeviceId(request.getDeviceId());
+        result.setResult(reply.getResult());
+        if ("OK".equals(reply.getResult())) {
+            switch (request.getConfigType()) {
+                case "BasicParam" -> {
+                    var basic = reply.getBasicParam();
+                    if (basic != null) result.setBasicParam(new DeviceConfigDownloadResponse.BasicParamConfig(
+                        request.getDeviceId(), basic.getExpiration(), basic.getHeartBeatInterval(), basic.getHeartBeatCount()));
+                }
+                case "VideoParamOpt" -> result.setVideoParamOpt(reply.getVideoParamOpt());
+                case "VideoParamAttribute" -> result.setVideoParamAttribute(reply.getVideoParamAttribute());
+                case "AudioParam" -> result.setAudioParam(reply.getAudioParam());
+                default -> result.setResult("ERROR");
+            }
+        }
+        return result;
     }
 }

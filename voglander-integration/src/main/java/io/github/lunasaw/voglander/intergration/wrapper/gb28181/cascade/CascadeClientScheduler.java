@@ -2,11 +2,13 @@ package io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade;
 
 import io.github.lunasaw.voglander.common.constant.device.StartupExampleIdentity;
 
+import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -49,7 +51,7 @@ public class CascadeClientScheduler {
     private final CascadeDeviceSupplier  cascadeDeviceSupplier;
     private final CascadeKeepaliveSender keepaliveSender;
     private final Map<String, Heartbeat> heartbeats = new ConcurrentHashMap<>();
-    private static final int MISSED_HEARTBEATS = 3;
+    static final int MISSED_HEARTBEATS = 3;
 
     /** 同一主键也可重启。每次启动持有独立的任务、心跳和注册代次。 */
     @RequiredArgsConstructor
@@ -62,6 +64,9 @@ public class CascadeClientScheduler {
         private long registerAttempt;
         private volatile String localClientId;
         private String registerCallId;
+        private LocalDateTime registeredConfigTime;
+        private boolean authenticationRejected;
+        private volatile CompletableFuture<Boolean> registration = CompletableFuture.completedFuture(false);
     }
 
     /** 每次换周期都创建新对象。即使改回相同周期，已排队的旧回调也不能重新生效。 */
@@ -188,6 +193,7 @@ public class CascadeClientScheduler {
         // 与在途回调互斥。移除后，迟到的注册、保活和超时回调均无法通过任务身份检查。
         synchronized (heartbeat) {
             heartbeats.remove(key);
+            heartbeat.registration.complete(false);
             cancel(heartbeat.registerTask);
             cancel(heartbeat.keepaliveTask);
         }
@@ -261,6 +267,12 @@ public class CascadeClientScheduler {
     }
 
     private void doRegister(CascadePlatformDTO platform, Heartbeat heartbeat) {
+        // 同一份配置已被上级明确拒绝，保活和续期均不再重试。编辑配置或重新启用后恢复。
+        if (heartbeat.authenticationRejected && Objects.equals(heartbeat.registeredConfigTime, platform.getUpdateTime())) return;
+        heartbeat.authenticationRejected = false;
+        heartbeat.registeredConfigTime = platform.getUpdateTime();
+        heartbeat.registration.complete(false);
+        heartbeat.registration = new CompletableFuture<>();
         long attempt = ++heartbeat.registerAttempt;
         heartbeat.registerCallId = null;
         heartbeat.localClientId = platform.getLocalClientId();
@@ -276,29 +288,51 @@ public class CascadeClientScheduler {
             scheduleRegisterTimeoutCheck(platform, heartbeat, attempt, callId);
         } catch (Exception e) {
             heartbeat.registerCallId = null;
+            heartbeat.registration.complete(false);
             log.error("级联注册失败: platformId={}", platform.getPlatformId(), e);
             cascadePlatformManager.updateRegisterStatus(platform.getId(), CascadeConstant.RegisterStatus.FAILED);
         }
     }
 
-    /** To 通常是平台编号，也兼容本地编号。多个上级可共用本地编号，最终由本次 Call-ID 判定。 */
-    void completeRegistration(String userId, String callId, int status, Consumer<String> onUpdated) {
-        var direct = heartbeats.get(userId);
-        if (direct != null && completeRegistration(userId, direct, callId, status, onUpdated)) return;
-        for (var entry : heartbeats.entrySet()) {
-            var heartbeat = entry.getValue();
-            if (userId.equals(heartbeat.localClientId)
-                && completeRegistration(entry.getKey(), heartbeat, callId, status, onUpdated)) return;
+    /** 只等待正在进行的同一次注册。上级可能在 200 OK 入库前紧接着下发首批查询。 */
+    boolean awaitRegistration(CascadePlatformDTO platform) {
+        var heartbeat = heartbeats.get(platform.getPlatformId());
+        if (heartbeat == null || !Objects.equals(heartbeat.rowId, platform.getId())) return false;
+        var result = heartbeat.registration;
+        try {
+            return result.get(350, TimeUnit.MILLISECONDS) && result == heartbeat.registration
+                && heartbeat == heartbeats.get(platform.getPlatformId());
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return false;
+        } catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException ignored) {
+            return false;
         }
     }
 
-    private boolean completeRegistration(String key, Heartbeat heartbeat, String callId, int status, Consumer<String> onUpdated) {
+    /** To 通常是平台编号，也兼容本地编号。多个上级可共用本地编号，最终由本次 Call-ID 判定。 */
+    void completeRegistration(String userId, String callId, int status, boolean authenticationRejected, Consumer<String> onUpdated) {
+        var direct = heartbeats.get(userId);
+        if (direct != null && completeRegistration(userId, direct, callId, status, authenticationRejected, onUpdated)) return;
+        for (var entry : heartbeats.entrySet()) {
+            var heartbeat = entry.getValue();
+            if (userId.equals(heartbeat.localClientId)
+                && completeRegistration(entry.getKey(), heartbeat, callId, status, authenticationRejected, onUpdated)) return;
+        }
+    }
+
+    private boolean completeRegistration(String key, Heartbeat heartbeat, String callId, int status,
+                                         boolean authenticationRejected, Consumer<String> onUpdated) {
         // 与发送、撤销和超时使用同一把锁，快速回包也要等发送返回并保存 Call-ID。
         synchronized (heartbeat) {
             if (heartbeats.get(key) != heartbeat || !callId.equals(heartbeat.registerCallId)) return false;
             heartbeat.registerCallId = null;
             if (cascadePlatformManager.completeRegistration(heartbeat.rowId, key, heartbeat.localClientId, status)) {
+                heartbeat.authenticationRejected = authenticationRejected;
+                heartbeat.registration.complete(status == CascadeConstant.RegisterStatus.ONLINE);
                 onUpdated.accept(key);
+            } else {
+                heartbeat.registration.complete(false);
             }
             return true;
         }
@@ -311,6 +345,7 @@ public class CascadeClientScheduler {
                 try {
                     if (heartbeats.get(platform.getPlatformId()) != heartbeat || heartbeat.registerAttempt != attempt) return;
                     heartbeat.registerCallId = null;
+                    heartbeat.registration.complete(false);
                     CascadePlatformDTO current = cascadePlatformManager.getById(platform.getId());
                     if (current != null && Objects.equals(current.getRegisterStatus(), CascadeConstant.RegisterStatus.REGISTERING)) {
                         log.warn("级联注册响应超时: platformId={}, localClientId={}, callId={}, timeout={}s",

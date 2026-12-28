@@ -110,8 +110,13 @@ public class CascadeArchiveInfoProcessor {
             try { body = normalizeBody(request); }
             catch (UnsupportedOperationException e) { respond(event, transaction, 415); return; }
             catch (RuntimeException e) { respond(event, transaction, 400); return; }
-            transport.getObject().send(source.archiveCallId(), body, 3).whenComplete((status, error) ->
-                respond(event, transaction, error == null ? status : 502));
+            transport.getObject().send(source.archiveCallId(), body, 3).whenComplete((status, error) -> {
+                int code = error == null && status != null ? status : 502;
+                respond(event, transaction, code);
+                if (code >= 200 && code < 300 && body.startsWith("TEARDOWN ")) {
+                    sessions.getObject().finishArchive(callId, source);
+                }
+            });
         }
 
         private void controlArchive(RequestEvent event, ServerTransaction transaction, SIPRequest request,
@@ -211,7 +216,11 @@ public class CascadeArchiveInfoProcessor {
     }
 
     static String normalizeBody(SIPRequest request) {
-        var control = ManSrtspParser.parse(payload(request));
+        String message = payload(request);
+        if (message.matches("(?i)TEARDOWN +RTSP/1\\.0\\r?\\nCSeq: *[0-9]{1,10}(?:\\r?\\n){0,2}")) {
+            return PlayActionEnums.PLAY_TEARDOWN.getControlBody();
+        }
+        var control = ManSrtspParser.parse(message);
         if (control == null || control.getMethod() == null) throw new IllegalArgumentException();
         if ("PAUSE".equalsIgnoreCase(control.getMethod())) return PlayActionEnums.PLAY_RESUME.getControlBody();
         if (!"PLAY".equalsIgnoreCase(control.getMethod())) throw new IllegalArgumentException();

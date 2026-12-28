@@ -53,7 +53,8 @@ public class CascadeEventBridge {
             channel,
             type,
             str(p.get("alarmPriority")),
-            str(p.get("alarmTime")));
+            str(p.get("alarmTime")),
+            str(p.get("alarmMethod")));
     }
 
     @EventListener

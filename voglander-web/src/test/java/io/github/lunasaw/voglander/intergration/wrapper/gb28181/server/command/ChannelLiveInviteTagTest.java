@@ -97,6 +97,11 @@ class ChannelLiveInviteTagTest {
             assertNotNull(((FromHeader) invite.getHeader(FromHeader.NAME)).getTag());
             assertNotNull(sessions.getToDevice(device).getToTag(), "ordinary lookup must not change globally");
             assertNull(to.getTag(), "a first live INVITE must leave the remote tag to the answering device");
+            String ssrc = new String(invite.getRawContent(), java.nio.charset.StandardCharsets.US_ASCII).lines()
+                .filter(line -> line.startsWith("y=")).findFirst().orElseThrow().substring(2);
+            assertTrue(ssrc.matches("020000[0-9]{4}"));
+            var subject = (javax.sip.header.SubjectHeader) invite.getHeader(javax.sip.header.SubjectHeader.NAME);
+            assertEquals(channel + ":" + ssrc + ",34020000002000000001:0", subject.getSubject());
         }
     }
 }

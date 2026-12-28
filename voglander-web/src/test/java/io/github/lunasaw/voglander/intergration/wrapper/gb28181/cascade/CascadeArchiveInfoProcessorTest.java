@@ -153,6 +153,21 @@ class CascadeArchiveInfoProcessorTest {
     }
 
     @Test
+    void nativeTeardownWaitsForLowerReceiptAndFinishesOnlyThatArchive() throws Exception {
+        var nativeStream = stream(() -> {}, "native-call");
+        when(sessions.archiveForControl(CALL, UPPER, binding)).thenReturn(nativeStream);
+        when(nativeTransport.send(eq("native-call"), startsWith("TEARDOWN RTSP/1.0"), eq(3)))
+            .thenReturn(CompletableFuture.completedFuture(488))
+            .thenReturn(CompletableFuture.completedFuture(200));
+        String body = "TEARDOWN RTSP/1.0\r\nCSeq: 1098\r\n\r\n";
+        expect(event(body + "Scale: 2.0"), 400);
+        expect(event(body), 488);
+        verify(sessions, never()).finishArchive(any(), any());
+        expect(event(body), 200);
+        verify(sessions).finishArchive(CALL, nativeStream);
+    }
+
+    @Test
     void preservesDialogAclAndUnknownPeerDelegation() throws Exception {
         var event = event(PlayActionEnums.PLAY_NOW.getControlBody());
         when(dialog.getState()).thenReturn(DialogState.EARLY).thenReturn(DialogState.CONFIRMED);

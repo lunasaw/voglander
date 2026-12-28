@@ -3,7 +3,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 const e = process.env;
-const root = 'http://127.0.0.1:18181/api/v1';
+const root = 'http://127.0.0.1:28781/api/v1';
 const endpoint = '/live/talk';
 const deviceId = '34020000001320000091';
 const channelId = '34020000001320000092';
@@ -21,7 +21,7 @@ async function request(path, method = 'GET', body, useAuth = true) {
     headers['Content-Type'] = 'application/json';
     payload = JSON.stringify(body);
   }
-  const reply = await fetch(path.startsWith("/auth/") ? "http://127.0.0.1:18181" + path : root + path, { method, headers, body: payload, signal: AbortSignal.timeout(4000) });
+  const reply = await fetch(path.startsWith("/auth/") ? "http://127.0.0.1:28781" + path : root + path, { method, headers, body: payload, signal: AbortSignal.timeout(4000) });
   return { status: reply.status, detail: await reply.json().catch(() => null) };
 }
 async function expect(path, method, status, body, withAuth = true) {

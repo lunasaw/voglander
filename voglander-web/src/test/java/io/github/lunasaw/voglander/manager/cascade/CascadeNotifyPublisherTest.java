@@ -64,6 +64,7 @@ class CascadeNotifyPublisherTest {
     private CascadeChannelDTO channel(String platformId, String local, String cascade) {
         CascadeChannelDTO ch = new CascadeChannelDTO();
         ch.setPlatformId(platformId);
+        ch.setLocalDeviceId("DEV");
         ch.setLocalChannelId(local);
         ch.setCascadeChannelId(cascade);
         ch.setEnabled(1);
@@ -74,6 +75,7 @@ class CascadeNotifyPublisherTest {
         CascadePlatformDTO p = new CascadePlatformDTO();
         p.setPlatformId(platformId);
         p.setEnabled(1);
+        p.setRegisterStatus(1);
         p.setLocalClientId("340200000013200000" + platformId.hashCode());
         when(cascadePlatformManager.getByPlatformId(platformId)).thenReturn(p);
         when(cascadeDeviceSupplier.buildFromDevice(p)).thenReturn(new FromDevice());
@@ -95,7 +97,7 @@ class CascadeNotifyPublisherTest {
         try (MockedStatic<ClientCommandSender> mocked = mockStatic(ClientCommandSender.class)) {
             publisher.pushCatalogChange("DEV", "LOCAL01", "OFF");
 
-            mocked.verify(() -> ClientCommandSender.sendCatalogChangeNotify(
+            mocked.verify(() -> ClientCommandSender.sendSubscribedCatalog(
                 any(FromDevice.class), any(ToDevice.class), eq("10"),
                 org.mockito.ArgumentMatchers.argThat((List<DeviceOtherUpdateNotify.OtherItem> items) ->
                     items.size() == 1
@@ -138,7 +140,7 @@ class CascadeNotifyPublisherTest {
         try (MockedStatic<ClientCommandSender> mocked = mockStatic(ClientCommandSender.class)) {
             publisher.pushAlarm("DEV", "LOCAL01", "1", "1", "2026-06-14T10:00:00");
 
-            mocked.verify(() -> ClientCommandSender.sendAlarmNotify(
+            mocked.verify(() -> ClientCommandSender.sendSubscribedAlarm(
                 any(FromDevice.class), any(ToDevice.class),
                 org.mockito.ArgumentMatchers.argThat((DeviceAlarmNotify n) ->
                     "CASCADE01".equals(n.getDeviceId()) && "20".equals(n.getSn()))));
@@ -153,7 +155,7 @@ class CascadeNotifyPublisherTest {
         when(cascadeChannelManager.getByPlatformAndChannel(pf, "LOCAL01")).thenReturn(null);
         try (MockedStatic<ClientCommandSender> mocked = mockStatic(ClientCommandSender.class)) {
             publisher.pushAlarm("DEV", "LOCAL01", "1", "1", "t");
-            mocked.verify(() -> ClientCommandSender.sendAlarmNotify(any(), any(), any()), never());
+            mocked.verify(() -> ClientCommandSender.sendSubscribedAlarm(any(), any(), any()), never());
         }
     }
 
@@ -170,8 +172,8 @@ class CascadeNotifyPublisherTest {
     }
 
     private void verifyChannelEvents(MockedStatic<ClientCommandSender> sender) {
-        sender.verify(() -> ClientCommandSender.sendCatalogChangeNotify(any(), any(), eq("10"), any()));
-        sender.verify(() -> ClientCommandSender.sendAlarmNotify(any(), any(), any()));
+        sender.verify(() -> ClientCommandSender.sendSubscribedCatalog(any(), any(), eq("10"), any()));
+        sender.verify(() -> ClientCommandSender.sendSubscribedAlarm(any(), any(), any()));
         sender.verifyNoMoreInteractions();
     }
 
@@ -209,8 +211,53 @@ class CascadeNotifyPublisherTest {
     }
 
     @Test
-    @DisplayName("设备级告警无需通道映射，仅发给已启用的订阅平台")
+    void positionRateIsPerSubscriptionAndFailedSendCanRetry() {
+        var active = sub("PF1", "30");
+        active.setIntervalSec(30);
+        when(cascadeSubscribeManager.listActiveByType(SubType.MOBILE_POSITION)).thenReturn(List.of(active));
+        when(cascadeChannelManager.getByPlatformAndChannel("PF1", "LOCAL01"))
+            .thenReturn(channel("PF1", "LOCAL01", "CASCADE01"));
+        var event = new io.github.lunasaw.voglander.common.event.LocalMobilePositionEvent(
+            "DEV", "LOCAL01", "t", "0", "0", null, null, null);
+        stubEndpoint("PF1");
+        try (MockedStatic<ClientCommandSender> sender = mockStatic(ClientCommandSender.class)) {
+            sender.when(() -> ClientCommandSender.sendSubscribedPosition(any(), any(), any()))
+                .thenReturn(null, "sent", "renewed");
+            publisher.pushMobilePosition(event);
+            publisher.pushMobilePosition(event);
+            publisher.pushMobilePosition(event);
+            active.setSn("31");
+            publisher.pushMobilePosition(event);
+            sender.verify(() -> ClientCommandSender.sendSubscribedPosition(any(), any(), any()), org.mockito.Mockito.times(3));
+        }
+    }
+
+    @Test
+    void unsharedDeviceCannotReportAnAlarmOrPosition() {
+        when(cascadeSubscribeManager.listActiveByType(SubType.ALARM)).thenReturn(List.of(sub("PF1", "20")));
+        when(cascadeSubscribeManager.listActiveByType(SubType.MOBILE_POSITION)).thenReturn(List.of(sub("PF1", "21")));
+        var binding = channel("PF1", "LOCAL01", "CASCADE01");
+        when(cascadeChannelManager.listByPlatformId("PF1")).thenReturn(List.of(binding));
+        when(cascadeChannelManager.getByPlatformAndChannel("PF1", "LOCAL01")).thenReturn(binding);
+        var event = new io.github.lunasaw.voglander.common.event.LocalMobilePositionEvent(
+            "DEV", "LOCAL01", "t", "0", "0", null, null, null);
+        try (MockedStatic<ClientCommandSender> sender = mockStatic(ClientCommandSender.class)) {
+            publisher.pushAlarm("OTHER", null, "1", "1", "t");
+            publisher.pushAlarm("OTHER", "LOCAL01", "1", "1", "t");
+            binding.setEnabled(0);
+            publisher.pushMobilePosition(event);
+            sender.verifyNoInteractions();
+            stubEndpoint("PF1");
+            binding.setEnabled(1);
+            publisher.pushMobilePosition(event);
+            sender.verify(() -> ClientCommandSender.sendSubscribedPosition(any(), any(), any()));
+        }
+    }
+
+    @Test
+    @DisplayName("已共享设备的设备级告警仅发给已启用的订阅平台")
     void device_alarm_requires_enabled_platform() {
+        when(cascadeChannelManager.listByPlatformId("PF1")).thenReturn(List.of(channel("PF1", "LOCAL01", "CASCADE01")));
         when(cascadeSubscribeManager.listActiveByType(SubType.ALARM)).thenReturn(List.of(sub("PF1", "20")));
         CascadePlatformDTO platform = stubEndpoint("PF1");
         try (MockedStatic<ClientCommandSender> sender = mockStatic(ClientCommandSender.class)) {
@@ -220,7 +267,7 @@ class CascadeNotifyPublisherTest {
 
             platform.setEnabled(1);
             publisher.pushAlarm("DEV", null, "1", "1", "2026-06-14T10:00:00");
-            sender.verify(() -> ClientCommandSender.sendAlarmNotify(any(), any(), any()));
+            sender.verify(() -> ClientCommandSender.sendSubscribedAlarm(any(), any(), any()));
             sender.verifyNoMoreInteractions();
         }
     }

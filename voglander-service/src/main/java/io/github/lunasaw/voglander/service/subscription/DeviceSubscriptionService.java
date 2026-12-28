@@ -67,7 +67,8 @@ public class DeviceSubscriptionService {
             log.info("设备离线，订阅意图已持久化待注册补发, deviceId={}, type={}", deviceId, type);
             return true;
         }
-        return doSubscribe(deviceId, type);
+        DeviceSubscriptionDTO previous = subscriptionManager.getByDeviceAndType(deviceId, type);
+        return doSubscribe(deviceId, type, previous == null ? null : previous.getCallId());
     }
 
     /**
@@ -98,7 +99,7 @@ public class DeviceSubscriptionService {
     }
 
     /**
-     * 注册即重订阅（需求 4）：遍历意图开启的订阅，重新 SUBSCRIBE 刷新 callId（旧 dialog 已随设备重启失效）。
+     * 设备重启和在线重发 REGISTER 都会触发重订阅。后者的旧对话可能仍在推送。
      */
     public void resubscribeOnRegister(String deviceId) {
         if (!subscriptionEnabled) {
@@ -106,7 +107,7 @@ public class DeviceSubscriptionService {
         }
         for (DeviceSubscriptionDTO sub : subscriptionManager.listEnabledByDevice(deviceId)) {
             try {
-                doSubscribe(deviceId, SubscriptionConstant.Type.valueOf(sub.getSubType()));
+                doSubscribe(deviceId, SubscriptionConstant.Type.valueOf(sub.getSubType()), sub.getCallId());
             } catch (Exception e) {
                 log.warn("注册重订阅单类失败, deviceId={}, type={}, 错误={}", deviceId, sub.getSubType(), e.getMessage());
             }
@@ -128,7 +129,7 @@ public class DeviceSubscriptionService {
                 subscriptionManager.markActive(sub.getDeviceId(), type, sub.getCallId(), defaultExpires);
             } else {
                 log.info("续订失败，回退重发完整 SUBSCRIBE, deviceId={}, type={}", sub.getDeviceId(), type);
-                doSubscribe(sub.getDeviceId(), type);
+                doSubscribe(sub.getDeviceId(), type, sub.getCallId());
             }
         }
     }
@@ -136,7 +137,7 @@ public class DeviceSubscriptionService {
     /**
      * 下发一类订阅 SUBSCRIBE，成功回填 callId/expireTime（markActive），失败 markFailed。
      */
-    private boolean doSubscribe(String deviceId, SubscriptionConstant.Type type) {
+    private boolean doSubscribe(String deviceId, SubscriptionConstant.Type type, String previousCallId) {
         ResultDTO<String> r;
         switch (type) {
             case CATALOG:
@@ -151,11 +152,27 @@ public class DeviceSubscriptionService {
             default:
                 return false;
         }
-        if (r != null && r.isSuccess() && r.getData() != null) {
+        if (r != null && r.isSuccess() && r.getData() != null && !r.getData().isBlank()) {
             subscriptionManager.markActive(deviceId, type, r.getData(), defaultExpires);
+            if (previousCallId != null && !previousCallId.equals(r.getData())) {
+                retireSuperseded(deviceId, type, previousCallId);
+            }
             return true;
         }
         subscriptionManager.markFailed(deviceId, type);
         return false;
+    }
+
+    /** 只在新订阅成功下发并记录后清理旧对话。旧设备已离线或旧对话已过期不影响新订阅。 */
+    private void retireSuperseded(String deviceId, SubscriptionConstant.Type type, String previousCallId) {
+        try {
+            if (!subscribeCommand.ownsSubscription(deviceId, previousCallId)) return;
+            ResultDTO<Void> result = subscribeCommand.unsubscribe(previousCallId);
+            if (result == null || !result.isSuccess()) {
+                log.warn("旧订阅撤销未下发，等待到期, deviceId={}, type={}", deviceId, type);
+            }
+        } catch (RuntimeException e) {
+            log.warn("旧订阅撤销异常，等待到期, deviceId={}, type={}, error={}", deviceId, type, e.getClass().getSimpleName());
+        }
     }
 }
