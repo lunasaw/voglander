@@ -20,6 +20,23 @@ class CascadeArchiveTimeTest {
     private final Instant actual = Instant.parse("2026-06-01T08:01:00Z");
     private final Instant now = Instant.parse("2026-12-05T00:00:00Z");
 
+    @Test void downloadRetainsFileTypeAndSpeedOnlyForTheSelectedChannel() {
+        var offer = new io.github.lunasaw.gb28181.common.entity.sdp.GbSessionDescription(null);
+        offer.setSessionType(io.github.lunasaw.gb28181.common.entity.enums.InviteSessionNameEnum.DOWNLOAD);
+        offer.setMediaUri("alias:2");
+        offer.setDownloadSpeed("4");
+        assertEquals(new CascadeLiveSource.ArchiveOptions(2, true, 4),
+            CascadeMediaInviteListener.archiveOptions(offer, "alias"));
+        assertThrows(IllegalArgumentException.class, () -> CascadeMediaInviteListener.archiveOptions(offer, "other"));
+        for (String speed : new String[]{"-1", "0", "2.0", "9999999999", "2/3"}) {
+            offer.setDownloadSpeed(speed);
+            assertThrows(IllegalArgumentException.class, () -> CascadeMediaInviteListener.archiveOptions(offer, "alias"));
+        }
+        offer.setDownloadSpeed(null);
+        offer.setMediaUri("alias:9");
+        assertThrows(IllegalArgumentException.class, () -> CascadeMediaInviteListener.archiveOptions(offer, "alias"));
+    }
+
     @Test void sdkNtpAndUnixCameraTimesMapToIdenticalAbsoluteWindow() {
         long epoch = actual.getEpochSecond(), ntp = epoch+2208988800L;
         var expected = new CascadeArchiveSource.Window(actual, actual.plusSeconds(5));

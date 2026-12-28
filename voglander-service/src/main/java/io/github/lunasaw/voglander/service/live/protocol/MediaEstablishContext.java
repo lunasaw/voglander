@@ -1,6 +1,7 @@
 package io.github.lunasaw.voglander.service.live.protocol;
 
 import java.util.function.IntConsumer;
+import io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeLiveSource;
 
 import io.github.lunasaw.zlm.config.ZlmNode;
 import lombok.AllArgsConstructor;
@@ -56,6 +57,14 @@ public class MediaEstablishContext {
     private IntConsumer rtpPortOpened;
     private Runnable rtpOpenRejected;
     private Runnable inviteRequested;
+    private CascadeLiveSource.ArchiveOptions archiveOptions;
+
+    public MediaEstablishContext(ZlmNode node, String streamId, String deviceId, String channelId,
+        String streamMode, String playbackStart, String playbackEnd, boolean preferNodeAddress,
+        IntConsumer rtpPortOpened, Runnable rtpOpenRejected, Runnable inviteRequested) {
+        this(node, streamId, deviceId, channelId, streamMode, playbackStart, playbackEnd, preferNodeAddress,
+            rtpPortOpened, rtpOpenRejected, inviteRequested, null);
+    }
 
     public MediaEstablishContext(ZlmNode node, String streamId, String deviceId, String channelId,
                                  String streamMode, String playbackStart, String playbackEnd, boolean preferNodeAddress) {

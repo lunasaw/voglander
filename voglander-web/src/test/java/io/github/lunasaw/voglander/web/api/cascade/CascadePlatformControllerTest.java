@@ -55,6 +55,66 @@ class CascadePlatformControllerTest {
     }
 
     @Test
+    void addingAnEnabledPlatformSchedulesItWithoutGlobalRefresh() throws Exception {
+        when(cascadePlatformManager.add(any())).thenReturn(91L);
+        mvc.perform(post("/api/v1/cascade/platform").contentType(MediaType.APPLICATION_JSON)
+            .content("{\"platformIp\":\"127.0.0.1\",\"platformPort\":25060}")).andExpect(status().isOk());
+        verify(cascadeClientScheduler).startPlatform(argThat(p -> Long.valueOf(91L).equals(p.getId())));
+        verify(cascadeClientScheduler, never()).refreshRegistrations();
+    }
+
+    @Test
+    void changingTransportRestartsOnlyTheSavedRow() throws Exception {
+        var current = new CascadePlatformDTO();
+        current.setId(5L);
+        current.setEnabled(1);
+        current.setTransport("TCP");
+        when(cascadePlatformManager.getById(5L)).thenReturn(current);
+        when(cascadePlatformManager.update(any())).thenReturn(false, true);
+        for (int i = 0; i < 2; i++) {
+            mvc.perform(put("/api/v1/cascade/platform/5").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"transport\":\"UDP\"}")).andExpect(status().isOk());
+        }
+        verify(cascadeClientScheduler).startPlatform(argThat(p -> Long.valueOf(5L).equals(p.getId())));
+        verify(cascadeClientScheduler, never()).refreshRegistrations();
+    }
+
+    @Test
+    void createUsesConfiguredSipAddressAndListenerPort() throws Exception {
+        when(sipClientProperties.getDomain()).thenReturn("192.0.2.10");
+        when(sipClientProperties.getPort()).thenReturn(19061);
+        mvc.perform(post("/api/v1/cascade/platform").contentType(MediaType.APPLICATION_JSON)
+            .content("{\"platformIp\":\"192.0.2.1\",\"localIp\":\"0.0.0.0\"}")).andExpect(status().isOk());
+        verify(cascadePlatformManager).add(argThat(p -> "192.0.2.10".equals(p.getLocalIp())
+            && Integer.valueOf(19061).equals(p.getLocalPort())));
+    }
+
+    @Test
+    void editingThePeerPreservesAnExplicitLocalAddress() throws Exception {
+        var current = new CascadePlatformDTO();
+        current.setLocalIp("198.51.100.7");
+        when(cascadePlatformManager.getById(5L)).thenReturn(current);
+        mvc.perform(put("/api/v1/cascade/platform/5").contentType(MediaType.APPLICATION_JSON)
+            .content("{\"platformIp\":\"192.0.2.1\"}")).andExpect(status().isOk());
+        verify(cascadePlatformManager).update(argThat(p -> "198.51.100.7".equals(p.getLocalIp())));
+    }
+
+    @Test
+    void externalPeerReplacesLegacyLoopbackWithoutLosingThePort() throws Exception {
+        var platform = new CascadePlatformDTO();
+        platform.setId(5L);
+        platform.setPlatformIp("192.0.2.9");
+        platform.setLocalIp("127.0.0.1");
+        platform.setLocalPort(19061);
+        when(cascadePlatformManager.getById(5L)).thenReturn(platform);
+        when(sipClientProperties.getDomain()).thenReturn("192.0.2.10");
+        when(cascadePlatformManager.update(any())).thenReturn(true);
+        mvc.perform(post("/api/v1/cascade/platform/5/enable")).andExpect(status().isOk());
+        verify(cascadePlatformManager).update(argThat(p -> "192.0.2.10".equals(p.getLocalIp())
+            && Integer.valueOf(19061).equals(p.getLocalPort())));
+    }
+
+    @Test
     @DisplayName("新增：委托 manager.add 并返回 id")
     void add_ok() throws Exception {
         when(cascadePlatformManager.add(any(CascadePlatformDTO.class))).thenReturn(88L);
@@ -84,6 +144,7 @@ class CascadePlatformControllerTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.data").value(true));
         verify(cascadePlatformManager).delete(5L);
+        verify(cascadeClientScheduler).stopPlatform(5L);
     }
 
     @Test
@@ -117,6 +178,9 @@ class CascadePlatformControllerTest {
     void enable_starts_scheduler() throws Exception {
         CascadePlatformDTO dto = new CascadePlatformDTO();
         dto.setId(5L);
+        dto.setPlatformIp("127.0.0.1");
+        dto.setLocalIp("127.0.0.1");
+        dto.setLocalPort(19061);
         when(cascadePlatformManager.enablePlatform(5L)).thenReturn(true);
         when(cascadePlatformManager.getById(5L)).thenReturn(dto);
 

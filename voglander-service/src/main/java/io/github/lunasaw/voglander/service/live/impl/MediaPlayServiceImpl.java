@@ -171,15 +171,32 @@ public class MediaPlayServiceImpl implements CaptureReferences.Source, Recording
     }
 
     @Override
+    public CascadeLiveSource.Stream startGbCascadeLive(LiveStartDTO dto) {
+        return startCascadeRelay(dto, null, null, false);
+    }
+
+    @Override
     public CascadeLiveSource.Stream startGbCascadeArchive(LiveStartDTO dto, String start, String end) {
         Assert.hasText(start, "回放开始时间不能为空");
         return startCascadeRelay(dto, start, end, false);
     }
 
+    @Override
+    public CascadeLiveSource.Stream startGbCascadeArchive(LiveStartDTO dto, String start, String end,
+        CascadeLiveSource.ArchiveOptions options) {
+        Assert.hasText(start, "录像开始时间不能为空");
+        return startCascadeRelay(dto, start, end, false, Objects.requireNonNull(options));
+    }
+
     private CascadeLiveSource.Stream startCascadeRelay(LiveStartDTO dto, String start, String end, boolean requireGoverned) {
+        return startCascadeRelay(dto, start, end, requireGoverned, null);
+    }
+
+    private CascadeLiveSource.Stream startCascadeRelay(LiveStartDTO dto, String start, String end, boolean requireGoverned,
+        CascadeLiveSource.ArchiveOptions options) {
         if (start != null) RecordRange.parse(start, end);
         var pinned = new java.util.concurrent.atomic.AtomicReference<ZlmNode>();
-        LivePlayDTO playback = establish(dto, start, end, pinned, requireGoverned);
+        LivePlayDTO playback = establish(dto, start, end, pinned, requireGoverned, null, options);
         ZlmNode node = pinned.get();
         if (node == null) {
             closeStream(playback.getStreamId());
@@ -249,6 +266,12 @@ public class MediaPlayServiceImpl implements CaptureReferences.Source, Recording
 
     private LivePlayDTO establish(LiveStartDTO dto, String startTime, String endTime,
         java.util.concurrent.atomic.AtomicReference<ZlmNode> relayNode, boolean requireGoverned, Capture capture) {
+        return establish(dto, startTime, endTime, relayNode, requireGoverned, capture, null);
+    }
+
+    private LivePlayDTO establish(LiveStartDTO dto, String startTime, String endTime,
+        java.util.concurrent.atomic.AtomicReference<ZlmNode> relayNode, boolean requireGoverned, Capture capture,
+        CascadeLiveSource.ArchiveOptions options) {
         boolean cascade = relayNode != null;
         Assert.notNull(dto, "直播请求不能为空");
         Assert.hasText(dto.getDeviceId(), "deviceId不能为空");
@@ -356,6 +379,7 @@ public class MediaPlayServiceImpl implements CaptureReferences.Source, Recording
                     .streamMode(dto.getStreamMode())
                     .playbackStart(startTime)
                     .playbackEnd(endTime)
+                    .archiveOptions(options)
                     .preferNodeAddress(claim != null)
                     .rtpPortOpened(openedPort::set)
                     .rtpOpenRejected(() -> openRejected.set(true))

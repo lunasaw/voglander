@@ -582,6 +582,42 @@ class MediaPlayEstablishmentTest {
     }
 
     @Test
+    void cascadeLiveRelaysTheSelectedChannelViaItsEstablishedNode() {
+        var dto = new LiveStartDTO();
+        dto.setDeviceId(device);
+        dto.setChannelId(CHANNEL);
+        try (var ignored = media()) {
+            var relay = player.startGbCascadeLive(dto);
+            assertEquals("http://media.invalid", relay.host());
+            assertNull(relay.archiveCallId());
+            assertEquals(stream.get(), relay.stream());
+            assertEquals(callId, sessions.getByStreamId(relay.stream()).getCallId());
+            relay.release().run();
+            verify(commands).sendBye(callId);
+            assertNoStream(relay.stream());
+        }
+    }
+
+    @Test
+    void cascadeDownloadKeepsSessionAndPassesTheRequestedFileTypeAndSpeed() {
+        var dto = new LiveStartDTO();
+        dto.setDeviceId(device);
+        dto.setChannelId(CHANNEL);
+        var options = new io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeLiveSource.ArchiveOptions(2, true, 4);
+        when(archive.invite(eq(device), eq(CHANNEL), anyString(), eq(40000), any(), eq(START), eq(END), eq(options)))
+            .thenReturn(callId);
+        try (var ignored = media()) {
+            var relay = player.startGbCascadeArchive(dto, START, END, options);
+            assertEquals(callId, relay.archiveCallId());
+            verify(archive).invite(eq(device), eq(CHANNEL), anyString(), eq(40000), any(), eq(START), eq(END), eq(options));
+            verify(archive, never()).invite(any(), any(), any(), anyInt(), any(), any(), any());
+            relay.release().run();
+            verify(commands).sendBye(callId);
+            assertNoStream(relay.stream());
+        }
+    }
+
+    @Test
     void cascadeArchiveKeepsNodeAndCallId() {
         var dto = new LiveStartDTO();
         dto.setDeviceId(device);

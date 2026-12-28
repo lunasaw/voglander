@@ -28,10 +28,10 @@ class ChannelLiveInviteCommand {
         // The cache returns a fresh target. Keep its registered transport address, and leave the
         // initial To tag to the remote response (RFC 3261 8.1.1.2). Do not edit the shared supplier.
         to.setUserId(target);
-        to.setStreamMode(mode.name());
-        to.setToTag(null);
+        var from = supplier.getServerFromDevice();
         var invite = new InviteRequest(target, mode, ip, port);
+        invite.prepareVideo(to, from.getUserId());
         return sender.send(CommandContext.builder().role("server").commandType("INVITE")
-            .fromDevice(supplier.getServerFromDevice()).toDevice(to).content(invite.getContent()).build());
+            .fromDevice(from).toDevice(to).content(invite.getContent()).build());
     }
 }

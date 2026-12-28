@@ -15,6 +15,8 @@ import io.github.lunasaw.sip.common.entity.FromDevice;
 import io.github.lunasaw.sip.common.entity.ToDevice;
 import io.github.lunasaw.sip.common.service.ClientDeviceSupplier;
 import io.github.lunasaw.sip.common.utils.SipUtils;
+import io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeDeviceSupplier;
+import io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeInviteAuthorization;
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.config.properties.VoglanderSipClientProperties;
 import io.github.lunasaw.voglander.manager.domaon.dto.DeviceDTO;
 import io.github.lunasaw.voglander.manager.domaon.dto.cascade.CascadePlatformDTO;
@@ -46,7 +48,10 @@ public class VoglanderClientDeviceSupplier implements ClientDeviceSupplier {
     private CascadePlatformManager       cascadePlatformManager;
 
     @Autowired
-    private io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeInviteAuthorization cascadeInvites;
+    private CascadeInviteAuthorization cascadeInvites;
+
+    @Autowired
+    private CascadeDeviceSupplier cascadeDevices;
 
     private FromDevice                   clientFromDevice;
 
@@ -95,6 +100,27 @@ public class VoglanderClientDeviceSupplier implements ClientDeviceSupplier {
     }
 
     @Override
+    public FromDevice getClientFromDevice(String sipId) {
+        var upper = cascadePlatformManager == null || sipId == null ? null : cascadePlatformManager.getByPlatformId(sipId);
+        if (upper == null) return getClientFromDevice();
+        return CascadePlatformManager.isActiveUpper(upper) ? cascadeDevices.buildFromDevice(upper) : null;
+    }
+
+    @Override
+    public boolean acceptsBye(RequestEvent event) {
+        if (!(event.getRequest() instanceof SIPRequest request) || cascadeInvites == null
+            || !cascadeInvites.knownUpper(request)) return false;
+        // 上级可能在撤销通道共享之后才发 BYE。允许释放已建立的会话，不再授予点播权限。
+        var dialog = event.getDialog();
+        return dialog != null && dialog.getCallId() != null && request.getCallId() != null
+            && request.getTo() != null && request.getFrom() != null
+            && dialog.getCallId().getCallId().equals(request.getCallId().getCallId())
+            && dialog.getLocalTag() != null && dialog.getLocalTag().equals(request.getTo().getTag())
+            && dialog.getRemoteTag() != null && dialog.getRemoteTag().equals(request.getFrom().getTag())
+            && cascadeInvites.matchesDialogPeer(request);
+    }
+
+    @Override
     public void setClientFromDevice(FromDevice fromDevice) {
         this.clientFromDevice = fromDevice;
         log.debug("设置客户端FromDevice: {}", fromDevice);
@@ -104,6 +130,12 @@ public class VoglanderClientDeviceSupplier implements ClientDeviceSupplier {
     public boolean checkDevice(RequestEvent evt) {
         try {
             SIPRequest request = (SIPRequest)evt.getRequest();
+            if (("MESSAGE".equals(request.getMethod()) || "SUBSCRIBE".equals(request.getMethod()))
+                && cascadePlatformManager != null) {
+                String sender = SipUtils.getUserIdFromFromHeader(request);
+                var upper = cascadePlatformManager.getByPlatformId(sender);
+                if (upper != null) return cascadeInvites.permitsMessage(request, upper);
+            }
             String toUserId = SipUtils.getUserIdFromToHeader(request);
             FromDevice from = getClientFromDevice();
             String clientId = from != null ? from.getUserId() : null;

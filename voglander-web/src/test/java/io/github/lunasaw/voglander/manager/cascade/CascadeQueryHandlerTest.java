@@ -95,12 +95,25 @@ class CascadeQueryHandlerTest {
     @Test
     @DisplayName("设备信息查询：返回固定厂商/型号/固件")
     void deviceInfo_returns_fixed_fields() {
+        CascadeChannelDTO ch1 = new CascadeChannelDTO();
+        ch1.setCascadeChannelId("34020000001310000108");
+        ch1.setLocalChannelId("C1");
+        ch1.setEnabled(1);
+        CascadeChannelDTO ch2 = new CascadeChannelDTO();
+        ch2.setCascadeChannelId("34020000001319999071");
+        ch2.setLocalChannelId("C2");
+        ch2.setEnabled(1);
+        when(cascadeChannelManager.listByPlatformId("platform-A")).thenReturn(List.of(ch1, ch2));
+
         DeviceInfo info = handler.onDeviceInfoQuery("platform-A", query("3", "platform-A"));
 
         assertNotNull(info);
+        assertEquals("OK", info.getResult());
+        assertEquals("Voglander", info.getDeviceName());
         assertEquals("Voglander", info.getManufacturer());
         assertEquals("CascadePlatform", info.getModel());
         assertEquals("v1.0.4", info.getFirmware());
+        assertEquals(2, info.getChannel());
     }
 
     /* ---- onDeviceStatusQuery ---- */
@@ -132,6 +145,29 @@ class CascadeQueryHandlerTest {
         assertEquals("10", resp.getSn());
         assertEquals("platform-A", resp.getDeviceId());
         assertEquals("OK", resp.getResult());
+    }
+
+    @Test
+    void configDownloadUsesQueryCommandAndOnlyLocalBasicParameters() {
+        var peer = new io.github.lunasaw.voglander.manager.domaon.dto.cascade.CascadePlatformDTO();
+        peer.setEnabled(1);
+        peer.setRegisterStatus(1);
+        peer.setLocalClientId("local");
+        peer.setRegisterExpires(900);
+        peer.setKeepaliveInterval(45);
+        when(cascadePlatformManager.getByPlatformId("upper")).thenReturn(peer);
+        var q = new io.github.lunasaw.gb28181.common.entity.query.DeviceConfigDownload("ConfigDownload", "12", "local");
+        q.setConfigType("BasicParam");
+        var reply = handler.onConfigDownload("upper", q);
+        assertEquals("ConfigDownload", reply.getCmdType());
+        assertEquals("12", reply.getSn());
+        assertEquals("local", reply.getDeviceId());
+        assertEquals("OK", reply.getResult());
+        assertEquals(900, reply.getBasicParam().getExpiration());
+        assertEquals(45, reply.getBasicParam().getHeartBeatInterval());
+        assertEquals(3, reply.getBasicParam().getHeartBeatCount());
+        peer.setRegisterStatus(0);
+        assertNull(handler.onConfigDownload("upper", q));
     }
 
     /* ---- onMobilePositionQuery（C11） ---- */

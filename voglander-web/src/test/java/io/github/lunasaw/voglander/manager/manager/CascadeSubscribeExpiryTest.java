@@ -63,11 +63,13 @@ class CascadeSubscribeExpiryTest extends BaseTest {
         var platform = new CascadePlatformDTO();
         platform.setPlatformId(platformId);
         platform.setEnabled(1);
+        platform.setRegisterStatus(1);
         when(platforms.getByPlatformId(platformId)).thenReturn(platform);
 
         var channels = mock(CascadeChannelManager.class);
         var channel = new CascadeChannelDTO();
         channel.setEnabled(1);
+        channel.setLocalDeviceId("device");
         channel.setCascadeChannelId(UniqueKeyFactory.channelId());
         when(channels.getByPlatformAndChannel(platformId, channelId)).thenReturn(channel);
         events = new CascadeEventBridge(new CascadeNotifyPublisher(subscriptions, platforms, channels, new CascadeDeviceSupplier()));
@@ -160,14 +162,14 @@ class CascadeSubscribeExpiryTest extends BaseTest {
         List<String> expected = expectedSn == null ? List.of() : List.of(expectedSn);
         // 同步触发事件，逐次验证实际发送边界，不启动异步线程或 SIP 网络。
         try (var sender = mockStatic(ClientCommandSender.class)) {
-            events.onChannelChange(new LocalChannelChangeEvent(UniqueKeyFactory.deviceId(), channelId, "ON"));
+            events.onChannelChange(new LocalChannelChangeEvent("device", channelId, "ON"));
             assertAll(
                 () -> assertEquals(expected, byType.stream().map(CascadeSubscribeDTO::getSn).toList(), "按类型"),
                 () -> assertEquals(expected, byPlatform.stream().map(CascadeSubscribeDTO::getSn).toList(), "按平台"),
                 () -> assertEquals(before, rows.getById(id), "读取和通知不得改变订阅"),
                 () -> {
                     if (expectedSn != null) {
-                        sender.verify(() -> ClientCommandSender.sendCatalogChangeNotify(any(), any(), eq(expectedSn), any()));
+                        sender.verify(() -> ClientCommandSender.sendSubscribedCatalog(any(), any(), eq(expectedSn), any()));
                     }
                     sender.verifyNoMoreInteractions();
                 });

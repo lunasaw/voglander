@@ -212,6 +212,8 @@ def stop_owned(pid, port, cwd):
 def command(key):
     env = os.environ.copy()
     if key == "vog":
+        # Local GB relay exercise uses real responses from the shared simulator.
+        env.setdefault("VOGLANDER_CASCADE_QUERY_DETAILS_ENABLED", "true")
         # With simultaneous SIP registrations a deferred read-to-write upgrade can
         # fail immediately under WAL. Acquire the writer lock at transaction start.
         env.setdefault("SPRING_DATASOURCE_DYNAMIC_DATASOURCE_MASTER_URL",
@@ -226,7 +228,7 @@ def command(key):
                 "--voglander.gb-talk.reverse-broadcast=true",
                 "--local.zlm.embedded.lan-ip=" + address,
                 "--server.address=0.0.0.0", f"--local.sip.server.port={SIP_SERVER}",
-                f"--local.sip.client.port={SIP_CLIENT}", "--local.sip.client.domain=127.0.0.1",
+                f"--local.sip.client.port={SIP_CLIENT}", "--local.sip.client.domain=" + (env.get("LOCAL_SIP_CLIENT_DOMAIN") or address),
                 "--sip.server.listen-ip=0.0.0.0", "--sip.client.listen-ip=0.0.0.0"], env
     if key == "sim-lab":
         # The lab peer must run in its own JVM. No baseline identities are sent to Voglander.

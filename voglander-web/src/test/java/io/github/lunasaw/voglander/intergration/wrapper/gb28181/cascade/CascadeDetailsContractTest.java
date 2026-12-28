@@ -1,5 +1,14 @@
 package io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade;
 
+import io.github.lunasaw.gb28181.common.entity.query.HomePositionQuery;
+import io.github.lunasaw.gb28181.common.entity.query.CruiseTrackListQuery;
+import io.github.lunasaw.gb28181.common.entity.query.CruiseTrackQuery;
+import io.github.lunasaw.gb28181.common.entity.query.SDCardStatusQuery;
+import io.github.lunasaw.gbproxy.server.transmit.request.message.response.HomePositionMessageHandler;
+import io.github.lunasaw.gbproxy.server.transmit.request.message.response.CruiseTrackListMessageHandler;
+import io.github.lunasaw.gbproxy.server.transmit.request.message.response.CruiseTrackMessageHandler;
+import io.github.lunasaw.gbproxy.server.transmit.request.message.response.SdCardStatusMessageHandler;
+import io.github.lunasaw.gb28181.common.entity.base.DeviceBase;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import gov.nist.javax.sip.message.MessageFactoryImpl;
@@ -21,6 +30,12 @@ import io.github.lunasaw.sip.common.service.ClientDeviceSupplier;
 import io.github.lunasaw.gbproxy.server.transmit.cmd.DeviceSessionCache;
 import io.github.lunasaw.gbproxy.server.transmit.request.message.response.ConfigDownloadResponseMessageHandler;
 import io.github.lunasaw.gbproxy.server.transmit.request.message.response.PresetQueryResponseMessageHandler;
+import io.github.lunasaw.gbproxy.server.transmit.request.message.response.PtzPositionMessageHandler;
+import io.github.lunasaw.gbproxy.server.transmit.request.message.notify.MobilePositionNotifyMessageHandler;
+import io.github.lunasaw.gb28181.common.entity.query.PTZPositionQuery;
+import io.github.lunasaw.gb28181.common.entity.query.MobilePositionQuery;
+import io.github.lunasaw.gb28181.common.entity.notify.MobilePositionNotify;
+import io.github.lunasaw.gb28181.common.entity.response.PTZPositionResponse;
 import io.github.lunasaw.sip.common.entity.Device;
 import io.github.lunasaw.sip.common.entity.FromDevice;
 import io.github.lunasaw.sip.common.entity.ToDevice;
@@ -130,7 +145,7 @@ class CascadeDetailsContractTest {
         when(supplier.getServerFromDevice()).thenReturn(new FromDevice());
         var client = mock(ClientDeviceSupplier.class);
         var endpoint = new CascadeDeviceSupplier().buildToDevice(upper);
-        when(client.getClientFromDevice()).thenReturn(new CascadeDeviceSupplier().buildFromDevice(upper));
+        when(client.getClientFromDevice(upper.getPlatformId())).thenReturn(new CascadeDeviceSupplier().buildFromDevice(upper));
         when(client.getDevice(platform)).thenReturn(endpoint);
         when(client.getToDevice(endpoint)).thenReturn(endpoint);
         int index = 0;
@@ -141,6 +156,10 @@ class CascadeDetailsContractTest {
         ctx.register(CascadeQueryHandler.class, CascadeDeviceSupplier.class, CascadeInviteAuthorization.class,
             CascadeNotifyPublisher.class, CascadeEventBridge.class, PresetQueryResponseMessageHandler.class,
             ConfigDownloadResponseMessageHandler.class, CascadeQueryDetails.class,
+            HomePositionMessageHandler.class, SdCardStatusMessageHandler.class,
+            CruiseTrackListMessageHandler.class, CruiseTrackMessageHandler.class,
+            PtzPositionMessageHandler.class, MobilePositionNotifyMessageHandler.class,
+            io.github.lunasaw.gbproxy.server.transmit.request.notify.SubscriptionNotifyHandlers.Position.class,
             ClientListenerAdapter.class, ConfigDownloadMessageHandler.class);
         ctx.refresh();
         queries = ctx.getBean(CascadeQueryHandler.class);
@@ -218,7 +237,7 @@ class CascadeDetailsContractTest {
     private List<DeviceAlarmNotify> alarms(String... names) {
         var sent = new ArrayList<DeviceAlarmNotify>();
         try (var client = mockStatic(ClientCommandSender.class)) {
-            client.when(() -> ClientCommandSender.sendAlarmNotify(any(), any(), any())).thenAnswer(call -> {
+            client.when(() -> ClientCommandSender.sendSubscribedAlarm(any(), any(), any())).thenAnswer(call -> {
                 ToDevice to = call.getArgument(1);
                 assertEquals(platform, to.getUserId());
                 sent.add(call.getArgument(2));
@@ -276,6 +295,156 @@ class CascadeDetailsContractTest {
         var handler = registry.get("Response").get("MESSAGE_" + type);
         assertNotNull(handler);
         handler.handleWithXml(event, xml);
+    }
+
+    @Test
+    void staleTcpAddressDoesNotStartAConnectionBeforeRegistration() {
+        start("true");
+        var extension = new DeviceDTO.ExtendInfo();
+        extension.setTransport("TCP");
+        device.setExtendInfo(extension);
+        var details = ctx.getBean(CascadeQueryDetails.class);
+        assertFalse(details.connected(owner));
+        assertNull(queries.onPtzPositionQuery(platform, new PTZPositionQuery("PTZPosition", "5", alias)));
+        verifyNoInteractions(send);
+        var info = new io.github.lunasaw.gbproxy.server.transmit.request.register.RegisterInfo();
+        info.setTransport("TCP");
+        info.setExpire(300);
+        info.setRemoteIp(device.getIp());
+        info.setRemotePort(device.getPort() + 1);
+        ctx.publishEvent(io.github.lunasaw.gbproxy.server.transmit.event.ServerLifecycleEvent.register(this, owner, info));
+        assertFalse(details.connected(owner));
+        info.setRemotePort(device.getPort());
+        ctx.publishEvent(io.github.lunasaw.gbproxy.server.transmit.event.ServerLifecycleEvent.register(this, owner, info));
+        assertTrue(details.connected(owner));
+        ctx.publishEvent(io.github.lunasaw.gbproxy.server.transmit.event.ServerLifecycleEvent.offline(this, owner, info, null));
+        assertFalse(details.connected(owner));
+    }
+
+    @Test
+    void resolvesRealPtzAndMobileRepliesAgainstTheSharedChannel() {
+        start("true");
+        when(send.execute(any())).thenAnswer(call -> {
+            CommandContext command = call.getArgument(0);
+            var request = (PTZPositionQuery) command.getBody();
+            assertEquals(target, request.getDeviceId());
+            var result = new PTZPositionResponse(request.getSn(), target);
+            result.setPan(3.0);
+            result.setTilt(4.0);
+            result.setZoom(1.0);
+            respond("PTZPosition", result.toString(), device.getPort() + 1);
+            result.setPan(6.0);
+            respond("PTZPosition", result.toString(), device.getPort());
+            return "sent";
+        }).thenAnswer(call -> {
+            CommandContext command = call.getArgument(0);
+            var request = (MobilePositionQuery) command.getBody();
+            assertEquals(target, request.getDeviceId());
+            var result = new MobilePositionNotify("MobilePosition", request.getSn(), target);
+            result.setTime("2026-12-28T00:00:00");
+            result.setLatitude(1.0);
+            result.setLongitude(2.0);
+            var handler = registry.get("Notify").get("MESSAGE_MobilePosition");
+            handler.handleWithXml(inbound(owner, upper.getLocalClientId(), device.getIp(), device.getPort()), result.toString());
+            return "sent";
+        });
+        var pose = queries.onPtzPositionQuery(platform, new PTZPositionQuery("PTZPosition", "5", alias));
+        assertNotNull(pose);
+        assertEquals(alias, pose.getDeviceId());
+        assertEquals("5", pose.getSn());
+        assertEquals(6.0, pose.getPan());
+        var location = queries.onMobilePositionQuery(platform, new MobilePositionQuery("9", alias, null));
+        assertNotNull(location);
+        assertEquals(alias, location.getDeviceId());
+        assertEquals("9", location.getSn());
+        assertEquals(2.0, location.getLongitude());
+        assertNull(queries.onPtzPositionQuery(platform, new PTZPositionQuery("PTZPosition", "5", "not-shared")));
+        verify(send, times(2)).execute(any());
+    }
+
+    private void answerDetail(CommandContext command, String payload) throws Exception {
+        var query = (DeviceBase) command.getBody();
+        assertSame(peer, command.getToDevice());
+        assertEquals(target, query.getDeviceId());
+        var head = "<Response><CmdType>" + query.getCmdType() + "</CmdType><SN>" + query.getSn() + "</SN>";
+        var body = "<DeviceID>" + target + "</DeviceID>" + payload + "</Response>";
+        respond(query.getCmdType(), head + "<DeviceID>" + alias + "</DeviceID></Response>", device.getPort());
+        respond(query.getCmdType(), head + body.replace(payload, ""), device.getPort() + 1);
+        respond(query.getCmdType(), head + body, device.getPort());
+    }
+
+    @Test
+    void homeCruiseAndStorageUseTheRealChannelAndRestoreTheUpperSerial() {
+        start("true");
+        when(send.execute(any())).thenAnswer(call -> {
+            CommandContext command = call.getArgument(0);
+            var request = (DeviceBase) command.getBody();
+            String body = switch (request.getCmdType()) {
+                case "HomePositionQuery" -> "<HomePosition><Enabled>1</Enabled><ResetTime>5</ResetTime>"
+                    + "<PresetIndex>7</PresetIndex></HomePosition>";
+                case "CruiseTrackListQuery" -> "<SumNum>1</SumNum><CruiseTrackList Num=\"1\">"
+                    + "<CruiseTrack><Number>0</Number><Name>Patrol</Name></CruiseTrack></CruiseTrackList>";
+                case "CruiseTrackQuery" -> {
+                    assertEquals(0, ((CruiseTrackQuery) request).getNumber());
+                    yield "<Number>0</Number><Name>Patrol</Name><SumNum>1</SumNum><CruisePointList Num=\"1\">"
+                        + "<CruisePoint><PresetIndex>7</PresetIndex><StayTime>2</StayTime>"
+                        + "<Speed>12</Speed></CruisePoint></CruisePointList>";
+                }
+                case "SDCardStatus" -> "<SumNum>1</SumNum><SDCardStatusInfo Num=\"1\"><Item><ID>1</ID>"
+                    + "<HddName>SD</HddName><Status>ok</Status><Capacity>256</Capacity>"
+                    + "<FreeSpace>42</FreeSpace></Item></SDCardStatusInfo>";
+                default -> throw new AssertionError(request.getCmdType());
+            };
+            answerDetail(command, body);
+            return "sent";
+        });
+        var home = queries.onHomePositionQuery(platform, new HomePositionQuery("HomePositionQuery", "51", alias));
+        assertNotNull(home);
+        assertEquals("51", home.getSn());
+        assertEquals(alias, home.getDeviceId());
+        assertEquals(7, home.getHomePosition().getPresetIndex());
+        var list = queries.onCruiseTrackListQuery(platform, new CruiseTrackListQuery("CruiseTrackListQuery", "52", alias));
+        assertEquals("52", list.getSn());
+        assertEquals(alias, list.getDeviceId());
+        assertEquals(0, list.getCruiseTrackList().getTracks().get(0).getNumber());
+        var line = new CruiseTrackQuery("CruiseTrackQuery", "53", alias);
+        line.setNumber(0);
+        var points = queries.onCruiseTrackQuery(platform, line);
+        assertEquals("53", points.getSn());
+        assertEquals(alias, points.getDeviceId());
+        assertEquals(12, points.getCruisePointList().getPoints().get(0).getSpeed());
+        var card = queries.onSdCardStatusQuery(platform, new SDCardStatusQuery("SDCardStatus", "54", alias));
+        assertEquals("54", card.getSn());
+        assertEquals(alias, card.getDeviceId());
+        assertEquals(42, card.getSdCardStatusInfo().getItems().get(0).getFreeSpace());
+        assertNull(queries.onSdCardStatusQuery(platform, new SDCardStatusQuery("SDCardStatus", "55", "unshared")));
+        assertNull(queries.onHomePositionQuery("unknown", new HomePositionQuery("HomePositionQuery", "56", alias)));
+        verify(send, times(4)).execute(any());
+    }
+
+    @Test
+    void missingCountsWrongTrackAndInvalidSpeedsNeverBecomeValidReplies() {
+        start("true");
+        var line = new CruiseTrackQuery("CruiseTrackQuery", "8", alias);
+        assertNull(queries.onCruiseTrackQuery(platform, line));
+        verifyNoInteractions(send);
+        line.setNumber(1);
+        var replies = List.of("<Number>0</Number><SumNum>0</SumNum>",
+            "<Number>1</Number><SumNum>1</SumNum><CruisePointList Num=\"1\"><CruisePoint>"
+                + "<PresetIndex>1</PresetIndex><StayTime>1</StayTime><Speed>16</Speed></CruisePoint></CruisePointList>",
+            "<SumNum>2</SumNum><CruiseTrackList Num=\"0\"/>", "<SumNum>0</SumNum>", "<SumNum>0</SumNum>").iterator();
+        when(send.execute(any())).thenAnswer(call -> {
+            answerDetail(call.getArgument(0), replies.next());
+            return "sent";
+        });
+        assertNull(queries.onCruiseTrackQuery(platform, line));
+        assertNull(queries.onCruiseTrackQuery(platform, line));
+        var request = new CruiseTrackListQuery("CruiseTrackListQuery", "9", alias);
+        assertNull(queries.onCruiseTrackListQuery(platform, request));
+        assertEquals(0, queries.onCruiseTrackListQuery(platform, request).getCruiseTrackList().getNum());
+        var card = queries.onSdCardStatusQuery(platform, new SDCardStatusQuery("SDCardStatus", "10", alias));
+        assertEquals(0, card.getSdCardStatusInfo().getNum());
+        verify(send, times(5)).execute(any());
     }
 
     @Test
@@ -391,9 +560,9 @@ class CascadeDetailsContractTest {
             respond("ConfigDownload", result.toString(), device.getPort());
             return "sent";
         });
-        var sent = new ArrayList<DeviceConfigResponse>();
+        var sent = new ArrayList<DeviceConfigDownloadResponse>();
         try (var client = mockStatic(ClientCommandSender.class)) {
-            client.when(() -> ClientCommandSender.sendDeviceConfigCommand(any(), any(), any())).thenAnswer(call -> {
+            client.when(() -> ClientCommandSender.sendConfigDownloadResponse(any(), any(), any())).thenAnswer(call -> {
                 FromDevice from = call.getArgument(0);
                 ToDevice to = call.getArgument(1);
                 assertEquals(local, from.getUserId());
@@ -420,7 +589,10 @@ class CascadeDetailsContractTest {
             verify(send).execute(any());
             assertEquals(1, sent.size());
             var expected = input.getJSONObject("expected").getObject("rejected", DeviceConfigResponse.class);
-            assertEquals(expected.toString(), sent.get(0).toString());
+            assertEquals("ConfigDownload", sent.get(0).getCmdType());
+            assertEquals(expected.getSn(), sent.get(0).getSn());
+            assertEquals(expected.getDeviceId(), sent.get(0).getDeviceId());
+            assertEquals(expected.getResult(), sent.get(0).getResult());
         }
     }
 

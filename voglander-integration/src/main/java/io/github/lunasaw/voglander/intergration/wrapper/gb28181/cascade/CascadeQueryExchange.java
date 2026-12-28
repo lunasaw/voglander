@@ -1,8 +1,14 @@
 package io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade;
 
 import gov.nist.javax.sip.message.SIPRequest;
-import io.github.lunasaw.gb28181.common.entity.query.DeviceConfigDownload;
-import io.github.lunasaw.gb28181.common.entity.query.PresetQuery;
+import io.github.lunasaw.gb28181.common.entity.notify.MobilePositionNotify;
+import io.github.lunasaw.gb28181.common.entity.xml.XmlBean;
+import io.github.lunasaw.gb28181.common.entity.response.HomePositionResponse;
+import io.github.lunasaw.gb28181.common.entity.response.CruiseTrackListResponse;
+import io.github.lunasaw.gb28181.common.entity.response.CruiseTrackResponse;
+import io.github.lunasaw.gb28181.common.entity.response.SDCardStatusResponse;
+import io.github.lunasaw.gb28181.common.entity.response.PTZPositionResponse;
+import io.github.lunasaw.gbproxy.server.transmit.event.ServerNotifyEvent;
 import io.github.lunasaw.gb28181.common.entity.response.DeviceConfigDownloadResponse;
 import io.github.lunasaw.gb28181.common.entity.response.PresetQueryResponse;
 import io.github.lunasaw.gb28181.common.transmit.cmd.CommandContext;
@@ -36,10 +42,26 @@ class CascadeQueryExchange {
     private final ConcurrentHashMap<String, Pending> pending = new ConcurrentHashMap<>();
     private final ThreadLocal<SIPRequest> inbound = new ThreadLocal<>();
 
-    private record Pending(String device, String channel, String ip, int port, boolean udp, boolean preset,
+    enum Kind {
+        PRESETS("PresetQuery"), CONFIG("ConfigDownload"), PTZ("PTZPosition"), MOBILE("MobilePosition"),
+        HOME("HomePositionQuery"), TRACKS("CruiseTrackListQuery"), TRACK("CruiseTrackQuery"), CARD("SDCardStatus");
+
+        final String command;
+
+        Kind(String command) {
+            this.command = command;
+        }
+    }
+
+    @FunctionalInterface
+    interface Body {
+        XmlBean create(String sn, String channel);
+    }
+
+    private record Pending(String device, String channel, String ip, int port, boolean udp, Kind kind,
                            CompletableFuture<Object> completion) {}
 
-    Object query(String device, String channel, String configType) {
+    Object query(String device, String channel, Kind kind, Body message) {
         if (!slots.tryAcquire()) return null;
         String sn = Integer.toString(serial.updateAndGet(value -> value >= 999_999 ? 100_000 : value + 1));
         Pending entry = null;
@@ -48,17 +70,10 @@ class CascadeQueryExchange {
             if (peer == null || !device.equals(peer.getUserId()) || !StringUtils.hasText(peer.getIp())
                 || peer.getPort() <= 0 || peer.getPort() > 65535 || !StringUtils.hasText(peer.getTransport())) return null;
             var request = new Pending(device, channel, peer.getIp(), peer.getPort(), "UDP".equalsIgnoreCase(peer.getTransport()),
-                configType == null, new CompletableFuture<>());
+                kind, new CompletableFuture<>());
             if (pending.putIfAbsent(sn, request) != null) return null;
             entry = request;
-            Object body;
-            if (request.preset()) {
-                body = new PresetQuery(sn, channel);
-            } else {
-                var config = new DeviceConfigDownload("ConfigDownload", sn, channel);
-                config.setConfigType(configType);
-                body = config;
-            }
+            var body = message.create(sn, channel);
             var command = CommandContext.builder().role("server").commandType("MESSAGE")
                 .fromDevice(supplier.getObject().getServerFromDevice()).toDevice(peer).body(body).build();
             String call = strategies.getObject().getStrategy("server", "MESSAGE").execute(command);
@@ -90,19 +105,50 @@ class CascadeQueryExchange {
 
     @EventListener
     public void onReply(ServerQueryResponseEvent event) {
+        var entry = matching(event.getSn());
+        if (entry == null || !entry.device().equals(event.getDeviceId())) return;
+        Object payload = event.getPayload();
+        boolean matched = switch (entry.kind()) {
+            case PRESETS -> payload instanceof PresetQueryResponse reply
+                && matches(entry, event, reply.getCmdType(), reply.getSn(), reply.getDeviceId());
+            case CONFIG -> payload instanceof DeviceConfigDownloadResponse reply
+                && matches(entry, event, reply.getCmdType(), reply.getSn(), reply.getDeviceId());
+            case PTZ -> payload instanceof PTZPositionResponse reply
+                && matches(entry, event, reply.getCmdType(), reply.getSn(), reply.getDeviceId());
+            case HOME -> payload instanceof HomePositionResponse reply
+                && matches(entry, event, reply.getCmdType(), reply.getSn(), reply.getDeviceId());
+            case TRACKS -> payload instanceof CruiseTrackListResponse reply
+                && matches(entry, event, reply.getCmdType(), reply.getSn(), reply.getDeviceId());
+            case TRACK -> payload instanceof CruiseTrackResponse reply
+                && matches(entry, event, reply.getCmdType(), reply.getSn(), reply.getDeviceId());
+            case CARD -> payload instanceof SDCardStatusResponse reply
+                && matches(entry, event, reply.getCmdType(), reply.getSn(), reply.getDeviceId());
+            case MOBILE -> false; // MobilePosition is a Notify.
+        };
+        if (matched) entry.completion().complete(payload);
+    }
+
+    private boolean matches(Pending entry, ServerQueryResponseEvent event, String command, String sn, String channel) {
+        return entry.kind().command.equals(command) && event.getSn().equals(sn) && entry.channel().equals(channel);
+    }
+
+    @EventListener
+    public void onPosition(ServerNotifyEvent event) {
+        if (!(event.getPayload() instanceof MobilePositionNotify reply)) return;
+        var entry = matching(reply.getSn());
+        if (entry != null && entry.kind() == Kind.MOBILE && "MobilePosition".equals(reply.getCmdType())
+            && entry.channel().equals(reply.getDeviceId()) && entry.channel().equals(event.getDeviceId())) {
+            entry.completion().complete(reply);
+        }
+    }
+
+    private Pending matching(String sn) {
         var request = inbound.get();
-        if (request == null || event.getSn() == null) return;
-        var entry = pending.get(event.getSn());
-        if (entry == null || !entry.device().equals(event.getDeviceId())
-            || !entry.device().equals(SipUtils.getUserIdFromFromHeader(request))) return;
+        if (request == null || sn == null) return null;
+        var entry = pending.get(sn);
+        if (entry == null || !entry.device().equals(SipUtils.getUserIdFromFromHeader(request))) return null;
         var ip = entry.udp() ? request.getPeerPacketSourceAddress() : request.getRemoteAddress();
         int port = entry.udp() ? request.getPeerPacketSourcePort() : request.getRemotePort();
-        if (ip == null || port != entry.port() || !entry.ip().equals(ip.getHostAddress())) return;
-        if (entry.preset() && event.getPayload() instanceof PresetQueryResponse reply
-            && "PresetQuery".equals(reply.getCmdType()) && event.getSn().equals(reply.getSn())
-            && entry.channel().equals(reply.getDeviceId())) entry.completion().complete(reply);
-        if (!entry.preset() && event.getPayload() instanceof DeviceConfigDownloadResponse reply
-            && "ConfigDownload".equals(reply.getCmdType()) && event.getSn().equals(reply.getSn())
-            && entry.channel().equals(reply.getDeviceId())) entry.completion().complete(reply);
+        return ip != null && port == entry.port() && entry.ip().equals(ip.getHostAddress()) ? entry : null;
     }
 }

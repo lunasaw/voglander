@@ -5,7 +5,6 @@ import io.github.lunasaw.gb28181.common.entity.control.instruction.PTZInstructio
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.server.command.ptz.VoglanderServerPtzCommand;
 import io.github.lunasaw.sip.common.transmit.event.request.SipRequestProcessorAbstract;
 import io.github.lunasaw.sip.common.utils.SipUtils;
-import io.github.lunasaw.voglander.intergration.wrapper.gb28181.config.properties.VoglanderSipClientProperties;
 import jakarta.annotation.PreDestroy;
 import io.github.lunasaw.sip.common.transmit.SipSender;
 import io.github.lunasaw.sip.common.utils.XmlUtils;
@@ -20,7 +19,6 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import javax.sip.RequestEvent;
 import javax.sip.ServerTransaction;
-import javax.sip.address.SipURI;
 import javax.sip.message.Request;
 import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilderFactory;
@@ -39,11 +37,12 @@ import org.xml.sax.helpers.DefaultHandler;
 class CascadePtzControlObserver extends SipRequestProcessorAbstract {
     private static final String method = Request.MESSAGE;
     private final CascadeInviteAuthorization authorization;
-    private final VoglanderSipClientProperties client;
     private final CascadeOnvifPtz ptz;
     private final VoglanderServerPtzCommand nativePtz;
     private final CascadePlatformManager platforms;
     private final CascadeDeviceSupplier supplier;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private CascadeNotifyPublisher notifications;
     private final ThreadPoolExecutor commands = new ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS,
         new ArrayBlockingQueue<>(16), task -> new Thread(task, "cascade-onvif-control"));
 
@@ -51,10 +50,9 @@ class CascadePtzControlObserver extends SipRequestProcessorAbstract {
 
     @Override public void process(RequestEvent event, ServerTransaction transaction) {
         if (transaction == null || !(event.getRequest() instanceof SIPRequest request)
-            || !method.equals(request.getMethod()) || !(request.getRequestURI() instanceof SipURI uri)
-            || !client.getClientId().equals(uri.getUser())
-            || !client.getClientId().equals(SipUtils.getUserIdFromToHeader(request))) return;
-        if (!authorization.knownUpper(request)) return;
+            || !method.equals(request.getMethod())) return;
+        var upper = platforms.getByPlatformId(SipUtils.getUserIdFromFromHeader(request));
+        if (upper == null || !authorization.permitsMessage(request, upper)) return;
         Map<String, String> control = elements(request.getRawContent(), "Control");
         if (!"DeviceControl".equals(control.get("CmdType"))) return;
         String target = control.get("DeviceID");
@@ -96,6 +94,9 @@ class CascadePtzControlObserver extends SipRequestProcessorAbstract {
                             ? nativePtz.controlDevicePtz(current.getLocalDeviceId(), hex)
                             : nativePtz.controlChannelPtz(current.getLocalDeviceId(), current.getLocalChannelId(), hex);
                         if (!result.isSuccess()) log.warn("Native cascade PTZ not submitted, channel={}", target);
+                        else if (notifications != null && "00".equals(hex.substring(6, 8))) {
+                            notifications.pushPtz(upper.getPlatformId(), target);
+                        }
                     }
                 } catch (RuntimeException e) {
                     log.warn("Cascade PTZ did not complete, channel={}, failure={}", target, e.getClass().getSimpleName());

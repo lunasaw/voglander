@@ -36,6 +36,7 @@ public class CascadeSubscribeCleanScheduler {
     @Scheduled(fixedDelayString = "${gateway.cascade.subscribe.clean-interval-ms:60000}")
     public void cleanExpiredSubscribes() {
         try {
+            io.github.lunasaw.gbproxy.client.transmit.request.subscribe.SubscriptionDialogs.removeExpired();
             int cleaned = cascadeSubscribeManager.cleanExpired(LocalDateTime.now());
             if (cleaned > 0) {
                 log.info("清理过期级联订阅: {} 条", cleaned);
