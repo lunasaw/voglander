@@ -40,7 +40,7 @@ class CascadeEventBridgeTest {
         Map<String, Object> payload = Map.of(
             "channelId", "LOCAL01", "alarmType", "1", "alarmPriority", "1", "alarmTime", "2026-06-14T10:00:00");
         bridge.onAlarm(new AlarmCreatedEvent("DEV", payload));
-        verify(notifyPublisher).pushAlarm("DEV", "LOCAL01", "1", "1", "2026-06-14T10:00:00");
+        verify(notifyPublisher).pushAlarm("DEV", "LOCAL01", "1", "1", "2026-06-14T10:00:00", null);
     }
 
     @Test
@@ -63,6 +63,6 @@ class CascadeEventBridgeTest {
     @DisplayName("告警事件 payload 为 null 不抛异常")
     void alarm_event_null_payload_should_not_throw() {
         bridge.onAlarm(new AlarmCreatedEvent("DEV", null));
-        verify(notifyPublisher).pushAlarm(eq("DEV"), any(), any(), any(), any());
+        verify(notifyPublisher).pushAlarm(eq("DEV"), any(), any(), any(), any(), any());
     }
 }

@@ -22,7 +22,8 @@ public interface CascadeConstant {
 
         CATALOG("Catalog"),
         ALARM("presence.alarm"),
-        MOBILE_POSITION("presence.mobile");
+        MOBILE_POSITION("presence.mobile"),
+        PTZ_POSITION("PTZPosition");
 
         private final String event;
 

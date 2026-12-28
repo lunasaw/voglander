@@ -48,6 +48,21 @@ class CascadeSubscribeManagerTest extends BaseTest {
     @Nested
     @DisplayName("upsertActive")
     class Upsert {
+        @Test
+        void staleNotificationCannotReplaceNewOrExpiredSubscription() {
+            String pf = platformId();
+            cascadeSubscribeManager.upsertActive(pf, SubType.CATALOG, "1", 60, null);
+            var first = cascadeSubscribeManager.getByPlatformAndType(pf, SubType.CATALOG);
+            assertTrue(cascadeSubscribeManager.saveDialog(first, "a", "{}"));
+            assertEquals("a", cascadeSubscribeManager.getByPlatformAndType(pf, SubType.CATALOG).getCallId());
+            cascadeSubscribeManager.upsertActive(pf, SubType.CATALOG, "2", 60, null);
+            assertFalse(cascadeSubscribeManager.saveDialog(first, "late", "{}"));
+            var next = cascadeSubscribeManager.getByPlatformAndType(pf, SubType.CATALOG);
+            assertTrue(cascadeSubscribeManager.saveDialog(next, "b", "{}"));
+            cascadeSubscribeManager.expire(pf, SubType.CATALOG);
+            assertFalse(cascadeSubscribeManager.saveDialog(next, "expired", "{}"));
+        }
+
 
         @Test
         @DisplayName("首次登记应插入 ACTIVE 记录并回填 expireTime")

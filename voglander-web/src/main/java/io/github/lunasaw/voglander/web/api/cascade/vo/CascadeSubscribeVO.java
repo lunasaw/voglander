@@ -120,6 +120,8 @@ public class CascadeSubscribeVO implements Serializable {
                 return "目录订阅";
             case "ALARM":
                 return "告警订阅";
+            case "PTZ_POSITION":
+                return "云台位置订阅";
             case "MOBILE_POSITION":
                 return "位置订阅";
             default:

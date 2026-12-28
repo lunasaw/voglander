@@ -2,6 +2,8 @@ package io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade;
 
 import io.github.lunasaw.gb28181.common.entity.control.DeviceControlAlarm;
 import io.github.lunasaw.gb28181.common.entity.control.DeviceControlGuard;
+import io.github.lunasaw.gb28181.common.entity.control.DeviceControlIFame;
+import io.github.lunasaw.gb28181.common.entity.control.DeviceControlPosition;
 import io.github.lunasaw.gb28181.common.entity.control.DeviceControlRecordCmd;
 import io.github.lunasaw.gb28181.common.entity.control.DeviceControlTeleBoot;
 import io.github.lunasaw.gbproxy.client.api.ControlListener;
@@ -32,6 +34,8 @@ public class CascadeControlHandler implements ControlListener {
     private final VoglanderServerGuardCommand  serverGuardCommand;
     private final VoglanderServerAlarmCommand  serverAlarmCommand;
     private final VoglanderServerDeviceCommand serverDeviceCommand;
+    @org.springframework.beans.factory.annotation.Autowired
+    private CascadeControlRelay relay;
 
     /**
      * 解析级联通道，找不到返回 null。
@@ -52,16 +56,20 @@ public class CascadeControlHandler implements ControlListener {
     }
 
     /**
-     * 上级平台下发回放控制（C9，INFO 方法携带 PLAY/PAUSE/FAST/SLOW/SCALE 等） → 透传给真实设备。
+     * 上级平台下发录像控制（C9，INFO 方法携带 PLAY/PAUSE/FAST/SLOW/SCALE 等） → 透传给真实设备。
      */
     @Override
     public void onRecord(String platformId, DeviceControlRecordCmd cmd) {
-        CascadeChannelDTO channel = resolveChannel(platformId, cmd.getDeviceId(), "回放控制");
+        CascadeChannelDTO channel = resolveChannel(platformId, cmd.getDeviceId(), "录像控制");
         if (channel == null) {
             return;
         }
+        if (relay != null) {
+            relay.forward(platformId, channel, cmd);
+            return;
+        }
         String recordCmd = cmd.getRecordCmd();
-        log.info("回放控制转发: {} → localDevice={}, cmd={}", cmd.getDeviceId(), channel.getLocalDeviceId(), recordCmd);
+        log.info("录像控制转发: {} → localDevice={}, cmd={}", cmd.getDeviceId(), channel.getLocalDeviceId(), recordCmd);
         serverRecordCommand.controlDeviceRecord(channel.getLocalDeviceId(), recordCmd);
     }
 
@@ -72,6 +80,10 @@ public class CascadeControlHandler implements ControlListener {
     public void onGuard(String platformId, DeviceControlGuard cmd) {
         CascadeChannelDTO channel = resolveChannel(platformId, cmd.getDeviceId(), "布防/撤防");
         if (channel == null) {
+            return;
+        }
+        if (relay != null) {
+            relay.forward(platformId, channel, cmd);
             return;
         }
         String guardCmd = cmd.getGuardCmd();
@@ -88,6 +100,10 @@ public class CascadeControlHandler implements ControlListener {
         if (channel == null) {
             return;
         }
+        if (relay != null) {
+            relay.forward(platformId, channel, cmd);
+            return;
+        }
         String alarmMethod = cmd.getAlarmInfo() != null ? cmd.getAlarmInfo().getAlarmMethod() : null;
         String alarmType = cmd.getAlarmInfo() != null ? cmd.getAlarmInfo().getAlarmType() : null;
         log.info("告警复位转发: {} → localDevice={}, method={}, type={}",
@@ -99,11 +115,25 @@ public class CascadeControlHandler implements ControlListener {
      * 上级平台下发远程重启（C10） → 透传给真实设备。
      */
     @Override
+    public void onIFrame(String platformId, DeviceControlIFame command) {
+        CascadeChannelDTO binding = resolveChannel(platformId, command.getDeviceId(), "强制关键帧");
+        if (binding != null && relay != null) relay.forward(platformId, binding, command);
+    }
+
+    @Override
+    public void onHomePositionControl(String platformId, DeviceControlPosition command) {
+        CascadeChannelDTO binding = resolveChannel(platformId, command.getDeviceId(), "看守位");
+        if (binding != null && relay != null) relay.forward(platformId, binding, command);
+    }
+
+    @Override
     public void onTeleBoot(String platformId, DeviceControlTeleBoot cmd) {
         CascadeChannelDTO channel = resolveChannel(platformId, cmd.getDeviceId(), "远程重启");
         if (channel == null) {
             return;
         }
+        // 只共享了一路视频时，不能借此重启整台多通道设备。
+        if (channel.getLocalChannelId() != null && !channel.getLocalChannelId().equals(channel.getLocalDeviceId())) return;
         log.info("远程重启转发: {} → localDevice={}", cmd.getDeviceId(), channel.getLocalDeviceId());
         serverDeviceCommand.teleBoot(channel.getLocalDeviceId());
     }

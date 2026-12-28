@@ -2,8 +2,13 @@ package io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade;
 
 import io.github.lunasaw.gb28181.common.entity.query.DeviceQuery;
 import io.github.lunasaw.gb28181.common.entity.query.DeviceRecordQuery;
+import io.github.lunasaw.gb28181.common.entity.query.HomePositionQuery;
+import io.github.lunasaw.gb28181.common.entity.query.CruiseTrackListQuery;
+import io.github.lunasaw.gb28181.common.entity.query.CruiseTrackQuery;
+import io.github.lunasaw.gb28181.common.entity.query.SDCardStatusQuery;
 import io.github.lunasaw.gb28181.common.entity.query.DeviceConfigDownload;
 import io.github.lunasaw.gb28181.common.entity.query.MobilePositionQuery;
+import io.github.lunasaw.gb28181.common.entity.query.PTZPositionQuery;
 import io.github.lunasaw.gb28181.common.entity.query.PresetQuery;
 import io.github.lunasaw.gb28181.common.entity.notify.MobilePositionNotify;
 import io.github.lunasaw.gb28181.common.entity.response.*;
@@ -66,6 +71,12 @@ public class CascadeQueryHandler implements QueryListener {
     /** 目录查询：返回本平台对上级暴露的通道列表 */
     @Override
     public DeviceResponse onCatalogQuery(String platformId, DeviceQuery query) {
+        var response = visibleCatalog(platformId, query);
+        if (response != null) log.info("响应目录查询: platformId={}, channelCount={}", platformId, response.getSumNum());
+        return response;
+    }
+
+    private DeviceResponse visibleCatalog(String platformId, DeviceQuery query) {
         var upper = details == null ? null : details.upper(platformId);
         if (details != null && upper == null) return null;
         List<CascadeChannelDTO> channels = cascadeChannelManager.listByPlatformId(platformId);
@@ -80,9 +91,9 @@ public class CascadeQueryHandler implements QueryListener {
             .map(c -> toDeviceItem(c, details == null ? "ON" : details.status(platformId, c)))
             .filter(java.util.Objects::nonNull)
             .collect(Collectors.toList());
+        if (upper != null) items.forEach(item -> item.setParentId(upper.getLocalClientId()));
         resp.setSumNum(items.size());
         resp.setDeviceItemList(items);
-        log.info("响应目录查询: platformId={}, channelCount={}", platformId, items.size());
         return resp;
     }
 
@@ -90,6 +101,11 @@ public class CascadeQueryHandler implements QueryListener {
     @Override
     public DeviceInfo onDeviceInfoQuery(String platformId, DeviceQuery query) {
         DeviceInfo info = new DeviceInfo(CmdTypeEnum.DEVICE_INFO.getType(), query.getSn(), query.getDeviceId());
+        info.setDeviceName("Voglander");
+        info.setResult("OK");
+        var visible = visibleCatalog(platformId, query);
+        if (visible == null) return null;
+        info.setChannel(visible.getSumNum());
         info.setManufacturer("Voglander");
         info.setModel("CascadePlatform");
         info.setFirmware("v1.0.4");
@@ -100,7 +116,19 @@ public class CascadeQueryHandler implements QueryListener {
     @Override
     public DeviceStatus onDeviceStatusQuery(String platformId, DeviceQuery query) {
         DeviceStatus status = new DeviceStatus(CmdTypeEnum.DEVICE_STATUS.getType(), query.getSn(), query.getDeviceId());
-        status.setOnline("ONLINE");
+        if (details != null) {
+            var peer = details.upper(platformId);
+            if (peer == null) return null;
+            if (!details.self(peer, query.getDeviceId())) {
+                var channel = cascadeChannelManager.getByPlatformAndCascadeChannelId(platformId, query.getDeviceId());
+                String state = details.status(platformId, channel);
+                if (state == null) return null;
+                if (!"ON".equals(state)) {
+                    status.setOnline("OFFLINE");
+                    status.setStatus("ERROR");
+                }
+            }
+        }
         return status;
     }
 
@@ -108,7 +136,9 @@ public class CascadeQueryHandler implements QueryListener {
         if (status == null) return null;
         DeviceItem item = new DeviceItem();
         item.setDeviceId(channel.getCascadeChannelId());
-        item.setName(channel.getCascadeName() != null ? channel.getCascadeName() : channel.getLocalChannelId());
+        item.setName(channel.getCascadeName() != null ? channel.getCascadeName() : channel.getCascadeChannelId());
+        String alias = channel.getCascadeChannelId();
+        if (alias != null && alias.matches("[0-9]{20}")) item.setCivilCode(alias.substring(0, 6));
         item.setStatus(status);
         item.setParental(0);
         item.setRegisterWay(1);
@@ -132,6 +162,7 @@ public class CascadeQueryHandler implements QueryListener {
         DeviceAgreementEnum target = cascadeChannelManager.forwardingTarget(channel);
         if (target == null) return null;
         if (target == DeviceAgreementEnum.ONVIF_IPC) return onArchiveQuery(channel, query, target.getType());
+        if (details != null && !details.connected(channel.getLocalDeviceId())) return null;
         String localSn = channelArchiveCommand.reserveQuerySn();
         Long requestId = cascadeRecordRequestManager.create(platformId, query.getSn(), channel,
             query.getStartTime(), query.getEndTime(), localSn);
@@ -202,14 +233,57 @@ public class CascadeQueryHandler implements QueryListener {
         return new DeviceConfigResponse(query.getSn(), query.getDeviceId(), "OK");
     }
 
+    @Override
+    public DeviceConfigDownloadResponse onConfigDownload(String platformId, DeviceConfigDownload query) {
+        var peer = cascadePlatformManager.getByPlatformId(platformId);
+        if (!CascadePlatformManager.isActiveUpper(peer)) return null;
+        if (!java.util.Objects.equals(query.getDeviceId(), peer.getLocalClientId())) {
+            return details == null ? null : details.download(peer, query);
+        }
+        var response = new DeviceConfigDownloadResponse();
+        response.setSn(query.getSn());
+        response.setDeviceId(query.getDeviceId());
+        response.setResult("ERROR");
+        if ("BasicParam".equalsIgnoreCase(query.getConfigType())) {
+            response.setBasicParam(new DeviceConfigDownloadResponse.BasicParamConfig("Voglander",
+                peer.getRegisterExpires(), peer.getKeepaliveInterval(), CascadeClientScheduler.MISSED_HEARTBEATS));
+            response.setResult("OK");
+        }
+        return response;
+    }
+
     /**
      * 移动位置查询（C11）：级联平台自身非移动设备，返回 null（框架回 404/不回包），
      * 由上级订阅真实移动设备位置走 {@link CascadeNotifyPublisher} 主动推送。
      */
     @Override
     public MobilePositionNotify onMobilePositionQuery(String platformId, MobilePositionQuery query) {
-        log.info("收到移动位置查询(平台自身无位置, 不应答): platformId={}", platformId);
-        return null;
+        return details == null ? null : details.mobile(details.upper(platformId), query);
+    }
+
+    @Override
+    public HomePositionResponse onHomePositionQuery(String platformId, HomePositionQuery query) {
+        return details == null ? null : details.home(details.upper(platformId), query);
+    }
+
+    @Override
+    public CruiseTrackListResponse onCruiseTrackListQuery(String platformId, CruiseTrackListQuery query) {
+        return details == null ? null : details.tracks(details.upper(platformId), query);
+    }
+
+    @Override
+    public CruiseTrackResponse onCruiseTrackQuery(String platformId, CruiseTrackQuery query) {
+        return details == null ? null : details.track(details.upper(platformId), query);
+    }
+
+    @Override
+    public SDCardStatusResponse onSdCardStatusQuery(String platformId, SDCardStatusQuery query) {
+        return details == null ? null : details.card(details.upper(platformId), query);
+    }
+
+    @Override
+    public PTZPositionResponse onPtzPositionQuery(String platformId, PTZPositionQuery query) {
+        return details == null ? null : details.ptz(details.upper(platformId), query);
     }
 
     /**

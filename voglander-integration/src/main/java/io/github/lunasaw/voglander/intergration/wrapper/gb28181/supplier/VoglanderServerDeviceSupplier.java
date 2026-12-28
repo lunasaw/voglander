@@ -23,6 +23,7 @@ import io.github.lunasaw.sip.common.entity.ToDevice;
 import io.github.lunasaw.sip.common.service.RegistrationDecision;
 import io.github.lunasaw.sip.common.service.ServerDeviceSupplier;
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.config.properties.VoglanderSipServerProperties;
+import io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeInviteAuthorization;
 import io.github.lunasaw.voglander.manager.manager.DeviceManager;
 import io.github.lunasaw.voglander.repository.entity.DeviceDO;
 import lombok.RequiredArgsConstructor;
@@ -50,7 +51,18 @@ public class VoglanderServerDeviceSupplier implements ServerDeviceSupplier {
     @Autowired
     private VoglanderSipServerProperties serverProperties;
 
+    @Autowired
+    private CascadeInviteAuthorization cascadeInvites;
+
     private FromDevice                         serverFromDevice;
+
+    @Override
+    public boolean isClientRequest(RequestEvent event) {
+        // 本级服务端编码也可能用作向上注册的客户端编码。上级命令只允许走客户端授权。
+        return cascadeInvites != null && event.getRequest() instanceof SIPRequest request
+            && ("MESSAGE".equals(request.getMethod()) || "BYE".equals(request.getMethod()))
+            && cascadeInvites.knownUpper(request);
+    }
 
     @Override
     public synchronized FromDevice getServerFromDevice() {

@@ -3,7 +3,9 @@ package io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade;
 import java.util.Map;
 import java.util.concurrent.Executor;
 
+import javax.sip.ClientTransaction;
 import javax.sip.ResponseEvent;
+import javax.sip.header.AuthorizationHeader;
 import javax.sip.address.SipURI;
 import javax.sip.header.CSeqHeader;
 import javax.sip.header.CallIdHeader;
@@ -40,19 +42,25 @@ public class CascadeClientRegisterListener {
 
     public void onResponse(ResponseEvent event) {
         try {
-            observeRegistration(event.getResponse());
+            observeRegistration(event);
         } catch (RuntimeException e) {
             // 观察器异常不能阻断原监听器对响应的分发。
             log.warn("级联注册响应观察失败: type={}", e.getClass().getSimpleName());
         }
     }
 
-    private void observeRegistration(Response response) {
+    private void observeRegistration(ResponseEvent event) {
+        Response response = event.getResponse();
         if (response == null || !(response.getHeader(CSeqHeader.NAME) instanceof CSeqHeader seq)
             || !Request.REGISTER.equals(seq.getMethod())) return;
         int code = response.getStatusCode();
-        if (code < 200 || code > 699 || code == Response.UNAUTHORIZED
-            || code == Response.MOVED_PERMANENTLY || code == Response.MOVED_TEMPORARILY) return;
+        if (code < 200 || code > 699 || code == Response.MOVED_PERMANENTLY || code == Response.MOVED_TEMPORARILY) return;
+        if (code == Response.UNAUTHORIZED) {
+            // 首个挑战由 SDK 处理，只有已携带认证头的事务被拒绝时才结束本轮。
+            ClientTransaction tx = event.getClientTransaction();
+            Request original = tx == null ? null : tx.getRequest();
+            if (original == null || original.getHeader(AuthorizationHeader.NAME) == null) return;
+        }
         if (!(response.getHeader(CallIdHeader.NAME) instanceof CallIdHeader id)
             || !(response.getHeader(ToHeader.NAME) instanceof ToHeader to) || to.getAddress() == null
             || !(to.getAddress().getURI() instanceof SipURI uri)) return;
@@ -61,7 +69,7 @@ public class CascadeClientRegisterListener {
         if (callId == null || callId.isBlank() || userId == null || userId.isBlank()) return;
 
         int status = code == Response.OK ? RegisterStatus.ONLINE : RegisterStatus.FAILED;
-        executor.execute(() -> scheduler.completeRegistration(userId, callId, status, platformId -> {
+        executor.execute(() -> scheduler.completeRegistration(userId, callId, status, code == Response.UNAUTHORIZED, platformId -> {
             publisher.publishEvent(new SseRelayEvent("cascade.register", Map.of(
                 "platformId", platformId, "registerStatus", status, "ts", System.currentTimeMillis())));
             log.info("级联注册结果: platformId={}, statusCode={}", platformId, code);

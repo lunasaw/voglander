@@ -13,6 +13,24 @@ spec.loader.exec_module(gb)
 
 
 class LocalPortTest(unittest.TestCase):
+    @patch.object(gb, "lan_ip", return_value="192.0.2.10")
+    @patch.dict(os.environ)
+    def test_local_cascade_uses_real_details_unless_disabled(self, _lan):
+        key = "VOGLANDER_CASCADE_QUERY_DETAILS_ENABLED"
+        os.environ.pop(key, None)
+        self.assertEqual(gb.command("vog")[1][key], "true")
+        os.environ[key] = "false"
+        self.assertEqual(gb.command("vog")[1][key], "false")
+
+    @patch.object(gb, "lan_ip", return_value="192.0.2.10")
+    @patch.dict(os.environ, LOCAL_SIP_CLIENT_DOMAIN="")
+    def test_client_advertises_lan_or_explicit_address_without_changing_binding(self, _lan):
+        args, _ = gb.command("vog")
+        self.assertIn("--local.sip.client.domain=192.0.2.10", args)
+        self.assertIn("--sip.client.listen-ip=0.0.0.0", args)
+        os.environ["LOCAL_SIP_CLIENT_DOMAIN"] = "192.0.2.20"
+        self.assertIn("--local.sip.client.domain=192.0.2.20", gb.command("vog")[0])
+
     @patch.dict(os.environ, GB_LAN_INTERFACE="")
     def test_local_sqlite_serializes_concurrent_registration_writes(self):
         key = "SPRING_DATASOURCE_DYNAMIC_DATASOURCE_MASTER_URL"

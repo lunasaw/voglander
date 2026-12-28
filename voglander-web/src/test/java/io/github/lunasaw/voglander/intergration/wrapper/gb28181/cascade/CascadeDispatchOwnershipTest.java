@@ -16,7 +16,6 @@ import io.github.lunasaw.sip.common.transmit.event.message.MessageHandler;
 import io.github.lunasaw.sip.common.transmit.event.request.SipRequestProcessorAbstract;
 import io.github.lunasaw.sip.common.transmit.SipTransactionRegistry;
 import io.github.lunasaw.voglander.common.enums.DeviceAgreementEnum;
-import io.github.lunasaw.voglander.intergration.wrapper.gb28181.config.properties.VoglanderSipClientProperties;
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.server.command.media.VoglanderServerMediaCommand;
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.server.command.ptz.VoglanderServerPtzCommand;
 import io.github.lunasaw.voglander.manager.domaon.dto.cascade.CascadeChannelDTO;
@@ -56,7 +55,7 @@ class CascadeDispatchOwnershipTest {
         when(channels.forwardingTarget(channel)).thenReturn(null, DeviceAgreementEnum.ONVIF_IPC, DeviceAgreementEnum.ONVIF_IPC);
         var adapter = mock(CascadeOnvifPtz.class);
         var nativePtz = mock(VoglanderServerPtzCommand.class);
-        var observer = new CascadePtzControlObserver(authorization, new VoglanderSipClientProperties(),
+        var observer = new CascadePtzControlObserver(authorization,
             adapter, nativePtz, platforms, mock(CascadeDeviceSupplier.class));
         String hex = new PTZInstructionFormat(1, (byte) 0, (byte) 0, (byte) 0, (byte) 0).toHexString();
         String control = "<Control><CmdType>DeviceControl</CmdType><DeviceID>" + ALIAS + "</DeviceID><PTZCmd>"
@@ -90,7 +89,7 @@ class CascadeDispatchOwnershipTest {
         when(source.acquire(channel)).thenReturn(stream);
         var rtp = mock(CascadeRtpDestinationPolicy.class);
         when(rtp.permits(UPPER, InetAddress.getByName("127.0.0.1"), "127.0.0.1")).thenReturn(true);
-        ReflectionTestUtils.setField(listener, "sipClient", new VoglanderSipClientProperties());
+        ReflectionTestUtils.setField(listener, "sipClient", new io.github.lunasaw.voglander.intergration.wrapper.gb28181.config.properties.VoglanderSipClientProperties());
         ReflectionTestUtils.setField(listener, "inviteAuthorization", authorization);
         ReflectionTestUtils.setField(listener, "rtpDestinations", rtp);
         ReflectionTestUtils.setField(listener, "liveSources", List.of(source));
@@ -180,6 +179,8 @@ class CascadeDispatchOwnershipTest {
 
     private void registerUpper() {
         var upper = new CascadePlatformDTO();
+        upper.setPlatformId(UPPER);
+        upper.setLocalClientId(CLIENT);
         upper.setEnabled(1);
         upper.setRegisterStatus(1);
         upper.setPlatformIp("127.0.0.1");

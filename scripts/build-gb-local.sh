@@ -38,14 +38,15 @@ fi
 # Only the explicit workspace build overlays local Java sources. Keep the pinned build reproducible.
 overlay_java() {
     local repo="$1" ref="$2" dest="$3" file
-    local pathspec=':(glob)**/src/main/java/**/*.java'
-    git -C "$repo" diff --binary "$ref" -- "$pathspec" |
+    # -DskipTests still compiles tests, so their constructors and fixtures must match this source tree.
+    local paths=(':(glob)**/src/main/java/**/*.java' ':(glob)**/src/test/java/**/*.java')
+    git -C "$repo" diff --binary "$ref" -- "${paths[@]}" |
         (cd "$dest" && git apply --allow-empty --whitespace=nowarn -)
     while IFS= read -r -d '' file; do
         [[ -f "$repo/$file" && ! -L "$repo/$file" ]] || exit 1
         mkdir -p "$dest/$(dirname "$file")"
         cp "$repo/$file" "$dest/$file"
-    done < <(git -C "$repo" ls-files --others --exclude-standard -z -- "$pathspec")
+    done < <(git -C "$repo" ls-files --others --exclude-standard -z -- "${paths[@]}")
 }
 if [[ "$mode" == workspace ]]; then
     overlay_java "$vog" "$backend_ref" "$temp/app"
