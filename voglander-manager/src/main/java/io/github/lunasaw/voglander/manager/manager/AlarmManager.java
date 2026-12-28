@@ -43,6 +43,16 @@ public class AlarmManager {
             .eq(AlarmDO::getExtend, marker)) > 0;
     }
 
+    public long countOpen() {
+        return alarmService.count(new LambdaQueryWrapper<AlarmDO>().eq(AlarmDO::getAckStatus, 0));
+    }
+
+    /** Level 4 is the existing highest alarm level and is the frozen critical mapping. */
+    public long countCriticalOpen() {
+        return alarmService.count(new LambdaQueryWrapper<AlarmDO>()
+            .eq(AlarmDO::getAckStatus, 0).eq(AlarmDO::getAlarmLevel, 4));
+    }
+
     /**
      * 模板方法：新增告警。
      *

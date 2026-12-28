@@ -257,6 +257,12 @@ public class DeviceChannelManager {
         return deviceChannelService.count(qw);
     }
 
+    /** Count channels by the persisted online flag for monitoring snapshots. */
+    public long countByStatus(Integer status) {
+        return deviceChannelService.count(new LambdaQueryWrapper<DeviceChannelDO>()
+            .eq(status != null, DeviceChannelDO::getStatus, status));
+    }
+
     /** Aggregate channel counts in bounded chunks while preserving the single-device count semantics. */
     public Map<String, Long> countByDeviceIds(Collection<String> deviceIds) {
         if (deviceIds == null || deviceIds.isEmpty()) return Map.of();

@@ -1130,6 +1130,12 @@ public class DeviceManager {
         return deviceService.count();
     }
 
+    /** Count devices by the persisted online flag for monitoring snapshots. */
+    public long countByStatus(Integer status) {
+        return deviceService.count(new LambdaQueryWrapper<DeviceDO>()
+            .eq(status != null, DeviceDO::getStatus, status));
+    }
+
     public long count(DeviceExactQuery query) {
         return deviceService.count(exactConditions(query));
     }

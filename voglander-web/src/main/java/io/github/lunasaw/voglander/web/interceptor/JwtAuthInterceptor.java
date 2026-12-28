@@ -84,7 +84,10 @@ public class JwtAuthInterceptor implements HandlerInterceptor {
         String permission = role ? ROLE_WRITE_PERMISSIONS.get(req.getMethod()) : requiredPermission(path);
         boolean permissionDenied = role
             ? permission == null || !authService.hasActiveRolePermission(user.getId(), permission)
-            : permission != null && (user.getPermissions() == null || !user.getPermissions().contains(permission));
+            : permission != null
+                && (user.getPermissions() == null || !user.getPermissions().contains(permission))
+                && !("Monitoring:View".equals(permission)
+                    && authService.hasActiveRolePermission(user.getId(), permission));
         boolean eventsDenied = events
             && !authService.hasActiveRolePermission(user.getId(), DeviceEventController.REQUIRED_PERMISSION);
         boolean proxyPlayback = path.startsWith("/api/v1/proxy-playback/");
@@ -110,6 +113,9 @@ public class JwtAuthInterceptor implements HandlerInterceptor {
     }
 
     private String requiredPermission(String path) {
+        if (path.startsWith("/api/v1/monitoring/")) {
+            return "Monitoring:View";
+        }
         if (path.startsWith("/api/v1/proxy-playback/")) {
             return "Media:StreamProxy:Edit";
         }
