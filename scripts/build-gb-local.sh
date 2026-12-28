@@ -59,13 +59,26 @@ if [[ -z "$binary" ]]; then
     binary="$temp/MediaServer"
     source_jar="$vog/.gb-local/voglander.jar"
     if [[ ! -f "$source_jar" ]]; then source_jar="$vog/voglander-web/target/embedded/voglander.jar"; fi
-    unzip -p "$source_jar" "BOOT-INF/classes/$resource/MediaServer" > "$binary"
+    if [[ ! -f "$source_jar" ]]; then
+        echo "GB_ZLM_BINARY is required when no embedded source jar is available" >&2
+        exit 1
+    fi
+    if ! unzip -p "$source_jar" "BOOT-INF/classes/$resource/MediaServer" > "$binary"; then
+        echo "The source jar does not contain BOOT-INF/classes/$resource/MediaServer" >&2
+        exit 1
+    fi
 else
     binary="$(cd "$(dirname "$binary")" && pwd)/$(basename "$binary")"
 fi
 expected="$(sed -n 's/^zlm\.macos\.arm64\.sha256=//p' "$temp/app/voglander-web/src/main/resources/$resource/release.properties")"
-if [[ -z "$expected" || "$(shasum -a 256 "$binary" | awk '{print $1}')" != "$expected" ]]; then
+if [[ ! -s "$binary" ]]; then
+    echo "MediaServer binary is missing or empty: $binary" >&2
+    exit 1
+fi
+actual="$(shasum -a 256 "$binary" | awk '{print $1}')"
+if [[ -z "$expected" || "$actual" != "$expected" ]]; then
     echo "The MediaServer binary does not match release.properties" >&2
+    echo "expected=$expected actual=$actual" >&2
     exit 1
 fi
 
@@ -85,7 +98,18 @@ fi
 (cd "$temp/app" && "${build[@]}" -pl voglander-web -am -Pembedded-zlm \
     -Dembedded.zlm.binary="$binary" package)
 jar="$temp/app/voglander-web/target/embedded/voglander.jar"
+candidate_binary="$temp/candidate-MediaServer"
 unzip -tqq "$jar" "BOOT-INF/classes/$resource/MediaServer"
+if ! unzip -p "$jar" "BOOT-INF/classes/$resource/MediaServer" > "$candidate_binary"; then
+    echo "The candidate jar does not contain BOOT-INF/classes/$resource/MediaServer" >&2
+    exit 1
+fi
+candidate_sha="$(shasum -a 256 "$candidate_binary" | awk '{print $1}')"
+if [[ "$candidate_sha" != "$expected" ]]; then
+    echo "The candidate jar contains an unexpected MediaServer binary" >&2
+    echo "expected=$expected actual=$candidate_sha" >&2
+    exit 1
+fi
 python3 -B - "$vog/scripts/gb-local.py" "$jar" "$mode" <<'PY'
 import runpy, sys, zipfile
 with zipfile.ZipFile(sys.argv[2]) as bundle:
@@ -93,4 +117,5 @@ with zipfile.ZipFile(sys.argv[2]) as bundle:
 PY
 cp -n "$jar" "$output"
 echo "Candidate only, no running services changed"
+echo "Embedded ZLM SHA-256: $candidate_sha"
 shasum -a 256 "$output"

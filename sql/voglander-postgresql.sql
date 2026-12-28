@@ -236,7 +236,11 @@ VALUES
 -- Workspace 工作台
 (102, 1, 'Workspace', 'page.dashboard.workspace', 2, '/workspace', '/dashboard/workspace/index', 'carbon:workspace', 2,
  1, '',
- json_build_object('title', 'page.dashboard.workspace', 'hideInMenu', false));
+ json_build_object('title', 'page.dashboard.workspace', 'hideInMenu', false)),
+
+-- Monitoring 指标查看权限
+(103, 101, 'MonitoringView', 'monitoring.view', 3, null, null, '', 1, 1, 'Monitoring:View',
+ json_build_object('title', 'monitoring.view', 'hideInMenu', true));
 
 -- 插入System子菜单
 INSERT INTO tb_menu (id, parent_id, menu_code, menu_name, menu_type, path, component, icon, sort_order, status,

@@ -1,8 +1,8 @@
 {
   "projectId": 6629203,
   "branchId": 6336767,
-  "version": "vog-shared-ee3e892f73961474",
-  "exportSha256": "698cc2bc5e63d30fd83b350f1b8abb8f2414fa528f85b63ea8a0cf8f2d91bad1",
+  "version": "vog-shared-23b43afa61dae548",
+  "exportSha256": "05ff3fc5ccf4cdc6a398b79734d46a328bdb5fd8bc76537df03e88137435ebc7",
   "endpoints": [
     {
       "id": 468952793,
@@ -6124,6 +6124,29 @@
       "path": "/business-settings/embedded-zlm",
       "parameters": {
         "path": []
+      }
+    },
+    {
+      "id": 552681958,
+      "method": "get",
+      "path": "/api/v1/monitoring/dashboard",
+      "parameters": {
+        "path": []
+      }
+    },
+    {
+      "id": 552681968,
+      "method": "get",
+      "path": "/api/v1/monitoring/metrics/{metricKey}/snapshots",
+      "parameters": {
+        "path": [
+          {
+            "name": "metricKey",
+            "schema": {
+              "pattern": "^[a-z]+\\.[a-z_]+$"
+            }
+          }
+        ]
       }
     }
   ],
@@ -31729,6 +31752,426 @@
           }
         ]
       }
+    },
+    {
+      "id": 17933755,
+      "apiDetailId": 552681958,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"schemaVersion\":\"1\",\"observedAt\":1766900000000,\"freshness\":{\"state\":\"UNKNOWN\",\"dataAt\":null,\"delayMs\":null},\"sources\":[{\"source\":\"database\",\"state\":\"FRESH\",\"observedAt\":1766900000000,\"delayMs\":400,\"reason\":null},{\"source\":\"redis\",\"state\":\"FRESH\",\"observedAt\":1766900000000,\"delayMs\":400,\"reason\":null},{\"source\":\"zlm\",\"state\":\"FRESH\",\"observedAt\":1766900000000,\"delayMs\":400,\"reason\":null},{\"source\":\"device\",\"state\":\"FRESH\",\"observedAt\":1766900000000,\"delayMs\":400,\"reason\":null},{\"source\":\"channel\",\"state\":\"FRESH\",\"observedAt\":1766900000000,\"delayMs\":400,\"reason\":null},{\"source\":\"alarm\",\"state\":\"FRESH\",\"observedAt\":1766900000000,\"delayMs\":400,\"reason\":null},{\"source\":\"event\",\"state\":\"FRESH\",\"observedAt\":1766900000000,\"delayMs\":400,\"reason\":null}],\"metrics\":[],\"trends\":[]}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17933756,
+      "apiDetailId": 552681958,
+      "conditions": [],
+      "response": {
+        "code": 403,
+        "bodyType": "json",
+        "bodyData": "{\"code\":403,\"msg\":\"无监控指标查看权限\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17933757,
+      "apiDetailId": 552681958,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"schemaVersion\":\"1\",\"observedAt\":1766900000000,\"freshness\":{\"state\":\"FRESH\",\"dataAt\":1766900000000,\"delayMs\":400},\"sources\":[{\"source\":\"database\",\"state\":\"FRESH\",\"observedAt\":1766900000000,\"delayMs\":400,\"reason\":null},{\"source\":\"redis\",\"state\":\"FRESH\",\"observedAt\":1766900000000,\"delayMs\":400,\"reason\":null},{\"source\":\"zlm\",\"state\":\"FRESH\",\"observedAt\":1766900000000,\"delayMs\":400,\"reason\":null},{\"source\":\"device\",\"state\":\"FRESH\",\"observedAt\":1766900000000,\"delayMs\":400,\"reason\":null},{\"source\":\"channel\",\"state\":\"FRESH\",\"observedAt\":1766900000000,\"delayMs\":400,\"reason\":null},{\"source\":\"alarm\",\"state\":\"FRESH\",\"observedAt\":1766900000000,\"delayMs\":400,\"reason\":null},{\"source\":\"event\",\"state\":\"FRESH\",\"observedAt\":1766900000000,\"delayMs\":400,\"reason\":null}],\"metrics\":[{\"metricKey\":\"device.online_rate\",\"displayName\":\"设备在线率\",\"valueType\":\"PERCENT\",\"unit\":\"%\",\"value\":98.0,\"state\":\"FRESH\",\"observedAt\":1766900000000,\"delayMs\":400,\"source\":\"device\",\"dimensions\":{\"scope\":\"SYSTEM\"},\"reason\":null},{\"metricKey\":\"device.online_count\",\"displayName\":\"在线设备数\",\"valueType\":\"COUNT\",\"unit\":\"台\",\"value\":49,\"state\":\"FRESH\",\"observedAt\":1766900000000,\"delayMs\":400,\"source\":\"device\",\"dimensions\":{\"scope\":\"SYSTEM\"},\"reason\":null},{\"metricKey\":\"channel.online_rate\",\"displayName\":\"通道在线率\",\"valueType\":\"PERCENT\",\"unit\":\"%\",\"value\":96.5,\"state\":\"FRESH\",\"observedAt\":1766900000000,\"delayMs\":400,\"source\":\"channel\",\"dimensions\":{\"scope\":\"SYSTEM\"},\"reason\":null},{\"metricKey\":\"media.session_count\",\"displayName\":\"媒体会话数\",\"valueType\":\"COUNT\",\"unit\":\"个\",\"value\":12,\"state\":\"FRESH\",\"observedAt\":1766900000000,\"delayMs\":400,\"source\":\"zlm\",\"dimensions\":{\"scope\":\"SYSTEM\"},\"reason\":null},{\"metricKey\":\"zlm.node_health_rate\",\"displayName\":\"ZLM 节点健康率\",\"valueType\":\"PERCENT\",\"unit\":\"%\",\"value\":100.0,\"state\":\"FRESH\",\"observedAt\":1766900000000,\"delayMs\":400,\"source\":\"zlm\",\"dimensions\":{\"scope\":\"SYSTEM\"},\"reason\":null},{\"metricKey\":\"alarm.open_count\",\"displayName\":\"未确认告警数\",\"valueType\":\"COUNT\",\"unit\":\"条\",\"value\":3,\"state\":\"FRESH\",\"observedAt\":1766900000000,\"delayMs\":400,\"source\":\"alarm\",\"dimensions\":{\"scope\":\"SYSTEM\"},\"reason\":null},{\"metricKey\":\"alarm.critical_count\",\"displayName\":\"严重告警数\",\"valueType\":\"COUNT\",\"unit\":\"条\",\"value\":1,\"state\":\"FRESH\",\"observedAt\":1766900000000,\"delayMs\":400,\"source\":\"alarm\",\"dimensions\":{\"scope\":\"SYSTEM\"},\"reason\":null},{\"metricKey\":\"event.recent_count\",\"displayName\":\"近期设备事件数\",\"valueType\":\"COUNT\",\"unit\":\"条\",\"value\":14,\"state\":\"FRESH\",\"observedAt\":1766900000000,\"delayMs\":400,\"source\":\"event\",\"dimensions\":{\"scope\":\"SYSTEM\"},\"reason\":null}],\"trends\":[]}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17933758,
+      "apiDetailId": 552681958,
+      "conditions": [],
+      "response": {
+        "code": 400,
+        "bodyType": "json",
+        "bodyData": "{\"code\":400,\"msg\":\"时间范围参数无效\",\"data\":{\"errors\":[{\"field\":\"range\",\"reason\":\"仅支持 15m、1h、6h、24h、7d\"}]}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17933759,
+      "apiDetailId": 552681958,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"schemaVersion\":\"1\",\"observedAt\":1766900000000,\"freshness\":{\"state\":\"PARTIAL\",\"dataAt\":1766900000000,\"delayMs\":400},\"sources\":[{\"source\":\"database\",\"state\":\"FRESH\",\"observedAt\":1766900000000,\"delayMs\":400,\"reason\":null},{\"source\":\"redis\",\"state\":\"FRESH\",\"observedAt\":1766900000000,\"delayMs\":400,\"reason\":null},{\"source\":\"zlm\",\"state\":\"UNAVAILABLE\",\"observedAt\":null,\"delayMs\":null,\"reason\":\"ZLM 来源请求超时\"},{\"source\":\"device\",\"state\":\"FRESH\",\"observedAt\":1766900000000,\"delayMs\":400,\"reason\":null},{\"source\":\"channel\",\"state\":\"FRESH\",\"observedAt\":1766900000000,\"delayMs\":400,\"reason\":null},{\"source\":\"alarm\",\"state\":\"FRESH\",\"observedAt\":1766900000000,\"delayMs\":400,\"reason\":null},{\"source\":\"event\",\"state\":\"FRESH\",\"observedAt\":1766900000000,\"delayMs\":400,\"reason\":null}],\"metrics\":[{\"metricKey\":\"device.online_rate\",\"displayName\":\"设备在线率\",\"valueType\":\"PERCENT\",\"unit\":\"%\",\"value\":98.0,\"state\":\"FRESH\",\"observedAt\":1766900000000,\"delayMs\":400,\"source\":\"device\",\"dimensions\":{\"scope\":\"SYSTEM\"},\"reason\":null},{\"metricKey\":\"device.online_count\",\"displayName\":\"在线设备数\",\"valueType\":\"COUNT\",\"unit\":\"台\",\"value\":49,\"state\":\"FRESH\",\"observedAt\":1766900000000,\"delayMs\":400,\"source\":\"device\",\"dimensions\":{\"scope\":\"SYSTEM\"},\"reason\":null},{\"metricKey\":\"channel.online_rate\",\"displayName\":\"通道在线率\",\"valueType\":\"PERCENT\",\"unit\":\"%\",\"value\":96.5,\"state\":\"FRESH\",\"observedAt\":1766900000000,\"delayMs\":400,\"source\":\"channel\",\"dimensions\":{\"scope\":\"SYSTEM\"},\"reason\":null},{\"metricKey\":\"media.session_count\",\"displayName\":\"媒体会话数\",\"valueType\":\"COUNT\",\"unit\":\"个\",\"value\":null,\"state\":\"UNAVAILABLE\",\"observedAt\":null,\"delayMs\":null,\"source\":\"zlm\",\"dimensions\":{\"scope\":\"SYSTEM\"},\"reason\":\"ZLM 来源在采样超时后不可用\"},{\"metricKey\":\"zlm.node_health_rate\",\"displayName\":\"ZLM 节点健康率\",\"valueType\":\"PERCENT\",\"unit\":\"%\",\"value\":100.0,\"state\":\"FRESH\",\"observedAt\":1766900000000,\"delayMs\":400,\"source\":\"zlm\",\"dimensions\":{\"scope\":\"SYSTEM\"},\"reason\":null},{\"metricKey\":\"alarm.open_count\",\"displayName\":\"未确认告警数\",\"valueType\":\"COUNT\",\"unit\":\"条\",\"value\":3,\"state\":\"FRESH\",\"observedAt\":1766900000000,\"delayMs\":400,\"source\":\"alarm\",\"dimensions\":{\"scope\":\"SYSTEM\"},\"reason\":null},{\"metricKey\":\"alarm.critical_count\",\"displayName\":\"严重告警数\",\"valueType\":\"COUNT\",\"unit\":\"条\",\"value\":1,\"state\":\"FRESH\",\"observedAt\":1766900000000,\"delayMs\":400,\"source\":\"alarm\",\"dimensions\":{\"scope\":\"SYSTEM\"},\"reason\":null},{\"metricKey\":\"event.recent_count\",\"displayName\":\"近期设备事件数\",\"valueType\":\"COUNT\",\"unit\":\"条\",\"value\":14,\"state\":\"FRESH\",\"observedAt\":1766900000000,\"delayMs\":400,\"source\":\"event\",\"dimensions\":{\"scope\":\"SYSTEM\"},\"reason\":null}],\"trends\":[{\"metricKey\":\"device.online_rate\",\"points\":[{\"value\":97.5,\"observedAt\":1766899880000,\"state\":\"FRESH\",\"reason\":null},{\"value\":98.0,\"observedAt\":1766899940000,\"state\":\"FRESH\",\"reason\":null},{\"value\":98.0,\"observedAt\":1766900000000,\"state\":\"FRESH\",\"reason\":null}]},{\"metricKey\":\"media.session_count\",\"points\":[{\"value\":10,\"observedAt\":1766899880000,\"state\":\"FRESH\",\"reason\":null},{\"value\":11,\"observedAt\":1766899940000,\"state\":\"FRESH\",\"reason\":null},{\"value\":12,\"observedAt\":1766900000000,\"state\":\"FRESH\",\"reason\":null}]}]}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17933760,
+      "apiDetailId": 552681958,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"schemaVersion\":\"1\",\"observedAt\":1766900000000,\"freshness\":{\"state\":\"STALE\",\"dataAt\":1766899100000,\"delayMs\":900000},\"sources\":[{\"source\":\"device\",\"state\":\"STALE\",\"observedAt\":1766900000000,\"delayMs\":900000,\"reason\":\"最近采样已过期\"}],\"metrics\":[{\"metricKey\":\"device.online_rate\",\"displayName\":\"设备在线率\",\"valueType\":\"PERCENT\",\"unit\":\"%\",\"value\":96.0,\"state\":\"STALE\",\"observedAt\":1766900000000,\"delayMs\":400,\"source\":\"device\",\"dimensions\":{\"scope\":\"SYSTEM\"},\"reason\":\"最近采样已超过新鲜度 SLA\"}],\"trends\":[{\"metricKey\":\"device.online_rate\",\"points\":[{\"value\":96.0,\"observedAt\":1766899100000,\"state\":\"STALE\",\"reason\":\"最近采样已过期\"}]}]}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17933761,
+      "apiDetailId": 552681958,
+      "conditions": [],
+      "response": {
+        "code": 401,
+        "bodyType": "json",
+        "bodyData": "{\"code\":401,\"msg\":\"请先登录\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17933762,
+      "apiDetailId": 552681958,
+      "conditions": [],
+      "response": {
+        "code": 503,
+        "bodyType": "json",
+        "bodyData": "{\"code\":503,\"msg\":\"监控指标聚合暂不可用\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17933763,
+      "apiDetailId": 552681958,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"schemaVersion\":\"1\",\"observedAt\":1766900000000,\"freshness\":{\"state\":\"UNKNOWN\",\"dataAt\":null,\"delayMs\":null},\"sources\":[{\"source\":\"device\",\"state\":\"UNKNOWN\",\"observedAt\":1766900000000,\"delayMs\":null,\"reason\":\"没有可用快照\"}],\"metrics\":[{\"metricKey\":\"device.online_rate\",\"displayName\":\"设备在线率\",\"valueType\":\"PERCENT\",\"unit\":\"%\",\"value\":null,\"state\":\"UNKNOWN\",\"observedAt\":1766900000000,\"delayMs\":400,\"source\":\"device\",\"dimensions\":{\"scope\":\"SYSTEM\"},\"reason\":\"没有可用快照\"}],\"trends\":[{\"metricKey\":\"device.online_rate\",\"points\":[{\"value\":null,\"observedAt\":1766899940000,\"state\":\"UNKNOWN\",\"reason\":\"没有可用快照\"}]}]}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17933764,
+      "apiDetailId": 552681968,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"metric\":{\"metricKey\":\"device.online_rate\",\"displayName\":\"设备在线率\",\"valueType\":\"PERCENT\",\"unit\":\"%\"},\"items\":[],\"page\":1,\"size\":200,\"total\":0,\"observedAt\":1766900000000,\"freshness\":{\"state\":\"UNKNOWN\",\"dataAt\":null,\"delayMs\":null}}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17933765,
+      "apiDetailId": 552681968,
+      "conditions": [],
+      "response": {
+        "code": 403,
+        "bodyType": "json",
+        "bodyData": "{\"code\":403,\"msg\":\"无监控指标查看权限\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17933766,
+      "apiDetailId": 552681968,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"metric\":{\"metricKey\":\"device.online_rate\",\"displayName\":\"设备在线率\",\"valueType\":\"PERCENT\",\"unit\":\"%\"},\"items\":[{\"value\":97.5,\"state\":\"FRESH\",\"observedAt\":1766899880000,\"delayMs\":400,\"source\":\"device\",\"dimensions\":{\"scope\":\"SYSTEM\"},\"reason\":null},{\"value\":98.0,\"state\":\"FRESH\",\"observedAt\":1766899940000,\"delayMs\":400,\"source\":\"device\",\"dimensions\":{\"scope\":\"SYSTEM\"},\"reason\":null},{\"value\":98.0,\"state\":\"FRESH\",\"observedAt\":1766900000000,\"delayMs\":400,\"source\":\"device\",\"dimensions\":{\"scope\":\"SYSTEM\"},\"reason\":null}],\"page\":1,\"size\":200,\"total\":3,\"observedAt\":1766900000000,\"freshness\":{\"state\":\"FRESH\",\"dataAt\":1766900000000,\"delayMs\":400}}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17933767,
+      "apiDetailId": 552681968,
+      "conditions": [],
+      "response": {
+        "code": 400,
+        "bodyType": "json",
+        "bodyData": "{\"code\":400,\"msg\":\"分页参数无效\",\"data\":{\"errors\":[{\"field\":\"size\",\"reason\":\"必须在 1 到 500 之间\"}]}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17933768,
+      "apiDetailId": 552681968,
+      "conditions": [],
+      "response": {
+        "code": 404,
+        "bodyType": "json",
+        "bodyData": "{\"code\":404,\"msg\":\"指标不存在\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17933769,
+      "apiDetailId": 552681968,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"metric\":{\"metricKey\":\"device.online_rate\",\"displayName\":\"设备在线率\",\"valueType\":\"PERCENT\",\"unit\":\"%\"},\"items\":[{\"value\":97.5,\"state\":\"FRESH\",\"observedAt\":1766899880000,\"delayMs\":400,\"source\":\"device\",\"dimensions\":{\"scope\":\"SYSTEM\"},\"reason\":null},{\"value\":null,\"state\":\"UNKNOWN\",\"observedAt\":1766899940000,\"delayMs\":null,\"source\":\"device\",\"dimensions\":{\"scope\":\"SYSTEM\"},\"reason\":\"采样结果未知\"}],\"page\":1,\"size\":200,\"total\":2,\"observedAt\":1766900000000,\"freshness\":{\"state\":\"PARTIAL\",\"dataAt\":1766900000000,\"delayMs\":400}}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17933770,
+      "apiDetailId": 552681968,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"metric\":{\"metricKey\":\"device.online_rate\",\"displayName\":\"设备在线率\",\"valueType\":\"PERCENT\",\"unit\":\"%\"},\"items\":[{\"value\":96.0,\"state\":\"STALE\",\"observedAt\":1766899100000,\"delayMs\":900000,\"source\":\"device\",\"dimensions\":{\"scope\":\"SYSTEM\"},\"reason\":\"最近采样已过期\"}],\"page\":1,\"size\":200,\"total\":1,\"observedAt\":1766900000000,\"freshness\":{\"state\":\"STALE\",\"dataAt\":1766899100000,\"delayMs\":900000}}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17933771,
+      "apiDetailId": 552681968,
+      "conditions": [],
+      "response": {
+        "code": 401,
+        "bodyType": "json",
+        "bodyData": "{\"code\":401,\"msg\":\"请先登录\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17933772,
+      "apiDetailId": 552681968,
+      "conditions": [],
+      "response": {
+        "code": 503,
+        "bodyType": "json",
+        "bodyData": "{\"code\":503,\"msg\":\"监控指标聚合暂不可用\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17933773,
+      "apiDetailId": 552681958,
+      "conditions": [],
+      "response": {
+        "code": 429,
+        "bodyType": "json",
+        "bodyData": "{\"code\":429,\"msg\":\"请求过于频繁，请稍后重试\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17933774,
+      "apiDetailId": 552681968,
+      "conditions": [],
+      "response": {
+        "code": 429,
+        "bodyType": "json",
+        "bodyData": "{\"code\":429,\"msg\":\"请求过于频繁，请稍后重试\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17933775,
+      "apiDetailId": 552681958,
+      "conditions": [],
+      "response": {
+        "code": 404,
+        "bodyType": "json",
+        "bodyData": "{\"code\":404,\"msg\":\"指标不存在\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
     }
   ],
   "bindings": {
@@ -32926,9 +33369,9 @@
     "legacy:regional-workbench-contract:save": 17900338,
     "legacy:regional-workbench-contract:saved": 17900339,
     "legacy:vision-tasks-smoke:map": 17899755,
-    "page:Analytics:after": 17900933,
-    "page:Analytics:before": 17900932,
-    "page:Analytics:failed": 17900093,
+    "page:Analytics:after": 17933759,
+    "page:Analytics:before": 17933757,
+    "page:Analytics:failed": 17933762,
     "page:Analytics:history": 17900935,
     "page:Analytics:lab": 17900934,
     "page:BusinessSettings:configured": 17900947,
@@ -34527,7 +34970,26 @@
     "page:BusinessSettings:zlmMissingWrite": 17932677,
     "page:BusinessSettings:zlmDependencies": 17932679,
     "preview:552333101": 17932645,
-    "preview:552333108": 17932656
+    "preview:552333108": 17932656,
+    "mock:17933755": 17933755,
+    "mock:17933756": 17933756,
+    "mock:17933758": 17933758,
+    "mock:17933760": 17933760,
+    "mock:17933761": 17933761,
+    "mock:17933763": 17933763,
+    "mock:17933764": 17933764,
+    "mock:17933765": 17933765,
+    "mock:17933766": 17933766,
+    "mock:17933767": 17933767,
+    "mock:17933768": 17933768,
+    "mock:17933769": 17933769,
+    "mock:17933770": 17933770,
+    "mock:17933771": 17933771,
+    "mock:17933772": 17933772,
+    "mock:17933773": 17933773,
+    "mock:17933774": 17933774,
+    "mock:17933775": 17933775,
+    "page:Analytics:fallback": 17900093
   },
   "preview": {
     "login": "preview:468952853",
@@ -36268,8 +36730,8 @@
       },
       {
         "method": "GET",
-        "path": "/business-settings/startup-analysis",
-        "id": 547547018,
+        "path": "/api/v1/monitoring/dashboard",
+        "id": 552681958,
         "key": "page:Analytics:after"
       },
       {
@@ -106598,6 +107060,976 @@
               ]
             },
             "itemSchema": {}
+          }
+        ]
+      },
+      "552681958": {
+        "moduleId": 5669278,
+        "status": "testing",
+        "parameters": {
+          "query": [
+            {
+              "name": "from",
+              "required": false,
+              "type": "integer",
+              "schema": {
+                "type": "integer",
+                "format": "int64"
+              }
+            },
+            {
+              "name": "to",
+              "required": false,
+              "type": "integer",
+              "schema": {
+                "type": "integer",
+                "format": "int64"
+              }
+            },
+            {
+              "name": "range",
+              "required": false,
+              "type": "string",
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "15m",
+                  "1h",
+                  "6h",
+                  "24h",
+                  "7d"
+                ]
+              }
+            },
+            {
+              "name": "scope",
+              "required": false,
+              "type": "string",
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "SYSTEM",
+                  "DEVICE",
+                  "CHANNEL",
+                  "NODE",
+                  "SERVICE"
+                ]
+              }
+            },
+            {
+              "name": "deviceId",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "name": "channelId",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "name": "nodeId",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "name": "metricKeys",
+              "required": false,
+              "type": "string",
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "header": [
+            {
+              "name": "Authorization",
+              "required": true,
+              "type": "string"
+            }
+          ],
+          "path": [],
+          "cookie": []
+        },
+        "requestBody": {
+          "type": "none",
+          "parameters": []
+        },
+        "responses": [
+          {
+            "code": 200,
+            "contentType": "json",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "required": [
+                "code",
+                "msg",
+                "data"
+              ],
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "format": "int32"
+                },
+                "msg": {
+                  "type": "string"
+                },
+                "data": {
+                  "type": "object",
+                  "required": [
+                    "schemaVersion",
+                    "observedAt",
+                    "freshness",
+                    "sources",
+                    "metrics",
+                    "trends"
+                  ],
+                  "properties": {
+                    "schemaVersion": {
+                      "type": "string",
+                      "const": "1"
+                    },
+                    "observedAt": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "freshness": {
+                      "type": "object",
+                      "required": [
+                        "state",
+                        "dataAt",
+                        "delayMs"
+                      ],
+                      "properties": {
+                        "state": {
+                          "type": "string",
+                          "enum": [
+                            "FRESH",
+                            "PARTIAL",
+                            "STALE",
+                            "UNKNOWN",
+                            "UNAVAILABLE"
+                          ]
+                        },
+                        "dataAt": {
+                          "type": "integer",
+                          "format": "int64",
+                          "nullable": true
+                        },
+                        "delayMs": {
+                          "type": "integer",
+                          "format": "int64",
+                          "minimum": 0,
+                          "nullable": true
+                        }
+                      }
+                    },
+                    "sources": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "source",
+                          "state",
+                          "observedAt",
+                          "delayMs",
+                          "reason"
+                        ],
+                        "properties": {
+                          "source": {
+                            "type": "string"
+                          },
+                          "state": {
+                            "type": "string",
+                            "enum": [
+                              "FRESH",
+                              "PARTIAL",
+                              "STALE",
+                              "UNKNOWN",
+                              "UNAVAILABLE"
+                            ]
+                          },
+                          "observedAt": {
+                            "type": "integer",
+                            "format": "int64",
+                            "nullable": true
+                          },
+                          "delayMs": {
+                            "type": "integer",
+                            "format": "int64",
+                            "minimum": 0,
+                            "nullable": true
+                          },
+                          "reason": {
+                            "type": "string",
+                            "nullable": true
+                          }
+                        }
+                      }
+                    },
+                    "metrics": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "metricKey",
+                          "displayName",
+                          "valueType",
+                          "unit",
+                          "value",
+                          "state",
+                          "observedAt",
+                          "delayMs",
+                          "source",
+                          "dimensions",
+                          "reason"
+                        ],
+                        "properties": {
+                          "metricKey": {
+                            "type": "string"
+                          },
+                          "displayName": {
+                            "type": "string"
+                          },
+                          "valueType": {
+                            "type": "string",
+                            "enum": [
+                              "NUMBER",
+                              "PERCENT",
+                              "COUNT",
+                              "STATUS"
+                            ]
+                          },
+                          "unit": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "value": {
+                            "type": "number",
+                            "nullable": true
+                          },
+                          "state": {
+                            "type": "string",
+                            "enum": [
+                              "FRESH",
+                              "PARTIAL",
+                              "STALE",
+                              "UNKNOWN",
+                              "UNAVAILABLE"
+                            ]
+                          },
+                          "observedAt": {
+                            "type": "integer",
+                            "format": "int64",
+                            "nullable": true
+                          },
+                          "delayMs": {
+                            "type": "integer",
+                            "format": "int64",
+                            "minimum": 0,
+                            "nullable": true
+                          },
+                          "source": {
+                            "type": "string"
+                          },
+                          "dimensions": {
+                            "type": "object",
+                            "additionalProperties": true
+                          },
+                          "reason": {
+                            "type": "string",
+                            "nullable": true
+                          }
+                        }
+                      }
+                    },
+                    "trends": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "metricKey",
+                          "points"
+                        ],
+                        "properties": {
+                          "metricKey": {
+                            "type": "string"
+                          },
+                          "points": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "required": [
+                                "value",
+                                "observedAt",
+                                "state",
+                                "reason"
+                              ],
+                              "properties": {
+                                "value": {
+                                  "type": "number",
+                                  "nullable": true
+                                },
+                                "observedAt": {
+                                  "type": "integer",
+                                  "format": "int64"
+                                },
+                                "state": {
+                                  "type": "string",
+                                  "enum": [
+                                    "FRESH",
+                                    "PARTIAL",
+                                    "STALE",
+                                    "UNKNOWN",
+                                    "UNAVAILABLE"
+                                  ]
+                                },
+                                "reason": {
+                                  "type": "string",
+                                  "nullable": true
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "code": 400,
+            "contentType": "json",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "required": [
+                "code",
+                "msg"
+              ],
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "format": "int32"
+                },
+                "msg": {
+                  "type": "string"
+                },
+                "data": {
+                  "type": "object",
+                  "nullable": true,
+                  "properties": {
+                    "errors": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "field",
+                          "reason"
+                        ],
+                        "properties": {
+                          "field": {
+                            "type": "string"
+                          },
+                          "reason": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "code": 401,
+            "contentType": "json",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "required": [
+                "code",
+                "msg"
+              ],
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "format": "int32"
+                },
+                "msg": {
+                  "type": "string"
+                },
+                "data": {
+                  "type": "object",
+                  "nullable": true,
+                  "properties": {}
+                }
+              }
+            }
+          },
+          {
+            "code": 403,
+            "contentType": "json",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "required": [
+                "code",
+                "msg"
+              ],
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "format": "int32"
+                },
+                "msg": {
+                  "type": "string"
+                },
+                "data": {
+                  "type": "object",
+                  "nullable": true,
+                  "properties": {}
+                }
+              }
+            }
+          },
+          {
+            "code": 404,
+            "contentType": "json",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "required": [
+                "code",
+                "msg"
+              ],
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "format": "int32"
+                },
+                "msg": {
+                  "type": "string"
+                },
+                "data": {
+                  "type": "object",
+                  "nullable": true,
+                  "properties": {}
+                }
+              }
+            }
+          },
+          {
+            "code": 429,
+            "contentType": "json",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "required": [
+                "code",
+                "msg"
+              ],
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "format": "int32"
+                },
+                "msg": {
+                  "type": "string"
+                },
+                "data": {
+                  "type": "object",
+                  "nullable": true,
+                  "properties": {}
+                }
+              }
+            }
+          },
+          {
+            "code": 503,
+            "contentType": "json",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "required": [
+                "code",
+                "msg"
+              ],
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "format": "int32"
+                },
+                "msg": {
+                  "type": "string"
+                },
+                "data": {
+                  "type": "object",
+                  "nullable": true,
+                  "properties": {}
+                }
+              }
+            }
+          }
+        ]
+      },
+      "552681968": {
+        "moduleId": 5669278,
+        "status": "testing",
+        "parameters": {
+          "query": [
+            {
+              "name": "from",
+              "required": false,
+              "type": "integer",
+              "schema": {
+                "type": "integer",
+                "format": "int64"
+              }
+            },
+            {
+              "name": "to",
+              "required": false,
+              "type": "integer",
+              "schema": {
+                "type": "integer",
+                "format": "int64"
+              }
+            },
+            {
+              "name": "range",
+              "required": false,
+              "type": "string",
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "15m",
+                  "1h",
+                  "6h",
+                  "24h",
+                  "7d"
+                ]
+              }
+            },
+            {
+              "name": "scope",
+              "required": false,
+              "type": "string",
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "SYSTEM",
+                  "DEVICE",
+                  "CHANNEL",
+                  "NODE",
+                  "SERVICE"
+                ]
+              }
+            },
+            {
+              "name": "deviceId",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "name": "channelId",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "name": "nodeId",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "name": "page",
+              "required": false,
+              "type": "integer",
+              "schema": {
+                "type": "integer",
+                "minimum": 1,
+                "default": 1
+              }
+            },
+            {
+              "name": "size",
+              "required": false,
+              "type": "integer",
+              "schema": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 500,
+                "default": 200
+              }
+            }
+          ],
+          "header": [
+            {
+              "name": "Authorization",
+              "required": true,
+              "type": "string"
+            }
+          ],
+          "path": [
+            {
+              "name": "metricKey",
+              "required": true,
+              "type": "string",
+              "schema": {
+                "type": "string",
+                "pattern": "^[a-z]+\\.[a-z_]+$"
+              }
+            }
+          ],
+          "cookie": []
+        },
+        "requestBody": {
+          "type": "none",
+          "parameters": []
+        },
+        "responses": [
+          {
+            "code": 200,
+            "contentType": "json",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "required": [
+                "code",
+                "msg",
+                "data"
+              ],
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "format": "int32"
+                },
+                "msg": {
+                  "type": "string"
+                },
+                "data": {
+                  "type": "object",
+                  "required": [
+                    "metric",
+                    "items",
+                    "page",
+                    "size",
+                    "total",
+                    "observedAt",
+                    "freshness"
+                  ],
+                  "properties": {
+                    "metric": {
+                      "type": "object",
+                      "required": [
+                        "metricKey",
+                        "displayName",
+                        "valueType",
+                        "unit"
+                      ],
+                      "properties": {
+                        "metricKey": {
+                          "type": "string"
+                        },
+                        "displayName": {
+                          "type": "string"
+                        },
+                        "valueType": {
+                          "type": "string",
+                          "enum": [
+                            "NUMBER",
+                            "PERCENT",
+                            "COUNT",
+                            "STATUS"
+                          ]
+                        },
+                        "unit": {
+                          "type": "string",
+                          "nullable": true
+                        }
+                      }
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "value",
+                          "state",
+                          "observedAt",
+                          "delayMs",
+                          "source",
+                          "dimensions",
+                          "reason"
+                        ],
+                        "properties": {
+                          "value": {
+                            "type": "number",
+                            "nullable": true
+                          },
+                          "state": {
+                            "type": "string",
+                            "enum": [
+                              "FRESH",
+                              "PARTIAL",
+                              "STALE",
+                              "UNKNOWN",
+                              "UNAVAILABLE"
+                            ]
+                          },
+                          "observedAt": {
+                            "type": "integer",
+                            "format": "int64"
+                          },
+                          "delayMs": {
+                            "type": "integer",
+                            "format": "int64",
+                            "minimum": 0,
+                            "nullable": true
+                          },
+                          "source": {
+                            "type": "string"
+                          },
+                          "dimensions": {
+                            "type": "object",
+                            "additionalProperties": true
+                          },
+                          "reason": {
+                            "type": "string",
+                            "nullable": true
+                          }
+                        }
+                      }
+                    },
+                    "page": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "size": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "total": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "observedAt": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "freshness": {
+                      "type": "object",
+                      "required": [
+                        "state",
+                        "dataAt",
+                        "delayMs"
+                      ],
+                      "properties": {
+                        "state": {
+                          "type": "string",
+                          "enum": [
+                            "FRESH",
+                            "PARTIAL",
+                            "STALE",
+                            "UNKNOWN",
+                            "UNAVAILABLE"
+                          ]
+                        },
+                        "dataAt": {
+                          "type": "integer",
+                          "format": "int64",
+                          "nullable": true
+                        },
+                        "delayMs": {
+                          "type": "integer",
+                          "format": "int64",
+                          "minimum": 0,
+                          "nullable": true
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "code": 400,
+            "contentType": "json",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "required": [
+                "code",
+                "msg"
+              ],
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "format": "int32"
+                },
+                "msg": {
+                  "type": "string"
+                },
+                "data": {
+                  "type": "object",
+                  "nullable": true,
+                  "properties": {
+                    "errors": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "field",
+                          "reason"
+                        ],
+                        "properties": {
+                          "field": {
+                            "type": "string"
+                          },
+                          "reason": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "code": 401,
+            "contentType": "json",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "required": [
+                "code",
+                "msg"
+              ],
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "format": "int32"
+                },
+                "msg": {
+                  "type": "string"
+                },
+                "data": {
+                  "type": "object",
+                  "nullable": true,
+                  "properties": {}
+                }
+              }
+            }
+          },
+          {
+            "code": 403,
+            "contentType": "json",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "required": [
+                "code",
+                "msg"
+              ],
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "format": "int32"
+                },
+                "msg": {
+                  "type": "string"
+                },
+                "data": {
+                  "type": "object",
+                  "nullable": true,
+                  "properties": {}
+                }
+              }
+            }
+          },
+          {
+            "code": 404,
+            "contentType": "json",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "required": [
+                "code",
+                "msg"
+              ],
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "format": "int32"
+                },
+                "msg": {
+                  "type": "string"
+                },
+                "data": {
+                  "type": "object",
+                  "nullable": true,
+                  "properties": {}
+                }
+              }
+            }
+          },
+          {
+            "code": 429,
+            "contentType": "json",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "required": [
+                "code",
+                "msg"
+              ],
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "format": "int32"
+                },
+                "msg": {
+                  "type": "string"
+                },
+                "data": {
+                  "type": "object",
+                  "nullable": true,
+                  "properties": {}
+                }
+              }
+            }
+          },
+          {
+            "code": 503,
+            "contentType": "json",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "required": [
+                "code",
+                "msg"
+              ],
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "format": "int32"
+                },
+                "msg": {
+                  "type": "string"
+                },
+                "data": {
+                  "type": "object",
+                  "nullable": true,
+                  "properties": {}
+                }
+              }
+            }
           }
         ]
       }

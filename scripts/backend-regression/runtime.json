@@ -1728,6 +1728,14 @@
     "PUT /zlm/api/rtp/server/{streamId}/ssrc/{ssrc}": [
       "backend",
       "default-backend"
+    ],
+    "GET /api/v1/monitoring/dashboard": [
+      "backend",
+      "default-backend"
+    ],
+    "GET /api/v1/monitoring/metrics/{metricKey}/snapshots": [
+      "backend",
+      "default-backend"
     ]
   }
 }

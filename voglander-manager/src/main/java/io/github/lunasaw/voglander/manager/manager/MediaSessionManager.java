@@ -416,6 +416,12 @@ public class MediaSessionManager {
             .eq(MediaSessionDO::getStatus, MediaSessionConstant.Status.ACTIVE)));
     }
 
+    /** Count all active media sessions for monitoring snapshots. */
+    public long countActiveSessions() {
+        return mediaSessionService.count(new LambdaQueryWrapper<MediaSessionDO>()
+            .eq(MediaSessionDO::getStatus, MediaSessionConstant.Status.ACTIVE));
+    }
+
     /**
      * 将早于 deadline 仍处于 INVITING 的占位会话批量标记为 FAILED（僵尸 GC）。
      *
