@@ -30,6 +30,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.stream.Collectors;
 import javax.sql.DataSource;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -59,6 +60,7 @@ public class MonitoringServiceImpl implements MonitoringService {
 
     private record Cached<T>(long expiresAt, T value) {}
 
+    @Autowired
     public MonitoringServiceImpl(MonitoringMetricSnapshotMapper snapshots, DeviceManager devices,
                                  DeviceChannelManager channels, MediaSessionManager sessions,
                                  MediaNodeManager nodes, AlarmManager alarms, DataSource dataSource) {
