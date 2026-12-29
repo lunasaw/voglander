@@ -94,7 +94,7 @@ class RuntimeRoutesHttpTest {
             }
         });
         var expected = contract.getJSONObject("routes").keySet();
-        assertEquals(31, expected.size());
+        assertEquals(33, expected.size());
         for (var route : expected) assertTrue(registered.contains(route), route);
         http = new RuntimeHttp(port, contract.getJSONObject("routes"));
         String database = jdbc.queryForObject("SELECT file FROM pragma_database_list WHERE name='main'", String.class);
@@ -105,6 +105,8 @@ class RuntimeRoutesHttpTest {
         keepalive();
         tianyan("/api/tianyan/v1", "task", "DRIVING");
         tianyan("/tianyan/v1", "otherTask", "WALKING");
+        http.get("/api/v1/monitoring/dashboard", admin);
+        http.get("/api/v1/monitoring/metrics/device.online_rate/snapshots", admin);
         http.verifyAndReport(report, contract.getString("version"));
     }
 
