@@ -7,6 +7,11 @@ import java.util.Map;
 public interface PythonWorkerTransport {
     PythonWorkerResponse execute(PythonWorkerJob job, Duration timeout);
 
+    /** A blocking local transport polls this host callback while waiting for a reply. */
+    default PythonWorkerResponse execute(PythonWorkerJob job, Duration timeout, Runnable checkActive) {
+        return execute(job, timeout);
+    }
+
     record PythonWorkerJob(String jobId, VisionNodeExecutionContext context, PluginPin plugin,
                            String imageAssetRef, ImageAccessGrant grant, Map<String, Object> params,
                            long deadlineEpochMillis) {

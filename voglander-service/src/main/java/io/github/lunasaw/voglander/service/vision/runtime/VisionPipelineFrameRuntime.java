@@ -51,6 +51,7 @@ public final class VisionPipelineFrameRuntime implements AutoCloseable {
     interface FrameControl {
         FrameControl NONE = new FrameControl() { };
         default void checkActive() { }
+        default void pollWhileWaiting() { checkActive(); }
         default String readyAsset() { return null; }
         default int frameTtlSeconds() { return 900; }
         default java.time.Instant observedAt(java.time.Clock clock) { return clock.instant(); }
@@ -96,11 +97,11 @@ public final class VisionPipelineFrameRuntime implements AutoCloseable {
         }
         Map<String, Object> config = com.alibaba.fastjson2.JSON.parseObject(invocation.node().configJson());
         var input = new VisionNodeInput(inputValues, config);
-        VisionNodeResult result = executor.execute(previous.context(), input);
+        VisionNodeResult result = executor.execute(previous.context(), input, control::pollWhileWaiting);
         // A transient failure may retry this step once, never the entire chain or an event side effect.
         if (!result.success() && retryable(kind, result.errorCode()) && !Thread.currentThread().isInterrupted()) {
             control.checkActive();
-            result = executor.execute(previous.context(), input);
+            result = executor.execute(previous.context(), input, control::pollWhileWaiting);
         }
         if (!result.success()) {
             throw new VisionRuntimeException(result.errorCode(), result.diagnostic());

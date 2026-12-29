@@ -13,8 +13,12 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.regex.Pattern;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -38,7 +42,10 @@ public final class VisionPythonPluginExecutor implements PythonPluginExecutor {
     private final TrustedPythonPluginCatalog catalog;
     private final VisionPythonRuntimeProperties properties;
     private final Clock clock;
-    private final ConcurrentMap<String, Thread> inFlight = new ConcurrentHashMap<>();
+    private final ConcurrentMap<String, AtomicBoolean> inFlight = new ConcurrentHashMap<>();
+    // The local plugin has exactly one synchronous predictor. Keep ownership through stop(), so
+    // a cancelled or timed-out job can never tear down another task's newly started worker.
+    private final ReentrantLock predictor = new ReentrantLock(true);
 
     public VisionPythonPluginExecutor(PythonWorkerTransport transport, PythonRuntimeSupervisor supervisor,
                                       ObjectProvider<TrustedPythonPluginCatalog> catalog,
@@ -69,6 +76,12 @@ public final class VisionPythonPluginExecutor implements PythonPluginExecutor {
     public VisionNodeResult execute(VisionNodeExecutionContext context, PythonWorkerTransport.PluginPin supplied,
                                     String imageAssetRef, ImageAccessGrant grant, Map<String, Object> params,
                                     Duration timeout) {
+        return execute(context, supplied, imageAssetRef, grant, params, timeout, () -> { });
+    }
+
+    @Override
+    public VisionNodeResult execute(VisionNodeExecutionContext context, PythonWorkerTransport.PluginPin supplied,
+        String imageAssetRef, ImageAccessGrant grant, Map<String, Object> params, Duration timeout, Runnable checkActive) {
         if (!properties.isEnabled()) return failure(VisionStableErrorCode.VISION_PYTHON_WORKER_UNAVAILABLE);
         if (context == null || supplied == null || !validAsset(imageAssetRef) || grant == null
             || !imageAssetRef.equals(grant.imageAssetRef()) || !grant.isValid(clock)
@@ -84,32 +97,72 @@ public final class VisionPythonPluginExecutor implements PythonPluginExecutor {
         Map<String, Object> safeParams = normalizedParams(params);
         if (safeParams == null) return failure(VisionStableErrorCode.VISION_PLUGIN_INPUT_INVALID);
         String flightKey = context.taskId() + "\u0000" + context.frameId();
-        if (inFlight.putIfAbsent(flightKey, Thread.currentThread()) != null) {
-            return failure(VisionStableErrorCode.VISION_FRAME_BUSY);
-        }
+        var cancelled = new AtomicBoolean();
+        if (inFlight.putIfAbsent(flightKey, cancelled) != null) return failure(VisionStableErrorCode.VISION_FRAME_BUSY);
+        Runnable poll = () -> {
+            if (cancelled.get()) throw new CancellationException();
+            try {
+                checkActive.run();
+            } catch (RuntimeException rejected) {
+                // Preserve the exact host signal, including the claim's cooperative cancellation exception.
+                var abort = new CancellationException();
+                abort.initCause(rejected);
+                throw abort;
+            }
+        };
+        boolean acquired = false;
         try {
+            long until = System.nanoTime() + timeout.toNanos();
+            do {
+                long remaining = until - System.nanoTime();
+                if (remaining <= 0) return failure(VisionStableErrorCode.VISION_FRAME_BUSY);
+                acquired = predictor.tryLock(Math.min(remaining, TimeUnit.MILLISECONDS.toNanos(200)), TimeUnit.NANOSECONDS);
+                if (!acquired) poll.run();
+            } while (!acquired);
+            if (cancelled.get()) return failure(VisionStableErrorCode.VISION_RUNTIME_REVOKED);
+            if (!grant.isValid(clock)) return failure(VisionStableErrorCode.VISION_GRANT_EXPIRED);
             supervisor.start(trusted.pin());
             if (!supervisor.isReady(trusted.pin())) return failure(VisionStableErrorCode.VISION_PYTHON_WORKER_UNAVAILABLE);
+            poll.run();
             var jobId = "job_" + java.util.UUID.randomUUID().toString().replace("-", "");
             var deadline = Math.addExact(clock.millis(), timeout.toMillis());
             var job = new PythonWorkerTransport.PythonWorkerJob(jobId, context, trusted.pin(), imageAssetRef, grant,
                 safeParams, deadline);
-            var response = transport.execute(job, timeout);
+            PythonWorkerTransport.PythonWorkerResponse response;
+            try {
+                response = transport.execute(job, timeout, poll);
+            } catch (CancellationException aborted) {
+                supervisor.stop(trusted.pin());
+                throw aborted;
+            }
+            if (cancelled.get() || Thread.currentThread().isInterrupted()
+                || response != null && !response.succeeded() && "TIMEOUT".equals(response.errorCode())) {
+                supervisor.stop(trusted.pin());
+                if (cancelled.get()) return failure(VisionStableErrorCode.VISION_RUNTIME_REVOKED);
+                return failure(VisionStableErrorCode.VISION_PYTHON_WORKER_TIMEOUT);
+            }
             return validateResponse(response, imageAssetRef);
+        } catch (CancellationException aborted) {
+            if (aborted.getCause() instanceof RuntimeException signal) throw signal;
+            return failure(VisionStableErrorCode.VISION_RUNTIME_REVOKED);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return failure(VisionStableErrorCode.VISION_RUNTIME_REVOKED);
         } catch (ArithmeticException | IllegalArgumentException error) {
             return failure(VisionStableErrorCode.VISION_PLUGIN_INPUT_INVALID);
         } catch (RuntimeException error) {
             return failure(VisionStableErrorCode.VISION_PYTHON_WORKER_UNAVAILABLE);
         } finally {
-            inFlight.remove(flightKey, Thread.currentThread());
+            if (acquired) predictor.unlock();
+            inFlight.remove(flightKey, cancelled);
         }
     }
 
     @Override
     public void cancel(String taskId, String frameId) {
         if (taskId == null || frameId == null) return;
-        var thread = inFlight.remove(taskId + "\u0000" + frameId);
-        if (thread != null) thread.interrupt();
+        var cancelled = inFlight.get(taskId + "\u0000" + frameId);
+        if (cancelled != null) cancelled.set(true);
     }
 
     private VisionNodeResult validateResponse(PythonWorkerTransport.PythonWorkerResponse response, String imageAssetRef) {

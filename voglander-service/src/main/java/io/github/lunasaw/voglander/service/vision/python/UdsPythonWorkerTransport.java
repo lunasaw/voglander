@@ -29,6 +29,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.regex.Pattern;
@@ -64,6 +65,11 @@ public final class UdsPythonWorkerTransport implements PythonWorkerTransport {
 
     @Override
     public PythonWorkerResponse execute(PythonWorkerJob job, Duration timeout) {
+        return execute(job, timeout, () -> { });
+    }
+
+    @Override
+    public PythonWorkerResponse execute(PythonWorkerJob job, Duration timeout, Runnable checkActive) {
         if (job == null || timeout == null || timeout.isNegative() || timeout.isZero()
             || job.grant().fencingToken() != job.context().fencingToken()) {
             return PythonWorkerResponse.failure("PROTOCOL_INVALID", "invalid job");
@@ -73,8 +79,8 @@ public final class UdsPythonWorkerTransport implements PythonWorkerTransport {
             var params = VisionPythonPluginExecutor.normalizedParams(job.params());
             if (params == null) return PythonWorkerResponse.failure("PROTOCOL_INVALID", "invalid params");
             long remaining = TimeUnit.MILLISECONDS.toNanos(job.deadlineEpochMillis() - clock.millis());
-            long deadline = System.nanoTime() + Math.min(remaining, timeout.toNanos());
-            checkDeadline(deadline);
+            var deadline = new JobDeadline(Math.min(remaining, timeout.toNanos()), checkActive);
+            deadline.check();
             verifySocket();
             AssetReadClient.AssetBytes image;
             try {
@@ -84,7 +90,7 @@ public final class UdsPythonWorkerTransport implements PythonWorkerTransport {
             } catch (IOException unavailable) {
                 return PythonWorkerResponse.failure("ASSET_READ_FAILED", "asset unavailable");
             }
-            checkDeadline(deadline);
+            deadline.check();
             byte[] bytes = image == null ? null : image.bytes();
             if (bytes == null || bytes.length == 0 || bytes.length > maxImageBytes) {
                 return PythonWorkerResponse.failure("ASSET_READ_FAILED", "asset unavailable");
@@ -95,8 +101,10 @@ public final class UdsPythonWorkerTransport implements PythonWorkerTransport {
             if (!job.grant().isValid(clock)) return PythonWorkerResponse.failure("GRANT_EXPIRED", "grant expired");
             byte[] response = roundTrip(request, deadline);
             var result = decode(job, response);
-            checkDeadline(deadline);
+            deadline.check();
             return result;
+        } catch (CancellationException aborted) {
+            throw aborted;
         } catch (TimeoutException error) {
             return PythonWorkerResponse.failure("TIMEOUT", "worker deadline exceeded");
         } catch (JSONException | CharacterCodingException error) {
@@ -172,8 +180,8 @@ public final class UdsPythonWorkerTransport implements PythonWorkerTransport {
         return result;
     }
 
-    private byte[] roundTrip(byte[] request, long deadline) throws IOException, TimeoutException {
-        checkDeadline(deadline);
+    private byte[] roundTrip(byte[] request, JobDeadline deadline) throws IOException, TimeoutException {
+        deadline.check();
         try (SocketChannel channel = SocketChannel.open(StandardProtocolFamily.UNIX); Selector selector = Selector.open()) {
             channel.configureBlocking(false);
             SelectionKey key = channel.register(selector, 0);
@@ -194,38 +202,59 @@ public final class UdsPythonWorkerTransport implements PythonWorkerTransport {
         }
     }
 
-    private static void write(SocketChannel channel, Selector selector, SelectionKey key, ByteBuffer data, long deadline)
+    private static void write(SocketChannel channel, Selector selector, SelectionKey key, ByteBuffer data, JobDeadline deadline)
         throws IOException, TimeoutException {
         while (data.hasRemaining()) {
-            checkDeadline(deadline);
+            deadline.check();
             if (channel.write(data) == 0) await(selector, key, SelectionKey.OP_WRITE, deadline);
         }
     }
 
-    private static void read(SocketChannel channel, Selector selector, SelectionKey key, ByteBuffer data, long deadline)
+    private static void read(SocketChannel channel, Selector selector, SelectionKey key, ByteBuffer data, JobDeadline deadline)
         throws IOException, TimeoutException {
         while (data.hasRemaining()) {
-            checkDeadline(deadline);
+            deadline.check();
             int count = channel.read(data);
             if (count < 0) throw new IOException("worker eof");
             if (count == 0) await(selector, key, SelectionKey.OP_READ, deadline);
         }
     }
 
-    private static void await(Selector selector, SelectionKey key, int operation, long deadline)
+    private static void await(Selector selector, SelectionKey key, int operation, JobDeadline deadline)
         throws IOException, TimeoutException {
         key.interestOps(operation);
         long left;
         do {
-            left = checkDeadline(deadline);
+            left = deadline.check();
         } while (selector.select(Math.max(1, TimeUnit.NANOSECONDS.toMillis(left))) == 0);
         selector.selectedKeys().clear();
     }
 
-    private static long checkDeadline(long deadline) throws TimeoutException {
-        long left = deadline - System.nanoTime();
-        if (left <= 0 || Thread.currentThread().isInterrupted()) throw new TimeoutException();
-        return left;
+    // Keep the handler on its own thread so the cancellation token and lease stay with the claim.
+    // A partial response or spurious selector wakeup must not reset the poll interval or the deadline.
+    private static final class JobDeadline {
+        private static final long POLL_NANOS = TimeUnit.MILLISECONDS.toNanos(200);
+        private final long end;
+        private final Runnable checkActive;
+        private long nextPoll;
+
+        private JobDeadline(long budget, Runnable checkActive) {
+            long now = System.nanoTime();
+            this.end = now + budget;
+            this.checkActive = checkActive;
+            this.nextPoll = now + POLL_NANOS;
+        }
+
+        long check() throws TimeoutException {
+            long now = System.nanoTime();
+            if (now - nextPoll >= 0) {
+                checkActive.run();
+                now = System.nanoTime();
+                nextPoll = now + POLL_NANOS;
+            }
+            if (end - now <= 0 || Thread.currentThread().isInterrupted()) throw new TimeoutException();
+            return Math.min(end - now, nextPoll - now);
+        }
     }
 
     private void verifySocket() throws IOException {

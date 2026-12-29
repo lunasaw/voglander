@@ -35,6 +35,10 @@ public final class VisionPythonPersonNodeExecutor implements VisionNodeExecutor 
     @Override public String kind() { return "yolo.person"; }
 
     @Override public VisionNodeResult execute(VisionNodeExecutionContext context, VisionNodeInput input) {
+        return execute(context, input, () -> { });
+    }
+
+    @Override public VisionNodeResult execute(VisionNodeExecutionContext context, VisionNodeInput input, Runnable checkActive) {
         Object ref = input.values().get("imageAssetRef");
         Object grant = input.values().get("grant");
         if (!(ref instanceof String imageAssetRef) || !(grant instanceof ImageAccessGrant accessGrant)) {
@@ -46,6 +50,6 @@ public final class VisionPythonPersonNodeExecutor implements VisionNodeExecutor 
         if (pin == null) return VisionNodeResult.failure(VisionStableErrorCode.VISION_PLUGIN_PIN_INVALID,
             "trusted yolo.person pin is unavailable");
         Map<String, Object> params = input.config().isEmpty() ? Map.of("confidenceMin", 0.65d) : input.config();
-        return executor.execute(context, pin, imageAssetRef, accessGrant, params, properties.getJobTimeout());
+        return executor.execute(context, pin, imageAssetRef, accessGrant, params, properties.getJobTimeout(), checkActive);
     }
 }

@@ -125,11 +125,20 @@ public final class VisionPipelineTaskHandler implements LongTaskHandler {
         }
         Recovery recovery = frame == 0 ? session.recovery() : null;
         var control = new VisionPipelineFrameRuntime.FrameControl() {
+            private long nextRefresh;
+
             @Override public void checkActive() {
                 context.cancellationToken().throwIfCancellationRequested();
                 if (!context.heartbeat()) {
                     throw new VisionRuntimeException(VisionStableErrorCode.VISION_FENCING_TOKEN_STALE);
                 }
+                nextRefresh = System.nanoTime() + context.leaseRefreshInterval().toNanos();
+            }
+
+            @Override public void pollWhileWaiting() {
+                // Poll cancellation promptly without turning every socket poll into a database write.
+                if (System.nanoTime() - nextRefresh >= 0) checkActive();
+                else context.cancellationToken().throwIfCancellationRequested();
             }
 
             @Override public String readyAsset() { return recovery == null ? null : recovery.assetId(); }
