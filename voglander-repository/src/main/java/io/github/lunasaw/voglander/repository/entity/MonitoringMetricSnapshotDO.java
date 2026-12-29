@@ -44,6 +44,10 @@ public class MonitoringMetricSnapshotDO implements Serializable {
     @TableField(exist = false)
     private String nodeId;
 
+    public void setValue(Double value) {
+        this.value = value;
+    }
+
     public void setValue(BigDecimal value) {
         this.value = value == null ? null : value.doubleValue();
     }
