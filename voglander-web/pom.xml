@@ -193,11 +193,6 @@
                 <configuration>
                     <argLine>@{argLine}</argLine>
                     <excludedGroups>${governance.excludedGroups}</excludedGroups>
-                    <!-- SIP E2E keeps one process-wide listener context alive while
-                         the rest of the backend tests create their own contexts. -->
-                    <systemPropertyVariables>
-                        <spring.test.context.cache.maxSize>1024</spring.test.context.cache.maxSize>
-                    </systemPropertyVariables>
                     <includes>
                         <include>**/*Test.java</include>
                         <include>**/*Tests.java</include>
