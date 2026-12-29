@@ -26,9 +26,9 @@ jobs:
           fi
       - name: Set up JDK 17
         if: steps.scope.outputs.mode == 'full' || steps.scope.outputs.mode == 'focused' || steps.scope.outputs.mode == 'assets'
-        uses: actions/setup-java@v1
-        with:
-          java-version: 17
+        run: |
+          echo "JAVA_HOME=${JAVA_HOME_17_X64:?}" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_17_X64/bin" >> "$GITHUB_PATH"
       - name: Prepare the pinned SIP SDK for the package build
         if: steps.scope.outputs.mode == 'full' || steps.scope.outputs.mode == 'focused' || steps.scope.outputs.mode == 'assets'
         run: python3 -B scripts/backend-regression/prepare_sip.py
@@ -57,7 +57,7 @@ jobs:
         if: steps.scope.outputs.mode == 'full'
         run: mvn -B -pl voglander-web -am -Djacoco.skip=true -Dsurefire.failIfNoSpecifiedTests=false
           -Donvif.ptz.simulator.jar="$ONVIF_EVENT_TEST_SERVER_JAR"
-          -Dtest=OnvifSdkAdapterTest,OnvifNetworkTest,OnvifLabSseIsolationTest,OnvifMenuPlacementTest,OnvifCredentialPolicyTest,OnvifCredentialDiscoveryTest,OnvifCredentialBookTest,OnvifPresenceTest,OnvifLabControlParityTest,OnvifLabCloudRecordingControllerTest,OnvifDeviceRecordingWindowTest,OnvifLabDeviceArchiveTest,OnvifLabPersonWorkerTest,OnvifPtzTest,OnvifEventServiceTest,OnvifPersonEventTest,OnvifPersonRequestTest,CloudRecordingServiceTest,CloudRecordingControllerTest,MediaPlayServiceReuseVerifyTest,MediaPreviewControllerTest,RegionalMediaPlannerTest,RegionalMediaAdmissionsTest,RegionalMediaHealthTest,RegionalMediaControllerTest,MediaPlayServiceCloseStreamTest,io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeClientSchedulerTest,io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeKeepaliveSenderTest,io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeRtpDestinationPolicyTest,io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeArchiveTimeTest test
+          -Dtest=OnvifSdkAdapterTest,OnvifNetworkTest,DeviceEventSseContractTest,OnvifMenuPlacementTest,OnvifCredentialPolicyTest,OnvifCredentialDiscoveryTest,OnvifCredentialBookTest,OnvifPresenceTest,OnvifWorkflowContractTest,CloudRecordingHttpStatusTest,OnvifDeviceRecordingWindowTest,OnvifRegistryDeleteTest,OnvifAlarmContractTest,OnvifPtzTest,OnvifEventServiceTest,OnvifPersonEventTest,OnvifPersonRequestTest,CloudRecordingServiceTest,CloudRecordingControllerTest,MediaPlayServiceReuseVerifyTest,MediaPreviewControllerTest,RegionalMediaPlannerTest,RegionalMediaAdmissionsTest,RegionalMediaHealthTest,RegionalMediaControllerTest,MediaPlayServiceCloseStreamTest,io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeClientSchedulerTest,io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeKeepaliveSenderTest,io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeRtpDestinationPolicyTest,io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeArchiveTimeTest test
       - name: Verify plugin registry HTTP errors and publication gates
         if: steps.scope.outputs.mode == 'full'
         run: mvn -B -pl voglander-web -am -Dsurefire.failIfNoSpecifiedTests=false

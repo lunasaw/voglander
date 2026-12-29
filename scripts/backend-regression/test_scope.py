@@ -694,6 +694,15 @@ class Results(Isolated):
 
 
 class Workflows(unittest.TestCase):
+    def test_package_job_test_selectors_exist(self):
+        workflow = (ROOT / '.github/workflows/maven-build.yml').read_text()
+        root = ROOT / 'voglander-web/src/test/java'
+        classes = {'.'.join(p.relative_to(root).with_suffix('').parts) for p in root.rglob('*.java')}
+        for line in workflow.splitlines():
+            if '-Dtest=' in line:
+                for name in line.split('-Dtest=', 1)[1].split()[0].split(','):
+                    self.assertTrue(any(c == name or c.endswith('.' + name) for c in classes), name)
+
     def test_original_jobs_and_full_steps_are_retained_and_guarded(self):
         for name, workflow, job, markers in [
             ('backend-regression', 'Backend regression', 'full',
