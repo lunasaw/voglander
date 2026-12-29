@@ -6,5 +6,6 @@ public enum BusinessTaskTypeEnum {
     DATA_EXPORT,
     DATA_IMPORT,
     AI_ANALYSIS,
+    VISION_PIPELINE,
     TEST
 }
