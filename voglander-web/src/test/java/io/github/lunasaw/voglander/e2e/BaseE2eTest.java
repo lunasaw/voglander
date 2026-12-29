@@ -9,6 +9,7 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.junit.jupiter.api.BeforeEach;
 
 import io.github.lunasaw.sip.common.entity.Device;
 import io.github.lunasaw.sip.common.entity.ToDevice;
@@ -17,8 +18,10 @@ import io.github.lunasaw.voglander.config.TestRedisConfig;
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.config.properties.VoglanderSipClientProperties;
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.config.properties.VoglanderSipServerProperties;
 import io.github.lunasaw.voglander.intergration.wrapper.gb28181.supplier.VoglanderClientDeviceSupplier;
+import io.github.lunasaw.voglander.intergration.wrapper.gb28181.start.ServerStart;
 import io.github.lunasaw.voglander.manager.event.ShardDispatcher;
 import io.github.lunasaw.voglander.web.ApplicationWeb;
+import io.github.lunasaw.sip.common.layer.SipLayer;
 
 /**
  * E2E 测试基类：统一所有真实 SIP 协议栈端到端用例的 Spring 上下文，消除上下文碎片化。
@@ -89,6 +92,17 @@ public abstract class BaseE2eTest {
      */
     @MockitoSpyBean
     protected ShardDispatcher shardSpy;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    private ServerStart serverStart;
+
+    /** Rebind the process-wide SIP providers after another cached context cleared them. */
+    @BeforeEach
+    void ensureSipListeners() throws Exception {
+        if (SipLayer.getUdpSipProviderMap().isEmpty() || SipLayer.getTcpSipProviderMap().isEmpty()) {
+            serverStart.run();
+        }
+    }
 
     /**
      * 仅限 SIP 自环 E2E 测试的客户端目标解析：当测试客户端（5061）向本进程服务端（5060）
