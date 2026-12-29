@@ -69,8 +69,8 @@ class GateTests(unittest.TestCase):
 
     def test_sdk_and_route_checkers_require_independent_review(self):
         base = gate.git('rev-parse', 'HEAD')
-        for script in ('prepare_sip.py', 'inventory.py', 'summary.py', 'test_gates.py'):
-            checker = 'scripts/backend-regression/' + script
+        scripts = ('prepare_sip.py', 'inventory.py', 'summary.py', 'test_gates.py')
+        for checker in ['generate-coverage-report.sh', *('scripts/backend-regression/' + s for s in scripts)]:
             with self.subTest(checker=checker):
                 gate.guard(base, {checker})
                 for production in ('pom.xml', 'voglander-web/src/main/java/Example.java', 'sql/upgrade.sql'):

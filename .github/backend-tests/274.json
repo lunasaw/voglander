@@ -8,6 +8,7 @@
   "tests": [
     "io.github.lunasaw.voglander.architecture.BoundaryArchitectureTest#compiledProductionBoundaries",
     "io.github.lunasaw.voglander.architecture.TechnicalSchedulerArchitectureTest#scheduledComponentsMustBeExplicitlyClassifiedOutsideBusinessTaskScope",
+    "io.github.lunasaw.voglander.architecture.TechnicalSchedulerArchitectureTest#monitoringHasOneMaintenanceTriggerPerOperation",
     "io.github.lunasaw.voglander.architecture.TechnicalSchedulerArchitectureTest#technicalSchedulersRemainEnabledIndependentlyOfBusinessTaskEngine",
     "io.github.lunasaw.voglander.governance.ApiContractTest#inventoryAndCompare"
   ]

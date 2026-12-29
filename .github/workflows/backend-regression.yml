@@ -61,12 +61,13 @@ jobs:
         with:
           path: ${{ runner.temp }}/voglander-maven
           key: maven17-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pom.xml', 'voglander-*/pom.xml', 'scripts/backend-regression/prepare_sip.py') }}
-      - name: Prepare the pinned SIP SDK for Maven and governance probes
-        if: steps.scope.outputs.mode != 'docs'
+      # The full build prepares the SDK in generate-coverage-report.sh.
+      - name: Prepare the pinned SIP SDK for selected tests and governance probes
+        if: steps.scope.outputs.mode != 'docs' && steps.scope.outputs.mode != 'full'
         env:
           MODE: ${{ steps.scope.outputs.mode }}
         run: |
-          if [[ "$MODE" = full || "$MODE" = focused ]] ||
+          if [[ "$MODE" = focused ]] ||
              ! git diff --quiet "$GOV_BASE" HEAD -- scripts/governance '*.java' '*.xml' '*.sql' '*.yaml' '*.yml' '*.properties' '*.class'; then
             python3 -B scripts/backend-regression/prepare_sip.py
           fi
@@ -152,7 +153,7 @@ jobs:
           mkdir "$RUNNER_TEMP/runtime"
           cp "$ONVIF_EVENT_TEST_SERVER_JAR" "$RUNNER_TEMP/runtime/onvif-server.jar"
           docker build -t "voglander-regression:$(git rev-parse HEAD)" -f scripts/backend-regression/Dockerfile "$RUNNER_TEMP/runtime"
-      - name: Replay all 169 scenarios on the verified artifact
+      - name: Replay the active scenarios on the verified artifact
         if: steps.scope.outputs.mode == 'full'
         run: bash scripts/backend-regression/replay.sh "$RUNNER_TEMP/replay"
       - uses: actions/upload-artifact@v4

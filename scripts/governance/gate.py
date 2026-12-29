@@ -208,7 +208,7 @@ BEHAVIOR = {
     'architecture': {
         'BoundaryArchitectureTest': 'compiledProductionBoundaries multisetIsMonotone mapperJdbcReferenceAndImplicitPredicate distinguishWiringAndCalls serviceBypassAndReverseDependencies',
         'TaskContractDependencyArchitectureTest': 'clientModuleDependsOnlyOnCommon taskContractsContainNoUpwardOrDomainHandlerReferences architectureDocumentsBusinessTaskPlacement',
-        'TechnicalSchedulerArchitectureTest': 'scheduledComponentsMustBeExplicitlyClassifiedOutsideBusinessTaskScope technicalSchedulersRemainEnabledIndependentlyOfBusinessTaskEngine'},
+        'TechnicalSchedulerArchitectureTest': 'scheduledComponentsMustBeExplicitlyClassifiedOutsideBusinessTaskScope technicalSchedulersRemainEnabledIndependentlyOfBusinessTaskEngine monitoringHasOneMaintenanceTriggerPerOperation'},
 }
 
 
@@ -276,6 +276,7 @@ def guard(base, files):
     production = {f for f in files if '/src/main/' in f or f.startswith('sql/')}
     policies = {f for f in files if (f.startswith('scripts/governance/') or f in {
                     '.github/workflows/backend-regression.yml', '.github/workflows/maven-build.yml',
+                    'generate-coverage-report.sh',
                     'scripts/backend-regression/scope.py', 'scripts/backend-regression/focused.py',
                     'scripts/backend-regression/coverage.py', 'scripts/backend-regression/test_scope.py',
                     'scripts/backend-regression/prepare_sip.py', 'scripts/backend-regression/inventory.py',
