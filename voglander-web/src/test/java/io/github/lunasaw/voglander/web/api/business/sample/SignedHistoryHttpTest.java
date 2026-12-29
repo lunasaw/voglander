@@ -1,8 +1,11 @@
 package io.github.lunasaw.voglander.web.api.business.sample;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.google.common.jimfs.Feature;
+import com.google.common.jimfs.Jimfs;
 import io.github.lunasaw.voglander.manager.domaon.dto.UserDTO;
 import io.github.lunasaw.voglander.manager.service.AuthService;
+import java.io.IOException;
 import java.lang.reflect.Proxy;
 import java.net.URI;
 import java.net.http.*;
@@ -11,6 +14,8 @@ import java.nio.file.*;
 import java.security.*;
 import java.util.*;
 import org.apache.catalina.startup.Tomcat;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.sqlite.SQLiteDataSource;
@@ -25,8 +30,30 @@ final class SignedHistoryHttpTest {
     static final ObjectMapper JSON = new ObjectMapper();
     static final String INDEX = "1".repeat(64);
     @TempDir Path temp;
+    private FileSystem memory;
+    private Path receipts;
 
     @Configuration @EnableWebMvc static class Mvc {}
+
+    @BeforeEach void selectReceiptDirectory() throws IOException {
+        temp = temp.toRealPath();
+        try (var root = Files.newDirectoryStream(temp.getRoot())) {
+            if (root instanceof SecureDirectoryStream<?>) {
+                receipts = temp;
+                return;
+            }
+        }
+        // Tomcat and SQLite still use the real temporary directory.
+        memory = Jimfs.newFileSystem(com.google.common.jimfs.Configuration.unix());
+        receipts = Files.createDirectory(memory.getPath("/receipts"));
+        try (var root = Files.newDirectoryStream(receipts.getRoot())) {
+            assertInstanceOf(SecureDirectoryStream.class, root);
+        }
+    }
+
+    @AfterEach void closeReceiptDirectory() throws IOException {
+        if (memory != null) memory.close();
+    }
 
     @Test void currentAdminRouteShowsSignedReadonlySummaryWithoutMutatingSqlite() throws Exception {
         var db = new SQLiteDataSource();
@@ -54,7 +81,7 @@ final class SignedHistoryHttpTest {
                 }
             });
         var pair = KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
-        Path input = Files.createDirectory(temp.resolve("trusted"));
+        Path input = Files.createDirectory(receipts.resolve("trusted"));
         byte[] valid = payload(false);
         write(input,pair.getPrivate(),valid);
         var source = source(input,pair.getPublic(),valid,7,INDEX);
@@ -71,6 +98,10 @@ final class SignedHistoryHttpTest {
             assertEquals("STARTUP_SAMPLE",data.path("source").asText());
             assertEquals(12,data.path("items").size());
             assertEquals("sample-media-a",data.path("items").get(0).path("id").asText());
+            assertEquals(List.of("startup-historical-vision-face-offline", "startup-historical-vision-face-online",
+                "startup-historical-vision-person-offline", "startup-historical-vision-person-online"),
+                data.path("items").findValuesAsText("id").subList(8, 12));
+            assertEquals("缺少历史素材",data.path("items").get(9).path("exampleValue").asText());
             assertTrue(initial.body().contains("历史合成")&&initial.body().contains("缺少历史素材")&&initial.body().contains("未启用"));
             assertFalse(initial.body().contains(INDEX)||initial.body().contains("http://")||initial.body().contains("summary.json"));
             assertEquals(405,app.hit("admin","POST").statusCode());
@@ -91,9 +122,10 @@ final class SignedHistoryHttpTest {
 
     @Test void defaultOffMalformedSignedPayloadAndUntrustedMountAreFailClosed() throws Exception {
         var pair = KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
-        Path input = Files.createDirectory(temp.resolve("trusted"));
+        Path input = Files.createDirectory(receipts.resolve("trusted"));
         byte[] valid = payload(false);
         write(input,pair.getPrivate(),valid);
+        assertEquals(4,source(input,pair.getPublic(),valid,7,INDEX).rows().size());
         assertTrue(StartupHistoricalVisionSummary.disabled().rows().isEmpty());
         assertTrue(new StartupHistoricalVisionSummary(input,p->false,true,key(pair.getPublic()),sha(valid),INDEX,7).rows().isEmpty());
         assertTrue(source(input,pair.getPublic(),valid,8,INDEX).rows().isEmpty());
@@ -107,9 +139,35 @@ final class SignedHistoryHttpTest {
         write(input,pair.getPrivate(),duplicate);
         assertTrue(source(input,pair.getPublic(),duplicate,7,INDEX).rows().isEmpty());
         write(input,pair.getPrivate(),valid);
-        var moved=Files.move(input.resolve("summary.json"),temp.resolve("outside"));
+        var moved=Files.move(input.resolve("summary.json"),receipts.resolve("outside"));
         Files.createSymbolicLink(input.resolve("summary.json"),moved);
         assertTrue(source(input,pair.getPublic(),valid,7,INDEX).rows().isEmpty());
+    }
+
+    @Test void validSignatureCannotAuthorizeAnInsecureDirectoryProvider() throws Exception {
+        var pair = KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
+        byte[] valid = payload(false);
+        var plain = com.google.common.jimfs.Configuration.unix().toBuilder()
+            .setSupportedFeatures(Feature.SYMBOLIC_LINKS).build();
+        try (var fs = Jimfs.newFileSystem(plain); var root = Files.newDirectoryStream(fs.getPath("/"))) {
+            assertFalse(root instanceof SecureDirectoryStream<?>);
+            var input = Files.createDirectory(fs.getPath("/trusted"));
+            write(input, pair.getPrivate(), valid);
+            assertArrayEquals(valid, Files.readAllBytes(input.resolve("summary.json")));
+            assertTrue(source(input, pair.getPublic(), valid, 7, INDEX).rows().isEmpty());
+        }
+    }
+
+    @Test void rejectsIntermediateDirectorySymlinkEvenWithValidSignedFiles() throws Exception {
+        var pair = KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
+        byte[] valid = payload(false);
+        var parent = Files.createDirectory(receipts.resolve("real"));
+        var input = Files.createDirectory(parent.resolve("trusted"));
+        write(input, pair.getPrivate(), valid);
+        var alias = Files.createSymbolicLink(receipts.resolve("alias"), parent).resolve("trusted");
+        assertTrue(Files.isSameFile(input, alias));
+        assertEquals(4, source(input, pair.getPublic(), valid, 7, INDEX).rows().size());
+        assertTrue(source(alias, pair.getPublic(), valid, 7, INDEX).rows().isEmpty());
     }
 
     static byte[] payload(boolean pathField){

@@ -63,6 +63,13 @@
             <artifactId>spring-boot-starter-test</artifactId>
         </dependency>
 
+        <dependency>
+            <groupId>com.google.jimfs</groupId>
+            <artifactId>jimfs</artifactId>
+            <version>1.3.0</version>
+            <scope>test</scope>
+        </dependency>
+
         <!-- EasyExcel 4.x uses the commons-io functional helpers. Pin a
              compatible version because older transitive integrations still
              expose commons-io 2.11 on the test runtime classpath. -->
