@@ -731,6 +731,13 @@ class SqliteSchemaInitializerTest {
     }
 
     private static void removeDeviceEventsMigration(JdbcTemplate db) {
+        // The admin ACL migration installs triggers on the prerequisite tables. Remove its
+        // owned objects before dropping those tables so this synthetic pre-release fixture
+        // remains a valid SQLite schema and can be rebuilt by the initializer.
+        db.execute("DROP TRIGGER IF EXISTS trg_event_admin_acl_after_registration_insert");
+        db.execute("DROP TRIGGER IF EXISTS trg_event_admin_acl_after_role_insert");
+        db.execute("DROP TRIGGER IF EXISTS trg_event_admin_acl_after_role_enable");
+        db.update("DELETE FROM schema_migration_history WHERE migration_key=?", EVENT_ADMIN_ACL_KEY);
         db.execute("DROP TABLE IF EXISTS tb_event_subscription_sequence");
         db.update("DELETE FROM schema_migration_history WHERE migration_key=?", "1.0.54-event-subscription-sequence");
         db.execute("DROP TABLE IF EXISTS tb_event_subscription_clock");

@@ -354,6 +354,13 @@ final class SqliteSchemaContract {
             return;
         }
         if (!history.contains(SUBSCRIPTION_SEQUENCE_KEY)) {
+            // The additive subscription migrations run after preflight. A legacy database can
+            // legitimately have the later ACL trigger migration recorded while its sequence
+            // table was rolled back. Let the owned additive migrator recreate the missing table.
+            // Once the table exists, a missing history row is treated as corruption.
+            if (!tables(connection).contains("tb_event_subscription_sequence")) {
+                return;
+            }
             throw incompatible(HISTORY + " 缺少 " + SUBSCRIPTION_SEQUENCE_KEY);
         }
         var adminAcl = new ResourceDatabasePopulator(
@@ -377,6 +384,9 @@ final class SqliteSchemaContract {
             return;
         }
         if (!history.contains(SUBSCRIPTION_SEQUENCE_KEY)) {
+            if (!tables(connection).contains("tb_event_subscription_sequence")) {
+                return;
+            }
             throw incompatible(HISTORY + " 缺少 " + SUBSCRIPTION_SEQUENCE_KEY);
         }
         verifyDeviceEventAdminAclTriggers(connection);
