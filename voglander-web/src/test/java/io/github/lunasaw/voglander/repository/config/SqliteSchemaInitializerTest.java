@@ -55,6 +55,7 @@ class SqliteSchemaInitializerTest {
     private static final String PAIR_TABLE = "tb_cascade_media_pair";
     private static final String RECEIVER_TABLE = "tb_cascade_receiver";
     private static final String PUSH_KEY = "1.0.37-push-proxy-insert-token";
+    private static final String EVENT_ADMIN_ACL_KEY = "1.0.56-device-event-admin-acl";
     private static final String LEGACY_PUSH_COLUMNS =
         "id,create_time,update_time,app,stream,dst_url,schema,status,online_status,proxy_key,server_id,enabled,description,extend";
     private Path             dbFile;
@@ -654,6 +655,53 @@ class SqliteSchemaInitializerTest {
             "SELECT COUNT(*) FROM pragma_table_xinfo('tb_event') WHERE name IN ('channel_ref','active_slot','search_at') AND hidden=3",
             Integer.class));
         assertEquals(existing, db.queryForMap("SELECT * FROM tb_cascade_peer_offer"));
+    }
+
+    @Test
+    void grantsSystemAdministratorSiteAccessForExistingAndNewRegistrations() throws Exception {
+        var db = new JdbcTemplate(dataSource);
+        var initializer = newInitializer(dataSource);
+        initializer.initSchemaIfEmpty();
+
+        assertEquals(1, db.queryForObject(
+            "SELECT count(*) FROM schema_migration_history WHERE migration_key=?",
+            Integer.class, EVENT_ADMIN_ACL_KEY));
+        assertEquals(0, db.queryForObject(
+            "SELECT count(*) FROM tb_event_resource_acl WHERE principal_type='ROLE' AND site_id='site-a'",
+            Integer.class));
+
+        String timestamp = "2026-01-01T00:00:00.000000000Z";
+        db.update("""
+            INSERT INTO tb_device_registration_identity (
+                registration_id, site_id, protocol, device_id, endpoint_fingerprint,
+                status, auth_version, created_at, updated_at
+            ) VALUES (?, 'site-a', 'GB28181', 'device-a', ?, 'ACTIVE', 1, ?, ?)
+            """, "a".repeat(32), "b".repeat(64), timestamp, timestamp);
+
+        assertEquals(1, db.queryForObject("""
+            SELECT count(*) FROM tb_event_resource_acl
+            WHERE principal_type='ROLE' AND principal_id=(SELECT id FROM tb_role WHERE role_name='系统管理员')
+              AND site_id='site-a' AND scope_type='SITE' AND effect='ALLOW'
+            """, Integer.class));
+
+        initializer.initSchemaIfEmpty();
+        assertEquals(1, db.queryForObject("""
+            SELECT count(*) FROM tb_event_resource_acl
+            WHERE principal_type='ROLE' AND principal_id=(SELECT id FROM tb_role WHERE role_name='系统管理员')
+              AND site_id='site-a' AND scope_type='SITE'
+            """, Integer.class));
+
+        db.update("UPDATE tb_event_resource_acl SET effect='DENY' WHERE site_id='site-a'");
+        db.execute("DROP TRIGGER trg_event_admin_acl_after_registration_insert");
+        db.execute("DROP TRIGGER trg_event_admin_acl_after_role_insert");
+        db.execute("DROP TRIGGER trg_event_admin_acl_after_role_enable");
+        db.update("DELETE FROM schema_migration_history WHERE migration_key=?", EVENT_ADMIN_ACL_KEY);
+        initializer.initSchemaIfEmpty();
+        assertEquals("DENY", db.queryForObject("""
+            SELECT effect FROM tb_event_resource_acl
+            WHERE principal_type='ROLE' AND principal_id=(SELECT id FROM tb_role WHERE role_name='系统管理员')
+              AND site_id='site-a' AND scope_type='SITE'
+            """, String.class));
     }
 
     @Test

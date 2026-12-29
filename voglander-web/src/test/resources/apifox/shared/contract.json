@@ -1,8 +1,8 @@
 {
   "projectId": 6629203,
   "branchId": 6336767,
-  "version": "vog-shared-23b43afa61dae548",
-  "exportSha256": "05ff3fc5ccf4cdc6a398b79734d46a328bdb5fd8bc76537df03e88137435ebc7",
+  "version": "vog-shared-d6fea58c7d0ff479",
+  "exportSha256": "87afba8cc6c1ca092bd9f5368f3372d44c201110f1f29b610c17f48882b8ed00",
   "endpoints": [
     {
       "id": 468952793,
@@ -32172,6 +32172,86 @@
           }
         ]
       }
+    },
+    {
+      "id": 17933866,
+      "apiDetailId": 552681958,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"schemaVersion\":\"1\",\"observedAt\":1766900000000,\"freshness\":{\"state\":\"FRESH\",\"dataAt\":1766900000000,\"delayMs\":400},\"sources\":[{\"source\":\"database\",\"state\":\"FRESH\",\"observedAt\":1766900000000,\"delayMs\":400,\"reason\":null},{\"source\":\"redis\",\"state\":\"FRESH\",\"observedAt\":1766900000000,\"delayMs\":400,\"reason\":null},{\"source\":\"zlm\",\"state\":\"FRESH\",\"observedAt\":1766900000000,\"delayMs\":400,\"reason\":null},{\"source\":\"device\",\"state\":\"FRESH\",\"observedAt\":1766900000000,\"delayMs\":400,\"reason\":null},{\"source\":\"channel\",\"state\":\"FRESH\",\"observedAt\":1766900000000,\"delayMs\":400,\"reason\":null},{\"source\":\"alarm\",\"state\":\"FRESH\",\"observedAt\":1766900000000,\"delayMs\":400,\"reason\":null},{\"source\":\"event\",\"state\":\"FRESH\",\"observedAt\":1766900000000,\"delayMs\":400,\"reason\":null}],\"metrics\":[{\"metricKey\":\"device.online_rate\",\"displayName\":\"设备在线率\",\"valueType\":\"PERCENT\",\"unit\":\"%\",\"value\":98.0,\"state\":\"FRESH\",\"observedAt\":1766900000000,\"delayMs\":400,\"source\":\"device\",\"dimensions\":{\"scope\":\"SYSTEM\"},\"reason\":null},{\"metricKey\":\"device.online_count\",\"displayName\":\"在线设备数\",\"valueType\":\"COUNT\",\"unit\":\"台\",\"value\":49,\"state\":\"FRESH\",\"observedAt\":1766900000000,\"delayMs\":400,\"source\":\"device\",\"dimensions\":{\"scope\":\"SYSTEM\"},\"reason\":null},{\"metricKey\":\"channel.online_rate\",\"displayName\":\"通道在线率\",\"valueType\":\"PERCENT\",\"unit\":\"%\",\"value\":96.5,\"state\":\"FRESH\",\"observedAt\":1766900000000,\"delayMs\":400,\"source\":\"channel\",\"dimensions\":{\"scope\":\"SYSTEM\"},\"reason\":null},{\"metricKey\":\"media.session_count\",\"displayName\":\"媒体会话数\",\"valueType\":\"COUNT\",\"unit\":\"个\",\"value\":12,\"state\":\"FRESH\",\"observedAt\":1766900000000,\"delayMs\":400,\"source\":\"zlm\",\"dimensions\":{\"scope\":\"SYSTEM\"},\"reason\":null},{\"metricKey\":\"zlm.node_health_rate\",\"displayName\":\"ZLM 节点健康率\",\"valueType\":\"PERCENT\",\"unit\":\"%\",\"value\":100.0,\"state\":\"FRESH\",\"observedAt\":1766900000000,\"delayMs\":400,\"source\":\"zlm\",\"dimensions\":{\"scope\":\"SYSTEM\"},\"reason\":null},{\"metricKey\":\"alarm.open_count\",\"displayName\":\"未确认告警数\",\"valueType\":\"COUNT\",\"unit\":\"条\",\"value\":3,\"state\":\"FRESH\",\"observedAt\":1766900000000,\"delayMs\":400,\"source\":\"alarm\",\"dimensions\":{\"scope\":\"SYSTEM\"},\"reason\":null},{\"metricKey\":\"alarm.critical_count\",\"displayName\":\"严重告警数\",\"valueType\":\"COUNT\",\"unit\":\"条\",\"value\":1,\"state\":\"FRESH\",\"observedAt\":1766900000000,\"delayMs\":400,\"source\":\"alarm\",\"dimensions\":{\"scope\":\"SYSTEM\"},\"reason\":null},{\"metricKey\":\"event.recent_count\",\"displayName\":\"近期设备事件数\",\"valueType\":\"COUNT\",\"unit\":\"条\",\"value\":14,\"state\":\"FRESH\",\"observedAt\":1766900000000,\"delayMs\":400,\"source\":\"event\",\"dimensions\":{\"scope\":\"SYSTEM\"},\"reason\":null}],\"trends\":[]}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17933867,
+      "apiDetailId": 552681958,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"schemaVersion\":\"1\",\"observedAt\":1766900000000,\"freshness\":{\"state\":\"PARTIAL\",\"dataAt\":1766900000000,\"delayMs\":400},\"sources\":[{\"source\":\"database\",\"state\":\"FRESH\",\"observedAt\":1766900000000,\"delayMs\":400,\"reason\":null},{\"source\":\"redis\",\"state\":\"FRESH\",\"observedAt\":1766900000000,\"delayMs\":400,\"reason\":null},{\"source\":\"zlm\",\"state\":\"UNAVAILABLE\",\"observedAt\":null,\"delayMs\":null,\"reason\":\"ZLM 来源请求超时\"},{\"source\":\"device\",\"state\":\"FRESH\",\"observedAt\":1766900000000,\"delayMs\":400,\"reason\":null},{\"source\":\"channel\",\"state\":\"FRESH\",\"observedAt\":1766900000000,\"delayMs\":400,\"reason\":null},{\"source\":\"alarm\",\"state\":\"FRESH\",\"observedAt\":1766900000000,\"delayMs\":400,\"reason\":null},{\"source\":\"event\",\"state\":\"FRESH\",\"observedAt\":1766900000000,\"delayMs\":400,\"reason\":null}],\"metrics\":[{\"metricKey\":\"device.online_rate\",\"displayName\":\"设备在线率\",\"valueType\":\"PERCENT\",\"unit\":\"%\",\"value\":98.0,\"state\":\"FRESH\",\"observedAt\":1766900000000,\"delayMs\":400,\"source\":\"device\",\"dimensions\":{\"scope\":\"SYSTEM\"},\"reason\":null},{\"metricKey\":\"device.online_count\",\"displayName\":\"在线设备数\",\"valueType\":\"COUNT\",\"unit\":\"台\",\"value\":49,\"state\":\"FRESH\",\"observedAt\":1766900000000,\"delayMs\":400,\"source\":\"device\",\"dimensions\":{\"scope\":\"SYSTEM\"},\"reason\":null},{\"metricKey\":\"channel.online_rate\",\"displayName\":\"通道在线率\",\"valueType\":\"PERCENT\",\"unit\":\"%\",\"value\":96.5,\"state\":\"FRESH\",\"observedAt\":1766900000000,\"delayMs\":400,\"source\":\"channel\",\"dimensions\":{\"scope\":\"SYSTEM\"},\"reason\":null},{\"metricKey\":\"media.session_count\",\"displayName\":\"媒体会话数\",\"valueType\":\"COUNT\",\"unit\":\"个\",\"value\":null,\"state\":\"UNAVAILABLE\",\"observedAt\":null,\"delayMs\":null,\"source\":\"zlm\",\"dimensions\":{\"scope\":\"SYSTEM\"},\"reason\":\"ZLM 来源在采样超时后不可用\"},{\"metricKey\":\"zlm.node_health_rate\",\"displayName\":\"ZLM 节点健康率\",\"valueType\":\"PERCENT\",\"unit\":\"%\",\"value\":100.0,\"state\":\"FRESH\",\"observedAt\":1766900000000,\"delayMs\":400,\"source\":\"zlm\",\"dimensions\":{\"scope\":\"SYSTEM\"},\"reason\":null},{\"metricKey\":\"alarm.open_count\",\"displayName\":\"未确认告警数\",\"valueType\":\"COUNT\",\"unit\":\"条\",\"value\":3,\"state\":\"FRESH\",\"observedAt\":1766900000000,\"delayMs\":400,\"source\":\"alarm\",\"dimensions\":{\"scope\":\"SYSTEM\"},\"reason\":null},{\"metricKey\":\"alarm.critical_count\",\"displayName\":\"严重告警数\",\"valueType\":\"COUNT\",\"unit\":\"条\",\"value\":1,\"state\":\"FRESH\",\"observedAt\":1766900000000,\"delayMs\":400,\"source\":\"alarm\",\"dimensions\":{\"scope\":\"SYSTEM\"},\"reason\":null},{\"metricKey\":\"event.recent_count\",\"displayName\":\"近期设备事件数\",\"valueType\":\"COUNT\",\"unit\":\"条\",\"value\":14,\"state\":\"FRESH\",\"observedAt\":1766900000000,\"delayMs\":400,\"source\":\"event\",\"dimensions\":{\"scope\":\"SYSTEM\"},\"reason\":null}],\"trends\":[{\"metricKey\":\"device.online_rate\",\"points\":[{\"value\":97.5,\"observedAt\":1766899880000,\"state\":\"FRESH\",\"reason\":null},{\"value\":98.0,\"observedAt\":1766899940000,\"state\":\"FRESH\",\"reason\":null},{\"value\":98.0,\"observedAt\":1766900000000,\"state\":\"FRESH\",\"reason\":null}]},{\"metricKey\":\"media.session_count\",\"points\":[{\"value\":10,\"observedAt\":1766899880000,\"state\":\"FRESH\",\"reason\":null},{\"value\":11,\"observedAt\":1766899940000,\"state\":\"FRESH\",\"reason\":null},{\"value\":12,\"observedAt\":1766900000000,\"state\":\"FRESH\",\"reason\":null}]}]}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17933868,
+      "apiDetailId": 552681958,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"schemaVersion\":\"1\",\"observedAt\":1766900000000,\"freshness\":{\"state\":\"UNKNOWN\",\"dataAt\":null,\"delayMs\":null},\"sources\":[{\"source\":\"database\",\"state\":\"FRESH\",\"observedAt\":1766900000000,\"delayMs\":400,\"reason\":null},{\"source\":\"redis\",\"state\":\"FRESH\",\"observedAt\":1766900000000,\"delayMs\":400,\"reason\":null},{\"source\":\"zlm\",\"state\":\"FRESH\",\"observedAt\":1766900000000,\"delayMs\":400,\"reason\":null},{\"source\":\"device\",\"state\":\"FRESH\",\"observedAt\":1766900000000,\"delayMs\":400,\"reason\":null},{\"source\":\"channel\",\"state\":\"FRESH\",\"observedAt\":1766900000000,\"delayMs\":400,\"reason\":null},{\"source\":\"alarm\",\"state\":\"FRESH\",\"observedAt\":1766900000000,\"delayMs\":400,\"reason\":null},{\"source\":\"event\",\"state\":\"FRESH\",\"observedAt\":1766900000000,\"delayMs\":400,\"reason\":null}],\"metrics\":[],\"trends\":[]}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17933869,
+      "apiDetailId": 552681958,
+      "conditions": [],
+      "response": {
+        "code": 503,
+        "bodyType": "json",
+        "bodyData": "{\"code\":503,\"msg\":\"监控指标聚合暂不可用\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
     }
   ],
   "bindings": {
@@ -33369,9 +33449,9 @@
     "legacy:regional-workbench-contract:save": 17900338,
     "legacy:regional-workbench-contract:saved": 17900339,
     "legacy:vision-tasks-smoke:map": 17899755,
-    "page:Analytics:after": 17933759,
-    "page:Analytics:before": 17933757,
-    "page:Analytics:failed": 17933762,
+    "page:Analytics:after": 17900933,
+    "page:Analytics:before": 17900932,
+    "page:Analytics:failed": 17900093,
     "page:Analytics:history": 17900935,
     "page:Analytics:lab": 17900934,
     "page:BusinessSettings:configured": 17900947,
@@ -34971,15 +35051,18 @@
     "page:BusinessSettings:zlmDependencies": 17932679,
     "preview:552333101": 17932645,
     "preview:552333108": 17932656,
+    "preview:552681958": 17933757,
+    "preview:552681968": 17933766,
     "mock:17933755": 17933755,
     "mock:17933756": 17933756,
     "mock:17933758": 17933758,
+    "mock:17933759": 17933759,
     "mock:17933760": 17933760,
     "mock:17933761": 17933761,
+    "mock:17933762": 17933762,
     "mock:17933763": 17933763,
     "mock:17933764": 17933764,
     "mock:17933765": 17933765,
-    "mock:17933766": 17933766,
     "mock:17933767": 17933767,
     "mock:17933768": 17933768,
     "mock:17933769": 17933769,
@@ -34989,7 +35072,10 @@
     "mock:17933773": 17933773,
     "mock:17933774": 17933774,
     "mock:17933775": 17933775,
-    "page:Analytics:fallback": 17900093
+    "page:Analytics:dashboard": 17933866,
+    "page:Analytics:dashboard15m": 17933867,
+    "page:Analytics:empty": 17933868,
+    "page:Analytics:dashboardFailed": 17933869
   },
   "preview": {
     "login": "preview:468952853",
@@ -36730,8 +36816,8 @@
       },
       {
         "method": "GET",
-        "path": "/api/v1/monitoring/dashboard",
-        "id": 552681958,
+        "path": "/business-settings/startup-analysis",
+        "id": 547547018,
         "key": "page:Analytics:after"
       },
       {
@@ -37321,6 +37407,18 @@
         "path": "/business-settings/embedded-zlm",
         "id": 552333108,
         "key": "preview:552333108"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/monitoring/dashboard",
+        "id": 552681958,
+        "key": "preview:552681958"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/monitoring/metrics/{metricKey}/snapshots",
+        "id": 552681968,
+        "key": "preview:552681968"
       }
     ],
     "transitions": [

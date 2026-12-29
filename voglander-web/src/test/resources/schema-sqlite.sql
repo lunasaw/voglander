@@ -283,35 +283,17 @@ CREATE TABLE tb_device_position
     extend        TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_device_position_device ON tb_device_position (device_id, position_time);
-CREATE TABLE IF NOT EXISTS tb_monitor_metric_definition (
+
+CREATE TABLE tb_monitoring_metric_snapshot (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    metric_key TEXT NOT NULL UNIQUE,
-    display_name TEXT NOT NULL,
-    value_type TEXT NOT NULL,
-    unit TEXT,
-    source TEXT NOT NULL,
-    sampling_interval_seconds INTEGER NOT NULL,
-    freshness_sla_seconds INTEGER NOT NULL,
-    enabled INTEGER NOT NULL DEFAULT 1,
-    create_time TEXT,
-    update_time TEXT
+    metric_key VARCHAR(64) NOT NULL,
+    value REAL,
+    state VARCHAR(16) NOT NULL,
+    observed_at BIGINT NOT NULL,
+    delay_ms BIGINT,
+    source VARCHAR(32) NOT NULL,
+    dimensions TEXT NOT NULL,
+    reason VARCHAR(512),
+    created_at DATETIME NOT NULL
 );
-CREATE TABLE IF NOT EXISTS tb_monitor_metric_snapshot (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    batch_id TEXT NOT NULL,
-    metric_key TEXT NOT NULL,
-    value NUMERIC,
-    state TEXT NOT NULL,
-    observed_at INTEGER NOT NULL,
-    written_at TEXT NOT NULL,
-    source TEXT NOT NULL,
-    scope TEXT NOT NULL DEFAULT 'SYSTEM',
-    device_id TEXT,
-    channel_id TEXT,
-    node_id TEXT,
-    dimensions TEXT,
-    reason TEXT,
-    UNIQUE(batch_id, metric_key, scope, device_id, channel_id, node_id)
-);
-CREATE INDEX IF NOT EXISTS idx_monitor_snapshot_metric_time ON tb_monitor_metric_snapshot(metric_key, observed_at);
-CREATE INDEX IF NOT EXISTS idx_monitor_snapshot_scope_time ON tb_monitor_metric_snapshot(scope, observed_at);
+CREATE INDEX idx_monitoring_snapshot_metric_time ON tb_monitoring_metric_snapshot (metric_key, observed_at);

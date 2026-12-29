@@ -1,24 +1,21 @@
-# Voglander 系统监控指标设计
+# Voglander 系统级监控与故障处理闭环设计
 
 日期：2026-12-28
-
-状态：指标范围已收敛，接口契约已冻结并进入实现
-
+状态：设计方案已写入，接口契约待 Apifox 冻结
 适用仓库：`voglander`、`vue-vben-admin/apps/web-antd`
-
 对应契约草案：[`docs/contracts/monitoring-fault-closure/v1/README.md`](../../contracts/monitoring-fault-closure/v1/README.md)
 
 领域术语：[`GLOSSARY.md`](../../../GLOSSARY.md)
 
-## 0. 范围结论
+## 0. 方案结论
 
-第一版把现有 `/analytics` 页面升级为系统监控指标页，完成指标采集、快照保存、聚合读取、趋势展示和数据新鲜度提示。页面保留运行时入口 `/analytics`、路由名 `Analytics` 和现有 Page-ID。
+本方案把现有“分析页”升级为系统级监控与故障处理入口，保留运行时入口 `/analytics`、路由名 `Analytics` 和已有权限体系。页面展示名称可以调整为“系统监控”，菜单和路由标识暂不更换，避免破坏动态菜单、权限快照和现有页面回放。
 
-第一版只读聚合指标。浏览器不直接写入快照，后台采样器按固定周期追加保存快照。页面刷新只读取最近快照和趋势序列，不因为查询重新触发采样。
+系统采用一个只读聚合接口驱动总览，故障详情、复盘搜索、待复盘事件、修复执行和恢复验证采用独立接口。现有设备、事件、告警、媒体节点、ZLM、任务和启动探针接口保持兼容，新增能力通过聚合层和故障领域层关联这些数据。
 
-故障事件、历史复盘、修复方案、修复执行、恢复验证、自动阈值告警和日志引用全部延后。后续若重新启动故障闭环，应以本版指标键和快照结构作为证据来源，单独设计事件关联和状态机。
+历史复盘属于参考证据。匹配结果必须返回命中的依据和适用性风险，不能把历史方案直接描述为当前环境事实。
 
-接口状态为 `frozen`。Apifox 项目 `6629203`、分支 `6336767` 已冻结总览接口 `552681958` 和快照接口 `552681968`，双仓安装同一份契约 SHA-256 `24724605d76457e4283ae8ea9fdd264c8303cb3d0dfc2203a6e191a6de808f30`。
+接口状态为 `proposed_not_frozen`。本文不替代 Apifox 定义、Mock、共享快照或跨仓 SHA-256 锁。进入实现前，必须在 Apifox 评审、补齐正式响应和错误场景，并由前后端安装同一份共享快照。
 
 ## 1. 当前能力基线
 
@@ -26,326 +23,554 @@
 
 - 静态路由模块为 `vue-vben-admin/apps/web-antd/src/router/routes/modules/dashboard.ts`。
 - 页面组件为 `apps/web-antd/src/views/dashboard/analytics/index.vue`。
-- 页面当前复用 `apps/web-antd/src/views/system/startup-samples/index.vue`。
+- 页面实际复用 `apps/web-antd/src/views/system/startup-samples/index.vue`。
 - 动态菜单种子路径为 `/analytics`，组件为 `/dashboard/analytics/index`。
 - 页面回放 Page-ID 为 `Analytics`，测试目录为 `apps/web-antd/tests/e2e/pages/public/Analytics/`。
-- 旧启动分析接口为 `/api/business-settings/startup-analysis`，旧页面和历史样例场景必须继续可回退。
+- 旧 ECharts 文件使用演示数据，当前没有被分析页使用，也不能作为生产数据来源。
 
 ### 1.2 可复用的后端能力
 
 | 能力 | 现有接口或数据 | 本方案用法 |
 | --- | --- | --- |
-| 启动探针 | `GET /business-settings/startup-analysis` 和 `StartupAnalysis` | 来源可用性和旧页面兼容 |
-| 设备、通道 | `/api/v1/device/getPage`、`/api/v1/deviceChannel/getPage` | 在线数量和在线率 |
-| 设备事件 | `/api/v1/events/page` | 时间范围内事件数量 |
-| 告警 | `/api/v1/alarm/getPage` | 未确认和严重告警数量 |
-| 媒体节点 | `/api/v1/mediaNode/*` | 节点健康率 |
-| ZLM | `/zlm/api/statistic`、`/zlm/api/threads/load`、`/zlm/api/media/list`、`/zlm/api/session/list` | 媒体会话和节点指标 |
-| 媒体会话 | `tb_media_session` 和 `MediaSessionManager` | 当前会话数量 |
+| 启动探针 | `GET /business-settings/startup-analysis` | 基础服务健康和数据源状态 |
+| 设备、通道 | `/api/v1/device/getPage`、`/api/v1/deviceChannel/getPage` | 在线率、受影响资源、详情钻取 |
+| 设备事件 | `/api/v1/events/page`、`/api/v1/events/{eventId}`、`/api/v1/stream/events` | 事件时间线和实时更新提示 |
+| 告警 | `/api/v1/alarm/getPage`、`/api/v1/alarm/get/{id}`、`/api/v1/alarm/ack` | 告警数量、严重级别、确认状态 |
+| 媒体节点 | `/api/v1/mediaNode/*` | 节点数量、在线状态、心跳 |
+| ZLM | `/zlm/api/statistic`、`/zlm/api/threads/load`、`/zlm/api/media/list`、`/zlm/api/session/list` | 当前会话、媒体统计、线程负载 |
+| 任务审计 | `/api/v1/business-tasks/*`、`/api/v1/business-task-executions/*` | 修复执行的异步任务和审计时间线 |
 
-SIP 事务量、超时和耗时没有在本轮确认稳定读取来源，因此不进入首版指标目录。来源确认后再追加指标键和采集器。
+### 1.3 已知缺口
+
+当前不存在统一的系统级监控聚合接口，也不存在独立的故障事件、历史复盘、修复方案、修复执行和验证对象。缺失内容包括：
+
+- SIP 注册成功率、处理量、超时、耗时和趋势。
+- 设备、通道、节点的历史趋势聚合。
+- 指标阈值和触发证据。
+- 告警与事件、指标、资源的统一关联。
+- 故障生命周期和影响范围。
+- 复盘索引与匹配依据。
+- 处理过程和验证结果。
+- 受控日志引用接口。
+- 数据延迟、数据来源和数据完整性状态。
 
 ## 2. 目标和边界
 
 ### 2.1 目标
 
-用户进入 `/analytics` 后可以完成以下任务。
+页面和后端共同支持以下闭环：
 
-- 查看核心指标的当前值、单位、观测时间和来源。
-- 查看指标在选定时间范围内的趋势。
-- 看到来源部分失败、数据过期和指标未知状态。
-- 按设备、通道和媒体节点筛选可见指标。
-- 在页面刷新或筛选切换后保留最新请求结果，不被迟到响应覆盖。
-- 在已有权限范围内查看指标，不通过前端参数扩大数据范围。
+```text
+监控发现问题
+→ 查看异常上下文
+→ 关联历史复盘
+→ 获取可执行的修复方案
+→ 人工确认后执行或指导修复
+→ 验证是否恢复
+→ 记录本次处理结果
+```
 
 ### 2.2 第一版范围
 
-第一版覆盖以下能力。
+第一版覆盖：
 
-- 指标定义和稳定指标键。
-- 定时批量采样和追加快照。
-- 最近快照读取和趋势读取。
-- 数据来源、观测时间、延迟、完整性和原因展示。
-- 设备、通道、媒体会话、ZLM 节点、告警和设备事件的基础指标。
-- 数据库、Redis 和启动探针作为来源状态展示。
+- 数据库、Redis、ZLM 和地图启动探针。
+- GB28181/SIP 配置和注册相关状态。
+- 设备和通道在线状态。
+- ZLM 节点健康、媒体会话和当前媒体统计。
+- 设备事件和平台告警。
+- 故障详情、历史复盘匹配、待复盘事件。
+- 修复建议、人工确认、执行记录和恢复验证。
 - 桌面端 1440×900 和窄屏 390×844。
 
 ### 2.3 非目标
 
-本轮不包含以下内容。
+本轮不包含：
 
-- 故障事件、历史复盘、待复盘事件和事件状态机。
-- 修复方案、修复执行、业务任务联动和恢复验证。
-- 自动阈值告警、告警与指标的持久化关联。
-- 自动重启、切换、配置修改或任何高风险动作。
-- 资源级监控 ACL 的新模型。第一版沿用已有资源可见范围和全局监控权限。
-- SIP 口令、凭据、原始日志正文和内部授权判断的展示。
-- 通用指标平台、多租户指标目录和长周期归档。
+- 修改既有设备、告警、媒体、SIP、ZLM 路由的外部语义。
+- 自动执行高风险重启、切换和配置修改。
+- 直接暴露原始日志、SIP 口令、凭据或内部授权判断。
+- 把历史复盘作为当前故障事实。
+- 手工修改 Apifox 生成的本地契约或 Mock。
+- 视觉系统的大范围改版。
 
-## 3. 用户任务和页面结果
+## 3. 用户任务和操作结果
 
 ### 3.1 日常值守
 
-页面顶部显示时间范围、资源筛选、手动刷新、自动刷新开关、最近观测时间、总体新鲜度和来源状态。核心卡片显示指标名称、当前值、单位、变化趋势和缺失原因。
+用户进入 `/analytics` 后，首先判断系统是否健康、数据是否新鲜，以及是否存在需要处理的严重异常。状态摘要必须同时展示当前值、观测时间和数据完整性。
 
-### 3.2 趋势查看
+完成标准是用户可以在一次页面访问中回答：
 
-用户选择一个指标或从核心卡片进入趋势面板。趋势面板读取已保存快照，按时间升序展示数值和状态。快照点缺失时保留缺口，不用零值补齐。
+- 现在是否存在系统级异常。
+- 哪些设备、通道、节点或服务受到影响。
+- 影响是否仍在持续。
+- 当前数据是否完整可信。
+- 从哪里进入故障详情。
 
-### 3.3 数据异常理解
+### 3.2 偶发排障
 
-当来源部分失败或快照超过新鲜度 SLA 时，页面保留最近可用值并同时展示旧观测时间和状态。全量不可用时展示不可用原因和手动重试入口。
+用户从异常列表或趋势异常点进入故障详情。详情页保留进入前的时间范围、资源筛选和当前选中项，展示触发指标、阈值、事件、告警和状态变化。
 
-## 4. 页面信息架构
+完成标准是用户可以确认：
 
-### 第一层，控制区
+- 这是当前环境事实还是历史参考。
+- 历史复盘命中了哪些字段。
+- 复盘适用性有哪些风险。
+- 下一步是查看、建议、执行还是验证。
 
-- 时间范围 `15m`、`1h`、`6h`、`24h`、`7d`。
-- 设备、通道和节点筛选。
-- 指标选择。
-- 手动刷新和自动刷新状态。
-- 最近成功读取时间和总体新鲜度。
+### 3.3 修复和验证
 
-### 第二层，指标摘要
+修复建议与执行动作分开。高风险动作必须先校验权限、目标、版本和幂等键，再要求用户确认。执行受理、执行完成和恢复验证分别显示。
 
-- 设备在线率和在线数。
-- 通道在线率。
-- 媒体会话数。
-- ZLM 节点健康率。
-- 未确认告警数。
-- 严重告警数。
-- 时间范围内设备事件数。
+失败时保留故障上下文、执行记录和有效输入，允许重新选择方案或创建待复盘事件。
 
-### 第三层，趋势
+## 4. 系统级信息架构
 
-- 当前指标的折线或点序列。
-- 观测时间和数据状态。
-- 空值、过期和部分来源失败提示。
-- 无数据时的明确空状态。
+### 第一层，系统总览
 
-### 第四层，来源状态
+- 系统整体健康状态。
+- 当前异常数量。
+- 严重告警数量。
+- 受影响设备、通道、服务和节点数量。
+- 最近一次数据更新时间。
+- 数据是否延迟、不完整或不可用。
 
-- 数据库、Redis、ZLM、设备、通道、告警和事件来源。
-- 每个来源的状态、最后观测时间、延迟和原因。
-- 来源详情只展示受控信息，不展示连接字符串和凭据。
+### 第二层，核心运行状态
+
+- 设备在线和离线状态。
+- 通道运行状态。
+- SIP/GB28181 注册状态。
+- 当前媒体会话和活跃流。
+- ZLM 节点状态。
+- 服务心跳。
+- 可读取的关键资源使用情况。
+
+### 第三层，趋势与异常
+
+- 设备和通道在线率趋势。
+- 媒体会话趋势。
+- 告警趋势。
+- 异常类型分布。
+- 节点和服务状态变化。
+- 指标异常时间线。
+
+### 第四层，故障处理入口
+
+故障详情抽屉或独立详情路由展示：
+
+- 标题、严重级别、发生时间和持续时间。
+- 影响范围和关联资源。
+- 触发指标、实际值、阈值和采样时间。
+- 关联告警、设备事件、节点状态变化和日志引用。
+- 当前处理状态和最近处理记录。
+- 匹配到的历史复盘及适用性风险。
+
+### 第五层，监控复盘索引
+
+复盘索引按以下字段检索：
+
+- 问题现象。
+- 告警类型。
+- 指标名称。
+- 服务或模块。
+- 设备、通道或节点类型。
+- 根因。
+- 修复方案。
+- 适用版本。
+- 适用环境。
+- 修复结果。
+- 验证方式。
+- 复盘时间。
+
+无匹配时显示“暂无匹配复盘”，并允许创建待复盘事件。
 
 ## 5. 领域对象
 
 ```text
-MonitoringMetricDefinition
+MonitoringMetric
     └── MetricSnapshot
-            └── DashboardMetricView
+            └── Alert
+                    └── FaultEvent
+                            ├── HistoricalReview
+                            ├── RemediationPlan
+                            ├── RemediationExecution
+                            └── VerificationResult
 ```
 
-### 5.1 MonitoringMetricDefinition
+### 5.1 MonitoringMetric
 
-指标定义包含以下字段。
+指标定义包含：
 
 - `metricKey`
 - `displayName`
-- `valueType`
 - `unit`
 - `source`
 - `aggregation`
-- `collectionIntervalMs`
 - `freshnessSlaMs`
+- `thresholdPolicy`
 - `scopeType`
 - `enabled`
 
-指标键是稳定标识。展示名称可以本地化，指标键不能因页面文案变化而改变。
-
 ### 5.2 MetricSnapshot
 
-指标快照包含以下字段。
+指标快照包含：
 
 - 指标键和值。
-- 值类型和单位。
-- 观测时间与写入时间。
-- 来源、延迟和数据状态。
+- 时间窗口和观测时间。
+- 数据来源。
+- 延迟和完整性。
+- 阈值和比较结果。
 - 设备、通道、节点或服务维度。
-- 失败原因。
 
-快照只追加，不更新历史值。重复采样使用采样批次和来源时间防止重复写入。
+缺少数据时返回 `UNKNOWN`，来源部分失败时返回 `PARTIAL`，不把缺失值编码成零。
 
-### 5.3 DashboardMetricView
+### 5.3 Alert
 
-聚合读取返回页面需要的展示字段。
+现有 `tb_alarm` 作为历史兼容基础。新增聚合层需要补充或计算：
 
-- 指标定义字段。
-- 最近快照值。
-- 当前数据状态。
-- 最近观测时间和延迟。
-- 筛选后的维度信息。
-- 指标趋势点序列。
+- 标准化严重级别。
+- 告警生命周期。
+- 恢复时间。
+- 触发指标和阈值。
+- 影响资源。
+- 关联设备事件和故障事件。
+- 处理状态。
 
-它是读取模型，不作为持久化实体使用。
+告警确认与故障恢复分开表达。
+
+### 5.4 FaultEvent
+
+故障事件是当前环境中的事实，包含：
+
+- 标题和严重级别。
+- 发生时间和持续时间。
+- 影响资源。
+- 关联告警和事件。
+- 指标快照。
+- 触发阈值。
+- 数据源状态。
+- 日志引用和 traceId。
+- 当前处理状态。
+- 版本号和审计信息。
+
+状态定义：
+
+```text
+DETECTED
+REPLAY_LINKED
+GUIDANCE_READY
+EXECUTING
+VERIFIED_RECOVERED
+FAILED
+NO_MATCH
+```
+
+`NO_MATCH` 表示当前没有可用历史复盘，故障事件仍保留处理上下文。
+
+### 5.5 HistoricalReview
+
+历史复盘是参考资料，包含：
+
+- 问题摘要。
+- 影响范围。
+- 根因分析。
+- 修复步骤。
+- 是否需要重启、切换或修改配置。
+- 风险和回滚方式。
+- 适用版本和环境。
+- 修复后的验证项。
+- 最终处理结果。
+- 检索索引字段。
+
+匹配结果必须保存 `matchReasons`、`matchScore`、`applicabilityRisk` 和 `inconsistentFields`。
+
+### 5.6 RemediationPlan
+
+修复方案包含：
+
+- 方案步骤。
+- 适用条件。
+- 目标资源。
+- 所需权限。
+- 是否需要人工确认。
+- 是否需要重启、切换或配置变更。
+- 风险。
+- 回滚步骤。
+- 幂等要求。
+- 验证项。
+
+### 5.7 RemediationExecution
+
+修复执行记录包含：
+
+- 方案 ID。
+- 故障事件 ID。
+- 执行人。
+- 目标资源。
+- 权限校验结果。
+- 用户确认记录。
+- 关联任务 ID 和执行 ID。
+- 开始、结束和当前状态。
+- 操作事件和结果。
+- 失败原因和重试记录。
+
+长耗时操作复用 `BusinessTask` 和 `BusinessTaskExecution`，新增故障事件关联和修复任务类型。
+
+### 5.8 VerificationResult
+
+验证结果包含：
+
+- 验证项。
+- 期望值和实际值。
+- 观测时间。
+- 数据来源。
+- 证据引用。
+- 验证人。
+- `VERIFIED_RECOVERED`、`NOT_RECOVERED` 或 `UNKNOWN`。
+
+只有验证成功才允许将故障事件状态改为 `VERIFIED_RECOVERED`。
 
 ## 6. 后端技术方案
 
 ### 6.1 读取聚合层
 
-新增 `MonitoringDashboardQueryService`，由 Web 层调用。聚合服务不直接把底层对象暴露给控制器，按数据源拆分读取器。
+新增 `MonitoringDashboardQueryService`，由 Controller 调用领域服务，再由领域服务调用各领域读取器。Controller 不直接访问 Mapper、JDBC 或持久化 Service。
 
-建议读取器如下。
+读取器职责建议如下：
 
-- `StartupProbeReader` 读取启动探针和基础来源状态。
-- `DeviceMetricReader` 读取设备在线数量和在线率。
-- `ChannelMetricReader` 读取通道在线数量和在线率。
-- `MediaSessionMetricReader` 读取媒体会话数量。
-- `ZlmMetricReader` 读取节点健康率和已有统计。
-- `AlarmMetricReader` 读取未确认和严重告警数量。
-- `DeviceEventMetricReader` 读取时间范围内设备事件数量。
+| 读取器 | 数据源 |
+| --- | --- |
+| `StartupProbeReader` | 启动探针和基础服务状态 |
+| `DeviceHealthReader` | 设备状态和注册、心跳时间 |
+| `ChannelHealthReader` | 通道状态 |
+| `SipHealthReader` | SIP 注册和事务指标 |
+| `AlarmReader` | `tb_alarm` 和告警查询 |
+| `DeviceEventReader` | 设备事件和事件时间线 |
+| `MediaNodeReader` | 媒体节点和心跳 |
+| `ZlmMetricReader` | ZLM 统计、媒体和线程负载 |
+| `TaskAuditReader` | 任务执行和审计记录 |
 
-每个读取器返回值、状态、观测时间、延迟和原因。读取器不得返回只含数字的裸结果。
+每个数据源设置独立超时。单个来源失败时，聚合响应保留其他来源，并在 `freshness.sources` 返回来源状态。
 
-### 6.2 采样器
+### 6.2 快照和趋势
 
-新增一个统一批次采样器，不为每个指标创建独立定时任务。
+实时总览从已有服务读取并按短 TTL 缓存。趋势数据使用定时采样写入指标快照表，避免从设备、事件和 ZLM 明细表实时重算长时间范围。
 
-- 采样器按照冻结的采集周期批量调用读取器。
-- 采样失败记录状态和原因，不能写入假零值。
-- 采样器只写入已经启用的指标定义。
-- 采样器需要有批次标识，避免同一实例重复写入同一批次。
-- 本版以单实例进程内互斥完成可靠采样。多实例部署锁未纳入本版保证，后续部署必须补充分布式调度锁或明确单实例约束。
-- 采样器应复用现有技术调度分类和线程容量约束。
+建议采样策略：
 
-### 6.3 快照读取
+- 总览采样间隔 15 秒。
+- 趋势采样间隔 30 秒。
+- 默认趋势窗口 24 小时。
+- 单个来源的实际采样时间由响应返回。
+- 采样失败不写入虚假零值，保留失败状态。
 
-实时总览读取每个指标的最近快照，趋势读取选定范围内的快照序列。读取接口不访问外部来源，不在请求路径中执行数据库、Redis 或 ZLM 探测。
+### 6.3 建议新增存储对象
 
-页面刷新使用短 TTL 聚合缓存。缓存键需要包含用户授权范围、时间范围、资源筛选和指标集合。写入新快照后只失效受影响指标和范围的缓存。
+第一版建议新增以下表或等价存储对象：
 
-### 6.4 启动探针复用
+- `tb_monitor_metric_definition`
+- `tb_monitor_metric_snapshot`
+- `tb_fault_event`
+- `tb_fault_evidence`
+- `tb_fault_event_timeline`
+- `tb_fault_review`
+- `tb_remediation_plan`
+- `tb_remediation_execution`
+- `tb_fault_verification`
 
-当前 `StartupAnalysis` 同时负责调度、探测和旧接口响应。第一版保留旧接口和旧响应结构，抽取可复用的只读探针服务和快照模型。
+建议索引：
 
-- `StartupAnalysisController` 继续提供旧路由、权限和时间格式。
-- `StartupProbeReader` 读取同一份探针快照，不复制数据库和 Redis 探测逻辑。
-- 旧状态 `UP`、`DOWN`、`STARTING` 等只在旧接口适配器中转换。
-- 新监控接口使用 `FRESH`、`PARTIAL`、`STALE`、`UNKNOWN` 和 `UNAVAILABLE`。
+- 指标键、时间和范围。
+- 故障状态、严重级别和发生时间。
+- 设备、通道、节点和服务关联。
+- 复盘的告警类型、指标、模块、版本、环境和结果。
+- 执行记录的故障事件、状态和开始时间。
 
-### 6.5 数据源边界
+历史复盘正文可以保留结构化 JSON，但用于检索的字段必须单独落列或建立可验证索引，不能只把所有条件塞进不可查询的 JSON。
 
-ZLM、设备、通道、告警和事件读取必须使用现有 manager、repository 或 wrapper。读取器不得在 HTTP 请求中直接发起无界外部 fan-out。
+### 6.4 日志和敏感数据
 
-每个来源需要明确超时、异常映射和不可用结果。没有稳定数据源的指标不进入指标目录，页面显示 `UNKNOWN` 时必须带原因。
+故障上下文只保存受控引用：
 
-## 7. 数据库和保留策略
+- `traceId`
+- 日志实例 ID
+- 时间范围
+- 组件和级别
+- 脱敏摘要
+- 访问权限
 
-第一版只新增以下对象。
+禁止保存 SIP 口令、Authorization、Cookie、JWT、文件正文和内部授权判断。
 
-| 对象 | 作用 | 必要索引 |
+## 7. 状态和一致性规则
+
+### 7.1 故障状态
+
+```text
+DETECTED → REPLAY_LINKED → GUIDANCE_READY → EXECUTING
+EXECUTING → VERIFIED_RECOVERED
+EXECUTING → FAILED
+DETECTED → NO_MATCH
+NO_MATCH → GUIDANCE_READY
+FAILED → GUIDANCE_READY
+FAILED → EXECUTING
+```
+
+状态变化必须：
+
+- 记录操作人或系统来源。
+- 记录发生时间。
+- 记录前后状态。
+- 记录原因和证据引用。
+- 使用乐观版本号防止旧请求覆盖当前事件。
+
+### 7.2 告警和故障的关系
+
+- 告警确认不会自动把故障标记为恢复。
+- 故障恢复验证不会自动确认所有关联告警。
+- 一个故障可以关联多个告警和设备事件。
+- 一个告警只能在授权范围内关联当前故障。
+
+### 7.3 历史复盘的适用性
+
+复盘匹配必须至少比较：
+
+- 现象。
+- 告警类型。
+- 指标名称。
+- 服务或模块。
+- 资源类型。
+- 版本。
+- 环境。
+
+版本、环境、数据来源或现象不一致时必须显示风险，并禁止使用“已验证适用”等事实性文案。
+
+## 8. API 契约概览
+
+规范性契约位于 [`docs/contracts/monitoring-fault-closure/v1/README.md`](../../contracts/monitoring-fault-closure/v1/README.md)。拟新增接口如下：
+
+| 方法 | 路径 | 目的 |
 | --- | --- | --- |
-| `tb_monitor_metric_definition` | 指标键、名称、单位、来源、采样周期和新鲜度 SLA | `metric_key` 唯一 |
-| `tb_monitor_metric_snapshot` | 指标值、观测时间、状态、来源和维度 | `metric_key + observed_at`，来源和范围 |
+| GET | `/api/v1/monitoring/dashboard` | 系统级聚合总览 |
+| GET | `/api/v1/monitoring/fault-events/{faultEventId}` | 故障详情和上下文 |
+| GET | `/api/v1/monitoring/fault-reviews` | 历史复盘检索 |
+| POST | `/api/v1/monitoring/fault-events` | 创建待复盘事件 |
+| POST | `/api/v1/monitoring/fault-events/{faultEventId}/remediation-executions` | 记录并启动修复执行 |
+| GET | `/api/v1/monitoring/fault-events/{faultEventId}/remediation-executions/{executionId}` | 获取执行状态和审计时间线 |
+| POST | `/api/v1/monitoring/fault-events/{faultEventId}/verifications` | 提交恢复验证 |
 
-实现前必须冻结以下细节。
+现有设备、事件、告警、媒体节点、ZLM 和任务接口保持原有方法、路径、参数、响应和错误语义。
 
-- SQLite、MySQL 和项目支持方言的字段类型与迁移方式。
-- 数值精度、单位和状态值的持久化编码。
-- 维度字段的结构化列与 JSON 边界。
-- 快照批次唯一约束。
-- 保留期、清理周期和清理批次大小。
-- SQLite 写锁和多实例重复采样处理。
-- 时区规则。持久化时间使用 UTC，VO 统一返回 Unix 毫秒。
+## 9. 权限设计
 
-默认先覆盖 24 小时趋势和有限指标集合。长周期归档不属于第一版。
+建议新增权限：
 
-## 8. 一致性和失败规则
+- `Monitoring:View`
+- `Monitoring:Sensitive:View`
+- `Monitoring:Fault:View`
+- `Monitoring:Fault:Create`
+- `Monitoring:Remediation:Execute`
+- `Monitoring:Verification:Submit`
+- `Monitoring:Review:Manage`
 
-- 单个来源失败时，其指标状态为 `UNKNOWN` 或 `UNAVAILABLE`，其他来源继续返回。
-- 来源部分失败时聚合状态为 `PARTIAL`。
-- 快照超过新鲜度 SLA 时状态为 `STALE`，保留旧值和观测时间。
-- 没有历史快照时值为 `null`，状态为 `UNKNOWN`。
-- 聚合读取失败不能追加快照。
-- 页面刷新不能改变快照历史。
-- 指标定义停用后停止采样，历史快照保留到清理策略处理。
-- 快照写入和批次记录需要在同一事务边界内完成，失败时不能留下半批次成功标记。
+权限必须在后端校验。前端隐藏按钮只能改善体验，不能作为安全边界。
 
-## 9. API 契约概览
+## 10. 前端实现边界
 
-规范性契约位于 [`docs/contracts/monitoring-fault-closure/v1/README.md`](../../contracts/monitoring-fault-closure/v1/README.md)。第一版只新增两个读取接口。
+前端只消费契约字段，不根据设备名称、状态文本或历史复盘内容自行推断故障事实。
 
-| 方法 | 路径 | 用途 |
-| --- | --- | --- |
-| GET | `/api/v1/monitoring/dashboard` | 读取指标摘要、趋势和来源状态 |
-| GET | `/api/v1/monitoring/metrics/{metricKey}/snapshots` | 读取单个指标的历史快照 |
+建议新增：
 
-采样器是后台组件，不提供浏览器写入接口。既有设备、事件、告警、媒体节点、ZLM 和任务接口保持原有语义。
+- `src/api/monitoring.ts`
+- `src/types/monitoring.ts`
+- `src/views/dashboard/analytics/composables/useMonitoringDashboard.ts`
+- `src/views/dashboard/analytics/modules/HealthSummary.vue`
+- `src/views/dashboard/analytics/modules/RuntimeOverview.vue`
+- `src/views/dashboard/analytics/modules/TrendPanels.vue`
+- `src/views/dashboard/analytics/modules/AlertFeed.vue`
+- `src/views/dashboard/analytics/modules/FaultDetailDrawer.vue`
+- `src/views/dashboard/analytics/modules/ReviewMatchList.vue`
+- `src/views/dashboard/analytics/modules/RemediationPanel.vue`
+- `src/views/dashboard/analytics/modules/VerificationPanel.vue`
 
-## 10. 权限设计
+组件只处理展示和交互。故障状态转换、权限判定、幂等键和审计事实由后端负责。
 
-首版使用 `Monitoring:View` 控制指标读取。页面继续使用现有 `/analytics` 菜单和 `Analytics` Page-ID。
+## 11. 失败恢复和请求并发
 
-后端在聚合前应用当前用户已有的设备、通道和节点可见范围。第一版不新增独立资源 ACL。菜单种子、默认角色和测试夹具需要明确 `Monitoring:View` 的授予方式。
-
-数据库、Redis、ZLM 和服务来源只返回可用性、观测时间、延迟和脱敏原因。不得返回连接串、口令、Cookie、JWT、原始日志和内部授权判断。
-
-## 11. 前端实现边界
-
-前端只消费契约字段，不根据空列表、状态文本或指标名称自行推断业务事实。
-
-建议组件如下。
-
-- `MonitoringToolbar.vue`
-- `MetricSummaryGrid.vue`
-- `MetricTrendPanel.vue`
-- `MonitoringSourceStatus.vue`
-- `MonitoringEmptyState.vue`
-
-组合式逻辑负责时间范围、资源筛选、指标集合、刷新代次、自动刷新定时器和错误状态。页面不引入全局状态库。
-
-刷新规则如下。
-
-- 摘要默认 15 秒刷新，趋势默认 30 秒刷新。最终间隔由 Apifox 和页面回归确认。
-- 手动刷新先取消或标记旧请求，旧响应不能覆盖新筛选。
-- 组件卸载、路由离开和页面隐藏时清理定时器与请求。
-- 读取失败保留最近成功数据，同时展示错误和重试入口。
-- 全量无数据时展示空状态，禁止把空值显示成零。
+- 每次刷新拥有请求代次，旧响应不能覆盖当前选中的故障。
+- 故障详情使用稳定的 `faultEventId` 作为选中对象。
+- 切换筛选后，旧趋势请求不得覆盖新的时间范围。
+- SSE 只触发刷新提示，不能直接覆盖权威快照。
+- 详情请求失败时保留上一条故障选择和筛选条件，并显示重试入口。
+- 修复执行失败时保留原始证据和执行上下文。
+- 版本冲突返回 409，前端必须重新读取详情后再决定是否重试。
 
 ## 12. 验收计划
 
-### 12.1 后端选测
+### 12.1 前端选测
 
-- 指标定义加载和停用。
-- 采样器批次写入、重复批次和异常回滚。
-- 最近快照读取和趋势排序。
-- 来源完整、部分失败、过期、未知和全部不可用。
-- 时间范围、分页、指标键和资源筛选校验。
-- 未登录、无权限和资源越权。
-- SQLite 初始化、索引、唯一约束和清理策略。
-- 启动探针旧接口兼容和新读取器复用。
+- `pnpm test:offline`
+- `pnpm test:pages:check --base origin/dev`
+- `pnpm test:pages Analytics`
+- `pnpm --filter @vben/web-antd typecheck`
+- `pnpm --filter @vben/web-antd build`
+- 受影响组件的单元和组件回归
 
-### 12.2 前端页面回放
+### 12.2 页面回放
 
-- 健康摘要和指标值来自接口。
-- 部分来源失败时其他指标仍然可见。
-- 过期数据保留旧值并显示观测时间。
-- 指标趋势按时间升序展示。
-- 空数据、未知状态和重试入口清晰可见。
-- 旧请求不能覆盖新筛选。
-- 自动刷新在卸载后停止。
-- 390×844 没有横向溢出。
+覆盖桌面 1440×900 和窄屏 390×844：
+
+- 系统健康状态和数据延迟。
+- 告警和故障进入详情。
+- 故障上下文完整展示。
+- 历史复盘匹配依据和适用性风险。
+- 无匹配时创建待复盘事件。
+- 建议、执行、验证状态区分。
+- 时间范围、异常筛选和刷新。
+- 请求路径、参数、调用次数和失败恢复。
+- 权限不足阻止高风险操作。
+- 无横向溢出和不可操作区域。
+
+### 12.3 后端契约测试
+
+由后端按接口范围补充 MockMvc 选测：
+
+- 成功响应。
+- 空数据。
+- 部分来源失败。
+- 数据延迟和未知状态。
+- 未登录和无权限。
+- 非法时间范围。
+- 资源无权限。
+- 版本冲突。
+- 幂等冲突。
+- 修复执行失败。
+- 验证失败和重复验证。
+
+真实设备、真实媒体节点、真实 SIP 和跨系统联调需要另外授权，不能由本设计文档视为已完成。
 
 ## 13. 交付顺序
 
-1. 确认首版指标目录、来源、单位、采样周期、保留期和权限。
-2. 在 Apifox 创建总览和快照查询接口、模型、错误响应和正式场景。
-3. 生成并安装双仓共享契约快照。
-4. 抽取启动探针服务并保留旧接口适配器。
-5. 添加指标定义、快照表、迁移和采样器。
-6. 实现读取器、聚合查询、权限过滤和缓存。
-7. 实现前端类型、API 封装、摘要、趋势、来源状态和刷新逻辑。
-8. 完成后端 MockMvc 选测、前端目标页回放和组件检查。
-9. 由独立 QA 使用同一契约快照验证候选提交。
+1. 确认业务规则和接口路径。
+2. 在 Apifox 创建并评审接口、模型、权限和正式场景。
+3. 导出并冻结共享契约，前后端安装同版快照。
+4. 后端实现聚合读取和故障领域模型。
+5. 后端补充 MockMvc 契约测试和迁移脚本。
+6. 前端实现总览、详情、复盘、修复和验证交互。
+7. 前端完成离线页面场景和组件回归。
+8. 前后端分别独立 QA。
+9. 按跨仓交接模板记录提交 SHA、契约 SHA-256、测试范围、未覆盖项和回退版本。
 
 ## 14. 当前工作区风险
 
-- 后端当前特性分支基于 `origin/dev`，前端当前特性分支基于 `github/dev`。两仓分支基线不同属于既有工作区约束。
-- 新接口仍为 `proposed_not_frozen`，不能直接作为业务实现输入。
-- SIP 指标来源、最终采样周期、保留期、缓存 TTL、分页上限和业务错误码仍需冻结。
-- 当前工作区只修改设计材料，没有修改业务代码、路由、菜单、Apifox 正式快照或本地 JSON Mock。
+检查时发现：
 
-## 15. 后续故障闭环
+- `vue-vben-admin` 当前检出 `main`，规范要求日常开发基于 `dev`。
+- `voglander` 当前检出 `master`，且有未跟踪的 `.apifox/` 和 `.worktrees/`。
+- 本方案没有修改这些工作区状态。
 
-后续若重新纳入故障事件，需要在指标快照之上单独增加事件证据关联、去重和重开规则、复盘管理、修复方案管理、执行审计和恢复验证。第一版不预留不可执行的故障状态和空接口，避免让指标页承担运维自动化职责。
+实现前必须选定目标分支，并保留未跟踪目录的归属和清理决定。
+
+## 15. 设计状态
+
+本文已写入技术方案和契约边界。Apifox 接口、正式 Mock、共享快照、数据库迁移、业务代码和测试仍未开始。任何实现 PR 都必须引用本文和契约版本，不得以本文中的示例 JSON 代替 Apifox 正式契约。

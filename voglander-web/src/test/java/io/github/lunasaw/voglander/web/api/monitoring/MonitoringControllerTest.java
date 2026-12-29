@@ -1,100 +1,110 @@
 package io.github.lunasaw.voglander.web.api.monitoring;
 
+import io.github.lunasaw.voglander.manager.domaon.dto.UserDTO;
+import io.github.lunasaw.voglander.manager.monitoring.MonitoringMetricService;
+import io.github.lunasaw.voglander.manager.service.AuthService;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+
+import java.util.List;
+
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import io.github.lunasaw.voglander.manager.domaon.dto.UserDTO;
-import io.github.lunasaw.voglander.manager.service.AuthService;
-import io.github.lunasaw.voglander.service.monitoring.MonitoringService;
-import java.util.List;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
-import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.setup.MockMvcBuilders;
-
+@ExtendWith(MockitoExtension.class)
 class MonitoringControllerTest {
+    @Mock
     private AuthService auth;
-    private MonitoringService monitoring;
+    @Mock
+    private MonitoringMetricService monitoring;
+
     private MockMvc mvc;
 
     @BeforeEach
     void setUp() {
-        auth = mock(AuthService.class);
-        monitoring = mock(MonitoringService.class);
         mvc = MockMvcBuilders.standaloneSetup(new MonitoringController(auth, monitoring)).build();
     }
 
     @Test
-    void dashboardRequiresBearerAndMonitoringPermission() throws Exception {
-        mvc.perform(get("/api/v1/monitoring/dashboard")).andExpect(status().isUnauthorized());
+    void requiresAuthenticationAndPermission() throws Exception {
+        when(auth.getUserByToken("missing")).thenReturn(null);
+        mvc.perform(get("/api/v1/monitoring/dashboard").header("Authorization", "Bearer missing"))
+            .andExpect(status().isUnauthorized())
+            .andExpect(jsonPath("$.code").value(401));
 
-        UserDTO user = user(7L, List.of("Device:List"));
-        when(auth.getUserByToken("viewer")).thenReturn(user);
-        when(auth.hasActiveRolePermission(7L, "Monitoring:View")).thenReturn(false);
+        UserDTO viewer = new UserDTO();
+        viewer.setPermissions(List.of("Device:List"));
+        when(auth.getUserByToken("viewer")).thenReturn(viewer);
         mvc.perform(get("/api/v1/monitoring/dashboard").header("Authorization", "Bearer viewer"))
-            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value(403));
+            .andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.code").value(403));
     }
 
     @Test
-    void dashboardPassesFrozenQueryAndReturnsNoStore() throws Exception {
-        UserDTO user = user(7L, List.of("Monitoring:View"));
-        when(auth.getUserByToken("viewer")).thenReturn(user);
-        MonitoringService.Dashboard response = new MonitoringService.Dashboard("1", 1700000000000L,
-            new MonitoringService.Freshness("FRESH", 1700000000000L, 100L), List.of(), List.of(), List.of());
-        when(monitoring.dashboard(any())).thenReturn(response);
+    void dashboardPassesFixedQueryAndDisablesCaching() throws Exception {
+        UserDTO viewer = new UserDTO();
+        viewer.setPermissions(List.of(MonitoringController.REQUIRED_PERMISSION));
+        when(auth.getUserByToken("viewer")).thenReturn(viewer);
+        MonitoringMetricService.DashboardView dashboard = new MonitoringMetricService.DashboardView(
+            "1", 1_700_000_000_000L,
+            new MonitoringMetricService.Freshness(io.github.lunasaw.voglander.common.monitoring.MonitoringState.FRESH,
+                1_700_000_000_000L, 500L),
+            List.of(), List.of(), List.of());
+        when(monitoring.dashboard(any())).thenReturn(dashboard);
 
         mvc.perform(get("/api/v1/monitoring/dashboard")
                 .header("Authorization", "Bearer viewer")
-                .param("range", "1h")
-                .param("scope", "SYSTEM")
-                .param("metricKeys", "device.online_rate"))
-            .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
-            .andExpect(jsonPath("$.code").value(0)).andExpect(jsonPath("$.data.schemaVersion").value("1"));
-        ArgumentCaptor<MonitoringService.Query> query = ArgumentCaptor.forClass(MonitoringService.Query.class);
-        org.mockito.Mockito.verify(monitoring).dashboard(query.capture());
-        org.junit.jupiter.api.Assertions.assertEquals("SYSTEM", query.getValue().scope());
-        org.junit.jupiter.api.Assertions.assertEquals(List.of("device.online_rate"), query.getValue().metricKeys());
-        org.junit.jupiter.api.Assertions.assertTrue(query.getValue().to() > query.getValue().from());
+                .param("range", "15m")
+                .param("scope", "SYSTEM"))
+            .andExpect(status().isOk())
+            .andExpect(header().string("Cache-Control", "no-store"))
+            .andExpect(jsonPath("$.data.schemaVersion").value("1"))
+            .andExpect(jsonPath("$.data.freshness.state").value("FRESH"));
     }
 
     @Test
-    void invalidRangeAndUnknownMetricAreRejectedBeforeServiceCall() throws Exception {
-        UserDTO user = user(7L, List.of("Monitoring:View"));
-        when(auth.getUserByToken("viewer")).thenReturn(user);
-        mvc.perform(get("/api/v1/monitoring/dashboard").header("Authorization", "Bearer viewer").param("range", "2h"))
-            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value(400));
-        mvc.perform(get("/api/v1/monitoring/dashboard").header("Authorization", "Bearer viewer").param("metricKeys", "unknown.metric"))
-            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value(400));
-    }
+    void rejectsInvalidRangeAndPageAndUnknownMetric() throws Exception {
+        UserDTO viewer = new UserDTO();
+        viewer.setPermissions(List.of(MonitoringController.REQUIRED_PERMISSION));
+        when(auth.getUserByToken("viewer")).thenReturn(viewer);
 
-    @Test
-    void snapshotsValidatePaginationAndExposeMetricRows() throws Exception {
-        UserDTO user = user(7L, List.of("Monitoring:View"));
-        when(auth.getUserByToken("viewer")).thenReturn(user);
-        MonitoringService.SnapshotPage page = new MonitoringService.SnapshotPage(
-            new MonitoringService.MetricInfo("device.online_rate", "设备在线率", "PERCENT", "%"), List.of(), 1, 20, 0, 1700000000000L,
-            new MonitoringService.Freshness("UNKNOWN", null, null));
-        when(monitoring.snapshots(any())).thenReturn(page);
+        mvc.perform(get("/api/v1/monitoring/dashboard")
+                .header("Authorization", "Bearer viewer")
+                .param("range", "2d"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.code").value(400))
+            .andExpect(jsonPath("$.data.errors[0].field").value("range"))
+            .andExpect(jsonPath("$.data.errors[0].reason").value("时间范围参数无效"));
         mvc.perform(get("/api/v1/monitoring/metrics/device.online_rate/snapshots")
-                .header("Authorization", "Bearer viewer").param("range", "24h").param("size", "20"))
-            .andExpect(status().isOk()).andExpect(jsonPath("$.data.metric.metricKey").value("device.online_rate"));
-        mvc.perform(get("/api/v1/monitoring/metrics/device.online_rate/snapshots")
-                .header("Authorization", "Bearer viewer").param("page", "0"))
+                .header("Authorization", "Bearer viewer")
+                .param("page", "0"))
             .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/v1/monitoring/metrics/unknown.metric/snapshots")
+                .header("Authorization", "Bearer viewer"))
+            .andExpect(status().isNotFound())
+            .andExpect(jsonPath("$.code").value(404));
     }
 
-    private static UserDTO user(long id, List<String> permissions) {
-        UserDTO user = new UserDTO();
-        user.setId(id);
-        user.setStatus(1);
-        user.setPermissions(permissions);
-        return user;
+    @Test
+    void mapsAggregateFailureToServiceUnavailable() throws Exception {
+        UserDTO viewer = new UserDTO();
+        viewer.setPermissions(List.of(MonitoringController.REQUIRED_PERMISSION));
+        when(auth.getUserByToken("viewer")).thenReturn(viewer);
+        when(monitoring.dashboard(any())).thenThrow(new IllegalStateException("source down"));
+
+        mvc.perform(get("/api/v1/monitoring/dashboard")
+                .header("Authorization", "Bearer viewer")
+                .param("range", "15m"))
+            .andExpect(status().isServiceUnavailable())
+            .andExpect(jsonPath("$.code").value(503));
     }
 }

@@ -82,6 +82,7 @@ public class SqliteSchemaInitializer {
                 contract.migrateStreamProxyLifecycle(connection, streamProxyLifecycle);
                 contract.migratePushProxyInsertToken(connection, pushProxyInsertToken);
                 contract.migrateAdditiveTables(connection);
+                contract.migrateDeviceEventAdminAcl(connection);
             });
             // Do not move this data migration into the additive DDL verifier.
             var applied = new java.util.concurrent.atomic.AtomicBoolean();
@@ -136,7 +137,8 @@ public class SqliteSchemaInitializer {
             new ClassPathResource("db/migration/sqlite/1.0.24-onvif-network-settings.sql"),
             new ClassPathResource("db/migration/sqlite/1.0.28-cascade-attempt-fence.sql"),
             new ClassPathResource("db/migration/sqlite/1.0.30-cascade-invite-ticket.sql"),
-            new ClassPathResource("db/migration/sqlite/1.0.35-cascade-media-lifecycle.sql"));
+            new ClassPathResource("db/migration/sqlite/1.0.35-cascade-media-lifecycle.sql"),
+            new ClassPathResource("db/migration/sqlite/1.0.55-monitoring.sql"));
     }
 
     private void migrateBusinessTaskSchema() {

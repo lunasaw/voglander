@@ -44,7 +44,8 @@ class MenuControllerTopologyTest {
         assertEquals(List.of("/vision/synthetic/tasks", "/vision/synthetic/face-route", "/vision/synthetic/offline", "/device/map/index", "/vision/synthetic/online"),
             vision.stream().map(MenuVO::getComponent).toList());
         assertTrue(vision.stream().allMatch(v -> "未启用".equals(v.getMeta().getBadge())));
-        assertTrue(names(groups).containsAll(List.of("BusinessSettings", "StartupSamples", "VisionPlugins", "TianyanWorkbench")));
+        assertTrue(names(groups).containsAll(List.of("BusinessSettings", "VisionPlugins", "TianyanWorkbench")));
+        assertFalse(names(groups).contains("StartupSamples"));
         assertNull(route(groups, "VisionPlugins").getMeta().getBadge());
         assertFalse(names(groups).stream().anyMatch(names(vision)::contains));
         assertFalse(names(groups).contains("RegionalMediaWorkbench"));

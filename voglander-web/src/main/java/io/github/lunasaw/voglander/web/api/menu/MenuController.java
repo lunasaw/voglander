@@ -126,8 +126,6 @@ public class MenuController {
         }
         if (siteAdmin) {
             menuVOList = new ArrayList<>(menuVOList);
-            menuVOList.add(adminModule("StartupSamples", "/startup-samples", "启动分析",
-                "mdi:database-eye-outline", "/system/startup-samples/index", 9987, true));
             menuVOList.add(adminModule("BusinessSettings", "/business-settings", "业务设置",
                 "mdi:cog-outline", "/system/business-settings/index", 9988, true));
             // Navigation is available to the default site admin even before optional services are configured.
