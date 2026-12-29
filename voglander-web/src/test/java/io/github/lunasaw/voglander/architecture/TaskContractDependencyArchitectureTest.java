@@ -32,10 +32,6 @@ class TaskContractDependencyArchitectureTest {
         List<String> coordinates = new ArrayList<>();
         for (int index = 0; index < dependencies.getLength(); index++) {
             Element dependency = (Element) dependencies.item(index);
-            String scope = textOrDefault(dependency, "scope", "compile");
-            if ("test".equals(scope) || "provided".equals(scope)) {
-                continue;
-            }
             coordinates.add(text(dependency, "groupId") + ":" + text(dependency, "artifactId"));
         }
 
@@ -70,11 +66,6 @@ class TaskContractDependencyArchitectureTest {
 
     private String text(Element parent, String tagName) {
         return parent.getElementsByTagName(tagName).item(0).getTextContent().trim();
-    }
-
-    private String textOrDefault(Element parent, String tagName, String fallback) {
-        NodeList nodes = parent.getElementsByTagName(tagName);
-        return nodes.getLength() == 0 ? fallback : nodes.item(0).getTextContent().trim();
     }
 
     private Path repositoryRoot() {

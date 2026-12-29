@@ -148,12 +148,7 @@ class ApiContractTest {
         Files.deleteIfExists(output);
         try (var modules = Files.list(web.getParent())) {
             for (var module : modules.filter(m -> Files.isDirectory(m.resolve("src/main/java"))).sorted().toList()) {
-                // embedded-zlm compiles web classes into target/embedded/classes. Inspect the
-                // code loaded by this fork even if an older target/classes tree is present.
-                Path classes = module.equals(web)
-                    ? Path.of(io.github.lunasaw.voglander.web.ApplicationWeb.class.getProtectionDomain()
-                        .getCodeSource().getLocation().toURI())
-                    : module.resolve("target/classes");
+                Path classes = module.resolve("target/classes");
                 if (module.endsWith("voglander-test")) continue;
                 try (var tree = Files.walk(classes)) {
                     var files = tree.filter(p -> p.toString().endsWith(".class")).sorted().toList();

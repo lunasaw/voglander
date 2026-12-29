@@ -230,9 +230,7 @@ class TechnicalSchedulerArchitectureTest {
         schedulers.put("io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeMediaInviteListener", "PROTOCOL");
         schedulers.put("io.github.lunasaw.voglander.manager.cluster.RegionalMediaHealth", "MAINTENANCE");
         schedulers.put("io.github.lunasaw.voglander.manager.cluster.RegionalPreviewRecovery", "MAINTENANCE");
-        schedulers.put("io.github.lunasaw.voglander.manager.monitoring.MonitoringMetricService", "MAINTENANCE");
         schedulers.put("io.github.lunasaw.voglander.service.tianyan.TianyanLoadFixture", "LOAD_FIXTURE");
-        schedulers.put("io.github.lunasaw.voglander.service.monitoring.MonitoringServiceImpl", "MAINTENANCE");
         schedulers.put("io.github.lunasaw.voglander.web.api.business.startup.StartupAnalysis", "MAINTENANCE");
         schedulers.put("io.github.lunasaw.voglander.web.api.onvif.OnvifEnrollment", "PROTOCOL");
         schedulers.put("io.github.lunasaw.voglander.web.api.onvif.OnvifMedia", "MAINTENANCE");
