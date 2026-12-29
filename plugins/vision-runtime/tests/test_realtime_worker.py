@@ -68,10 +68,44 @@ class RuntimeWorkerProtocolTest(unittest.TestCase):
             worker.execute(invalid)
         self.assertEqual("PROTOCOL_INVALID", str(error.exception))
 
+    def test_rejects_untrusted_metadata_and_malformed_dates_without_crashing(self):
+        for path, key, bad in [
+            (("source",), "extra", "foreign"), (("orchestration",), "graphSha256", "bogus"),
+            (("params",), "confidenceMin", True), (("input", "image"), "expiresAt", None),
+            (("input", "image"), "contentType", "application/octet-stream"),
+            ((), "observedAt", "2020-01-01"), ((), "deadlineAt", 100),
+        ]:
+            with self.subTest(field=key):
+                bad_job = json.loads(json.dumps(self.job))
+                parent = bad_job
+                for name in path:
+                    parent = parent[name]
+                parent[key] = bad
+                with self.assertRaisesRegex(worker.Rejected, "PROTOCOL_INVALID"):
+                    worker.execute(bad_job)
+
+    def test_invalid_model_result_cannot_be_no_person(self):
+        fake_image = types.SimpleNamespace(open=lambda stream: types.SimpleNamespace(convert=lambda mode: object()))
+        fake_pil = types.SimpleNamespace(Image=fake_image)
+        fake_numpy = types.SimpleNamespace(asarray=lambda value: value)
+        with unittest.mock.patch.dict(sys.modules, {"numpy": fake_numpy, "PIL": fake_pil, "PIL.Image": fake_image}):
+            for results in ([], [types.SimpleNamespace(boxes=None)]):
+                fake = types.SimpleNamespace(predict=lambda **kwargs: results)
+                with self.assertRaises(worker.Rejected):
+                    worker._predict_person(fake, b"fixture", 0.65)
+
+    def test_cpu_and_mps_profile_must_match_and_no_implicit_fixture_is_launched(self):
+        for extra in ([], ["--profile", "py311-mps-yolo-pose", "--accelerator", "cpu"]):
+            with unittest.mock.patch.object(sys, "argv", ["realtime_worker", "--socket", "/tmp/unused", *extra]), \
+                    unittest.mock.patch.object(worker, "serve") as serve:
+                with self.assertRaises(SystemExit):
+                    worker.main()
+                serve.assert_not_called()
+
     def test_length_prefixed_unix_protocol(self):
         with tempfile.TemporaryDirectory() as directory:
             path = pathlib.Path(directory) / "worker.sock"
-            child = subprocess.Popen([sys.executable, str(ROOT / "realtime_worker.py"), "--socket", str(path)],
+            child = subprocess.Popen([sys.executable, str(ROOT / "realtime_worker.py"), "--socket", str(path), "--fixture"],
                                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             try:
                 for _ in range(100):
@@ -79,6 +113,10 @@ class RuntimeWorkerProtocolTest(unittest.TestCase):
                         break
                     time.sleep(0.01)
                 self.assertTrue(path.exists())
+                # An interrupted/cancelled request cannot take down the only listener.
+                with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as interrupted:
+                    interrupted.connect(str(path))
+                    interrupted.sendall(struct.pack(">I", 600) + b"{}")
                 payload = json.dumps(self.job, separators=(",", ":")).encode()
                 with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as peer:
                     peer.connect(str(path))
@@ -138,6 +176,9 @@ class RuntimeWorkerProtocolTest(unittest.TestCase):
                     worker.MODEL_PATH = str(model_path)
                     worker._MODEL_CACHE.clear()
                     result = worker.execute(self.job)
+                    instance = next(iter(worker._MODEL_CACHE.values()))
+                    self.assertTrue(worker.execute(self.job)["output"]["hasPerson"])
+                    self.assertIs(instance, next(iter(worker._MODEL_CACHE.values())))
                 self.assertTrue(result["output"]["hasPerson"])
                 self.assertAlmostEqual(0.91, result["output"]["confidence"])
                 self.assertEqual("mps", result["runtime"]["accelerator"])
