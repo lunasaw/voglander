@@ -481,6 +481,9 @@ class ImageCancellationContractTest {
                 "execution.scheduleVersion", "execution.attemptCount", "execution.claimToken", "execution.workerNode",
                 "now", "execution.taskId", "taskVersion", "execution.scheduleVersion"),
             bound.getParameterMappings().stream().map(org.apache.ibatis.mapping.ParameterMapping::getProperty).toList());
+        var visionCancel = config.getMappedStatement(prefix + "BizTaskExecutionMapper.cancelClaimedVision");
+        assertTrue(visionCancel.getBoundSql(java.util.Map.of("execution", row, "taskVersion", 5, "now", NOW))
+            .getSql().contains("task_type='VISION_PIPELINE'"));
         var parent = config.getMappedStatement(prefix + "BizTaskMapper.applyImageCancellation");
         for (String state : List.of("CANCELLING", "CANCELLED")) {
             var update = parent.getBoundSql(java.util.Map.of("state", state)).getSql();
@@ -491,6 +494,9 @@ class ImageCancellationContractTest {
             assertFalse(update.contains("last_failure"));
             assertFalse(update.contains("result_ref"));
         }
+        var visionParent = config.getMappedStatement(prefix + "BizTaskMapper.applyVisionCancellation");
+        assertTrue(visionParent.getBoundSql(java.util.Map.of("state", "CANCELLED"))
+            .getSql().contains("task_type='VISION_PIPELINE'"));
     }
 
     private BizTaskCompletionManager transactionalCompletion() throws Exception {

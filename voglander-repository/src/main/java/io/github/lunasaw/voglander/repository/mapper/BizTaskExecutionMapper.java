@@ -46,6 +46,8 @@ public interface BizTaskExecutionMapper extends BaseMapper<BizTaskExecutionDO> {
         @Param("failureMessage") String failureMessage, @Param("updateTime") LocalDateTime updateTime);
     int cancelClaimedImage(@Param("execution") BizTaskExecutionDO execution,
         @Param("taskVersion") int taskVersion, @Param("now") LocalDateTime now);
+    int cancelClaimedVision(@Param("execution") BizTaskExecutionDO execution,
+        @Param("taskVersion") int taskVersion, @Param("now") LocalDateTime now);
     int markTerminal(@Param("executionId") String executionId, @Param("claimToken") String claimToken,
         @Param("terminalState") String terminalState, @Param("finishedAt") LocalDateTime finishedAt,
         @Param("resultRefType") String resultRefType, @Param("resultRefId") String resultRefId,

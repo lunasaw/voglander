@@ -270,7 +270,7 @@ public class BizTaskCompletionManager {
         return bizTaskAssembler.doToDto(updated);
     }
 
-    /** Finalizes only a cooperative cancellation observed by the current image worker before promotion. */
+    /** Finalizes a cooperative cancellation observed by the current cancellable worker before promotion. */
     @Transactional(rollbackFor = Exception.class)
     public BizTaskDTO completeImageCancellation(BizTaskExecutionDTO claim, String workerNode, LocalDateTime now) {
         Assert.hasText(claim.getClaimToken(), "claimToken不能为空");
@@ -278,7 +278,8 @@ public class BizTaskCompletionManager {
         var execution = requireRunningExecution(claim);
         var task = requireTask(execution.getTaskId());
         if (!task.getTaskId().equals(claim.getTaskId()) || !execution.getExecutionId().equals(claim.getExecutionId())
-            || !ImageConstant.TASK_TYPE_IMAGE_COLLECTION.equals(task.getTaskType())
+            || !(ImageConstant.TASK_TYPE_IMAGE_COLLECTION.equals(task.getTaskType())
+                || "VISION_PIPELINE".equals(task.getTaskType()))
             || !(TaskModeEnum.ONCE.name().equals(task.getTaskMode()) || TaskModeEnum.FIXED_RATE.name().equals(task.getTaskMode()))
             || !TaskStateEnum.CANCELLING.name().equals(task.getState()) || task.getVersion() == null
             || claim.getScheduleVersion() == null || !claim.getScheduleVersion().equals(execution.getScheduleVersion())
@@ -292,13 +293,20 @@ public class BizTaskCompletionManager {
         long total = 1L + nonNull(task.getSuccessCount()) + nonNull(task.getFailedCount())
             + nonNull(task.getMissedCount()) + nonNull(task.getCancelledCount());
         int planned = nonNull(task.getPlannedCount());
-        if (total > planned || bizTaskExecutionMapper.cancelClaimedImage(execution, task.getVersion(), now) != 1) {
+        if (total > planned) throw stateConflict();
+        boolean vision = "VISION_PIPELINE".equals(task.getTaskType());
+        int cancelledExecution = vision
+            ? bizTaskExecutionMapper.cancelClaimedVision(execution, task.getVersion(), now)
+            : bizTaskExecutionMapper.cancelClaimedImage(execution, task.getVersion(), now);
+        if (cancelledExecution != 1) {
             throw stateConflict();
         }
         // Other running claims and future slots remain the responsibility of the existing reconciler.
         String state = total == planned ? TaskStateEnum.CANCELLED.name() : TaskStateEnum.CANCELLING.name();
-        if (bizTaskMapper.applyImageCancellation(task.getTaskId(), task.getVersion(), execution.getExecutionId(),
-            now, state) != 1) throw stateConflict();
+        int cancelledTask = vision
+            ? bizTaskMapper.applyVisionCancellation(task.getTaskId(), task.getVersion(), execution.getExecutionId(), now, state)
+            : bizTaskMapper.applyImageCancellation(task.getTaskId(), task.getVersion(), execution.getExecutionId(), now, state);
+        if (cancelledTask != 1) throw stateConflict();
 
         var event = new BizTaskEventDTO();
         event.setEventId(TaskConstant.EVENT_ID_PREFIX + UUID.randomUUID().toString().replace("-", ""));
@@ -318,6 +326,12 @@ public class BizTaskCompletionManager {
         publishExecutionTerminalEvent(updated, execution, now, TaskEventTypeEnum.CANCELLED);
         publishTaskStateEvent(updated, state, now, TaskEventTypeEnum.CANCELLED);
         return bizTaskAssembler.doToDto(updated);
+    }
+
+    /** Completes cooperative cancellation for all task types that expose a cancellable long-running claim. */
+    @Transactional(rollbackFor = Exception.class)
+    public BizTaskDTO completeCancellableCancellation(BizTaskExecutionDTO claim, String workerNode, LocalDateTime now) {
+        return completeImageCancellation(claim, workerNode, now);
     }
 
     private void validateCommand(BizTaskExecutionDTO command, TaskExecutionResult result,

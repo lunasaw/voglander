@@ -194,9 +194,9 @@ final class BizTaskWorker implements BusinessTaskExecutionWorker {
             result = handler.execute(context, TaskPayloadValidator.copyOf(task.getPayload()));
         } catch (Exception exception) {
             Duration duration = Duration.ofNanos(System.nanoTime() - started);
-            if (ClaimedCancellationToken.isImageCancellation(context, exception)) {
+            if (ClaimedCancellationToken.isCancellableTaskCancellation(context, exception)) {
                 // Recheck ownership and lease in each fresh transaction. Never replay a capture or classify a lost claim.
-                TaskWriteContention.retry(() -> completionManager.completeImageCancellation(execution, workerNode,
+                TaskWriteContention.retry(() -> completionManager.completeCancellableCancellation(execution, workerNode,
                     LocalDateTime.now(clock)));
                 observeAttempt(task.getTaskType(), duration, false);
                 return;
@@ -269,7 +269,8 @@ final class BizTaskWorker implements BusinessTaskExecutionWorker {
     }
 
     private ClaimedTaskContext context(BizTaskExecutionDTO execution, BizTaskDTO task, LongTaskHandler handler) {
-        boolean cancellableImage = ImageConstant.TASK_TYPE_IMAGE_COLLECTION.equals(task.getTaskType())
+        boolean cancellableImage = (ImageConstant.TASK_TYPE_IMAGE_COLLECTION.equals(task.getTaskType())
+            || "VISION_PIPELINE".equals(task.getTaskType()))
             && (TaskModeEnum.ONCE.name().equals(task.getTaskMode()) || TaskModeEnum.FIXED_RATE.name().equals(task.getTaskMode()));
         TaskAttemptContext attemptContext = attemptContext(execution);
         LocalDateTime lastPersistedAt = execution.getUpdateTime() == null
