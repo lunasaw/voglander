@@ -1,49 +1,89 @@
-# macOS MPS Ultralytics worker
+# macOS 本机人员检测联调
 
-The Runtime can run the trusted `lunasaw.yolo-person` worker with Apple's MPS
-backend. The worker process receives the model path only from application
-configuration. A job cannot provide a path or URL. Before loading the model,
-the worker checks that the configured file is not a symlink and that its SHA-256
-matches the trusted plugin pin.
+本页覆盖单机 Apple Silicon、设备模拟器自带的 ZLMediaKit、Ultralytics `yolo26n-pose.pt` 和正式业务任务 Runtime。该流程验证人员状态变化与持久化，不衡量吞吐量或识别精度。
 
-Example configuration for an Apple Silicon development host is:
+## 准备
+
+- 使用 JDK 17、Maven、FFmpeg、Redis 和带有 PyTorch、Pillow、Ultralytics 的 Python 3.11 环境。Maven 本地缓存需有后端和模拟器依赖。Python 需能在 `mps` 上创建张量。
+- 模拟器使用 `codex/vision-device-materials` 上支持单片 IDR 和严格解码的版本。先在模拟器仓库运行 `mvn -B -Dmaven.compiler.release=17 -DskipTests package`。
+- 本次实测使用的本地依赖是 `sip-proxy` 的 `codex/stop-sip-stack`，版本仍为 `sip-common:1.8.14`。复现相同的 SIP 监听器行为时在该仓库执行 `mvn -B -pl sip-common -am -Dtest=SipOutboundPortTest,SipLayerLoopbackIT -Dsurefire.failIfNoSpecifiedTests=false -Dgpg.skip=true -Dmaven.javadoc.skip=true install`。该命令会更新本机同版本的 Maven 构件。
+- 模型文件须由操作员预置，SHA-256 为 `eb3bb8268828aeaf515cec23a4bfafd793944a86fe9af94ba7823609c14522a9`。联调脚本在启动服务前校验摘要，不下载权重。
+
+## 运行
+
+在后端仓库执行。下面假设两个仓库和 `yolo` 目录同级，按实际位置设置路径。第一张照片来自 [Ultralytics 示例](https://github.com/ultralytics/ultralytics/blob/main/ultralytics/assets/bus.jpg)，第二张来自 [scikit-image 的 coffee 示例](https://scikit-image.org/docs/stable/api/skimage.data.html#skimage.data.coffee)，作者 Rachel Michetti，CC0。若不提供第二张，模拟器使用内置无人标牌。
+
+```bash
+set -eu
+PYTHON=/path/to/ultralytics-env/bin/python
+MODEL=../yolo/yolo26n-pose.pt
+DEVICE=../device-simulator/scripts/vision-zlm-smoke.sh
+EVIDENCE=$(mktemp -d /private/tmp/vision-inputs.XXXXXXXX)
+export PERSON_JPEG="$("$PYTHON" -c 'import sysconfig; from pathlib import Path; print(Path(sysconfig.get_path("purelib")) / "ultralytics/assets/bus.jpg")')"
+export ABSENT_JPEG="$EVIDENCE/coffee.jpg"
+ffmpeg -nostdin -loglevel error -i /path/to/skimage/data/coffee.png -frames:v 1 -q:v 2 "$ABSENT_JPEG"
+"$PYTHON" -B scripts/vision-mps-chain/run.py --model "$MODEL" --device-script "$DEVICE"
+```
+
+脚本创建私有临时目录，启动专用回环 Redis 和设备进程，使用临时 SQLite、短路径 UDS 和复制的 Python 解释器。私有环境中的 `observe.py` 只读取成功返回时的模型、张量和输出信息。运行结束后关停这些进程，保留 `maven.log`、`surefire.xml`、`chain.db`、`images` 和 `mps.jsonl`。这些材料可能包含现场图片，仅在本机保管。
+
+## 验收判据
+
+`VisionMpsChainTest` 先用设备、通道、权限和已有直播引用建立隔离输入。由 `VisionReleaseService.publish` 发布有序四节点图，`VisionPipelineTaskService.create` 幂等创建任务。测试主动触发生产 `BusinessTaskRuntime.tick()`，由调度器扫描并派发，领取、续租、连续执行和完成事务均走生产代码。停用其他后台定时器以便检查尚未处理的证据请求。
+
+| 采样顺序 | 1 | 2 | 3 | 4 | 5 |
+| --- | --- | --- | --- | --- | --- |
+| 画面有人 | 是 | 是 | 否 | 否 | 是 |
+| 状态版本 | 1 | 1 | 2 | 2 | 3 |
+| 累计事件 | 0 | 0 | 1 | 1 | 2 |
+
+- 五帧任务按 25 秒采样，给素材切换和实际截图验证留出时间。逐帧检查 RGB、文件摘要、777 秒自定义 TTL、最新帧、已提交检查点和状态。仅第 3 和第 5 帧产生事件、Outbox 和证据保留请求。
+- 持续任务使用默认 5 秒采样、900 秒 TTL、`maxFrames=0`。暂停超过一个采样周期仍持有租约，恢复时保持既有状态，取消后清空领取令牌和租约。共两帧，不产生新事件。
+- 七帧复用同一个进程和模型。检查权重和 predictor 为 `mps`、显存分配大于零和 `PYTORCH_ENABLE_MPS_FALLBACK=0`。伪造输出、损坏帧、过期授权或协议失败不能充当无人样本。
+- 默认没有外部接收方，Outbox 保持 `PENDING`。部署方可提供唯一的 `TrustedVisionEventSink`，按 `transitionKey` 去重后确认。投递超时或失败最多尝试三次，死信可经内部 `retryDeadLetter` 重置。证据保留和普通帧清理独立执行。
+
+## 正式运行配置
+
+联调脚本会注入下列配置。自行运行时在可信启动配置中提供文件和摘要，任务和 Python 作业不得指定路径。使用属主可访问的私有目录（0700）和新 socket 路径。解释器、脚本、清单和权重使用真实文件，避免符号链接。
 
 ```yaml
 voglander:
+  task:
+    enabled: true
+    runtime-enabled: true
   vision-runtime:
     enabled: true
     python:
       enabled: true
       transport: uds
-      socket: /path/to/voglander/vision-runtime.sock
+      socket: /private/tmp/vision-private/worker.sock
       python-executable: /path/to/venv/bin/python
-      worker-script: /path/to/voglander/plugins/vision-runtime/realtime_worker.py
+      worker-script: /path/to/plugins/vision-runtime/realtime_worker.py
+      manifest-path: /path/to/plugin.json
       profile: py311-mps-yolo-pose
       accelerator: mps
-      model-path: /path/to/models/yolo26n-pose.pt
+      model-path: /path/to/yolo26n-pose.pt
       plugin-id: lunasaw.yolo-person
       plugin-instance-id: yolo-person-default
       plugin-version: 1.0.0
-      bundle-sha256: <64 lowercase hex>
       model-asset-id: yolo26n-pose
-      model-asset-sha256: <sha256 of yolo26n-pose.pt>
-      manifest-sha256: <64 lowercase hex>
+      bundle-sha256: <worker 脚本原始字节的 SHA-256>
+      model-asset-sha256: <权重原始字节的 SHA-256>
+      manifest-sha256: <清单原始字节的 SHA-256>
+      job-timeout: 50s
+      max-restarts-per-minute: 6
 ```
 
-The configured trusted catalog entry uses these values. The model asset SHA-256
-must match the exact `model-path`; incomplete or unsafe pin values fail closed.
-The worker reports the selected profile, accelerator and model filename in the
-runtime response.
+单机实时清单为仅含以下五项的 JSON 对象。摘要均使用小写十六进制。离线插件包自检仍通过原有 `offline_runner.py` 单独执行。
 
-The protocol and worker tests can be run offline with:
-
-```bash
-export TMPDIR=/private/tmp
-PYTHON=/path/to/venv/bin/python
-$PYTHON -B -m unittest \
-  discover -s plugins/vision-runtime/tests -p 'test_*.py'
+```json
+{
+  "id": "lunasaw.yolo-person",
+  "version": "1.0.0",
+  "profile": "py311-mps-yolo-pose",
+  "bundleSha256": "<worker 脚本摘要>",
+  "modelAssetSha256": "<权重摘要>"
+}
 ```
 
-For a real MPS smoke, use `yolo/yolo26n-pose.pt` and an image containing a
-person. The deterministic simulator materials are useful for transport and
-asset checks, but contain no person and should return `hasPerson=false`.
+首次启动不占用重启预算。相同插件实例的后续启动按滚动 60 秒计数，失败的启动尝试也计入。就绪进程复用不扣额度。达到限制后当前帧失败，后续帧可在额度恢复后重试。预算驻留于当前 JVM，应用重启会重置。
