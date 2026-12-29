@@ -13,6 +13,9 @@ public class VisionPythonRuntimeProperties {
     private String pythonExecutable = "/usr/bin/python3";
     private String workerScript = "";
     private List<String> workerCommand = List.of();
+    private String profile = "py311-cpu";
+    private String accelerator = "cpu";
+    private String modelPath = "";
     private Duration workerStartTimeout = Duration.ofSeconds(15);
     private Duration jobTimeout = Duration.ofSeconds(15);
     private int maxConcurrentPerTask = 1;
@@ -31,6 +34,22 @@ public class VisionPythonRuntimeProperties {
     public void setWorkerScript(String workerScript) { this.workerScript = workerScript; }
     public List<String> getWorkerCommand() { return workerCommand; }
     public void setWorkerCommand(List<String> workerCommand) { this.workerCommand = workerCommand == null ? List.of() : List.copyOf(workerCommand); }
+    public String getProfile() { return profile; }
+    public void setProfile(String profile) {
+        if (profile == null || !profile.matches("[A-Za-z0-9_.-]{1,128}")) {
+            throw new IllegalArgumentException("profile must be a safe value");
+        }
+        this.profile = profile;
+    }
+    public String getAccelerator() { return accelerator; }
+    public void setAccelerator(String accelerator) {
+        if (!("cpu".equals(accelerator) || "mps".equals(accelerator))) {
+            throw new IllegalArgumentException("accelerator must be cpu or mps");
+        }
+        this.accelerator = accelerator;
+    }
+    public String getModelPath() { return modelPath; }
+    public void setModelPath(String modelPath) { this.modelPath = modelPath == null ? "" : modelPath; }
     public Duration getWorkerStartTimeout() { return workerStartTimeout; }
     public void setWorkerStartTimeout(Duration workerStartTimeout) { this.workerStartTimeout = workerStartTimeout; }
     public Duration getJobTimeout() { return jobTimeout; }

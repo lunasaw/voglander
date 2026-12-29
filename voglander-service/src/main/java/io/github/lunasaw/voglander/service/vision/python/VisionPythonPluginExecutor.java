@@ -30,7 +30,6 @@ import org.springframework.stereotype.Service;
 public final class VisionPythonPluginExecutor implements PythonPluginExecutor {
     private static final String PLUGIN_ID = "lunasaw.yolo-person";
     private static final String VERSION = "1.0.0";
-    private static final String PROFILE = "py311-cpu";
     private static final String DETECTOR_INSTANCE = "yolo-person-default";
     private static final Pattern SAFE_VALUE = Pattern.compile("[A-Za-z0-9_.-]{1,128}");
     private static final Set<String> OUTPUT_KEYS = Set.of("hasPerson", "confidence", "imageAssetRef", "observedAt");
@@ -154,9 +153,9 @@ public final class VisionPythonPluginExecutor implements PythonPluginExecutor {
 
     private static VisionNodeResult failure(VisionStableErrorCode code) { return VisionNodeResult.failure(code, code.name()); }
     private static boolean validAsset(String value) { return value != null && SAFE_VALUE.matcher(value).matches(); }
-    private static boolean knownNodePin(PythonWorkerTransport.PluginPin pin) {
-        return PLUGIN_ID.equals(pin.pluginId()) && VERSION.equals(pin.version()) && PROFILE.equals(pin.profile())
-            && DETECTOR_INSTANCE.equals(pin.pluginInstanceId());
+    private boolean knownNodePin(PythonWorkerTransport.PluginPin pin) {
+        return PLUGIN_ID.equals(pin.pluginId()) && VERSION.equals(pin.version())
+            && DETECTOR_INSTANCE.equals(pin.pluginInstanceId()) && properties.getProfile().equals(pin.profile());
     }
     private static boolean samePin(PythonWorkerTransport.PluginPin a, PythonWorkerTransport.PluginPin b) {
         return a.pluginId().equals(b.pluginId()) && a.pluginInstanceId().equals(b.pluginInstanceId())

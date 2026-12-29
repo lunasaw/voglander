@@ -9,7 +9,9 @@ import subprocess
 import sys
 import tempfile
 import time
+import types
 import unittest
+import unittest.mock
 from datetime import datetime, timedelta, timezone
 
 
@@ -91,6 +93,57 @@ class RuntimeWorkerProtocolTest(unittest.TestCase):
             finally:
                 child.terminate()
                 child.wait(timeout=3)
+
+    def test_mps_ultralytics_path_uses_pinned_model(self):
+        image = base64.b64decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=")
+        model_bytes = b"pinned-model-fixture"
+
+        class Tensor:
+            def __init__(self, values): self.values = values
+            def detach(self): return self
+            def cpu(self): return self
+            def tolist(self): return self.values
+
+        class Boxes:
+            cls = Tensor([0])
+            conf = Tensor([0.91])
+            def __len__(self): return 1
+
+        class FakeModel:
+            def to(self, device):
+                self.device = device
+                return self
+            def predict(self, source, device, conf, verbose):
+                self.predict_args = (device, conf, verbose)
+                return [types.SimpleNamespace(boxes=Boxes())]
+
+        fake_ultralytics = types.SimpleNamespace(YOLO=lambda path: FakeModel())
+        fake_numpy = types.SimpleNamespace(asarray=lambda value: value)
+        fake_image = types.SimpleNamespace(open=lambda stream: types.SimpleNamespace(convert=lambda mode: object()))
+        fake_pil = types.SimpleNamespace(Image=fake_image)
+        old = (worker.ACCELERATOR, worker.PLUGIN_PROFILE, worker.MODEL_PATH)
+        try:
+            with tempfile.TemporaryDirectory() as directory:
+                model_path = pathlib.Path(directory) / "yolo26n-pose.pt"
+                model_path.write_bytes(model_bytes)
+                self.job["plugin"]["profile"] = "py311-mps-yolo-pose"
+                self.job["plugin"]["modelAsset"]["sha256"] = hashlib.sha256(model_bytes).hexdigest()
+                self.job["input"]["image"]["bytesBase64"] = base64.b64encode(image).decode()
+                self.job["input"]["image"]["sha256"] = hashlib.sha256(image).hexdigest()
+                with unittest.mock.patch.dict(sys.modules, {"ultralytics": fake_ultralytics, "numpy": fake_numpy,
+                                                            "PIL": fake_pil, "PIL.Image": fake_image}):
+                    worker.ACCELERATOR = "mps"
+                    worker.PLUGIN_PROFILE = "py311-mps-yolo-pose"
+                    worker.MODEL_PATH = str(model_path)
+                    worker._MODEL_CACHE.clear()
+                    result = worker.execute(self.job)
+                self.assertTrue(result["output"]["hasPerson"])
+                self.assertAlmostEqual(0.91, result["output"]["confidence"])
+                self.assertEqual("mps", result["runtime"]["accelerator"])
+        finally:
+            worker.ACCELERATOR, worker.PLUGIN_PROFILE, worker.MODEL_PATH = old
+            worker._MODEL_CACHE.clear()
 
 
 if __name__ == "__main__":

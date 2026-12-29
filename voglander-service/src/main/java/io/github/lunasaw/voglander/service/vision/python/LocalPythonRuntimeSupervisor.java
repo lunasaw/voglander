@@ -51,6 +51,12 @@ public final class LocalPythonRuntimeSupervisor implements PythonRuntimeSupervis
                 || properties.getWorkerCommand().isEmpty() && properties.getWorkerScript().isBlank()) {
                 throw new IllegalStateException("Python worker is not configured");
             }
+            if (!properties.getProfile().equals(plugin.profile())) {
+                throw new IllegalStateException("Python worker profile does not match trusted plugin");
+            }
+            if ("mps".equals(properties.getAccelerator()) && properties.getModelPath().isBlank()) {
+                throw new IllegalStateException("MPS worker model path is not configured");
+            }
             try {
                 process = new ProcessBuilder(command(plugin)).redirectError(ProcessBuilder.Redirect.DISCARD)
                     .redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
@@ -92,9 +98,15 @@ public final class LocalPythonRuntimeSupervisor implements PythonRuntimeSupervis
         if (!configured.isEmpty()) return safeCommand(configured);
         Path executable = safeExecutable(properties.getPythonExecutable());
         Path script = safeExecutable(properties.getWorkerScript());
-        return List.of(executable.toString(), "-I", "-B", script.toString(), "--socket", properties.getSocket(),
-            "--expected-bundle-sha256", plugin.bundleSha256(), "--expected-model-asset-id", plugin.modelAssetId(),
-            "--expected-model-asset-sha256", plugin.modelAssetSha256());
+        List<String> command = new ArrayList<>(List.of(executable.toString(), "-I", "-B", script.toString(),
+            "--socket", properties.getSocket(), "--expected-bundle-sha256", plugin.bundleSha256(),
+            "--expected-model-asset-id", plugin.modelAssetId(), "--expected-model-asset-sha256", plugin.modelAssetSha256(),
+            "--profile", plugin.profile(), "--accelerator", properties.getAccelerator()));
+        if (!properties.getModelPath().isBlank()) {
+            command.add("--model-path");
+            command.add(properties.getModelPath());
+        }
+        return List.copyOf(command);
     }
     private static List<String> safeCommand(List<String> command) {
         if (command.size() < 2 || command.size() > 12 || command.stream().anyMatch(v -> v == null || v.isBlank() || v.length() > 512))

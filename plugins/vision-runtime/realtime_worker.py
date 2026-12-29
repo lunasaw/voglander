@@ -8,6 +8,7 @@ URLs, sockets, commands, or secrets supplied by a job.
 """
 import argparse
 import base64
+import io
 import hashlib
 import json
 import math
@@ -25,6 +26,8 @@ PLUGIN_ID = "lunasaw.yolo-person"
 PLUGIN_VERSION = "1.0.0"
 PLUGIN_PROFILE = "py311-cpu"
 INSTANCE_ID = "yolo-person-default"
+ACCELERATOR = "cpu"
+MODEL_PATH = None
 HEX = set("0123456789abcdef")
 _MODEL_CACHE = {}
 
@@ -130,13 +133,63 @@ def execute(job, expected=None):
     plugin = job["plugin"]
     cache_key = (plugin["id"], plugin["instanceId"], plugin["version"], plugin["bundleSha256"], plugin["profile"], plugin["modelAsset"]["sha256"])
     # The cache represents one reviewed model instance across frames. Loading is deliberately outside frame code.
-    _MODEL_CACHE.setdefault(cache_key, object())
-    # The first POC has a protocol-safe detector seam. A signed bundle can replace this function without changing job/output.
-    has_person = bool(raw and raw[0] & 1)
-    output = {"hasPerson": has_person, "confidence": 0.5 if has_person else 0.0,
+    model = _MODEL_CACHE.get(cache_key)
+    if ACCELERATOR == "mps" or plugin["profile"].startswith("py311-mps-"):
+        model = _load_ultralytics_model(cache_key, plugin)
+        has_person, confidence = _predict_person(model, raw, float(job["params"]["confidenceMin"]))
+    else:
+        # CPU profile remains the deterministic fixture detector used by offline contract tests.
+        if model is None:
+            _MODEL_CACHE[cache_key] = object()
+        has_person = bool(raw and raw[0] & 1)
+        confidence = 0.5 if has_person else 0.0
+    output = {"hasPerson": has_person, "confidence": confidence,
               "imageAssetRef": asset_ref, "observedAt": observed.isoformat().replace("+00:00", "Z")}
     return {"protocol": PROTOCOL, "jobId": job["jobId"], "status": "SUCCEEDED", "output": output,
-            "runtime": {"profile": PLUGIN_PROFILE, "durationMs": 0}}
+            "runtime": {"profile": PLUGIN_PROFILE, "accelerator": ACCELERATOR,
+                        "model": os.path.basename(MODEL_PATH) if MODEL_PATH else "fixture", "durationMs": 0}}
+
+
+def _load_ultralytics_model(cache_key, plugin):
+    if MODEL_PATH is None or not os.path.isabs(MODEL_PATH):
+        raise Rejected("MODEL_UNAVAILABLE")
+    path = MODEL_PATH
+    if os.path.islink(path) or not os.path.isfile(path):
+        raise Rejected("MODEL_UNAVAILABLE")
+    try:
+        with open(path, "rb") as source:
+            digest = hashlib.sha256(source.read()).hexdigest()
+    except OSError:
+        raise Rejected("MODEL_UNAVAILABLE")
+    if digest != plugin["modelAsset"]["sha256"]:
+        raise Rejected("MODEL_PIN_INVALID")
+    if cache_key in _MODEL_CACHE:
+        return _MODEL_CACHE[cache_key]
+    try:
+        from ultralytics import YOLO
+        model = YOLO(path)
+        model.to(ACCELERATOR)
+    except Exception as error:
+        raise Rejected("MODEL_UNAVAILABLE") from error
+    _MODEL_CACHE[cache_key] = model
+    return model
+
+
+def _predict_person(model, raw, confidence_min):
+    try:
+        import numpy as np
+        from PIL import Image
+        image = np.asarray(Image.open(io.BytesIO(raw)).convert("RGB"))
+        results = model.predict(source=image, device=ACCELERATOR, conf=confidence_min, verbose=False)
+        boxes = getattr(results[0], "boxes", None) if results else None
+        if boxes is None or len(boxes) == 0:
+            return False, 0.0
+        classes = boxes.cls.detach().cpu().tolist()
+        confidences = boxes.conf.detach().cpu().tolist()
+        person_confidences = [float(score) for cls, score in zip(classes, confidences) if int(cls) == 0]
+        return bool(person_confidences), max(person_confidences, default=0.0)
+    except Exception as error:
+        raise Rejected("INFERENCE_FAILED") from error
 
 
 def response(job_id, outcome):
@@ -191,12 +244,21 @@ def serve(socket_path, expected=None):
 
 
 def main():
+    global PLUGIN_PROFILE, ACCELERATOR, MODEL_PATH
     parser = argparse.ArgumentParser()
     parser.add_argument("--socket", required=True)
     parser.add_argument("--expected-bundle-sha256")
     parser.add_argument("--expected-model-asset-id")
     parser.add_argument("--expected-model-asset-sha256")
+    parser.add_argument("--profile", default=PLUGIN_PROFILE)
+    parser.add_argument("--accelerator", choices=("cpu", "mps"), default=ACCELERATOR)
+    parser.add_argument("--model-path", default="")
     args = parser.parse_args()
+    PLUGIN_PROFILE = args.profile
+    ACCELERATOR = args.accelerator
+    MODEL_PATH = args.model_path or None
+    if ACCELERATOR == "mps" and not PLUGIN_PROFILE.startswith("py311-mps-"):
+        raise SystemExit("MPS worker requires an MPS profile")
     expected = None
     if args.expected_bundle_sha256 or args.expected_model_asset_id or args.expected_model_asset_sha256:
         if not (args.expected_bundle_sha256 and args.expected_model_asset_id and args.expected_model_asset_sha256):
