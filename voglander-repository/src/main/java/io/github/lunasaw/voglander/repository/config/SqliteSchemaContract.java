@@ -49,6 +49,9 @@ final class SqliteSchemaContract {
     private static final Set<String> IMAGE = Set.of("tb_image_asset", "tb_image_asset_source", "tb_image_collection_config");
     private static final Set<String> REGION = Set.of("tb_image_collection_region_scope", "tb_image_collection_region_setting");
     private static final Set<String> SETTINGS = Set.of("tb_business_setting_kv", "tb_onvif_network_setting");
+    // Monitoring was introduced as an additive runtime migration. It must remain optional
+    // during the preflight of older databases and becomes mandatory after runtime migration.
+    private static final Set<String> MONITORING = Set.of("tb_monitoring_metric_snapshot");
     private static final Set<String> DISPATCH = Set.of("tb_image_collection_region_evaluation", "tb_image_collection_region_dispatch");
     private static final Set<String> FENCE = Set.of("tb_cascade_attempt_fence", "tb_cascade_peer_offer");
     private static final String TICKET = "tb_cascade_invite_ticket";
@@ -73,7 +76,8 @@ final class SqliteSchemaContract {
         this.pushProxyWithToken = pushProxyWithToken;
         this.pushProxyTriggers = pushProxyTriggers;
         this.core = new TreeSet<>(required.keySet());
-        for (var group : List.of(TASK, IMAGE, REGION, SETTINGS, DISPATCH, FENCE, Set.of(TICKET, MEDIA, RULE, HISTORY))) {
+        for (var group : List.of(TASK, IMAGE, REGION, SETTINGS, DISPATCH, FENCE, MONITORING,
+            Set.of(TICKET, MEDIA, RULE, HISTORY))) {
             core.removeAll(group);
         }
     }

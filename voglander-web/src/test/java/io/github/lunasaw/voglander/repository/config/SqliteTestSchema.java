@@ -86,24 +86,25 @@ final class SqliteTestSchema {
             "db/migration/sqlite/1.0.45-recording-plans.sql",
             "db/migration/sqlite/1.0.46-recording-storage.sql",
             "db/migration/sqlite/1.0.48-event-platform-prerequisites.sql",
-            "db/migration/sqlite/1.0.49-device-events.sql");
-        assertEquals(59, names.size(), "新增或移除权威业务表时须复核迁移范围");
+            "db/migration/sqlite/1.0.49-device-events.sql",
+            "db/migration/sqlite/1.0.55-monitoring.sql");
+        assertEquals(60, names.size(), "新增或移除权威业务表时须复核迁移范围");
         Set<String> leases = tablesFrom("db/migration/sqlite/1.0.51-event-subscription-lease.sql");
         assertEquals(Set.of("tb_event_subscription_lease"), leases);
         names.addAll(leases);
-        assertEquals(60, names.size(), "系统订阅独立于原 59 张表");
+        assertEquals(61, names.size(), "系统订阅独立于原 60 张表");
         Set<String> removal = tablesFrom("db/migration/sqlite/1.0.52-event-subscription-deletion.sql");
         assertEquals(Set.of("tb_event_subscription_deletion"), removal);
         names.addAll(removal);
-        assertEquals(61, names.size(), "删除顺序按属性单独持久化");
+        assertEquals(62, names.size(), "删除顺序按属性单独持久化");
         Set<String> clocks = tablesFrom("db/migration/sqlite/1.0.53-event-subscription-clock.sql");
         assertEquals(Set.of("tb_event_subscription_clock"), clocks);
         names.addAll(clocks);
-        assertEquals(62, names.size(), "已确认的删除时间与最新序号分开核验");
+        assertEquals(63, names.size(), "已确认的删除时间与最新序号分开核验");
         Set<String> sequences = tablesFrom("db/migration/sqlite/1.0.54-event-subscription-sequence.sql");
         assertEquals(Set.of("tb_event_subscription_sequence"), sequences);
         names.addAll(sequences);
-        assertEquals(63, names.size(), "各来源的可靠序号按范围独立保存");
+        assertEquals(64, names.size(), "各来源的可靠序号按范围独立保存");
         return names;
     }
 }
