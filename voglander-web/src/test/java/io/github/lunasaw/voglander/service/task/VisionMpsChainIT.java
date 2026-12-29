@@ -1,16 +1,16 @@
 package io.github.lunasaw.voglander.service.task;
 
+import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
-import java.time.Clock;
+import java.time.Duration;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 import javax.imageio.ImageIO;
@@ -30,18 +30,13 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 
 import io.github.lunasaw.voglander.common.constant.media.MediaSessionConstant;
-import io.github.lunasaw.voglander.common.constant.task.TaskConstant;
-import io.github.lunasaw.voglander.manager.manager.BizTaskCompletionManager;
-import io.github.lunasaw.voglander.manager.manager.BizTaskExecutionManager;
+import io.github.lunasaw.voglander.manager.domaon.dto.task.BizTaskCommandDTO;
 import io.github.lunasaw.voglander.manager.manager.BizTaskManager;
-import io.github.lunasaw.voglander.repository.cache.redis.RedisLockUtil;
 import io.github.lunasaw.voglander.service.live.LiveSessionInfo;
 import io.github.lunasaw.voglander.service.live.RedisLiveStreamRegistry;
 import io.github.lunasaw.voglander.service.vision.runtime.VisionPipelineTaskService;
@@ -57,12 +52,13 @@ import io.github.lunasaw.zlm.node.impl.DefaultNodeSupplier;
 @ActiveProfiles("test")
 @DirtiesContext
 @TestPropertySource(properties = {
-    "voglander.task.enabled=true", "voglander.task.runtime-enabled=false",
+    "voglander.task.enabled=true", "voglander.task.runtime-enabled=true",
     "voglander.vision-runtime.enabled=true", "voglander.vision-runtime.python.enabled=true",
     "voglander.vision-runtime.python.profile=py311-mps-yolo-pose", "voglander.vision-runtime.python.accelerator=mps",
     "voglander.vision-runtime.python.socket=${CHAIN_DIR}/worker.sock",
     "voglander.vision-runtime.python.python-executable=${CHAIN_DIR}/venv/bin/python",
     "voglander.vision-runtime.python.worker-script=${CHAIN_WORKER}",
+    "voglander.vision-runtime.python.manifest-path=${CHAIN_DIR}/plugin.json",
     "voglander.vision-runtime.python.model-path=${CHAIN_MODEL}", "voglander.vision-runtime.python.job-timeout=50s",
     "voglander.image.storage.local-root=${CHAIN_DIR}/images",
     "spring.datasource.dynamic.datasource.master.url=jdbc:sqlite:${CHAIN_DIR}/chain.db?busy_timeout=10000",
@@ -101,7 +97,8 @@ class VisionMpsChainIT {
     @Autowired private LettuceConnectionFactory redis;
     @Autowired private VisionReleaseService releases;
     @Autowired private VisionPipelineTaskService pipelines;
-    @Autowired private BizTaskWorker worker;
+    @Autowired private BusinessTaskRuntime runtime;
+    @Autowired private BizTaskManager tasks;
     private String taskId;
     private String executionId;
     private String streamId;
@@ -158,16 +155,6 @@ class VisionMpsChainIT {
             return new DefaultNodeSupplier(zlm);
         }
 
-        // BusinessTaskRuntime normally constructs the worker inside its periodic dispatcher.
-        @Bean
-        BizTaskWorker worker(BizTaskExecutionManager executions, BizTaskManager tasks, LongTaskHandlerRegistry handlers,
-            BizTaskCompletionManager completion, RedisLockUtil lock, PlatformTransactionManager transaction,
-            BusinessTaskProperties props, BusinessTaskMetrics metrics) {
-            return new BizTaskWorker(executions, tasks, handlers, completion, lock, new TransactionTemplate(transaction),
-                Clock.systemDefaultZone(), UUID.randomUUID().toString(), TaskConstant.DEFAULT_LEASE_SECONDS, 10,
-                props.getProgressMinIntervalMs(), TaskConstant.DEFAULT_RETRY_INITIAL_DELAY_SECONDS,
-                TaskConstant.DEFAULT_RETRY_MAX_DELAY_SECONDS, () -> UUID.randomUUID().toString(), metrics);
-        }
     }
 
     @Test
@@ -193,6 +180,7 @@ class VisionMpsChainIT {
             """, String.class, taskId);
         executeAndObserve();
         verifyResult(release.releaseId(), release.planSha256());
+        verifyUnboundedControls(release.releaseId(), device);
     }
 
     private void registerSource(JSONObject device) {
@@ -224,29 +212,89 @@ class VisionMpsChainIT {
     }
 
     private void executeAndObserve() throws Exception {
-        var executor = Executors.newSingleThreadExecutor();
-        try {
-            var result = executor.submit(() -> worker.execute(executionId));
-            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(180);
-            for (int n = 1; n <= EXPECTED.size(); n++) {
-                while (true) {
-                    boolean done = result.isDone();
-                    if (done) result.get();
-                    int seq = db.queryForObject("SELECT last_frame_seq FROM tb_vision_pipeline_task WHERE task_id=?",
-                        Integer.class, taskId);
-                    if (seq == n) break;
-                    if (done || seq > n || System.nanoTime() > deadline) {
-                        fail("Missing frame " + n + ", observed " + seq + ", execution " + db.queryForMap(
-                            "SELECT state,failure_code FROM tb_biz_task_execution WHERE execution_id=?", executionId));
-                    }
-                    Thread.sleep(100);
-                }
-                afterFrame(n);
+        // Drive the same scan used in production, including the dispatcher and bounded worker pool.
+        runtime.tick();
+        for (int n = 1; n <= EXPECTED.size(); n++) {
+            awaitFrame(taskId, n, n == 1 ? 90 : 45);
+            afterFrame(n);
+        }
+        await().atMost(Duration.ofSeconds(30)).until(() -> "COMPLETED".equals(tasks.getForExecution(taskId).getState()));
+    }
+
+    private void awaitFrame(String id, int expected, int seconds) throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(seconds);
+        while (true) {
+            var status = db.queryForMap("""
+                SELECT p.last_frame_seq, e.state, e.failure_code FROM tb_vision_pipeline_task p
+                JOIN tb_biz_task_execution e ON p.task_id=e.task_id WHERE p.task_id=?
+                """, id);
+            int seq = ((Number) status.get("last_frame_seq")).intValue();
+            if (seq == expected) return;
+            if (seq > expected || !List.of("PENDING", "RUNNING").contains(status.get("state"))
+                || System.nanoTime() > deadline) {
+                fail("Missing frame " + expected + ", observed " + status);
             }
-            result.get(30, TimeUnit.SECONDS);
+            Thread.sleep(100);
+        }
+    }
+
+    private BizTaskCommandDTO command(String id, String action) {
+        var command = new BizTaskCommandDTO();
+        command.setTaskId(id);
+        command.setActorType("USER");
+        command.setActorId(String.valueOf(ACTOR));
+        command.setCommand(action);
+        command.setExpectedVersion(tasks.getForExecution(id).getVersion());
+        return command;
+    }
+
+    private void verifyUnboundedControls(String release, JSONObject device) throws Exception {
+        var request = new VisionPipelineTaskService.Request(release, device.getString("deviceId"), device.getString("channelId"));
+        String id = pipelines.create(ACTOR, "mps-controls", request);
+        try {
+            runtime.tick();
+            awaitFrame(id, 1, 45);
+            assertEquals("PAUSED", tasks.pause(command(id, "PAUSE")).getState());
+            // More than one default slot must pass without another capture. The lease stays live.
+            runtime.tick();
+            await().pollInterval(Duration.ofMillis(250)).during(Duration.ofSeconds(6)).atMost(Duration.ofSeconds(10))
+                .until(() -> db.queryForObject("""
+                    SELECT COUNT(*) FROM tb_vision_pipeline_task p
+                    JOIN tb_biz_task_execution e ON e.task_id=p.task_id
+                    JOIN tb_biz_task t ON t.task_id=e.task_id
+                    WHERE p.task_id=? AND p.last_frame_seq=1 AND p.interval_seconds=5
+                      AND p.runtime_health='HEALTHY' AND e.state='RUNNING' AND e.attempt_count=1
+                      AND e.lease_until IS NOT NULL AND t.state='PAUSED'
+                    """, Integer.class, id) == 1);
+            assertEquals("RUNNING", tasks.resume(command(id, "RESUME")).getState());
+            awaitFrame(id, 2, 30);
+            assertEquals("CANCELLING", tasks.cancel(command(id, "CANCEL")).getState());
+            await().atMost(Duration.ofSeconds(20)).until(() -> "CANCELLED".equals(tasks.getForExecution(id).getState()));
+            runtime.tick();
+            assertEquals(1, db.queryForObject("""
+                SELECT COUNT(*) FROM tb_vision_pipeline_task p JOIN tb_biz_task_execution e ON e.task_id=p.task_id
+                JOIN tb_vision_pipeline_state s ON s.task_id=p.task_id
+                WHERE p.task_id=? AND p.last_frame_seq=2 AND p.runtime_health='HEALTHY'
+                  AND e.state='CANCELLED' AND e.attempt_count=1 AND e.lease_until IS NULL AND e.claim_token IS NULL
+                  AND s.version=1 AND s.value_json='true'
+                """, Integer.class, id));
+            assertEquals(0, db.queryForObject("SELECT COUNT(*) FROM tb_vision_plugin_event WHERE task_id=?", Integer.class, id));
+            assertEquals(2, db.queryForObject("SELECT COUNT(*) FROM tb_image_asset WHERE owner_id=?", Integer.class, id));
+            assertEquals(1, registry.getRef(streamId));
+            var telemetry = Files.readAllLines(RUN.resolve("mps.jsonl")).stream().map(JSON::parseObject).toList();
+            assertEquals(EXPECTED.size() + 2, telemetry.size());
+            for (var frame : telemetry.subList(EXPECTED.size(), telemetry.size())) {
+                assertEquals(telemetry.get(0).getLong("modelId"), frame.getLong("modelId"));
+                assertEquals(telemetry.get(0).getLong("pid"), frame.getLong("pid"));
+                assertEquals("mps", frame.getString("predictor"));
+                assertEquals("0", frame.getString("fallback"));
+                assertTrue(frame.getBooleanValue("present"));
+            }
+            System.out.println("Unbounded pipeline: PAUSED > 5s, resumed, CANCELLED with lease released, 2 captures and 0 events");
         } finally {
-            executor.shutdownNow();
-            assertTrue(executor.awaitTermination(60, TimeUnit.SECONDS));
+            if (List.of("PAUSED", "RUNNING").contains(tasks.getForExecution(id).getState())) {
+                tasks.cancel(command(id, "CANCEL"));
+            }
         }
     }
 
