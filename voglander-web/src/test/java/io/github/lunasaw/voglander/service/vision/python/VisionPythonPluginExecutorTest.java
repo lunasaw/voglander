@@ -13,9 +13,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class VisionPythonPluginExecutorTest {
@@ -106,23 +111,90 @@ class VisionPythonPluginExecutorTest {
         });
     }
 
+    @Test
+    void aWaitingClaimCannotStopTheCurrentPredictorOrSendItsJob() throws Exception {
+        var active = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var supervisor = new ReadySupervisor();
+        PythonWorkerTransport transport = (job, timeout) -> {
+            assertEquals(CONTEXT.taskId(), job.context().taskId());
+            active.countDown();
+            try {
+                assertTrue(release.await(10, TimeUnit.SECONDS));
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw new AssertionError(interrupted);
+            }
+            return success();
+        };
+        var executor = executor(transport, supervisor);
+        var access = grant(NOW.plusSeconds(20));
+        var first = new FutureTask<>(() -> executor.execute(CONTEXT, PIN, "img_1", access, Map.of(), Duration.ofSeconds(10)));
+        new Thread(first, "vision-test-predictor").start();
+        try {
+            assertTrue(active.await(5, TimeUnit.SECONDS));
+            var waiter = new VisionNodeExecutionContext("task_2", "exec_2", 1, "frame_2", NOW,
+                CONTEXT.source(), CONTEXT.orchestration(), 1, CONTEXT.capabilities());
+            var lost = new IllegalStateException("claim lost");
+            assertSame(lost, assertThrows(IllegalStateException.class, () -> executor.execute(waiter, PIN,
+                "img_1", access, Map.of(), Duration.ofSeconds(5), () -> { throw lost; })));
+            assertEquals(1, supervisor.starts);
+            assertEquals(0, supervisor.stops);
+        } finally {
+            release.countDown();
+        }
+        assertTrue(first.get(5, TimeUnit.SECONDS).isSuccess());
+        assertEquals(0, supervisor.stops);
+    }
+
+    @Test
+    void discardsALateSuccessWithoutInterruptingTheHandlerOrItsNextClaim() {
+        var supervisor = new ReadySupervisor();
+        var transport = new FakeTransport(success());
+        var executor = executor(transport, supervisor);
+        transport.beforeReply = () -> executor.cancel(CONTEXT.taskId(), CONTEXT.frameId());
+        var result = executor.execute(CONTEXT, PIN, "img_1", grant(NOW.plusSeconds(20)), Map.of(), Duration.ofSeconds(1));
+        assertEquals(VisionStableErrorCode.VISION_RUNTIME_REVOKED, result.errorCode());
+        assertTrue(result.output().isEmpty());
+        assertEquals(1, supervisor.stops);
+        transport.beforeReply = () -> executor.cancel("task_2", CONTEXT.frameId());
+        assertTrue(executor.execute(CONTEXT, PIN, "img_1", grant(NOW.plusSeconds(20)), Map.of(), Duration.ofSeconds(1)).isSuccess());
+        assertEquals(1, supervisor.stops);
+    }
+
+    private static PythonWorkerTransport.PythonWorkerResponse success() {
+        return PythonWorkerTransport.PythonWorkerResponse.success(Map.of("hasPerson", true, "confidence", 0.91,
+            "imageAssetRef", "img_1", "observedAt", NOW.toString()));
+    }
+
     private static VisionPythonPluginExecutor executor(FakeTransport transport) {
+        return executor(transport, new ReadySupervisor());
+    }
+
+    private static VisionPythonPluginExecutor executor(PythonWorkerTransport transport, ReadySupervisor supervisor) {
         var properties = new VisionPythonRuntimeProperties();
         properties.setEnabled(true);
-        return new VisionPythonPluginExecutor(transport, new ReadySupervisor(), pin -> Optional.of(new TrustedPythonPluginCatalog.TrustedPlugin(PIN, "d".repeat(64))), properties,
+        return new VisionPythonPluginExecutor(transport, supervisor, pin -> Optional.of(new TrustedPythonPluginCatalog.TrustedPlugin(PIN, "d".repeat(64))), properties,
             Clock.fixed(NOW, ZoneOffset.UTC));
     }
     private static ImageAccessGrant grant(Instant expires) { return new ImageAccessGrant("img_1", "grant_token_123456", expires, 1); }
 
     private static final class ReadySupervisor implements PythonRuntimeSupervisor {
-        @Override public void start(PythonWorkerTransport.PluginPin plugin) { }
+        private int starts;
+        private int stops;
+        @Override public void start(PythonWorkerTransport.PluginPin plugin) { starts++; }
         @Override public boolean isReady(PythonWorkerTransport.PluginPin plugin) { return true; }
-        @Override public void stop(PythonWorkerTransport.PluginPin plugin) { }
+        @Override public void stop(PythonWorkerTransport.PluginPin plugin) { stops++; }
     }
     private static final class FakeTransport implements PythonWorkerTransport {
         private final PythonWorkerResponse response;
         private int calls;
+        private Runnable beforeReply = () -> { };
         private FakeTransport(PythonWorkerResponse response) { this.response = response; }
-        @Override public PythonWorkerResponse execute(PythonWorkerJob job, Duration timeout) { calls++; return response; }
+        @Override public PythonWorkerResponse execute(PythonWorkerJob job, Duration timeout) {
+            calls++;
+            beforeReply.run();
+            return response;
+        }
     }
 }
