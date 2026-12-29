@@ -47,6 +47,7 @@ JAVA = re.compile(r'(?:voglander-(?:web|common|manager|service|repository|integr
                   r'|voglander-repository/src/main/resources/mapper/(?:\w+/)*\w+Mapper\.xml')
 ASSET = re.compile(r'scripts/backend-regression/(?:Dockerfile|[\w./-]+\.(?:py|sh|cjs|mjs|js|xml|csv|json|java))')
 REVIEWED_ASSETS = frozenset((
+    'generate-coverage-report.sh',
     'deploy/single-site/zlm.ini',
     'deploy/single-site/zlm-entrypoint.sh',
     'deploy/acceptance-onebox/zlm.ini',

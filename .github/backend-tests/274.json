@@ -1,0 +1,18 @@
+{
+  "files": [
+    "generate-coverage-report.sh",
+    "scripts/backend-regression/inventory.py",
+    "scripts/backend-regression/prepare_sip.py",
+    "scripts/backend-regression/runtime.json",
+    "scripts/backend-regression/summary.py",
+    "scripts/backend-regression/test_gates.py",
+    "scripts/backend-regression/test_issue_274.py"
+  ],
+  "reason": "复核 #274 后端回归的固定 SIP SDK、全量构建失败传递及两种配置下的 444 条已注册路由和 33 条 HTTP 探针。",
+  "assets": [
+    "RegressionRoutes.test_reviewed_http_inventory",
+    "SipSdk.test_pinned_build_and_isolated_repository",
+    "SipSdk.test_rejects_unexpected_revision_or_incompatible_version",
+    "SipSdk.test_coverage_launcher_keeps_failures_and_uses_the_pinned_sdk"
+  ]
+}

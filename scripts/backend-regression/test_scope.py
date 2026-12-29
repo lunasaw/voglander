@@ -340,6 +340,22 @@ class Selection(Isolated):
         self.request = dict(files=[*paths, SUITE], reason='check assets', assets=['Case.test_config'])
         write(MANIFEST, json.dumps(self.request))
 
+    def test_coverage_launcher_requires_review_and_cannot_hide_java(self):
+        launcher = 'generate-coverage-report.sh'
+        self.edit_assets(launcher)
+        head = self.commit()
+        for event in ('pull_request', 'push'):
+            self.assertEqual(scope.plan(event, self.base, head), ('assets', {'assets:42': ['Case.test_config']}))
+        write(SOURCE, 'changed\n')
+        with self.assertRaisesRegex(ValueError, 'manifest coverage'):
+            scope.plan('push', self.base, self.commit())
+        self.request['files'] += [SOURCE, TEST]
+        self.request['tests'] = [METHOD, OTHER]
+        self.assertEqual(scope.plan('push', self.base, self.fix())[0], 'focused')
+        write('other-coverage.sh', 'other\n')
+        with self.assertRaisesRegex(ValueError, 'unmapped'):
+            scope.plan('push', self.base, self.commit())
+
     def test_zlm_and_menu_edits_select_assets_and_count_with_java(self):
         self.edit_assets(
             'deploy/single-site/zlm.ini', 'deploy/single-site/zlm-entrypoint.sh',

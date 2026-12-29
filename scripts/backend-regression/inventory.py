@@ -66,12 +66,18 @@ def capture(flags, jar):
         docker('rm', '-fv', owner)
 
 
-def main():
+def reviewed_inventory():
     inventory = json.loads((HERE / 'runtime.json').read_bytes())
     inputs = json.loads((ROOT / 'voglander-web/src/test/resources/runtime-routes-v1.json').read_bytes())
     expected = inventory['routes']
-    if len(expected) != 440 or len(inputs['routes']) != 31 or not set(inputs['routes']) <= expected.keys():
+    if len(expected) != 444 or len(inputs['routes']) != 33 or not inputs['routes'].keys() <= expected.keys():
         raise ValueError('Review the changed route and scenario inventory together')
+    return inventory, inputs
+
+
+def main():
+    inventory, inputs = reviewed_inventory()
+    expected = inventory['routes']
     report = json.loads((ROOT / 'voglander-web/target/runtime-routes-v1.json').read_bytes())
     observed = {(s['route'], s['http']) for s in report['requests']}
     if (report['version'] != inputs['version'] or report['routes'] != inputs['routes']
