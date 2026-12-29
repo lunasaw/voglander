@@ -4,9 +4,7 @@ import io.github.lunasaw.voglander.manager.manager.UserManager;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.CommandLineRunner;
-import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Component;
-
 import org.sqlite.SQLiteErrorCode;
 import org.sqlite.SQLiteException;
 
@@ -22,7 +20,7 @@ import java.util.concurrent.ThreadLocalRandom;
 @Component
 public class UserInitializer implements CommandLineRunner {
 
-    private static final int MAX_SQLITE_SNAPSHOT_ATTEMPTS = 6;
+    private static final int MAX_SQLITE_ATTEMPTS = 6;
 
     @org.springframework.beans.factory.annotation.Value("${voglander.bootstrap.admin-password:}")
     private String initialPassword;
@@ -43,9 +41,8 @@ public class UserInitializer implements CommandLineRunner {
     }
 
     /**
-     * A Spring test suite can start several cached application contexts against the same SQLite
-     * file. A read-before-write bootstrap transaction may then fail with BUSY_SNAPSHOT. Retry the
-     * complete transaction after rollback so the next attempt obtains a fresh WAL snapshot.
+     * A concurrent SQLite writer can block the read-to-write upgrade (BUSY) or invalidate the
+     * snapshot (BUSY_SNAPSHOT). Retry through the manager proxy after rollback to reread the admin.
      */
     private void initializeWithFreshSqliteSnapshot(String password) {
         for (int attempt = 1; ; attempt++) {
@@ -53,7 +50,7 @@ public class UserInitializer implements CommandLineRunner {
                 userManager.initializeDefaultAdmin(password);
                 return;
             } catch (RuntimeException failure) {
-                if (!isBusySnapshot(failure) || attempt >= MAX_SQLITE_SNAPSHOT_ATTEMPTS) {
+                if (!isSqliteBusy(failure) || attempt >= MAX_SQLITE_ATTEMPTS) {
                     throw failure;
                 }
                 try {
@@ -67,13 +64,11 @@ public class UserInitializer implements CommandLineRunner {
         }
     }
 
-    private boolean isBusySnapshot(Throwable failure) {
+    private boolean isSqliteBusy(Throwable failure) {
         for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
-            if (cause instanceof DataAccessException && cause.getCause() != null) {
-                continue;
-            }
             if (cause instanceof SQLiteException sqlite
-                && sqlite.getResultCode() == SQLiteErrorCode.SQLITE_BUSY_SNAPSHOT) {
+                && (sqlite.getResultCode() == SQLiteErrorCode.SQLITE_BUSY
+                    || sqlite.getResultCode() == SQLiteErrorCode.SQLITE_BUSY_SNAPSHOT)) {
                 return true;
             }
         }

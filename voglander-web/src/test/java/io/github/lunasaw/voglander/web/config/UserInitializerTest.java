@@ -1,9 +1,15 @@
 package io.github.lunasaw.voglander.web.config;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 
 import java.nio.file.Path;
 import java.util.Map;
@@ -24,15 +30,21 @@ import org.apache.ibatis.mapping.Environment;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mybatis.spring.SqlSessionTemplate;
 import org.mybatis.spring.transaction.SpringManagedTransactionFactory;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.core.NestedExceptionUtils;
 import org.springframework.core.env.MapPropertySource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.transaction.TransactionExecutionListener;
 import org.springframework.transaction.annotation.EnableTransactionManagement;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.sqlite.SQLiteErrorCode;
+import org.sqlite.SQLiteException;
 
 class UserInitializerTest {
     @EnableTransactionManagement
@@ -155,7 +167,63 @@ class UserInitializerTest {
     void databaseFailureOnlyBlocksConfiguredStartup() throws Exception {
         db.execute("CREATE TRIGGER rejected BEFORE INSERT ON tb_user BEGIN SELECT RAISE(ABORT, 'rejected'); END");
         start("");
+        var events = mock(TransactionExecutionListener.class);
+        transactions.addListener(events);
         assertThrows(IllegalStateException.class, () -> start(configured));
+        verify(events).beforeBegin(any());
+        verify(events).afterRollback(any(), isNull());
+        assertEquals(0, count());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = SQLiteErrorCode.class, names = {"SQLITE_BUSY", "SQLITE_BUSY_SNAPSHOT"})
+    void retriesAdminRotationInFreshTransaction(SQLiteErrorCode conflict) throws Exception {
+        assertEquals("wal", db.queryForObject("PRAGMA journal_mode=WAL", String.class));
+        start("");
+        var events = mock(TransactionExecutionListener.class);
+        transactions.addListener(events);
+        try (var writer = db.getDataSource().getConnection(); var statement = writer.createStatement()) {
+            writer.setAutoCommit(false);
+            assertEquals(1, statement.executeUpdate("UPDATE tb_user SET nickname='concurrent', status=0"));
+            if (conflict == SQLiteErrorCode.SQLITE_BUSY) {
+                // Keep the write lock until the first bootstrap transaction has rolled back.
+                doAnswer(call -> {
+                    writer.commit();
+                    return null;
+                }).when(events).afterRollback(any(), isNull());
+            } else {
+                // Pin the first read snapshot before the concurrent update commits.
+                doAnswer(call -> {
+                    assertEquals(1, count());
+                    writer.commit();
+                    return null;
+                }).doNothing().when(events).afterBegin(any(), isNull());
+            }
+            start(configured);
+        }
+        verify(events, times(2)).beforeBegin(any());
+        verify(events).afterRollback(any(), isNull());
+        verify(events).afterCommit(any(), isNull());
+        assertTrue(PasswordUtils.matches(configured, stored()));
+        assertEquals(1, db.queryForObject(
+            "SELECT COUNT(*) FROM tb_user WHERE nickname='concurrent' AND status=0", Integer.class));
+    }
+
+    @Test
+    void persistentWriterLockFailsConfiguredStartupAfterSixAttempts() throws Exception {
+        assertEquals("wal", db.queryForObject("PRAGMA journal_mode=WAL", String.class));
+        var events = mock(TransactionExecutionListener.class);
+        transactions.addListener(events);
+        try (var writer = db.getDataSource().getConnection(); var statement = writer.createStatement()) {
+            writer.setAutoCommit(false);
+            assertEquals(1, statement.executeUpdate("INSERT INTO tb_user(username) VALUES ('writer')"));
+            var failure = assertThrows(IllegalStateException.class, () -> start(configured));
+            var sqlite = assertInstanceOf(SQLiteException.class, NestedExceptionUtils.getMostSpecificCause(failure));
+            assertEquals(SQLiteErrorCode.SQLITE_BUSY, sqlite.getResultCode());
+            writer.rollback();
+        }
+        verify(events, times(6)).beforeBegin(any());
+        verify(events, times(6)).afterRollback(any(), isNull());
         assertEquals(0, count());
     }
 
