@@ -56,16 +56,11 @@ fi
 resource="embedded-zlm/macos-arm64"
 binary="${GB_ZLM_BINARY:-}"
 if [[ -z "$binary" ]]; then
-    binary="$temp/MediaServer"
-    source_jar="$vog/.gb-local/voglander.jar"
-    if [[ ! -f "$source_jar" ]]; then source_jar="$vog/voglander-web/target/embedded/voglander.jar"; fi
-    if [[ ! -f "$source_jar" ]]; then
-        echo "GB_ZLM_BINARY is required when no embedded source jar is available" >&2
-        exit 1
-    fi
-    if ! unzip -p "$source_jar" "BOOT-INF/classes/$resource/MediaServer" > "$binary"; then
-        echo "The source jar does not contain BOOT-INF/classes/$resource/MediaServer" >&2
-        exit 1
+    binary="$temp/app/voglander-web/src/main/resources/$resource/MediaServer"
+    source_binary="$vog/voglander-web/src/main/resources/$resource/MediaServer"
+    if [[ ! -f "$binary" && -f "$source_binary" ]]; then
+        mkdir -p "$(dirname "$binary")"
+        cp "$source_binary" "$binary"
     fi
 else
     binary="$(cd "$(dirname "$binary")" && pwd)/$(basename "$binary")"
