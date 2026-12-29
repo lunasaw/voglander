@@ -4,7 +4,6 @@ import java.time.ZoneOffset;
 import java.util.UUID;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
-import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,7 +24,6 @@ import com.alibaba.fastjson2.JSON;
 public class JdbcVisionPipelineStatePort implements VisionPipelineStatePort {
     private final VisionPipelineStateMapper mapper;
     private final JdbcTemplate jdbc;
-    private final VisionPipelineStateMachine machine = new VisionPipelineStateMachine();
 
     public JdbcVisionPipelineStatePort(VisionPipelineStateMapper mapper, JdbcTemplate jdbc) {
         this.mapper = mapper;
@@ -59,10 +57,6 @@ public class JdbcVisionPipelineStatePort implements VisionPipelineStatePort {
             return new VisionStateMutationResult(VisionStateMutationResult.Status.REJECTED, before, null,
                 io.github.lunasaw.voglander.common.enums.vision.VisionStableErrorCodeEnum.STALE_FENCING_TOKEN);
         }
-        if (command.expectedVersion() >= 0 && command.expectedVersion() != before.version()) {
-            return new VisionStateMutationResult(VisionStateMutationResult.Status.REJECTED, before, null,
-                io.github.lunasaw.voglander.common.enums.vision.VisionStableErrorCodeEnum.STATE_VERSION_CONFLICT);
-        }
         if (command.transitionKey() != null && !command.transitionKey().isBlank()) {
             var existing = jdbc.query("SELECT transition_digest,event_id FROM tb_vision_pipeline_transition WHERE transition_key=?",
                 (rs, index) -> new String[] {rs.getString(1), rs.getString(2)}, command.transitionKey());
@@ -79,11 +73,15 @@ public class JdbcVisionPipelineStatePort implements VisionPipelineStatePort {
             return new VisionStateMutationResult(VisionStateMutationResult.Status.UNCHANGED, before, null,
                 io.github.lunasaw.voglander.common.enums.vision.VisionStableErrorCodeEnum.NONE);
         }
-        boolean changedValue = !VisionPipelineState.sha256(Boolean.toString(command.observed()))
-            .equals(before.valueSha256());
-        if (context != null && changedValue && !validateAsset(command, context)) {
+        if (command.expectedVersion() >= 0 && command.expectedVersion() != before.version()) {
+            return rejected(before, io.github.lunasaw.voglander.common.enums.vision.VisionStableErrorCodeEnum.STATE_VERSION_CONFLICT);
+        }
+        if (context != null && !validateAsset(command, context)) {
             return rejected(before, io.github.lunasaw.voglander.common.enums.vision.VisionStableErrorCodeEnum.ASSET_NOT_READY);
         }
+        // Only committed rows may participate in idempotency. A rolled-back
+        // outbox insert must leave no transition digest in a singleton cache.
+        VisionPipelineStateMachine machine = new VisionPipelineStateMachine();
         machine.acquireLease(command.taskId(), command.fencingToken());
         machine.sync(before);
         VisionStateMutationResult result = machine.apply(command.taskId(), command.nodeId(), command.stateKey(),
@@ -91,10 +89,10 @@ public class JdbcVisionPipelineStatePort implements VisionPipelineStatePort {
             command.transitionDigest(), command.eventId(), command.observedAt());
         if (!result.accepted() || result.status() == VisionStateMutationResult.Status.DUPLICATE) return result;
         if (result.status() == VisionStateMutationResult.Status.UNCHANGED) {
-            if (command.transitionKey() != null && !command.transitionKey().isBlank()) {
-                jdbc.update("INSERT INTO tb_vision_pipeline_transition(transition_key,transition_digest,event_id,task_id,fencing_token,created_at) VALUES(?,?,?,?,?,?)",
-                    command.transitionKey(), command.transitionDigest(), command.eventId(), command.taskId(),
-                    command.fencingToken(), command.observedAt().toString());
+            int observed = mapper.touchCas(before.taskId(), before.nodeId(), before.stateKey(), before.version(),
+                command.fencingToken(), command.observedAt().atZone(ZoneOffset.UTC).toLocalDateTime());
+            if (observed != 1) {
+                return rejected(before, io.github.lunasaw.voglander.common.enums.vision.VisionStableErrorCodeEnum.STATE_VERSION_CONFLICT);
             }
             return result;
         }
@@ -119,17 +117,9 @@ public class JdbcVisionPipelineStatePort implements VisionPipelineStatePort {
             appendEventAndRetention(command, context, before);
         }
         if (command.transitionKey() != null && !command.transitionKey().isBlank()) {
-            try {
-                jdbc.update("INSERT INTO tb_vision_pipeline_transition(transition_key,transition_digest,event_id,task_id,fencing_token,created_at) VALUES(?,?,?,?,?,?)",
-                    command.transitionKey(), command.transitionDigest(), command.eventId(), command.taskId(),
-                    command.fencingToken(), command.observedAt().toString());
-            } catch (DataAccessException duplicate) {
-                var existing = jdbc.query("SELECT transition_digest,event_id FROM tb_vision_pipeline_transition WHERE transition_key=?",
-                    (rs, index) -> new String[] {rs.getString(1), rs.getString(2)}, command.transitionKey());
-                if (!existing.isEmpty() && !existing.get(0)[0].equals(command.transitionDigest())) {
-                    throw new IllegalStateException("transition digest conflict", duplicate);
-                }
-            }
+            jdbc.update("INSERT INTO tb_vision_pipeline_transition(transition_key,transition_digest,event_id,task_id,fencing_token,created_at) VALUES(?,?,?,?,?,?)",
+                command.transitionKey(), command.transitionDigest(), command.eventId(), command.taskId(),
+                command.fencingToken(), command.observedAt().atZone(ZoneOffset.UTC).toLocalDateTime());
         }
         return result;
     }
@@ -177,7 +167,8 @@ public class JdbcVisionPipelineStatePort implements VisionPipelineStatePort {
         if (command.imageAssetRef() == null || command.imageAssetRef().isBlank()) return false;
         Integer count = jdbc.queryForObject("""
             SELECT COUNT(*) FROM tb_image_asset a JOIN tb_image_asset_source s ON s.asset_id=a.asset_id
-            WHERE a.asset_id=? AND a.status='READY' AND s.source_type='VISION_FRAME'
+            WHERE a.asset_id=? AND a.status='AVAILABLE' AND s.source_type='VISION_FRAME'
+              AND a.owner_type='VISION_PIPELINE' AND a.owner_id=s.source_task_id
               AND s.source_task_id=? AND s.source_entity_id=?
             """, Integer.class, command.imageAssetRef(), command.taskId(), context.frameId());
         return count != null && count == 1;
@@ -192,6 +183,8 @@ public class JdbcVisionPipelineStatePort implements VisionPipelineStatePort {
         payload.put("eventType", "voglander.person.presence.changed.v1");
         payload.put("displayName", "人员状态变化");
         payload.put("taskId", command.taskId());
+        payload.put("transitionKey", command.transitionKey());
+        payload.put("imageAssetRef", command.imageAssetRef());
         payload.put("observedAt", command.observedAt().toString());
         payload.put("transition", java.util.Map.of("from", Boolean.valueOf("true".equals(before.valueJson())),
             "to", command.observed()));

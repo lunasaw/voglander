@@ -11,6 +11,27 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class PythonWorkerRestartBudgetTest {
     @Test
+    void repeatedStartupFailureConsumesTheBudgetEvenWithNoLiveChild(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) {
+        var properties = new VisionPythonRuntimeProperties();
+        properties.setMaxRestartsPerMinute(1);
+        properties.setSocket(dir.resolve("missing.sock").toString());
+        properties.setWorkerCommand(java.util.List.of(dir.resolve("missing-python").toString(), "worker"));
+        var pin = new io.github.lunasaw.voglander.client.vision.PythonWorkerTransport.PluginPin(
+            "lunasaw.yolo-person", "yolo-person-default", "1.0.0", "1".repeat(64),
+            "py311-cpu", "person", "2".repeat(64));
+        var clock = java.time.Clock.fixed(Instant.EPOCH, java.time.ZoneOffset.UTC);
+        try (var supervisor = new LocalPythonRuntimeSupervisor(properties, clock)) {
+            for (int i = 0; i < 2; i++) {
+                var failure = assertThrows(IllegalStateException.class, () -> supervisor.start(pin));
+                assertEquals("Python worker unavailable", failure.getMessage());
+            }
+            assertEquals("Python worker restart rate exceeded",
+                assertThrows(IllegalStateException.class, () -> supervisor.start(pin)).getMessage());
+            assertFalse(supervisor.isReady(pin));
+        }
+    }
+
+    @Test
     void rejectsTheNextRestartInsideTheSlidingMinute() {
         var budget = new PythonWorkerRestartBudget(2);
         Instant now = Instant.parse("2026-12-29T08:00:00Z");

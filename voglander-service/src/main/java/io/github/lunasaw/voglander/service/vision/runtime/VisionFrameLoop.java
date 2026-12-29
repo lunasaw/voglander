@@ -9,6 +9,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import io.github.lunasaw.voglander.client.vision.VisionNodeExecutionContext;
@@ -24,6 +25,7 @@ public final class VisionFrameLoop {
     private final Map<String, AtomicBoolean> inFlight = new ConcurrentHashMap<>();
     private final Map<String, VisionRuntimeHealth> health = new ConcurrentHashMap<>();
 
+    @Autowired
     public VisionFrameLoop(VisionPipelineFrameRuntime runtime) {
         this(runtime, Clock.systemUTC());
     }

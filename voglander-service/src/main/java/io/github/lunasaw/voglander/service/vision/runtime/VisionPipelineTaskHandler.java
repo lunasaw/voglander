@@ -5,6 +5,7 @@ import java.util.Objects;
 
 import java.util.Optional;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import com.alibaba.fastjson2.JSONObject;
@@ -39,6 +40,7 @@ public final class VisionPipelineTaskHandler implements LongTaskHandler {
     private final Optional<VisionPipelineStateManager> stateManager;
     private final OrchestrationCompiler compiler = new OrchestrationCompiler();
 
+    @Autowired
     public VisionPipelineTaskHandler(VisionFrameLoop frameLoop,
         Optional<VisionOrchestrationReleaseResolver> releases,
         Optional<VisionPipelineStateManager> stateManager) {
@@ -85,7 +87,16 @@ public final class VisionPipelineTaskHandler implements LongTaskHandler {
                     graphSha, fence, plan);
                 // Each frame is a durable observation. Persist it before scheduling the next slot so
                 // a long-running task does not lose intermediate state transitions.
-                persistPresence(context, fence, outcome);
+                try {
+                    persistPresence(context, fence, outcome);
+                } catch (VisionRuntimeException failure) {
+                    if (failure.code() == VisionStableErrorCode.VISION_FENCING_TOKEN_STALE) throw failure;
+                    return VisionFrameLoop.FrameOutcome.failed(outcome.frameId(), failure.code(),
+                        VisionFrameLoop.VisionRuntimeHealth.DEGRADED);
+                } catch (RuntimeException failure) {
+                    return VisionFrameLoop.FrameOutcome.failed(outcome.frameId(), VisionStableErrorCode.VISION_EVENT_OUTBOX_FAILED,
+                        VisionFrameLoop.VisionRuntimeHealth.DEGRADED);
+                }
                 return outcome;
             }, frame -> context.reportProgress(frame, 0, "vision frame " + frame));
         VisionFrameLoop.FrameOutcome outcome = schedule.lastOutcome();
@@ -101,14 +112,23 @@ public final class VisionPipelineTaskHandler implements LongTaskHandler {
         if (outcome.status() != VisionFrameLoop.FrameOutcome.Status.COMPLETED || stateManager.isEmpty()) return;
         Object value = outcome.output().get("hasPerson");
         Object asset = outcome.output().get("imageAssetRef");
-        if (!(value instanceof Boolean hasPerson) || !(asset instanceof String imageAssetRef)) return;
+        if (!(value instanceof Boolean hasPerson) || !(asset instanceof String imageAssetRef)) {
+            throw new VisionRuntimeException(VisionStableErrorCode.VISION_PLUGIN_OUTPUT_INVALID);
+        }
         VisionPipelineStateManager manager = stateManager.get();
         VisionPipelineState current = manager.current(context.taskId(), "report", "personPresence");
         VisionStateMutationCommand command = VisionStateMutationCommand.person(context.taskId(), "report",
             outcome.frameId(), hasPerson, current.version(), fence, imageAssetRef, java.time.Instant.now());
         java.time.Instant now = java.time.Instant.now();
-        manager.apply(command, new VisionPipelineRuntimeContext("default", context.executionId(), context.attempt(),
+        var mutation = manager.apply(command, new VisionPipelineRuntimeContext("default", context.executionId(), context.attempt(),
             outcome.frameId(), context.claimToken(), context.scheduleVersion(), now));
+        if (!mutation.accepted()) {
+            throw new VisionRuntimeException(switch (mutation.errorCode()) {
+                case LEASE_EXPIRED, STALE_FENCING_TOKEN -> VisionStableErrorCode.VISION_FENCING_TOKEN_STALE;
+                case ASSET_NOT_READY -> VisionStableErrorCode.VISION_ASSET_NOT_READY;
+                default -> VisionStableErrorCode.VISION_STATE_CONFLICT;
+            });
+        }
     }
 
     @Override public RetryDecision classify(Throwable throwable, TaskAttemptContext context) {

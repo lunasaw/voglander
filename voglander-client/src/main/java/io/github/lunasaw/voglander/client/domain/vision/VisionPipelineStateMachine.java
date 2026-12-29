@@ -62,10 +62,10 @@ public final class VisionPipelineStateMachine {
             return new VisionStateMutationResult(VisionStateMutationResult.Status.REJECTED, before, null,
                 VisionStableErrorCodeEnum.STATE_VERSION_CONFLICT);
         }
-        String value = observed == null ? "null" : observed.toString();
+        String value = observed.toString();
         String digest = VisionPipelineState.sha256(value);
         if (digest.equals(before.valueSha256())) {
-            if (transitionKey != null && !transitionKey.isBlank()) transitionDigests.put(transitionKey, transitionDigest);
+            // No version was consumed. The next change must still be able to use this key.
             VisionPipelineState same = new VisionPipelineState(taskId, nodeId, stateKey, value, digest,
                 before.version(), observedAt, before.lastTransitionAt(), before.lastEventId(), fencingToken);
             states.put(key, same);

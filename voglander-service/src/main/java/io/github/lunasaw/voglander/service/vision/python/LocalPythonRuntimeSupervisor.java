@@ -12,17 +12,14 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.stereotype.Service;
 
 /** Owns one long-lived same-host worker process. Process arguments are platform configuration, never job input. */
-@Service
-@ConditionalOnProperty(prefix = "voglander.vision-runtime", name = "enabled", havingValue = "true")
 public final class LocalPythonRuntimeSupervisor implements PythonRuntimeSupervisor {
     private final VisionPythonRuntimeProperties properties;
     private final Object lock = new Object();
     private final Clock clock;
     private final PythonWorkerRestartBudget restartBudget;
+    private final java.util.Set<String> attempted = new java.util.HashSet<>();
     private Process process;
     private PythonWorkerTransport.PluginPin activePlugin;
 
@@ -41,12 +38,6 @@ public final class LocalPythonRuntimeSupervisor implements PythonRuntimeSupervis
         Objects.requireNonNull(plugin);
         synchronized (lock) {
             if (process != null && process.isAlive() && samePlugin(activePlugin, plugin)) return;
-            boolean restart = process != null || activePlugin != null;
-            PythonWorkerTransport.PluginPin restartOwner = activePlugin == null ? plugin : activePlugin;
-            if (restart && !restartBudget.tryAcquire(restartKey(restartOwner), clock.instant())) {
-                throw new IllegalStateException("Python worker restart rate exceeded");
-            }
-            if (process != null) stop(plugin);
             if (!"uds".equals(properties.getTransport()) || properties.getSocket().isBlank()
                 || properties.getWorkerCommand().isEmpty() && properties.getWorkerScript().isBlank()) {
                 throw new IllegalStateException("Python worker is not configured");
@@ -57,6 +48,13 @@ public final class LocalPythonRuntimeSupervisor implements PythonRuntimeSupervis
             if ("mps".equals(properties.getAccelerator()) && properties.getModelPath().isBlank()) {
                 throw new IllegalStateException("MPS worker model path is not configured");
             }
+            // Only the first launch is free. A failed launch clears the process
+            // handle but must not turn every subsequent attempt into a cold start.
+            String key = restartKey(plugin);
+            if (!attempted.add(key) && !restartBudget.tryAcquire(key, clock.instant())) {
+                throw new IllegalStateException("Python worker restart rate exceeded");
+            }
+            if (process != null) stop(activePlugin);
             try {
                 process = new ProcessBuilder(command(plugin)).redirectError(ProcessBuilder.Redirect.DISCARD)
                     .redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
@@ -74,7 +72,8 @@ public final class LocalPythonRuntimeSupervisor implements PythonRuntimeSupervis
     @Override
     public boolean isReady(PythonWorkerTransport.PluginPin plugin) {
         synchronized (lock) {
-            return process != null && process.isAlive() && socketReady(Path.of(properties.getSocket()));
+            return process != null && process.isAlive() && samePlugin(activePlugin, plugin)
+                && socketReady(Path.of(properties.getSocket()));
         }
     }
 

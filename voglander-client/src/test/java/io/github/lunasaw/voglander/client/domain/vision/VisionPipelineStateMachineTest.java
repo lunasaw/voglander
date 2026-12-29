@@ -12,6 +12,25 @@ class VisionPipelineStateMachineTest {
     private final Instant now = Instant.parse("2026-12-29T07:00:00Z");
 
     @Test
+    void repeatedFramesDoNotConsumeTheNextTransition() {
+        port.acquireLease("task", 1);
+        var first = port.mutate(VisionStateMutationCommand.person("task", "report", "f1", true,
+            0, 1, "a1", now));
+        assertEquals(VisionStateMutationResult.Status.BASELINED, first.status());
+        for (int i = 2; i < 5; i++) {
+            var same = port.mutate(VisionStateMutationCommand.person("task", "report", "f" + i, true,
+                1, 1, "a" + i, now.plusSeconds(i)));
+            assertEquals(VisionStateMutationResult.Status.UNCHANGED, same.status());
+            assertEquals(1, same.state().version());
+        }
+        var change = VisionStateMutationCommand.person("task", "report", "f5", false,
+            1, 1, "a5", now.plusSeconds(5));
+        assertEquals(VisionStateMutationResult.Status.CHANGED, port.mutate(change).status());
+        assertEquals(VisionStateMutationResult.Status.DUPLICATE, port.mutate(change).status());
+        assertEquals("false", port.current("task", "report", "personPresence").valueJson());
+    }
+
+    @Test
     void personFactoryUsesStablePresenceIdentityAndAssetReference() {
         var first = VisionStateMutationCommand.person("task", "report", "frame-1", true,
             -1, 7, "img-1", now);

@@ -36,7 +36,8 @@ public final class LiteFlowGraphExecutionEngine implements AutoCloseable {
         try {
             var response = flowExecutor.execute2Resp(chain.internalChainId(), context);
             if (!response.isSuccess()) {
-                throw new IllegalStateException("LiteFlow chain failed: " + response.getMessage());
+                if (response.getCause() instanceof RuntimeException failure) throw failure;
+                throw new IllegalStateException("LiteFlow chain failed", response.getCause());
             }
             return new ExecutionResult(plan.chainId(), context.current, Map.copyOf(context.outputs));
         } catch (RuntimeException failure) {

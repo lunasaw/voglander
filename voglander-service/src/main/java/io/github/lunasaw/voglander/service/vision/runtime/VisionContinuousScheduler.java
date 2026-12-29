@@ -57,7 +57,14 @@ public final class VisionContinuousScheduler {
             progress.accept(frames);
             if (maxFrames > 0 && frames >= maxFrames) break;
             nextSlot = nextSlot.plusSeconds(intervalSeconds);
-            Duration delay = Duration.between(clock.instant(), nextSlot);
+            Instant now = clock.instant();
+            if (nextSlot.isBefore(now)) {
+                // Skip expired slots in constant time even after a long worker stall.
+                long elapsed = Duration.between(nextSlot, now).dividedBy(Duration.ofSeconds(intervalSeconds));
+                nextSlot = nextSlot.plusSeconds(elapsed * intervalSeconds);
+                if (nextSlot.isBefore(now)) nextSlot = nextSlot.plusSeconds(intervalSeconds);
+            }
+            Duration delay = Duration.between(now, nextSlot);
             if (!delay.isNegative() && !delay.isZero()) {
                 try {
                     sleeper.sleep(delay);

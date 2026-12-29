@@ -8,7 +8,7 @@ import java.time.LocalDateTime;
 import java.util.Map;
 import java.util.UUID;
 
-import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
@@ -38,7 +38,6 @@ import io.github.lunasaw.voglander.service.image.VerifiedImage;
 /** Stages, validates, promotes and registers the captured frame as a READY image asset. */
 @Component
 @ConditionalOnProperty(name = "voglander.vision-runtime.enabled", havingValue = "true")
-@ConditionalOnBean({ImageStorageService.class, ImageAssetManager.class, ImageValidationService.class})
 public final class VisionImageAssetStoreNodeExecutor implements VisionNodeExecutor {
     private final ImageStorageService storage;
     private final ImageAssetManager assets;
@@ -46,6 +45,7 @@ public final class VisionImageAssetStoreNodeExecutor implements VisionNodeExecut
     private final ImageProperties properties;
     private final Clock clock;
 
+    @Autowired
     public VisionImageAssetStoreNodeExecutor(ImageStorageService storage, ImageAssetManager assets,
         ImageValidationService validation, ImageProperties properties) {
         this(storage, assets, validation, properties, Clock.systemUTC());
@@ -96,8 +96,9 @@ public final class VisionImageAssetStoreNodeExecutor implements VisionNodeExecut
             source.setSourceType(ImageAssetSourceTypeEnum.VISION_FRAME.name());
             source.setSourceSystem("VOGLANDER_VISION_RUNTIME"); source.setSourceEntityType("VISION_FRAME");
             source.setSourceEntityId(context.frameId()); source.setSourceTaskId(context.taskId());
-            source.setSourceExecutionId(context.executionId());
-            source.setSourceMetadata(JSONObject.of("deviceId", context.source().deviceId(),
+            // source_execution_id is unique for single-shot image collection.
+            // A continuous execution owns many frames, each identified by source_entity_id.
+            source.setSourceMetadata(JSONObject.of("executionId", context.executionId(), "deviceId", context.source().deviceId(),
                 "channelId", context.source().channelId(), "fencingToken", context.fencingToken()));
             assets.createWithSource(asset, source);
             ImageAccessGrant grant = new ImageAccessGrant(assetId,

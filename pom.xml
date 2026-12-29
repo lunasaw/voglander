@@ -30,6 +30,7 @@
         <finalName>${project.artifactId}</finalName>
         <maven.compiler.source>17</maven.compiler.source>
         <maven.compiler.target>17</maven.compiler.target>
+        <maven.compiler.release>17</maven.compiler.release>
         <spring-boot.version>3.5.3</spring-boot.version>
         <jacoco.version>0.8.11</jacoco.version>
         <!--第三方依赖-->

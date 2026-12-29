@@ -4,7 +4,6 @@ import io.github.lunasaw.voglander.client.vision.AssetReadClient;
 import io.github.lunasaw.voglander.client.vision.PythonRuntimeSupervisor;
 import io.github.lunasaw.voglander.client.vision.PythonWorkerTransport;
 import java.nio.file.Path;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
@@ -16,7 +15,6 @@ import org.springframework.context.annotation.Configuration;
 public class VisionPythonRuntimeConfiguration {
     @Bean
     @ConditionalOnMissingBean(PythonWorkerTransport.class)
-    @ConditionalOnBean(AssetReadClient.class)
     @ConditionalOnProperty(prefix = "voglander.vision-runtime.python", name = "enabled", havingValue = "true")
     PythonWorkerTransport pythonWorkerTransport(AssetReadClient assets, VisionPythonRuntimeProperties properties) {
         return new UdsPythonWorkerTransport(assets, Path.of(properties.getSocket()), properties.getMaxImageBytes());

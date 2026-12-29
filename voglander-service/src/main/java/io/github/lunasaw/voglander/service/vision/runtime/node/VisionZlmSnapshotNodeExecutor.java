@@ -3,7 +3,6 @@ package io.github.lunasaw.voglander.service.vision.runtime.node;
 import java.io.IOException;
 import java.util.Map;
 
-import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
@@ -22,7 +21,6 @@ import io.github.lunasaw.voglander.service.image.CaptureStreamLeaseService;
 /** Captures one bounded frame through the existing media lease and ZLM adapter. */
 @Component
 @ConditionalOnProperty(name = "voglander.vision-runtime.enabled", havingValue = "true")
-@ConditionalOnBean({CaptureStreamLeaseService.class, MediaSnapshotAdapter.class})
 public final class VisionZlmSnapshotNodeExecutor implements VisionNodeExecutor {
     private final CaptureStreamLeaseService leases;
     private final MediaSnapshotAdapter snapshots;

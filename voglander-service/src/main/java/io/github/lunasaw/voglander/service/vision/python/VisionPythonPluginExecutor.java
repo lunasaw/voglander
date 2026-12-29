@@ -73,6 +73,7 @@ public final class VisionPythonPluginExecutor implements PythonPluginExecutor {
         if (!properties.isEnabled()) return failure(VisionStableErrorCode.VISION_PYTHON_WORKER_UNAVAILABLE);
         if (context == null || supplied == null || !validAsset(imageAssetRef) || grant == null
             || !imageAssetRef.equals(grant.imageAssetRef()) || !grant.isValid(clock)
+            || grant.fencingToken() != context.fencingToken()
             || timeout == null || timeout.isZero() || timeout.isNegative()) {
             return failure(grant != null && !grant.isValid(clock) ? VisionStableErrorCode.VISION_GRANT_EXPIRED
                 : VisionStableErrorCode.VISION_PLUGIN_INPUT_INVALID);
@@ -146,6 +147,7 @@ public final class VisionPythonPluginExecutor implements PythonPluginExecutor {
             case "ASSET_READ_FAILED" -> VisionStableErrorCode.VISION_ASSET_READ_FAILED;
             case "OUTPUT_INVALID" -> VisionStableErrorCode.VISION_PLUGIN_OUTPUT_INVALID;
             case "TIMEOUT" -> VisionStableErrorCode.VISION_PYTHON_WORKER_TIMEOUT;
+            case "PROTOCOL_INVALID" -> VisionStableErrorCode.VISION_PYTHON_PROTOCOL_INVALID;
             case "PLUGIN_PIN_INVALID" -> VisionStableErrorCode.VISION_PLUGIN_PIN_INVALID;
             default -> VisionStableErrorCode.VISION_PYTHON_WORKER_UNAVAILABLE;
         };

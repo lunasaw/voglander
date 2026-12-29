@@ -30,6 +30,25 @@ class VisionFrameLoopTest {
         """;
 
     @Test
+    void preservesTheFailedNodeCodeThroughLiteFlow() {
+        var runtime = new VisionPipelineFrameRuntime(List.of(
+            new VisionNodeExecutor() {
+                public String kind() { return "zlm.getSnap"; }
+                public VisionNodeResult execute(VisionNodeExecutionContext context, VisionNodeInput input) {
+                    return VisionNodeResult.failure(VisionStableErrorCode.VISION_SOURCE_UNAVAILABLE, "no stream");
+                }
+            }, executor("image.asset.store", new ArrayList<>(), Map.of()),
+            executor("yolo.person", new ArrayList<>(), Map.of()),
+            executor("event.reporter", new ArrayList<>(), Map.of())));
+        var plan = new OrchestrationCompiler().compile(GRAPH);
+        var result = new VisionFrameLoop(runtime).run("task", "exec", 1, "device", "channel",
+            "release", plan.graphSha256(), 1, plan);
+        assertEquals(VisionFrameLoop.FrameOutcome.Status.FAILED, result.status());
+        assertEquals(VisionStableErrorCode.VISION_SOURCE_UNAVAILABLE, result.errorCode());
+        assertEquals(Map.of(), result.output());
+    }
+
+    @Test
     void executesAllFourNodesThroughLiteFlowAndKeepsFrameIdentity() {
         List<String> order = new ArrayList<>();
         var runtime = new VisionPipelineFrameRuntime(List.of(

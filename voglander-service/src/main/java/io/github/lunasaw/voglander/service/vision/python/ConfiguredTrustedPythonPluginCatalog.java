@@ -13,7 +13,8 @@ import org.springframework.stereotype.Service;
  * or malformed pin produces an empty catalog so the node fails closed with a stable pin error.</p>
  */
 @Service
-@ConditionalOnProperty(prefix = "voglander.vision-runtime.python", name = "enabled", havingValue = "true")
+@ConditionalOnProperty(name = {"voglander.vision-runtime.enabled", "voglander.vision-runtime.python.enabled"},
+    havingValue = "true")
 public final class ConfiguredTrustedPythonPluginCatalog implements TrustedPythonPluginCatalog {
     private static final Pattern SAFE_VALUE = Pattern.compile("[A-Za-z0-9_.-]{1,128}");
     private static final Pattern SHA256 = Pattern.compile("[a-f0-9]{64}");

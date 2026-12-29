@@ -17,6 +17,25 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class VisionContinuousSchedulerTest {
+    @Test
+    void skipsMissedSlotsAfterSlowInferenceWithoutBursting() {
+        var time = new java.util.concurrent.atomic.AtomicReference<>(Instant.EPOCH);
+        Clock clock = new Clock() {
+            @Override public java.time.ZoneId getZone() { return ZoneOffset.UTC; }
+            @Override public Clock withZone(java.time.ZoneId zone) { throw new UnsupportedOperationException(); }
+            @Override public Instant instant() { return time.get(); }
+        };
+        var starts = new ArrayList<Long>();
+        var scheduler = new VisionContinuousScheduler(clock, delay -> time.updateAndGet(t -> t.plus(delay)));
+        scheduler.run(5, 3, () -> true, ACTIVE, frame -> {
+            starts.add(clock.instant().getEpochSecond());
+            if (frame == 0) time.set(Instant.ofEpochSecond(12));
+            return VisionFrameLoop.FrameOutcome.completed("frame_" + frame, java.util.Map.of(),
+                VisionFrameLoop.VisionRuntimeHealth.HEALTHY);
+        }, ignored -> { });
+        assertEquals(List.of(0L, 15L, 20L), starts);
+    }
+
     private static final TaskCancellationToken ACTIVE = new TaskCancellationToken() {
         @Override public boolean isCancellationRequested() { return false; }
         @Override public void throwIfCancellationRequested() { }
