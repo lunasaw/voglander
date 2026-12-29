@@ -67,6 +67,7 @@ public class JdbcVisionPipelineStatePort implements VisionPipelineStatePort {
                 io.github.lunasaw.voglander.common.enums.vision.VisionStableErrorCodeEnum.NONE);
         }
         machine.acquireLease(command.taskId(), command.fencingToken());
+        machine.sync(before);
         VisionStateMutationResult result = machine.apply(command.taskId(), command.nodeId(), command.stateKey(),
             command.observed(), before.version(), command.fencingToken(), command.transitionKey(),
             command.transitionDigest(), command.eventId(), command.observedAt());

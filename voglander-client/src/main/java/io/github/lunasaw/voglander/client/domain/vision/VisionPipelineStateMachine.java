@@ -26,6 +26,11 @@ public final class VisionPipelineStateMachine {
             VisionPipelineState.unknown(taskId, nodeId, stateKey));
     }
 
+    /** Synchronize a database read before applying a local CAS operation. */
+    public synchronized void sync(VisionPipelineState state) {
+        states.put(new StateKey(state.taskId(), state.nodeId(), state.stateKey()), state);
+    }
+
     /** Apply a valid boolean/UNKNOWN observation with version and fencing CAS. */
     public synchronized VisionStateMutationResult apply(String taskId, String nodeId, String stateKey,
         Boolean observed, long expectedVersion, long fencingToken, String transitionKey, String transitionDigest,
@@ -42,10 +47,6 @@ public final class VisionPipelineStateMachine {
             return new VisionStateMutationResult(VisionStateMutationResult.Status.UNCHANGED, before, null,
                 VisionStableErrorCodeEnum.NONE);
         }
-        if (expectedVersion >= 0 && expectedVersion != before.version()) {
-            return new VisionStateMutationResult(VisionStateMutationResult.Status.REJECTED, before, null,
-                VisionStableErrorCodeEnum.STATE_VERSION_CONFLICT);
-        }
         if (transitionKey != null && !transitionKey.isBlank()) {
             String previousDigest = transitionDigests.get(transitionKey);
             if (previousDigest != null) {
@@ -56,6 +57,10 @@ public final class VisionPipelineStateMachine {
                 return new VisionStateMutationResult(VisionStateMutationResult.Status.DUPLICATE, before, eventId,
                     VisionStableErrorCodeEnum.TRANSITION_DUPLICATE);
             }
+        }
+        if (expectedVersion >= 0 && expectedVersion != before.version()) {
+            return new VisionStateMutationResult(VisionStateMutationResult.Status.REJECTED, before, null,
+                VisionStableErrorCodeEnum.STATE_VERSION_CONFLICT);
         }
         String value = observed == null ? "null" : observed.toString();
         String digest = VisionPipelineState.sha256(value);
