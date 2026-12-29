@@ -78,6 +78,15 @@ import io.github.lunasaw.sip.common.layer.SipLayer;
 })
 public abstract class BaseE2eTest {
 
+    /* Keep the process-wide SIP context alive for the full E2E batch. Spring's
+     * default cache (32 contexts) evicts this context while the other backend
+     * tests run. Eviction invokes SipLayer.destroy(), which clears providers
+     * without stopping the underlying JAIN-SIP sockets, so later rebinds fail
+     * with "ListeningPoint Not Exist" or an occupied port. */
+    static {
+        System.setProperty("spring.test.context.cache.maxSize", "256");
+    }
+
     /**
      * 随机分配的 HTTP 服务器端口，避免并发测试时端口冲突
      * SIP 端口（5060/5061）由 SIP 协议栈统一管理
@@ -99,8 +108,21 @@ public abstract class BaseE2eTest {
     /** Rebind the process-wide SIP providers after another cached context cleared them. */
     @BeforeEach
     void ensureSipListeners() throws Exception {
-        if (SipLayer.getUdpSipProviderMap().isEmpty() || SipLayer.getTcpSipProviderMap().isEmpty()) {
+        // SipLayer stores providers in process-wide registries. A cached Spring
+        // context may have cleared those registries after this context started,
+        // while the ServerStart bean itself remains alive. Probe the configured
+        // endpoint instead of only checking map size, then restore listeners.
+        if (!hasSipListener(5060)) {
             serverStart.run();
+        }
+    }
+
+    private boolean hasSipListener(int port) {
+        try {
+            return SipLayer.getUdpSipProvider("127.0.0.1", port) != null
+                && SipLayer.getTcpSipProvider("127.0.0.1", port) != null;
+        } catch (RuntimeException ignored) {
+            return false;
         }
     }
 
