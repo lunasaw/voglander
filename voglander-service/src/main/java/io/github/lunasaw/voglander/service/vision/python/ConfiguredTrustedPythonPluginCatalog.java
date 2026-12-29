@@ -19,14 +19,29 @@ public final class ConfiguredTrustedPythonPluginCatalog implements TrustedPython
     private static final Pattern SAFE_VALUE = Pattern.compile("[A-Za-z0-9_.-]{1,128}");
     private static final Pattern SHA256 = Pattern.compile("[a-f0-9]{64}");
     private final Optional<TrustedPlugin> plugin;
+    private final VisionPythonRuntimeProperties properties;
+    private final MpsPluginArtifacts artifacts = new MpsPluginArtifacts();
 
     public ConfiguredTrustedPythonPluginCatalog(VisionPythonRuntimeProperties properties) {
+        this.properties = properties;
         this.plugin = build(properties);
     }
 
     @Override
     public Optional<TrustedPlugin> findByInstanceId(String pluginInstanceId) {
-        return plugin.filter(value -> value.pin().pluginInstanceId().equals(pluginInstanceId));
+        return plugin.filter(value -> value.pin().pluginInstanceId().equals(pluginInstanceId))
+            .filter(this::available);
+    }
+
+    private boolean available(TrustedPlugin trusted) {
+        var pin = trusted.pin();
+        if (!pin.profile().equals(properties.getProfile())) return false;
+        // CPU protocol fixtures use synthetic pins without a local model or manifest.
+        if ("py311-cpu".equals(pin.profile())) return "cpu".equals(properties.getAccelerator());
+        return "py311-mps-yolo-pose".equals(pin.profile()) && "mps".equals(properties.getAccelerator())
+            && "lunasaw.yolo-person".equals(pin.pluginId()) && "1.0.0".equals(pin.version())
+            && "yolo-person-default".equals(pin.pluginInstanceId()) && "yolo26n-pose".equals(pin.modelAssetId())
+            && properties.getWorkerCommand().isEmpty() && artifacts.matches(properties, trusted);
     }
 
     private static Optional<TrustedPlugin> build(VisionPythonRuntimeProperties properties) {

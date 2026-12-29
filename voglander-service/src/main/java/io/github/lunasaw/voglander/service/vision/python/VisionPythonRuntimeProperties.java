@@ -22,6 +22,8 @@ public class VisionPythonRuntimeProperties {
     private String bundleSha256 = "";
     private String modelAssetId = "yolo26n-pose";
     private String modelAssetSha256 = "";
+    /** Absolute local manifest required for MPS. Missing or invalid files make the pin unavailable. */
+    private String manifestPath = "";
     private String manifestSha256 = "";
     private Duration workerStartTimeout = Duration.ofSeconds(15);
     private Duration jobTimeout = Duration.ofSeconds(15);
@@ -69,6 +71,8 @@ public class VisionPythonRuntimeProperties {
     public void setModelAssetId(String modelAssetId) { this.modelAssetId = modelAssetId == null ? "" : modelAssetId; }
     public String getModelAssetSha256() { return modelAssetSha256; }
     public void setModelAssetSha256(String modelAssetSha256) { this.modelAssetSha256 = modelAssetSha256 == null ? "" : modelAssetSha256; }
+    public String getManifestPath() { return manifestPath; }
+    public void setManifestPath(String manifestPath) { this.manifestPath = manifestPath == null ? "" : manifestPath; }
     public String getManifestSha256() { return manifestSha256; }
     public void setManifestSha256(String manifestSha256) { this.manifestSha256 = manifestSha256 == null ? "" : manifestSha256; }
     public Duration getWorkerStartTimeout() { return workerStartTimeout; }
