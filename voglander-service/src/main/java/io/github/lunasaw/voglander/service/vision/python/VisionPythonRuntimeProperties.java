@@ -16,6 +16,13 @@ public class VisionPythonRuntimeProperties {
     private String profile = "py311-cpu";
     private String accelerator = "cpu";
     private String modelPath = "";
+    private String pluginId = "lunasaw.yolo-person";
+    private String pluginInstanceId = "yolo-person-default";
+    private String pluginVersion = "1.0.0";
+    private String bundleSha256 = "";
+    private String modelAssetId = "yolo26n-pose";
+    private String modelAssetSha256 = "";
+    private String manifestSha256 = "";
     private Duration workerStartTimeout = Duration.ofSeconds(15);
     private Duration jobTimeout = Duration.ofSeconds(15);
     private int maxConcurrentPerTask = 1;
@@ -50,6 +57,20 @@ public class VisionPythonRuntimeProperties {
     }
     public String getModelPath() { return modelPath; }
     public void setModelPath(String modelPath) { this.modelPath = modelPath == null ? "" : modelPath; }
+    public String getPluginId() { return pluginId; }
+    public void setPluginId(String pluginId) { this.pluginId = pluginId == null ? "" : pluginId; }
+    public String getPluginInstanceId() { return pluginInstanceId; }
+    public void setPluginInstanceId(String pluginInstanceId) { this.pluginInstanceId = pluginInstanceId == null ? "" : pluginInstanceId; }
+    public String getPluginVersion() { return pluginVersion; }
+    public void setPluginVersion(String pluginVersion) { this.pluginVersion = pluginVersion == null ? "" : pluginVersion; }
+    public String getBundleSha256() { return bundleSha256; }
+    public void setBundleSha256(String bundleSha256) { this.bundleSha256 = bundleSha256 == null ? "" : bundleSha256; }
+    public String getModelAssetId() { return modelAssetId; }
+    public void setModelAssetId(String modelAssetId) { this.modelAssetId = modelAssetId == null ? "" : modelAssetId; }
+    public String getModelAssetSha256() { return modelAssetSha256; }
+    public void setModelAssetSha256(String modelAssetSha256) { this.modelAssetSha256 = modelAssetSha256 == null ? "" : modelAssetSha256; }
+    public String getManifestSha256() { return manifestSha256; }
+    public void setManifestSha256(String manifestSha256) { this.manifestSha256 = manifestSha256 == null ? "" : manifestSha256; }
     public Duration getWorkerStartTimeout() { return workerStartTimeout; }
     public void setWorkerStartTimeout(Duration workerStartTimeout) { this.workerStartTimeout = workerStartTimeout; }
     public Duration getJobTimeout() { return jobTimeout; }
