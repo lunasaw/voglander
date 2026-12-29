@@ -143,8 +143,7 @@ def run(mode):
     if report.is_symlink() or report.parent.is_symlink():
         raise ValueError("refusing symlinked Surefire output")
     report.unlink(missing_ok=True)
-    command = ["mvn", "-B", "-ntp", "-pl", "voglander-web", "-am", "-Djacoco.skip=true",
-               "-Dsurefire.failIfNoSpecifiedTests=false", "-Dtest=" + probe + "#" + "+".join(methods),
+    command = [*focused.MAVEN_TEST, "-Dtest=" + probe + "#" + "+".join(methods),
                "-Dgovernance.sqlite.release=" + str(mode == "release").lower(),
                "-Dgovernance.excludedGroups=governance-none",
                "-Dgovernance.locks.strict=" + str(mode == "locks-strict").lower(), "test"]

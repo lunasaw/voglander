@@ -208,7 +208,7 @@ BEHAVIOR = {
     'architecture': {
         'BoundaryArchitectureTest': 'compiledProductionBoundaries multisetIsMonotone mapperJdbcReferenceAndImplicitPredicate distinguishWiringAndCalls serviceBypassAndReverseDependencies',
         'TaskContractDependencyArchitectureTest': 'clientModuleDependsOnlyOnCommon taskContractsContainNoUpwardOrDomainHandlerReferences architectureDocumentsBusinessTaskPlacement',
-        'TechnicalSchedulerArchitectureTest': 'scheduledComponentsMustBeExplicitlyClassifiedOutsideBusinessTaskScope technicalSchedulersRemainEnabledIndependentlyOfBusinessTaskEngine'},
+        'TechnicalSchedulerArchitectureTest': 'scheduledComponentsMustBeExplicitlyClassifiedOutsideBusinessTaskScope technicalSchedulersRemainEnabledIndependentlyOfBusinessTaskEngine monitoringHasOneMaintenanceTriggerPerOperation'},
 }
 
 
@@ -245,8 +245,7 @@ def junit(*groups, reuse=False, strict=False):
                 flags.extend([prefix + 'url=jdbc:sqlite:' + tmp + '/isolated.db?busy_timeout=10000',
                               prefix + 'driver-class-name=org.sqlite.JDBC'])
             selection = 'DeviceManagerTemplateTest' if groups == ('templates',) else ','.join(methods)
-            run('mvn', '-B', '-ntp', '-pl', 'voglander-web', '-am', '-Djacoco.skip=true',
-                '-Dsurefire.failIfNoSpecifiedTests=false', '-Dtest=' + selection,
+            run(*focused.MAVEN_TEST, '-Dtest=' + selection,
                 *flags, '-Dgovernance.lifecycle.strict=' + str(strict).lower(), 'test', env=os.environ | env)
     original = focused.REPORTS
     try:
@@ -277,8 +276,11 @@ def guard(base, files):
     production = {f for f in files if '/src/main/' in f or f.startswith('sql/')}
     policies = {f for f in files if (f.startswith('scripts/governance/') or f in {
                     '.github/workflows/backend-regression.yml', '.github/workflows/maven-build.yml',
+                    'generate-coverage-report.sh',
                     'scripts/backend-regression/scope.py', 'scripts/backend-regression/focused.py',
-                    'scripts/backend-regression/coverage.py', 'scripts/backend-regression/test_scope.py'}
+                    'scripts/backend-regression/coverage.py', 'scripts/backend-regression/test_scope.py',
+                    'scripts/backend-regression/prepare_sip.py', 'scripts/backend-regression/inventory.py',
+                    'scripts/backend-regression/summary.py', 'scripts/backend-regression/test_gates.py'}
                 or '/architecture/' in f and '/src/test/' in f
                 or '/governance/' in f and '/src/test/' in f
                 or f.endswith(('SqliteProtectionTest.java','LockProtectionTest.java')))}
