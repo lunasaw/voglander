@@ -1,10 +1,24 @@
-"""Offline checks for the SDK that supplies the cascade APIs in backend CI."""
+"""Offline checks for the SDK and the replay gates used by backend CI."""
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
 import prepare_sip
+import test_gates
+
+
+class RegressionRoutes(unittest.TestCase):
+    def test_reviewed_http_inventory(self):
+        for method in ('test_disjoint_route_sets',
+                       'test_both_profiles_register_zlm_and_monitoring_and_reject_route_substitution',
+                       'test_mixed_missing_or_duplicate_routes',
+                       'test_extension_and_probe_routes_cannot_be_substituted'):
+            with self.subTest(method=method):
+                result = test_gates.DeviceExportEvidence(method).run()
+                self.assertEqual(result.testsRun, 1)
+                self.assertFalse(result.skipped or result.expectedFailures)
+                self.assertTrue(result.wasSuccessful(), result.errors + result.failures)
 
 
 class SipSdk(unittest.TestCase):

@@ -67,6 +67,16 @@ class GateTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'FLOW-01'):
                 gate.evidence(record, sha)
 
+    def test_sdk_and_route_checkers_require_independent_review(self):
+        base = gate.git('rev-parse', 'HEAD')
+        for script in ('prepare_sip.py', 'inventory.py', 'summary.py', 'test_gates.py'):
+            checker = 'scripts/backend-regression/' + script
+            with self.subTest(checker=checker):
+                gate.guard(base, {checker})
+                for production in ('pom.xml', 'voglander-web/src/main/java/Example.java', 'sql/upgrade.sql'):
+                    with self.assertRaisesRegex(ValueError, 'FLOW-01'):
+                        gate.guard(base, {checker, production})
+
     def test_reports(self):
         report = self.root / 'TEST-Example.xml'
         record = self.root / 'selection'

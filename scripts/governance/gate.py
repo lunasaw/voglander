@@ -277,7 +277,9 @@ def guard(base, files):
     policies = {f for f in files if (f.startswith('scripts/governance/') or f in {
                     '.github/workflows/backend-regression.yml', '.github/workflows/maven-build.yml',
                     'scripts/backend-regression/scope.py', 'scripts/backend-regression/focused.py',
-                    'scripts/backend-regression/coverage.py', 'scripts/backend-regression/test_scope.py'}
+                    'scripts/backend-regression/coverage.py', 'scripts/backend-regression/test_scope.py',
+                    'scripts/backend-regression/prepare_sip.py', 'scripts/backend-regression/inventory.py',
+                    'scripts/backend-regression/summary.py', 'scripts/backend-regression/test_gates.py'}
                 or '/architecture/' in f and '/src/test/' in f
                 or '/governance/' in f and '/src/test/' in f
                 or f.endswith(('SqliteProtectionTest.java','LockProtectionTest.java')))}
