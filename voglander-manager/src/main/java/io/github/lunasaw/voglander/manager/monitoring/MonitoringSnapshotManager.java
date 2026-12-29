@@ -44,6 +44,8 @@ public class MonitoringSnapshotManager {
         row.setState(sample.state().name());
         row.setObservedAt(sample.observedAt());
         row.setWrittenAt(sample.writtenAt());
+        // writtenAt is a compatibility field. The active table persists created_at instead.
+        row.setCreatedAt(sample.writtenAt());
         row.setSource(sample.source());
         row.setScope("SYSTEM");
         row.setDimensions(JSON.toJSONString(Map.of("scope", "SYSTEM")));

@@ -85,6 +85,7 @@ class MonitoringServiceImplTest {
         assertEquals("FRESH", event.getState());
         assertEquals(CLOCK.millis(), event.getObservedAt());
         assertEquals(LocalDateTime.now(CLOCK), event.getWrittenAt());
+        rows.forEach(row -> assertEquals(LocalDateTime.now(CLOCK), row.getCreatedAt()));
         assertEquals("SYSTEM", event.getScope());
         assertEquals("event", event.getSource());
     }
