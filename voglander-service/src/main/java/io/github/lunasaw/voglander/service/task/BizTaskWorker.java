@@ -21,6 +21,7 @@ import io.github.lunasaw.voglander.common.enums.task.TaskModeEnum;
 import io.github.lunasaw.voglander.common.enums.task.TaskEventTypeEnum;
 import io.github.lunasaw.voglander.common.enums.task.TaskExecutionStateEnum;
 import io.github.lunasaw.voglander.common.enums.task.TaskStateEnum;
+import io.github.lunasaw.voglander.common.enums.vision.VisionStableErrorCode;
 import io.github.lunasaw.voglander.common.exception.ServiceException;
 import io.github.lunasaw.voglander.common.exception.ServiceExceptionEnum;
 import io.github.lunasaw.voglander.manager.domaon.dto.task.BizTaskDTO;
@@ -194,15 +195,21 @@ final class BizTaskWorker implements BusinessTaskExecutionWorker {
             result = handler.execute(context, TaskPayloadValidator.copyOf(task.getPayload()));
         } catch (Exception exception) {
             Duration duration = Duration.ofNanos(System.nanoTime() - started);
-            if (ClaimedCancellationToken.isImageCancellation(context, exception)) {
+            if (ClaimedCancellationToken.isCancellableTaskCancellation(context, exception)) {
                 // Recheck ownership and lease in each fresh transaction. Never replay a capture or classify a lost claim.
-                TaskWriteContention.retry(() -> completionManager.completeImageCancellation(execution, workerNode,
+                TaskWriteContention.retry(() -> completionManager.completeCancellableCancellation(execution, workerNode,
                     LocalDateTime.now(clock)));
                 observeAttempt(task.getTaskType(), duration, false);
                 return;
             }
             TaskAttemptContext attemptContext = attemptContext(execution);
             RetryDecision decision = TaskRetryDecisionNormalizer.normalize(handler, exception, attemptContext);
+            if ("VISION_PIPELINE".equals(task.getTaskType())
+                && VisionStableErrorCode.VISION_FENCING_TOKEN_STALE.name().equals(decision.failureCode())) {
+                // This worker no longer owns any write, including progress and completion. Let
+                // the lease scanner decide whether to resume the saved frame on another attempt.
+                return;
+            }
             LocalDateTime retryAt = retryPlanner.nextAttemptTime(decision, attemptContext, LocalDateTime.now(clock));
             if (retryAt != null) {
                 boolean retryScheduled = TaskWriteContention.retry(() -> executionManager.markRetryWait(
@@ -269,7 +276,8 @@ final class BizTaskWorker implements BusinessTaskExecutionWorker {
     }
 
     private ClaimedTaskContext context(BizTaskExecutionDTO execution, BizTaskDTO task, LongTaskHandler handler) {
-        boolean cancellableImage = ImageConstant.TASK_TYPE_IMAGE_COLLECTION.equals(task.getTaskType())
+        boolean cancellableImage = (ImageConstant.TASK_TYPE_IMAGE_COLLECTION.equals(task.getTaskType())
+            || "VISION_PIPELINE".equals(task.getTaskType()))
             && (TaskModeEnum.ONCE.name().equals(task.getTaskMode()) || TaskModeEnum.FIXED_RATE.name().equals(task.getTaskMode()));
         TaskAttemptContext attemptContext = attemptContext(execution);
         LocalDateTime lastPersistedAt = execution.getUpdateTime() == null
@@ -282,7 +290,12 @@ final class BizTaskWorker implements BusinessTaskExecutionWorker {
             attemptContext.attempt(), progressValue(execution.getProgressCurrent()), progressValue(execution.getProgressTotal()),
             progressValue(execution.getProgressRevision()), clock, reporter,
             () -> heartbeat(execution.getExecutionId(), execution.getClaimToken()),
-            new ClaimedCancellationToken(() -> isCancellationRequested(execution.getTaskId(), handler), cancellableImage));
+            new ClaimedCancellationToken(() -> isCancellationRequested(execution.getTaskId(), handler), cancellableImage),
+            execution.getScheduleVersion() == null ? 1 : execution.getScheduleVersion(), leaseSeconds, () -> {
+                if (!handler.capabilities().supportsPause()) return false;
+                var current = bizTaskManager.getForExecution(execution.getTaskId());
+                return current != null && TaskStateEnum.PAUSED.name().equals(current.getState());
+            });
     }
 
     private TaskAttemptContext attemptContext(BizTaskExecutionDTO execution) {

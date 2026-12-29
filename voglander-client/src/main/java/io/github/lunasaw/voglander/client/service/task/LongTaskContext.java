@@ -24,4 +24,19 @@ public interface LongTaskContext {
 
     /** Renews the active lease and returns {@code false} when this worker no longer owns the claim. */
     boolean heartbeat();
+
+    /** Internal lease facts used by domain handlers that perform fenced writes. */
+    default String claimToken() { return executionId(); }
+
+    /** Schedule generation captured by the durable task execution. */
+    default long scheduleVersion() { return 1L; }
+
+    /** Committed progress at claim time. Retries must continue from this value. */
+    default long initialProgress() { return 0L; }
+
+    /** Pausing prevents new work, without interrupting a frame that is already running. */
+    default boolean isPaused() { return false; }
+
+    /** Maximum wait between lease checks during idle time. */
+    default java.time.Duration leaseRefreshInterval() { return java.time.Duration.ofSeconds(5); }
 }

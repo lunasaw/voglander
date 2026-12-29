@@ -38,4 +38,8 @@ public final class ClaimedCancellationToken implements TaskCancellationToken {
         return failure != null && context instanceof ClaimedTaskContext
             && context.cancellationToken() instanceof ClaimedCancellationToken token && failure == token.signal;
     }
+
+    public static boolean isCancellableTaskCancellation(LongTaskContext context, Throwable failure) {
+        return isImageCancellation(context, failure);
+    }
 }

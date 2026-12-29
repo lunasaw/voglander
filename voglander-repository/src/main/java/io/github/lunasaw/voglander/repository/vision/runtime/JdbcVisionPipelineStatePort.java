@@ -1,10 +1,13 @@
 package io.github.lunasaw.voglander.repository.vision.runtime;
 
+import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+
+import io.github.lunasaw.voglander.common.enums.vision.VisionStableErrorCodeEnum;
+import io.github.lunasaw.voglander.repository.mapper.vision.VisionPipelineTaskMapper;
 import java.util.UUID;
 
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.dao.DataAccessException;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,18 +17,22 @@ import io.github.lunasaw.voglander.client.domain.vision.VisionPipelineStatePort;
 import io.github.lunasaw.voglander.client.domain.vision.VisionStateMutationCommand;
 import io.github.lunasaw.voglander.client.domain.vision.VisionStateMutationResult;
 import io.github.lunasaw.voglander.client.domain.vision.VisionPipelineStateMachine;
+import io.github.lunasaw.voglander.client.domain.vision.VisionPipelineRuntimeContext;
 import io.github.lunasaw.voglander.repository.entity.vision.VisionPipelineStateDO;
 import io.github.lunasaw.voglander.repository.mapper.vision.VisionPipelineStateMapper;
+import com.alibaba.fastjson2.JSON;
 
 /** SQLite/MySQL/PostgreSQL provider for the state CAS boundary. Event sinks can join the same transaction. */
 @Repository
-@ConditionalOnProperty(name = "voglander.vision.enabled", havingValue = "true")
+@ConditionalOnExpression("${voglander.vision-runtime.enabled:false} || ${voglander.vision.enabled:false}")
 public class JdbcVisionPipelineStatePort implements VisionPipelineStatePort {
     private final VisionPipelineStateMapper mapper;
     private final JdbcTemplate jdbc;
-    private final VisionPipelineStateMachine machine = new VisionPipelineStateMachine();
+    private final VisionPipelineTaskMapper tasks;
 
-    public JdbcVisionPipelineStatePort(VisionPipelineStateMapper mapper, JdbcTemplate jdbc) {
+    public JdbcVisionPipelineStatePort(VisionPipelineStateMapper mapper, JdbcTemplate jdbc,
+        VisionPipelineTaskMapper tasks) {
+        this.tasks = tasks;
         this.mapper = mapper;
         this.jdbc = jdbc;
     }
@@ -38,17 +45,28 @@ public class JdbcVisionPipelineStatePort implements VisionPipelineStatePort {
 
     @Override
     @Transactional
-    public synchronized VisionStateMutationResult mutate(VisionStateMutationCommand command) {
+    public VisionStateMutationResult mutate(VisionStateMutationCommand command,
+        VisionPipelineRuntimeContext context) {
+        if (context == null) throw new IllegalArgumentException("a live vision claim is required");
+        if (context.attempt() != command.fencingToken() || context.attempt() > Integer.MAX_VALUE) {
+            return rejected(current(command.taskId(), command.nodeId(), command.stateKey()),
+                VisionStableErrorCodeEnum.STALE_FENCING_TOKEN);
+        }
+        // Take the same database lock as takeover and checkpoint writes, even before the first state row exists.
+        // The worker's observation timestamp cannot authorize a write after lease expiry.
+        LocalDateTime now = LocalDateTime.now();
+        if (tasks.lockOwned(command.taskId(), context.executionId(), context.claimToken(), (int) context.attempt(),
+            context.scheduleVersion(), now) != 1) {
+            return rejected(current(command.taskId(), command.nodeId(), command.stateKey()), VisionStableErrorCodeEnum.LEASE_EXPIRED);
+        }
+        if (!tasks.hasAccess(command.taskId())) {
+            return rejected(current(command.taskId(), command.nodeId(), command.stateKey()), VisionStableErrorCodeEnum.TASK_BLOCKED);
+        }
         VisionPipelineStateDO row = mapper.selectByIdentity(command.taskId(), command.nodeId(), command.stateKey());
         VisionPipelineState before = row == null ? VisionPipelineState.unknown(command.taskId(), command.nodeId(), command.stateKey()) : toModel(row);
-        // A state row is authoritative for the current fence. A missing row is created only by its first owner.
         if (row != null && command.fencingToken() < row.getFencingToken()) {
             return new VisionStateMutationResult(VisionStateMutationResult.Status.REJECTED, before, null,
-                io.github.lunasaw.voglander.common.enums.vision.VisionStableErrorCodeEnum.STALE_FENCING_TOKEN);
-        }
-        if (command.expectedVersion() >= 0 && command.expectedVersion() != before.version()) {
-            return new VisionStateMutationResult(VisionStateMutationResult.Status.REJECTED, before, null,
-                io.github.lunasaw.voglander.common.enums.vision.VisionStableErrorCodeEnum.STATE_VERSION_CONFLICT);
+                VisionStableErrorCodeEnum.STALE_FENCING_TOKEN);
         }
         if (command.transitionKey() != null && !command.transitionKey().isBlank()) {
             var existing = jdbc.query("SELECT transition_digest,event_id FROM tb_vision_pipeline_transition WHERE transition_key=?",
@@ -56,16 +74,25 @@ public class JdbcVisionPipelineStatePort implements VisionPipelineStatePort {
             if (!existing.isEmpty()) {
                 var row0 = existing.get(0);
                 var code = row0[0].equals(command.transitionDigest())
-                    ? io.github.lunasaw.voglander.common.enums.vision.VisionStableErrorCodeEnum.TRANSITION_DUPLICATE
-                    : io.github.lunasaw.voglander.common.enums.vision.VisionStableErrorCodeEnum.TRANSITION_DIGEST_CONFLICT;
-                return new VisionStateMutationResult(code == io.github.lunasaw.voglander.common.enums.vision.VisionStableErrorCodeEnum.TRANSITION_DUPLICATE
+                    ? VisionStableErrorCodeEnum.TRANSITION_DUPLICATE
+                    : VisionStableErrorCodeEnum.TRANSITION_DIGEST_CONFLICT;
+                return new VisionStateMutationResult(code == VisionStableErrorCodeEnum.TRANSITION_DUPLICATE
                     ? VisionStateMutationResult.Status.DUPLICATE : VisionStateMutationResult.Status.REJECTED, before, row0[1], code);
             }
         }
         if (command.observed() == null) {
             return new VisionStateMutationResult(VisionStateMutationResult.Status.UNCHANGED, before, null,
-                io.github.lunasaw.voglander.common.enums.vision.VisionStableErrorCodeEnum.NONE);
+                VisionStableErrorCodeEnum.NONE);
         }
+        if (command.expectedVersion() >= 0 && command.expectedVersion() != before.version()) {
+            return rejected(before, VisionStableErrorCodeEnum.STATE_VERSION_CONFLICT);
+        }
+        if (!validateAsset(command, context.frameId(), now)) {
+            return rejected(before, VisionStableErrorCodeEnum.ASSET_NOT_READY);
+        }
+        // Only committed rows may participate in idempotency. A rolled-back
+        // outbox insert must leave no transition digest in a singleton cache.
+        VisionPipelineStateMachine machine = new VisionPipelineStateMachine();
         machine.acquireLease(command.taskId(), command.fencingToken());
         machine.sync(before);
         VisionStateMutationResult result = machine.apply(command.taskId(), command.nodeId(), command.stateKey(),
@@ -73,10 +100,10 @@ public class JdbcVisionPipelineStatePort implements VisionPipelineStatePort {
             command.transitionDigest(), command.eventId(), command.observedAt());
         if (!result.accepted() || result.status() == VisionStateMutationResult.Status.DUPLICATE) return result;
         if (result.status() == VisionStateMutationResult.Status.UNCHANGED) {
-            if (command.transitionKey() != null && !command.transitionKey().isBlank()) {
-                jdbc.update("INSERT INTO tb_vision_pipeline_transition(transition_key,transition_digest,event_id,task_id,fencing_token,created_at) VALUES(?,?,?,?,?,?)",
-                    command.transitionKey(), command.transitionDigest(), command.eventId(), command.taskId(),
-                    command.fencingToken(), command.observedAt().toString());
+            int observed = mapper.touchCas(before.taskId(), before.nodeId(), before.stateKey(), before.version(),
+                command.fencingToken(), command.observedAt().atZone(ZoneOffset.UTC).toLocalDateTime());
+            if (observed != 1) {
+                return rejected(before, VisionStableErrorCodeEnum.STATE_VERSION_CONFLICT);
             }
             return result;
         }
@@ -88,26 +115,89 @@ public class JdbcVisionPipelineStatePort implements VisionPipelineStatePort {
         target.setLastObservedAt(next.lastObservedAt().atZone(ZoneOffset.UTC).toLocalDateTime());
         target.setLastTransitionAt(next.lastTransitionAt() == null ? null : next.lastTransitionAt().atZone(ZoneOffset.UTC).toLocalDateTime());
         target.setLastEventId(next.lastEventId()); target.setFencingToken(command.fencingToken());
-        target.setVersion(next.version()); target.setUpdateTime(next.lastObservedAt().atZone(ZoneOffset.UTC).toLocalDateTime());
+        // updateCas expects the old version in its WHERE predicate. The new version
+        // is written by SQL as version+1, while inserts use the first version.
+        target.setVersion(row == null ? next.version() : before.version());
+        target.setUpdateTime(next.lastObservedAt().atZone(ZoneOffset.UTC).toLocalDateTime());
         int changed = row == null ? mapper.insert(target) : mapper.updateCas(target);
         if (changed == 0) {
             return new VisionStateMutationResult(VisionStateMutationResult.Status.REJECTED, before, null,
-                io.github.lunasaw.voglander.common.enums.vision.VisionStableErrorCodeEnum.STATE_VERSION_CONFLICT);
+                VisionStableErrorCodeEnum.STATE_VERSION_CONFLICT);
+        }
+        if (result.status() == VisionStateMutationResult.Status.CHANGED) {
+            appendEventAndRetention(command, context, before);
         }
         if (command.transitionKey() != null && !command.transitionKey().isBlank()) {
-            try {
-                jdbc.update("INSERT INTO tb_vision_pipeline_transition(transition_key,transition_digest,event_id,task_id,fencing_token,created_at) VALUES(?,?,?,?,?,?)",
-                    command.transitionKey(), command.transitionDigest(), command.eventId(), command.taskId(),
-                    command.fencingToken(), command.observedAt().toString());
-            } catch (DataAccessException duplicate) {
-                var existing = jdbc.query("SELECT transition_digest,event_id FROM tb_vision_pipeline_transition WHERE transition_key=?",
-                    (rs, index) -> new String[] {rs.getString(1), rs.getString(2)}, command.transitionKey());
-                if (!existing.isEmpty() && !existing.get(0)[0].equals(command.transitionDigest())) {
-                    throw new IllegalStateException("transition digest conflict", duplicate);
-                }
-            }
+            jdbc.update("INSERT INTO tb_vision_pipeline_transition(transition_key,transition_digest,event_id,task_id,fencing_token,created_at) VALUES(?,?,?,?,?,?)",
+                command.transitionKey(), command.transitionDigest(), command.eventId(), command.taskId(),
+                command.fencingToken(), command.observedAt().atZone(ZoneOffset.UTC).toLocalDateTime());
         }
         return result;
+    }
+
+    private VisionStateMutationResult rejected(VisionPipelineState before,
+        VisionStableErrorCodeEnum code) {
+        return new VisionStateMutationResult(VisionStateMutationResult.Status.REJECTED, before, null, code);
+    }
+
+    private boolean validateAsset(VisionStateMutationCommand command, String frameId, LocalDateTime now) {
+        if (command.imageAssetRef() == null || command.imageAssetRef().isBlank()) return false;
+        // Lock the asset and invalidate any stale TTL candidate before committing event evidence.
+        // The retention request, state and outbox participate in this same transaction.
+        return jdbc.update("""
+            UPDATE tb_image_asset SET version=version+1
+            WHERE asset_id=? AND status='AVAILABLE' AND owner_type='VISION_PIPELINE' AND owner_id=?
+              AND (expires_at IS NULL OR expires_at > ?)
+              AND EXISTS (SELECT 1 FROM tb_image_asset_source s
+                WHERE s.asset_id=tb_image_asset.asset_id AND s.source_type='VISION_FRAME'
+                  AND s.source_task_id=tb_image_asset.owner_id AND s.source_entity_id=?)
+            """, command.imageAssetRef(), command.taskId(),
+            now, frameId) == 1;
+    }
+
+    private void appendEventAndRetention(VisionStateMutationCommand command, VisionPipelineRuntimeContext context,
+        VisionPipelineState before) {
+        if (command.eventId() == null || command.eventId().isBlank()) {
+            throw new IllegalArgumentException("event id is required for a transition");
+        }
+        var payload = new java.util.LinkedHashMap<String, Object>();
+        payload.put("eventType", "voglander.person.presence.changed.v1");
+        payload.put("displayName", "人员状态变化");
+        payload.put("taskId", command.taskId());
+        payload.put("transitionKey", command.transitionKey());
+        payload.put("imageAssetRef", command.imageAssetRef());
+        payload.put("observedAt", command.observedAt().toString());
+        payload.put("transition", java.util.Map.of("from", Boolean.valueOf("true".equals(before.valueJson())),
+            "to", command.observed()));
+        payload.put("state", java.util.Map.of("code", command.observed() ? "PERSON_PRESENT" : "PERSON_ABSENT",
+            "label", command.observed() ? "有人" : "无人", "value", command.observed()));
+        payload.put("data", java.util.Map.of("hasPerson", command.observed()));
+        payload.put("evidence", java.util.Map.of("imageAssetRef", command.imageAssetRef()));
+        String canonical = JSON.toJSONString(payload);
+        jdbc.update("UPDATE tb_vision_plugin_event_sequence SET event_cursor=event_cursor+1 WHERE counter_id=1");
+        Long cursor = jdbc.queryForObject("SELECT event_cursor FROM tb_vision_plugin_event_sequence WHERE counter_id=1", Long.class);
+        if (cursor == null) throw new IllegalStateException("missing vision event sequence");
+        jdbc.update("""
+            INSERT INTO tb_vision_plugin_event(event_cursor,site_key,execution_id,task_id,detector,event_id,
+              accepted_attempt,accepted_at_ms,payload_sha256,canonical_payload) VALUES(?,?,?,?,?,?,?,?,?,?)
+            """, cursor, context.siteKey(), context.executionId(), command.taskId(), command.nodeId(), command.eventId(),
+            context.attempt(), context.now().toEpochMilli(), VisionPipelineState.sha256(canonical), canonical);
+        jdbc.update("INSERT INTO tb_vision_plugin_event_outbox(event_cursor,site_key) VALUES(?,?)",
+            cursor, context.siteKey());
+        jdbc.update("""
+            INSERT INTO tb_vision_pipeline_outbox_delivery(event_cursor,status,attempt_count,next_retry_at,last_error,update_time)
+            VALUES(?, 'PENDING', 0, NULL, NULL, ?)
+            """, cursor, localTime(context.now()));
+        jdbc.update("""
+            INSERT INTO tb_vision_asset_retention_request(request_id,asset_id,event_id,task_id,requested_policy,
+              grace_until,status,attempt_count,next_retry_at,last_error,fencing_token,version,update_time)
+            VALUES(?,?,?,?,? ,?, 'PENDING',0,NULL,NULL,?,0,?)
+            """, "vr_" + command.eventId(), command.imageAssetRef(), command.eventId(), command.taskId(),
+            "EVENT_EVIDENCE", localTime(context.now().plusSeconds(900)), command.fencingToken(), localTime(context.now()));
+    }
+
+    private static LocalDateTime localTime(java.time.Instant instant) {
+        return LocalDateTime.ofInstant(instant, java.time.ZoneId.systemDefault());
     }
 
     private static VisionPipelineState toModel(VisionPipelineStateDO row) {

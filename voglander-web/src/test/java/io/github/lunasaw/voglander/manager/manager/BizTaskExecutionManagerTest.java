@@ -260,6 +260,24 @@ class BizTaskExecutionManagerTest extends BaseTest {
     }
 
     @Test
+    @DisplayName("进度写入需同时匹配任务、执行和当前令牌")
+    void updateProgress_shouldLeaveBothRowsUntouchedOnOwnerMismatch() {
+        String suffix = suffix();
+        LocalDateTime now = LocalDateTime.now().withNano(0);
+        String taskId = "btask_progress_owner_" + suffix;
+        String executionId = "bexec_progress_owner_" + suffix;
+        saveTask(task(taskId, "OWNER_PROGRESS_" + suffix));
+        saveClaimedExecution(executionId, taskId, now, "claim-progress-owner");
+
+        assertThrows(IllegalArgumentException.class, () -> bizTaskExecutionManager.updateProgress(
+            progress("btask_wrong_" + suffix, executionId, "claim-progress-owner", 2, 0, 2, "mismatch", now)));
+        assertFalse(bizTaskExecutionManager.updateProgress(
+            progress(taskId, executionId, "claim-stale", 2, 0, 2, "stale", now)));
+        assertEquals(0L, find(executionId).getProgressRevision());
+        assertEquals(0L, findTask(taskId).getProgressRevision());
+    }
+
+    @Test
     @DisplayName("进度 revision 倒退应被拒绝且不覆盖已持久化进度")
     void updateProgress_shouldRejectStaleRevision() {
         String suffix = suffix();

@@ -1,18 +1,23 @@
 package io.github.lunasaw.voglander.client.vision;
 
 import java.time.Instant;
-import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Pattern;
 
 /** Platform-owned envelope passed to a node. Sensitive infrastructure facts are intentionally absent. */
 public record VisionNodeExecutionContext(String taskId, String executionId, int attempt, String frameId,
                                          Instant observedAt, Source source, Orchestration orchestration,
-                                         long fencingToken, Set<String> capabilities) {
+                                         long fencingToken, Set<String> capabilities, int frameTtlSeconds) {
     private static final Pattern ID = Pattern.compile("[A-Za-z0-9_-]{1,128}");
+
+    public VisionNodeExecutionContext(String taskId, String executionId, int attempt, String frameId,
+        Instant observedAt, Source source, Orchestration orchestration, long fencingToken, Set<String> capabilities) {
+        this(taskId, executionId, attempt, frameId, observedAt, source, orchestration, fencingToken, capabilities, 900);
+    }
+
     public VisionNodeExecutionContext {
         if (!id(taskId) || !id(executionId) || !id(frameId) || attempt < 1 || observedAt == null
-            || source == null || orchestration == null || fencingToken < 1 || capabilities == null) {
+            || source == null || orchestration == null || fencingToken < 1 || capabilities == null || frameTtlSeconds < 1) {
             throw new IllegalArgumentException("Invalid vision node context");
         }
         capabilities = Set.copyOf(capabilities);

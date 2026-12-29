@@ -4,5 +4,5 @@ package io.github.lunasaw.voglander.client.domain.vision;
 public interface VisionPipelineStatePort {
     VisionPipelineState current(String taskId, String nodeId, String stateKey);
 
-    VisionStateMutationResult mutate(VisionStateMutationCommand command);
+    VisionStateMutationResult mutate(VisionStateMutationCommand command, VisionPipelineRuntimeContext context);
 }

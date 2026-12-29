@@ -29,6 +29,23 @@ class ClaimedTaskContextTest {
     private List<BizTaskProgressDTO> reports;
     private Clock clock;
 
+    @Test
+    void exposesPersistedProgressAndScheduleGenerationForAResumedClaim() {
+        AtomicBoolean paused = new AtomicBoolean(true);
+        ClaimedTaskContext context = new ClaimedTaskContext("task", "exec", "claim", 2, 12, 0, 7,
+            clock, reports::add, () -> true, new ClaimedCancellationToken(() -> false, true),
+            4, 9, paused::get);
+        assertEquals(4, context.scheduleVersion());
+        assertEquals(12, context.initialProgress());
+        assertEquals(java.time.Duration.ofSeconds(3), context.leaseRefreshInterval());
+        assertTrue(context.isPaused());
+        paused.set(false);
+        assertFalse(context.isPaused());
+        context.reportProgress(context.initialProgress() + 1, 0, "resumed");
+        assertEquals(13, reports.get(0).getCurrent());
+        assertEquals(12, context.initialProgress());
+    }
+
     @BeforeEach
     void setUp() {
         reports = new ArrayList<BizTaskProgressDTO>();

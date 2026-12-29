@@ -29,7 +29,8 @@ public interface BizTaskExecutionMapper extends BaseMapper<BizTaskExecutionDO> {
         @Param("heartbeatAt") LocalDateTime heartbeatAt, @Param("leaseUntil") LocalDateTime leaseUntil);
     int updateProgress(@Param("executionId") String executionId, @Param("claimToken") String claimToken,
         @Param("current") long current, @Param("total") long total, @Param("message") String message,
-        @Param("revision") long revision, @Param("updateTime") LocalDateTime updateTime);
+        @Param("revision") long revision, @Param("updateTime") LocalDateTime updateTime,
+        @Param("taskId") String taskId);
     int transitionState(@Param("executionId") String executionId, @Param("version") int version,
         @Param("fromStates") List<String> fromStates, @Param("toState") String toState,
         @Param("updateTime") LocalDateTime updateTime);
@@ -45,6 +46,8 @@ public interface BizTaskExecutionMapper extends BaseMapper<BizTaskExecutionDO> {
         @Param("finishedAt") LocalDateTime finishedAt, @Param("failureCode") String failureCode,
         @Param("failureMessage") String failureMessage, @Param("updateTime") LocalDateTime updateTime);
     int cancelClaimedImage(@Param("execution") BizTaskExecutionDO execution,
+        @Param("taskVersion") int taskVersion, @Param("now") LocalDateTime now);
+    int cancelClaimedVision(@Param("execution") BizTaskExecutionDO execution,
         @Param("taskVersion") int taskVersion, @Param("now") LocalDateTime now);
     int markTerminal(@Param("executionId") String executionId, @Param("claimToken") String claimToken,
         @Param("terminalState") String terminalState, @Param("finishedAt") LocalDateTime finishedAt,

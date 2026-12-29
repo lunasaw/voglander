@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="io.github.lunasaw.voglander.repository.mapper.vision.VisionAssetRetentionRequestMapper">
+	<!-- Runtime request times are local ISO text on all three dialects. -->
+	<select id="selectDue" resultType="io.github.lunasaw.voglander.repository.mapper.vision.VisionAssetRetentionRequestMapper$DueRequest">
+		SELECT request_id, version, attempt_count,
+			CASE WHEN REPLACE(grace_until, ' ', 'T') &lt;= #{now} THEN 1 ELSE 0 END AS grace_expired
+		FROM tb_vision_asset_retention_request
+		WHERE (status = 'PENDING' OR (status = 'PROCESSING' AND REPLACE(update_time, ' ', 'T') &lt;= #{staleBefore}))
+		  AND (next_retry_at IS NULL OR REPLACE(next_retry_at, ' ', 'T') &lt;= #{now})
+		ORDER BY update_time, request_id LIMIT #{limit}
+	</select>
+
+	<update id="claimRequest">
+		UPDATE tb_vision_asset_retention_request
+		SET status = 'PROCESSING', version = version + 1, update_time = #{now}
+		WHERE request_id = #{id} AND version = #{version} AND status IN ('PENDING', 'PROCESSING')
+	</update>
+
+	<sql id="ownedFrame">
+		owner_type = 'VISION_PIPELINE' AND owner_id &lt;&gt; ''
+		AND EXISTS (
+			SELECT 1 FROM tb_image_asset_source s
+			WHERE s.asset_id = tb_image_asset.asset_id AND s.source_type = 'VISION_FRAME'
+			  AND s.source_task_id = tb_image_asset.owner_id
+		)
+	</sql>
+
+	<update id="promoteEvidence">
+		UPDATE tb_image_asset
+		SET retention_policy = 'EVENT_EVIDENCE', expires_at = NULL, version = version + 1, update_time = #{now}
+		WHERE status = 'AVAILABLE' AND retention_policy IN ('FRAME', 'EVENT_EVIDENCE')
+		  AND <include refid="ownedFrame"/>
+		  AND (asset_id, owner_id) IN (
+			SELECT asset_id, task_id FROM tb_vision_asset_retention_request
+			WHERE request_id = #{id} AND status = 'PROCESSING' AND requested_policy = 'EVENT_EVIDENCE'
+			  AND fencing_token &gt; 0
+		  )
+	</update>
+
+	<update id="completeRequest">
+		UPDATE tb_vision_asset_retention_request
+		SET status = 'SUCCEEDED', attempt_count = attempt_count + 1, next_retry_at = NULL, last_error = NULL,
+			version = version + 1, update_time = #{now}
+		WHERE request_id = #{id} AND version = #{version} AND status = 'PROCESSING'
+	</update>
+
+	<update id="failRequest">
+		UPDATE tb_vision_asset_retention_request
+		SET status = #{status}, attempt_count = attempt_count + 1, next_retry_at = #{retryAt},
+			last_error = 'VISION_ASSET_RETENTION_FAILED', version = version + 1, update_time = #{now}
+		WHERE request_id = #{id} AND version = #{version} AND status IN ('PENDING', 'PROCESSING')
+	</update>
+
+	<!-- Keep a request protected even after grace until the worker resolves it.
+	     Recheck every predicate at claim time, including requests committed after the scan. -->
+	<sql id="expiredFrame">
+		<include refid="ownedFrame"/>
+		AND retention_policy = 'FRAME'
+		AND storage_provider = #{window.provider}
+		AND (storage_node_id IS NULL OR storage_node_id = '' OR storage_node_id = #{window.node})
+		<choose>
+			<when test="window.provider == 'LOCAL'">AND (storage_bucket IS NULL OR storage_bucket = '')</when>
+			<otherwise>AND storage_bucket = #{window.bucket} AND storage_bucket &lt;&gt; ''</otherwise>
+		</choose>
+		AND NOT EXISTS (SELECT 1 FROM tb_vision_asset_retention_request r WHERE r.asset_id = tb_image_asset.asset_id)
+		AND <include refid="expiresAt"/> &lt;= #{window.now}
+		AND (status = 'AVAILABLE' OR (
+			delete_reason = 'EXPIRED'
+			AND ((status = 'DELETE_FAILED' AND failure_code IN ('VISION_FRAME_TTL_DELETE_FAILED', 'VISION_FRAME_TTL_DELETE_RETRY_FAILED')
+			      AND <include refid="updatedAt"/> &lt;= #{window.retryBefore})
+			  OR (status = 'DELETING' AND <include refid="updatedAt"/> &lt;= #{window.staleBefore}))
+		))
+	</sql>
+	<sql id="expiresAt" databaseId="sqlite">REPLACE(expires_at, ' ', 'T')</sql>
+	<sql id="expiresAt">expires_at</sql>
+	<sql id="updatedAt" databaseId="sqlite">REPLACE(update_time, ' ', 'T')</sql>
+	<sql id="updatedAt">update_time</sql>
+
+	<select id="selectExpired" resultType="io.github.lunasaw.voglander.repository.entity.ImageAssetDO">
+		SELECT asset_id, owner_id, storage_key, version, failure_code
+		FROM tb_image_asset WHERE <include refid="expiredFrame"/>
+		ORDER BY expires_at, asset_id LIMIT #{limit}
+	</select>
+
+	<update id="claimExpired">
+		UPDATE tb_image_asset
+		SET status = 'DELETING', delete_reason = 'EXPIRED', version = version + 1, update_time = #{window.now}
+		WHERE asset_id = #{assetId} AND version = #{version} AND owner_id = #{ownerId} AND storage_key = #{storageKey}
+		  AND <include refid="expiredFrame"/>
+	</update>
+</mapper>

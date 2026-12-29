@@ -231,15 +231,47 @@
         UPDATE tb_biz_task_execution
         SET heartbeat_at=#{heartbeatAt},lease_until=#{leaseUntil},update_time=#{heartbeatAt},version=version+1
         WHERE execution_id=#{executionId} AND state='RUNNING' AND claim_token=#{claimToken}
+          AND NOT EXISTS (
+              SELECT 1 FROM tb_biz_task t WHERE t.task_id=tb_biz_task_execution.task_id
+              AND t.task_type='VISION_PIPELINE')
     </update>
+
+    <!-- SQLite obtains its write lock after parameter binding. Use the execution-time clock
+         with the same local offset as the JVM that stores the unzoned lease timestamp. -->
+    <sql id="pipelineLeaseStillLive">
+        <choose>
+            <when test="_databaseId == 'sqlite'">
+                <bind name="zoneSeconds" value="@java.time.OffsetDateTime@now().getOffset().getTotalSeconds()"/>
+                COALESCE(julianday(tb_biz_task_execution.lease_until), 0) &gt; julianday('now') + #{zoneSeconds} / 86400.0
+            </when>
+            <otherwise>
+                <bind name="leaseCheckedAt" value="@java.time.LocalDateTime@now()"/>
+                tb_biz_task_execution.lease_until &gt; #{leaseCheckedAt}
+            </otherwise>
+        </choose>
+    </sql>
+
+    <!-- Only recovery owns an expired pipeline, even before the next scanner changes its token. -->
+    <sql id="livePipelineClaim">
+        AND NOT EXISTS (
+            SELECT 1 FROM tb_biz_task t
+            WHERE t.task_id=tb_biz_task_execution.task_id AND t.task_type='VISION_PIPELINE'
+              AND (t.state NOT IN ('RUNNING','PAUSED')
+                OR t.schedule_version &lt;&gt; tb_biz_task_execution.schedule_version
+                OR tb_biz_task_execution.lease_until IS NULL
+                OR tb_biz_task_execution.lease_until &lt;= #{updateTime}
+                OR NOT (<include refid="pipelineLeaseStillLive"/>))
+        )
+    </sql>
 
     <update id="updateProgress">
         UPDATE tb_biz_task_execution
         SET progress_current=#{current},progress_total=#{total},progress_message=#{message},
             progress_revision=#{revision},update_time=#{updateTime},version=version+1
-        WHERE execution_id=#{executionId} AND state='RUNNING' AND claim_token=#{claimToken}
+        WHERE execution_id=#{executionId} AND task_id=#{taskId} AND state='RUNNING' AND claim_token=#{claimToken}
           AND progress_revision &lt; #{revision} AND progress_current &lt;= #{current}
           AND (progress_total=0 OR progress_total &lt;= #{total})
+          <include refid="livePipelineClaim"/>
     </update>
 
     <update id="transitionState">
@@ -255,6 +287,7 @@
             failure_message=#{failureMessage},retryable=TRUE,claim_token=NULL,worker_node=NULL,lease_until=NULL,
             update_time=#{updateTime},version=version+1
         WHERE execution_id=#{executionId} AND state='RUNNING' AND claim_token=#{claimToken}
+          <include refid="livePipelineClaim"/>
     </update>
 
     <update id="markMissed">
@@ -294,6 +327,26 @@
           )
     </update>
 
+    <update id="cancelClaimedVision">
+        UPDATE tb_biz_task_execution
+        SET state='CANCELLED',finished_at=#{now},update_time=#{now},version=version+1,
+            claim_token=NULL,worker_node=NULL,lease_until=NULL,next_attempt_time=NULL,
+            failure_code=NULL,failure_message=NULL,retryable=FALSE
+        WHERE task_id=#{execution.taskId} AND execution_id=#{execution.executionId}
+          AND state='RUNNING' AND version=#{execution.version}
+          AND schedule_version=#{execution.scheduleVersion}
+          AND attempt_count=#{execution.attemptCount} AND claim_token=#{execution.claimToken}
+          AND worker_node=#{execution.workerNode} AND lease_until &gt; #{now}
+          AND (<include refid="pipelineLeaseStillLive"/>)
+          AND result_ref_id IS NULL AND result_ref_type IS NULL AND result_summary IS NULL
+          AND EXISTS (
+            SELECT 1 FROM tb_biz_task
+            WHERE task_id=#{execution.taskId} AND version=#{taskVersion} AND state='CANCELLING'
+              AND schedule_version=#{execution.scheduleVersion}
+              AND task_type='VISION_PIPELINE' AND task_mode IN ('ONCE','FIXED_RATE')
+          )
+    </update>
+
     <update id="markTerminal">
         UPDATE tb_biz_task_execution
         SET state=#{terminalState},finished_at=#{finishedAt},result_ref_type=#{resultRefType},
@@ -302,6 +355,7 @@
             lease_until=NULL,update_time=#{updateTime},version=version+1
         WHERE execution_id=#{executionId} AND state='RUNNING' AND claim_token=#{claimToken}
           AND #{terminalState} IN ('SUCCEEDED','FAILED','CANCELLED')
+          <include refid="livePipelineClaim"/>
     </update>
 
     <update id="completeSuccess">
@@ -313,5 +367,6 @@
             next_attempt_time=NULL,claim_token=NULL,worker_node=NULL,lease_until=NULL,
             update_time=#{updateTime},version=version+1
         WHERE execution_id=#{executionId} AND state='RUNNING' AND claim_token=#{claimToken}
+          <include refid="livePipelineClaim"/>
     </update>
 </mapper>

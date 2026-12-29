@@ -36,6 +36,7 @@ import io.github.lunasaw.voglander.repository.entity.BizTaskDO;
 import io.github.lunasaw.voglander.repository.entity.BizTaskExecutionDO;
 import io.github.lunasaw.voglander.repository.mapper.BizTaskExecutionMapper;
 import io.github.lunasaw.voglander.repository.mapper.BizTaskMapper;
+import io.github.lunasaw.voglander.repository.mapper.vision.VisionPipelineCheckpointMapper;
 
 /** Commits an execution outcome, parent aggregate and event together. */
 @Component
@@ -56,6 +57,9 @@ public class BizTaskCompletionManager {
     private BizTaskExecutionMapper bizTaskExecutionMapper;
 
     @Autowired
+    private VisionPipelineCheckpointMapper visionCheckpoints;
+
+    @Autowired
     private BizTaskEventManager bizTaskEventManager;
 
     @Autowired
@@ -74,6 +78,7 @@ public class BizTaskCompletionManager {
         BizTaskExecutionDO execution = requireRunningExecution(command);
         BizTaskDO task = requireTask(execution.getTaskId());
         Assert.isTrue(task.getTaskId().equals(command.getTaskId()), "完成命令任务与执行不匹配");
+        requireLivePipeline(task, execution, command.getFinishedAt());
 
         TaskCompletionParticipant completionParticipant = participant == null
             ? TaskCompletionParticipant.noop() : participant;
@@ -132,6 +137,7 @@ public class BizTaskCompletionManager {
         BizTaskExecutionDO execution = requireRunningExecution(command);
         BizTaskDO task = requireTask(execution.getTaskId());
         Assert.isTrue(task.getTaskId().equals(command.getTaskId()), "失败命令任务与执行不匹配");
+        requireLivePipeline(task, execution, command.getFinishedAt());
 
         int executionAffected = bizTaskExecutionMapper.markTerminal(execution.getExecutionId(),
             command.getClaimToken(), TaskExecutionStateEnum.FAILED.name(), command.getFinishedAt(), null, null,
@@ -270,7 +276,7 @@ public class BizTaskCompletionManager {
         return bizTaskAssembler.doToDto(updated);
     }
 
-    /** Finalizes only a cooperative cancellation observed by the current image worker before promotion. */
+    /** Finalizes a cooperative cancellation observed by the current cancellable worker before promotion. */
     @Transactional(rollbackFor = Exception.class)
     public BizTaskDTO completeImageCancellation(BizTaskExecutionDTO claim, String workerNode, LocalDateTime now) {
         Assert.hasText(claim.getClaimToken(), "claimToken不能为空");
@@ -278,7 +284,8 @@ public class BizTaskCompletionManager {
         var execution = requireRunningExecution(claim);
         var task = requireTask(execution.getTaskId());
         if (!task.getTaskId().equals(claim.getTaskId()) || !execution.getExecutionId().equals(claim.getExecutionId())
-            || !ImageConstant.TASK_TYPE_IMAGE_COLLECTION.equals(task.getTaskType())
+            || !(ImageConstant.TASK_TYPE_IMAGE_COLLECTION.equals(task.getTaskType())
+                || "VISION_PIPELINE".equals(task.getTaskType()))
             || !(TaskModeEnum.ONCE.name().equals(task.getTaskMode()) || TaskModeEnum.FIXED_RATE.name().equals(task.getTaskMode()))
             || !TaskStateEnum.CANCELLING.name().equals(task.getState()) || task.getVersion() == null
             || claim.getScheduleVersion() == null || !claim.getScheduleVersion().equals(execution.getScheduleVersion())
@@ -292,13 +299,25 @@ public class BizTaskCompletionManager {
         long total = 1L + nonNull(task.getSuccessCount()) + nonNull(task.getFailedCount())
             + nonNull(task.getMissedCount()) + nonNull(task.getCancelledCount());
         int planned = nonNull(task.getPlannedCount());
-        if (total > planned || bizTaskExecutionMapper.cancelClaimedImage(execution, task.getVersion(), now) != 1) {
+        if (total > planned) throw stateConflict();
+        boolean vision = "VISION_PIPELINE".equals(task.getTaskType());
+        int cancelledExecution = vision
+            ? bizTaskExecutionMapper.cancelClaimedVision(execution, task.getVersion(), now)
+            : bizTaskExecutionMapper.cancelClaimedImage(execution, task.getVersion(), now);
+        if (cancelledExecution != 1) {
             throw stateConflict();
         }
         // Other running claims and future slots remain the responsibility of the existing reconciler.
         String state = total == planned ? TaskStateEnum.CANCELLED.name() : TaskStateEnum.CANCELLING.name();
-        if (bizTaskMapper.applyImageCancellation(task.getTaskId(), task.getVersion(), execution.getExecutionId(),
-            now, state) != 1) throw stateConflict();
+        int cancelledTask = vision
+            ? bizTaskMapper.applyVisionCancellation(task.getTaskId(), task.getVersion(), execution.getExecutionId(), now, state)
+            : bizTaskMapper.applyImageCancellation(task.getTaskId(), task.getVersion(), execution.getExecutionId(), now, state);
+        if (cancelledTask != 1) throw stateConflict();
+        if (vision) {
+            // The frame asset retains its original TTL. Only the recovery pointer is owned by this execution.
+            visionCheckpoints.retirePending(task.getTaskId(), execution.getExecutionId(), execution.getAttemptCount(),
+                "CANCELLED", now);
+        }
 
         var event = new BizTaskEventDTO();
         event.setEventId(TaskConstant.EVENT_ID_PREFIX + UUID.randomUUID().toString().replace("-", ""));
@@ -318,6 +337,12 @@ public class BizTaskCompletionManager {
         publishExecutionTerminalEvent(updated, execution, now, TaskEventTypeEnum.CANCELLED);
         publishTaskStateEvent(updated, state, now, TaskEventTypeEnum.CANCELLED);
         return bizTaskAssembler.doToDto(updated);
+    }
+
+    /** Completes cooperative cancellation for all task types that expose a cancellable long-running claim. */
+    @Transactional(rollbackFor = Exception.class)
+    public BizTaskDTO completeCancellableCancellation(BizTaskExecutionDTO claim, String workerNode, LocalDateTime now) {
+        return completeImageCancellation(claim, workerNode, now);
     }
 
     private void validateCommand(BizTaskExecutionDTO command, TaskExecutionResult result,
@@ -356,6 +381,18 @@ public class BizTaskCompletionManager {
             "失败事件executionId不匹配");
         Assert.isTrue(TaskEventTypeEnum.FAILED.name().equals(failureEvent.getEventType()),
             "失败完成事件类型必须为FAILED");
+    }
+
+    // Reject an expired worker before invoking a completion participant. The conditional UPDATE
+    // checks the lease again, while the recovery scanner uses its own expired-lease predicate.
+    private void requireLivePipeline(BizTaskDO task, BizTaskExecutionDO execution, LocalDateTime finishedAt) {
+        if (!"VISION_PIPELINE".equals(task.getTaskType())) return;
+        if (execution.getLeaseUntil() == null || !execution.getLeaseUntil().isAfter(finishedAt)
+            || !execution.getLeaseUntil().isAfter(LocalDateTime.now())
+            || execution.getScheduleVersion() == null || !execution.getScheduleVersion().equals(task.getScheduleVersion())
+            || !(TaskStateEnum.RUNNING.name().equals(task.getState()) || TaskStateEnum.PAUSED.name().equals(task.getState()))) {
+            throw stateConflict();
+        }
     }
 
     private BizTaskExecutionDO requireRunningExecution(BizTaskExecutionDTO command) {

@@ -39,9 +39,32 @@ class OrchestrationCompilerTest {
                 return invocation.node().id();
             });
         }
-        var result = new LiteFlowGraphExecutionEngine(invokers).execute(plan, "input");
-        assertEquals("zlm.getSnap|image.asset.store|yolo.person|event.reporter|", order.toString());
-        assertEquals("report", result.output());
+        try (var engine = new LiteFlowGraphExecutionEngine(invokers)) {
+            var result = engine.execute(plan, "input");
+            assertEquals("zlm.getSnap|image.asset.store|yolo.person|event.reporter|", order.toString());
+            assertEquals("report", result.output());
+        }
+    }
+
+    @Test
+    void opaqueGraphIdentifiersStayOutOfTheExpressionLanguageAndEngineInstancesAreIsolated() {
+        var plan = new OrchestrationCompiler().compile(GRAPH.replace("\"snap\"", "\"front-door.v2\"")
+            .replace("\"report\"", "\"event-final.v1\""));
+        Map<NodeKind, LiteFlowGraphExecutionEngine.NodeInvoker> first = new EnumMap<>(NodeKind.class);
+        Map<NodeKind, LiteFlowGraphExecutionEngine.NodeInvoker> second = new EnumMap<>(NodeKind.class);
+        for (NodeKind kind : NodeKind.values()) {
+            first.put(kind, invocation -> "first:" + invocation.node().id());
+            second.put(kind, invocation -> "second:" + invocation.node().id());
+        }
+        try (var other = new LiteFlowGraphExecutionEngine(second)) {
+            try (var engine = new LiteFlowGraphExecutionEngine(first)) {
+                var result = engine.execute(plan, "input");
+                assertEquals("first:front-door.v2", result.nodeOutputs().get("front-door.v2"));
+                assertEquals("first:event-final.v1", result.output());
+                assertEquals("second:event-final.v1", other.execute(plan, "input").output());
+            }
+            assertEquals("second:event-final.v1", other.execute(plan, "input").output());
+        }
     }
 
     @Test

@@ -8,5 +8,6 @@ public enum VisionFrameStatusEnum {
     READY,
     COMPLETED,
     SKIPPED,
-    FAILED
+    FAILED,
+    CANCELLED
 }
