@@ -13,6 +13,10 @@ import unittest
 import xml.etree.ElementTree as ET
 
 REPORTS = Path('voglander-web/target/surefire-reports')
+# Keep every selector on the same web output as backend-regression. The default
+# embedded-zlm profile isolates its classes and reports under target/embedded.
+MAVEN_TEST = ('mvn', '-B', '-ntp', '-P!embedded-zlm', '-pl', 'voglander-web', '-am',
+              '-Djacoco.skip=true', '-Dsurefire.failIfNoSpecifiedTests=false')
 # Surefire reports an ordinary @TempDir Path test as name(Path), without an
 # invocation index. Other parameter signatures still require a numbered case.
 CASE_NAME = re.compile(r'(\w+)(?:\(Path\)|(?:\([^()]*\))?\[(\d+)\])?')
@@ -192,9 +196,7 @@ def run(groups):
             raise ValueError('refusing stale Surefire reports')
         with fixture(kind) as (flags, environment), tempfile.TemporaryFile() as log:
             print(f'Running {kind}: {len(methods)} methods', flush=True)
-            command = ['mvn', '-B', '-ntp', '-pl', 'voglander-web', '-am',
-                       '-Djacoco.skip=true', '-Dsurefire.failIfNoSpecifiedTests=false',
-                       '-Dtest=' + ','.join(methods), *flags, 'test']
+            command = [*MAVEN_TEST, '-Dtest=' + ','.join(methods), *flags, 'test']
             try:
                 subprocess.run(command, env=os.environ | environment, check=True,
                                stdout=log, stderr=subprocess.STDOUT)

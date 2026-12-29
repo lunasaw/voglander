@@ -1,18 +1,15 @@
 {
   "files": [
-    "generate-coverage-report.sh",
-    "scripts/backend-regression/inventory.py",
-    "scripts/backend-regression/prepare_sip.py",
-    "scripts/backend-regression/runtime.json",
-    "scripts/backend-regression/summary.py",
-    "scripts/backend-regression/test_gates.py",
-    "scripts/backend-regression/test_issue_274.py"
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/architecture/BoundaryArchitectureTest.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/architecture/TechnicalSchedulerArchitectureTest.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/governance/ApiContractTest.java"
   ],
-  "reason": "复核 #274 后端回归的固定 SIP SDK、全量构建失败传递及两种配置下的 444 条已注册路由和 33 条 HTTP 探针。",
-  "assets": [
-    "RegressionRoutes.test_reviewed_http_inventory",
-    "SipSdk.test_pinned_build_and_isolated_repository",
-    "SipSdk.test_rejects_unexpected_revision_or_incompatible_version",
-    "SipSdk.test_coverage_launcher_keeps_failures_and_uses_the_pinned_sdk"
+  "reason": "复核 #274 的调度分类和运行时路由证据。对实际加载的 Web 产物检查编译边界和 API，覆盖监控维护调度及业务调度开关隔离。",
+  "tests": [
+    "io.github.lunasaw.voglander.architecture.BoundaryArchitectureTest#compiledProductionBoundaries",
+    "io.github.lunasaw.voglander.architecture.TechnicalSchedulerArchitectureTest#scheduledComponentsMustBeExplicitlyClassifiedOutsideBusinessTaskScope",
+    "io.github.lunasaw.voglander.architecture.TechnicalSchedulerArchitectureTest#monitoringHasOneMaintenanceTriggerPerOperation",
+    "io.github.lunasaw.voglander.architecture.TechnicalSchedulerArchitectureTest#technicalSchedulersRemainEnabledIndependentlyOfBusinessTaskEngine",
+    "io.github.lunasaw.voglander.governance.ApiContractTest#inventoryAndCompare"
   ]
 }

@@ -18,6 +18,7 @@ import java.lang.reflect.Method;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
@@ -126,12 +127,37 @@ class TechnicalSchedulerArchitectureTest {
         }
     }
 
+    @Test
+    void monitoringHasOneMaintenanceTriggerPerOperation() throws Exception {
+        Class<?> scheduler = Class.forName("io.github.lunasaw.voglander.manager.spring.SpringDynamicTask");
+        Set<String> expected = Set.of("execute", "sampleMonitoringMetrics", "cleanupMonitoringMetrics",
+            "sampleMonitoringSnapshots", "cleanupMonitoringSnapshots");
+        List<Method> triggers = scheduledMethods(scheduler);
+        assertEquals(expected.size(), triggers.size(), "维护调度不能重复注册");
+        assertEquals(expected, triggers.stream().map(Method::getName).collect(Collectors.toSet()));
+        triggers.forEach(method -> assertEquals(0, method.getParameterCount(), method::toString));
+        for (String name : List.of("io.github.lunasaw.voglander.manager.monitoring.MonitoringMetricService",
+            "io.github.lunasaw.voglander.service.monitoring.MonitoringServiceImpl")) {
+            Class<?> handler = Class.forName(name, false, getClass().getClassLoader());
+            Annotation category = findTechnicalSchedulerAnnotation(handler);
+            assertNotNull(category, name);
+            assertEquals("MAINTENANCE", categoryOf(category), name);
+            assertFalse(LongTaskHandler.class.isAssignableFrom(handler), name);
+            assertNoBusinessTaskDependency(handler);
+            assertTrue(scheduledMethods(handler).isEmpty(), () -> name + " 不允许与维护调度器重复触发");
+        }
+    }
+
     // Count declarations before reducing method names to a set. Spring also runs composed and repeated triggers.
-    private static void assertIptvTriggers(Class<?> job) {
-        var triggers = Arrays.stream(ReflectionUtils.getUniqueDeclaredMethods(job, ReflectionUtils.USER_DECLARED_METHODS))
+    private static List<Method> scheduledMethods(Class<?> job) {
+        return Arrays.stream(ReflectionUtils.getUniqueDeclaredMethods(job, ReflectionUtils.USER_DECLARED_METHODS))
             .flatMap(method -> MergedAnnotations.from(method, MergedAnnotations.SearchStrategy.TYPE_HIERARCHY)
                 .stream(Scheduled.class).map(annotation -> method))
             .toList();
+    }
+
+    private static void assertIptvTriggers(Class<?> job) {
+        var triggers = scheduledMethods(job);
         assertEquals(2, triggers.size(), "IPTV 同步只允许投递和恢复两个定时入口");
         triggers.forEach(method -> assertEquals(0, method.getParameterCount(), method::toString));
     }
