@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
+import io.github.lunasaw.voglander.repository.sql.MonitoringDimensionsTypeHandler;
 import lombok.Data;
 
 import java.io.Serializable;
@@ -25,6 +26,7 @@ public class MonitoringMetricSnapshotDO implements Serializable {
     private Long observedAt;
     private Long delayMs;
     private String source;
+    @TableField(typeHandler = MonitoringDimensionsTypeHandler.class)
     private String dimensions;
     private String reason;
     private LocalDateTime createdAt;

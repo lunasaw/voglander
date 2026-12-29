@@ -118,7 +118,9 @@ public class MonitoringMetricService {
             });
             SourceCapture zlm = capture("zlm", () -> {
                 long sessions = mediaSessions.count(new LambdaQueryWrapper<MediaSessionDO>().eq(MediaSessionDO::getStatus, 1));
-                List<MediaNodeDO> enabled = mediaNodes.list(new LambdaQueryWrapper<MediaNodeDO>().eq(MediaNodeDO::getEnabled, true));
+                // Wrapper 条件不经过实体的 NumericBooleanTypeHandler，按 enabled 的 0/1 数值绑定。
+                List<MediaNodeDO> enabled = mediaNodes.list(new LambdaQueryWrapper<MediaNodeDO>()
+                    .eq(MediaNodeDO::getEnabled, (short) 1));
                 long healthy = enabled.stream().filter(this::healthyNode).count();
                 Double rate = enabled.isEmpty() ? null : healthy * 100D / enabled.size();
                 return List.of(value(MonitoringMetric.MEDIA_SESSION_COUNT, (double) sessions, null),
