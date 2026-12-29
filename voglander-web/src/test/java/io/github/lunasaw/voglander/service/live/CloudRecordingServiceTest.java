@@ -26,7 +26,7 @@ class CloudRecordingServiceTest {
         assertEquals(1, result.size());
         String key = result.get(0).key();
         String ticket = service.grant(DEVICE, CHANNEL, key);
-        assertEquals(clip, service.redeem(key, ticket));
+        assertEquals(clip.toRealPath(), service.redeem(key, ticket));
         assertThrows(IllegalArgumentException.class, () -> service.redeem(key, ticket + "x"));
         assertThrows(IllegalArgumentException.class, () -> service.grant(DEVICE, "34020000001320000002", key));
         assertThrows(IllegalArgumentException.class, () -> service.redeem("../sensitive", ticket));
@@ -55,7 +55,7 @@ class CloudRecordingServiceTest {
         assertThrows(IllegalArgumentException.class, () -> service.grantOnvif(other, key));
         assertThrows(IllegalArgumentException.class, () -> service.grant(DEVICE, CHANNEL, key));
         String ticket = service.grantOnvif(stream, key);
-        assertEquals(finalized, service.redeem(key, ticket));
+        assertEquals(finalized.toRealPath(), service.redeem(key, ticket));
         assertThrows(IllegalArgumentException.class, () -> service.redeem(key, null));
     }
 

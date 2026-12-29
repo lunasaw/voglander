@@ -1,22 +1,21 @@
 package io.github.lunasaw.voglander.service.monitoring;
 
 import com.alibaba.fastjson2.JSON;
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import io.github.lunasaw.voglander.common.anno.TechnicalScheduler;
 import io.github.lunasaw.voglander.common.enums.monitoring.MonitoringDataState;
 import io.github.lunasaw.voglander.manager.manager.AlarmManager;
 import io.github.lunasaw.voglander.manager.manager.DeviceChannelManager;
 import io.github.lunasaw.voglander.manager.manager.DeviceManager;
 import io.github.lunasaw.voglander.manager.manager.MediaNodeManager;
 import io.github.lunasaw.voglander.manager.manager.MediaSessionManager;
-import io.github.lunasaw.voglander.repository.entity.MonitoringMetricSnapshotDO;
-import io.github.lunasaw.voglander.repository.mapper.MonitoringMetricSnapshotMapper;
+import io.github.lunasaw.voglander.manager.monitoring.MonitoringSnapshotManager;
+import io.github.lunasaw.voglander.manager.monitoring.MonitoringSnapshotManager.Filter;
+import io.github.lunasaw.voglander.manager.monitoring.MonitoringSnapshotManager.Sample;
+import io.github.lunasaw.voglander.manager.monitoring.MonitoringSnapshotManager.Snapshot;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
-import java.time.Instant;
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -29,9 +28,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.stream.Collectors;
-import javax.sql.DataSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -39,20 +36,18 @@ import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
 @Service
+@TechnicalScheduler(category = TechnicalScheduler.Category.MAINTENANCE)
 public class MonitoringServiceImpl implements MonitoringService {
     private static final long MAX_RETENTION_MS = 7L * 24 * 60 * 60 * 1000;
     private static final long DASHBOARD_CACHE_TTL_MS = 15_000L;
     private static final long SNAPSHOT_CACHE_TTL_MS = 30_000L;
-    private static final DateTimeFormatter EVENT_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSSSSSSSS'Z'")
-        .withZone(ZoneOffset.UTC);
 
-    private final MonitoringMetricSnapshotMapper snapshots;
+    private final MonitoringSnapshotManager snapshots;
     private final DeviceManager devices;
     private final DeviceChannelManager channels;
     private final MediaSessionManager sessions;
     private final MediaNodeManager nodes;
     private final AlarmManager alarms;
-    private final JdbcTemplate jdbc;
     private final Clock clock;
     private final AtomicBoolean sampling = new AtomicBoolean();
     private final ConcurrentMap<String, Cached<Dashboard>> dashboardCache = new ConcurrentHashMap<>();
@@ -61,22 +56,21 @@ public class MonitoringServiceImpl implements MonitoringService {
     private record Cached<T>(long expiresAt, T value) {}
 
     @Autowired
-    public MonitoringServiceImpl(MonitoringMetricSnapshotMapper snapshots, DeviceManager devices,
+    public MonitoringServiceImpl(MonitoringSnapshotManager snapshots, DeviceManager devices,
                                  DeviceChannelManager channels, MediaSessionManager sessions,
-                                 MediaNodeManager nodes, AlarmManager alarms, DataSource dataSource) {
-        this(snapshots, devices, channels, sessions, nodes, alarms, new JdbcTemplate(dataSource), Clock.systemUTC());
+                                 MediaNodeManager nodes, AlarmManager alarms) {
+        this(snapshots, devices, channels, sessions, nodes, alarms, Clock.systemUTC());
     }
 
-    MonitoringServiceImpl(MonitoringMetricSnapshotMapper snapshots, DeviceManager devices,
+    MonitoringServiceImpl(MonitoringSnapshotManager snapshots, DeviceManager devices,
                           DeviceChannelManager channels, MediaSessionManager sessions, MediaNodeManager nodes,
-                          AlarmManager alarms, JdbcTemplate jdbc, Clock clock) {
+                          AlarmManager alarms, Clock clock) {
         this.snapshots = snapshots;
         this.devices = devices;
         this.channels = channels;
         this.sessions = sessions;
         this.nodes = nodes;
         this.alarms = alarms;
-        this.jdbc = jdbc;
         this.clock = clock;
     }
 
@@ -88,7 +82,7 @@ public class MonitoringServiceImpl implements MonitoringService {
         try {
             long now = clock.millis();
             String batch = UUID.randomUUID().toString();
-            List<MonitoringMetricSnapshotDO> rows = collect(batch, now);
+            List<Sample> rows = collect(batch, now);
             if (!rows.isEmpty()) {
                 rows.forEach(snapshots::insert);
                 dashboardCache.clear();
@@ -101,8 +95,8 @@ public class MonitoringServiceImpl implements MonitoringService {
         }
     }
 
-    private List<MonitoringMetricSnapshotDO> collect(String batch, long now) {
-        List<MonitoringMetricSnapshotDO> rows = new ArrayList<>();
+    private List<Sample> collect(String batch, long now) {
+        List<Sample> rows = new ArrayList<>();
         long deviceTotal = 0;
         long deviceOnline = 0;
         long channelTotal = 0;
@@ -144,23 +138,18 @@ public class MonitoringServiceImpl implements MonitoringService {
         catch (RuntimeException e) { appendUnavailable(rows, batch, "alarm.open_count", "alarm", now, "告警来源读取失败"); appendUnavailable(rows, batch, "alarm.critical_count", "alarm", now, "告警来源读取失败"); }
         try {
             long from = now - 15 * 60 * 1000L;
-            String start = EVENT_TIME.format(Instant.ofEpochMilli(from));
-            String end = EVENT_TIME.format(Instant.ofEpochMilli(now));
-            Long count = jdbc.queryForObject("SELECT COUNT(*) FROM tb_event WHERE search_at >= ? AND search_at < ?", Long.class, start, end);
-            append(rows, batch, "event.recent_count", BigDecimal.valueOf(count == null ? 0 : count), MonitoringDataState.FRESH, "event", now, null);
+            long count = snapshots.countEvents(from, now);
+            append(rows, batch, "event.recent_count", BigDecimal.valueOf(count), MonitoringDataState.FRESH, "event", now, null);
         } catch (RuntimeException e) { appendUnavailable(rows, batch, "event.recent_count", "event", now, "事件来源读取失败"); }
         return rows;
     }
 
-    private void append(List<MonitoringMetricSnapshotDO> rows, String batch, String key, BigDecimal value,
+    private void append(List<Sample> rows, String batch, String key, BigDecimal value,
                         MonitoringDataState state, String source, long observedAt, String reason) {
-        MonitoringMetricSnapshotDO row = new MonitoringMetricSnapshotDO();
-        row.setBatchId(batch); row.setMetricKey(key); row.setValue(value); row.setState(state.name()); row.setObservedAt(observedAt);
-        row.setWrittenAt(LocalDateTime.now(clock)); row.setSource(source); row.setScope("SYSTEM"); row.setDimensions(JSON.toJSONString(Map.of("scope", "SYSTEM"))); row.setReason(reason);
-        rows.add(row);
+        rows.add(new Sample(batch, key, value, state, source, observedAt, LocalDateTime.now(clock), reason));
     }
 
-    private void appendUnavailable(List<MonitoringMetricSnapshotDO> rows, String batch, String key, String source, long now, String reason) {
+    private void appendUnavailable(List<Sample> rows, String batch, String key, String source, long now, String reason) {
         append(rows, batch, key, null, MonitoringDataState.UNAVAILABLE, source, now, reason);
     }
 
@@ -177,11 +166,11 @@ public class MonitoringServiceImpl implements MonitoringService {
 
     private Dashboard loadDashboard(Query query) {
         List<MonitoringMetricCatalog.Definition> definitions = selectedDefinitions(query.metricKeys());
-        List<MonitoringMetricSnapshotDO> rows = selectRows(query, definitions.stream().map(MonitoringMetricCatalog.Definition::key).toList());
-        Map<String, MonitoringMetricSnapshotDO> latest = rows.stream().collect(Collectors.toMap(MonitoringMetricSnapshotDO::getMetricKey, r -> r,
-            (a, b) -> a.getObservedAt() >= b.getObservedAt() ? a : b, LinkedHashMap::new));
+        List<Snapshot> rows = selectRows(query, definitions.stream().map(MonitoringMetricCatalog.Definition::key).toList());
+        Map<String, Snapshot> latest = rows.stream().collect(Collectors.toMap(Snapshot::metricKey, r -> r,
+            (a, b) -> a.observedAt() >= b.observedAt() ? a : b, LinkedHashMap::new));
         List<Metric> metrics = definitions.stream().map(d -> toMetric(d, latest.get(d.key()), query.scope(), query.deviceId(), query.channelId(), query.nodeId())).toList();
-        List<Trend> trends = definitions.stream().map(d -> new Trend(d.key(), rows.stream().filter(r -> d.key().equals(r.getMetricKey())).sorted(Comparator.comparing(MonitoringMetricSnapshotDO::getObservedAt)).map(this::toPoint).toList())).toList();
+        List<Trend> trends = definitions.stream().map(d -> new Trend(d.key(), rows.stream().filter(r -> d.key().equals(r.metricKey())).sorted(Comparator.comparing(Snapshot::observedAt)).map(this::toPoint).toList())).toList();
         Freshness freshness = aggregateFreshness(metrics);
         List<Source> sources = sources(rows);
         return new Dashboard("1", clock.millis(), freshness, sources, metrics, trends);
@@ -201,7 +190,7 @@ public class MonitoringServiceImpl implements MonitoringService {
     private SnapshotPage loadSnapshots(SnapshotQuery query) {
         MonitoringMetricCatalog.Definition definition = MonitoringMetricCatalog.get(query.metricKey());
         if (definition == null) throw new MonitoringMetricNotFoundException(query.metricKey());
-        List<MonitoringMetricSnapshotDO> rows = selectRows(query.query(), List.of(query.metricKey()));
+        List<Snapshot> rows = selectRows(query.query(), List.of(query.metricKey()));
         long total = rows.size();
         int offset = (query.page() - 1) * query.size();
         List<Metric> items = offset >= rows.size() ? List.of() : rows.subList(offset, Math.min(rows.size(), offset + query.size())).stream()
@@ -210,15 +199,9 @@ public class MonitoringServiceImpl implements MonitoringService {
         return new SnapshotPage(new MetricInfo(definition.key(), definition.displayName(), definition.valueType().name(), definition.unit()), items, query.page(), query.size(), total, clock.millis(), freshness);
     }
 
-    private List<MonitoringMetricSnapshotDO> selectRows(Query query, Collection<String> keys) {
-        LambdaQueryWrapper<MonitoringMetricSnapshotDO> wrapper = new LambdaQueryWrapper<MonitoringMetricSnapshotDO>()
-            .in(MonitoringMetricSnapshotDO::getMetricKey, keys).ge(MonitoringMetricSnapshotDO::getObservedAt, query.from()).lt(MonitoringMetricSnapshotDO::getObservedAt, query.to())
-            .orderByAsc(MonitoringMetricSnapshotDO::getObservedAt);
-        if (query.scope() != null) wrapper.eq(MonitoringMetricSnapshotDO::getScope, query.scope());
-        if (query.deviceId() != null) wrapper.eq(MonitoringMetricSnapshotDO::getDeviceId, query.deviceId());
-        if (query.channelId() != null) wrapper.eq(MonitoringMetricSnapshotDO::getChannelId, query.channelId());
-        if (query.nodeId() != null) wrapper.eq(MonitoringMetricSnapshotDO::getNodeId, query.nodeId());
-        return snapshots.selectList(wrapper);
+    private List<Snapshot> selectRows(Query query, Collection<String> keys) {
+        return snapshots.select(new Filter(keys, query.from(), query.to(), query.scope(), query.deviceId(),
+            query.channelId(), query.nodeId()));
     }
 
     private List<MonitoringMetricCatalog.Definition> selectedDefinitions(List<String> keys) {
@@ -226,13 +209,13 @@ public class MonitoringServiceImpl implements MonitoringService {
         return keys.stream().map(MonitoringMetricCatalog::get).filter(Objects::nonNull).toList();
     }
 
-    private Metric toMetric(MonitoringMetricCatalog.Definition definition, MonitoringMetricSnapshotDO row, String scope,
+    private Metric toMetric(MonitoringMetricCatalog.Definition definition, Snapshot row, String scope,
                             String deviceId, String channelId, String nodeId) {
         if (row == null) return new Metric(definition.key(), definition.displayName(), definition.valueType().name(), definition.unit(), null, MonitoringDataState.UNKNOWN.name(), null, null, definition.source(), dimensions(scope, deviceId, channelId, nodeId), "没有可用快照");
-        Long delay = row.getObservedAt() == null ? null : Math.max(0, clock.millis() - row.getObservedAt());
-        String state = row.getState();
+        Long delay = row.observedAt() == null ? null : Math.max(0, clock.millis() - row.observedAt());
+        String state = row.state();
         if (MonitoringDataState.FRESH.name().equals(state) && delay != null && delay > definition.freshnessSlaSeconds() * 1000L) state = MonitoringDataState.STALE.name();
-        return new Metric(definition.key(), definition.displayName(), definition.valueType().name(), definition.unit(), row.getValue(), state, row.getValue() == null ? null : row.getObservedAt(), delay, row.getSource(), dimensions(row.getScope(), row.getDeviceId(), row.getChannelId(), row.getNodeId()), row.getReason());
+        return new Metric(definition.key(), definition.displayName(), definition.valueType().name(), definition.unit(), row.value(), state, row.value() == null ? null : row.observedAt(), delay, row.source(), dimensions(row.scope(), row.deviceId(), row.channelId(), row.nodeId()), row.reason());
     }
 
     private Map<String, Object> dimensions(String scope, String deviceId, String channelId, String nodeId) {
@@ -240,7 +223,7 @@ public class MonitoringServiceImpl implements MonitoringService {
         if (deviceId != null) result.put("deviceId", deviceId); if (channelId != null) result.put("channelId", channelId); if (nodeId != null) result.put("nodeId", nodeId); return result;
     }
 
-    private TrendPoint toPoint(MonitoringMetricSnapshotDO row) { return new TrendPoint(row.getValue(), row.getObservedAt(), row.getState(), row.getReason()); }
+    private TrendPoint toPoint(Snapshot row) { return new TrendPoint(row.value(), row.observedAt(), row.state(), row.reason()); }
 
     private Freshness aggregateFreshness(List<Metric> metrics) {
         if (metrics.isEmpty()) return new Freshness(MonitoringDataState.UNKNOWN.name(), null, null);
@@ -256,13 +239,13 @@ public class MonitoringServiceImpl implements MonitoringService {
         return new Freshness(state, dataAt, dataAt == null ? null : Math.max(0, clock.millis() - dataAt));
     }
 
-    private List<Source> sources(List<MonitoringMetricSnapshotDO> rows) {
-        Map<String, MonitoringMetricSnapshotDO> latest = rows.stream().collect(Collectors.toMap(MonitoringMetricSnapshotDO::getSource, r -> r, (a, b) -> a.getObservedAt() >= b.getObservedAt() ? a : b, LinkedHashMap::new));
+    private List<Source> sources(List<Snapshot> rows) {
+        Map<String, Snapshot> latest = rows.stream().collect(Collectors.toMap(Snapshot::source, r -> r, (a, b) -> a.observedAt() >= b.observedAt() ? a : b, LinkedHashMap::new));
         return List.of("database", "redis", "zlm", "device", "channel", "alarm", "event").stream().map(source -> {
-            MonitoringMetricSnapshotDO row = latest.get(source);
+            Snapshot row = latest.get(source);
             if (row == null) {
                 if ("database".equals(source) && !rows.isEmpty()) {
-                    Long observedAt = rows.stream().map(MonitoringMetricSnapshotDO::getObservedAt).filter(Objects::nonNull)
+                    Long observedAt = rows.stream().map(Snapshot::observedAt).filter(Objects::nonNull)
                         .max(Long::compareTo).orElse(null);
                     Long delay = observedAt == null ? null : Math.max(0, clock.millis() - observedAt);
                     return new Source(source, MonitoringDataState.FRESH.name(), observedAt, delay, null);
@@ -270,17 +253,17 @@ public class MonitoringServiceImpl implements MonitoringService {
                 String reason = "redis".equals(source) ? "首版未启用 Redis 指标来源" : "没有可用快照";
                 return new Source(source, MonitoringDataState.UNKNOWN.name(), null, null, reason);
             }
-            long delay = Math.max(0, clock.millis() - row.getObservedAt());
+            long delay = Math.max(0, clock.millis() - row.observedAt());
             String state = MonitoringDataState.FRESH.name();
-            if (MonitoringDataState.UNAVAILABLE.name().equals(row.getState())) state = row.getState();
+            if (MonitoringDataState.UNAVAILABLE.name().equals(row.state())) state = row.state();
             else if (delay > 45_000L) state = MonitoringDataState.STALE.name();
-            return new Source(source, state, row.getObservedAt(), delay, row.getReason());
+            return new Source(source, state, row.observedAt(), delay, row.reason());
         }).toList();
     }
 
     @Scheduled(fixedDelayString = "${voglander.monitoring.cleanup-interval-ms:3600000}", initialDelayString = "${voglander.monitoring.cleanup-initial-delay-ms:3600000}")
     public void cleanup() {
-        snapshots.delete(new LambdaQueryWrapper<MonitoringMetricSnapshotDO>().lt(MonitoringMetricSnapshotDO::getObservedAt, clock.millis() - MAX_RETENTION_MS));
+        snapshots.deleteBefore(clock.millis() - MAX_RETENTION_MS);
         dashboardCache.clear();
         snapshotCache.clear();
     }

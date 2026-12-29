@@ -9,6 +9,7 @@ import io.github.lunasaw.gb28181.common.entity.response.DeviceItem;
 import io.github.lunasaw.gb28181.common.entity.response.DeviceResponse;
 import io.github.lunasaw.gbproxy.client.api.ClientGb28181Adapter;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -21,6 +22,7 @@ import java.util.concurrent.TimeUnit;
  */
 @Slf4j
 @Component
+@Primary
 public class MockDeviceAdapter extends ClientGb28181Adapter {
 
     public static final String MOCK_DEVICE_NAME  = "MockCamera";

@@ -63,6 +63,15 @@
             <artifactId>spring-boot-starter-test</artifactId>
         </dependency>
 
+        <!-- EasyExcel 4.x uses the commons-io functional helpers. Pin a
+             compatible version because older transitive integrations still
+             expose commons-io 2.11 on the test runtime classpath. -->
+        <dependency>
+            <groupId>commons-io</groupId>
+            <artifactId>commons-io</artifactId>
+            <version>2.19.0</version>
+        </dependency>
+
         <!-- JUnit Platform Suite API for test suites -->
         <dependency>
             <groupId>org.junit.platform</groupId>
