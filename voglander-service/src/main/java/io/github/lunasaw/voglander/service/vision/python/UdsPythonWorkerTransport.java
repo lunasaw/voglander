@@ -1,6 +1,7 @@
 package io.github.lunasaw.voglander.service.vision.python;
 
 import com.fasterxml.jackson.core.JsonParser;
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -21,6 +22,7 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermission;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.Base64;
@@ -96,6 +98,8 @@ public final class UdsPythonWorkerTransport implements PythonWorkerTransport {
             return PythonWorkerResponse.failure("PROTOCOL_INVALID", "unknown worker status");
         } catch (java.util.concurrent.TimeoutException error) {
             return PythonWorkerResponse.failure("TIMEOUT", "worker deadline exceeded");
+        } catch (JsonProcessingException error) {
+            return PythonWorkerResponse.failure("PROTOCOL_INVALID", "worker response invalid");
         } catch (IOException | RuntimeException error) {
             return PythonWorkerResponse.failure("WORKER_UNAVAILABLE", "worker transport unavailable");
         }
@@ -167,9 +171,17 @@ public final class UdsPythonWorkerTransport implements PythonWorkerTransport {
     private void verifySocket() throws IOException {
         if (!socket.isAbsolute() || !socket.normalize().equals(socket) || socket.getParent() == null
             || !Files.isDirectory(socket.getParent(), LinkOption.NOFOLLOW_LINKS)
-            || !Files.isSameFile(socket.getParent(), socket.getParent())) throw new IOException("unsafe socket");
+            || !Files.isSameFile(socket.getParent(), socket.getParent())
+            || !Files.getPosixFilePermissions(socket.getParent(), LinkOption.NOFOLLOW_LINKS)
+                .equals(PosixFilePermissions.fromString("rwx------"))
+            || !Files.getOwner(socket.getParent(), LinkOption.NOFOLLOW_LINKS).getName().equals(System.getProperty("user.name"))) {
+            throw new IOException("unsafe socket");
+        }
         if (!Files.exists(socket, LinkOption.NOFOLLOW_LINKS)) throw new IOException("worker socket missing");
         Set<PosixFilePermission> mode = Files.getPosixFilePermissions(socket, LinkOption.NOFOLLOW_LINKS);
-        if (mode.contains(PosixFilePermission.GROUP_WRITE) || mode.contains(PosixFilePermission.OTHERS_WRITE)) throw new IOException("unsafe socket mode");
+        if (!mode.equals(PosixFilePermissions.fromString("rw-------"))
+            || !Files.getOwner(socket, LinkOption.NOFOLLOW_LINKS).getName().equals(System.getProperty("user.name"))) {
+            throw new IOException("unsafe socket mode");
+        }
     }
 }

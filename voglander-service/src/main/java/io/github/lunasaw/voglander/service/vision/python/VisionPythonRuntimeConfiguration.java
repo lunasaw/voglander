@@ -17,12 +17,14 @@ public class VisionPythonRuntimeConfiguration {
     @Bean
     @ConditionalOnMissingBean(PythonWorkerTransport.class)
     @ConditionalOnBean(AssetReadClient.class)
+    @ConditionalOnProperty(prefix = "voglander.vision-runtime.python", name = "enabled", havingValue = "true")
     PythonWorkerTransport pythonWorkerTransport(AssetReadClient assets, VisionPythonRuntimeProperties properties) {
         return new UdsPythonWorkerTransport(assets, Path.of(properties.getSocket()), properties.getMaxImageBytes());
     }
 
     @Bean
     @ConditionalOnMissingBean(PythonRuntimeSupervisor.class)
+    @ConditionalOnProperty(prefix = "voglander.vision-runtime.python", name = "enabled", havingValue = "true")
     PythonRuntimeSupervisor pythonRuntimeSupervisor(VisionPythonRuntimeProperties properties) {
         return new LocalPythonRuntimeSupervisor(properties);
     }

@@ -18,6 +18,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.regex.Pattern;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
@@ -45,6 +46,16 @@ public final class VisionPythonPluginExecutor implements PythonPluginExecutor {
                                       ObjectProvider<TrustedPythonPluginCatalog> catalog,
                                       VisionPythonRuntimeProperties properties) {
         this(transport, supervisor, catalog.getIfAvailable(TrustedPythonPluginCatalog::empty), properties, Clock.systemUTC());
+    }
+
+    /** Spring constructor keeps the outer runtime switch independent from the Python child switch. */
+    @Autowired
+    public VisionPythonPluginExecutor(ObjectProvider<PythonWorkerTransport> transport,
+                                      ObjectProvider<PythonRuntimeSupervisor> supervisor,
+                                      ObjectProvider<TrustedPythonPluginCatalog> catalog,
+                                      VisionPythonRuntimeProperties properties) {
+        this(transport.getIfAvailable(UnavailableTransport::new), supervisor.getIfAvailable(UnavailableSupervisor::new),
+            catalog, properties);
     }
 
     VisionPythonPluginExecutor(PythonWorkerTransport transport, PythonRuntimeSupervisor supervisor,
@@ -160,5 +171,16 @@ public final class VisionPythonPluginExecutor implements PythonPluginExecutor {
         if (!(value instanceof Number number)) return null;
         double confidence = number.doubleValue();
         return Double.isFinite(confidence) && confidence >= 0 && confidence <= 1 ? Map.of("confidenceMin", confidence) : null;
+    }
+
+    private static final class UnavailableTransport implements PythonWorkerTransport {
+        @Override public PythonWorkerResponse execute(PythonWorkerJob job, Duration timeout) {
+            return PythonWorkerResponse.failure("WORKER_UNAVAILABLE", "worker disabled");
+        }
+    }
+    private static final class UnavailableSupervisor implements PythonRuntimeSupervisor {
+        @Override public void start(PythonWorkerTransport.PluginPin plugin) { }
+        @Override public boolean isReady(PythonWorkerTransport.PluginPin plugin) { return false; }
+        @Override public void stop(PythonWorkerTransport.PluginPin plugin) { }
     }
 }

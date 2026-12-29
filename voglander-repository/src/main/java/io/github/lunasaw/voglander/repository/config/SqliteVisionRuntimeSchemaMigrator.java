@@ -4,14 +4,14 @@ import javax.sql.DataSource;
 
 import com.baomidou.mybatisplus.annotation.DbType;
 import jakarta.annotation.PostConstruct;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.stereotype.Component;
 
 /** Additive schema for the first continuous vision pipeline runtime. */
 @Component
-@ConditionalOnProperty(name = "voglander.vision.enabled", havingValue = "true")
+@ConditionalOnExpression("${voglander.vision-runtime.enabled:false} || ${voglander.vision.enabled:false}")
 public class SqliteVisionRuntimeSchemaMigrator implements RequiresSqliteSchema {
     private final DataSource dataSource;
 

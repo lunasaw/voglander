@@ -80,6 +80,11 @@ final class ClaimedTaskContext implements LongTaskContext {
     }
 
     @Override
+    public String claimToken() {
+        return claimToken;
+    }
+
+    @Override
     public TaskCancellationToken cancellationToken() {
         return cancellationToken;
     }

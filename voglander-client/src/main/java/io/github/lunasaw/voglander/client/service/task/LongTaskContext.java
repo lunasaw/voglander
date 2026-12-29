@@ -24,4 +24,10 @@ public interface LongTaskContext {
 
     /** Renews the active lease and returns {@code false} when this worker no longer owns the claim. */
     boolean heartbeat();
+
+    /** Internal lease facts used by domain handlers that perform fenced writes. */
+    default String claimToken() { return executionId(); }
+
+    /** Schedule generation captured by the durable task execution. */
+    default long scheduleVersion() { return 1L; }
 }
