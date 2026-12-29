@@ -668,7 +668,8 @@ class Results(Isolated):
         self.assertEqual(len(commands), 2)
         for args, targets in zip(commands, [METHOD + ',' + OTHER, OTHER]):
             self.assertEqual(args[0], 'mvn')
-            self.assertIn('-P!embedded-zlm', args)
+            self.assertIn('-Pembedded-zlm', args)
+            self.assertIn('-Dweb.build.directory=target', args)
             self.assertIn('-Dtest=' + targets, args)
             self.assertIn('test', args)
 

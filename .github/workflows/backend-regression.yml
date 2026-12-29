@@ -61,7 +61,7 @@ jobs:
         with:
           path: ${{ runner.temp }}/voglander-maven
           key: maven17-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pom.xml', 'voglander-*/pom.xml', 'scripts/backend-regression/prepare_sip.py') }}
-      # The full build prepares the SDK in generate-coverage-report.sh.
+      # The full build prepares the SDK in its coverage step.
       - name: Prepare the pinned SIP SDK for selected tests and governance probes
         if: steps.scope.outputs.mode != 'docs' && steps.scope.outputs.mode != 'full'
         env:

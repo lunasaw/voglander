@@ -13,9 +13,10 @@ import unittest
 import xml.etree.ElementTree as ET
 
 REPORTS = Path('voglander-web/target/surefire-reports')
-# Keep every selector on the same web output as backend-regression. The default
-# embedded-zlm profile isolates its classes and reports under target/embedded.
-MAVEN_TEST = ('mvn', '-B', '-ntp', '-P!embedded-zlm', '-pl', 'voglander-web', '-am',
+# Keep the embedded binary checksum gate and put fresh reports where the
+# selectors and full-build verification both expect them.
+MAVEN_TEST = ('mvn', '-B', '-ntp', '-Pembedded-zlm', '-Dweb.build.directory=target',
+              '-pl', 'voglander-web', '-am',
               '-Djacoco.skip=true', '-Dsurefire.failIfNoSpecifiedTests=false')
 # Surefire reports an ordinary @TempDir Path test as name(Path), without an
 # invocation index. Other parameter signatures still require a numbered case.
