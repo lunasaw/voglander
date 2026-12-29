@@ -124,16 +124,19 @@
     "io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeArchiveInfoProcessor$Overlay" : [ "process(Ljavax/sip/RequestEvent;)V", "process(Ljavax/sip/RequestEvent;Ljavax/sip/ServerTransaction;)V" ],
     "io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeArchiveInfoProcessor$ServerOverlay" : [ "process(Ljavax/sip/RequestEvent;)V", "process(Ljavax/sip/RequestEvent;Ljavax/sip/ServerTransaction;)V" ],
     "io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeClientScheduler" : [ "destroy()V", "onApplicationReady()V", "refreshRegistrations()V", "startPlatform(Lio/github/lunasaw/voglander/manager/domaon/dto/cascade/CascadePlatformDTO;)V", "stopPlatform(Ljava/lang/Long;)V" ],
-    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeControlHandler" : [ "onAlarmReset(Ljava/lang/String;Lio/github/lunasaw/gb28181/common/entity/control/DeviceControlAlarm;)V", "onGuard(Ljava/lang/String;Lio/github/lunasaw/gb28181/common/entity/control/DeviceControlGuard;)V", "onRecord(Ljava/lang/String;Lio/github/lunasaw/gb28181/common/entity/control/DeviceControlRecordCmd;)V", "onTeleBoot(Ljava/lang/String;Lio/github/lunasaw/gb28181/common/entity/control/DeviceControlTeleBoot;)V" ],
+    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeControlHandler" : [ "onAlarmReset(Ljava/lang/String;Lio/github/lunasaw/gb28181/common/entity/control/DeviceControlAlarm;)V", "onGuard(Ljava/lang/String;Lio/github/lunasaw/gb28181/common/entity/control/DeviceControlGuard;)V", "onHomePositionControl(Ljava/lang/String;Lio/github/lunasaw/gb28181/common/entity/control/DeviceControlPosition;)V", "onIFrame(Ljava/lang/String;Lio/github/lunasaw/gb28181/common/entity/control/DeviceControlIFame;)V", "onRecord(Ljava/lang/String;Lio/github/lunasaw/gb28181/common/entity/control/DeviceControlRecordCmd;)V", "onTeleBoot(Ljava/lang/String;Lio/github/lunasaw/gb28181/common/entity/control/DeviceControlTeleBoot;)V" ],
     "io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeEventBridge" : [ "onAlarm(Lio/github/lunasaw/voglander/common/event/AlarmCreatedEvent;)V", "onChannelChange(Lio/github/lunasaw/voglander/common/event/LocalChannelChangeEvent;)V", "onMobilePosition(Lio/github/lunasaw/voglander/common/event/LocalMobilePositionEvent;)V" ],
-    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeMediaInviteListener" : [ "expireAdaptedArchiveCalls()V", "onBye(Lio/github/lunasaw/gbproxy/client/eventbus/event/ClientByeEvent;)V", "onInfo(Lio/github/lunasaw/gbproxy/client/eventbus/event/ClientInfoEvent;)V", "onInvite(Lio/github/lunasaw/gbproxy/client/eventbus/event/ClientInviteEvent;)V", "parseRangeSeconds(Ljava/lang/String;)Ljava/lang/Long;" ],
+    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeGuardResponseHandler" : [ "onResult(Lio/github/lunasaw/gbproxy/server/transmit/event/ServerControlResultEvent;)V" ],
+    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeMediaInviteListener" : [ "expireAdaptedArchiveCalls()V", "intercept(Ljavax/sip/RequestEvent;Ljavax/sip/ServerTransaction;[B)Z", "onBye(Lio/github/lunasaw/gbproxy/client/eventbus/event/ClientByeEvent;)V", "onInfo(Lio/github/lunasaw/gbproxy/client/eventbus/event/ClientInfoEvent;)V", "onInvite(Lio/github/lunasaw/gbproxy/client/eventbus/event/ClientInviteEvent;)V", "parseRangeSeconds(Ljava/lang/String;)Ljava/lang/Long;" ],
     "io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadePtzControlObserver" : [ "process(Ljavax/sip/RequestEvent;)V", "process(Ljavax/sip/RequestEvent;Ljavax/sip/ServerTransaction;)V" ],
-    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeQueryExchange" : [ "onReply(Lio/github/lunasaw/gbproxy/server/transmit/event/ServerQueryResponseEvent;)V" ],
-    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeQueryHandler" : [ "onCatalogQuery(Ljava/lang/String;Lio/github/lunasaw/gb28181/common/entity/query/DeviceQuery;)Lio/github/lunasaw/gb28181/common/entity/response/DeviceResponse;", "onConfigDownloadQuery(Ljava/lang/String;Lio/github/lunasaw/gb28181/common/entity/query/DeviceConfigDownload;)Lio/github/lunasaw/gb28181/common/entity/response/DeviceConfigResponse;", "onDeviceInfoQuery(Ljava/lang/String;Lio/github/lunasaw/gb28181/common/entity/query/DeviceQuery;)Lio/github/lunasaw/gb28181/common/entity/response/DeviceInfo;", "onDeviceStatusQuery(Ljava/lang/String;Lio/github/lunasaw/gb28181/common/entity/query/DeviceQuery;)Lio/github/lunasaw/gb28181/common/entity/response/DeviceStatus;", "onMobilePositionQuery(Ljava/lang/String;Lio/github/lunasaw/gb28181/common/entity/query/MobilePositionQuery;)Lio/github/lunasaw/gb28181/common/entity/notify/MobilePositionNotify;", "onPresetQuery(Ljava/lang/String;Lio/github/lunasaw/gb28181/common/entity/query/PresetQuery;)Lio/github/lunasaw/gb28181/common/entity/response/PresetQueryResponse;", "onRecordInfoQuery(Ljava/lang/String;Lio/github/lunasaw/gb28181/common/entity/query/DeviceRecordQuery;)Lio/github/lunasaw/gb28181/common/entity/response/DeviceRecord;" ],
+    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeQueryDetails" : [ "onConnection(Lio/github/lunasaw/gbproxy/server/transmit/event/ServerLifecycleEvent;)V" ],
+    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeQueryExchange" : [ "onPosition(Lio/github/lunasaw/gbproxy/server/transmit/event/ServerNotifyEvent;)V", "onReply(Lio/github/lunasaw/gbproxy/server/transmit/event/ServerQueryResponseEvent;)V" ],
+    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeQueryHandler" : [ "onCatalogQuery(Ljava/lang/String;Lio/github/lunasaw/gb28181/common/entity/query/DeviceQuery;)Lio/github/lunasaw/gb28181/common/entity/response/DeviceResponse;", "onConfigDownload(Ljava/lang/String;Lio/github/lunasaw/gb28181/common/entity/query/DeviceConfigDownload;)Lio/github/lunasaw/gb28181/common/entity/response/DeviceConfigDownloadResponse;", "onConfigDownloadQuery(Ljava/lang/String;Lio/github/lunasaw/gb28181/common/entity/query/DeviceConfigDownload;)Lio/github/lunasaw/gb28181/common/entity/response/DeviceConfigResponse;", "onCruiseTrackListQuery(Ljava/lang/String;Lio/github/lunasaw/gb28181/common/entity/query/CruiseTrackListQuery;)Lio/github/lunasaw/gb28181/common/entity/response/CruiseTrackListResponse;", "onCruiseTrackQuery(Ljava/lang/String;Lio/github/lunasaw/gb28181/common/entity/query/CruiseTrackQuery;)Lio/github/lunasaw/gb28181/common/entity/response/CruiseTrackResponse;", "onDeviceInfoQuery(Ljava/lang/String;Lio/github/lunasaw/gb28181/common/entity/query/DeviceQuery;)Lio/github/lunasaw/gb28181/common/entity/response/DeviceInfo;", "onDeviceStatusQuery(Ljava/lang/String;Lio/github/lunasaw/gb28181/common/entity/query/DeviceQuery;)Lio/github/lunasaw/gb28181/common/entity/response/DeviceStatus;", "onHomePositionQuery(Ljava/lang/String;Lio/github/lunasaw/gb28181/common/entity/query/HomePositionQuery;)Lio/github/lunasaw/gb28181/common/entity/response/HomePositionResponse;", "onMobilePositionQuery(Ljava/lang/String;Lio/github/lunasaw/gb28181/common/entity/query/MobilePositionQuery;)Lio/github/lunasaw/gb28181/common/entity/notify/MobilePositionNotify;", "onPresetQuery(Ljava/lang/String;Lio/github/lunasaw/gb28181/common/entity/query/PresetQuery;)Lio/github/lunasaw/gb28181/common/entity/response/PresetQueryResponse;", "onPtzPositionQuery(Ljava/lang/String;Lio/github/lunasaw/gb28181/common/entity/query/PTZPositionQuery;)Lio/github/lunasaw/gb28181/common/entity/response/PTZPositionResponse;", "onRecordInfoQuery(Ljava/lang/String;Lio/github/lunasaw/gb28181/common/entity/query/DeviceRecordQuery;)Lio/github/lunasaw/gb28181/common/entity/response/DeviceRecord;", "onSdCardStatusQuery(Ljava/lang/String;Lio/github/lunasaw/gb28181/common/entity/query/SDCardStatusQuery;)Lio/github/lunasaw/gb28181/common/entity/response/SDCardStatusResponse;" ],
     "io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeRecordService" : [ "cleanTimeoutRequests()I", "onRecordInfo(Lio/github/lunasaw/voglander/common/event/LocalRecordInfoEvent;)V" ],
-    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeSubscribeHandler" : [ "onAlarmSubscribe(Ljava/lang/String;Ljava/lang/Integer;Lio/github/lunasaw/gb28181/common/entity/query/DeviceAlarmQuery;)V", "onCatalogSubscribe(Ljava/lang/String;Ljava/lang/Integer;Lio/github/lunasaw/gb28181/common/entity/query/DeviceQuery;)V", "onMobilePositionSubscribe(Ljava/lang/String;Ljava/lang/Integer;Lio/github/lunasaw/gb28181/common/entity/query/DeviceMobileQuery;)V" ],
-    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.notifier.VoglanderBusinessNotifier" : [ "notify(Lio/github/lunasaw/sipgateway/core/api/envelope/GatewayEvent;)V" ],
-    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.notifier.VoglanderBusinessNotifierFallback" : [ "notify(Lio/github/lunasaw/sipgateway/core/api/envelope/GatewayEvent;)V" ],
+    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.cascade.CascadeSubscribeHandler" : [ "onAlarmSubscribe(Ljava/lang/String;Ljava/lang/Integer;Lio/github/lunasaw/gb28181/common/entity/query/DeviceAlarmQuery;)V", "onCatalogSubscribe(Ljava/lang/String;Ljava/lang/Integer;Lio/github/lunasaw/gb28181/common/entity/query/DeviceQuery;)V", "onMobilePositionSubscribe(Ljava/lang/String;Ljava/lang/Integer;Lio/github/lunasaw/gb28181/common/entity/query/DeviceMobileQuery;)V", "onPtzPositionSubscribe(Ljava/lang/String;Ljava/lang/Integer;Lio/github/lunasaw/gb28181/common/entity/query/PTZPositionQuery;)V" ],
+    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.handler.GbRegistrationBindings" : [ "changed(Lio/github/lunasaw/voglander/manager/event/EventRegistrationChanged;)V", "close()V", "disconnected(Lio/github/lunasaw/voglander/client/domain/event/DeviceEvent;)V", "registered(Lio/github/lunasaw/voglander/client/domain/event/DeviceEvent;)V" ],
+    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.notifier.VoglanderBusinessNotifier" : [ "notify(Lio/github/lunasaw/sipgateway/core/api/envelope/GatewayEvent;)V", "notify(Lio/github/lunasaw/sipgateway/core/api/envelope/GatewayEvent;Ljava/lang/Object;)V" ],
+    "io.github.lunasaw.voglander.intergration.wrapper.gb28181.notifier.VoglanderBusinessNotifierFallback" : [ "notify(Lio/github/lunasaw/sipgateway/core/api/envelope/GatewayEvent;)V", "notify(Lio/github/lunasaw/sipgateway/core/api/envelope/GatewayEvent;Ljava/lang/Object;)V" ],
     "io.github.lunasaw.voglander.intergration.wrapper.gb28181.server.command.ArchiveInfoListenerConfiguration$1" : [ "processDialogTerminated(Ljavax/sip/DialogTerminatedEvent;)V", "processIOException(Ljavax/sip/IOExceptionEvent;)V", "processRequest(Ljavax/sip/RequestEvent;)V", "processResponse(Ljavax/sip/ResponseEvent;)V", "processTimeout(Ljavax/sip/TimeoutEvent;)V", "processTransactionTerminated(Ljavax/sip/TransactionTerminatedEvent;)V" ]
   },
   "errors" : {
@@ -1047,6 +1050,20 @@
       "module" : "voglander-web",
       "signature" : "public io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.web.api.medianode.vo.MediaNodeListResp> io.github.lunasaw.voglander.web.api.medianode.MediaNodeController.listPageByEntity(int,int,io.github.lunasaw.voglander.web.api.medianode.req.MediaNodeFilterReq)"
     },
+    "GET /api/v1/monitoring/dashboard" : {
+      "controller" : "io.github.lunasaw.voglander.web.api.monitoring.MonitoringController",
+      "inferredAjaxData" : false,
+      "method" : "dashboard",
+      "module" : "voglander-web",
+      "signature" : "public org.springframework.http.ResponseEntity<io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.manager.monitoring.MonitoringMetricService$DashboardView>> io.github.lunasaw.voglander.web.api.monitoring.MonitoringController.dashboard(java.lang.String,java.lang.Long,java.lang.Long,java.lang.String,java.lang.String,java.lang.String,java.lang.String,java.lang.String,java.lang.String)"
+    },
+    "GET /api/v1/monitoring/metrics/{metricKey}/snapshots" : {
+      "controller" : "io.github.lunasaw.voglander.web.api.monitoring.MonitoringController",
+      "inferredAjaxData" : false,
+      "method" : "snapshots",
+      "module" : "voglander-web",
+      "signature" : "public org.springframework.http.ResponseEntity<io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.manager.monitoring.MonitoringMetricService$SnapshotPage>> io.github.lunasaw.voglander.web.api.monitoring.MonitoringController.snapshots(java.lang.String,java.lang.String,java.lang.Long,java.lang.Long,java.lang.String,java.lang.String,java.lang.String,java.lang.String,java.lang.String,int,int)"
+    },
     "GET /api/v1/onvif/credential-discovery/rules" : {
       "controller" : "io.github.lunasaw.voglander.web.api.onvif.OnvifCredentialDiscovery",
       "inferredAjaxData" : false,
@@ -1438,6 +1455,13 @@
       "method" : "route",
       "module" : "voglander-web",
       "signature" : "public org.springframework.http.ResponseEntity<io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.web.api.device.map.AmapBusinessSettingsController$RouteView>> io.github.lunasaw.voglander.web.api.device.map.AmapBusinessSettingsController.route(java.lang.String)"
+    },
+    "GET /business-settings/embedded-zlm" : {
+      "controller" : "io.github.lunasaw.voglander.web.api.business.zlm.EmbeddedZlmController",
+      "inferredAjaxData" : false,
+      "method" : "read",
+      "module" : "voglander-web",
+      "signature" : "public org.springframework.http.ResponseEntity<io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.service.live.EmbeddedZlmService$Status>> io.github.lunasaw.voglander.web.api.business.zlm.EmbeddedZlmController.read(java.lang.String)"
     },
     "GET /business-settings/gb28181-sip" : {
       "controller" : "io.github.lunasaw.voglander.web.api.business.sip.SipBusinessSettingsController",
@@ -3035,6 +3059,13 @@
       "module" : "voglander-web",
       "signature" : "public org.springframework.http.ResponseEntity<io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.web.api.device.map.AmapBusinessSettingsController$RouteView>> io.github.lunasaw.voglander.web.api.device.map.AmapBusinessSettingsController.putRoute(java.lang.String,io.github.lunasaw.voglander.web.api.device.map.AmapBusinessSettingsController$RouteUpdate)"
     },
+    "PUT /business-settings/embedded-zlm" : {
+      "controller" : "io.github.lunasaw.voglander.web.api.business.zlm.EmbeddedZlmController",
+      "inferredAjaxData" : false,
+      "method" : "save",
+      "module" : "voglander-web",
+      "signature" : "public org.springframework.http.ResponseEntity<io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.service.live.EmbeddedZlmService$Status>> io.github.lunasaw.voglander.web.api.business.zlm.EmbeddedZlmController.save(java.lang.String,com.alibaba.fastjson2.JSONObject)"
+    },
     "PUT /business-settings/gb28181-sip" : {
       "controller" : "io.github.lunasaw.voglander.web.api.business.sip.SipBusinessSettingsController",
       "inferredAjaxData" : false,
@@ -3155,6 +3186,13 @@
     "io.github.lunasaw.voglander.web.api.business.startup.StartupAnalysisController" : {
       "get" : [ "FORBIDDEN", "ResponseEntity.ok", "ResponseEntity.status" ]
     },
+    "io.github.lunasaw.voglander.web.api.business.zlm.EmbeddedZlmController" : {
+      "error" : [ "ResponseEntity.status" ],
+      "invalid" : [ "possible status 400" ],
+      "read" : [ "possible status 403", "possible status 503" ],
+      "save" : [ "possible status 403", "possible status 409", "possible status 503" ],
+      "success" : [ "ResponseEntity.ok" ]
+    },
     "io.github.lunasaw.voglander.web.api.cascade.CascadePlatformController" : {
       "reservedExample" : [ "possible status 409" ]
     },
@@ -3183,6 +3221,9 @@
     "io.github.lunasaw.voglander.web.api.device.DeviceExportController" : {
       "download" : [ "AuthenticatedUserResolver.resolveBearer", "Content-Disposition", "ResponseEntity.ok" ],
       "submit" : [ "AuthenticatedUserResolver.resolveBearer" ]
+    },
+    "io.github.lunasaw.voglander.web.api.device.controller.DeviceCmdController" : {
+      "broadcast" : [ "AuthenticatedUserResolver.resolveBearer", "Authorization", "Device:Cmd:Broadcast", "possible status 403" ]
     },
     "io.github.lunasaw.voglander.web.api.device.map.AmapBusinessSettingsController" : {
       "rejected" : [ "ResponseEntity.status" ],
@@ -3289,6 +3330,15 @@
     "io.github.lunasaw.voglander.web.api.menu.MenuController" : {
       "getAllMenus" : [ "AuthService.getUserByToken" ],
       "getUserPermissions" : [ "AuthService.getUserByToken" ]
+    },
+    "io.github.lunasaw.voglander.web.api.monitoring.MonitoringController" : {
+      "authorize" : [ "AuthService.getUserByToken", "FORBIDDEN", "UNAUTHORIZED" ],
+      "authorizeSnapshot" : [ "AuthService.getUserByToken", "FORBIDDEN", "UNAUTHORIZED" ],
+      "badRequest" : [ "ResponseEntity.badRequest", "possible status 400" ],
+      "dashboard" : [ "NOT_FOUND", "SERVICE_UNAVAILABLE", "possible status 200" ],
+      "error" : [ "ResponseEntity.status" ],
+      "ok" : [ "ResponseEntity.ok" ],
+      "snapshots" : [ "NOT_FOUND", "SERVICE_UNAVAILABLE", "possible status 500" ]
     },
     "io.github.lunasaw.voglander.web.api.onvif.OnvifCloudRecordingController" : {
       "archive" : [ "BAD_GATEWAY", "SERVICE_UNAVAILABLE" ],
@@ -3491,7 +3541,7 @@
       "<clinit>" : [ "/system/role(?:/list|/[0-9]+)?", "System:Role:Create", "System:Role:Delete", "System:Role:Edit" ],
       "extractToken" : [ "Authorization" ],
       "preHandle" : [ "/api/v1/events", "/api/v1/events/", "/api/v1/media-orchestration/", "/api/v1/onvif", "/api/v1/onvif/", "/api/v1/proxy-playback/", "AuthService.getUserByToken", "AuthService.hasActiveRolePermission", "Authorization", "Device:Device:Query", "HttpServletResponse.getWriter", "HttpServletResponse.setContentType", "HttpServletResponse.setHeader", "HttpServletResponse.setStatus", "Media:Onvif:List", "Media:Onvif:Operate", "Media:StreamProxy:Play", "possible status 401", "possible status 403" ],
-      "requiredPermission" : [ "/api/v1/cloud-recordings/", "/api/v1/device-cmd/guard", "/api/v1/live/", "/api/v1/media-node-capabilities/", "/api/v1/playback/", "/api/v1/proxy-playback/", "/api/v1/ptz/preset", "Device:Cmd:Alarm", "Device:Cmd:Live", "Device:Cmd:Ptz", "Media:Node:List", "Media:StreamProxy:Edit" ]
+      "requiredPermission" : [ "/api/v1/cloud-recordings/", "/api/v1/device-cmd/guard", "/api/v1/live/", "/api/v1/media-node-capabilities/", "/api/v1/monitoring/", "/api/v1/playback/", "/api/v1/proxy-playback/", "/api/v1/ptz/preset", "Device:Cmd:Alarm", "Device:Cmd:Live", "Device:Cmd:Ptz", "Media:Node:List", "Media:StreamProxy:Edit" ]
     }
   },
   "routes" : {
@@ -7398,6 +7448,148 @@
         }
       }
     },
+    "GET /api/v1/monitoring/dashboard" : {
+      "consumes" : "[]",
+      "controllerAnnotations" : { },
+      "errors" : { },
+      "headers" : "[]",
+      "methodAnnotations" : { },
+      "parameters" : {
+        "RequestHeader Authorization" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "RequestParam channelId" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "RequestParam deviceId" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "RequestParam from" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.Long"
+        },
+        "RequestParam metricKeys" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "RequestParam nodeId" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "RequestParam range" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "RequestParam scope" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "RequestParam to" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.Long"
+        }
+      },
+      "params" : "[]",
+      "produces" : "[]",
+      "response" : {
+        "envelope" : {
+          "code" : "int",
+          "data" : {
+            "ref" : "c0e01a113b3bbaf8d1da2d6b258279b73ff11c167445fa5ce0f4ae4441ccd584"
+          },
+          "msg" : "string"
+        }
+      }
+    },
+    "GET /api/v1/monitoring/metrics/{metricKey}/snapshots" : {
+      "consumes" : "[]",
+      "controllerAnnotations" : { },
+      "errors" : { },
+      "headers" : "[]",
+      "methodAnnotations" : { },
+      "parameters" : {
+        "PathVariable metricKey" : {
+          "annotations" : { },
+          "required" : true,
+          "type" : "java.lang.String"
+        },
+        "RequestHeader Authorization" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "RequestParam channelId" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "RequestParam deviceId" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "RequestParam from" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.Long"
+        },
+        "RequestParam nodeId" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "RequestParam page" : {
+          "annotations" : { },
+          "default" : "1",
+          "required" : false,
+          "type" : "int"
+        },
+        "RequestParam range" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "RequestParam scope" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "RequestParam size" : {
+          "annotations" : { },
+          "default" : "200",
+          "required" : false,
+          "type" : "int"
+        },
+        "RequestParam to" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.Long"
+        }
+      },
+      "params" : "[]",
+      "produces" : "[]",
+      "response" : {
+        "envelope" : {
+          "code" : "int",
+          "data" : {
+            "ref" : "2e82594b8e3ee31effad67190e46dab9a04d0f803e093314ca0863b5b21790c5"
+          },
+          "msg" : "string"
+        }
+      }
+    },
     "GET /api/v1/onvif/credential-discovery/rules" : {
       "consumes" : "[]",
       "controllerAnnotations" : { },
@@ -9613,6 +9805,45 @@
           "code" : "int",
           "data" : {
             "ref" : "1bffecd96e46a89f824180f9a4c92ec78b008f41b6fdf1f8dbf984f8b71ae8f5"
+          },
+          "msg" : "string"
+        }
+      }
+    },
+    "GET /business-settings/embedded-zlm" : {
+      "consumes" : "[]",
+      "controllerAnnotations" : { },
+      "errors" : {
+        "[org.springframework.http.converter.HttpMessageNotReadableException][]" : {
+          "annotations" : { },
+          "produces" : [ ],
+          "response" : {
+            "envelope" : {
+              "code" : "int",
+              "data" : {
+                "ref" : "8558d37d9fd9f7f4ea3c536a61dadad6a21d30b90e9dbdfc32765fd661a32030"
+              },
+              "msg" : "string"
+            }
+          }
+        }
+      },
+      "headers" : "[]",
+      "methodAnnotations" : { },
+      "parameters" : {
+        "RequestHeader Authorization" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        }
+      },
+      "params" : "[]",
+      "produces" : "[]",
+      "response" : {
+        "envelope" : {
+          "code" : "int",
+          "data" : {
+            "ref" : "8558d37d9fd9f7f4ea3c536a61dadad6a21d30b90e9dbdfc32765fd661a32030"
           },
           "msg" : "string"
         }
@@ -18132,6 +18363,53 @@
         }
       }
     },
+    "PUT /business-settings/embedded-zlm" : {
+      "consumes" : "[]",
+      "controllerAnnotations" : { },
+      "errors" : {
+        "[org.springframework.http.converter.HttpMessageNotReadableException][]" : {
+          "annotations" : { },
+          "produces" : [ ],
+          "response" : {
+            "envelope" : {
+              "code" : "int",
+              "data" : {
+                "ref" : "8558d37d9fd9f7f4ea3c536a61dadad6a21d30b90e9dbdfc32765fd661a32030"
+              },
+              "msg" : "string"
+            }
+          }
+        }
+      },
+      "headers" : "[]",
+      "methodAnnotations" : { },
+      "parameters" : {
+        "RequestBody" : {
+          "annotations" : { },
+          "required" : true,
+          "type" : {
+            "keys" : "java.lang.String",
+            "values" : "dynamic"
+          }
+        },
+        "RequestHeader Authorization" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        }
+      },
+      "params" : "[]",
+      "produces" : "[]",
+      "response" : {
+        "envelope" : {
+          "code" : "int",
+          "data" : {
+            "ref" : "8558d37d9fd9f7f4ea3c536a61dadad6a21d30b90e9dbdfc32765fd661a32030"
+          },
+          "msg" : "string"
+        }
+      }
+    },
     "PUT /business-settings/gb28181-sip" : {
       "consumes" : "[]",
       "controllerAnnotations" : { },
@@ -20239,6 +20517,35 @@
         }
       }
     },
+    "28bfd2e4c1c79db21db44d2409ecec4ba5dce3e9d77abc3e1938adb9c40b78ff" : {
+      "annotations" : { },
+      "fields" : {
+        "dataAt" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.Long"
+        },
+        "delayMs" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.Long"
+        },
+        "state" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "annotations" : { },
+            "enum" : {
+              "FRESH" : { },
+              "PARTIAL" : { },
+              "STALE" : { },
+              "UNAVAILABLE" : { },
+              "UNKNOWN" : { }
+            }
+          }
+        }
+      }
+    },
     "29225a2a1f899c0aa53a325b88cc04c802a0c91feac55882344ffe4e8c6dfc71" : {
       "annotations" : { },
       "fields" : {
@@ -20433,6 +20740,54 @@
           "annotations" : { },
           "required" : false,
           "type" : "java.lang.String"
+        }
+      }
+    },
+    "2e82594b8e3ee31effad67190e46dab9a04d0f803e093314ca0863b5b21790c5" : {
+      "annotations" : { },
+      "fields" : {
+        "freshness" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "ref" : "28bfd2e4c1c79db21db44d2409ecec4ba5dce3e9d77abc3e1938adb9c40b78ff"
+          }
+        },
+        "items" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "items" : {
+              "ref" : "c485499f7c812c18f1454db99425e4be62e2c52628a0bca320d71b4fa57c7da1"
+            }
+          }
+        },
+        "metric" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "ref" : "ed285efba9cb441a667612b2adb356071f4c1f50c08a68174b5d34b75473ab1d"
+          }
+        },
+        "observedAt" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
+        },
+        "page" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "int"
+        },
+        "size" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "int"
+        },
+        "total" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
         }
       }
     },
@@ -20693,6 +21048,78 @@
           },
           "required" : false,
           "type" : "java.lang.Integer"
+        }
+      }
+    },
+    "3855daec726b3e31360aea0d55e3cce941fe1aeeccd1e7a46cace1a11fce4b8b" : {
+      "annotations" : { },
+      "fields" : {
+        "delayMs" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.Long"
+        },
+        "dimensions" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "keys" : "java.lang.String",
+            "values" : "dynamic"
+          }
+        },
+        "displayName" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "metricKey" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "observedAt" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.Long"
+        },
+        "reason" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "source" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "state" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "annotations" : { },
+            "enum" : {
+              "FRESH" : { },
+              "PARTIAL" : { },
+              "STALE" : { },
+              "UNAVAILABLE" : { },
+              "UNKNOWN" : { }
+            }
+          }
+        },
+        "unit" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "value" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.Double"
+        },
+        "valueType" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
         }
       }
     },
@@ -23869,6 +24296,41 @@
         }
       }
     },
+    "8558d37d9fd9f7f4ea3c536a61dadad6a21d30b90e9dbdfc32765fd661a32030" : {
+      "annotations" : { },
+      "fields" : {
+        "enabled" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "boolean"
+        },
+        "platform" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "reason" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "state" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "supported" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "boolean"
+        },
+        "version" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
+        }
+      }
+    },
     "85a368d6eb2d7e11bb296194b1271b301b5521deae0ec003d27b6629b7786d3d" : {
       "annotations" : { },
       "fields" : {
@@ -23974,6 +24436,45 @@
           "annotations" : { },
           "required" : false,
           "type" : "java.lang.String"
+        }
+      }
+    },
+    "89663a465af8dbcf9dd387a4d6e50b81b686ca5b2b19bb461558357d6b22bb86" : {
+      "annotations" : { },
+      "fields" : {
+        "delayMs" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.Long"
+        },
+        "observedAt" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.Long"
+        },
+        "reason" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "source" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "state" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "annotations" : { },
+            "enum" : {
+              "FRESH" : { },
+              "PARTIAL" : { },
+              "STALE" : { },
+              "UNAVAILABLE" : { },
+              "UNKNOWN" : { }
+            }
+          }
         }
       }
     },
@@ -26533,6 +27034,55 @@
         }
       }
     },
+    "c0e01a113b3bbaf8d1da2d6b258279b73ff11c167445fa5ce0f4ae4441ccd584" : {
+      "annotations" : { },
+      "fields" : {
+        "freshness" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "ref" : "28bfd2e4c1c79db21db44d2409ecec4ba5dce3e9d77abc3e1938adb9c40b78ff"
+          }
+        },
+        "metrics" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "items" : {
+              "ref" : "3855daec726b3e31360aea0d55e3cce941fe1aeeccd1e7a46cace1a11fce4b8b"
+            }
+          }
+        },
+        "observedAt" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
+        },
+        "schemaVersion" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "sources" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "items" : {
+              "ref" : "89663a465af8dbcf9dd387a4d6e50b81b686ca5b2b19bb461558357d6b22bb86"
+            }
+          }
+        },
+        "trends" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "items" : {
+              "ref" : "f2a38423ef655b12b67ac61a7c3767fe0411c9d96986318cd5b702fb85ce408c"
+            }
+          }
+        }
+      }
+    },
     "c0fa9d64c85a03cd63987d1aec95df54a5506ed40fc5a4d45640eae2a443b81c" : {
       "annotations" : { },
       "fields" : {
@@ -26618,6 +27168,40 @@
           "annotations" : { },
           "required" : false,
           "type" : "java.lang.String"
+        }
+      }
+    },
+    "c485499f7c812c18f1454db99425e4be62e2c52628a0bca320d71b4fa57c7da1" : {
+      "annotations" : { },
+      "fields" : {
+        "observedAt" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.Long"
+        },
+        "reason" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "state" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "annotations" : { },
+            "enum" : {
+              "FRESH" : { },
+              "PARTIAL" : { },
+              "STALE" : { },
+              "UNAVAILABLE" : { },
+              "UNKNOWN" : { }
+            }
+          }
+        },
+        "value" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.Double"
         }
       }
     },
@@ -28234,6 +28818,31 @@
         }
       }
     },
+    "ed285efba9cb441a667612b2adb356071f4c1f50c08a68174b5d34b75473ab1d" : {
+      "annotations" : { },
+      "fields" : {
+        "displayName" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "metricKey" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "unit" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "valueType" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        }
+      }
+    },
     "ed83fd6c715c2b7ef9c5917097f642759dc77b26f6a49d397fb1c90a4beda34e" : {
       "annotations" : { },
       "fields" : {
@@ -28493,6 +29102,25 @@
           "annotations" : { },
           "required" : false,
           "type" : "long"
+        }
+      }
+    },
+    "f2a38423ef655b12b67ac61a7c3767fe0411c9d96986318cd5b702fb85ce408c" : {
+      "annotations" : { },
+      "fields" : {
+        "metricKey" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "points" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "items" : {
+              "ref" : "c485499f7c812c18f1454db99425e4be62e2c52628a0bca320d71b4fa57c7da1"
+            }
+          }
         }
       }
     },
