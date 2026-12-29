@@ -16,6 +16,7 @@ import java.util.concurrent.TimeUnit;
 import javax.imageio.ImageIO;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.support.BeanDefinitionRegistryPostProcessor;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -47,8 +48,9 @@ import io.github.lunasaw.zlm.config.ZlmProperties;
 import io.github.lunasaw.zlm.node.NodeSupplier;
 import io.github.lunasaw.zlm.node.impl.DefaultNodeSupplier;
 
-/** Opt-in hardware test. Run via scripts/vision-mps-chain/run.py, outside the default Surefire patterns. */
-@SpringBootTest(classes = {ApplicationWeb.class, VisionMpsChainIT.Config.class})
+/** Opt-in hardware test. The runner supplies private SQLite, Redis, ZLM and worker paths. */
+@EnabledIfEnvironmentVariable(named = "VOG_TEST_MPS_CHAIN", matches = "true")
+@SpringBootTest(classes = {ApplicationWeb.class, VisionMpsChainTest.Config.class})
 @ActiveProfiles("test")
 @DirtiesContext
 @TestPropertySource(properties = {
@@ -72,7 +74,7 @@ import io.github.lunasaw.zlm.node.impl.DefaultNodeSupplier;
     "sip.client.port=${CHAIN_CLIENT_PORT}", "local.sip.client.port=${CHAIN_CLIENT_PORT}",
     "mybatis-plus.configuration.log-impl=org.apache.ibatis.logging.nologging.NoLoggingImpl"
 })
-class VisionMpsChainIT {
+class VisionMpsChainTest {
     private static final Path RUN = Path.of(System.getenv("CHAIN_DIR"));
     private static final long ACTOR = 70823;
     // The simulator verifies switches via its own getSnap loop (16s plus the last snapshot).

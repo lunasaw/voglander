@@ -26,7 +26,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-CLASS = "io.github.lunasaw.voglander.service.task.VisionMpsChainIT"
+CLASS = "io.github.lunasaw.voglander.service.task.VisionMpsChainTest"
 METHOD = "continuousPresenceOnMps"
 MODEL_SHA = "eb3bb8268828aeaf515cec23a4bfafd793944a86fe9af94ba7823609c14522a9"
 
@@ -109,7 +109,7 @@ def main():
     os.umask(0o077)
     run = Path(tempfile.mkdtemp(prefix="vision-chain-", dir="/tmp"))
     print("Private evidence", run, flush=True)
-    os.environ.update(CHAIN_DIR=str(run), CHAIN_DEVICE=str(device), CHAIN_MODEL=str(model),
+    os.environ.update(VOG_TEST_MPS_CHAIN="true", CHAIN_DIR=str(run), CHAIN_DEVICE=str(device), CHAIN_MODEL=str(model),
                       CHAIN_WORKER=str(ROOT / "plugins/vision-runtime/realtime_worker.py"),
                       PYTORCH_ENABLE_MPS_FALLBACK="0", YOLO_OFFLINE="true",
                       YOLO_CONFIG_DIR=str(run / "yolo"), MPLCONFIGDIR=str(run / "mpl"))
