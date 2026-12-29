@@ -220,7 +220,9 @@ public class MonitoringMetricService {
         row.setDimensions(JSON.toJSONString(Map.of("scope", SYSTEM_SCOPE)));
         row.setReason(item.reason);
         row.setCreatedAt(LocalDateTime.now());
-        snapshots.save(row);
+        if (!snapshots.save(row)) {
+            throw new IllegalStateException("Failed to insert monitoring metric " + row.getMetricKey());
+        }
     }
 
     private Observation value(MonitoringMetric metric, Double value, String reason) {

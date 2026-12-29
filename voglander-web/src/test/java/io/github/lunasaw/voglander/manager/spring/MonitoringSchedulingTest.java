@@ -82,6 +82,7 @@ class MonitoringSchedulingTest {
             "voglander.monitoring.cleanup-initial-delay-ms", "11000"));
         verifyNoInteractions(metrics, snapshots, transactions);
 
+        when(metrics.save(any())).thenReturn(true);
         fixedDelay(tasks, MonitoringMetric.SAMPLE_PERIOD_MS, 0).run();
         verify(metrics, times(8)).save(any());
         verify(transactions).commit(any());

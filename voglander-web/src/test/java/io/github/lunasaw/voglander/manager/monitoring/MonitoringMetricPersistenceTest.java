@@ -168,6 +168,37 @@ class MonitoringMetricPersistenceTest {
         assertDimensions(8);
     }
 
+    @Test
+    void ignoredInsertRollsBackEarlierMetricsAndAllowsRetry() {
+        // Simulate a driver reporting zero affected rows without throwing a database exception.
+        if (postgres == null) {
+            jdbc.execute("""
+                CREATE TRIGGER ignore_after_first BEFORE INSERT ON tb_monitoring_metric_snapshot
+                WHEN EXISTS (SELECT 1 FROM tb_monitoring_metric_snapshot)
+                BEGIN SELECT RAISE(IGNORE); END
+                """);
+        } else {
+            postgres.execute("""
+                CREATE FUNCTION ignore_after_first() RETURNS TRIGGER LANGUAGE plpgsql AS $$
+                BEGIN
+                    IF EXISTS (SELECT 1 FROM tb_monitoring_metric_snapshot) THEN RETURN NULL; END IF;
+                    RETURN NEW;
+                END; $$
+                """);
+            postgres.execute("""
+                CREATE TRIGGER ignore_after_first BEFORE INSERT ON tb_monitoring_metric_snapshot
+                FOR EACH ROW EXECUTE FUNCTION ignore_after_first()
+                """);
+        }
+        String count = "SELECT COUNT(*) FROM tb_monitoring_metric_snapshot";
+        assertThrows(IllegalStateException.class, sampler::sampleNow,
+            () -> "Committed rows after ignored insert: " + jdbc.queryForObject(count, Integer.class));
+        assertEquals(0, jdbc.queryForObject(count, Integer.class));
+        jdbc.execute("DROP TRIGGER ignore_after_first" + (postgres == null ? "" : " ON tb_monitoring_metric_snapshot"));
+        sampler.sampleNow();
+        assertDimensions(8);
+    }
+
     private void assertDimensions(int count) {
         var rows = context.getBean(MonitoringMetricSnapshotMapper.class).selectList(null);
         assertEquals(count, rows.size());

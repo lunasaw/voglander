@@ -13,6 +13,7 @@ import java.util.List;
 
 import javax.sql.DataSource;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
@@ -44,6 +45,11 @@ class MonitoringMetricServiceTest {
         mock(MediaNodeService.class), mock(AlarmService.class),
         new MonitoringEventStore(mock(DataSource.class), beans.getBeanProvider(JdbcTemplate.class)),
         beans.getBeanProvider(StringRedisTemplate.class));
+
+    @BeforeEach
+    void acceptSnapshotWrites() {
+        when(snapshots.save(any())).thenReturn(true);
+    }
 
     @Test
     void samplesReceivedEventsSinceYesterdayAndReadsThemThroughHttp() throws Exception {
