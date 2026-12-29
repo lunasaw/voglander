@@ -91,4 +91,8 @@ voglander:
 
 本机 worker 同时只执行一次模型推理。等待使用模型或等待 UDS 应答时，任务线程每约 200 毫秒检查取消请求，按当前任务租约的刷新周期续租。排队任务退出不影响正在推理的任务。已发送的推理被取消或超时时，执行器会在交给下一个任务前关闭原进程。后续启动仍计入同一个重启预算。暂停允许在途帧完成。
 
+暂停期间和推理等待期间仍需续租。视觉任务每次续租都会从数据库核对任务所有者、账号状态、角色授权和绑定的在线设备与通道。必须保留 `Device:Device:Query`、`Device:Cmd:Live` 和 `Image:Collection:Create` 三项权限。检查点和状态提交事务再次核验授权，防止两次心跳之间撤权后仍接收迟到结果。
+
+若在暂停或推理期间撤权，流水线健康状态变为 `BLOCKED`，业务执行以 `VISION_TASK_BLOCKED` 受控失败。不把在途截图计入已完成帧，不新增状态、事件、Outbox 或证据请求。已完成的检查点保留，未完成的检查点标为 `FAILED` 并清除恢复字段，普通截图沿用原 TTL。恢复权限后需重新通过创建校验。撤权、租约过期、用户取消分别由 `VisionPipelineRuntimeTest` 和 `VisionPipelineTaskHandlerTest` 覆盖。
+
 除真机链路外，推理阻塞时的回收、重启限额和迟到结果分别由 `VisionWorkerCancellationTest`、`LocalPythonRuntimeSupervisorTest` 和 `VisionPythonPluginExecutorTest` 验证。

@@ -67,12 +67,21 @@ public final class VisionPipelineTaskHandler implements LongTaskHandler {
     @Override public TaskExecutionResult execute(LongTaskContext context, JSONObject payload) {
         if (context == null) throw new IllegalArgumentException("task context is required");
         JSONObject root = parse(payload);
-        if (!context.heartbeat()) throw new VisionRuntimeException(VisionStableErrorCode.VISION_FENCING_TOKEN_STALE);
         var claim = new Claim(context.taskId(), context.executionId(), context.attempt(),
             context.scheduleVersion(), context.claimToken());
         try {
+            context.cancellationToken().throwIfCancellationRequested();
             Session session = executions.start(claim);
-            return run(context, root, claim, session);
+            try {
+                return run(context, root, claim, session);
+            } catch (VisionRuntimeException failure) {
+                // Per-frame failures have already been handled by runFrame. Stale claims may not write.
+                if (failure.code() != VisionStableErrorCode.VISION_FENCING_TOKEN_STALE) {
+                    context.cancellationToken().throwIfCancellationRequested();
+                    executions.finish(claim, null, failure.code().name(), true);
+                }
+                throw failure;
+            }
         } catch (VisionPipelineExecutionManager.LostClaim failure) {
             context.cancellationToken().throwIfCancellationRequested();
             throw new VisionRuntimeException(VisionStableErrorCode.VISION_FENCING_TOKEN_STALE);
@@ -81,17 +90,26 @@ public final class VisionPipelineTaskHandler implements LongTaskHandler {
         }
     }
 
+    private boolean renew(LongTaskContext context, Claim claim) {
+        context.cancellationToken().throwIfCancellationRequested();
+        if (context.heartbeat()) return true;
+        context.cancellationToken().throwIfCancellationRequested();
+        throw new VisionRuntimeException(executions.accessRevoked(claim)
+            ? VisionStableErrorCode.VISION_TASK_BLOCKED : VisionStableErrorCode.VISION_FENCING_TOKEN_STALE);
+    }
+
     private TaskExecutionResult run(LongTaskContext context, JSONObject root, Claim claim, Session session) {
         int limit = maxFrames(root);
         long base = Math.max(context.initialProgress(), session.frameCount());
         if (limit > 0 && base >= limit) {
+            renew(context, claim);
             var summary = JSONObject.of("frames", base, "status", "COMPLETED");
             return new TaskExecutionResult(new TaskResultReference("VISION_PIPELINE_FRAME", context.executionId()),
                 summary, summary, null);
         }
         int remaining = limit == 0 ? 0 : Math.toIntExact(limit - base);
         var schedule = scheduler.run(samplingInterval(root), remaining,
-            context::heartbeat, context.cancellationToken(), context::isPaused, context.leaseRefreshInterval(),
+            () -> renew(context, claim), context.cancellationToken(), context::isPaused, context.leaseRefreshInterval(),
             frame -> runFrame(context, root, claim, session, frame), frame -> {
                 long current = Math.addExact(base, frame);
                 context.reportProgress(current, 0, "vision frame " + current);
@@ -112,26 +130,17 @@ public final class VisionPipelineTaskHandler implements LongTaskHandler {
         var releaseId = ref.getString("releaseId");
         String graphSha = ref.getString("graphSha256");
         String planSha = ref.getString("planSha256");
-        CompiledExecutionPlan plan;
-        try {
-            var checked = bindings.verify(session.binding().owner(), root);
-            if (!checked.binding().equals(session.binding())) {
-                throw new VisionRuntimeException(VisionStableErrorCode.VISION_TASK_BLOCKED);
-            }
-            plan = checked.plan();
-        } catch (VisionRuntimeException blocked) {
-            executions.finish(claim, null, blocked.code().name(), true);
-            throw blocked;
+        var checked = bindings.verify(session.binding().owner(), root);
+        if (!checked.binding().equals(session.binding())) {
+            throw new VisionRuntimeException(VisionStableErrorCode.VISION_TASK_BLOCKED);
         }
+        CompiledExecutionPlan plan = checked.plan();
         Recovery recovery = frame == 0 ? session.recovery() : null;
         var control = new VisionPipelineFrameRuntime.FrameControl() {
             private long nextRefresh;
 
             @Override public void checkActive() {
-                context.cancellationToken().throwIfCancellationRequested();
-                if (!context.heartbeat()) {
-                    throw new VisionRuntimeException(VisionStableErrorCode.VISION_FENCING_TOKEN_STALE);
-                }
+                renew(context, claim);
                 nextRefresh = System.nanoTime() + context.leaseRefreshInterval().toNanos();
             }
 
@@ -149,20 +158,26 @@ public final class VisionPipelineTaskHandler implements LongTaskHandler {
             }
 
             @Override public void checkpoint(String id, String node, String asset) {
-                executions.ready(claim, id, node, asset, planSha);
+                try {
+                    executions.ready(claim, id, node, asset, planSha);
+                } catch (VisionPipelineExecutionManager.AccessRevoked revoked) {
+                    throw new VisionRuntimeException(VisionStableErrorCode.VISION_TASK_BLOCKED);
+                }
             }
         };
         var outcome = frameLoop.run(context.taskId(), context.executionId(), context.attempt(),
             source.getString("deviceId"), source.getString("channelId"), releaseId, graphSha, claim.attempt(),
             plan, recovery == null ? null : recovery.frameId(), control);
         context.cancellationToken().throwIfCancellationRequested();
-        if (outcome.errorCode() == VisionStableErrorCode.VISION_FENCING_TOKEN_STALE) {
+        if (outcome.errorCode() == VisionStableErrorCode.VISION_FENCING_TOKEN_STALE
+            || outcome.errorCode() == VisionStableErrorCode.VISION_TASK_BLOCKED) {
             throw new VisionRuntimeException(outcome.errorCode());
         }
         try {
             persistPresence(context, claim.attempt(), plan.nodes().get(plan.nodes().size() - 1).id(), outcome);
         } catch (VisionRuntimeException failure) {
-            if (failure.code() == VisionStableErrorCode.VISION_FENCING_TOKEN_STALE) {
+            if (failure.code() == VisionStableErrorCode.VISION_FENCING_TOKEN_STALE
+                || failure.code() == VisionStableErrorCode.VISION_TASK_BLOCKED) {
                 context.cancellationToken().throwIfCancellationRequested();
                 throw failure;
             }
@@ -192,6 +207,7 @@ public final class VisionPipelineTaskHandler implements LongTaskHandler {
         if (!mutation.accepted()) {
             throw new VisionRuntimeException(switch (mutation.errorCode()) {
                 case LEASE_EXPIRED, STALE_FENCING_TOKEN -> VisionStableErrorCode.VISION_FENCING_TOKEN_STALE;
+                case TASK_BLOCKED -> VisionStableErrorCode.VISION_TASK_BLOCKED;
                 case ASSET_NOT_READY -> VisionStableErrorCode.VISION_ASSET_NOT_READY;
                 default -> VisionStableErrorCode.VISION_STATE_CONFLICT;
             });

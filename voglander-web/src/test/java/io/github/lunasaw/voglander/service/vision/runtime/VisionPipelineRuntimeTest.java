@@ -1,23 +1,30 @@
 package io.github.lunasaw.voglander.service.vision.runtime;
 
-import java.util.List;
 import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.junit.jupiter.api.BeforeEach;
 import com.alibaba.fastjson2.JSON;
 
 import io.github.lunasaw.voglander.BaseTest;
 import io.github.lunasaw.voglander.client.vision.VisionNodeExecutor;
+import io.github.lunasaw.voglander.common.constant.image.ImageConstant;
 import io.github.lunasaw.voglander.service.task.LongTaskHandlerRegistry;
 import io.github.lunasaw.voglander.manager.domaon.dto.DeviceDTO;
 import io.github.lunasaw.voglander.manager.domaon.dto.DeviceChannelDTO;
 import io.github.lunasaw.voglander.manager.domaon.dto.task.BizTaskExecutionDTO;
 import io.github.lunasaw.voglander.manager.manager.BizTaskCompletionManager;
+import io.github.lunasaw.voglander.manager.manager.BizTaskExecutionManager;
 import io.github.lunasaw.voglander.manager.manager.DeviceManager;
 import io.github.lunasaw.voglander.manager.manager.DeviceChannelManager;
 import io.github.lunasaw.voglander.manager.manager.UserManager;
@@ -30,9 +37,13 @@ import io.github.lunasaw.voglander.client.domain.vision.VisionStateMutationResul
 import io.github.lunasaw.voglander.repository.mapper.BizTaskExecutionMapper;
 import io.github.lunasaw.voglander.service.vision.orchestration.OrchestrationValidationException;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
@@ -46,6 +57,10 @@ import static org.mockito.Mockito.when;
     "voglander.vision-runtime.python.model-asset-sha256=cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
 })
 class VisionPipelineRuntimeTest extends BaseTest {
+    private static final String REVOKE_LIVE = """
+        DELETE FROM tb_role_menu WHERE role_id=17 AND menu_id IN
+            (SELECT id FROM tb_menu WHERE permission='Device:Cmd:Live')
+        """;
     private static final String GRAPH = """
         {"apiVersion":"voglander.vision.orchestration.v1","id":"presence","revision":1,
          "displayName":"Presence","entryNode":"snap","exitNodes":["publishEvent"],
@@ -60,10 +75,29 @@ class VisionPipelineRuntimeTest extends BaseTest {
     @Autowired private VisionPipelineExecutionManager executions;
     @Autowired private VisionPipelineStateManager states;
     @Autowired private BizTaskExecutionMapper claims;
+    @Autowired private BizTaskExecutionManager executionManager;
     @Autowired private BizTaskCompletionManager completions;
     @MockitoBean private UserManager users;
     @MockitoBean private DeviceManager devices;
     @MockitoBean private DeviceChannelManager channels;
+
+    // Seed once because the outbox rollback test runs outside the test transaction.
+    @BeforeAll
+    static void seedCameraAccess(@Autowired JdbcTemplate jdbc) {
+        jdbc.update("INSERT INTO tb_user(id,username,password) VALUES (17,'vision-observer',?)", UUID.randomUUID().toString());
+        jdbc.update("INSERT INTO tb_role(id,role_name) VALUES (17,'vision-capture')");
+        jdbc.update("INSERT INTO tb_user_role(user_id,role_id) VALUES (17,17)");
+        assertEquals(3, jdbc.update("""
+            INSERT INTO tb_role_menu(role_id,menu_id)
+            SELECT 17,min(id) FROM tb_menu WHERE status=1 AND permission IN
+                ('Device:Device:Query','Device:Cmd:Live',?) GROUP BY permission
+            """, ImageConstant.PERMISSION_COLLECTION_CREATE));
+        jdbc.update("""
+            INSERT INTO tb_device(device_id,name,status,ip,port,server_ip)
+            VALUES ('front','Front',1,'127.0.0.1',5060,'127.0.0.1')
+            """);
+        jdbc.update("INSERT INTO tb_device_channel(device_id,channel_id,status,name) VALUES ('front','door',1,'Door')");
+    }
 
     @BeforeEach
     void camera() {
@@ -74,7 +108,7 @@ class VisionPipelineRuntimeTest extends BaseTest {
         channel.setDeviceId("front");
         channel.setChannelId("door");
         channel.setStatus(1);
-        when(devices.getDtoByDeviceId("front")).thenReturn(device);
+        when(devices.getByDeviceId("front")).thenReturn(device);
         when(channels.getDtoByDeviceId("front", "door")).thenReturn(channel);
         when(users.hasEnabledUserGrant(eq(17L), anyString())).thenReturn(true);
     }
@@ -122,6 +156,120 @@ class VisionPipelineRuntimeTest extends BaseTest {
             Integer.class, claim.taskId()));
         assertEquals(VisionStateMutationResult.Status.CHANGED, apply(claim, "rb_change", true, 1).status());
         assertEquals(2L, states.current(claim.taskId(), "publishEvent", "personPresence").version());
+    }
+
+    @Test
+    void revokedLiveGrantCannotPublishAnInFlightChangeUnderAValidClaim() {
+        var active = inFlightChange();
+        var baseline = states.current(active.taskId(), "publishEvent", "personPresence");
+        assertEquals(1L, baseline.version());
+        var facts = publishedFacts();
+        assertEquals(1, jdbc.update(REVOKE_LIVE));
+
+        // No heartbeat in between: the state port must reject the reply independently.
+        var result = apply(active, "inflight", true, 1);
+        assertAll(
+            () -> assertEquals(VisionStateMutationResult.Status.REJECTED, result.status()),
+            () -> assertEquals("TASK_BLOCKED", result.errorCode().name()),
+            () -> assertEquals(baseline, states.current(active.taskId(), "publishEvent", "personPresence")),
+            () -> assertEquals(facts, publishedFacts()));
+    }
+
+    private Map<String, ?> publishedFacts() {
+        return Map.of(
+            "events", jdbc.queryForList("SELECT * FROM tb_vision_plugin_event ORDER BY event_cursor"),
+            "outbox", jdbc.queryForList("SELECT * FROM tb_vision_plugin_event_outbox ORDER BY event_cursor"),
+            "delivery", jdbc.queryForList("SELECT * FROM tb_vision_pipeline_outbox_delivery ORDER BY event_cursor"),
+            "retention", jdbc.queryForList("SELECT * FROM tb_vision_asset_retention_request ORDER BY request_id"),
+            "transitions", jdbc.queryForList("SELECT * FROM tb_vision_pipeline_transition ORDER BY transition_key"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        REVOKE_LIVE,
+        "UPDATE tb_device_channel SET status=0 WHERE device_id='front' AND channel_id='door'",
+        "DELETE FROM tb_device WHERE device_id='front'",
+        "UPDATE tb_user SET status=0 WHERE id=17"
+    })
+    void inFlightFrameCannotRenewAfterAccessLoss(String invalidate) {
+        assertRenewalStopsAfter(inFlightChange(), invalidate);
+    }
+
+    @Test
+    void pausedPipelineCannotRenewAfterLiveGrantRevocation() {
+        var active = claim();
+        executions.start(active);
+        assertEquals(1, jdbc.update("UPDATE tb_biz_task SET state='PAUSED' WHERE task_id=?", active.taskId()));
+        assertRenewalStopsAfter(active, REVOKE_LIVE);
+    }
+
+    @Test
+    void revocationRetiresOnlyThePendingFrameWithoutCountingAnotherObservation() {
+        var active = inFlightChange();
+        var before = publishedFacts();
+        assertEquals(1, jdbc.update(REVOKE_LIVE));
+        assertTrue(executions.accessRevoked(active));
+        executions.finish(active, null, "VISION_TASK_BLOCKED", true);
+        assertEquals(1, jdbc.queryForObject("""
+            SELECT COUNT(*) FROM tb_vision_pipeline_task p JOIN tb_vision_pipeline_checkpoint c ON c.task_id=p.task_id
+            WHERE p.task_id=? AND p.runtime_health='BLOCKED' AND p.blocked_reason='VISION_TASK_BLOCKED'
+              AND p.last_frame_seq=1 AND p.consecutive_invalid_frames=0
+              AND c.checkpoint_status='FAILED' AND c.image_asset_id IS NULL
+              AND c.completed_node_id IS NULL AND c.input_sha256 IS NULL
+            """, Integer.class, active.taskId()));
+        assertEquals(before, publishedFacts());
+    }
+
+    @Test
+    void revokedCameraCannotCheckpointAnAssetOrUseTheGenericLeaseUpdate() {
+        var active = claim();
+        var session = executions.start(active);
+        asset(active, "denied");
+        assertEquals(1, jdbc.update("UPDATE tb_device SET status=0 WHERE device_id='front'"));
+        var now = LocalDateTime.now();
+        assertEquals(0, claims.heartbeat(active.executionId(), active.token(), now, now.plusMinutes(3)));
+        assertThrows(VisionPipelineExecutionManager.AccessRevoked.class,
+            () -> executions.ready(active, "denied", "asset", "asset_denied", session.binding().planSha()));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM tb_vision_pipeline_checkpoint WHERE task_id=?",
+            Integer.class, active.taskId()));
+    }
+
+    private Claim inFlightChange() {
+        var active = claim(GRAPH, "vision-inflight-01", 2);
+        var session = executions.start(active);
+        asset(active, "baseline");
+        executions.ready(active, "baseline", "asset", "asset_baseline", session.binding().planSha());
+        assertEquals(VisionStateMutationResult.Status.BASELINED, apply(active, "baseline", false, 0).status());
+        executions.finish(active, "baseline", null, false);
+        asset(active, "inflight");
+        executions.ready(active, "inflight", "asset", "asset_inflight", session.binding().planSha());
+        return active;
+    }
+
+    private void assertRenewalStopsAfter(Claim active, String invalidate) {
+        var initial = leaseUntil(active);
+        assertTrue(heartbeat(active, 3));
+        var renewed = leaseUntil(active);
+        assertNotEquals(initial, renewed);
+        assertEquals(1, jdbc.update(invalidate));
+        boolean accepted = heartbeat(active, 4);
+        assertAll(() -> assertFalse(accepted), () -> assertEquals(renewed, leaseUntil(active)));
+    }
+
+    private String leaseUntil(Claim active) {
+        return jdbc.queryForObject("SELECT lease_until FROM tb_biz_task_execution WHERE execution_id=?",
+            String.class, active.executionId());
+    }
+
+    private boolean heartbeat(Claim active, int minutes) {
+        var now = LocalDateTime.now();
+        var command = new BizTaskExecutionDTO();
+        command.setExecutionId(active.executionId());
+        command.setClaimToken(active.token());
+        command.setHeartbeatAt(now);
+        command.setUpdateTime(now);
+        command.setLeaseUntil(now.plusMinutes(minutes));
+        return executionManager.heartbeat(command);
     }
 
     @Test
@@ -273,9 +421,13 @@ class VisionPipelineRuntimeTest extends BaseTest {
     }
 
     private Claim claim(String graph, String key) {
+        return claim(graph, key, 1);
+    }
+
+    private Claim claim(String graph, String key, int maxFrames) {
         var release = releases.publish(17, 0, graph);
         var id = pipelines.create(17, key, new VisionPipelineTaskService.Request(
-            release.releaseId(), "front", "door", 5, 900, 1));
+            release.releaseId(), "front", "door", 5, 900, maxFrames));
         var execution = jdbc.queryForObject("SELECT execution_id FROM tb_biz_task_execution WHERE task_id=?", String.class, id);
         var now = LocalDateTime.now();
         assertEquals(1, claims.claim(execution, 0, "first", "worker1", now, now.plusMinutes(2)));

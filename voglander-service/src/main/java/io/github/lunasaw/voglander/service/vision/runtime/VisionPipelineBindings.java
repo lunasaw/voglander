@@ -6,7 +6,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
 import io.github.lunasaw.voglander.common.constant.device.DeviceConstant;
-import io.github.lunasaw.voglander.common.constant.image.ImageConstant;
+import io.github.lunasaw.voglander.common.constant.vision.VisionPipelinePermissions;
 import io.github.lunasaw.voglander.common.enums.vision.VisionStableErrorCode;
 import io.github.lunasaw.voglander.manager.manager.DeviceChannelManager;
 import io.github.lunasaw.voglander.manager.manager.DeviceManager;
@@ -30,11 +30,11 @@ class VisionPipelineBindings {
     Checked check(String owner, String releaseId, String deviceId, String channelId, int interval, int ttl) {
         if (owner == null || !owner.matches("[1-9][0-9]{0,17}")) throw blocked();
         long actor = Long.parseLong(owner);
-        if (!users.hasEnabledUserGrant(actor, "Device:Device:Query")
-            || !users.hasEnabledUserGrant(actor, "Device:Cmd:Live")
-            || !users.hasEnabledUserGrant(actor, ImageConstant.PERMISSION_COLLECTION_CREATE)) throw blocked();
+        for (String permission : VisionPipelinePermissions.REQUIRED) {
+            if (!users.hasEnabledUserGrant(actor, permission)) throw blocked();
+        }
         var release = releases.authorized(releaseId, owner);
-        var device = devices.getDtoByDeviceId(deviceId);
+        var device = devices.getByDeviceId(deviceId);
         var channel = channels.getDtoByDeviceId(deviceId, channelId);
         if (device == null || channel == null || !deviceId.equals(device.getDeviceId())
             || !channelId.equals(channel.getChannelId()) || !deviceId.equals(channel.getDeviceId())

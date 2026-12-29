@@ -28,6 +28,7 @@ import io.github.lunasaw.voglander.manager.domaon.dto.task.BizTaskExecutionDTO;
 import io.github.lunasaw.voglander.manager.domaon.dto.task.BizTaskExecutionQueryDTO;
 import io.github.lunasaw.voglander.manager.domaon.dto.task.BizTaskProgressDTO;
 import io.github.lunasaw.voglander.manager.service.BizTaskExecutionService;
+import io.github.lunasaw.voglander.manager.manager.vision.runtime.VisionPipelineExecutionManager;
 import io.github.lunasaw.voglander.manager.service.BizTaskService;
 import io.github.lunasaw.voglander.repository.domain.task.BizTaskExecutionQueryCondition;
 import io.github.lunasaw.voglander.repository.entity.BizTaskDO;
@@ -47,6 +48,9 @@ public class BizTaskExecutionManager {
 
     @Autowired
     private BizTaskCompletionManager completionManager;
+
+    @Autowired(required = false)
+    private VisionPipelineExecutionManager visionExecutions;
 
     @Autowired
     private BizTaskExecutionMapper bizTaskExecutionMapper;
@@ -151,7 +155,8 @@ public class BizTaskExecutionManager {
         return claimed;
     }
 
-    /** Renews only the lease owned by the current claim token. */
+    /** A running or paused pipeline must still be permitted to use its camera. */
+    @Transactional(rollbackFor = Exception.class)
     public boolean heartbeat(BizTaskExecutionDTO command) {
         Assert.notNull(command, "heartbeat命令不能为空");
         Assert.hasText(command.getExecutionId(), "executionId不能为空");
@@ -159,8 +164,12 @@ public class BizTaskExecutionManager {
         LocalDateTime heartbeatAt = commandTime(command);
         Assert.notNull(command.getLeaseUntil(), "leaseUntil不能为空");
         Assert.isTrue(command.getLeaseUntil().isAfter(heartbeatAt), "leaseUntil必须晚于heartbeat时间");
-        return bizTaskExecutionMapper.heartbeat(command.getExecutionId(), command.getClaimToken(), heartbeatAt,
-            command.getLeaseUntil()) == 1;
+        // The generic update excludes vision even when that runtime is disabled. On SQLite the first
+        // write also reserves this transaction before reading grants, avoiding a read-to-write upgrade.
+        if (bizTaskExecutionMapper.heartbeat(command.getExecutionId(), command.getClaimToken(), heartbeatAt,
+            command.getLeaseUntil()) == 1) return true;
+        return visionExecutions != null && visionExecutions.renew(command.getExecutionId(), command.getClaimToken(),
+            heartbeatAt, command.getLeaseUntil());
     }
 
     /** Persists one monotonic progress revision owned by the active claim. */

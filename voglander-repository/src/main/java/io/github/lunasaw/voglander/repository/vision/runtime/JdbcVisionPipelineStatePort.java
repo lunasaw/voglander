@@ -59,6 +59,9 @@ public class JdbcVisionPipelineStatePort implements VisionPipelineStatePort {
             context.scheduleVersion(), now) != 1) {
             return rejected(current(command.taskId(), command.nodeId(), command.stateKey()), VisionStableErrorCodeEnum.LEASE_EXPIRED);
         }
+        if (!tasks.hasAccess(command.taskId())) {
+            return rejected(current(command.taskId(), command.nodeId(), command.stateKey()), VisionStableErrorCodeEnum.TASK_BLOCKED);
+        }
         VisionPipelineStateDO row = mapper.selectByIdentity(command.taskId(), command.nodeId(), command.stateKey());
         VisionPipelineState before = row == null ? VisionPipelineState.unknown(command.taskId(), command.nodeId(), command.stateKey()) : toModel(row);
         if (row != null && command.fencingToken() < row.getFencingToken()) {

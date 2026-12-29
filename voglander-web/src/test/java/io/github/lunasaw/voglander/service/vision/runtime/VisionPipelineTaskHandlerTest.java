@@ -1,5 +1,6 @@
 package io.github.lunasaw.voglander.service.vision.runtime;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -12,6 +13,7 @@ import java.util.function.BiFunction;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 import com.alibaba.fastjson2.JSONObject;
 
@@ -26,6 +28,7 @@ import io.github.lunasaw.voglander.client.vision.VisionNodeExecutor;
 import io.github.lunasaw.voglander.client.vision.VisionNodeInput;
 import io.github.lunasaw.voglander.client.vision.VisionNodeResult;
 import io.github.lunasaw.voglander.common.enums.vision.VisionStableErrorCode;
+import io.github.lunasaw.voglander.common.enums.vision.VisionStableErrorCodeEnum;
 import io.github.lunasaw.voglander.manager.manager.vision.runtime.VisionPipelineExecutionManager;
 import io.github.lunasaw.voglander.manager.manager.vision.runtime.VisionPipelineExecutionManager.Binding;
 import io.github.lunasaw.voglander.manager.manager.vision.runtime.VisionPipelineExecutionManager.Claim;
@@ -61,6 +64,7 @@ class VisionPipelineTaskHandlerTest {
     private Binding binding;
     private JSONObject payload;
     private boolean cancelAfterStore;
+    private boolean rejectHeartbeatAfterInference;
 
     @BeforeEach
     void configure() {
@@ -91,8 +95,10 @@ class VisionPipelineTaskHandlerTest {
                     assertEquals(ctx.fencingToken(), grant.fencingToken());
                     assertEquals(input.values().get("imageAssetRef"), grant.imageAssetRef());
                 }
-                return VisionNodeResult.success(Map.of("hasPerson", true, "imageAssetRef",
+                var result = VisionNodeResult.success(Map.of("hasPerson", true, "imageAssetRef",
                     input.values().get("imageAssetRef"), "observedAt", ctx.observedAt().toString()));
+                if (rejectHeartbeatAfterInference) context.heartbeatAccepted = false;
+                return result;
             }),
             node("event.reporter", (ctx, input) -> VisionNodeResult.success(input.values()))));
         handler = new VisionPipelineTaskHandler(new VisionFrameLoop(runtime), states, bindings, executions);
@@ -116,6 +122,8 @@ class VisionPipelineTaskHandlerTest {
         verify(states).apply(argThat(cmd -> cmd.fencingToken() == 2 && cmd.observed()),
             argThat(ctx -> ctx.scheduleVersion() == 4 && frame.equals(ctx.frameId()) && "lease".equals(ctx.claimToken())));
         verify(executions).finish(CLAIM, frame, null, false);
+        assertEquals(1, context.progressReports);
+        verify(executions, never()).accessRevoked(any());
         verify(bindings, times(2)).verify("17", payload);
         payload.put("planJson", GRAPH);
         assertThrows(IllegalArgumentException.class, () -> handler.execute(context, payload));
@@ -148,6 +156,64 @@ class VisionPipelineTaskHandlerTest {
     }
 
     @Test
+    @Timeout(5)
+    void revocationWhilePausedBlocksBeforeCapture() {
+        context.revokeWhilePaused = true;
+        when(executions.accessRevoked(CLAIM)).thenReturn(true);
+
+        assertTaskBlocked();
+
+        assertFalse(context.heartbeatAccepted);
+        assertTrue(calls.isEmpty());
+        verify(executions).start(CLAIM);
+        verify(executions).accessRevoked(CLAIM);
+        verify(executions, never()).ready(any(), any(), any(), any(), any());
+        verifyNoInteractions(states);
+    }
+
+    @Test
+    void revocationAfterInferenceBlocksBeforeReportingOrApplyingState() {
+        rejectHeartbeatAfterInference = true;
+        when(executions.accessRevoked(CLAIM)).thenReturn(true);
+
+        assertTaskBlocked();
+
+        assertEquals(List.of("zlm.getSnap", "image.asset.store", "yolo.person"), calls);
+        verify(executions).accessRevoked(CLAIM);
+        verify(states, never()).apply(any(), any());
+    }
+
+    @Test
+    void expiredLeaseAfterInferenceRemainsStaleWithoutFinishingTheFrame() {
+        rejectHeartbeatAfterInference = true;
+
+        assertStaleLease();
+
+        assertEquals(List.of("zlm.getSnap", "image.asset.store", "yolo.person"), calls);
+        verify(states, never()).apply(any(), any());
+    }
+
+    @Test
+    void revocationAtStateCommitBlocksInsteadOfDegradingTheFrame() {
+        rejectStateMutation(VisionStableErrorCodeEnum.TASK_BLOCKED);
+
+        assertTaskBlocked();
+
+        verify(states).apply(any(), any());
+        verify(executions, never()).accessRevoked(any());
+    }
+
+    @Test
+    void leaseExpiryAtStateCommitRemainsStale() {
+        rejectStateMutation(VisionStableErrorCodeEnum.LEASE_EXPIRED);
+
+        assertStaleLease();
+
+        verify(states).apply(any(), any());
+        verify(executions, never()).accessRevoked(any());
+    }
+
+    @Test
     void cancellationWhileStoringDiscardsTheInFlightFrameBeforeCheckpoint() {
         cancelAfterStore = true;
         assertThrows(CancellationException.class, () -> handler.execute(context, payload));
@@ -155,6 +221,29 @@ class VisionPipelineTaskHandlerTest {
         verify(executions, never()).ready(any(), any(), any(), any(), any());
         verify(executions, never()).finish(any(), any(), any(), anyBoolean());
         verifyNoInteractions(states);
+        assertEquals(0, context.progressReports);
+        verify(executions, never()).accessRevoked(any());
+    }
+
+    private void rejectStateMutation(VisionStableErrorCodeEnum error) {
+        var before = VisionPipelineState.unknown(CLAIM.taskId(), "report", "personPresence");
+        when(states.apply(any(), any())).thenReturn(new VisionStateMutationResult(
+            VisionStateMutationResult.Status.REJECTED, before, null, error));
+    }
+
+    private void assertStaleLease() {
+        var failure = assertThrows(VisionRuntimeException.class, () -> handler.execute(context, payload));
+        assertEquals(VisionStableErrorCode.VISION_FENCING_TOKEN_STALE, failure.code());
+        verify(executions, never()).finish(any(), any(), any(), anyBoolean());
+        assertEquals(0, context.progressReports);
+    }
+
+    private void assertTaskBlocked() {
+        var failure = assertThrows(VisionRuntimeException.class, () -> handler.execute(context, payload));
+        assertEquals(VisionStableErrorCode.VISION_TASK_BLOCKED, failure.code());
+        verify(executions).finish(CLAIM, null, "VISION_TASK_BLOCKED", true);
+        verify(executions, times(1)).finish(any(), any(), any(), anyBoolean());
+        assertEquals(0, context.progressReports);
     }
 
     private VisionNodeExecutor node(String kind, BiFunction<VisionNodeExecutionContext, VisionNodeInput, VisionNodeResult> action) {
@@ -169,6 +258,9 @@ class VisionPipelineTaskHandlerTest {
 
     private static final class Context implements LongTaskContext, TaskCancellationToken {
         private boolean cancelled;
+        private boolean revokeWhilePaused;
+        private boolean heartbeatAccepted = true;
+        private int progressReports;
         @Override public String taskId() { return CLAIM.taskId(); }
         @Override public String executionId() { return CLAIM.executionId(); }
         @Override public int attempt() { return CLAIM.attempt(); }
@@ -177,7 +269,12 @@ class VisionPipelineTaskHandlerTest {
         @Override public TaskCancellationToken cancellationToken() { return this; }
         @Override public boolean isCancellationRequested() { return cancelled; }
         @Override public void throwIfCancellationRequested() { if (cancelled) throw new CancellationException(); }
-        @Override public void reportProgress(long current, long total, String message) { }
-        @Override public boolean heartbeat() { return true; }
+        @Override public void reportProgress(long current, long total, String message) { progressReports++; }
+        @Override public boolean heartbeat() { return heartbeatAccepted; }
+        @Override public Duration leaseRefreshInterval() { return Duration.ofMillis(1); }
+        @Override public boolean isPaused() {
+            if (revokeWhilePaused) heartbeatAccepted = false;
+            return revokeWhilePaused;
+        }
     }
 }

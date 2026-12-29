@@ -313,7 +313,8 @@ public class BizTaskCompletionManager {
         if (cancelledTask != 1) throw stateConflict();
         if (vision) {
             // The frame asset retains its original TTL. Only the recovery pointer is owned by this execution.
-            visionCheckpoints.cancelPending(task.getTaskId(), execution.getExecutionId(), execution.getAttemptCount(), now);
+            visionCheckpoints.retirePending(task.getTaskId(), execution.getExecutionId(), execution.getAttemptCount(),
+                "CANCELLED", now);
         }
 
         var event = new BizTaskEventDTO();

@@ -30,6 +30,18 @@ public class VisionPipelineExecutionManager {
     public record Session(Binding binding, Recovery recovery, long frameCount) { }
 
     public static final class LostClaim extends RuntimeException { }
+    public static final class AccessRevoked extends RuntimeException { }
+
+    @Transactional
+    public boolean renew(String executionId, String token, LocalDateTime now, LocalDateTime until) {
+        String taskId = tasks.pipelineForExecution(executionId, token, now);
+        return taskId != null && tasks.hasAccess(taskId)
+            && tasks.renew(taskId, executionId, token, now, until) == 1;
+    }
+
+    public boolean accessRevoked(Claim claim) {
+        return !tasks.hasAccess(claim.taskId());
+    }
 
     public void bind(String taskId, Binding binding, String deviceName, String channelName) {
         var task = new VisionPipelineTaskDO();
@@ -72,6 +84,7 @@ public class VisionPipelineExecutionManager {
     @Transactional
     public void ready(Claim claim, String frame, String node, String assetId, String planSha) {
         var now = lock(claim);
+        if (accessRevoked(claim)) throw new AccessRevoked();
         var row = checkpoints.forTask(claim.taskId());
         boolean insert = row == null;
         if (insert) {
@@ -97,9 +110,15 @@ public class VisionPipelineExecutionManager {
     @Transactional
     public void finish(Claim claim, String frame, String error, boolean blocked) {
         var now = lock(claim);
-        String health = blocked ? "BLOCKED" : error == null ? "HEALTHY" : "DEGRADED";
-        if (tasks.finish(claim.taskId(), claim.attempt(), health, error, error == null ? 1 : 0,
-            blocked ? error : null, now) != 1) throw new LostClaim();
+        if (blocked) {
+            if (tasks.block(claim.taskId(), claim.attempt(), error, now) != 1) throw new LostClaim();
+            checkpoints.retirePending(claim.taskId(), claim.executionId(), claim.attempt(), "FAILED", now);
+            return;
+        }
+        String health = error == null ? "HEALTHY" : "DEGRADED";
+        if (tasks.finish(claim.taskId(), claim.attempt(), health, error, error == null ? 1 : 0, now) != 1) {
+            throw new LostClaim();
+        }
         if (frame != null) {
             checkpoints.finish(claim.taskId(), frame, claim.attempt(), error == null ? "COMPLETED" : "FAILED", now);
         }

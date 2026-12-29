@@ -231,9 +231,9 @@
         UPDATE tb_biz_task_execution
         SET heartbeat_at=#{heartbeatAt},lease_until=#{leaseUntil},update_time=#{heartbeatAt},version=version+1
         WHERE execution_id=#{executionId} AND state='RUNNING' AND claim_token=#{claimToken}
-          AND (lease_until &gt; #{heartbeatAt} OR NOT EXISTS (
+          AND NOT EXISTS (
               SELECT 1 FROM tb_biz_task t WHERE t.task_id=tb_biz_task_execution.task_id
-              AND t.task_type='VISION_PIPELINE'))
+              AND t.task_type='VISION_PIPELINE')
     </update>
 
     <update id="updateProgress">
