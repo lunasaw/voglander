@@ -99,7 +99,9 @@ def main():
     parser.add_argument("--device-script", type=Path, required=True)
     parser.add_argument("--model", type=Path, required=True)
     args = parser.parse_args()
-    model = args.model.absolute()
+    # Path.absolute() keeps ".." components. Normalize relative CLI paths without
+    # resolving symlinks, which must remain visible to the trusted catalog.
+    model = Path(os.path.abspath(args.model.expanduser()))
     device = args.device_script.resolve(strict=True)
     if sys.version_info[:2] != (3, 11):
         parser.error("run with Python 3.11 from the installed Ultralytics environment")
