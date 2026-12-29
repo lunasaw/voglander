@@ -5,8 +5,11 @@ python -B scripts/vision-mps-chain/run.py --model /path/to/yolo26n-pose.pt \
   --device-script /path/to/device-simulator/scripts/vision-zlm-smoke.sh
 
 Requires Apple Silicon MPS, local Maven dependencies, redis-server, FFmpeg
-and the simulator's serve/switch/stop commands. Private evidence is retained
-in the printed directory, including camera images. No public stack is used.
+and the simulator's serve/switch/stop commands with single-threaded H.264
+publishing. PERSON_JPEG and ABSENT_JPEG select local photos. Defaults are
+Ultralytics bus.jpg and the simulator's absent sign. Private evidence is
+retained in the printed directory, including camera images. No public stack
+is used.
 """
 import argparse
 import contextlib
@@ -57,9 +60,14 @@ def stop(process):
 
 @contextlib.contextmanager
 def dependencies(run, device):
-    with socket.socket() as probe:
-        probe.bind(("127.0.0.1", 0))
-        port = str(probe.getsockname()[1])
+    # The application test profile defaults to SIP 5060/5061. Disable the
+    # stack in Spring and reserve distinct ephemeral configuration ports.
+    with contextlib.ExitStack() as probes:
+        for name in ("CHAIN_REDIS_PORT", "CHAIN_SIP_PORT", "CHAIN_CLIENT_PORT"):
+            probe = probes.enter_context(socket.socket())
+            probe.bind(("127.0.0.1", 0))
+            os.environ[name] = str(probe.getsockname()[1])
+    port = os.environ["CHAIN_REDIS_PORT"]
     with contextlib.ExitStack() as stack:
         log = stack.enter_context((run / "services.log").open("w"))
         redis = subprocess.Popen(["redis-server", "--bind", "127.0.0.1", "--port", port,
@@ -75,7 +83,7 @@ def dependencies(run, device):
                 if server.poll() is not None or redis.poll() is not None:
                     raise RuntimeError("isolated service exited, see services.log")
                 if (media / "ready.json").is_file():
-                    yield port
+                    yield redis.pid
                     return
                 time.sleep(0.2)
             raise TimeoutError("device did not become ready")
@@ -105,14 +113,24 @@ def main():
                       CHAIN_WORKER=str(ROOT / "plugins/vision-runtime/realtime_worker.py"),
                       PYTORCH_ENABLE_MPS_FALLBACK="0", YOLO_OFFLINE="true",
                       YOLO_CONFIG_DIR=str(run / "yolo"), MPLCONFIGDIR=str(run / "mpl"))
-    os.environ.setdefault("PERSON_JPEG", str(Path(sysconfig.get_path("purelib"))
-                                             / "ultralytics/assets/bus.jpg"))
+    if not os.getenv("PERSON_JPEG"):
+        os.environ["PERSON_JPEG"] = str(Path(sysconfig.get_path("purelib")) / "ultralytics/assets/bus.jpg")
+    # The simulator runs under the private evidence directory, not the caller's cwd.
+    for name in ("PERSON_JPEG", "ABSENT_JPEG"):
+        if os.getenv(name):
+            os.environ[name] = str(Path(os.environ[name]).expanduser().resolve(strict=True))
     prepare_worker(run)
-    with dependencies(run, device) as port:
-        os.environ["CHAIN_REDIS_PORT"] = port
+    with dependencies(run, device) as redis_pid:
+        os.environ["CHAIN_REDIS_PID"] = str(redis_pid)
         started = time.time_ns()
         command = ["mvn", "-o", "-B", "-pl", "voglander-web", "-am", "-Dmaven.compiler.release=17",
-                   f"-Dtest={CLASS}#{METHOD}", "-Dsurefire.failIfNoSpecifiedTests=false", "test"]
+                   f"-Duser.home={run}", f"-Dtest={CLASS}#{METHOD}", "-Dsurefire.failIfNoSpecifiedTests=false", "test"]
+        # Isolate application logs and settings while keeping offline Maven's configured cache.
+        settings = Path.home() / ".m2/settings.xml"
+        if settings.is_file():
+            command.extend(["-s", str(settings)])
+        else:
+            command.append(f"-Dmaven.repo.local={Path.home() / '.m2/repository'}")
         with (run / "maven.log").open("w") as log:
             subprocess.run(command, cwd=ROOT, stdout=log, stderr=log, check=True, timeout=420)
         reports = [p for p in (ROOT / "voglander-web/target").rglob(f"TEST-{CLASS}.xml")

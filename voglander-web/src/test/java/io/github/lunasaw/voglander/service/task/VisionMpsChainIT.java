@@ -1,91 +1,88 @@
 package io.github.lunasaw.voglander.service.task;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.springframework.test.util.ReflectionTestUtils.setField;
 
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.time.Clock;
-import java.time.Duration;
-import java.time.LocalDateTime;
 import java.util.HexFormat;
 import java.util.List;
-import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
+import javax.imageio.ImageIO;
+
 import org.junit.jupiter.api.Test;
-import org.mybatis.spring.SqlSessionTemplate;
-import org.springframework.context.annotation.AnnotationConfigApplicationContext;
-import org.springframework.core.env.MapPropertySource;
-import org.springframework.core.io.ClassPathResource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.support.BeanDefinitionRegistryPostProcessor;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
-import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.DataSourceTransactionManager;
-import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
-import org.springframework.transaction.annotation.EnableTransactionManagement;
-import org.sqlite.SQLiteDataSource;
+import org.springframework.scheduling.config.TaskManagementConfigUtils;
+import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
-import com.baomidou.mybatisplus.core.MybatisConfiguration;
-import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
 
-import io.github.lunasaw.voglander.client.domain.task.TaskCreateContext;
 import io.github.lunasaw.voglander.common.constant.media.MediaSessionConstant;
-import io.github.lunasaw.voglander.intergration.wrapper.image.config.ImageProperties;
-import io.github.lunasaw.voglander.intergration.wrapper.image.storage.LocalImageStorageService;
-import io.github.lunasaw.voglander.intergration.wrapper.image.zlm.ZlmMediaSnapshotAdapter;
-import io.github.lunasaw.voglander.manager.assembler.MediaSessionAssembler;
-import io.github.lunasaw.voglander.manager.manager.DeviceChannelManager;
-import io.github.lunasaw.voglander.manager.manager.ImageAssetManager;
-import io.github.lunasaw.voglander.manager.manager.MediaSessionManager;
-import io.github.lunasaw.voglander.manager.manager.vision.runtime.VisionPipelineStateManager;
-import io.github.lunasaw.voglander.manager.service.impl.DeviceChannelServiceImpl;
-import io.github.lunasaw.voglander.manager.service.impl.ImageAssetServiceImpl;
-import io.github.lunasaw.voglander.manager.service.impl.ImageAssetSourceServiceImpl;
-import io.github.lunasaw.voglander.manager.service.impl.MediaSessionServiceImpl;
-import io.github.lunasaw.voglander.repository.cache.redis.RedisCache;
+import io.github.lunasaw.voglander.common.constant.task.TaskConstant;
+import io.github.lunasaw.voglander.manager.manager.BizTaskCompletionManager;
+import io.github.lunasaw.voglander.manager.manager.BizTaskExecutionManager;
+import io.github.lunasaw.voglander.manager.manager.BizTaskManager;
 import io.github.lunasaw.voglander.repository.cache.redis.RedisLockUtil;
-import io.github.lunasaw.voglander.repository.mapper.BizTaskExecutionMapper;
-import io.github.lunasaw.voglander.repository.mapper.DeviceChannelMapper;
-import io.github.lunasaw.voglander.repository.mapper.ImageAssetMapper;
-import io.github.lunasaw.voglander.repository.mapper.ImageAssetSourceMapper;
-import io.github.lunasaw.voglander.repository.mapper.MediaSessionMapper;
-import io.github.lunasaw.voglander.repository.mapper.vision.VisionPipelineStateMapper;
-import io.github.lunasaw.voglander.repository.vision.runtime.JdbcVisionPipelineStatePort;
-import io.github.lunasaw.voglander.service.image.CaptureStreamLeaseService;
-import io.github.lunasaw.voglander.service.image.ImageValidationService;
 import io.github.lunasaw.voglander.service.live.LiveSessionInfo;
 import io.github.lunasaw.voglander.service.live.RedisLiveStreamRegistry;
-import io.github.lunasaw.voglander.service.live.impl.MediaPlayServiceImpl;
-import io.github.lunasaw.voglander.service.vision.orchestration.OrchestrationCompiler;
-import io.github.lunasaw.voglander.service.vision.python.ConfiguredTrustedPythonPluginCatalog;
-import io.github.lunasaw.voglander.service.vision.python.LocalPythonRuntimeSupervisor;
-import io.github.lunasaw.voglander.service.vision.python.TrustedPythonPluginCatalog;
-import io.github.lunasaw.voglander.service.vision.python.UdsPythonWorkerTransport;
-import io.github.lunasaw.voglander.service.vision.python.VisionImageAssetReadClient;
-import io.github.lunasaw.voglander.service.vision.python.VisionPythonPersonNodeExecutor;
-import io.github.lunasaw.voglander.service.vision.python.VisionPythonPluginExecutor;
-import io.github.lunasaw.voglander.service.vision.python.VisionPythonRuntimeProperties;
-import io.github.lunasaw.voglander.service.vision.runtime.VisionFrameLoop;
-import io.github.lunasaw.voglander.service.vision.runtime.VisionPipelineFrameRuntime;
-import io.github.lunasaw.voglander.service.vision.runtime.VisionPipelineTaskHandler;
-import io.github.lunasaw.voglander.service.vision.runtime.node.VisionEventReporterNodeExecutor;
-import io.github.lunasaw.voglander.service.vision.runtime.node.VisionImageAssetStoreNodeExecutor;
-import io.github.lunasaw.voglander.service.vision.runtime.node.VisionZlmSnapshotNodeExecutor;
+import io.github.lunasaw.voglander.service.vision.runtime.VisionPipelineTaskService;
+import io.github.lunasaw.voglander.service.vision.runtime.VisionReleaseService;
+import io.github.lunasaw.voglander.web.ApplicationWeb;
 import io.github.lunasaw.zlm.config.ZlmNode;
 import io.github.lunasaw.zlm.config.ZlmProperties;
+import io.github.lunasaw.zlm.node.NodeSupplier;
 import io.github.lunasaw.zlm.node.impl.DefaultNodeSupplier;
-import io.github.lunasaw.zlm.node.service.impl.NodeServiceImpl;
 
 /** Opt-in hardware test. Run via scripts/vision-mps-chain/run.py, outside the default Surefire patterns. */
+@SpringBootTest(classes = {ApplicationWeb.class, VisionMpsChainIT.Config.class})
+@ActiveProfiles("test")
+@DirtiesContext
+@TestPropertySource(properties = {
+    "voglander.task.enabled=true", "voglander.task.runtime-enabled=false",
+    "voglander.vision-runtime.enabled=true", "voglander.vision-runtime.python.enabled=true",
+    "voglander.vision-runtime.python.profile=py311-mps-yolo-pose", "voglander.vision-runtime.python.accelerator=mps",
+    "voglander.vision-runtime.python.socket=${CHAIN_DIR}/worker.sock",
+    "voglander.vision-runtime.python.python-executable=${CHAIN_DIR}/venv/bin/python",
+    "voglander.vision-runtime.python.worker-script=${CHAIN_WORKER}",
+    "voglander.vision-runtime.python.model-path=${CHAIN_MODEL}", "voglander.vision-runtime.python.job-timeout=50s",
+    "voglander.image.storage.local-root=${CHAIN_DIR}/images",
+    "spring.datasource.dynamic.datasource.master.url=jdbc:sqlite:${CHAIN_DIR}/chain.db?busy_timeout=10000",
+    "spring.cache.type=redis", "voglander.test.mock-redis=false",
+    "spring.data.redis.url=redis://127.0.0.1:${CHAIN_REDIS_PORT}/0",
+    "spring.data.redis.host=127.0.0.1", "spring.data.redis.port=${CHAIN_REDIS_PORT}", "spring.data.redis.database=0",
+    "sse.type=local", "gateway.gb28181.store.type=memory", "zlm.enable=true",
+    "sip.enable=false", "local.sip.enable=false", "sip.server.enabled=false", "local.sip.server.enabled=false",
+    "sip.client.enabled=false", "local.sip.client.enabled=false", "sip.server.listen-ip=127.0.0.1",
+    "sip.server.port=${CHAIN_SIP_PORT}", "local.sip.server.port=${CHAIN_SIP_PORT}",
+    "sip.client.port=${CHAIN_CLIENT_PORT}", "local.sip.client.port=${CHAIN_CLIENT_PORT}",
+    "mybatis-plus.configuration.log-impl=org.apache.ibatis.logging.nologging.NoLoggingImpl"
+})
 class VisionMpsChainIT {
+    private static final Path RUN = Path.of(System.getenv("CHAIN_DIR"));
+    private static final long ACTOR = 70823;
+    // The simulator verifies switches via its own getSnap loop (16s plus the last snapshot).
+    // Leave time between production captures for a confirmed change even under CPU contention.
+    private static final int INTERVAL_SECONDS = 25;
+    private static final int TTL_SECONDS = 777; // Deliberately different from the runtime default of 900.
     private static final String GRAPH = """
         {"apiVersion":"voglander.vision.orchestration.v1","id":"presence","revision":1,
          "displayName":"Presence","entryNode":"snap","exitNodes":["report"],
@@ -98,205 +95,186 @@ class VisionMpsChainIT {
                   {"from":"person","to":"report","fromPort":"result","toPort":"result"}]}
         """;
     private static final List<Boolean> EXPECTED = List.of(true, true, false, false, true);
-    private static final String TASK = "mps_pipeline";
-    private static final String EXECUTION = "mps_execution";
-    private final Path run = Path.of(System.getenv("CHAIN_DIR"));
-    private final RedisLiveStreamRegistry registry = new RedisLiveStreamRegistry();
-    private JdbcTemplate db;
-    private SqlSessionTemplate sql;
+
+    @Autowired private JdbcTemplate db;
+    @Autowired private RedisLiveStreamRegistry registry;
+    @Autowired private LettuceConnectionFactory redis;
+    @Autowired private VisionReleaseService releases;
+    @Autowired private VisionPipelineTaskService pipelines;
+    @Autowired private BizTaskWorker worker;
+    private String taskId;
+    private String executionId;
     private String streamId;
 
-    @EnableTransactionManagement(proxyTargetClass = true)
-    static class Transactions { }
-
-    @Test
-    void continuousPresenceOnMps() throws Exception {
-        var device = JSON.parseObject(Files.readString(run.resolve("device/ready.json")));
-        assertEquals("127.0.0.1", device.getString("host"));
-        String deviceId = device.getString("deviceId");
-        String channelId = device.getString("channelId");
-        streamId = "gb_live_" + deviceId + "_" + channelId;
-        var properties = workerProperties();
-        var connection = new LettuceConnectionFactory("127.0.0.1", Integer.parseInt(System.getenv("CHAIN_REDIS_PORT")));
-        connection.afterPropertiesSet();
-        try (var beans = new AnnotationConfigApplicationContext();
-             var worker = new LocalPythonRuntimeSupervisor(properties)) {
-            configureDatabase(beans, properties);
-            var leases = registerStream(device, new StringRedisTemplate(connection));
-            var assets = beans.getBean(ImageAssetManager.class);
-            var images = new ImageProperties();
-            var storage = new LocalImageStorageService(run.resolve("images"), images.getStorage().getWorkerNode());
-            var transport = new UdsPythonWorkerTransport(new VisionImageAssetReadClient(assets, storage),
-                Path.of(properties.getSocket()), properties.getMaxImageBytes());
-            var catalog = beans.getBeanProvider(TrustedPythonPluginCatalog.class);
-            var python = new VisionPythonPluginExecutor(transport, worker, catalog, properties);
-            var runtime = new VisionPipelineFrameRuntime(List.of(
-                new VisionZlmSnapshotNodeExecutor(leases, snapshotAdapter(device), images),
-                new VisionImageAssetStoreNodeExecutor(storage, assets, new ImageValidationService(), images),
-                new VisionPythonPersonNodeExecutor(python, catalog, properties), new VisionEventReporterNodeExecutor()));
-            var state = beans.getBean(VisionPipelineStateManager.class);
-            var handler = new VisionPipelineTaskHandler(new VisionFrameLoop(runtime), Optional.empty(), Optional.of(state));
-            var plan = new OrchestrationCompiler().compile(GRAPH);
-            var payload = JSONObject.of("payloadVersion", 1, "runtimeMode", "CONTINUOUS", "planJson", GRAPH,
-                "orchestration", JSONObject.of("releaseId", "mps_release", "graphSha256", plan.graphSha256(),
-                    "planSha256", plan.planSha256()),
-                "source", JSONObject.of("deviceId", deviceId, "channelId", channelId, "sourceMode", "DEVICE_CHANNEL"),
-                "sampling", JSONObject.of("intervalSeconds", 5, "frameTtlSeconds", 900, "maxFrames", EXPECTED.size()));
-            handler.validate(new TaskCreateContext("USER", "local", null, null, null), payload);
-            var summary = handler.execute(claim(payload), payload).resultSummary();
-            assertEquals("COMPLETED", summary.getString("status"), summary::toString);
-            assertEquals("HEALTHY", summary.getString("health"));
-            assertEquals(EXPECTED.size(), summary.getIntValue("frames"));
-            assertTrue(summary.getJSONObject("output").getBooleanValue("hasPerson"));
-            verifyEvidence(summary);
-        } finally {
-            connection.destroy();
-        }
-    }
-
-    private VisionPythonRuntimeProperties workerProperties() throws Exception {
-        var config = new VisionPythonRuntimeProperties();
-        config.setEnabled(true);
-        config.setProfile("py311-mps-yolo-pose");
-        config.setAccelerator("mps");
-        config.setSocket(run.resolve("worker.sock").toString());
-        config.setPythonExecutable(run.resolve("venv/bin/python").toString());
-        config.setWorkerScript(System.getenv("CHAIN_WORKER"));
-        config.setModelPath(System.getenv("CHAIN_MODEL"));
-        config.setJobTimeout(Duration.ofSeconds(50));
-        config.setBundleSha256(sha256(Path.of(config.getWorkerScript())));
-        config.setModelAssetSha256(sha256(Path.of(config.getModelPath())));
-        var manifest = run.resolve("plugin.json");
-        Files.writeString(manifest, JSONObject.of("id", config.getPluginId(), "version", config.getPluginVersion(),
-            "profile", config.getProfile(), "bundleSha256", config.getBundleSha256(),
-            "modelAssetSha256", config.getModelAssetSha256()).toJSONString());
-        config.setManifestSha256(sha256(manifest));
-        return config;
+    @DynamicPropertySource
+    static void pins(DynamicPropertyRegistry properties) throws Exception {
+        var bundle = sha256(Path.of(System.getenv("CHAIN_WORKER")));
+        var model = sha256(Path.of(System.getenv("CHAIN_MODEL")));
+        var manifest = RUN.resolve("plugin.json");
+        Files.writeString(manifest, JSONObject.of("id", "lunasaw.yolo-person", "version", "1.0.0",
+            "profile", "py311-mps-yolo-pose", "bundleSha256", bundle, "modelAssetSha256", model).toJSONString());
+        var digest = sha256(manifest);
+        properties.add("voglander.vision-runtime.python.bundle-sha256", () -> bundle);
+        properties.add("voglander.vision-runtime.python.model-asset-sha256", () -> model);
+        properties.add("voglander.vision-runtime.python.manifest-sha256", () -> digest);
     }
 
     private static String sha256(Path file) throws Exception {
         return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(file)));
     }
 
-    private void configureDatabase(AnnotationConfigApplicationContext beans, VisionPythonRuntimeProperties config)
-        throws Exception {
-        var source = new SQLiteDataSource();
-        source.setUrl("jdbc:sqlite:" + Files.createFile(run.resolve("chain.db")));
-        new ResourceDatabasePopulator(new ClassPathResource("db/voglander-sqlite.sql"),
-            new ClassPathResource("db/migration/sqlite/1.0.27-vision-plugin-events.sql"),
-            new ClassPathResource("db/migration/sqlite/1.0.60-vision-plugin-runtime.sql"),
-            new ClassPathResource("db/migration/sqlite/1.0.62-vision-outbox-delivery.sql")).execute(source);
-        db = new JdbcTemplate(source);
-        var mybatis = new MybatisConfiguration();
-        mybatis.setDatabaseId("sqlite");
-        mybatis.addMapper(DeviceChannelMapper.class);
-        mybatis.addMapper(MediaSessionMapper.class);
-        mybatis.addMapper(VisionPipelineStateMapper.class);
-        var factory = new MybatisSqlSessionFactoryBean();
-        factory.setConfiguration(mybatis);
-        factory.setDataSource(source);
-        factory.setMapperLocations(new ClassPathResource("mapper/ImageAssetMapper.xml"),
-            new ClassPathResource("mapper/ImageAssetSourceMapper.xml"),
-            new ClassPathResource("mapper/BizTaskExecutionMapper.xml"));
-        sql = new SqlSessionTemplate(factory.getObject());
-        beans.getEnvironment().getPropertySources().addFirst(new MapPropertySource("runtime",
-            Map.of("voglander.vision-runtime.enabled", "true", "voglander.vision-runtime.python.enabled", "true")));
-        var registry = beans.getBeanFactory();
-        registry.registerSingleton("jdbc", db);
-        registry.registerSingleton("transactionManager", new DataSourceTransactionManager(source));
-        registry.registerSingleton("imageMapper", sql.getMapper(ImageAssetMapper.class));
-        registry.registerSingleton("sourceMapper", sql.getMapper(ImageAssetSourceMapper.class));
-        registry.registerSingleton("stateMapper", sql.getMapper(VisionPipelineStateMapper.class));
-        registry.registerSingleton("python", config);
-        beans.register(Transactions.class, ImageAssetManager.class, ImageAssetServiceImpl.class,
-            ImageAssetSourceServiceImpl.class, ConfiguredTrustedPythonPluginCatalog.class,
-            JdbcVisionPipelineStatePort.class, VisionPipelineStateManager.class);
-        beans.refresh();
+    private static JSONObject device() throws IOException {
+        var device = JSON.parseObject(Files.readString(RUN.resolve("device/ready.json")));
+        assertEquals("127.0.0.1", device.getString("host"));
+        assertEquals("http://127.0.0.1:" + device.getIntValue("httpPort"), device.getString("apiUrl"));
+        assertTrue(device.getString("streamUrl").startsWith("rtsp://127.0.0.1:"));
+        return device;
     }
 
-    // The device process owns the active stream. Register its real RTSP address for
-    // MediaPlayServiceImpl's reuse path, without starting the application's SIP stack.
-    private CaptureStreamLeaseService registerStream(JSONObject device, StringRedisTemplate redis) {
-        db.update("INSERT INTO tb_device_channel (device_id, channel_id, status) VALUES (?,?,1)",
-            device.getString("deviceId"), device.getString("channelId"));
-        var channelService = new DeviceChannelServiceImpl();
-        setField(channelService, "baseMapper", sql.getMapper(DeviceChannelMapper.class));
-        var channels = new DeviceChannelManager();
-        setField(channels, "deviceChannelService", channelService);
-        var sessionService = new MediaSessionServiceImpl();
-        setField(sessionService, "baseMapper", sql.getMapper(MediaSessionMapper.class));
-        var sessions = new MediaSessionManager();
-        setField(sessions, "mediaSessionService", sessionService);
-        setField(sessions, "mediaSessionAssembler", new MediaSessionAssembler());
-        var cache = new RedisCache();
-        cache.redisTemplate = redis;
-        var locks = new RedisLockUtil();
-        setField(locks, "redisCache", cache);
-        setField(registry, "stringRedisTemplate", redis);
+    @TestConfiguration(proxyBeanMethods = false)
+    static class Config {
+        // Keep periodic retention, delivery and other scheduled jobs away from the committed observations.
+        @Bean
+        static BeanDefinitionRegistryPostProcessor isolateRuntime() {
+            return registry -> {
+                registry.removeBeanDefinition(TaskManagementConfigUtils.SCHEDULED_ANNOTATION_PROCESSOR_BEAN_NAME);
+                // ApplicationWeb also scans the unrelated SIP test adapter from the test classpath.
+                if (registry.containsBeanDefinition("mockDeviceAdapter")) registry.removeBeanDefinition("mockDeviceAdapter");
+            };
+        }
+
+        @Bean
+        @Primary
+        NodeSupplier localNodes() throws IOException {
+            var device = device();
+            var node = new ZlmNode();
+            node.setEnabled(true);
+            node.setServerId(device.getString("mediaServerId"));
+            node.setHost(device.getString("apiUrl"));
+            node.setSecret(Files.readString(Path.of(device.getString("secretFile"))).strip());
+            var zlm = new ZlmProperties();
+            zlm.setNodes(List.of(node));
+            zlm.afterPropertiesSet();
+            return new DefaultNodeSupplier(zlm);
+        }
+
+        // BusinessTaskRuntime normally constructs the worker inside its periodic dispatcher.
+        @Bean
+        BizTaskWorker worker(BizTaskExecutionManager executions, BizTaskManager tasks, LongTaskHandlerRegistry handlers,
+            BizTaskCompletionManager completion, RedisLockUtil lock, PlatformTransactionManager transaction,
+            BusinessTaskProperties props, BusinessTaskMetrics metrics) {
+            return new BizTaskWorker(executions, tasks, handlers, completion, lock, new TransactionTemplate(transaction),
+                Clock.systemDefaultZone(), UUID.randomUUID().toString(), TaskConstant.DEFAULT_LEASE_SECONDS, 10,
+                props.getProgressMinIntervalMs(), TaskConstant.DEFAULT_RETRY_INITIAL_DELAY_SECONDS,
+                TaskConstant.DEFAULT_RETRY_MAX_DELAY_SECONDS, () -> UUID.randomUUID().toString(), metrics);
+        }
+    }
+
+    @Test
+    void continuousPresenceOnMps() throws Exception {
+        assertEquals(RUN.resolve("chain.db").toRealPath(),
+            Path.of(db.queryForObject("SELECT file FROM pragma_database_list WHERE name='main'", String.class)).toRealPath());
+        assertEquals("127.0.0.1", redis.getHostName());
+        assertEquals(0, redis.getDatabase());
+        assertEquals(Integer.parseInt(System.getenv("CHAIN_REDIS_PORT")), redis.getPort());
+        try (var connection = redis.getConnection()) {
+            assertEquals(System.getenv("CHAIN_REDIS_PID"), connection.serverCommands().info("server").getProperty("process_id"));
+        }
+        var device = device();
+        verifyMaterial(device, true);
+        registerSource(device);
+        var release = releases.publish(ACTOR, 0, GRAPH);
+        var request = new VisionPipelineTaskService.Request(release.releaseId(), device.getString("deviceId"),
+            device.getString("channelId"), INTERVAL_SECONDS, TTL_SECONDS, EXPECTED.size());
+        taskId = pipelines.create(ACTOR, "mps-presence", request);
+        assertEquals(taskId, pipelines.create(ACTOR, "mps-presence", request));
+        executionId = db.queryForObject("""
+            SELECT execution_id FROM tb_biz_task_execution WHERE task_id=? AND state='PENDING' AND attempt_count=0
+            """, String.class, taskId);
+        executeAndObserve();
+        verifyResult(release.releaseId(), release.planSha256());
+    }
+
+    private void registerSource(JSONObject device) {
+        db.update("INSERT INTO tb_user(id,username,password) VALUES (?,'mps-observer',?)", ACTOR, UUID.randomUUID().toString());
+        db.update("INSERT INTO tb_role(id,role_name) VALUES (?,'mps-capture')", ACTOR);
+        db.update("INSERT INTO tb_user_role(user_id,role_id) VALUES (?,?)", ACTOR, ACTOR);
+        assertEquals(3, db.update("""
+            INSERT INTO tb_role_menu(role_id,menu_id)
+            SELECT ?,min(id) FROM tb_menu WHERE status=1 AND permission IN
+                ('Device:Device:Query','Device:Cmd:Live','Image:Collection:Create') GROUP BY permission
+            """, ACTOR));
+        String deviceId = device.getString("deviceId");
+        String channelId = device.getString("channelId");
+        db.update("""
+            INSERT INTO tb_device(device_id,name,status,ip,port,server_ip)
+            VALUES (?,'MPS Camera',1,'127.0.0.1',?,'127.0.0.1')
+            """, deviceId, device.getIntValue("controlPort"));
+        db.update("INSERT INTO tb_device_channel(device_id,channel_id,status,name) VALUES (?,?,1,'MPS stream')",
+            deviceId, channelId);
+        // Reuse the device process's real, already-published stream and hold one independent reference.
+        streamId = "gb_live_" + deviceId + "_" + channelId;
         var info = new LiveSessionInfo();
         info.setStatus(MediaSessionConstant.Status.ACTIVE);
         info.setSessionType(MediaSessionConstant.Type.PLAY);
-        info.setNodeServerId("chain");
-        assertTrue(device.getString("streamUrl").startsWith("rtsp://127.0.0.1:"));
+        info.setNodeServerId(device.getString("mediaServerId"));
         info.setPlayUrlsJson(JSONObject.of("rtsp", device.getString("streamUrl")).toJSONString());
         registry.putSession(streamId, info);
         assertEquals(1, registry.incRef(streamId));
-        var media = new MediaPlayServiceImpl();
-        setField(media, "deviceChannelManager", channels);
-        setField(media, "mediaSessionManager", sessions);
-        setField(media, "liveStreamRegistry", registry);
-        setField(media, "stringRedisTemplate", redis);
-        setField(media, "redisLockUtil", locks);
-        return new CaptureStreamLeaseService(media, registry);
     }
 
-    private ZlmMediaSnapshotAdapter snapshotAdapter(JSONObject device) throws IOException {
-        var node = new ZlmNode();
-        node.setEnabled(true);
-        node.setServerId("chain");
-        assertEquals("http://127.0.0.1:" + device.getIntValue("httpPort"), device.getString("apiUrl"));
-        node.setHost(device.getString("apiUrl"));
-        node.setSecret(Files.readString(Path.of(device.getString("secretFile"))).strip());
-        var zlm = new ZlmProperties();
-        zlm.setNodes(List.of(node));
-        zlm.afterPropertiesSet();
-        var nodes = new NodeServiceImpl();
-        setField(nodes, "nodeSupplier", new DefaultNodeSupplier(zlm));
-        return new ZlmMediaSnapshotAdapter(nodes);
+    private void executeAndObserve() throws Exception {
+        var executor = Executors.newSingleThreadExecutor();
+        try {
+            var result = executor.submit(() -> worker.execute(executionId));
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(180);
+            for (int n = 1; n <= EXPECTED.size(); n++) {
+                while (true) {
+                    boolean done = result.isDone();
+                    if (done) result.get();
+                    int seq = db.queryForObject("SELECT last_frame_seq FROM tb_vision_pipeline_task WHERE task_id=?",
+                        Integer.class, taskId);
+                    if (seq == n) break;
+                    if (done || seq > n || System.nanoTime() > deadline) {
+                        fail("Missing frame " + n + ", observed " + seq + ", execution " + db.queryForMap(
+                            "SELECT state,failure_code FROM tb_biz_task_execution WHERE execution_id=?", executionId));
+                    }
+                    Thread.sleep(100);
+                }
+                afterFrame(n);
+            }
+            result.get(30, TimeUnit.SECONDS);
+        } finally {
+            executor.shutdownNow();
+            assertTrue(executor.awaitTermination(60, TimeUnit.SECONDS));
+        }
     }
 
-    private ClaimedTaskContext claim(JSONObject payload) {
-        var source = payload.getJSONObject("source");
-        var plan = payload.getJSONObject("orchestration");
-        db.update("""
-            INSERT INTO tb_biz_task(task_id,task_type,task_name,task_mode,state,payload,payload_version,owner_type,owner_id)
-            VALUES (?,'VISION_PIPELINE','MPS','ONCE','RUNNING',?,1,'USER','local')
-            """, TASK, payload.toJSONString());
-        db.update("""
-            INSERT INTO tb_biz_task_execution(task_id,execution_id,state,planned_at)
-            VALUES (?,?,'PENDING',CURRENT_TIMESTAMP)
-            """, TASK, EXECUTION);
-        db.update("""
-            INSERT INTO tb_vision_pipeline_task(task_id,orchestration_id,release_id,release_sha256,plan_sha256,
-                device_id,channel_id,source_mode,fencing_token,create_time,update_time)
-            VALUES (?,'presence',?,?,?,?,?,'DEVICE_CHANNEL',1,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)
-            """, TASK, plan.getString("releaseId"), plan.getString("graphSha256"), plan.getString("planSha256"),
-            source.getString("deviceId"), source.getString("channelId"));
-        var executions = sql.getMapper(BizTaskExecutionMapper.class);
-        String token = UUID.randomUUID().toString();
-        var now = LocalDateTime.now();
-        assertEquals(1, executions.claim(EXECUTION, 0, token, "local", now, now.plusMinutes(2)));
-        return new ClaimedTaskContext(TASK, EXECUTION, token, 1, 0, 0, 0, Clock.systemDefaultZone(), progress -> {
-            assertEquals(1, executions.updateProgress(EXECUTION, token, progress.getCurrent(), progress.getTotal(),
-                progress.getMessage(), progress.getRevision(), progress.getReportedAt()));
-            afterFrame(progress.getCurrent().intValue());
-        }, () -> executions.heartbeat(EXECUTION, token, LocalDateTime.now(), LocalDateTime.now().plusMinutes(2)) == 1,
-            () -> !"RUNNING".equals(db.queryForObject("SELECT state FROM tb_biz_task WHERE task_id=?", String.class, TASK)));
-    }
-
-    private void afterFrame(int n) {
+    private void afterFrame(int n) throws Exception {
+        var pipeline = db.queryForMap("""
+            SELECT p.runtime_health,p.last_error_code,p.consecutive_invalid_frames,p.blocked_reason,p.latest_frame_at,
+                p.latest_asset_id,c.image_asset_id,c.frame_id,c.checkpoint_status,c.completed_node_id
+            FROM tb_vision_pipeline_task p JOIN tb_vision_pipeline_checkpoint c ON p.task_id=c.task_id
+            WHERE p.task_id=? AND c.execution_id=? AND c.fencing_token=p.fencing_token AND p.fencing_token=1
+              AND p.plan_sha256=c.input_sha256 AND p.last_frame_seq=?
+            """, taskId, executionId, n);
+        assertEquals("HEALTHY", pipeline.get("runtime_health"), pipeline::toString);
+        assertNull(pipeline.get("last_error_code"));
+        assertNull(pipeline.get("blocked_reason"));
+        assertEquals(0, pipeline.get("consecutive_invalid_frames"));
+        assertNotNull(pipeline.get("latest_frame_at"));
+        assertEquals("COMPLETED", pipeline.get("checkpoint_status"));
+        assertEquals("asset", pipeline.get("completed_node_id"));
+        assertEquals(pipeline.get("latest_asset_id"), pipeline.get("image_asset_id"));
+        var source = db.queryForMap("""
+            SELECT a.asset_id,s.source_entity_id FROM tb_image_asset a
+            JOIN tb_image_asset_source s ON a.asset_id=s.asset_id
+            WHERE s.source_task_id=? ORDER BY a.id DESC LIMIT 1
+            """, taskId);
+        assertEquals(source.get("asset_id"), pipeline.get("latest_asset_id"));
+        assertEquals(source.get("source_entity_id"), pipeline.get("frame_id"));
         assertEquals(1, registry.getRef(streamId), "capture reference leaked");
-        var rows = db.queryForList("SELECT value_json,version FROM tb_vision_pipeline_state WHERE task_id=?", TASK);
+        var rows = db.queryForList("SELECT value_json,version FROM tb_vision_pipeline_state WHERE task_id=?", taskId);
         int count = db.queryForObject("SELECT count(*) FROM tb_vision_plugin_event_outbox", Integer.class);
         System.out.printf("frame=%d state=%s outbox=%d%n", n, rows, count);
         assertEquals(1, rows.size(), "missing committed presence for frame " + n);
@@ -304,32 +282,73 @@ class VisionMpsChainIT {
         assertEquals(1 + (n - 1) / 2, ((Number) rows.get(0).get("version")).intValue());
         assertEquals((n - 1) / 2, count);
         if (n == 2 || n == 4) {
-            try {
-                var process = new ProcessBuilder(System.getenv("CHAIN_DEVICE"), "switch", run.resolve("device").toString(),
-                    n == 2 ? "absent" : "present").redirectErrorStream(true)
-                    .redirectOutput(ProcessBuilder.Redirect.appendTo(run.resolve("switch.log").toFile())).start();
-                if (!process.waitFor(35, TimeUnit.SECONDS)) {
-                    process.destroyForcibly();
-                    fail("device switch timed out");
-                }
-                assertEquals(0, process.exitValue(), "device switch failed");
-            } catch (IOException failure) {
-                throw new UncheckedIOException(failure);
-            } catch (InterruptedException interrupted) {
-                Thread.currentThread().interrupt();
-                throw new IllegalStateException(interrupted);
+            var process = new ProcessBuilder(System.getenv("CHAIN_DEVICE"), "switch", RUN.resolve("device").toString(),
+                n == 2 ? "absent" : "present").redirectErrorStream(true)
+                .redirectOutput(ProcessBuilder.Redirect.appendTo(RUN.resolve("switch.log").toFile())).start();
+            if (!process.waitFor(35, TimeUnit.SECONDS)) {
+                process.destroyForcibly();
+                fail("device switch timed out");
             }
+            assertEquals(0, process.exitValue(), "device switch failed");
+            verifyMaterial(device(), EXPECTED.get(n));
         }
     }
 
+    private static void verifyMaterial(JSONObject current, boolean present) throws Exception {
+        assertEquals(present ? "present" : "absent", current.getString("material"));
+        String source = System.getenv(present ? "PERSON_JPEG" : "ABSENT_JPEG");
+        if (source != null && !source.isBlank()) {
+            assertEquals(sha256(Path.of(source)), current.getString("sourceSha256"), "unexpected simulator input");
+        }
+    }
+
+    private void verifyResult(String releaseId, String planSha) throws Exception {
+        var result = db.queryForMap("""
+            SELECT t.state AS task_state,t.success_count,t.last_execution_id,e.state,e.execution_id,e.attempt_count,
+                e.progress_current,e.failure_code,e.result_summary,e.result_ref_type,e.result_ref_id,p.last_frame_seq,
+                p.latest_asset_id,p.runtime_health,p.release_id,p.plan_sha256,p.frame_ttl_seconds,p.interval_seconds,c.frame_id
+            FROM tb_biz_task t JOIN tb_biz_task_execution e ON t.task_id=e.task_id
+            JOIN tb_vision_pipeline_task p ON p.task_id=t.task_id
+            JOIN tb_vision_pipeline_checkpoint c ON c.task_id=p.task_id
+            WHERE t.task_id=? AND t.owner_type='USER' AND t.owner_id=? AND t.task_mode='ONCE' AND t.task_type='VISION_PIPELINE'
+            """, taskId, String.valueOf(ACTOR));
+        assertEquals("COMPLETED", result.get("task_state"));
+        assertEquals("SUCCEEDED", result.get("state"));
+        assertEquals(executionId, result.get("last_execution_id"));
+        assertEquals(executionId, result.get("execution_id"));
+        assertEquals(1, result.get("success_count"));
+        assertEquals(1, result.get("attempt_count"));
+        assertNull(result.get("failure_code"));
+        assertEquals(EXPECTED.size(), result.get("progress_current"));
+        assertEquals(EXPECTED.size(), result.get("last_frame_seq"));
+        assertEquals(releaseId, result.get("release_id"));
+        assertEquals(planSha, result.get("plan_sha256"));
+        assertEquals(INTERVAL_SECONDS, result.get("interval_seconds"));
+        assertEquals(TTL_SECONDS, result.get("frame_ttl_seconds"));
+        assertEquals("HEALTHY", result.get("runtime_health"));
+        assertEquals("VISION_PIPELINE_FRAME", result.get("result_ref_type"));
+        assertEquals(result.get("frame_id"), result.get("result_ref_id"));
+        var summary = JSON.parseObject((String) result.get("result_summary"));
+        assertEquals("COMPLETED", summary.getString("status"), summary::toString);
+        assertEquals("HEALTHY", summary.getString("health"));
+        assertEquals(EXPECTED.size(), summary.getIntValue("frames"));
+        assertTrue(summary.getJSONObject("output").getBooleanValue("hasPerson"));
+        assertEquals(result.get("latest_asset_id"), summary.getJSONObject("output").getString("imageAssetRef"));
+        assertEquals(result.get("frame_id"), summary.getString("frameId"));
+        verifyEvidence(summary);
+    }
+
     private void verifyEvidence(JSONObject summary) throws Exception {
-        var telemetry = Files.readAllLines(run.resolve("mps.jsonl")).stream().map(JSON::parseObject).toList();
+        var telemetry = Files.readAllLines(RUN.resolve("mps.jsonl")).stream().map(JSON::parseObject).toList();
         var assets = db.queryForList("""
-            SELECT a.asset_id,a.storage_key,a.checksum,s.source_entity_id FROM tb_image_asset a
+            SELECT a.asset_id,a.storage_key,a.checksum,s.source_entity_id,
+                round((julianday(a.expires_at)-julianday(a.ingested_at))*86400) AS ttl_seconds
+            FROM tb_image_asset a
             JOIN tb_image_asset_source s ON a.asset_id=s.asset_id
             WHERE a.status='AVAILABLE' AND a.owner_id=? AND s.source_type='VISION_FRAME' AND s.source_task_id=?
+              AND a.retention_policy='FRAME' AND json_extract(s.source_metadata,'$.executionId')=?
             ORDER BY a.id
-            """, TASK, TASK);
+            """, taskId, taskId, executionId);
         assertEquals(EXPECTED.size(), assets.size());
         assertEquals(EXPECTED.size(), telemetry.size());
         assertEquals(EXPECTED.size(), assets.stream().map(row -> row.get("source_entity_id")).distinct().count());
@@ -339,7 +358,11 @@ class VisionMpsChainIT {
         for (int i = 0; i < EXPECTED.size(); i++) {
             var frame = telemetry.get(i);
             var asset = assets.get(i);
-            assertEquals(asset.get("checksum"), sha256(run.resolve("images").resolve((String) asset.get("storage_key"))));
+            assertNotNull(asset.get("ttl_seconds"));
+            assertEquals(TTL_SECONDS, ((Number) asset.get("ttl_seconds")).doubleValue(), 2.0);
+            Path image = RUN.resolve("images").resolve((String) asset.get("storage_key"));
+            assertEquals(asset.get("checksum"), sha256(image));
+            verifyPicture(image, EXPECTED.get(i));
             assertEquals(asset.get("asset_id"), frame.getString("asset"));
             assertEquals(EXPECTED.get(i), frame.getBoolean("present"));
             assertTrue(EXPECTED.get(i) ? frame.getDoubleValue("confidence") >= 0.65 : frame.getDoubleValue("confidence") == 0);
@@ -360,7 +383,7 @@ class VisionMpsChainIT {
             JOIN tb_vision_asset_retention_request r ON e.event_id=r.event_id AND e.task_id=r.task_id
             WHERE e.task_id=? AND e.execution_id=? AND d.status='PENDING' AND d.attempt_count=0
               AND r.requested_policy='EVENT_EVIDENCE' ORDER BY e.event_cursor
-            """, TASK, EXECUTION);
+            """, taskId, executionId);
         assertEquals(2, events.size());
         for (int i = 0; i < events.size(); i++) {
             var payload = JSON.parseObject((String) events.get(i).get("canonical_payload"));
@@ -370,5 +393,27 @@ class VisionMpsChainIT {
             assertEquals(assets.get(2 + 2 * i).get("asset_id"), events.get(i).get("asset_id"));
             assertEquals(events.get(i).get("asset_id"), payload.getJSONObject("evidence").getString("imageAssetRef"));
         }
+    }
+
+    // Compare decoded content, since H.264 transcoding changes the JPEG bytes.
+    // In particular a damaged keyframe must never count as an absent person.
+    private void verifyPicture(Path image, boolean present) throws IOException {
+        var actual = ImageIO.read(image.toFile());
+        var expected = ImageIO.read(RUN.resolve(present ? "device/present.jpg" : "device/absent.jpg").toFile());
+        assertEquals(expected.getWidth(), actual.getWidth());
+        assertEquals(expected.getHeight(), actual.getHeight());
+        long error = 0;
+        int samples = 0;
+        for (int y = 0; y < actual.getHeight(); y += 5) {
+            for (int x = 0; x < actual.getWidth(); x += 5) {
+                int a = actual.getRGB(x, y);
+                int b = expected.getRGB(x, y);
+                for (int shift = 0; shift <= 16; shift += 8) {
+                    error += Math.abs(((a >> shift) & 255) - ((b >> shift) & 255));
+                    samples++;
+                }
+            }
+        }
+        assertTrue((double) error / samples < 15, "capture does not match the confirmed device picture");
     }
 }
