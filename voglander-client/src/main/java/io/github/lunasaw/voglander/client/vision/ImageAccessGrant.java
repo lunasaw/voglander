@@ -28,7 +28,9 @@ public final class ImageAccessGrant {
     public String token() { return token; }
     public Instant expiresAt() { return expiresAt; }
     public long fencingToken() { return fencingToken; }
-    public boolean isValid(Clock clock) { return expiresAt.isAfter(Instant.now(Objects.requireNonNull(clock).instant())); }
+    public boolean isValid(Clock clock) {
+        return expiresAt.isAfter(Objects.requireNonNull(clock, "clock").instant());
+    }
 
     private static boolean safeRef(String value) {
         return value != null && value.length() <= 128 && value.matches("[A-Za-z0-9_-]{1,128}");

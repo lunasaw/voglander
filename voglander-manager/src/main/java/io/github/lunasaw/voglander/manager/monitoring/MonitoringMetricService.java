@@ -4,6 +4,7 @@ import com.alibaba.fastjson2.JSON;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import io.github.lunasaw.voglander.common.monitoring.MonitoringMetric;
 import io.github.lunasaw.voglander.common.monitoring.MonitoringState;
+import io.github.lunasaw.voglander.common.anno.TechnicalScheduler;
 import io.github.lunasaw.voglander.manager.service.AlarmService;
 import io.github.lunasaw.voglander.manager.service.DeviceChannelService;
 import io.github.lunasaw.voglander.manager.service.DeviceService;
@@ -16,18 +17,15 @@ import io.github.lunasaw.voglander.repository.entity.DeviceDO;
 import io.github.lunasaw.voglander.repository.entity.MediaNodeDO;
 import io.github.lunasaw.voglander.repository.entity.MediaSessionDO;
 import io.github.lunasaw.voglander.repository.entity.MonitoringMetricSnapshotDO;
+import io.github.lunasaw.voglander.repository.monitoring.MonitoringEventStore;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.Instant;
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -47,12 +45,10 @@ import java.util.function.Supplier;
  */
 @Slf4j
 @Component
+@TechnicalScheduler(category = TechnicalScheduler.Category.MAINTENANCE)
 public class MonitoringMetricService {
     private static final String SYSTEM_SCOPE = "SYSTEM";
     private static final long RECENT_EVENT_WINDOW_MS = 24 * 60 * 60 * 1000L;
-    private static final DateTimeFormatter EVENT_TIME_FORMATTER = DateTimeFormatter
-        .ofPattern("uuuu-MM-dd'T'HH:mm:ss.nnnnnnnnn'Z'")
-        .withZone(ZoneOffset.UTC);
 
     private final MonitoringMetricSnapshotService snapshots;
     private final DeviceService devices;
@@ -60,7 +56,7 @@ public class MonitoringMetricService {
     private final MediaSessionService mediaSessions;
     private final MediaNodeService mediaNodes;
     private final AlarmService alarms;
-    private final ObjectProvider<JdbcTemplate> jdbc;
+    private final MonitoringEventStore events;
     private final ObjectProvider<StringRedisTemplate> redis;
     private final AtomicBoolean sampling = new AtomicBoolean();
     private volatile boolean databaseReady;
@@ -74,7 +70,7 @@ public class MonitoringMetricService {
                                    MediaSessionService mediaSessions,
                                    MediaNodeService mediaNodes,
                                    AlarmService alarms,
-                                   ObjectProvider<JdbcTemplate> jdbc,
+                                   MonitoringEventStore events,
                                    ObjectProvider<StringRedisTemplate> redis) {
         this.snapshots = snapshots;
         this.devices = devices;
@@ -82,7 +78,7 @@ public class MonitoringMetricService {
         this.mediaSessions = mediaSessions;
         this.mediaNodes = mediaNodes;
         this.alarms = alarms;
-        this.jdbc = jdbc;
+        this.events = events;
         this.redis = redis;
     }
 
@@ -243,12 +239,8 @@ public class MonitoringMetricService {
     }
 
     private List<Observation> recentEventCount() {
-        JdbcTemplate template = jdbc.getIfAvailable();
-        if (template == null) throw new IllegalStateException("事件数据源未配置");
-        long cutoff = System.currentTimeMillis() - RECENT_EVENT_WINDOW_MS;
-        String cutoffUtc30 = EVENT_TIME_FORMATTER.format(Instant.ofEpochMilli(cutoff));
-        Long count = template.queryForObject("SELECT COUNT(*) FROM tb_event WHERE received_at >= ?", Long.class, cutoffUtc30);
-        return List.of(value(MonitoringMetric.EVENT_RECENT_COUNT, count == null ? 0D : count.doubleValue(), null));
+        long count = events.countReceivedInLast(RECENT_EVENT_WINDOW_MS);
+        return List.of(value(MonitoringMetric.EVENT_RECENT_COUNT, (double) count, null));
     }
 
     private boolean healthyNode(MediaNodeDO node) {
