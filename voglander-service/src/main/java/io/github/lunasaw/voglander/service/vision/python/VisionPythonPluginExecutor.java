@@ -1,0 +1,164 @@
+package io.github.lunasaw.voglander.service.vision.python;
+
+import io.github.lunasaw.voglander.client.vision.ImageAccessGrant;
+import io.github.lunasaw.voglander.client.vision.PythonPluginExecutor;
+import io.github.lunasaw.voglander.client.vision.PythonRuntimeSupervisor;
+import io.github.lunasaw.voglander.client.vision.PythonWorkerTransport;
+import io.github.lunasaw.voglander.client.vision.VisionNodeExecutionContext;
+import io.github.lunasaw.voglander.client.vision.VisionNodeResult;
+import io.github.lunasaw.voglander.common.enums.vision.VisionStableErrorCode;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
+import java.util.regex.Pattern;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.stereotype.Service;
+
+/** Platform adapter for the first Python node. It validates both sides of the trust boundary. */
+@Service
+@EnableConfigurationProperties(VisionPythonRuntimeProperties.class)
+@ConditionalOnProperty(prefix = "voglander.vision-runtime", name = "enabled", havingValue = "true")
+public final class VisionPythonPluginExecutor implements PythonPluginExecutor {
+    private static final String PLUGIN_ID = "lunasaw.yolo-person";
+    private static final String VERSION = "1.0.0";
+    private static final String PROFILE = "py311-cpu";
+    private static final String DETECTOR_INSTANCE = "yolo-person-default";
+    private static final Pattern SAFE_VALUE = Pattern.compile("[A-Za-z0-9_.-]{1,128}");
+    private static final Set<String> OUTPUT_KEYS = Set.of("hasPerson", "confidence", "imageAssetRef", "observedAt");
+
+    private final PythonWorkerTransport transport;
+    private final PythonRuntimeSupervisor supervisor;
+    private final TrustedPythonPluginCatalog catalog;
+    private final VisionPythonRuntimeProperties properties;
+    private final Clock clock;
+    private final ConcurrentMap<String, Thread> inFlight = new ConcurrentHashMap<>();
+
+    public VisionPythonPluginExecutor(PythonWorkerTransport transport, PythonRuntimeSupervisor supervisor,
+                                      ObjectProvider<TrustedPythonPluginCatalog> catalog,
+                                      VisionPythonRuntimeProperties properties) {
+        this(transport, supervisor, catalog.getIfAvailable(TrustedPythonPluginCatalog::empty), properties, Clock.systemUTC());
+    }
+
+    VisionPythonPluginExecutor(PythonWorkerTransport transport, PythonRuntimeSupervisor supervisor,
+                               TrustedPythonPluginCatalog catalog, VisionPythonRuntimeProperties properties, Clock clock) {
+        this.transport = Objects.requireNonNull(transport);
+        this.supervisor = Objects.requireNonNull(supervisor);
+        this.catalog = Objects.requireNonNull(catalog);
+        this.properties = Objects.requireNonNull(properties);
+        this.clock = Objects.requireNonNull(clock);
+    }
+
+    @Override
+    public VisionNodeResult execute(VisionNodeExecutionContext context, PythonWorkerTransport.PluginPin supplied,
+                                    String imageAssetRef, ImageAccessGrant grant, Map<String, Object> params,
+                                    Duration timeout) {
+        if (!properties.isEnabled()) return failure(VisionStableErrorCode.VISION_PYTHON_WORKER_UNAVAILABLE);
+        if (context == null || supplied == null || !validAsset(imageAssetRef) || grant == null
+            || !imageAssetRef.equals(grant.imageAssetRef()) || !grant.isValid(clock)
+            || timeout == null || timeout.isZero() || timeout.isNegative()) {
+            return failure(grant != null && !grant.isValid(clock) ? VisionStableErrorCode.VISION_GRANT_EXPIRED
+                : VisionStableErrorCode.VISION_PLUGIN_INPUT_INVALID);
+        }
+        var trusted = catalog.findByInstanceId(supplied.pluginInstanceId()).orElse(null);
+        if (trusted == null || !samePin(supplied, trusted.pin()) || !knownNodePin(supplied)) {
+            return failure(VisionStableErrorCode.VISION_PLUGIN_PIN_INVALID);
+        }
+        Map<String, Object> safeParams = normalizedParams(params);
+        if (safeParams == null) return failure(VisionStableErrorCode.VISION_PLUGIN_INPUT_INVALID);
+        String flightKey = context.taskId() + "\u0000" + context.frameId();
+        if (inFlight.putIfAbsent(flightKey, Thread.currentThread()) != null) {
+            return failure(VisionStableErrorCode.VISION_FRAME_BUSY);
+        }
+        try {
+            supervisor.start(supplied);
+            if (!supervisor.isReady(supplied)) return failure(VisionStableErrorCode.VISION_PYTHON_WORKER_UNAVAILABLE);
+            var jobId = "job_" + java.util.UUID.randomUUID().toString().replace("-", "");
+            var deadline = Math.addExact(System.currentTimeMillis(), timeout.toMillis());
+            var job = new PythonWorkerTransport.PythonWorkerJob(jobId, context, supplied, imageAssetRef, grant,
+                safeParams, deadline);
+            var response = transport.execute(job, timeout);
+            return validateResponse(response, imageAssetRef, context.observedAt());
+        } catch (ArithmeticException | IllegalArgumentException error) {
+            return failure(VisionStableErrorCode.VISION_PLUGIN_INPUT_INVALID);
+        } catch (RuntimeException error) {
+            return failure(VisionStableErrorCode.VISION_PYTHON_WORKER_UNAVAILABLE);
+        } finally {
+            inFlight.remove(flightKey, Thread.currentThread());
+        }
+    }
+
+    @Override
+    public void cancel(String taskId, String frameId) {
+        if (taskId == null || frameId == null) return;
+        var thread = inFlight.remove(taskId + "\u0000" + frameId);
+        if (thread != null) thread.interrupt();
+    }
+
+    private VisionNodeResult validateResponse(PythonWorkerTransport.PythonWorkerResponse response,
+                                              String imageAssetRef, Instant fallbackObservedAt) {
+        if (response == null) return failure(VisionStableErrorCode.VISION_PYTHON_PROTOCOL_INVALID);
+        if (!response.succeeded()) {
+            return failure(mapError(response.errorCode()));
+        }
+        Map<String, Object> output = response.output();
+        if (output == null || !output.keySet().equals(OUTPUT_KEYS)
+            || !(output.get("hasPerson") instanceof Boolean)
+            || !(output.get("confidence") instanceof Number)
+            || !(output.get("imageAssetRef") instanceof String)
+            || !(output.get("observedAt") instanceof String)) {
+            return failure(VisionStableErrorCode.VISION_PLUGIN_OUTPUT_INVALID);
+        }
+        double confidence = ((Number) output.get("confidence")).doubleValue();
+        Instant observed;
+        try { observed = Instant.parse((String) output.get("observedAt")); }
+        catch (RuntimeException error) { return failure(VisionStableErrorCode.VISION_PLUGIN_OUTPUT_INVALID); }
+        if (!Double.isFinite(confidence) || confidence < 0 || confidence > 1
+            || !imageAssetRef.equals(output.get("imageAssetRef")) || observed.isAfter(Instant.now(clock).plusSeconds(30))) {
+            return failure(VisionStableErrorCode.VISION_PLUGIN_OUTPUT_INVALID);
+        }
+        return VisionNodeResult.success(Map.of("hasPerson", output.get("hasPerson"), "confidence", confidence,
+            "imageAssetRef", imageAssetRef, "observedAt", observed.toString()));
+    }
+
+    private static VisionStableErrorCode mapError(String code) {
+        if (code == null) return VisionStableErrorCode.VISION_PYTHON_PROTOCOL_INVALID;
+        return switch (code) {
+            case "GRANT_EXPIRED" -> VisionStableErrorCode.VISION_GRANT_EXPIRED;
+            case "ASSET_NOT_READY" -> VisionStableErrorCode.VISION_ASSET_NOT_READY;
+            case "ASSET_READ_FAILED" -> VisionStableErrorCode.VISION_ASSET_READ_FAILED;
+            case "OUTPUT_INVALID" -> VisionStableErrorCode.VISION_PLUGIN_OUTPUT_INVALID;
+            case "TIMEOUT" -> VisionStableErrorCode.VISION_PYTHON_WORKER_TIMEOUT;
+            case "PLUGIN_PIN_INVALID" -> VisionStableErrorCode.VISION_PLUGIN_PIN_INVALID;
+            default -> VisionStableErrorCode.VISION_PYTHON_WORKER_UNAVAILABLE;
+        };
+    }
+
+    private static VisionNodeResult failure(VisionStableErrorCode code) { return VisionNodeResult.failure(code, code.name()); }
+    private static boolean validAsset(String value) { return value != null && SAFE_VALUE.matcher(value).matches(); }
+    private static boolean knownNodePin(PythonWorkerTransport.PluginPin pin) {
+        return PLUGIN_ID.equals(pin.pluginId()) && VERSION.equals(pin.version()) && PROFILE.equals(pin.profile())
+            && DETECTOR_INSTANCE.equals(pin.pluginInstanceId());
+    }
+    private static boolean samePin(PythonWorkerTransport.PluginPin a, PythonWorkerTransport.PluginPin b) {
+        return a.pluginId().equals(b.pluginId()) && a.pluginInstanceId().equals(b.pluginInstanceId())
+            && a.version().equals(b.version()) && a.bundleSha256().equals(b.bundleSha256())
+            && a.profile().equals(b.profile()) && a.modelAssetId().equals(b.modelAssetId())
+            && a.modelAssetSha256().equals(b.modelAssetSha256());
+    }
+    private static Map<String, Object> normalizedParams(Map<String, Object> params) {
+        if (params == null || params.isEmpty()) return Map.of("confidenceMin", 0.65d);
+        if (!params.keySet().equals(Set.of("confidenceMin"))) return null;
+        Object value = params.get("confidenceMin");
+        if (!(value instanceof Number number)) return null;
+        double confidence = number.doubleValue();
+        return Double.isFinite(confidence) && confidence >= 0 && confidence <= 1 ? Map.of("confidenceMin", confidence) : null;
+    }
+}

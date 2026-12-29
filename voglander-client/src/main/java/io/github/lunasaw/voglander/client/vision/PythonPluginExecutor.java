@@ -8,4 +8,7 @@ public interface PythonPluginExecutor {
     VisionNodeResult execute(VisionNodeExecutionContext context, PythonWorkerTransport.PluginPin plugin,
                              String imageAssetRef, ImageAccessGrant grant, Map<String, Object> params,
                              Duration timeout);
+
+    /** Requests cancellation of the current frame. Implementations may complete it asynchronously. */
+    default void cancel(String taskId, String frameId) { }
 }
