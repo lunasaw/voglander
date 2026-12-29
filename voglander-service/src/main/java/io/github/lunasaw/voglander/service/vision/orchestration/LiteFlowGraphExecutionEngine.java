@@ -18,6 +18,7 @@ import com.yomahub.liteflow.property.LiteflowConfig;
  * exposes only a serial dynamic chain.
  */
 public final class LiteFlowGraphExecutionEngine implements AutoCloseable {
+    private static final java.util.concurrent.atomic.AtomicLong SEQUENCE = new java.util.concurrent.atomic.AtomicLong();
     private final Map<NodeKind, NodeInvoker> invokers = new EnumMap<>(NodeKind.class);
     private final FlowExecutor flowExecutor;
     private final Map<String, RegisteredChain> chains = new ConcurrentHashMap<>();
@@ -48,32 +49,32 @@ public final class LiteFlowGraphExecutionEngine implements AutoCloseable {
     }
 
     private RegisteredChain register(CompiledExecutionPlan plan) {
-        String internalChainId = "lf_" + plan.chainId() + "_" + Integer.toHexString(System.identityHashCode(this));
-        StringBuilder route = new StringBuilder("THEN(");
-        for (int i = 0; i < plan.nodes().size(); i++) {
-            if (i > 0) route.append(',');
-            String nodeId = internalNodeId(internalChainId, plan.nodes().get(i).id());
-            route.append(nodeId);
-            NodeInvoker invoker = invokers.get(plan.nodes().get(i).kind());
-            if (invoker == null) throw new IllegalStateException("No executor for "
-                + plan.nodes().get(i).kind().wireName());
-            FlowBus.addManagedNode(nodeId, new DelegatingNode(plan.chainId(), plan.nodes().get(i), invoker));
+        // FlowBus is shared by all engine instances. Keep opaque graph IDs out of the EL grammar.
+        String internal = "vision_chain_" + SEQUENCE.incrementAndGet();
+        var nodeIds = new java.util.ArrayList<String>();
+        try {
+            for (var node : plan.nodes()) {
+                NodeInvoker invoker = invokers.get(node.kind());
+                if (invoker == null) throw new IllegalStateException("No executor for " + node.kind().wireName());
+                String id = internal + "_node_" + nodeIds.size();
+                FlowBus.addManagedNode(id, new DelegatingNode(plan.chainId(), node, invoker));
+                nodeIds.add(id);
+            }
+            LiteFlowChainELBuilder.createChain().setChainId(internal).setChainName(internal)
+                .setEL("THEN(" + String.join(",", nodeIds) + ")").build();
+            return new RegisteredChain(internal, java.util.List.copyOf(nodeIds));
+        } catch (RuntimeException failure) {
+            FlowBus.removeChain(internal);
+            nodeIds.forEach(FlowBus::removeNode);
+            throw failure;
         }
-        route.append(')');
-        LiteFlowChainELBuilder.createChain().setChainId(internalChainId).setChainName(internalChainId)
-            .setEL(route.toString()).build();
-        return new RegisteredChain(internalChainId, plan);
-    }
-
-    private static String internalNodeId(String chainId, String nodeId) {
-        return chainId + "_" + nodeId;
     }
 
     @Override
     public void close() {
         chains.values().forEach(chain -> {
             FlowBus.removeChain(chain.internalChainId());
-            chain.plan().nodes().forEach(node -> FlowBus.removeNode(internalNodeId(chain.internalChainId(), node.id())));
+            chain.nodeIds().forEach(FlowBus::removeNode);
         });
         chains.clear();
     }
@@ -109,7 +110,7 @@ public final class LiteFlowGraphExecutionEngine implements AutoCloseable {
         }
     }
 
-    private record RegisteredChain(String internalChainId, CompiledExecutionPlan plan) { }
+    private record RegisteredChain(String internalChainId, java.util.List<String> nodeIds) { }
 
     @FunctionalInterface
     public interface NodeInvoker {
