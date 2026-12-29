@@ -9,6 +9,7 @@ import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -25,10 +26,13 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 import io.github.lunasaw.voglander.BaseAsyncTest;
 import io.github.lunasaw.voglander.common.constant.media.MediaSessionConstant.Status;
+import io.github.lunasaw.voglander.common.exception.ServiceException;
+import io.github.lunasaw.voglander.common.exception.ServiceExceptionEnum;
 import io.github.lunasaw.voglander.manager.domaon.dto.DeviceChannelDTO;
 import io.github.lunasaw.voglander.manager.domaon.dto.MediaSessionDTO;
 import io.github.lunasaw.voglander.manager.manager.DeviceChannelManager;
 import io.github.lunasaw.voglander.manager.manager.MediaSessionManager;
+import io.github.lunasaw.voglander.service.live.dto.LivePlayDTO;
 import io.github.lunasaw.voglander.service.live.dto.LiveStartDTO;
 import io.github.lunasaw.voglander.service.live.protocol.MediaEstablishResult;
 import io.github.lunasaw.voglander.service.live.protocol.MediaProtocolHandler;
@@ -80,6 +84,13 @@ class LiveInviteOkTimingTest extends BaseAsyncTest {
     }
 
     private void start(Runnable duringCommand) {
+        var started = requestStart(duringCommand);
+        assertEquals(stream, started.getStreamId());
+        assertEquals(call, started.getCallId());
+        assertEquals(Status.ACTIVE, started.getStatus());
+    }
+
+    private LivePlayDTO requestStart(Runnable duringCommand) {
         when(protocol.establish(any())).thenAnswer(invocation -> {
             var row = sessions.getByStreamId(stream);
             assertEquals(Status.INVITING, row.getStatus());
@@ -93,10 +104,7 @@ class LiveInviteOkTimingTest extends BaseAsyncTest {
         request.setDeviceId(device);
         request.setChannelId("ch");
         try (var ignored = mockStatic(ZlmRestService.class)) {
-            var started = player.startLive(request);
-            assertEquals(stream, started.getStreamId());
-            assertEquals(call, started.getCallId());
-            assertEquals(Status.ACTIVE, started.getStatus());
+            return player.startLive(request);
         }
     }
 
@@ -183,18 +191,25 @@ class LiveInviteOkTimingTest extends BaseAsyncTest {
 
     @Test
     void replacedPlaceholderRejectsOldBackfill() {
-        start(() -> {
-            sessions.onInviteOk(call);
+        // 同名流已换成新的占位行，旧请求即使收到媒体就绪也不能获取播放引用。
+        var replacementId = new AtomicReference<Long>();
+        var error = assertThrows(ServiceException.class, () -> requestStart(() -> {
+            assertNull(sessions.onInviteOk(call));
             var replacement = sessions.getByStreamId(stream);
             assertTrue(sessions.deleteOne(replacement));
             replacement.setId(null);
-            sessions.add(replacement);
-        });
+            replacementId.set(sessions.add(replacement));
+        }));
+        assertEquals(ServiceExceptionEnum.STREAM_NOT_READY.getCode(), error.getCode());
+        verify(sessions).backfillCallIdByStreamId(stream, call, placeholderId);
         var row = sessions.getByStreamId(stream);
+        assertEquals(replacementId.get(), row.getId());
         assertNotEquals(placeholderId, row.getId());
         assertEquals(stream, row.getCallId());
         assertEquals(Status.INVITING, row.getStatus());
         assertNull(sessions.getByCallId(call));
+        assertNull(registry.getSession(stream));
+        assertEquals(0, registry.getRef(stream));
     }
 
     @Test
