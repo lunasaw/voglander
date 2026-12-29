@@ -49,6 +49,64 @@ class VisionFrameLoopTest {
     }
 
     @Test
+    void transientFailuresRetryOnlyTheCurrentStageWithTheSameFrame() {
+        var order = new ArrayList<String>();
+        var ids = new java.util.HashSet<String>();
+        var plan = new OrchestrationCompiler().compile(GRAPH);
+        try (var runtime = new VisionPipelineFrameRuntime(List.of(
+                retrying("zlm.getSnap", order, ids, VisionStableErrorCode.VISION_SOURCE_UNAVAILABLE, true),
+                executor("image.asset.store", order, Map.of("imageAssetRef", "img_1")),
+                retrying("yolo.person", order, ids, VisionStableErrorCode.VISION_PYTHON_WORKER_TIMEOUT, true),
+                executor("event.reporter", order, Map.of("hasPerson", true))))) {
+            var result = new VisionFrameLoop(runtime).run("task", "exec", 1, "device", "channel",
+                "release", plan.graphSha256(), 1, plan);
+            assertEquals(VisionFrameLoop.FrameOutcome.Status.COMPLETED, result.status());
+            assertEquals(java.util.Set.of(result.frameId()), ids);
+            assertEquals(List.of("zlm.getSnap", "zlm.getSnap", "image.asset.store",
+                "yolo.person", "yolo.person", "event.reporter"), order);
+        }
+    }
+
+    @Test
+    void exhaustedAndPermanentErrorsNeverReachTheReporter() {
+        var plan = new OrchestrationCompiler().compile(GRAPH);
+        Map<VisionStableErrorCode, Integer> attempts = Map.of(
+            VisionStableErrorCode.VISION_ASSET_READ_FAILED, 2, VisionStableErrorCode.VISION_PYTHON_WORKER_UNAVAILABLE, 2,
+            VisionStableErrorCode.VISION_ASSET_NOT_READY, 1, VisionStableErrorCode.VISION_GRANT_EXPIRED, 1,
+            VisionStableErrorCode.VISION_PLUGIN_OUTPUT_INVALID, 1, VisionStableErrorCode.VISION_PYTHON_PROTOCOL_INVALID, 1);
+        attempts.forEach((error, count) -> {
+            var order = new ArrayList<String>();
+            try (var runtime = new VisionPipelineFrameRuntime(List.of(
+                    executor("zlm.getSnap", order, Map.of()),
+                    executor("image.asset.store", order, Map.of("imageAssetRef", "img_1")),
+                    retrying("yolo.person", order, new java.util.HashSet<>(), error, false),
+                    executor("event.reporter", order, Map.of())))) {
+                var result = new VisionFrameLoop(runtime).run("task", "exec", 1, "device", "channel",
+                    "release", plan.graphSha256(), 1, plan);
+                assertEquals(error, result.errorCode());
+                assertEquals(Map.of(), result.output());
+                assertEquals(count, java.util.Collections.frequency(order, "yolo.person"));
+                assertEquals(count + 2, order.size());
+            }
+        });
+    }
+
+    private static VisionNodeExecutor retrying(String kind, List<String> order, java.util.Set<String> frames,
+        VisionStableErrorCode error, boolean recovers) {
+        return new VisionNodeExecutor() {
+            private int attempts;
+            @Override public String kind() { return kind; }
+            @Override public VisionNodeResult execute(VisionNodeExecutionContext context, VisionNodeInput input) {
+                order.add(kind);
+                frames.add(context.frameId());
+                if ("yolo.person".equals(kind)) assertEquals("img_1", input.values().get("imageAssetRef"));
+                if (++attempts == 1 || !recovers) return VisionNodeResult.failure(error, "failed");
+                return VisionNodeResult.success(Map.of());
+            }
+        };
+    }
+
+    @Test
     void executesAllFourNodesThroughLiteFlowAndKeepsFrameIdentity() {
         List<String> order = new ArrayList<>();
         var runtime = new VisionPipelineFrameRuntime(List.of(

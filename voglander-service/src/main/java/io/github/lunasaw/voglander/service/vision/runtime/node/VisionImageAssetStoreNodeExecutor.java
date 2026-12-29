@@ -1,5 +1,6 @@
 package io.github.lunasaw.voglander.service.vision.runtime.node;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.time.Clock;
@@ -76,8 +77,7 @@ public final class VisionImageAssetStoreNodeExecutor implements VisionNodeExecut
         StagedImage staged = null;
         String promotedKey = null;
         try (captured) {
-            staged = storage.stage(new ImageStageCommand(assetId, properties.getStorage().getWorkerNode(),
-                properties.getStorage().getMaxUploadBytes()), captured.content().inputStream());
+            staged = stage(assetId, captured);
             VerifiedImage verified;
             try (InputStream stagedContent = storage.openStaged(staged.stagingKey())) {
                 verified = validation.inspect(stagedContent, staged.fileSize(), null,
@@ -126,6 +126,24 @@ public final class VisionImageAssetStoreNodeExecutor implements VisionNodeExecut
             if (staged != null) {
                 try { storage.discardStaged(staged.stagingKey()); } catch (Exception ignored) { }
             }
+        }
+    }
+
+    /** Only replay the bounded capture before any promotion or database registration. */
+    private StagedImage stage(String assetId, VisionZlmSnapshotNodeExecutor.CapturedSnapshot captured) throws IOException {
+        long size = captured.content().contentLength();
+        long limit = Math.min(properties.getStorage().getMaxUploadBytes(), 20L * 1024 * 1024);
+        if (size > limit) throw new IOException("snapshot exceeds the runtime limit");
+        byte[] bytes = captured.content().inputStream().readNBytes((int) size + 1);
+        if (bytes.length != size) throw new IOException("incomplete snapshot");
+        var command = new ImageStageCommand(assetId, properties.getStorage().getWorkerNode(), limit);
+        try {
+            return storage.stage(command, new ByteArrayInputStream(bytes));
+        } catch (IOException temporary) {
+            if (Thread.currentThread().isInterrupted() || temporary instanceof java.nio.file.FileAlreadyExistsException) {
+                throw temporary;
+            }
+            return storage.stage(command, new ByteArrayInputStream(bytes));
         }
     }
 

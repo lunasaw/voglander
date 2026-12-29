@@ -91,11 +91,17 @@ public final class VisionPipelineFrameRuntime implements AutoCloseable {
         if (ready != null && kind == NodeKind.ZLM_GET_SNAP) return previous;
         if (ready != null && kind == NodeKind.IMAGE_ASSET_STORE) {
             var grant = new ImageAccessGrant(ready, "grant_" + java.util.UUID.randomUUID(),
-                java.time.Instant.now().plusSeconds(60), previous.context().fencingToken());
+                java.time.Instant.now().plusSeconds(Math.min(60, control.frameTtlSeconds())), previous.context().fencingToken());
             return new FrameNodeValue(previous.context(), Map.of("imageAssetRef", ready, "grant", grant), control);
         }
         Map<String, Object> config = com.alibaba.fastjson2.JSON.parseObject(invocation.node().configJson());
-        VisionNodeResult result = executor.execute(previous.context(), new VisionNodeInput(inputValues, config));
+        var input = new VisionNodeInput(inputValues, config);
+        VisionNodeResult result = executor.execute(previous.context(), input);
+        // A transient failure may retry this step once, never the entire chain or an event side effect.
+        if (!result.success() && retryable(kind, result.errorCode()) && !Thread.currentThread().isInterrupted()) {
+            control.checkActive();
+            result = executor.execute(previous.context(), input);
+        }
         if (!result.success()) {
             throw new VisionRuntimeException(result.errorCode(), result.diagnostic());
         }
@@ -107,6 +113,16 @@ public final class VisionPipelineFrameRuntime implements AutoCloseable {
             control.checkpoint(previous.context().frameId(), invocation.node().id(), ref);
         }
         return new FrameNodeValue(previous.context(), result.output(), control);
+    }
+
+    private static boolean retryable(NodeKind kind, VisionStableErrorCode error) {
+        return switch (kind) {
+            case ZLM_GET_SNAP -> error == VisionStableErrorCode.VISION_SOURCE_UNAVAILABLE;
+            case YOLO_PERSON -> error == VisionStableErrorCode.VISION_ASSET_READ_FAILED
+                || error == VisionStableErrorCode.VISION_PYTHON_WORKER_TIMEOUT
+                || error == VisionStableErrorCode.VISION_PYTHON_WORKER_UNAVAILABLE;
+            default -> false;
+        };
     }
 
     public record FrameResult(VisionNodeExecutionContext context, Map<String, Object> output,

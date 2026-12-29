@@ -2,11 +2,7 @@ package io.github.lunasaw.voglander.service.vision.runtime;
 
 import java.time.Instant;
 import java.util.Set;
-import java.util.Objects;
-
-import java.util.Optional;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import com.alibaba.fastjson2.JSONObject;
@@ -24,7 +20,6 @@ import io.github.lunasaw.voglander.client.service.task.LongTaskContext;
 import io.github.lunasaw.voglander.client.service.task.LongTaskHandler;
 import io.github.lunasaw.voglander.common.enums.vision.VisionStableErrorCode;
 import io.github.lunasaw.voglander.service.vision.orchestration.CompiledExecutionPlan;
-import io.github.lunasaw.voglander.service.vision.orchestration.OrchestrationCompiler;
 import io.github.lunasaw.voglander.manager.manager.vision.runtime.VisionPipelineStateManager;
 import io.github.lunasaw.voglander.manager.manager.vision.runtime.VisionPipelineExecutionManager;
 import io.github.lunasaw.voglander.manager.manager.vision.runtime.VisionPipelineExecutionManager.Claim;
@@ -38,42 +33,19 @@ public final class VisionPipelineTaskHandler implements LongTaskHandler {
     public static final String TYPE = "VISION_PIPELINE";
     private static final int PAYLOAD_VERSION = 1;
     private static final Set<String> ROOT_FIELDS = Set.of("payloadVersion", "runtimeMode", "orchestration",
-        "source", "sampling", "planJson", "plugin");
+        "source", "sampling", "plugin");
     private final VisionFrameLoop frameLoop;
-    private final VisionContinuousScheduler scheduler;
-    private final Optional<VisionOrchestrationReleaseResolver> releases;
-    private final Optional<VisionPipelineStateManager> stateManager;
-    private final OrchestrationCompiler compiler = new OrchestrationCompiler();
+    private final VisionContinuousScheduler scheduler = new VisionContinuousScheduler();
+    private final VisionPipelineStateManager stateManager;
     private final VisionPipelineBindings bindings;
     private final VisionPipelineExecutionManager executions;
 
-    @Autowired
-    VisionPipelineTaskHandler(VisionFrameLoop frameLoop, VisionReleaseService releases,
-        VisionPipelineStateManager state, VisionPipelineBindings bindings, VisionPipelineExecutionManager executions) {
+    VisionPipelineTaskHandler(VisionFrameLoop frameLoop, VisionPipelineStateManager state,
+        VisionPipelineBindings bindings, VisionPipelineExecutionManager executions) {
         this.frameLoop = frameLoop;
-        this.releases = Optional.of(releases);
-        this.stateManager = Optional.of(state);
-        this.scheduler = new VisionContinuousScheduler();
+        this.stateManager = state;
         this.bindings = bindings;
         this.executions = executions;
-    }
-
-    /** Isolated component harness. Spring always uses the durable constructor above. */
-    public VisionPipelineTaskHandler(VisionFrameLoop frameLoop,
-        Optional<VisionOrchestrationReleaseResolver> releases,
-        Optional<VisionPipelineStateManager> stateManager) {
-        this(frameLoop, releases, stateManager, new VisionContinuousScheduler());
-    }
-
-    VisionPipelineTaskHandler(VisionFrameLoop frameLoop,
-        Optional<VisionOrchestrationReleaseResolver> releases,
-        Optional<VisionPipelineStateManager> stateManager, VisionContinuousScheduler scheduler) {
-        this.frameLoop = Objects.requireNonNull(frameLoop);
-        this.releases = Objects.requireNonNull(releases);
-        this.stateManager = Objects.requireNonNull(stateManager);
-        this.scheduler = Objects.requireNonNull(scheduler);
-        this.bindings = null;
-        this.executions = null;
     }
 
     @Override public String taskType() { return TYPE; }
@@ -85,13 +57,11 @@ public final class VisionPipelineTaskHandler implements LongTaskHandler {
             throw new IllegalArgumentException("vision pipeline owner is required");
         }
         var root = parse(payload);
-        if (bindings != null) {
-            if (!"USER".equals(context.ownerType()) || !"CAMERA".equals(context.subjectType())
-                || !root.getJSONObject("source").getString("channelId").equals(context.subjectId())) {
-                throw new VisionRuntimeException(VisionStableErrorCode.VISION_TASK_BLOCKED);
-            }
-            bindings.verify(context.ownerId(), root);
+        if (!"USER".equals(context.ownerType()) || !"CAMERA".equals(context.subjectType())
+            || !root.getJSONObject("source").getString("channelId").equals(context.subjectId())) {
+            throw new VisionRuntimeException(VisionStableErrorCode.VISION_TASK_BLOCKED);
         }
+        bindings.verify(context.ownerId(), root);
     }
 
     @Override public TaskExecutionResult execute(LongTaskContext context, JSONObject payload) {
@@ -101,7 +71,7 @@ public final class VisionPipelineTaskHandler implements LongTaskHandler {
         var claim = new Claim(context.taskId(), context.executionId(), context.attempt(),
             context.scheduleVersion(), context.claimToken());
         try {
-            Session session = executions == null ? null : executions.start(claim);
+            Session session = executions.start(claim);
             return run(context, root, claim, session);
         } catch (VisionPipelineExecutionManager.LostClaim failure) {
             context.cancellationToken().throwIfCancellationRequested();
@@ -113,7 +83,7 @@ public final class VisionPipelineTaskHandler implements LongTaskHandler {
 
     private TaskExecutionResult run(LongTaskContext context, JSONObject root, Claim claim, Session session) {
         int limit = maxFrames(root);
-        long base = Math.max(context.initialProgress(), session == null ? 0L : session.frameCount());
+        long base = Math.max(context.initialProgress(), session.frameCount());
         if (limit > 0 && base >= limit) {
             var summary = JSONObject.of("frames", base, "status", "COMPLETED");
             return new TaskExecutionResult(new TaskResultReference("VISION_PIPELINE_FRAME", context.executionId()),
@@ -143,41 +113,36 @@ public final class VisionPipelineTaskHandler implements LongTaskHandler {
         String graphSha = ref.getString("graphSha256");
         String planSha = ref.getString("planSha256");
         CompiledExecutionPlan plan;
-        if (session != null) {
-            try {
-                var checked = bindings.verify(session.binding().owner(), root);
-                if (!checked.binding().equals(session.binding())) {
-                    throw new VisionRuntimeException(VisionStableErrorCode.VISION_TASK_BLOCKED);
-                }
-                plan = checked.plan();
-            } catch (VisionRuntimeException blocked) {
-                executions.finish(claim, null, blocked.code().name(), true);
-                throw blocked;
+        try {
+            var checked = bindings.verify(session.binding().owner(), root);
+            if (!checked.binding().equals(session.binding())) {
+                throw new VisionRuntimeException(VisionStableErrorCode.VISION_TASK_BLOCKED);
             }
-        } else {
-            plan = resolvePlan(root, releaseId, graphSha, planSha);
+            plan = checked.plan();
+        } catch (VisionRuntimeException blocked) {
+            executions.finish(claim, null, blocked.code().name(), true);
+            throw blocked;
         }
-        Recovery recovery = frame == 0 && session != null ? session.recovery() : null;
-        var control = session == null ? VisionPipelineFrameRuntime.FrameControl.NONE
-            : new VisionPipelineFrameRuntime.FrameControl() {
-                @Override public void checkActive() {
-                    context.cancellationToken().throwIfCancellationRequested();
-                    if (!context.heartbeat()) {
-                        throw new VisionRuntimeException(VisionStableErrorCode.VISION_FENCING_TOKEN_STALE);
-                    }
+        Recovery recovery = frame == 0 ? session.recovery() : null;
+        var control = new VisionPipelineFrameRuntime.FrameControl() {
+            @Override public void checkActive() {
+                context.cancellationToken().throwIfCancellationRequested();
+                if (!context.heartbeat()) {
+                    throw new VisionRuntimeException(VisionStableErrorCode.VISION_FENCING_TOKEN_STALE);
                 }
+            }
 
-                @Override public String readyAsset() { return recovery == null ? null : recovery.assetId(); }
-                @Override public int frameTtlSeconds() { return session.binding().frameTtlSeconds(); }
-                @Override public Instant observedAt(java.time.Clock clock) {
-                    return recovery == null ? clock.instant()
-                        : recovery.observedAt().atZone(java.time.ZoneId.systemDefault()).toInstant();
-                }
+            @Override public String readyAsset() { return recovery == null ? null : recovery.assetId(); }
+            @Override public int frameTtlSeconds() { return session.binding().frameTtlSeconds(); }
+            @Override public Instant observedAt(java.time.Clock clock) {
+                return recovery == null ? clock.instant()
+                    : recovery.observedAt().atZone(java.time.ZoneId.systemDefault()).toInstant();
+            }
 
-                @Override public void checkpoint(String id, String node, String asset) {
-                    executions.ready(claim, id, node, asset, planSha);
-                }
-            };
+            @Override public void checkpoint(String id, String node, String asset) {
+                executions.ready(claim, id, node, asset, planSha);
+            }
+        };
         var outcome = frameLoop.run(context.taskId(), context.executionId(), context.attempt(),
             source.getString("deviceId"), source.getString("channelId"), releaseId, graphSha, claim.attempt(),
             plan, recovery == null ? null : recovery.frameId(), control);
@@ -198,25 +163,22 @@ public final class VisionPipelineTaskHandler implements LongTaskHandler {
             outcome = VisionFrameLoop.FrameOutcome.failed(outcome.frameId(),
                 VisionStableErrorCode.VISION_EVENT_OUTBOX_FAILED, VisionFrameLoop.VisionRuntimeHealth.DEGRADED);
         }
-        if (session != null) {
-            executions.finish(claim, outcome.frameId(), outcome.errorCode() == null ? null : outcome.errorCode().name(), false);
-        }
+        executions.finish(claim, outcome.frameId(), outcome.errorCode() == null ? null : outcome.errorCode().name(), false);
         return outcome;
     }
 
     private void persistPresence(LongTaskContext context, long fence, String reporter, VisionFrameLoop.FrameOutcome outcome) {
-        if (outcome.status() != VisionFrameLoop.FrameOutcome.Status.COMPLETED || stateManager.isEmpty()) return;
+        if (outcome.status() != VisionFrameLoop.FrameOutcome.Status.COMPLETED) return;
         Object value = outcome.output().get("hasPerson");
         Object asset = outcome.output().get("imageAssetRef");
         if (!(value instanceof Boolean hasPerson) || !(asset instanceof String imageAssetRef)) {
             throw new VisionRuntimeException(VisionStableErrorCode.VISION_PLUGIN_OUTPUT_INVALID);
         }
-        VisionPipelineStateManager manager = stateManager.get();
-        VisionPipelineState current = manager.current(context.taskId(), reporter, "personPresence");
+        VisionPipelineState current = stateManager.current(context.taskId(), reporter, "personPresence");
         VisionStateMutationCommand command = VisionStateMutationCommand.person(context.taskId(), reporter,
             outcome.frameId(), hasPerson, current.version(), fence, imageAssetRef, Instant.parse((String) outcome.output().get("observedAt")));
         Instant now = Instant.now();
-        var mutation = manager.apply(command, new VisionPipelineRuntimeContext(VisionReleaseService.SITE, context.executionId(), context.attempt(),
+        var mutation = stateManager.apply(command, new VisionPipelineRuntimeContext(VisionReleaseService.SITE, context.executionId(), context.attempt(),
             outcome.frameId(), context.claimToken(), context.scheduleVersion(), now));
         if (!mutation.accepted()) {
             throw new VisionRuntimeException(switch (mutation.errorCode()) {
@@ -240,26 +202,8 @@ public final class VisionPipelineTaskHandler implements LongTaskHandler {
         return RetryDecision.permanent("VISION_PIPELINE_FAILED", "视觉帧未完成");
     }
 
-    private CompiledExecutionPlan resolvePlan(JSONObject root, String releaseId, String graphSha, String planSha) {
-        VisionOrchestrationReleaseResolver resolver = releases.orElse(null);
-        if (resolver != null) return requirePlan(resolver.resolve(releaseId, graphSha, planSha), graphSha, planSha);
-        String planJson = root.getString("planJson");
-        if (planJson == null || planJson.isBlank()) {
-            throw new VisionRuntimeException(VisionStableErrorCode.ORCHESTRATION_RELEASE_NOT_FOUND);
-        }
-        return requirePlan(compiler.compile(planJson), graphSha, planSha);
-    }
-
-    private static CompiledExecutionPlan requirePlan(CompiledExecutionPlan plan, String graphSha, String planSha) {
-        if (plan == null) throw new VisionRuntimeException(VisionStableErrorCode.ORCHESTRATION_RELEASE_NOT_FOUND);
-        if (!plan.graphSha256().equals(graphSha) || !plan.planSha256().equals(planSha)) {
-            throw new VisionRuntimeException(VisionStableErrorCode.ORCHESTRATION_PLAN_HASH_MISMATCH);
-        }
-        return plan;
-    }
-
     private static JSONObject parse(JSONObject payload) {
-        if (payload == null || !ROOT_FIELDS.containsAll(payload.keySet())
+        if (payload == null || !ROOT_FIELDS.equals(payload.keySet()) || !(payload.get("plugin") instanceof java.util.Map<?, ?>)
             || payload.getIntValue("payloadVersion") != PAYLOAD_VERSION
             || !"CONTINUOUS".equals(payload.getString("runtimeMode"))) {
             throw new IllegalArgumentException("Invalid vision pipeline payload");

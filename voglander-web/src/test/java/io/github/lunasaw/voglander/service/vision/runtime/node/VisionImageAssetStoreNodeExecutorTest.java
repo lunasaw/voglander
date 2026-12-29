@@ -9,10 +9,13 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.FileAlreadyExistsException;
 import java.time.Clock;
 import java.time.Instant;
@@ -79,6 +82,36 @@ class VisionImageAssetStoreNodeExecutorTest {
     void rejectsNonPositiveTtl() {
         assertThrows(IllegalArgumentException.class, () ->
             new VisionNodeExecutionContext("task", "execution", 1, "frame", NOW, SOURCE, PLAN, 7, Set.of(), 0));
+    }
+
+    @Test
+    void transientStagingFailureReplaysExactlyTheOriginalBytesAndRegistersOnce() throws Exception {
+        var attempts = new java.util.ArrayList<Integer>();
+        when(storage.stage(any(), any())).thenAnswer(call -> {
+            var bytes = call.<InputStream>getArgument(1).readAllBytes();
+            org.junit.jupiter.api.Assertions.assertArrayEquals(new byte[] {1}, bytes);
+            attempts.add(bytes.length);
+            if (attempts.size() == 1) throw new IOException("temporary failure after consuming the stream");
+            return new StagedImage("staging", 1, "checksum");
+        });
+        var context = new VisionNodeExecutionContext("task", "execution", 1, "frame", NOW, SOURCE, PLAN, 7, Set.of());
+        assertTrue(execute(context).success());
+        verify(storage, times(2)).stage(any(), any());
+        verify(assets).createWithSource(any(), any());
+    }
+
+    @Test
+    void truncatedCaptureIsClosedAndCannotBecomeAnAsset() throws Exception {
+        var lease = mock(CaptureStreamLease.class);
+        var snapshot = new SnapshotContent(new ByteArrayInputStream(new byte[]{1}), 2, NOW, () -> {});
+        var captured = new VisionZlmSnapshotNodeExecutor.CapturedSnapshot(lease, snapshot);
+        var node = new VisionImageAssetStoreNodeExecutor(storage, assets, validation, properties);
+        var context = new VisionNodeExecutionContext("task", "execution", 1, "frame", NOW, SOURCE, PLAN, 7, Set.of());
+        var result = node.execute(context, new VisionNodeInput(Map.of("snapshot", captured), Map.of()));
+        assertEquals(VisionStableErrorCode.VISION_IMAGE_ASSET_FAILED, result.errorCode());
+        verify(lease).close();
+        verify(storage, never()).stage(any(), any());
+        verify(assets, never()).createWithSource(any(), any());
     }
 
     @Test
