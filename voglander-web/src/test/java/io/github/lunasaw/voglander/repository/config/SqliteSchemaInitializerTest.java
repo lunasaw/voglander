@@ -55,6 +55,7 @@ class SqliteSchemaInitializerTest {
     private static final String PAIR_TABLE = "tb_cascade_media_pair";
     private static final String RECEIVER_TABLE = "tb_cascade_receiver";
     private static final String PUSH_KEY = "1.0.37-push-proxy-insert-token";
+    private static final String SUBSCRIPTION_SEQUENCE_KEY = "1.0.54-event-subscription-sequence";
     private static final String EVENT_ADMIN_ACL_KEY = "1.0.56-device-event-admin-acl";
     private static final String LEGACY_PUSH_COLUMNS =
         "id,create_time,update_time,app,stream,dst_url,schema,status,online_status,proxy_key,server_id,enabled,description,extend";
@@ -202,6 +203,62 @@ class SqliteSchemaInitializerTest {
         assertThrows(IllegalStateException.class, () -> newInitializer(dataSource).initSchemaIfEmpty());
         assertEquals("a".repeat(32), generation(db, 7));
         assertEquals(1, lifecycleHistoryRows(db));
+    }
+
+    @Test
+    void addsMonitoringToRecordedRuntimeWithoutChangingHistoryOrExistingRows() throws Exception {
+        var db = new JdbcTemplate(dataSource);
+        newInitializer(dataSource).initSchemaIfEmpty();
+        db.execute("DROP TABLE tb_monitoring_metric_snapshot");
+        assertEquals(1, db.queryForObject("SELECT count(*) FROM schema_migration_history WHERE migration_key=?",
+            Integer.class, SqliteSchemaContract.RUNTIME_KEY));
+        db.update("INSERT INTO tb_cascade_peer_offer VALUES (?,?,?,?,?)", "legacy", "lower", "upper", "UPPER", "owner");
+        var offer = db.queryForMap("SELECT * FROM tb_cascade_peer_offer");
+        var history = db.queryForList("SELECT * FROM schema_migration_history ORDER BY migration_key");
+
+        newInitializer(dataSource).initSchemaIfEmpty();
+        assertAuthoritySchema("已登记 1.0.35 的旧库升级");
+        assertEquals(offer, db.queryForMap("SELECT * FROM tb_cascade_peer_offer"));
+        assertEquals(history, db.queryForList("SELECT * FROM schema_migration_history ORDER BY migration_key"));
+        assertEquals(0, db.queryForObject("SELECT count(*) FROM tb_monitoring_metric_snapshot", Integer.class));
+        db.update("""
+            INSERT INTO tb_monitoring_metric_snapshot (metric_key, state, observed_at, source, dimensions, created_at)
+            VALUES ('device.online_rate', 'UNKNOWN', 7, 'device', '{}', '2026-12-29 00:00:00')
+            """);
+        var snapshot = db.queryForMap("SELECT * FROM tb_monitoring_metric_snapshot");
+        var schema = db.queryForList("SELECT type, name, sql FROM sqlite_master ORDER BY type, name");
+
+        newInitializer(dataSource).initSchemaIfEmpty();
+        assertEquals(snapshot, db.queryForMap("SELECT * FROM tb_monitoring_metric_snapshot"));
+        assertEquals(offer, db.queryForMap("SELECT * FROM tb_cascade_peer_offer"));
+        assertEquals(history, db.queryForList("SELECT * FROM schema_migration_history ORDER BY migration_key"));
+        assertEquals(schema, db.queryForList("SELECT type, name, sql FROM sqlite_master ORDER BY type, name"));
+    }
+
+    @Test
+    void rejectsDamagedMonitoringBeforeTheRuntimeScriptCanRecreateItsIndex() {
+        var db = new JdbcTemplate(dataSource);
+        newInitializer(dataSource).initSchemaIfEmpty();
+        db.execute("DROP INDEX idx_monitoring_snapshot_created_at");
+        var schema = db.queryForList("SELECT type, name, sql FROM sqlite_master ORDER BY type, name");
+
+        var error = assertThrows(IllegalStateException.class, () -> newInitializer(dataSource).initSchemaIfEmpty());
+        assertTrue(error.getMessage().contains("tb_monitoring_metric_snapshot.idx_monitoring_snapshot_created_at"),
+            error::getMessage);
+        assertEquals(schema, db.queryForList("SELECT type, name, sql FROM sqlite_master ORDER BY type, name"));
+    }
+
+    @Test
+    void missingMonitoringDoesNotExcuseMissingRecordedRuntimeTables() throws Exception {
+        var db = new JdbcTemplate(dataSource);
+        newInitializer(dataSource).initSchemaIfEmpty();
+        db.execute("DROP TABLE tb_monitoring_metric_snapshot");
+        db.execute("DROP TABLE tb_cascade_media_lifecycle");
+
+        var error = assertThrows(IllegalStateException.class, () -> newInitializer(dataSource).initSchemaIfEmpty());
+        assertTrue(error.getMessage().contains("tb_cascade_media_lifecycle"), error::getMessage);
+        assertTrue(!tableExists(dataSource, "tb_monitoring_metric_snapshot"));
+        assertTrue(!tableExists(dataSource, "tb_cascade_media_lifecycle"));
     }
 
     @Test
@@ -658,6 +715,48 @@ class SqliteSchemaInitializerTest {
     }
 
     @Test
+    void pendingSequenceRequiresIntactRecordedAdminAclBeforeAnyMigration() throws Exception {
+        var db = new JdbcTemplate(dataSource);
+        newInitializer(dataSource).initSchemaIfEmpty();
+        db.execute("DROP TABLE tb_event_subscription_sequence");
+        assertEquals(1, db.update("DELETE FROM schema_migration_history WHERE migration_key=?", SUBSCRIPTION_SEQUENCE_KEY));
+        db.execute("DROP TRIGGER trg_event_admin_acl_after_role_insert");
+        // Detect a late rejection even if the transaction would roll back all writes.
+        db.execute("""
+            CREATE TRIGGER reject_migration BEFORE INSERT ON schema_migration_history
+            BEGIN SELECT RAISE(ABORT, 'unexpected migration before checking ACL'); END
+            """);
+        var history = db.queryForList("SELECT * FROM schema_migration_history ORDER BY migration_key");
+
+        var error = assertThrows(IllegalStateException.class, () -> newInitializer(dataSource).initSchemaIfEmpty());
+        assertTrue(error.getMessage().contains("管理员默认授权触发器"), error::getMessage);
+        assertTrue(!tableExists(dataSource, "tb_event_subscription_sequence"));
+        assertEquals(history, db.queryForList("SELECT * FROM schema_migration_history ORDER BY migration_key"));
+    }
+
+    @Test
+    void onlyRebuildsPendingSequenceWhenBothTableAndRecordAreAbsent() throws Exception {
+        var db = new JdbcTemplate(dataSource);
+        newInitializer(dataSource).initSchemaIfEmpty();
+        var acl = db.queryForMap("SELECT * FROM schema_migration_history WHERE migration_key=?", EVENT_ADMIN_ACL_KEY);
+        assertEquals(1, db.update("DELETE FROM schema_migration_history WHERE migration_key=?", SUBSCRIPTION_SEQUENCE_KEY));
+        var orphan = assertThrows(IllegalStateException.class, () -> newInitializer(dataSource).initSchemaIfEmpty());
+        assertTrue(orphan.getMessage().contains(SUBSCRIPTION_SEQUENCE_KEY), orphan::getMessage);
+
+        db.execute("DROP TABLE tb_event_subscription_sequence");
+        newInitializer(dataSource).initSchemaIfEmpty();
+        assertTrue(tableExists(dataSource, "tb_event_subscription_sequence"));
+        assertEquals(acl, db.queryForMap("SELECT * FROM schema_migration_history WHERE migration_key=?", EVENT_ADMIN_ACL_KEY));
+        assertEquals(1, db.queryForObject("SELECT count(*) FROM schema_migration_history WHERE migration_key=?",
+            Integer.class, SUBSCRIPTION_SEQUENCE_KEY));
+
+        db.execute("DROP TABLE tb_event_subscription_sequence");
+        var missing = assertThrows(IllegalStateException.class, () -> newInitializer(dataSource).initSchemaIfEmpty());
+        assertTrue(missing.getMessage().contains("tb_event_subscription_sequence"), missing::getMessage);
+        assertTrue(!tableExists(dataSource, "tb_event_subscription_sequence"));
+    }
+
+    @Test
     void grantsSystemAdministratorSiteAccessForExistingAndNewRegistrations() throws Exception {
         var db = new JdbcTemplate(dataSource);
         var initializer = newInitializer(dataSource);
@@ -739,7 +838,7 @@ class SqliteSchemaInitializerTest {
         db.execute("DROP TRIGGER IF EXISTS trg_event_admin_acl_after_role_enable");
         db.update("DELETE FROM schema_migration_history WHERE migration_key=?", EVENT_ADMIN_ACL_KEY);
         db.execute("DROP TABLE IF EXISTS tb_event_subscription_sequence");
-        db.update("DELETE FROM schema_migration_history WHERE migration_key=?", "1.0.54-event-subscription-sequence");
+        db.update("DELETE FROM schema_migration_history WHERE migration_key=?", SUBSCRIPTION_SEQUENCE_KEY);
         db.execute("DROP TABLE IF EXISTS tb_event_subscription_clock");
         db.update("DELETE FROM schema_migration_history WHERE migration_key=?", "1.0.53-event-subscription-clock");
         db.execute("DROP TABLE IF EXISTS tb_event_subscription_deletion");
