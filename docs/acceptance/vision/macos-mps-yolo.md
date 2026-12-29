@@ -21,11 +21,19 @@ voglander:
       profile: py311-mps-yolo-pose
       accelerator: mps
       model-path: /path/to/models/yolo26n-pose.pt
+      plugin-id: lunasaw.yolo-person
+      plugin-instance-id: yolo-person-default
+      plugin-version: 1.0.0
+      bundle-sha256: <64 lowercase hex>
+      model-asset-id: yolo26n-pose
+      model-asset-sha256: <sha256 of yolo26n-pose.pt>
+      manifest-sha256: <64 lowercase hex>
 ```
 
-The trusted catalog entry must use profile `py311-mps-yolo-pose` and the exact
-SHA-256 of `model-path`. The worker reports the selected profile, accelerator
-and model filename in the runtime response.
+The configured trusted catalog entry uses these values. The model asset SHA-256
+must match the exact `model-path`; incomplete or unsafe pin values fail closed.
+The worker reports the selected profile, accelerator and model filename in the
+runtime response.
 
 The protocol and worker tests can be run offline with:
 
