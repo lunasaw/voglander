@@ -183,7 +183,11 @@ final class SqliteSchemaContract {
         }
         if (history.contains(RUNTIME_KEY)) {
             if (!imageApplied) throw incompatible(HISTORY + " 缺少 " + SqliteImageSchemaMigrator.MIGRATION_KEY);
-            verify(connection, required.keySet(), actual);
+            // The 1.0.35 record predates monitoring. Verify any existing snapshot table now,
+            // and require it unconditionally in verifyAndRecordRuntime after the additive script.
+            expected.addAll(required.keySet());
+            expected.removeAll(MONITORING);
+            verify(connection, expected, actual);
             return;
         }
 
@@ -349,19 +353,13 @@ final class SqliteSchemaContract {
     void migrateDeviceEventAdminAcl(Connection connection) throws SQLException {
         Set<String> actual = tables(connection);
         Set<String> history = migrationKeys(connection, actual);
-        if (history.contains(EVENT_ADMIN_ACL_KEY)) {
-            verifyDeviceEventAdminAclMigration(connection, history);
-            return;
-        }
+        // The additive migrations must have completed by this point, even on a resumed upgrade.
         if (!history.contains(SUBSCRIPTION_SEQUENCE_KEY)) {
-            // The additive subscription migrations run after preflight. A legacy database can
-            // legitimately have the later ACL trigger migration recorded while its sequence
-            // table was rolled back. Let the owned additive migrator recreate the missing table.
-            // Once the table exists, a missing history row is treated as corruption.
-            if (!tables(connection).contains("tb_event_subscription_sequence")) {
-                return;
-            }
             throw incompatible(HISTORY + " 缺少 " + SUBSCRIPTION_SEQUENCE_KEY);
+        }
+        if (history.contains(EVENT_ADMIN_ACL_KEY)) {
+            verifyDeviceEventAdminAclTriggers(connection);
+            return;
         }
         var adminAcl = new ResourceDatabasePopulator(
             new ClassPathResource("db/migration/sqlite/" + EVENT_ADMIN_ACL_KEY + ".sql"));
@@ -375,21 +373,13 @@ final class SqliteSchemaContract {
 
     private static void verifyDeviceEventAdminAclMigration(Connection connection, Set<String> history)
         throws SQLException {
-        boolean hasTriggers = !readTriggers(connection,
-            "lower(name) GLOB 'trg_event_admin_acl_*'").isEmpty();
-        if (!history.contains(EVENT_ADMIN_ACL_KEY)) {
-            if (hasTriggers) {
-                throw incompatible("设备事件管理员默认授权触发器缺少迁移记录 " + EVENT_ADMIN_ACL_KEY);
-            }
-            return;
+        // AdditiveMigration already checked the sequence table and its record together.
+        // A pending sequence upgrade must not hide damage to an installed ACL.
+        if (history.contains(EVENT_ADMIN_ACL_KEY)) {
+            verifyDeviceEventAdminAclTriggers(connection);
+        } else if (!readTriggers(connection, "lower(name) GLOB 'trg_event_admin_acl_*'").isEmpty()) {
+            throw incompatible("设备事件管理员默认授权触发器缺少迁移记录 " + EVENT_ADMIN_ACL_KEY);
         }
-        if (!history.contains(SUBSCRIPTION_SEQUENCE_KEY)) {
-            if (!tables(connection).contains("tb_event_subscription_sequence")) {
-                return;
-            }
-            throw incompatible(HISTORY + " 缺少 " + SUBSCRIPTION_SEQUENCE_KEY);
-        }
-        verifyDeviceEventAdminAclTriggers(connection);
     }
 
     private static void verifyDeviceEventAdminAclTriggers(Connection connection) throws SQLException {
