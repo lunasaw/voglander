@@ -13,11 +13,21 @@ import io.github.lunasaw.voglander.repository.entity.vision.VisionPipelineTaskDO
 
 @Mapper
 public interface VisionPipelineTaskMapper extends BaseMapper<VisionPipelineTaskDO> {
+    // SQLite can wait for the writer after MyBatis has bound the Java timestamp. Check its
+    // execution-time clock as well. Leases are stored as JVM-local ISO dates, without an offset.
+    String SQLITE_LIVE_LEASE = """
+        <if test="_databaseId == 'sqlite'">
+          <bind name="zoneSeconds" value="@java.time.OffsetDateTime@now().getOffset().getTotalSeconds()"/>
+          AND julianday(lease_until) > julianday('now') + #{zoneSeconds} / 86400.0
+        </if>
+        """;
+
     String OWNED = """
          AND EXISTS (
             SELECT 1 FROM tb_biz_task_execution e JOIN tb_biz_task t ON t.task_id=e.task_id
             WHERE e.execution_id=#{executionId} AND e.task_id=#{taskId}
               AND e.state='RUNNING' AND e.claim_token=#{claimToken} AND e.lease_until > #{now}
+        """ + SQLITE_LIVE_LEASE + """
               AND e.attempt_count=#{attempt} AND e.schedule_version=#{generation}
               AND t.schedule_version=e.schedule_version AND t.state IN ('RUNNING','PAUSED')
               AND t.task_type='VISION_PIPELINE' AND t.task_mode='ONCE')
@@ -25,17 +35,19 @@ public interface VisionPipelineTaskMapper extends BaseMapper<VisionPipelineTaskD
 
     // A continuous task has exactly one execution. Its claim CAS increments attempt_count.
     @Update("""
+        <script>
         UPDATE tb_vision_pipeline_task SET fencing_token=#{attempt}, version=version+1, update_time=#{now}
-        WHERE task_id=#{taskId} AND fencing_token < #{attempt}
-        """ + OWNED)
+        WHERE task_id=#{taskId} AND fencing_token &lt; #{attempt}
+        """ + OWNED + "</script>")
     int acquire(@Param("taskId") String taskId, @Param("executionId") String executionId,
         @Param("claimToken") String claimToken, @Param("attempt") int attempt,
         @Param("generation") long generation, @Param("now") LocalDateTime now);
 
     @Update("""
+        <script>
         UPDATE tb_vision_pipeline_task SET version=version+1, update_time=#{now}
         WHERE task_id=#{taskId} AND fencing_token=#{attempt}
-        """ + OWNED)
+        """ + OWNED + "</script>")
     int lockOwned(@Param("taskId") String taskId, @Param("executionId") String executionId,
         @Param("claimToken") String claimToken, @Param("attempt") int attempt,
         @Param("generation") long generation, @Param("now") LocalDateTime now);
@@ -53,14 +65,18 @@ public interface VisionPipelineTaskMapper extends BaseMapper<VisionPipelineTaskD
         @Param("now") LocalDateTime now);
 
     @Update("""
+        <script>
         UPDATE tb_biz_task_execution
         SET heartbeat_at=#{now}, lease_until=#{until}, update_time=#{now}, version=version+1
         WHERE execution_id=#{executionId} AND task_id=#{taskId} AND state='RUNNING'
-          AND claim_token=#{token} AND lease_until > #{now} AND EXISTS (
+          AND claim_token=#{token} AND lease_until > #{now}
+        """ + SQLITE_LIVE_LEASE + """
+          AND EXISTS (
             SELECT 1 FROM tb_vision_pipeline_task p JOIN tb_biz_task t ON t.task_id=p.task_id
             WHERE p.task_id=#{taskId} AND p.fencing_token=tb_biz_task_execution.attempt_count
               AND t.schedule_version=tb_biz_task_execution.schedule_version
               AND t.task_type='VISION_PIPELINE' AND t.state IN ('RUNNING','PAUSED'))
+        </script>
         """)
     int renew(@Param("taskId") String taskId, @Param("executionId") String executionId,
         @Param("token") String token, @Param("now") LocalDateTime now, @Param("until") LocalDateTime until);

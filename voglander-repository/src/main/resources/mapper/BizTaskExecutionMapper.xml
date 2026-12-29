@@ -236,10 +236,23 @@
               AND t.task_type='VISION_PIPELINE')
     </update>
 
-    <!-- Only recovery owns an expired pipeline, even before the next scanner changes its token.
-         A retried write may carry an old reporting time, so check the current time as well. -->
+    <!-- SQLite obtains its write lock after parameter binding. Use the execution-time clock
+         with the same local offset as the JVM that stores the unzoned lease timestamp. -->
+    <sql id="pipelineLeaseStillLive">
+        <choose>
+            <when test="_databaseId == 'sqlite'">
+                <bind name="zoneSeconds" value="@java.time.OffsetDateTime@now().getOffset().getTotalSeconds()"/>
+                COALESCE(julianday(tb_biz_task_execution.lease_until), 0) &gt; julianday('now') + #{zoneSeconds} / 86400.0
+            </when>
+            <otherwise>
+                <bind name="leaseCheckedAt" value="@java.time.LocalDateTime@now()"/>
+                tb_biz_task_execution.lease_until &gt; #{leaseCheckedAt}
+            </otherwise>
+        </choose>
+    </sql>
+
+    <!-- Only recovery owns an expired pipeline, even before the next scanner changes its token. -->
     <sql id="livePipelineClaim">
-        <bind name="leaseCheckedAt" value="@java.time.LocalDateTime@now()"/>
         AND NOT EXISTS (
             SELECT 1 FROM tb_biz_task t
             WHERE t.task_id=tb_biz_task_execution.task_id AND t.task_type='VISION_PIPELINE'
@@ -247,7 +260,7 @@
                 OR t.schedule_version &lt;&gt; tb_biz_task_execution.schedule_version
                 OR tb_biz_task_execution.lease_until IS NULL
                 OR tb_biz_task_execution.lease_until &lt;= #{updateTime}
-                OR tb_biz_task_execution.lease_until &lt;= #{leaseCheckedAt})
+                OR NOT (<include refid="pipelineLeaseStillLive"/>))
         )
     </sql>
 
@@ -324,6 +337,7 @@
           AND schedule_version=#{execution.scheduleVersion}
           AND attempt_count=#{execution.attemptCount} AND claim_token=#{execution.claimToken}
           AND worker_node=#{execution.workerNode} AND lease_until &gt; #{now}
+          AND (<include refid="pipelineLeaseStillLive"/>)
           AND result_ref_id IS NULL AND result_ref_type IS NULL AND result_summary IS NULL
           AND EXISTS (
             SELECT 1 FROM tb_biz_task
