@@ -82,6 +82,7 @@ public class SqliteSchemaInitializer {
                 contract.migrateStreamProxyLifecycle(connection, streamProxyLifecycle);
                 contract.migratePushProxyInsertToken(connection, pushProxyInsertToken);
                 contract.migrateAdditiveTables(connection);
+                contract.migrateDeviceEventAdminAcl(connection);
             });
             // Do not move this data migration into the additive DDL verifier.
             var applied = new java.util.concurrent.atomic.AtomicBoolean();

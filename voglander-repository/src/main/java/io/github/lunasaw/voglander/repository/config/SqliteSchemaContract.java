@@ -34,6 +34,8 @@ final class SqliteSchemaContract {
     private static final String SUBSCRIPTION_DELETION_KEY = "1.0.52-event-subscription-deletion";
     private static final String SUBSCRIPTION_CLOCK_KEY = "1.0.53-event-subscription-clock";
     private static final String SUBSCRIPTION_SEQUENCE_KEY = "1.0.54-event-subscription-sequence";
+    private static final String MONITORING_KEY = "1.0.55-monitoring-metrics";
+    private static final String EVENT_ADMIN_ACL_KEY = "1.0.56-device-event-admin-acl";
     private static final Set<String> ADDITIVE_KEYS = Set.of(PAIR_KEY, IPTV_KEY, DEVICE_EXPORT_KEY, ARCHIVE_KEY, PLAN_KEY,
         STORAGE_KEY, EVENT_PREREQUISITES_KEY, DEVICE_EVENTS_KEY, SUBSCRIPTION_LEASE_KEY, SUBSCRIPTION_DELETION_KEY,
         SUBSCRIPTION_CLOCK_KEY, SUBSCRIPTION_SEQUENCE_KEY);
@@ -169,6 +171,7 @@ final class SqliteSchemaContract {
         for (var migration : additions) {
             hasPrevious = migration.verify(connection, actual, history, hasPrevious);
         }
+        verifyDeviceEventAdminAclMigration(connection, history);
         boolean taskApplied = history.contains(SqliteBusinessTaskSchemaMigrator.MIGRATION_KEY);
         boolean imageApplied = history.contains(SqliteImageSchemaMigrator.MIGRATION_KEY);
         if (imageApplied && !taskApplied) {
@@ -335,6 +338,55 @@ final class SqliteSchemaContract {
             migration.script().populate(connection);
             migration.verifyTables(connection, tables(connection));
             if (recordMigration(connection, migration.key()) != 1) throw incompatible(HISTORY + " 未能登记 " + migration.key());
+        }
+    }
+
+    /** Data and trigger migration for the built-in system-administrator event scope. */
+    void migrateDeviceEventAdminAcl(Connection connection) throws SQLException {
+        Set<String> actual = tables(connection);
+        Set<String> history = migrationKeys(connection, actual);
+        if (history.contains(EVENT_ADMIN_ACL_KEY)) {
+            verifyDeviceEventAdminAclMigration(connection, history);
+            return;
+        }
+        if (!history.contains(SUBSCRIPTION_SEQUENCE_KEY)) {
+            throw incompatible(HISTORY + " 缺少 " + SUBSCRIPTION_SEQUENCE_KEY);
+        }
+        var adminAcl = new ResourceDatabasePopulator(
+            new ClassPathResource("db/migration/sqlite/" + EVENT_ADMIN_ACL_KEY + ".sql"));
+        adminAcl.setSeparator("@@");
+        adminAcl.populate(connection);
+        verifyDeviceEventAdminAclTriggers(connection);
+        if (recordMigration(connection, EVENT_ADMIN_ACL_KEY) != 1) {
+            throw incompatible(HISTORY + " 未能登记 " + EVENT_ADMIN_ACL_KEY);
+        }
+    }
+
+    private static void verifyDeviceEventAdminAclMigration(Connection connection, Set<String> history)
+        throws SQLException {
+        boolean hasTriggers = !readTriggers(connection,
+            "lower(name) GLOB 'trg_event_admin_acl_*'").isEmpty();
+        if (!history.contains(EVENT_ADMIN_ACL_KEY)) {
+            if (hasTriggers) {
+                throw incompatible("设备事件管理员默认授权触发器缺少迁移记录 " + EVENT_ADMIN_ACL_KEY);
+            }
+            return;
+        }
+        if (!history.contains(SUBSCRIPTION_SEQUENCE_KEY)) {
+            throw incompatible(HISTORY + " 缺少 " + SUBSCRIPTION_SEQUENCE_KEY);
+        }
+        verifyDeviceEventAdminAclTriggers(connection);
+    }
+
+    private static void verifyDeviceEventAdminAclTriggers(Connection connection) throws SQLException {
+        Map<String, String> triggers = readTriggers(connection,
+            "lower(name) GLOB 'trg_event_admin_acl_*'");
+        Set<String> expected = Set.of(
+            "trg_event_admin_acl_after_registration_insert",
+            "trg_event_admin_acl_after_role_insert",
+            "trg_event_admin_acl_after_role_enable");
+        if (!triggers.keySet().equals(expected)) {
+            throw incompatible("设备事件管理员默认授权触发器缺失或定义不完整");
         }
     }
 
@@ -521,7 +573,9 @@ final class SqliteSchemaContract {
                 if ((!SqliteBusinessTaskSchemaMigrator.MIGRATION_KEY.equals(key)
                     && !SqliteImageSchemaMigrator.MIGRATION_KEY.equals(key) && !RUNTIME_KEY.equals(key)
                     && !STREAM_PROXY_KEY.equals(key) && !PUSH_PROXY_KEY.equals(key)
-                    && !EVENT_MENU_KEY.equals(key) && (key == null || !ADDITIVE_KEYS.contains(key)))
+                    && !EVENT_MENU_KEY.equals(key) && !MONITORING_KEY.equals(key)
+                    && !EVENT_ADMIN_ACL_KEY.equals(key)
+                    && (key == null || !ADDITIVE_KEYS.contains(key)))
                     || rows.getString(2) == null || !keys.add(key)) {
                     throw incompatible(HISTORY + " 存在未知或无效迁移记录");
                 }
