@@ -13,6 +13,9 @@ import io.github.lunasaw.voglander.client.vision.VisionNodeExecutionContext;
 import io.github.lunasaw.voglander.client.vision.VisionNodeExecutor;
 import io.github.lunasaw.voglander.client.vision.VisionNodeInput;
 import io.github.lunasaw.voglander.client.vision.VisionNodeResult;
+import io.github.lunasaw.voglander.client.vision.ImageAccessGrant;
+import io.github.lunasaw.voglander.common.enums.vision.VisionStableErrorCode;
+import io.github.lunasaw.voglander.service.vision.runtime.node.VisionZlmSnapshotNodeExecutor.CapturedSnapshot;
 import io.github.lunasaw.voglander.service.vision.orchestration.CompiledExecutionPlan;
 import io.github.lunasaw.voglander.service.vision.orchestration.LiteFlowGraphExecutionEngine;
 import io.github.lunasaw.voglander.service.vision.orchestration.NodeKind;
@@ -20,7 +23,7 @@ import io.github.lunasaw.voglander.service.vision.orchestration.NodeKind;
 /** Adapts the four platform node ports to a LiteFlow serial chain. */
 @Component
 @ConditionalOnProperty(name = "voglander.vision-runtime.enabled", havingValue = "true")
-public final class VisionPipelineFrameRuntime {
+public final class VisionPipelineFrameRuntime implements AutoCloseable {
     private final LiteFlowGraphExecutionEngine engine;
 
     @Autowired
@@ -41,11 +44,25 @@ public final class VisionPipelineFrameRuntime {
     }
 
     public FrameResult execute(CompiledExecutionPlan plan, VisionNodeExecutionContext context) {
+        return execute(plan, context, FrameControl.NONE);
+    }
+
+    /** Platform callbacks never cross the plugin boundary. */
+    interface FrameControl {
+        FrameControl NONE = new FrameControl() { };
+        default void checkActive() { }
+        default String readyAsset() { return null; }
+        default int frameTtlSeconds() { return 900; }
+        default java.time.Instant observedAt(java.time.Clock clock) { return clock.instant(); }
+        default void checkpoint(String frame, String node, String asset) { }
+    }
+
+    FrameResult execute(CompiledExecutionPlan plan, VisionNodeExecutionContext context, FrameControl control) {
         Objects.requireNonNull(plan, "plan");
         Objects.requireNonNull(context, "context");
-        var output = engine.execute(plan, new FrameNodeValue(context, Map.of()));
+        var output = engine.execute(plan, new FrameNodeValue(context, Map.of(), control));
         FrameNodeValue value = output.output() instanceof FrameNodeValue frame ? frame
-            : new FrameNodeValue(context, output.output());
+            : new FrameNodeValue(context, output.output(), control);
         Map<String, Object> finalOutput = value.values() instanceof Map<?, ?> map
             ? map.entrySet().stream().collect(java.util.stream.Collectors.toMap(
                 entry -> String.valueOf(entry.getKey()), Map.Entry::getValue))
@@ -55,19 +72,41 @@ public final class VisionPipelineFrameRuntime {
 
     private static Object invoke(VisionNodeExecutor executor, LiteFlowGraphExecutionEngine.NodeInvocation invocation) {
         FrameNodeValue previous = invocation.input() instanceof FrameNodeValue frame
-            ? frame : new FrameNodeValue(null, invocation.input());
+            ? frame : new FrameNodeValue(null, invocation.input(), FrameControl.NONE);
         Map<String, Object> inputValues = new java.util.LinkedHashMap<>();
         if (previous.values() instanceof Map<?, ?> map) {
             map.forEach((key, value) -> inputValues.put(String.valueOf(key), value));
         } else {
             inputValues.put("value", previous.values());
         }
+        var control = previous.control();
+        try {
+            control.checkActive();
+        } catch (RuntimeException failure) {
+            if (inputValues.get("snapshot") instanceof CapturedSnapshot captured) captured.close();
+            throw failure;
+        }
+        var kind = invocation.node().kind();
+        String ready = control.readyAsset();
+        if (ready != null && kind == NodeKind.ZLM_GET_SNAP) return previous;
+        if (ready != null && kind == NodeKind.IMAGE_ASSET_STORE) {
+            var grant = new ImageAccessGrant(ready, "grant_" + java.util.UUID.randomUUID(),
+                java.time.Instant.now().plusSeconds(60), previous.context().fencingToken());
+            return new FrameNodeValue(previous.context(), Map.of("imageAssetRef", ready, "grant", grant), control);
+        }
         Map<String, Object> config = com.alibaba.fastjson2.JSON.parseObject(invocation.node().configJson());
         VisionNodeResult result = executor.execute(previous.context(), new VisionNodeInput(inputValues, config));
         if (!result.success()) {
             throw new VisionRuntimeException(result.errorCode(), result.diagnostic());
         }
-        return new FrameNodeValue(previous.context(), result.output());
+        if (kind == NodeKind.IMAGE_ASSET_STORE && control != FrameControl.NONE) {
+            if (!(result.output().get("imageAssetRef") instanceof String ref)) {
+                throw new VisionRuntimeException(VisionStableErrorCode.VISION_IMAGE_ASSET_FAILED);
+            }
+            control.checkActive();
+            control.checkpoint(previous.context().frameId(), invocation.node().id(), ref);
+        }
+        return new FrameNodeValue(previous.context(), result.output(), control);
     }
 
     public record FrameResult(VisionNodeExecutionContext context, Map<String, Object> output,
@@ -78,5 +117,7 @@ public final class VisionPipelineFrameRuntime {
         }
     }
 
-    private record FrameNodeValue(VisionNodeExecutionContext context, Object values) { }
+    private record FrameNodeValue(VisionNodeExecutionContext context, Object values, FrameControl control) { }
+
+    @Override public void close() { engine.close(); }
 }

@@ -165,13 +165,17 @@ public class JdbcVisionPipelineStatePort implements VisionPipelineStatePort {
 
     private boolean validateAsset(VisionStateMutationCommand command, VisionPipelineRuntimeContext context) {
         if (command.imageAssetRef() == null || command.imageAssetRef().isBlank()) return false;
-        Integer count = jdbc.queryForObject("""
-            SELECT COUNT(*) FROM tb_image_asset a JOIN tb_image_asset_source s ON s.asset_id=a.asset_id
-            WHERE a.asset_id=? AND a.status='AVAILABLE' AND s.source_type='VISION_FRAME'
-              AND a.owner_type='VISION_PIPELINE' AND a.owner_id=s.source_task_id
-              AND s.source_task_id=? AND s.source_entity_id=?
-            """, Integer.class, command.imageAssetRef(), command.taskId(), context.frameId());
-        return count != null && count == 1;
+        // Lock the asset and invalidate any stale TTL candidate before committing event evidence.
+        // The retention request, state and outbox participate in this same transaction.
+        return jdbc.update("""
+            UPDATE tb_image_asset SET version=version+1
+            WHERE asset_id=? AND status='AVAILABLE' AND owner_type='VISION_PIPELINE' AND owner_id=?
+              AND (expires_at IS NULL OR expires_at > ?)
+              AND EXISTS (SELECT 1 FROM tb_image_asset_source s
+                WHERE s.asset_id=tb_image_asset.asset_id AND s.source_type='VISION_FRAME'
+                  AND s.source_task_id=tb_image_asset.owner_id AND s.source_entity_id=?)
+            """, command.imageAssetRef(), command.taskId(),
+            context.now().atZone(java.time.ZoneId.systemDefault()).toLocalDateTime(), context.frameId()) == 1;
     }
 
     private void appendEventAndRetention(VisionStateMutationCommand command, VisionPipelineRuntimeContext context,

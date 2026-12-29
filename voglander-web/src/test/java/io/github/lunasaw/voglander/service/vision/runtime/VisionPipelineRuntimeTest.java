@@ -1,0 +1,207 @@
+package io.github.lunasaw.voglander.service.vision.runtime;
+
+import java.util.List;
+import java.time.LocalDateTime;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.junit.jupiter.api.BeforeEach;
+import com.alibaba.fastjson2.JSON;
+
+import io.github.lunasaw.voglander.BaseTest;
+import io.github.lunasaw.voglander.client.vision.VisionNodeExecutor;
+import io.github.lunasaw.voglander.service.task.LongTaskHandlerRegistry;
+import io.github.lunasaw.voglander.manager.domaon.dto.DeviceDTO;
+import io.github.lunasaw.voglander.manager.domaon.dto.DeviceChannelDTO;
+import io.github.lunasaw.voglander.manager.manager.DeviceManager;
+import io.github.lunasaw.voglander.manager.manager.DeviceChannelManager;
+import io.github.lunasaw.voglander.manager.manager.UserManager;
+import io.github.lunasaw.voglander.manager.manager.vision.runtime.VisionPipelineExecutionManager;
+import io.github.lunasaw.voglander.manager.manager.vision.runtime.VisionPipelineExecutionManager.Claim;
+import io.github.lunasaw.voglander.manager.manager.vision.runtime.VisionPipelineStateManager;
+import io.github.lunasaw.voglander.client.domain.vision.VisionPipelineRuntimeContext;
+import io.github.lunasaw.voglander.client.domain.vision.VisionStateMutationCommand;
+import io.github.lunasaw.voglander.client.domain.vision.VisionStateMutationResult;
+import io.github.lunasaw.voglander.repository.mapper.BizTaskExecutionMapper;
+import io.github.lunasaw.voglander.service.vision.orchestration.OrchestrationValidationException;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.when;
+
+/** Starts the production switches and checks the actual SQLite bootstrap, without launching Python. */
+@TestPropertySource(properties = {
+    "voglander.vision-runtime.enabled=true", "voglander.vision-runtime.python.enabled=true",
+    "voglander.task.runtime-enabled=false",
+    "voglander.vision-runtime.python.bundle-sha256=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "voglander.vision-runtime.python.manifest-sha256=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "voglander.vision-runtime.python.model-asset-sha256=cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+})
+class VisionPipelineRuntimeTest extends BaseTest {
+    private static final String GRAPH = """
+        {"apiVersion":"voglander.vision.orchestration.v1","id":"presence","revision":1,
+         "displayName":"Presence","entryNode":"snap","exitNodes":["publishEvent"],
+         "nodes":[{"id":"publishEvent","kind":"event.reporter"},{"id":"person","kind":"yolo.person"},
+         {"id":"snap","kind":"zlm.getSnap"},{"id":"asset","kind":"image.asset.store"}],
+         "edges":[{"from":"snap","to":"asset","fromPort":"frame","toPort":"frame"},
+         {"from":"asset","to":"person","fromPort":"image","toPort":"image"},
+         {"from":"person","to":"publishEvent","fromPort":"result","toPort":"result"}]}
+        """;
+    @Autowired private VisionPipelineTaskService pipelines;
+    @Autowired private VisionReleaseService releases;
+    @Autowired private VisionPipelineExecutionManager executions;
+    @Autowired private VisionPipelineStateManager states;
+    @Autowired private BizTaskExecutionMapper claims;
+    @MockitoBean private UserManager users;
+    @MockitoBean private DeviceManager devices;
+    @MockitoBean private DeviceChannelManager channels;
+
+    @BeforeEach
+    void camera() {
+        var device = new DeviceDTO();
+        device.setDeviceId("front");
+        device.setStatus(1);
+        var channel = new DeviceChannelDTO();
+        channel.setDeviceId("front");
+        channel.setChannelId("door");
+        channel.setStatus(1);
+        when(devices.getDtoByDeviceId("front")).thenReturn(device);
+        when(channels.getDtoByDeviceId("front", "door")).thenReturn(channel);
+        when(users.hasEnabledUserGrant(eq(17L), anyString())).thenReturn(true);
+    }
+
+    @Test
+    void publishesPinsAndCreatesOnlyOneDurableExecutionOnReplay() {
+        var release = releases.publish(17, 0, GRAPH);
+        var request = new VisionPipelineTaskService.Request(release.releaseId(), "front", "door");
+        var id = pipelines.create(17, "vision-create-replay-01", request);
+        assertEquals(id, pipelines.create(17, "vision-create-replay-01", request));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM tb_biz_task_execution WHERE task_id=? AND state='PENDING'",
+            Integer.class, id));
+        var task = jdbc.queryForMap("SELECT * FROM tb_vision_pipeline_task WHERE task_id=?", id);
+        assertEquals(release.planSha256(), task.get("plan_sha256"));
+        assertEquals(0L, ((Number) task.get("fencing_token")).longValue());
+        var payload = JSON.parseObject(jdbc.queryForObject("SELECT payload FROM tb_biz_task WHERE task_id=?", String.class, id));
+        assertEquals("a".repeat(64), payload.getJSONObject("plugin").getString("bundleSha256"));
+        assertEquals("c".repeat(64), payload.getJSONObject("plugin").getString("modelAssetSha256"));
+        assertThrows(OrchestrationValidationException.class, () -> releases.publish(17, 0, GRAPH));
+    }
+
+    @Test
+    void onlyActiveClaimCanPublishAndRecoverTheLatestFrame() {
+        var first = claim();
+        var session = executions.start(first);
+        assertEquals("front", session.binding().device());
+        asset(first, "frame1");
+        executions.ready(first, "frame1", "asset", "asset_frame1", session.binding().planSha());
+        assertEquals("asset_frame1", jdbc.queryForObject("SELECT latest_asset_id FROM tb_vision_pipeline_task WHERE task_id=?",
+            String.class, first.taskId()));
+        jdbc.update("UPDATE tb_biz_task_execution SET state='RETRY_WAIT', claim_token=NULL, lease_until=NULL WHERE execution_id=?",
+            first.executionId());
+        var now = LocalDateTime.now();
+        assertEquals(1, claims.claim(first.executionId(), 1, "second", "worker2", now, now.plusMinutes(2)));
+        var second = new Claim(first.taskId(), first.executionId(), 2, 1, "second");
+        var resumed = executions.start(second);
+        assertEquals("frame1", resumed.recovery().frameId());
+        assertEquals("asset_frame1", resumed.recovery().assetId());
+        assertEquals(VisionStateMutationResult.Status.REJECTED, apply(first, "frame1", true, 0).status());
+        assertEquals(VisionStateMutationResult.Status.BASELINED, apply(second, "frame1", true, 0).status());
+        executions.finish(second, "frame1", null, false);
+        assertEquals("COMPLETED", jdbc.queryForObject("SELECT checkpoint_status FROM tb_vision_pipeline_checkpoint WHERE task_id=?",
+            String.class, first.taskId()));
+        assertThrows(VisionPipelineExecutionManager.LostClaim.class, () -> executions.finish(first, "frame1", "STALE", false));
+    }
+
+    @Test
+    void failedFramesKeepTheBaselineAndTransitionEvidenceIsIdempotent() {
+        var first = claim();
+        executions.start(first);
+        asset(first, "one");
+        assertEquals(VisionStateMutationResult.Status.BASELINED, apply(first, "one", true, 0).status());
+        executions.finish(first, "missing", "VISION_PYTHON_WORKER_TIMEOUT", false);
+        assertEquals("DEGRADED", health(first));
+        asset(first, "two");
+        assertEquals(VisionStateMutationResult.Status.UNCHANGED, apply(first, "two", true, 1).status());
+        asset(first, "three");
+        assertEquals(VisionStateMutationResult.Status.CHANGED, apply(first, "three", false, 1).status());
+        assertEquals(VisionStateMutationResult.Status.DUPLICATE, apply(first, "three", false, 1).status());
+        assertEquals(VisionStateMutationResult.Status.REJECTED, apply(first, "three", true, 1).status());
+        executions.finish(first, "three", null, false);
+        assertEquals("HEALTHY", health(first));
+        assertEquals(1, jdbc.queryForObject("""
+            SELECT count(*) FROM tb_vision_plugin_event e
+            JOIN tb_vision_plugin_event_outbox o ON e.event_cursor=o.event_cursor
+            JOIN tb_vision_asset_retention_request r ON e.event_id=r.event_id AND r.asset_id='asset_three'
+            WHERE e.task_id=?
+            """, Integer.class, first.taskId()));
+    }
+
+    private Claim claim() {
+        var release = releases.publish(17, 0, GRAPH);
+        var id = pipelines.create(17, "vision-claim-test-01", new VisionPipelineTaskService.Request(
+            release.releaseId(), "front", "door", 5, 900, 1));
+        var execution = jdbc.queryForObject("SELECT execution_id FROM tb_biz_task_execution WHERE task_id=?", String.class, id);
+        var now = LocalDateTime.now();
+        assertEquals(1, claims.claim(execution, 0, "first", "worker1", now, now.plusMinutes(2)));
+        return new Claim(id, execution, 1, 1, "first");
+    }
+
+    private String health(Claim claim) {
+        return jdbc.queryForObject("SELECT runtime_health FROM tb_vision_pipeline_task WHERE task_id=?", String.class, claim.taskId());
+    }
+
+    private VisionStateMutationResult apply(Claim claim, String frame, boolean present, long version) {
+        var now = java.time.Instant.now();
+        var command = VisionStateMutationCommand.person(claim.taskId(), "publishEvent", frame, present, version,
+            claim.attempt(), "asset_" + frame, now);
+        return states.apply(command, new VisionPipelineRuntimeContext("default", claim.executionId(),
+            claim.attempt(), frame, claim.token(), claim.scheduleVersion(), now));
+    }
+
+    private void asset(Claim claim, String frame) {
+        jdbc.update("""
+            INSERT INTO tb_image_asset(asset_id,asset_name,storage_provider,storage_key,content_type,image_format,file_size,
+                width,height,checksum,captured_at,ingested_at,owner_type,owner_id,retention_policy)
+            VALUES(?,?,'LOCAL',?,'image/jpeg','JPEG',100,10,10,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,'VISION_PIPELINE',?,'FRAME')
+            """, "asset_" + frame, frame, frame, "d".repeat(64), claim.taskId());
+        jdbc.update("""
+            INSERT INTO tb_image_asset_source(asset_id,source_type,source_system,source_entity_type,source_entity_id,source_task_id)
+            VALUES(?,'VISION_FRAME','TEST','VISION_FRAME',?,?)
+            """, "asset_" + frame, frame, claim.taskId());
+    }
+
+    @Test
+    void failsClosedAfterPermissionLossOrRevocation() {
+        var release = releases.publish(17, 0, GRAPH);
+        var request = new VisionPipelineTaskService.Request(release.releaseId(), "front", "door");
+        when(users.hasEnabledUserGrant(17L, "Device:Cmd:Live")).thenReturn(false);
+        assertThrows(VisionRuntimeException.class, () -> pipelines.create(17, "vision-forbidden-001", request));
+        when(users.hasEnabledUserGrant(17L, "Device:Cmd:Live")).thenReturn(true);
+        jdbc.update("UPDATE tb_vision_orchestration_revision SET state='REVOKED' WHERE revision_id=?", release.releaseId());
+        assertThrows(VisionRuntimeException.class, () -> pipelines.create(17, "vision-revoked-00001", request));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM tb_vision_pipeline_task WHERE release_id=?",
+            Integer.class, release.releaseId()));
+    }
+    @Autowired private LongTaskHandlerRegistry handlers;
+    @Autowired private List<VisionNodeExecutor> nodes;
+    @Autowired private JdbcTemplate jdbc;
+
+    @Test
+    void startsWithAllFourRealExecutorsAndRequiredTables() {
+        assertInstanceOf(VisionPipelineTaskHandler.class, handlers.require("VISION_PIPELINE", 1));
+        assertEquals(List.of("event.reporter", "image.asset.store", "yolo.person", "zlm.getSnap"),
+            nodes.stream().map(VisionNodeExecutor::kind).sorted().toList());
+        for (String table : List.of("plugin_event_sequence", "plugin_event", "plugin_event_outbox",
+            "pipeline_outbox_delivery", "pipeline_task", "pipeline_checkpoint", "pipeline_state",
+            "pipeline_transition", "asset_retention_request", "orchestration", "orchestration_revision", "plugin_contract")) {
+            assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?",
+                Integer.class, "tb_vision_" + table), table);
+        }
+    }
+}

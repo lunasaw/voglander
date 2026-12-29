@@ -22,8 +22,9 @@ public class SqliteVisionRuntimeSchemaMigrator implements RequiresSqliteSchema {
     @PostConstruct
     void migrate() {
         if (DatabaseTypeDetector.detectDbType(dataSource) == DbType.SQLITE) {
-            new ResourceDatabasePopulator(new ClassPathResource(
-                "db/migration/sqlite/1.0.60-vision-plugin-runtime.sql")).execute(dataSource);
+            new ResourceDatabasePopulator(
+                new ClassPathResource("db/migration/sqlite/1.0.27-vision-plugin-events.sql"),
+                new ClassPathResource("db/migration/sqlite/1.0.60-vision-plugin-runtime.sql")).execute(dataSource);
         }
     }
 }

@@ -6,7 +6,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -22,7 +21,7 @@ import io.github.lunasaw.voglander.service.vision.orchestration.CompiledExecutio
 public final class VisionFrameLoop {
     private final VisionPipelineFrameRuntime runtime;
     private final Clock clock;
-    private final Map<String, AtomicBoolean> inFlight = new ConcurrentHashMap<>();
+    private final java.util.Set<String> inFlight = ConcurrentHashMap.newKeySet();
     private final Map<String, VisionRuntimeHealth> health = new ConcurrentHashMap<>();
 
     @Autowired
@@ -37,19 +36,27 @@ public final class VisionFrameLoop {
 
     public FrameOutcome run(String taskId, String executionId, int attempt, String deviceId, String channelId,
         String releaseId, String graphSha256, long fencingToken, CompiledExecutionPlan plan) {
+        return run(taskId, executionId, attempt, deviceId, channelId, releaseId, graphSha256, fencingToken, plan,
+            null, VisionPipelineFrameRuntime.FrameControl.NONE);
+    }
+
+    FrameOutcome run(String taskId, String executionId, int attempt, String deviceId, String channelId,
+        String releaseId, String graphSha256, long fencingToken, CompiledExecutionPlan plan,
+        String previousFrame, VisionPipelineFrameRuntime.FrameControl control) {
         if (taskId == null || taskId.isBlank() || executionId == null || executionId.isBlank()
             || attempt < 1 || fencingToken < 1) throw new IllegalArgumentException("Invalid vision frame identity");
-        AtomicBoolean busy = inFlight.computeIfAbsent(taskId, ignored -> new AtomicBoolean());
-        if (!busy.compareAndSet(false, true)) {
+        if (!inFlight.add(taskId)) {
             return FrameOutcome.skipped(null, VisionStableErrorCode.VISION_FRAME_BUSY, health(taskId));
         }
-        String frameId = "frame_" + UUID.randomUUID().toString().replace("-", "");
-        Instant observedAt = clock.instant();
-        var context = new VisionNodeExecutionContext(taskId, executionId, attempt, frameId, observedAt,
-            new VisionNodeExecutionContext.Source(deviceId, channelId),
-            new VisionNodeExecutionContext.Orchestration(releaseId, graphSha256), fencingToken, java.util.Set.of());
+        String frameId = previousFrame == null ? "frame_" + UUID.randomUUID().toString().replace("-", "") : previousFrame;
         try {
-            VisionPipelineFrameRuntime.FrameResult result = runtime.execute(plan, context);
+            Instant observedAt = control.observedAt(clock);
+            var context = new VisionNodeExecutionContext(taskId, executionId, attempt, frameId, observedAt,
+                new VisionNodeExecutionContext.Source(deviceId, channelId),
+                new VisionNodeExecutionContext.Orchestration(releaseId, graphSha256), fencingToken,
+                java.util.Set.of(), control.frameTtlSeconds());
+            var result = control == VisionPipelineFrameRuntime.FrameControl.NONE
+                ? runtime.execute(plan, context) : runtime.execute(plan, context, control);
             health.put(taskId, VisionRuntimeHealth.HEALTHY);
             return FrameOutcome.completed(frameId, result.output(), health(taskId));
         } catch (VisionRuntimeException failure) {
@@ -59,12 +66,16 @@ public final class VisionFrameLoop {
             health.put(taskId, VisionRuntimeHealth.DEGRADED);
             return FrameOutcome.failed(frameId, VisionStableErrorCode.VISION_EVENT_OUTBOX_FAILED, health(taskId));
         } finally {
-            busy.set(false);
+            inFlight.remove(taskId);
         }
     }
 
     public VisionRuntimeHealth health(String taskId) {
         return health.getOrDefault(taskId, VisionRuntimeHealth.HEALTHY);
+    }
+
+    void release(String taskId) {
+        if (!inFlight.contains(taskId)) health.remove(taskId);
     }
 
     public enum VisionRuntimeHealth { HEALTHY, DEGRADED }

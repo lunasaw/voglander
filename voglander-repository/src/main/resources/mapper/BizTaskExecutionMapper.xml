@@ -231,6 +231,7 @@
         UPDATE tb_biz_task_execution
         SET heartbeat_at=#{heartbeatAt},lease_until=#{leaseUntil},update_time=#{heartbeatAt},version=version+1
         WHERE execution_id=#{executionId} AND state='RUNNING' AND claim_token=#{claimToken}
+          AND lease_until &gt; #{heartbeatAt}
     </update>
 
     <update id="updateProgress">

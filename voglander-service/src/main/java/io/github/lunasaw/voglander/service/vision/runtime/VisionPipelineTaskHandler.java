@@ -1,5 +1,6 @@
 package io.github.lunasaw.voglander.service.vision.runtime;
 
+import java.time.Instant;
 import java.util.Set;
 import java.util.Objects;
 
@@ -25,22 +26,39 @@ import io.github.lunasaw.voglander.common.enums.vision.VisionStableErrorCode;
 import io.github.lunasaw.voglander.service.vision.orchestration.CompiledExecutionPlan;
 import io.github.lunasaw.voglander.service.vision.orchestration.OrchestrationCompiler;
 import io.github.lunasaw.voglander.manager.manager.vision.runtime.VisionPipelineStateManager;
+import io.github.lunasaw.voglander.manager.manager.vision.runtime.VisionPipelineExecutionManager;
+import io.github.lunasaw.voglander.manager.manager.vision.runtime.VisionPipelineExecutionManager.Claim;
+import io.github.lunasaw.voglander.manager.manager.vision.runtime.VisionPipelineExecutionManager.Session;
+import io.github.lunasaw.voglander.manager.manager.vision.runtime.VisionPipelineExecutionManager.Recovery;
 
-/** Durable task adapter for one bounded frame attempt of a continuous pipeline. */
+/** Runs a serial frame loop on one durable business task claim. */
 @Component
 @ConditionalOnProperty(name = "voglander.vision-runtime.enabled", havingValue = "true")
 public final class VisionPipelineTaskHandler implements LongTaskHandler {
     public static final String TYPE = "VISION_PIPELINE";
     private static final int PAYLOAD_VERSION = 1;
     private static final Set<String> ROOT_FIELDS = Set.of("payloadVersion", "runtimeMode", "orchestration",
-        "source", "sampling", "planJson", "fencingToken");
+        "source", "sampling", "planJson", "plugin");
     private final VisionFrameLoop frameLoop;
     private final VisionContinuousScheduler scheduler;
     private final Optional<VisionOrchestrationReleaseResolver> releases;
     private final Optional<VisionPipelineStateManager> stateManager;
     private final OrchestrationCompiler compiler = new OrchestrationCompiler();
+    private final VisionPipelineBindings bindings;
+    private final VisionPipelineExecutionManager executions;
 
     @Autowired
+    VisionPipelineTaskHandler(VisionFrameLoop frameLoop, VisionReleaseService releases,
+        VisionPipelineStateManager state, VisionPipelineBindings bindings, VisionPipelineExecutionManager executions) {
+        this.frameLoop = frameLoop;
+        this.releases = Optional.of(releases);
+        this.stateManager = Optional.of(state);
+        this.scheduler = new VisionContinuousScheduler();
+        this.bindings = bindings;
+        this.executions = executions;
+    }
+
+    /** Isolated component harness. Spring always uses the durable constructor above. */
     public VisionPipelineTaskHandler(VisionFrameLoop frameLoop,
         Optional<VisionOrchestrationReleaseResolver> releases,
         Optional<VisionPipelineStateManager> stateManager) {
@@ -54,6 +72,8 @@ public final class VisionPipelineTaskHandler implements LongTaskHandler {
         this.releases = Objects.requireNonNull(releases);
         this.stateManager = Objects.requireNonNull(stateManager);
         this.scheduler = Objects.requireNonNull(scheduler);
+        this.bindings = null;
+        this.executions = null;
     }
 
     @Override public String taskType() { return TYPE; }
@@ -64,46 +84,50 @@ public final class VisionPipelineTaskHandler implements LongTaskHandler {
         if (context == null || context.ownerId() == null || context.ownerId().isBlank()) {
             throw new IllegalArgumentException("vision pipeline owner is required");
         }
-        parse(payload);
+        var root = parse(payload);
+        if (bindings != null) {
+            if (!"USER".equals(context.ownerType()) || !"CAMERA".equals(context.subjectType())
+                || !root.getJSONObject("source").getString("channelId").equals(context.subjectId())) {
+                throw new VisionRuntimeException(VisionStableErrorCode.VISION_TASK_BLOCKED);
+            }
+            bindings.verify(context.ownerId(), root);
+        }
     }
 
     @Override public TaskExecutionResult execute(LongTaskContext context, JSONObject payload) {
         if (context == null) throw new IllegalArgumentException("task context is required");
         JSONObject root = parse(payload);
         if (!context.heartbeat()) throw new VisionRuntimeException(VisionStableErrorCode.VISION_FENCING_TOKEN_STALE);
-        JSONObject orchestration = root.getJSONObject("orchestration");
-        JSONObject source = root.getJSONObject("source");
-        long fence = root.getLongValue("fencingToken", Math.max(1, context.attempt()));
-        String releaseId = orchestration.getString("releaseId");
-        String graphSha = orchestration.getString("graphSha256");
-        String planSha = orchestration.getString("planSha256");
-        CompiledExecutionPlan plan = resolvePlan(root, releaseId, graphSha, planSha);
-        int intervalSeconds = samplingInterval(root);
-        int maxFrames = maxFrames(root);
-        VisionContinuousScheduler.ScheduleResult schedule = scheduler.run(intervalSeconds, maxFrames,
-            context::heartbeat, context.cancellationToken(), context::isPaused, context.leaseRefreshInterval(), frame -> {
-                VisionFrameLoop.FrameOutcome outcome = frameLoop.run(context.taskId(), context.executionId(),
-                    context.attempt(), source.getString("deviceId"), source.getString("channelId"), releaseId,
-                    graphSha, fence, plan);
-                // Each frame is a durable observation. Persist it before scheduling the next slot so
-                // a long-running task does not lose intermediate state transitions.
-                try {
-                    persistPresence(context, fence, outcome);
-                } catch (VisionRuntimeException failure) {
-                    if (failure.code() == VisionStableErrorCode.VISION_FENCING_TOKEN_STALE) throw failure;
-                    return VisionFrameLoop.FrameOutcome.failed(outcome.frameId(), failure.code(),
-                        VisionFrameLoop.VisionRuntimeHealth.DEGRADED);
-                } catch (RuntimeException failure) {
-                    return VisionFrameLoop.FrameOutcome.failed(outcome.frameId(), VisionStableErrorCode.VISION_EVENT_OUTBOX_FAILED,
-                        VisionFrameLoop.VisionRuntimeHealth.DEGRADED);
-                }
-                return outcome;
-            }, frame -> {
-                long current = Math.addExact(context.initialProgress(), frame);
+        var claim = new Claim(context.taskId(), context.executionId(), context.attempt(),
+            context.scheduleVersion(), context.claimToken());
+        try {
+            Session session = executions == null ? null : executions.start(claim);
+            return run(context, root, claim, session);
+        } catch (VisionPipelineExecutionManager.LostClaim failure) {
+            context.cancellationToken().throwIfCancellationRequested();
+            throw new VisionRuntimeException(VisionStableErrorCode.VISION_FENCING_TOKEN_STALE);
+        } finally {
+            frameLoop.release(context.taskId());
+        }
+    }
+
+    private TaskExecutionResult run(LongTaskContext context, JSONObject root, Claim claim, Session session) {
+        int limit = maxFrames(root);
+        long base = Math.max(context.initialProgress(), session == null ? 0L : session.frameCount());
+        if (limit > 0 && base >= limit) {
+            var summary = JSONObject.of("frames", base, "status", "COMPLETED");
+            return new TaskExecutionResult(new TaskResultReference("VISION_PIPELINE_FRAME", context.executionId()),
+                summary, summary, null);
+        }
+        int remaining = limit == 0 ? 0 : Math.toIntExact(limit - base);
+        var schedule = scheduler.run(samplingInterval(root), remaining,
+            context::heartbeat, context.cancellationToken(), context::isPaused, context.leaseRefreshInterval(),
+            frame -> runFrame(context, root, claim, session, frame), frame -> {
+                long current = Math.addExact(base, frame);
                 context.reportProgress(current, 0, "vision frame " + current);
             });
-        VisionFrameLoop.FrameOutcome outcome = schedule.lastOutcome();
-        JSONObject summary = JSONObject.of("frameId", outcome.frameId(), "frames", schedule.frames(),
+        var outcome = schedule.lastOutcome();
+        JSONObject summary = JSONObject.of("frameId", outcome.frameId(), "frames", base + schedule.frames(),
             "status", outcome.status().name(),
             "health", outcome.health().name(), "errorCode", outcome.errorCode() == null ? null : outcome.errorCode().name(),
             "output", outcome.output());
@@ -111,7 +135,76 @@ public final class VisionPipelineTaskHandler implements LongTaskHandler {
             ? context.executionId() : outcome.frameId()), summary, summary, null);
     }
 
-    private void persistPresence(LongTaskContext context, long fence, VisionFrameLoop.FrameOutcome outcome) {
+    private VisionFrameLoop.FrameOutcome runFrame(LongTaskContext context, JSONObject root, Claim claim,
+        Session session, int frame) {
+        var source = root.getJSONObject("source");
+        var ref = root.getJSONObject("orchestration");
+        var releaseId = ref.getString("releaseId");
+        String graphSha = ref.getString("graphSha256");
+        String planSha = ref.getString("planSha256");
+        CompiledExecutionPlan plan;
+        if (session != null) {
+            try {
+                var checked = bindings.verify(session.binding().owner(), root);
+                if (!checked.binding().equals(session.binding())) {
+                    throw new VisionRuntimeException(VisionStableErrorCode.VISION_TASK_BLOCKED);
+                }
+                plan = checked.plan();
+            } catch (VisionRuntimeException blocked) {
+                executions.finish(claim, null, blocked.code().name(), true);
+                throw blocked;
+            }
+        } else {
+            plan = resolvePlan(root, releaseId, graphSha, planSha);
+        }
+        Recovery recovery = frame == 0 && session != null ? session.recovery() : null;
+        var control = session == null ? VisionPipelineFrameRuntime.FrameControl.NONE
+            : new VisionPipelineFrameRuntime.FrameControl() {
+                @Override public void checkActive() {
+                    context.cancellationToken().throwIfCancellationRequested();
+                    if (!context.heartbeat()) {
+                        throw new VisionRuntimeException(VisionStableErrorCode.VISION_FENCING_TOKEN_STALE);
+                    }
+                }
+
+                @Override public String readyAsset() { return recovery == null ? null : recovery.assetId(); }
+                @Override public int frameTtlSeconds() { return session.binding().frameTtlSeconds(); }
+                @Override public Instant observedAt(java.time.Clock clock) {
+                    return recovery == null ? clock.instant()
+                        : recovery.observedAt().atZone(java.time.ZoneId.systemDefault()).toInstant();
+                }
+
+                @Override public void checkpoint(String id, String node, String asset) {
+                    executions.ready(claim, id, node, asset, planSha);
+                }
+            };
+        var outcome = frameLoop.run(context.taskId(), context.executionId(), context.attempt(),
+            source.getString("deviceId"), source.getString("channelId"), releaseId, graphSha, claim.attempt(),
+            plan, recovery == null ? null : recovery.frameId(), control);
+        context.cancellationToken().throwIfCancellationRequested();
+        if (outcome.errorCode() == VisionStableErrorCode.VISION_FENCING_TOKEN_STALE) {
+            throw new VisionRuntimeException(outcome.errorCode());
+        }
+        try {
+            persistPresence(context, claim.attempt(), plan.nodes().get(plan.nodes().size() - 1).id(), outcome);
+        } catch (VisionRuntimeException failure) {
+            if (failure.code() == VisionStableErrorCode.VISION_FENCING_TOKEN_STALE) {
+                context.cancellationToken().throwIfCancellationRequested();
+                throw failure;
+            }
+            outcome = VisionFrameLoop.FrameOutcome.failed(outcome.frameId(), failure.code(),
+                VisionFrameLoop.VisionRuntimeHealth.DEGRADED);
+        } catch (RuntimeException failure) {
+            outcome = VisionFrameLoop.FrameOutcome.failed(outcome.frameId(),
+                VisionStableErrorCode.VISION_EVENT_OUTBOX_FAILED, VisionFrameLoop.VisionRuntimeHealth.DEGRADED);
+        }
+        if (session != null) {
+            executions.finish(claim, outcome.frameId(), outcome.errorCode() == null ? null : outcome.errorCode().name(), false);
+        }
+        return outcome;
+    }
+
+    private void persistPresence(LongTaskContext context, long fence, String reporter, VisionFrameLoop.FrameOutcome outcome) {
         if (outcome.status() != VisionFrameLoop.FrameOutcome.Status.COMPLETED || stateManager.isEmpty()) return;
         Object value = outcome.output().get("hasPerson");
         Object asset = outcome.output().get("imageAssetRef");
@@ -119,11 +212,11 @@ public final class VisionPipelineTaskHandler implements LongTaskHandler {
             throw new VisionRuntimeException(VisionStableErrorCode.VISION_PLUGIN_OUTPUT_INVALID);
         }
         VisionPipelineStateManager manager = stateManager.get();
-        VisionPipelineState current = manager.current(context.taskId(), "report", "personPresence");
-        VisionStateMutationCommand command = VisionStateMutationCommand.person(context.taskId(), "report",
-            outcome.frameId(), hasPerson, current.version(), fence, imageAssetRef, java.time.Instant.now());
-        java.time.Instant now = java.time.Instant.now();
-        var mutation = manager.apply(command, new VisionPipelineRuntimeContext("default", context.executionId(), context.attempt(),
+        VisionPipelineState current = manager.current(context.taskId(), reporter, "personPresence");
+        VisionStateMutationCommand command = VisionStateMutationCommand.person(context.taskId(), reporter,
+            outcome.frameId(), hasPerson, current.version(), fence, imageAssetRef, Instant.parse((String) outcome.output().get("observedAt")));
+        Instant now = Instant.now();
+        var mutation = manager.apply(command, new VisionPipelineRuntimeContext(VisionReleaseService.SITE, context.executionId(), context.attempt(),
             outcome.frameId(), context.claimToken(), context.scheduleVersion(), now));
         if (!mutation.accepted()) {
             throw new VisionRuntimeException(switch (mutation.errorCode()) {
@@ -175,6 +268,9 @@ public final class VisionPipelineTaskHandler implements LongTaskHandler {
         JSONObject source = payload.getJSONObject("source");
         JSONObject sampling = payload.getJSONObject("sampling");
         if (orchestration == null || source == null || sampling == null
+            || !Set.of("releaseId", "graphSha256", "planSha256").containsAll(orchestration.keySet())
+            || !Set.of("deviceId", "channelId", "sourceMode").containsAll(source.keySet())
+            || !Set.of("intervalSeconds", "frameTtlSeconds", "maxFrames").containsAll(sampling.keySet())
             || !safe(orchestration.getString("releaseId")) || !sha(orchestration.getString("graphSha256"))
             || !sha(orchestration.getString("planSha256")) || !safe(source.getString("deviceId"))
             || !safe(source.getString("channelId")) || !safe(source.getString("sourceMode"))
