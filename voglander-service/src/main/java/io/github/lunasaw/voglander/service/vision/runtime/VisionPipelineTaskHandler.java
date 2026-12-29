@@ -34,6 +34,7 @@ public final class VisionPipelineTaskHandler implements LongTaskHandler {
     private static final Set<String> ROOT_FIELDS = Set.of("payloadVersion", "runtimeMode", "orchestration",
         "source", "sampling", "planJson", "fencingToken");
     private final VisionFrameLoop frameLoop;
+    private final VisionContinuousScheduler scheduler;
     private final Optional<VisionOrchestrationReleaseResolver> releases;
     private final Optional<VisionPipelineStateManager> stateManager;
     private final OrchestrationCompiler compiler = new OrchestrationCompiler();
@@ -41,9 +42,16 @@ public final class VisionPipelineTaskHandler implements LongTaskHandler {
     public VisionPipelineTaskHandler(VisionFrameLoop frameLoop,
         Optional<VisionOrchestrationReleaseResolver> releases,
         Optional<VisionPipelineStateManager> stateManager) {
+        this(frameLoop, releases, stateManager, new VisionContinuousScheduler());
+    }
+
+    VisionPipelineTaskHandler(VisionFrameLoop frameLoop,
+        Optional<VisionOrchestrationReleaseResolver> releases,
+        Optional<VisionPipelineStateManager> stateManager, VisionContinuousScheduler scheduler) {
         this.frameLoop = Objects.requireNonNull(frameLoop);
         this.releases = Objects.requireNonNull(releases);
         this.stateManager = Objects.requireNonNull(stateManager);
+        this.scheduler = Objects.requireNonNull(scheduler);
     }
 
     @Override public String taskType() { return TYPE; }
@@ -68,10 +76,16 @@ public final class VisionPipelineTaskHandler implements LongTaskHandler {
         String graphSha = orchestration.getString("graphSha256");
         String planSha = orchestration.getString("planSha256");
         CompiledExecutionPlan plan = resolvePlan(root, releaseId, graphSha, planSha);
-        VisionFrameLoop.FrameOutcome outcome = frameLoop.run(context.taskId(), context.executionId(), context.attempt(),
-            source.getString("deviceId"), source.getString("channelId"), releaseId, graphSha, fence, plan);
+        int intervalSeconds = samplingInterval(root);
+        int maxFrames = maxFrames(root);
+        VisionContinuousScheduler.ScheduleResult schedule = scheduler.run(intervalSeconds, maxFrames,
+            context::heartbeat, context.cancellationToken(), frame -> frameLoop.run(context.taskId(), context.executionId(),
+                context.attempt(), source.getString("deviceId"), source.getString("channelId"), releaseId,
+                graphSha, fence, plan), frame -> context.reportProgress(frame, 0, "vision frame " + frame));
+        VisionFrameLoop.FrameOutcome outcome = schedule.lastOutcome();
         persistPresence(context, fence, outcome);
-        JSONObject summary = JSONObject.of("frameId", outcome.frameId(), "status", outcome.status().name(),
+        JSONObject summary = JSONObject.of("frameId", outcome.frameId(), "frames", schedule.frames(),
+            "status", outcome.status().name(),
             "health", outcome.health().name(), "errorCode", outcome.errorCode() == null ? null : outcome.errorCode().name(),
             "output", outcome.output());
         return new TaskExecutionResult(new TaskResultReference("VISION_PIPELINE_FRAME", outcome.frameId() == null
@@ -136,10 +150,19 @@ public final class VisionPipelineTaskHandler implements LongTaskHandler {
             || !safe(orchestration.getString("releaseId")) || !sha(orchestration.getString("graphSha256"))
             || !sha(orchestration.getString("planSha256")) || !safe(source.getString("deviceId"))
             || !safe(source.getString("channelId")) || !safe(source.getString("sourceMode"))
-            || sampling.getIntValue("intervalSeconds", 5) < 5 || sampling.getIntValue("frameTtlSeconds", 900) < 1) {
+            || sampling.getIntValue("intervalSeconds", 5) < 5 || sampling.getIntValue("frameTtlSeconds", 900) < 1
+            || sampling.getIntValue("maxFrames", 0) < 0) {
             throw new IllegalArgumentException("Invalid vision pipeline binding");
         }
         return payload;
+    }
+
+    private static int samplingInterval(JSONObject root) {
+        return root.getJSONObject("sampling").getIntValue("intervalSeconds", 5);
+    }
+
+    private static int maxFrames(JSONObject root) {
+        return root.getJSONObject("sampling").getIntValue("maxFrames", 0);
     }
 
     private static boolean safe(String value) { return value != null && value.matches("[A-Za-z0-9_-]{1,128}"); }

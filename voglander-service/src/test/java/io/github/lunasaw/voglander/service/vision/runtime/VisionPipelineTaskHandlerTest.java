@@ -47,7 +47,7 @@ class VisionPipelineTaskHandlerTest {
             "orchestration", JSONObject.of("releaseId", "release_1", "graphSha256", plan.graphSha256(),
                 "planSha256", plan.planSha256()),
             "source", JSONObject.of("deviceId", "device_1", "channelId", "channel_1", "sourceMode", "DEVICE_CHANNEL"),
-            "sampling", JSONObject.of("intervalSeconds", 5, "frameTtlSeconds", 900));
+            "sampling", JSONObject.of("intervalSeconds", 5, "frameTtlSeconds", 900, "maxFrames", 1));
     }
 
     private static io.github.lunasaw.voglander.client.vision.VisionNodeExecutor executor(String kind) {
