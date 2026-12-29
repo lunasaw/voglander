@@ -16,14 +16,23 @@ import java.util.HashSet;
 import static org.junit.jupiter.api.Assertions.*;
 
 class BoundaryArchitectureTest {
-    private static final Path ROOT = Path.of("").toAbsolutePath().getParent();
+    private static final Path ROOT = repositoryRoot();
     private static final Path REPORT = ROOT.resolve("voglander-web/target/architecture-scan.json");
+
+    private static Path repositoryRoot() {
+        Path current = Path.of("").toAbsolutePath();
+        return Files.isDirectory(current.resolve("voglander-web")) ? current : current.getParent();
+    }
 
     @Test
     void compiledProductionBoundaries() throws IOException {
         BoundaryScan scan = new BoundaryScan();
         for (String module : BoundaryScan.MODULES) {
-            Path classes = ROOT.resolve("voglander-" + module + "/target/classes");
+            Path moduleTarget = ROOT.resolve("voglander-" + module + "/target");
+            Path classes = moduleTarget.resolve("classes");
+            if (!Files.isDirectory(classes)) {
+                classes = moduleTarget.resolve("embedded/classes");
+            }
             Path source = ROOT.resolve("voglander-" + module + "/src/main/java");
             var uncompiled = new HashSet<Path>();
             try (var paths = Files.walk(source)) {
