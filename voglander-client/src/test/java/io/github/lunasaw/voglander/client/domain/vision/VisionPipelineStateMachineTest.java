@@ -12,6 +12,19 @@ class VisionPipelineStateMachineTest {
     private final Instant now = Instant.parse("2026-12-29T07:00:00Z");
 
     @Test
+    void personFactoryUsesStablePresenceIdentityAndAssetReference() {
+        var first = VisionStateMutationCommand.person("task", "report", "frame-1", true,
+            -1, 7, "img-1", now);
+        var retry = VisionStateMutationCommand.person("task", "report", "frame-1", true,
+            -1, 7, "img-1", now.plusSeconds(2));
+        assertEquals("personPresence", first.stateKey());
+        assertEquals(first.transitionKey(), retry.transitionKey());
+        assertEquals(first.transitionDigest(), retry.transitionDigest());
+        assertEquals(first.eventId(), retry.eventId());
+        assertEquals("img-1", first.imageAssetRef());
+    }
+
+    @Test
     void baselinesAndOnlyChangesProduceEvents() {
         port.acquireLease("task", 1);
         var baseline = port.mutate(new VisionStateMutationCommand("task", "report", "personPresence", false,

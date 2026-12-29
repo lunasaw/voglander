@@ -5,4 +5,9 @@ public interface VisionPipelineStatePort {
     VisionPipelineState current(String taskId, String nodeId, String stateKey);
 
     VisionStateMutationResult mutate(VisionStateMutationCommand command);
+
+    default VisionStateMutationResult mutate(VisionStateMutationCommand command,
+        VisionPipelineRuntimeContext context) {
+        return mutate(command);
+    }
 }

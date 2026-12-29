@@ -11,7 +11,7 @@ public record VisionPipelineState(String taskId, String nodeId, String stateKey,
             null, null, null, 0);
     }
 
-    static String sha256(String value) {
+    public static String sha256(String value) {
         try {
             var digest = java.security.MessageDigest.getInstance("SHA-256");
             byte[] bytes = digest.digest(value.getBytes(java.nio.charset.StandardCharsets.UTF_8));
