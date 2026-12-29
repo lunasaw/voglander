@@ -283,7 +283,12 @@ final class BizTaskWorker implements BusinessTaskExecutionWorker {
             attemptContext.attempt(), progressValue(execution.getProgressCurrent()), progressValue(execution.getProgressTotal()),
             progressValue(execution.getProgressRevision()), clock, reporter,
             () -> heartbeat(execution.getExecutionId(), execution.getClaimToken()),
-            new ClaimedCancellationToken(() -> isCancellationRequested(execution.getTaskId(), handler), cancellableImage));
+            new ClaimedCancellationToken(() -> isCancellationRequested(execution.getTaskId(), handler), cancellableImage),
+            execution.getScheduleVersion() == null ? 1 : execution.getScheduleVersion(), leaseSeconds, () -> {
+                if (!handler.capabilities().supportsPause()) return false;
+                var current = bizTaskManager.getForExecution(execution.getTaskId());
+                return current != null && TaskStateEnum.PAUSED.name().equals(current.getState());
+            });
     }
 
     private TaskAttemptContext attemptContext(BizTaskExecutionDTO execution) {

@@ -40,17 +40,28 @@ public final class VisionContinuousScheduler {
     public ScheduleResult run(int intervalSeconds, int maxFrames, BooleanSupplier heartbeat,
         TaskCancellationToken cancellation, IntFunction<VisionFrameLoop.FrameOutcome> frameRunner,
         IntConsumer progress) {
+        return run(intervalSeconds, maxFrames, heartbeat, cancellation, () -> false, Duration.ofSeconds(5),
+            frameRunner, progress);
+    }
+
+    public ScheduleResult run(int intervalSeconds, int maxFrames, BooleanSupplier heartbeat,
+        TaskCancellationToken cancellation, BooleanSupplier paused, Duration refreshInterval,
+        IntFunction<VisionFrameLoop.FrameOutcome> frameRunner, IntConsumer progress) {
         if (intervalSeconds < 1 || maxFrames < 0 || heartbeat == null || cancellation == null
-            || frameRunner == null || progress == null) {
+            || frameRunner == null || progress == null || paused == null || refreshInterval == null
+            || refreshInterval.isZero() || refreshInterval.isNegative()) {
             throw new IllegalArgumentException("invalid continuous schedule");
         }
         Instant nextSlot = clock.instant();
         int frames = 0;
         VisionFrameLoop.FrameOutcome last = null;
         while (maxFrames == 0 || frames < maxFrames) {
-            cancellation.throwIfCancellationRequested();
-            if (!heartbeat.getAsBoolean()) {
-                throw new VisionRuntimeException(VisionStableErrorCode.VISION_FENCING_TOKEN_STALE);
+            renew(heartbeat, cancellation);
+            while (paused.getAsBoolean()) {
+                waitFor(refreshInterval);
+                renew(heartbeat, cancellation);
+                // Re-anchor the cadence on resume. Paused slots never become queued work.
+                nextSlot = clock.instant();
             }
             last = Objects.requireNonNull(frameRunner.apply(frames), "frame outcome");
             frames++;
@@ -65,16 +76,32 @@ public final class VisionContinuousScheduler {
                 if (nextSlot.isBefore(now)) nextSlot = nextSlot.plusSeconds(intervalSeconds);
             }
             Duration delay = Duration.between(now, nextSlot);
-            if (!delay.isNegative() && !delay.isZero()) {
-                try {
-                    sleeper.sleep(delay);
-                } catch (InterruptedException interrupted) {
-                    Thread.currentThread().interrupt();
-                    throw new VisionRuntimeException(VisionStableErrorCode.VISION_FENCING_TOKEN_STALE);
-                }
+            while (delay.compareTo(refreshInterval) > 0) {
+                waitFor(refreshInterval);
+                renew(heartbeat, cancellation);
+                Duration remaining = Duration.between(clock.instant(), nextSlot);
+                delay = delay.minus(refreshInterval);
+                if (remaining.compareTo(delay) < 0) delay = remaining;
             }
+            if (!delay.isNegative() && !delay.isZero()) waitFor(delay);
         }
         return new ScheduleResult(frames, last);
+    }
+
+    private static void renew(BooleanSupplier heartbeat, TaskCancellationToken cancellation) {
+        cancellation.throwIfCancellationRequested();
+        if (!heartbeat.getAsBoolean()) {
+            throw new VisionRuntimeException(VisionStableErrorCode.VISION_FENCING_TOKEN_STALE);
+        }
+    }
+
+    private void waitFor(Duration delay) {
+        try {
+            sleeper.sleep(delay);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new VisionRuntimeException(VisionStableErrorCode.VISION_FENCING_TOKEN_STALE);
+        }
     }
 
     @FunctionalInterface

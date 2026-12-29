@@ -81,7 +81,7 @@ public final class VisionPipelineTaskHandler implements LongTaskHandler {
         int intervalSeconds = samplingInterval(root);
         int maxFrames = maxFrames(root);
         VisionContinuousScheduler.ScheduleResult schedule = scheduler.run(intervalSeconds, maxFrames,
-            context::heartbeat, context.cancellationToken(), frame -> {
+            context::heartbeat, context.cancellationToken(), context::isPaused, context.leaseRefreshInterval(), frame -> {
                 VisionFrameLoop.FrameOutcome outcome = frameLoop.run(context.taskId(), context.executionId(),
                     context.attempt(), source.getString("deviceId"), source.getString("channelId"), releaseId,
                     graphSha, fence, plan);
@@ -98,7 +98,10 @@ public final class VisionPipelineTaskHandler implements LongTaskHandler {
                         VisionFrameLoop.VisionRuntimeHealth.DEGRADED);
                 }
                 return outcome;
-            }, frame -> context.reportProgress(frame, 0, "vision frame " + frame));
+            }, frame -> {
+                long current = Math.addExact(context.initialProgress(), frame);
+                context.reportProgress(current, 0, "vision frame " + current);
+            });
         VisionFrameLoop.FrameOutcome outcome = schedule.lastOutcome();
         JSONObject summary = JSONObject.of("frameId", outcome.frameId(), "frames", schedule.frames(),
             "status", outcome.status().name(),

@@ -30,4 +30,13 @@ public interface LongTaskContext {
 
     /** Schedule generation captured by the durable task execution. */
     default long scheduleVersion() { return 1L; }
+
+    /** Committed progress at claim time. Retries must continue from this value. */
+    default long initialProgress() { return 0L; }
+
+    /** Pausing prevents new work, without interrupting a frame that is already running. */
+    default boolean isPaused() { return false; }
+
+    /** Maximum wait between lease checks during idle time. */
+    default java.time.Duration leaseRefreshInterval() { return java.time.Duration.ofSeconds(5); }
 }

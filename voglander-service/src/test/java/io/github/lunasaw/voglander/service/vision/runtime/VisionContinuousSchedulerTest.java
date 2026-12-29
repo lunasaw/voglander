@@ -18,6 +18,47 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class VisionContinuousSchedulerTest {
     @Test
+    void keepsTheLeaseAliveDuringLongIntervalsAndOnlyResumesAfterPause() {
+        var time = new java.util.concurrent.atomic.AtomicLong();
+        Clock clock = new Clock() {
+            @Override public java.time.ZoneId getZone() { return ZoneOffset.UTC; }
+            @Override public Clock withZone(java.time.ZoneId zone) { throw new UnsupportedOperationException(); }
+            @Override public Instant instant() { return Instant.ofEpochMilli(time.get()); }
+        };
+        var starts = new ArrayList<Long>();
+        var heartbeats = new ArrayList<Long>();
+        var scheduler = new VisionContinuousScheduler(clock, delay -> time.addAndGet(delay.toMillis()));
+        scheduler.run(20, 3, () -> heartbeats.add(time.get()), ACTIVE,
+            () -> time.get() >= 20_000 && time.get() < 24_000, Duration.ofSeconds(2), frame -> {
+                starts.add(time.get());
+                return VisionFrameLoop.FrameOutcome.completed("frame_" + frame, java.util.Map.of(),
+                    VisionFrameLoop.VisionRuntimeHealth.HEALTHY);
+            }, ignored -> { });
+        assertEquals(List.of(0L, 24_000L, 44_000L), starts);
+        for (int i = 1; i < heartbeats.size(); i++) {
+            org.junit.jupiter.api.Assertions.assertTrue(heartbeats.get(i) - heartbeats.get(i - 1) <= 2000);
+        }
+    }
+
+    @Test
+    void lostLeaseInterruptsTheWaitBeforeTheNextFrame() {
+        var beats = new java.util.concurrent.atomic.AtomicInteger();
+        var starts = new ArrayList<Integer>();
+        var waits = new ArrayList<Duration>();
+        var scheduler = new VisionContinuousScheduler(Clock.fixed(Instant.EPOCH, ZoneOffset.UTC), waits::add);
+        var failure = assertThrows(VisionRuntimeException.class, () ->
+            scheduler.run(600, 0, () -> beats.incrementAndGet() < 3, ACTIVE, () -> false,
+                Duration.ofSeconds(3), frame -> {
+                    starts.add(frame);
+                    return VisionFrameLoop.FrameOutcome.completed("frame_" + frame, java.util.Map.of(),
+                        VisionFrameLoop.VisionRuntimeHealth.HEALTHY);
+                }, ignored -> { }));
+        assertEquals(List.of(0), starts);
+        assertEquals(List.of(Duration.ofSeconds(3), Duration.ofSeconds(3)), waits);
+        assertEquals(VisionStableErrorCode.VISION_FENCING_TOKEN_STALE, failure.code());
+    }
+
+    @Test
     void skipsMissedSlotsAfterSlowInferenceWithoutBursting() {
         var time = new java.util.concurrent.atomic.AtomicReference<>(Instant.EPOCH);
         Clock clock = new Clock() {
@@ -51,7 +92,7 @@ class VisionContinuousSchedulerTest {
             frame -> VisionFrameLoop.FrameOutcome.completed("frame_" + frame, java.util.Map.of(),
                 VisionFrameLoop.VisionRuntimeHealth.HEALTHY), progress::add);
         assertEquals(3, result.frames());
-        assertEquals(List.of(5L, 10L), sleeps.stream().map(Duration::getSeconds).toList());
+        assertEquals(List.of(5L, 5L, 5L), sleeps.stream().map(Duration::getSeconds).toList());
         assertEquals(List.of(1, 2, 3), progress);
     }
 
