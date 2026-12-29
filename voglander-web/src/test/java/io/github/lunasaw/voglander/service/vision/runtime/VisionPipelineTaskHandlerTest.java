@@ -122,7 +122,7 @@ class VisionPipelineTaskHandlerTest {
         verify(states).apply(argThat(cmd -> cmd.fencingToken() == 2 && cmd.observed()),
             argThat(ctx -> ctx.scheduleVersion() == 4 && frame.equals(ctx.frameId()) && "lease".equals(ctx.claimToken())));
         verify(executions).finish(CLAIM, frame, null, false);
-        assertEquals(1, context.progressReports);
+        assertEquals(List.of(1L), context.reportedFrames);
         verify(executions, never()).accessRevoked(any());
         verify(bindings, times(2)).verify("17", payload);
         payload.put("planJson", GRAPH);
@@ -142,6 +142,43 @@ class VisionPipelineTaskHandlerTest {
         assertEquals("asset_kept", summary.getJSONObject("output").getString("imageAssetRef"));
         verify(executions, never()).ready(any(), any(), any(), any(), any());
         verify(executions).finish(CLAIM, "frame_kept", null, false);
+    }
+
+    @Test
+    void reconcilesCommittedFramesBeforeContinuingFromTheNextSlot() {
+        context.initialProgress = 3;
+        when(executions.start(CLAIM)).thenReturn(new Session(binding, null, 4));
+        payload.getJSONObject("sampling").put("maxFrames", 5);
+
+        var summary = handler.execute(context, payload).resultSummary();
+
+        assertEquals(List.of(4L, 5L), context.reportedFrames);
+        assertEquals(5, summary.getLongValue("frames"));
+        assertEquals(1, detections.size());
+    }
+
+    @Test
+    void completedClaimDoesNotRecountPersistedProgressOrReplayTheFrame() {
+        context.initialProgress = 1;
+        when(executions.start(CLAIM)).thenReturn(new Session(binding, null, 1));
+
+        var summary = handler.execute(context, payload).resultSummary();
+
+        assertEquals(1, summary.getLongValue("frames"));
+        assertTrue(calls.isEmpty());
+        assertTrue(context.reportedFrames.isEmpty());
+        verifyNoInteractions(states);
+    }
+
+    @Test
+    void recoveredClaimMustRenewBeforeReportingMissingProgress() {
+        when(executions.start(CLAIM)).thenReturn(new Session(binding, null, 1));
+        context.heartbeatAccepted = false;
+
+        assertStaleLease();
+
+        assertTrue(calls.isEmpty());
+        verifyNoInteractions(states);
     }
 
     @Test
@@ -221,7 +258,7 @@ class VisionPipelineTaskHandlerTest {
         verify(executions, never()).ready(any(), any(), any(), any(), any());
         verify(executions, never()).finish(any(), any(), any(), anyBoolean());
         verifyNoInteractions(states);
-        assertEquals(0, context.progressReports);
+        assertTrue(context.reportedFrames.isEmpty());
         verify(executions, never()).accessRevoked(any());
     }
 
@@ -235,7 +272,7 @@ class VisionPipelineTaskHandlerTest {
         var failure = assertThrows(VisionRuntimeException.class, () -> handler.execute(context, payload));
         assertEquals(VisionStableErrorCode.VISION_FENCING_TOKEN_STALE, failure.code());
         verify(executions, never()).finish(any(), any(), any(), anyBoolean());
-        assertEquals(0, context.progressReports);
+        assertTrue(context.reportedFrames.isEmpty());
     }
 
     private void assertTaskBlocked() {
@@ -243,7 +280,7 @@ class VisionPipelineTaskHandlerTest {
         assertEquals(VisionStableErrorCode.VISION_TASK_BLOCKED, failure.code());
         verify(executions).finish(CLAIM, null, "VISION_TASK_BLOCKED", true);
         verify(executions, times(1)).finish(any(), any(), any(), anyBoolean());
-        assertEquals(0, context.progressReports);
+        assertTrue(context.reportedFrames.isEmpty());
     }
 
     private VisionNodeExecutor node(String kind, BiFunction<VisionNodeExecutionContext, VisionNodeInput, VisionNodeResult> action) {
@@ -260,7 +297,8 @@ class VisionPipelineTaskHandlerTest {
         private boolean cancelled;
         private boolean revokeWhilePaused;
         private boolean heartbeatAccepted = true;
-        private int progressReports;
+        private long initialProgress;
+        private final List<Long> reportedFrames = new ArrayList<>();
         @Override public String taskId() { return CLAIM.taskId(); }
         @Override public String executionId() { return CLAIM.executionId(); }
         @Override public int attempt() { return CLAIM.attempt(); }
@@ -269,7 +307,8 @@ class VisionPipelineTaskHandlerTest {
         @Override public TaskCancellationToken cancellationToken() { return this; }
         @Override public boolean isCancellationRequested() { return cancelled; }
         @Override public void throwIfCancellationRequested() { if (cancelled) throw new CancellationException(); }
-        @Override public void reportProgress(long current, long total, String message) { progressReports++; }
+        @Override public long initialProgress() { return initialProgress; }
+        @Override public void reportProgress(long current, long total, String message) { reportedFrames.add(current); }
         @Override public boolean heartbeat() { return heartbeatAccepted; }
         @Override public Duration leaseRefreshInterval() { return Duration.ofMillis(1); }
         @Override public boolean isPaused() {

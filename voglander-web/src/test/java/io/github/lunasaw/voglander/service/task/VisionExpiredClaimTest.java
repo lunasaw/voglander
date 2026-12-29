@@ -18,6 +18,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.alibaba.fastjson2.JSON;
+
 import io.github.lunasaw.voglander.BaseTest;
 import io.github.lunasaw.voglander.client.domain.task.TaskExecutionResult;
 import io.github.lunasaw.voglander.client.service.task.TaskCompletionParticipant;
@@ -313,6 +315,64 @@ class VisionExpiredClaimTest extends BaseTest {
               AND c.checkpoint_status='COMPLETED' AND c.fencing_token=2 AND c.frame_id=? AND c.image_asset_id=?
             """, Integer.class, executionId, frame, ASSET));
         assertEquals(initialEvents + 1, eventCount());
+    }
+
+    @ParameterizedTest(name = "first attempt persisted progress before expiry = {0}")
+    @ValueSource(booleans = {false, true})
+    void recoveryCompletesWithFinalFrameProgressWithoutReplay(boolean reported) {
+        var first = worker("first", clock).claim(executionId);
+        assertNotNull(first);
+        var claim = new Claim(taskId, executionId, 1, first.getScheduleVersion(), first.getClaimToken());
+        var session = vision.start(claim);
+        storeFrame("frame_done");
+        vision.ready(claim, frame, "asset", ASSET, session.binding().planSha());
+        vision.finish(claim, frame, null, false);
+
+        // The frame is durable before the scheduler reports its progress.
+        var progress = new BizTaskProgressDTO();
+        progress.setTaskId(taskId);
+        progress.setExecutionId(executionId);
+        progress.setClaimToken(claim.token());
+        progress.setCurrent(1L);
+        progress.setTotal(0L);
+        progress.setRevision(1L);
+        progress.setReportedAt(LocalDateTime.now(clock));
+        if (!reported) expire();
+        assertEquals(reported, executions.updateProgress(progress));
+        if (reported) expire();
+        assertEquals(reported ? 1L : 0L, executions.getForClaim(executionId).getProgressCurrent());
+        assertEquals(reported ? 1L : 0L, tasks.getForExecution(taskId).getProgressCurrent());
+
+        new BizTaskLeaseRecovery(executions, clock, 10, 1, 2).recoverExpiredLeases();
+        assertEquals("RETRY_WAIT", executions.getForClaim(executionId).getState());
+        clearInvocations(capture, storage, inference);
+        doThrow(new AssertionError("completed frame replayed")).when(capture).execute(any(), any(), any());
+        worker("second", Clock.offset(clock, Duration.ofSeconds(3))).execute(executionId);
+
+        verifyNoInteractions(capture, storage, inference);
+        var execution = executions.getForClaim(executionId);
+        var task = tasks.getForExecution(taskId);
+        assertAll(
+            () -> assertEquals(2, execution.getAttemptCount()),
+            () -> assertEquals("SUCCEEDED", execution.getState()),
+            () -> assertEquals("COMPLETED", task.getState()),
+            () -> assertEquals(1, task.getSuccessCount()),
+            () -> assertEquals(1L, execution.getProgressCurrent(), "execution progress"),
+            () -> assertEquals(1L, task.getProgressCurrent(), "parent progress"),
+            () -> assertEquals(1, JSON.parseObject(execution.getResultSummary()).getIntValue("frames")),
+            () -> assertEquals(1, JSON.parseObject(task.getResultSummary()).getIntValue("frames")),
+            () -> assertEquals(1, jdbc.queryForObject("""
+                SELECT p.last_frame_seq FROM tb_vision_pipeline_task p
+                JOIN tb_vision_pipeline_checkpoint c ON c.task_id=p.task_id
+                WHERE p.task_id=? AND c.execution_id=? AND c.checkpoint_status='COMPLETED'
+                  AND c.frame_id=? AND c.image_asset_id=? AND c.fencing_token=1
+                """, Integer.class, taskId, executionId, frame, ASSET)),
+            () -> assertEquals(initialEvents + 1, eventCount()),
+            () -> assertEquals(1, jdbc.queryForObject("""
+                SELECT COUNT(*) FROM tb_biz_task_event WHERE execution_id=? AND event_type='SUCCEEDED' AND attempt_no=2
+                """, Integer.class, executionId)),
+            () -> assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM tb_vision_plugin_event WHERE task_id=?",
+                Integer.class, taskId)));
     }
 
     @Test

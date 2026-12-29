@@ -100,9 +100,13 @@ public final class VisionPipelineTaskHandler implements LongTaskHandler {
 
     private TaskExecutionResult run(LongTaskContext context, JSONObject root, Claim claim, Session session) {
         int limit = maxFrames(root);
-        long base = Math.max(context.initialProgress(), session.frameCount());
-        if (limit > 0 && base >= limit) {
-            renew(context, claim);
+        long initial = context.initialProgress();
+        long base = Math.max(initial, session.frameCount());
+        boolean complete = limit > 0 && base >= limit;
+        // A prior attempt can lose its lease after committing a frame and before reporting it.
+        if (complete || base > initial) renew(context, claim);
+        if (base > initial) reportFrame(context, base);
+        if (complete) {
             var summary = JSONObject.of("frames", base, "status", "COMPLETED");
             return new TaskExecutionResult(new TaskResultReference("VISION_PIPELINE_FRAME", context.executionId()),
                 summary, summary, null);
@@ -110,10 +114,8 @@ public final class VisionPipelineTaskHandler implements LongTaskHandler {
         int remaining = limit == 0 ? 0 : Math.toIntExact(limit - base);
         var schedule = scheduler.run(samplingInterval(root), remaining,
             () -> renew(context, claim), context.cancellationToken(), context::isPaused, context.leaseRefreshInterval(),
-            frame -> runFrame(context, root, claim, session, frame), frame -> {
-                long current = Math.addExact(base, frame);
-                context.reportProgress(current, 0, "vision frame " + current);
-            });
+            frame -> runFrame(context, root, claim, session, frame),
+            frame -> reportFrame(context, Math.addExact(base, frame)));
         var outcome = schedule.lastOutcome();
         JSONObject summary = JSONObject.of("frameId", outcome.frameId(), "frames", base + schedule.frames(),
             "status", outcome.status().name(),
@@ -121,6 +123,10 @@ public final class VisionPipelineTaskHandler implements LongTaskHandler {
             "output", outcome.output());
         return new TaskExecutionResult(new TaskResultReference("VISION_PIPELINE_FRAME", outcome.frameId() == null
             ? context.executionId() : outcome.frameId()), summary, summary, null);
+    }
+
+    private static void reportFrame(LongTaskContext context, long current) {
+        context.reportProgress(current, 0, "vision frame " + current);
     }
 
     private VisionFrameLoop.FrameOutcome runFrame(LongTaskContext context, JSONObject root, Claim claim,

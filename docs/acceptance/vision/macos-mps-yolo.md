@@ -54,6 +54,8 @@ ffmpeg -nostdin -loglevel error -i /path/to/skimage/data/coffee.png -frames:v 1 
 
 若工作进程已经失租，即使恢复扫描尚未更换令牌，也不能推进进度或把任务置为最终失败。恢复扫描依剩余次数及截止时间决定是否重试。此场景由 `VisionExpiredClaimTest` 在真实 SQLite 事务中验证。并发采样干扰进度写入的回归见 `TaskProgressWalContentionTest`。
 
+若上一轮已提交帧和检查点，却在上报进度前中断，新执行在续租成功后补齐落后的进度。已达到帧数上限时直接完成，执行进度和父任务进度与摘要一致。已完成的帧不会再次截图、推理或发布事件。
+
 SQLite 语句绑定参数后仍可能等待写锁。视觉任务在执行更新时用 SQLite 的当前时间和 JVM 时区偏移再次检查租约。若等到锁时租约已过期，旧执行不得获取围栏、延长租期、更新帧或提交终态。有效租约下发生无关写入仍能正常推进。两种情况由 `VisionPipelineLeaseWaitTest` 和 `TaskProgressWalContentionTest` 以独立写连接复验。
 
 ## 正式运行配置
