@@ -32,9 +32,7 @@ import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import lombok.extern.slf4j.Slf4j;
 
-@Slf4j
 @Service
 @TechnicalScheduler(category = TechnicalScheduler.Category.MAINTENANCE)
 public class MonitoringServiceImpl implements MonitoringService, MonitoringMaintenance {
@@ -87,8 +85,6 @@ public class MonitoringServiceImpl implements MonitoringService, MonitoringMaint
                 dashboardCache.clear();
                 snapshotCache.clear();
             }
-        } catch (RuntimeException failure) {
-            log.warn("monitoring metric sample failed", failure);
         } finally {
             sampling.set(false);
         }

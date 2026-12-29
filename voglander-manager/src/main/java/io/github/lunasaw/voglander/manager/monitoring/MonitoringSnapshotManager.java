@@ -50,7 +50,9 @@ public class MonitoringSnapshotManager {
         row.setScope("SYSTEM");
         row.setDimensions(JSON.toJSONString(Map.of("scope", "SYSTEM")));
         row.setReason(sample.reason());
-        mapper.insert(row);
+        if (mapper.insert(row) != 1) {
+            throw new IllegalStateException("Failed to insert monitoring snapshot for " + sample.metricKey());
+        }
     }
 
     public List<Snapshot> select(Filter filter) {

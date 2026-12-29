@@ -70,6 +70,7 @@ class MonitoringServiceImplTest {
         when(result.getLong(1)).thenReturn(7L);
         when(devices.count()).thenReturn(3L);
         when(devices.countByStatus(1)).thenReturn(2L);
+        when(mapper.insert(any())).thenReturn(1);
 
         service.sample();
 
@@ -93,6 +94,7 @@ class MonitoringServiceImplTest {
     @Test
     void failedEventReadKeepsOtherSourcesAndInvalidatesCachedQueries() throws Exception {
         when(source.getConnection()).thenThrow(new IllegalStateException("unavailable"));
+        when(mapper.insert(any())).thenReturn(1);
         var query = new MonitoringService.Query(0, CLOCK.millis() + 1, null, null, null, null, List.of(KEY));
         var page = new MonitoringService.SnapshotQuery(KEY, query, 1, 5);
         assertEquals("UNKNOWN", service.dashboard(query).freshness().state());
@@ -109,6 +111,20 @@ class MonitoringServiceImplTest {
         when(mapper.selectList(any())).thenReturn(List.of(event));
         assertEquals("UNAVAILABLE", service.dashboard(query).freshness().state());
         assertNull(service.snapshots(page).items().get(0).observedAt());
+    }
+
+    @Test
+    void zeroRowsOnSecondInsertAbortsTheBatchAndAllowsAFreshSample() {
+        when(mapper.insert(any())).thenReturn(1, 0, 1);
+        assertThrows(IllegalStateException.class, service::sample);
+        var failed = ArgumentCaptor.forClass(MonitoringMetricSnapshotDO.class);
+        verify(mapper, times(2)).insert(failed.capture());
+
+        clearInvocations(mapper);
+        service.sample();
+        var next = insertedRows();
+        assertNotEquals(failed.getValue().getBatchId(), next.get(0).getBatchId());
+        assertEquals(1, next.stream().map(MonitoringMetricSnapshotDO::getBatchId).distinct().count());
     }
 
     @Test

@@ -24,6 +24,7 @@ import org.springframework.scheduling.TaskScheduler;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.scheduling.annotation.ScheduledAnnotationBeanPostProcessor;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import org.springframework.scheduling.config.CronTask;
 import org.springframework.scheduling.config.FixedDelayTask;
 import org.springframework.scheduling.config.ScheduledTask;
@@ -37,6 +38,8 @@ import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -109,6 +112,38 @@ class MonitoringSchedulingTest {
         sample.run();
         verify(metrics, times(9)).save(any());
         verify(transactions).commit(any());
+    }
+
+    @Test
+    void secondSnapshotWriteFailureRollsBackAndTheNextScheduledBatchCommits() throws InterruptedException {
+        var sample = fixedDelay(start(Map.of()), 15_000, 5_000);
+        doNothing().doThrow(new IllegalStateException("second snapshot write failed")).doNothing()
+            .when(snapshots).insert(any());
+
+        // Exercise Spring's recurring-task error handling with only two ticks and no wall-clock sleeps.
+        var ticks = new CountDownLatch(2);
+        var scheduler = new ThreadPoolTaskScheduler();
+        scheduler.setAwaitTerminationSeconds(5);
+        scheduler.initialize();
+        try {
+            scheduler.scheduleWithFixedDelay(() -> {
+                if (ticks.getCount() == 0) return;
+                try {
+                    sample.run();
+                } finally {
+                    ticks.countDown();
+                }
+            }, Duration.ofMillis(10));
+            assertTrue(ticks.await(5, TimeUnit.SECONDS), "The recurring sampler stopped after a failed write");
+        } finally {
+            scheduler.shutdown();
+        }
+
+        var order = inOrder(transactions, snapshots);
+        order.verify(snapshots, times(2)).insert(any());
+        order.verify(transactions).rollback(any());
+        order.verify(snapshots, times(8)).insert(any());
+        order.verify(transactions).commit(any());
     }
 
     private List<Task> start(Map<String, Object> properties) {
