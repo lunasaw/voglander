@@ -257,6 +257,8 @@ def main():
     PLUGIN_PROFILE = args.profile
     ACCELERATOR = args.accelerator
     MODEL_PATH = args.model_path or None
+    if PLUGIN_PROFILE not in ("py311-cpu", "py311-mps-yolo-pose"):
+        raise SystemExit("unsupported worker profile")
     if ACCELERATOR == "mps" and not PLUGIN_PROFILE.startswith("py311-mps-"):
         raise SystemExit("MPS worker requires an MPS profile")
     expected = None

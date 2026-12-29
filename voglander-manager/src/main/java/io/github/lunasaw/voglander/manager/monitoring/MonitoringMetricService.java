@@ -4,6 +4,7 @@ import com.alibaba.fastjson2.JSON;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import io.github.lunasaw.voglander.common.monitoring.MonitoringMetric;
 import io.github.lunasaw.voglander.common.monitoring.MonitoringState;
+import io.github.lunasaw.voglander.common.anno.TechnicalScheduler;
 import io.github.lunasaw.voglander.manager.service.AlarmService;
 import io.github.lunasaw.voglander.manager.service.DeviceChannelService;
 import io.github.lunasaw.voglander.manager.service.DeviceService;
@@ -47,6 +48,7 @@ import java.util.function.Supplier;
  */
 @Slf4j
 @Component
+@TechnicalScheduler(category = TechnicalScheduler.Category.MAINTENANCE)
 public class MonitoringMetricService {
     private static final String SYSTEM_SCOPE = "SYSTEM";
     private static final long RECENT_EVENT_WINDOW_MS = 24 * 60 * 60 * 1000L;

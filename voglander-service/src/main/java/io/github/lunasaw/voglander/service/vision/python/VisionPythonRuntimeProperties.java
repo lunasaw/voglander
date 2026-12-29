@@ -36,8 +36,8 @@ public class VisionPythonRuntimeProperties {
     public void setWorkerCommand(List<String> workerCommand) { this.workerCommand = workerCommand == null ? List.of() : List.copyOf(workerCommand); }
     public String getProfile() { return profile; }
     public void setProfile(String profile) {
-        if (profile == null || !profile.matches("[A-Za-z0-9_.-]{1,128}")) {
-            throw new IllegalArgumentException("profile must be a safe value");
+        if (profile == null || !("py311-cpu".equals(profile) || "py311-mps-yolo-pose".equals(profile))) {
+            throw new IllegalArgumentException("unsupported vision worker profile");
         }
         this.profile = profile;
     }

@@ -3,6 +3,7 @@ package io.github.lunasaw.voglander.service.monitoring;
 import com.alibaba.fastjson2.JSON;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import io.github.lunasaw.voglander.common.enums.monitoring.MonitoringDataState;
+import io.github.lunasaw.voglander.common.anno.TechnicalScheduler;
 import io.github.lunasaw.voglander.manager.manager.AlarmManager;
 import io.github.lunasaw.voglander.manager.manager.DeviceChannelManager;
 import io.github.lunasaw.voglander.manager.manager.DeviceManager;
@@ -39,6 +40,7 @@ import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
 @Service
+@TechnicalScheduler(category = TechnicalScheduler.Category.MAINTENANCE)
 public class MonitoringServiceImpl implements MonitoringService {
     private static final long MAX_RETENTION_MS = 7L * 24 * 60 * 60 * 1000;
     private static final long DASHBOARD_CACHE_TTL_MS = 15_000L;
