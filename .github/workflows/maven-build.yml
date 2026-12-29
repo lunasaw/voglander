@@ -29,6 +29,9 @@ jobs:
         uses: actions/setup-java@v1
         with:
           java-version: 17
+      - name: Prepare the pinned SIP SDK for the package build
+        if: steps.scope.outputs.mode == 'full' || steps.scope.outputs.mode == 'focused' || steps.scope.outputs.mode == 'assets'
+        run: python3 -B scripts/backend-regression/prepare_sip.py
       - name: Restore the checksum-pinned ONVIF simulator
         if: steps.scope.outputs.mode == 'full'
         uses: actions/cache@v4

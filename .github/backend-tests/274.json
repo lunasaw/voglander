@@ -1,10 +1,16 @@
 {
   "files": [
+    "scripts/backend-regression/prepare_sip.py",
+    "scripts/backend-regression/test_issue_274.py",
     "voglander-web/src/test/java/io/github/lunasaw/voglander/architecture/BoundaryArchitectureTest.java",
     "voglander-web/src/test/java/io/github/lunasaw/voglander/architecture/TechnicalSchedulerArchitectureTest.java",
     "voglander-web/src/test/java/io/github/lunasaw/voglander/governance/ApiContractTest.java"
   ],
-  "reason": "复核 #274 的调度分类和运行时路由证据。对实际加载的 Web 产物检查编译边界和 API，覆盖监控维护调度及业务调度开关隔离。",
+  "reason": "复核 #274 的 SIP 依赖、调度分类和运行时路由证据。校验隔离的 SDK 来源和版本。对实际加载的 Web 产物检查编译边界和 API，覆盖监控维护调度及业务调度开关隔离。",
+  "assets": [
+    "SipSdk.test_pinned_build_and_isolated_repository",
+    "SipSdk.test_rejects_unexpected_revision_or_incompatible_version"
+  ],
   "tests": [
     "io.github.lunasaw.voglander.architecture.BoundaryArchitectureTest#compiledProductionBoundaries",
     "io.github.lunasaw.voglander.architecture.TechnicalSchedulerArchitectureTest#scheduledComponentsMustBeExplicitlyClassifiedOutsideBusinessTaskScope",

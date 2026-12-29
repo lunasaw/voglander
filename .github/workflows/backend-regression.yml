@@ -52,15 +52,24 @@ jobs:
         if: steps.scope.outputs.mode == 'policy'
         run: python3 -B scripts/backend-regression/test_scope.py -v
       - name: Select the runner's JDK 17
-        if: steps.scope.outputs.mode == 'full' || steps.scope.outputs.mode == 'focused'
+        if: steps.scope.outputs.mode != 'docs'
         run: |
           echo "JAVA_HOME=${JAVA_HOME_17_X64:?}" >> "$GITHUB_ENV"
           echo "$JAVA_HOME_17_X64/bin" >> "$GITHUB_PATH"
       - uses: actions/cache@v4
         if: steps.scope.outputs.mode == 'full' || steps.scope.outputs.mode == 'focused'
         with:
-          path: ~/.m2/repository
-          key: maven17-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pom.xml', 'voglander-*/pom.xml') }}
+          path: ${{ runner.temp }}/voglander-maven
+          key: maven17-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pom.xml', 'voglander-*/pom.xml', 'scripts/backend-regression/prepare_sip.py') }}
+      - name: Prepare the pinned SIP SDK for Maven and governance probes
+        if: steps.scope.outputs.mode != 'docs'
+        env:
+          MODE: ${{ steps.scope.outputs.mode }}
+        run: |
+          if [[ "$MODE" = full || "$MODE" = focused ]] ||
+             ! git diff --quiet "$GOV_BASE" HEAD -- scripts/governance '*.java' '*.xml' '*.sql' '*.yaml' '*.yml' '*.properties' '*.class'; then
+            python3 -B scripts/backend-regression/prepare_sip.py
+          fi
       - name: Run only declared methods and verify fresh reports
         if: steps.scope.outputs.mode == 'focused' || steps.scope.outputs.mode == 'assets'
         run: python3 -B scripts/backend-regression/scope.py run
