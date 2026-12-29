@@ -48,7 +48,30 @@ import io.github.lunasaw.voglander.web.ApplicationWeb;
 @ActiveProfiles("test")
 @Import({TestRedisConfig.class, CacheTestConfig.class, BaseE2eTest.LoopbackSipClientTestConfig.class})
 @TestPropertySource(properties = {
-    "sse.type=local"
+    "sse.type=local",
+    "voglander.business-settings.sip-file=",
+    // Keep the protocol E2E context self-contained. Do not rely on profile
+    // resource ordering for the process-wide SIP listener properties.
+    "sip.enable=true",
+    "sip.enable-log=true",
+    "sip.server.enabled=true",
+    "sip.server.ip=127.0.0.1",
+    "sip.server.listen-ip=127.0.0.1",
+    "sip.server.port=5060",
+    "sip.server.domain=34020000002000000001",
+    "sip.server.server-id=34020000002000000001",
+    "sip.server.server-name=GB28181-Server",
+    "sip.server.enable-udp=true",
+    "sip.server.enable-tcp=true",
+    "sip.client.enabled=true",
+    "sip.client.client-id=34020000001320000001",
+    "sip.client.client-name=GB28181-Client",
+    "sip.client.domain=127.0.0.1",
+    "sip.client.listen-ip=127.0.0.1",
+    "sip.client.port=5061",
+    "sip.client.realm=34020000",
+    "sip.client.password=123456",
+    "sip.client.transport=UDP"
 })
 public abstract class BaseE2eTest {
 
