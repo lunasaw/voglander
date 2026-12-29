@@ -9,6 +9,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -56,6 +57,53 @@ class VisionPythonPluginExecutorTest {
         var result = executor.execute(CONTEXT, unknown, "img_1", grant(NOW.plusSeconds(20)), Map.of("command", "rm -rf"), Duration.ofSeconds(1));
         assertEquals(VisionStableErrorCode.VISION_PLUGIN_PIN_INVALID, result.errorCode());
         assertEquals(0, transport.calls);
+    }
+
+    @Test
+    void rejectsTaskOverridesWithValidPinAndNonNumericThresholdsBeforeWorker() {
+        var transport = new FakeTransport(PythonWorkerTransport.PythonWorkerResponse.success(Map.of()));
+        var executor = executor(transport);
+        var grant = grant(NOW.plusSeconds(20));
+        for (String field : List.of("plugin", "profile", "modelAsset", "input", "readGrant", "source",
+            "orchestration", "fencingToken", "deadlineAt", "command", "secret", "path")) {
+            var result = executor.execute(CONTEXT, PIN, "img_1", grant,
+                Map.of("confidenceMin", 0.4, field, "untrusted"), Duration.ofSeconds(1));
+            assertEquals(VisionStableErrorCode.VISION_PLUGIN_INPUT_INVALID, result.errorCode(), field);
+        }
+        for (Object threshold : List.of("0.65", false, -0.01, 1.01, Double.NaN, Double.POSITIVE_INFINITY)) {
+            var result = executor.execute(CONTEXT, PIN, "img_1", grant,
+                Map.of("confidenceMin", threshold), Duration.ofSeconds(1));
+            assertEquals(VisionStableErrorCode.VISION_PLUGIN_INPUT_INVALID, result.errorCode());
+        }
+        var otherModel = new PythonWorkerTransport.PluginPin(PIN.pluginId(), PIN.pluginInstanceId(), PIN.version(),
+            PIN.bundleSha256(), PIN.profile(), PIN.modelAssetId(), "f".repeat(64));
+        var mismatch = executor.execute(CONTEXT, otherModel, "img_1", grant, Map.of(), Duration.ofSeconds(1));
+        assertEquals(VisionStableErrorCode.VISION_PLUGIN_PIN_INVALID, mismatch.errorCode());
+        assertEquals(0, transport.calls);
+    }
+
+    @Test
+    void mapsFailuresToStableCodesAndReleasesFrameForRetry() {
+        var expected = Map.of(
+            "GRANT_EXPIRED", VisionStableErrorCode.VISION_GRANT_EXPIRED,
+            "ASSET_NOT_READY", VisionStableErrorCode.VISION_ASSET_NOT_READY,
+            "ASSET_READ_FAILED", VisionStableErrorCode.VISION_ASSET_READ_FAILED,
+            "OUTPUT_INVALID", VisionStableErrorCode.VISION_PLUGIN_OUTPUT_INVALID,
+            "TIMEOUT", VisionStableErrorCode.VISION_PYTHON_WORKER_TIMEOUT,
+            "PROTOCOL_INVALID", VisionStableErrorCode.VISION_PYTHON_PROTOCOL_INVALID,
+            "PLUGIN_PIN_INVALID", VisionStableErrorCode.VISION_PLUGIN_PIN_INVALID,
+            "INFERENCE_FAILED", VisionStableErrorCode.VISION_PYTHON_WORKER_UNAVAILABLE);
+        expected.forEach((code, stable) -> {
+            var transport = new FakeTransport(PythonWorkerTransport.PythonWorkerResponse.failure(code, "/private/secret"));
+            var executor = executor(transport);
+            for (int attempt = 0; attempt < 2; attempt++) {
+                var result = executor.execute(CONTEXT, PIN, "img_1", grant(NOW.plusSeconds(20)), Map.of(), Duration.ofSeconds(1));
+                assertEquals(stable, result.errorCode());
+                assertEquals(stable.name(), result.diagnostic());
+                assertTrue(result.output().isEmpty());
+            }
+            assertEquals(2, transport.calls);
+        });
     }
 
     private static VisionPythonPluginExecutor executor(FakeTransport transport) {
