@@ -6,7 +6,9 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -19,16 +21,31 @@ import org.springframework.stereotype.Service;
 public final class LocalPythonRuntimeSupervisor implements PythonRuntimeSupervisor {
     private final VisionPythonRuntimeProperties properties;
     private final Object lock = new Object();
+    private final Clock clock;
+    private final PythonWorkerRestartBudget restartBudget;
     private Process process;
     private PythonWorkerTransport.PluginPin activePlugin;
 
-    public LocalPythonRuntimeSupervisor(VisionPythonRuntimeProperties properties) { this.properties = Objects.requireNonNull(properties); }
+    public LocalPythonRuntimeSupervisor(VisionPythonRuntimeProperties properties) {
+        this(properties, Clock.systemUTC());
+    }
+
+    LocalPythonRuntimeSupervisor(VisionPythonRuntimeProperties properties, Clock clock) {
+        this.properties = Objects.requireNonNull(properties);
+        this.clock = Objects.requireNonNull(clock, "clock");
+        this.restartBudget = new PythonWorkerRestartBudget(properties.getMaxRestartsPerMinute());
+    }
 
     @Override
     public void start(PythonWorkerTransport.PluginPin plugin) {
         Objects.requireNonNull(plugin);
         synchronized (lock) {
             if (process != null && process.isAlive() && samePlugin(activePlugin, plugin)) return;
+            boolean restart = process != null || activePlugin != null;
+            PythonWorkerTransport.PluginPin restartOwner = activePlugin == null ? plugin : activePlugin;
+            if (restart && !restartBudget.tryAcquire(restartKey(restartOwner), clock.instant())) {
+                throw new IllegalStateException("Python worker restart rate exceeded");
+            }
             if (process != null) stop(plugin);
             if (!"uds".equals(properties.getTransport()) || properties.getSocket().isBlank()
                 || properties.getWorkerCommand().isEmpty() && properties.getWorkerScript().isBlank()) {
@@ -110,5 +127,10 @@ public final class LocalPythonRuntimeSupervisor implements PythonRuntimeSupervis
             && left.pluginInstanceId().equals(right.pluginInstanceId()) && left.version().equals(right.version())
             && left.bundleSha256().equals(right.bundleSha256()) && left.profile().equals(right.profile())
             && left.modelAssetId().equals(right.modelAssetId()) && left.modelAssetSha256().equals(right.modelAssetSha256());
+    }
+
+    private static String restartKey(PythonWorkerTransport.PluginPin plugin) {
+        return plugin.pluginId() + "|" + plugin.pluginInstanceId() + "|" + plugin.version()
+            + "|" + plugin.bundleSha256() + "|" + plugin.profile();
     }
 }

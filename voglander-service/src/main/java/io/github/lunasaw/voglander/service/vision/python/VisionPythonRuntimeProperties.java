@@ -40,5 +40,8 @@ public class VisionPythonRuntimeProperties {
     public int getMaxImageBytes() { return maxImageBytes; }
     public void setMaxImageBytes(int maxImageBytes) { this.maxImageBytes = maxImageBytes; }
     public int getMaxRestartsPerMinute() { return maxRestartsPerMinute; }
-    public void setMaxRestartsPerMinute(int maxRestartsPerMinute) { this.maxRestartsPerMinute = maxRestartsPerMinute; }
+    public void setMaxRestartsPerMinute(int maxRestartsPerMinute) {
+        if (maxRestartsPerMinute <= 0) throw new IllegalArgumentException("maxRestartsPerMinute must be positive");
+        this.maxRestartsPerMinute = maxRestartsPerMinute;
+    }
 }
