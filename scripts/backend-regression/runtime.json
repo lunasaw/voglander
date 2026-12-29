@@ -571,6 +571,10 @@
       "backend",
       "default-backend"
     ],
+    "GET /business-settings/embedded-zlm": [
+      "backend",
+      "default-backend"
+    ],
     "GET /business-settings/gb28181-sip": [
       "backend",
       "default-backend"
@@ -1686,6 +1690,10 @@
       "default-backend"
     ],
     "PUT /business-settings/amap/route": [
+      "backend",
+      "default-backend"
+    ],
+    "PUT /business-settings/embedded-zlm": [
       "backend",
       "default-backend"
     ],

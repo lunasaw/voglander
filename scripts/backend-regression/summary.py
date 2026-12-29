@@ -8,6 +8,7 @@ import sys
 import time
 import xml.etree.ElementTree as ET
 
+from inventory import reviewed_inventory
 from runner.kits.core.route_evidence import EXPORT_ROUTES, core_routes
 
 
@@ -123,9 +124,9 @@ def verify_routes(out, runtime, probes, revision, digest, snapshot):
         if not rows or any(not value['steps'] or value['failedSteps'] for value in rows.values()):
             raise ValueError('Extension route evidence incomplete or failed')
         extension_routes.update(rows)
-    expected = json.loads((ROOT / 'voglander-web/src/test/resources/runtime-routes-v1.json').read_bytes())
-    if (len(runtime) != 440 or inventory.get('distinct') != 440
-            or len(probes) != 31 or probes != expected['routes']
+    registered, expected = reviewed_inventory()
+    if (runtime != registered['routes'].keys() or inventory.get('distinct') != len(runtime)
+            or probes != expected['routes']
             or not optional or not extension_routes
             or not (set(probes) | optional | extension_routes | EXPORT_ROUTES) <= runtime
             or extension_routes & (set(probes) | EXPORT_ROUTES)):
