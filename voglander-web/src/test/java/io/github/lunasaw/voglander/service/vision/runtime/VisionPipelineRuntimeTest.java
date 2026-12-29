@@ -16,6 +16,8 @@ import io.github.lunasaw.voglander.client.vision.VisionNodeExecutor;
 import io.github.lunasaw.voglander.service.task.LongTaskHandlerRegistry;
 import io.github.lunasaw.voglander.manager.domaon.dto.DeviceDTO;
 import io.github.lunasaw.voglander.manager.domaon.dto.DeviceChannelDTO;
+import io.github.lunasaw.voglander.manager.domaon.dto.task.BizTaskExecutionDTO;
+import io.github.lunasaw.voglander.manager.manager.BizTaskCompletionManager;
 import io.github.lunasaw.voglander.manager.manager.DeviceManager;
 import io.github.lunasaw.voglander.manager.manager.DeviceChannelManager;
 import io.github.lunasaw.voglander.manager.manager.UserManager;
@@ -58,6 +60,7 @@ class VisionPipelineRuntimeTest extends BaseTest {
     @Autowired private VisionPipelineExecutionManager executions;
     @Autowired private VisionPipelineStateManager states;
     @Autowired private BizTaskExecutionMapper claims;
+    @Autowired private BizTaskCompletionManager completions;
     @MockitoBean private UserManager users;
     @MockitoBean private DeviceManager devices;
     @MockitoBean private DeviceChannelManager channels;
@@ -214,6 +217,55 @@ class VisionPipelineRuntimeTest extends BaseTest {
             JOIN tb_vision_asset_retention_request r ON e.event_id=r.event_id AND r.asset_id='asset_three'
             WHERE e.task_id=?
             """, Integer.class, first.taskId()));
+    }
+
+    @Test
+    void cancellingAnInFlightInferenceRetiresOnlyItsRecoverableCheckpoint() {
+        var active = claim();
+        var session = executions.start(active);
+        asset(active, "inflight");
+        executions.ready(active, "inflight", "asset", "asset_inflight", session.binding().planSha());
+        cancel(active);
+        assertEquals(1, jdbc.queryForObject("""
+            SELECT count(*) FROM tb_vision_pipeline_checkpoint c
+            JOIN tb_biz_task_execution e ON c.execution_id=e.execution_id
+            WHERE c.task_id=? AND c.checkpoint_status='CANCELLED' AND c.image_asset_id IS NULL
+                AND c.completed_node_id IS NULL AND c.input_sha256 IS NULL AND e.state='CANCELLED'
+                AND e.claim_token IS NULL AND e.lease_until IS NULL
+            """, Integer.class, active.taskId()));
+        assertEquals(1, jdbc.queryForObject("""
+            SELECT count(*) FROM tb_image_asset WHERE asset_id='asset_inflight' AND retention_policy='FRAME'
+            """, Integer.class));
+        assertThrows(VisionPipelineExecutionManager.LostClaim.class,
+            () -> executions.finish(active, "inflight", null, false));
+    }
+
+    @Test
+    void cancellationBetweenFramesKeepsTheCommittedCheckpoint() {
+        var active = claim();
+        var session = executions.start(active);
+        asset(active, "done");
+        executions.ready(active, "done", "asset", "asset_done", session.binding().planSha());
+        assertEquals(VisionStateMutationResult.Status.BASELINED, apply(active, "done", true, 0).status());
+        executions.finish(active, "done", null, false);
+        cancel(active);
+        assertEquals(1, jdbc.queryForObject("""
+            SELECT count(*) FROM tb_vision_pipeline_checkpoint WHERE task_id=?
+                AND checkpoint_status='COMPLETED' AND image_asset_id='asset_done'
+            """, Integer.class, active.taskId()));
+        assertEquals(1L, states.current(active.taskId(), "publishEvent", "personPresence").version());
+    }
+
+    private void cancel(Claim active) {
+        assertEquals(1, jdbc.update("UPDATE tb_biz_task SET state='CANCELLING' WHERE task_id=?", active.taskId()));
+        var command = new BizTaskExecutionDTO();
+        command.setExecutionId(active.executionId());
+        command.setTaskId(active.taskId());
+        command.setClaimToken(active.token());
+        command.setAttemptCount(active.attempt());
+        command.setScheduleVersion(Math.toIntExact(active.scheduleVersion()));
+        var result = completions.completeCancellableCancellation(command, "worker1", LocalDateTime.now());
+        assertEquals("CANCELLED", result.getState());
     }
 
     private Claim claim() {

@@ -36,6 +36,7 @@ import io.github.lunasaw.voglander.repository.entity.BizTaskDO;
 import io.github.lunasaw.voglander.repository.entity.BizTaskExecutionDO;
 import io.github.lunasaw.voglander.repository.mapper.BizTaskExecutionMapper;
 import io.github.lunasaw.voglander.repository.mapper.BizTaskMapper;
+import io.github.lunasaw.voglander.repository.mapper.vision.VisionPipelineCheckpointMapper;
 
 /** Commits an execution outcome, parent aggregate and event together. */
 @Component
@@ -54,6 +55,9 @@ public class BizTaskCompletionManager {
 
     @Autowired
     private BizTaskExecutionMapper bizTaskExecutionMapper;
+
+    @Autowired
+    private VisionPipelineCheckpointMapper visionCheckpoints;
 
     @Autowired
     private BizTaskEventManager bizTaskEventManager;
@@ -307,6 +311,10 @@ public class BizTaskCompletionManager {
             ? bizTaskMapper.applyVisionCancellation(task.getTaskId(), task.getVersion(), execution.getExecutionId(), now, state)
             : bizTaskMapper.applyImageCancellation(task.getTaskId(), task.getVersion(), execution.getExecutionId(), now, state);
         if (cancelledTask != 1) throw stateConflict();
+        if (vision) {
+            // The frame asset retains its original TTL. Only the recovery pointer is owned by this execution.
+            visionCheckpoints.cancelPending(task.getTaskId(), execution.getExecutionId(), execution.getAttemptCount(), now);
+        }
 
         var event = new BizTaskEventDTO();
         event.setEventId(TaskConstant.EVENT_ID_PREFIX + UUID.randomUUID().toString().replace("-", ""));

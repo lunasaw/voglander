@@ -324,7 +324,10 @@ class VisionMpsChainTest {
         assertFalse(Files.exists(RUN.resolve("worker.sock")));
         assertEquals(1, db.queryForObject("""
             SELECT COUNT(*) FROM tb_vision_pipeline_task p JOIN tb_biz_task_execution e ON e.task_id=p.task_id
+            JOIN tb_vision_pipeline_checkpoint c ON c.execution_id=e.execution_id AND c.task_id=e.task_id
             WHERE p.task_id=? AND p.last_frame_seq=0 AND p.latest_asset_id=? AND e.state='CANCELLED'
+              AND c.checkpoint_status='CANCELLED' AND c.image_asset_id IS NULL AND c.input_sha256 IS NULL
+              AND c.completed_node_id IS NULL
               AND e.lease_until IS NULL AND e.claim_token IS NULL
             """, Integer.class, blocked, held.getString("asset")));
         assertEquals(0, db.queryForObject("SELECT COUNT(*) FROM tb_vision_pipeline_state WHERE task_id=?", Integer.class, blocked));
