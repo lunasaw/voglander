@@ -23,6 +23,7 @@ export PERSON_JPEG="$("$PYTHON" -c 'import sysconfig; from pathlib import Path; 
 export ABSENT_JPEG="$EVIDENCE/coffee.jpg"
 ffmpeg -nostdin -loglevel error -i /path/to/skimage/data/coffee.png -frames:v 1 -q:v 2 "$ABSENT_JPEG"
 "$PYTHON" -B scripts/vision-mps-chain/run.py --model "$MODEL" --device-script "$DEVICE"
+"$PYTHON" -B scripts/vision-mps-chain/run.py --model "$MODEL" --device-script "$DEVICE" --scheduled
 ```
 
 脚本创建私有临时目录，启动专用回环 Redis 和设备进程，使用临时 SQLite、短路径 UDS 和复制的 Python 解释器。私有环境中的 `observe.py` 记录成功推理时的模型、张量和输出信息，仅在故障用例中延迟一次回包。运行结束后关停这些进程，保留 `maven.log`、`surefire.xml`、`chain.db`、`images` 和 `mps.jsonl`。这些材料可能包含现场图片，仅在本机保管。
@@ -42,6 +43,16 @@ ffmpeg -nostdin -loglevel error -i /path/to/skimage/data/coffee.png -frames:v 1 
 - 前七帧复用同一个进程和模型。检查权重和 predictor 为 `mps`、显存分配大于零和 `PYTORCH_ENABLE_MPS_FALLBACK=0`。伪造输出、损坏帧、过期授权或协议失败不能充当无人样本。
 - 第八次推理得到真实结果后，测试环境会将回包延迟 60 秒。此时请求取消，须在 12 秒内释放租约、结束旧进程并移除其 socket，且不写入人员状态、进度或事件。取消事务将未完成的检查点改为 `CANCELLED` 并清除恢复信息，普通截图沿用原有 TTL。已完成的检查点保持原样。第九次推理由新进程在 MPS 上完成，首次基线不产生事件。共记录九次推理，其中八帧提交，事件总数仍为两条。
 - 默认没有外部接收方，Outbox 保持 `PENDING`。部署方可提供唯一的 `TrustedVisionEventSink`，按 `transitionKey` 去重后确认。投递超时或失败最多尝试三次，死信可经内部 `retryDeadLetter` 重置。证据保留和普通帧清理独立执行。
+
+### 自动调度复验
+
+第二条命令运行独立的 `VisionScheduledMpsChainTest`。保留 Spring 定时器，测试线程只创建任务、观察结果和操作权限。复核已注册的 `BusinessTaskRuntime.tick` 在任务创建后确实执行，且未抛出异常。两次运行各自建立临时数据库与设备，按顺序执行。
+
+- 前五帧的状态和事件数量与上表一致。测试用本机 `TrustedVisionEventSink` 首次拒收，后台投递器重试。两次变化最终分别尝试 2 次、1 次，均为 `DELIVERED`。第 3、5 帧保留请求成功，资产变为无过期时间的 `EVENT_EVIDENCE`。另三张处理帧仍有 TTL。
+- 第 6、7 次推理验证无限任务暂停、恢复和取消。第 8 次完成后暂停新任务再撤销直播权限，任务须进入 `BLOCKED`，保留已完成检查点，拒绝创建新任务。
+- 恢复权限后，第 9 次推理建立有人基线。第 10 次使用无人素材，等待真实 MPS 预测已完成、回包仍被延迟的标记后再撤权。租约应释放，旧进程应退出，未完成检查点的恢复引用应清空。状态仍为有人，不追加变化事件。再次授权后，第 11 次由新进程建立无人基线。
+
+若工作进程已经失租，即使恢复扫描尚未更换令牌，也不能推进进度或把任务置为最终失败。恢复扫描依剩余次数及截止时间决定是否重试。此场景由 `VisionExpiredClaimTest` 在真实 SQLite 事务中验证。并发采样干扰进度写入的回归见 `TaskProgressWalContentionTest`。
 
 ## 正式运行配置
 

@@ -26,8 +26,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-CLASS = "io.github.lunasaw.voglander.service.task.VisionMpsChainTest"
-METHOD = "continuousPresenceOnMps"
+TEST_PACKAGE = "io.github.lunasaw.voglander.service.task"
 MODEL_SHA = "eb3bb8268828aeaf515cec23a4bfafd793944a86fe9af94ba7823609c14522a9"
 
 
@@ -98,7 +97,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--device-script", type=Path, required=True)
     parser.add_argument("--model", type=Path, required=True)
+    parser.add_argument("--scheduled", action="store_true",
+                        help="let Spring drive scans, evidence and redelivery, then revoke active grants")
     args = parser.parse_args()
+    if args.scheduled:
+        test_class, method = f"{TEST_PACKAGE}.VisionScheduledMpsChainTest", "observeScheduledDispatch"
+    else:
+        test_class, method = f"{TEST_PACKAGE}.VisionMpsChainTest", "continuousPresenceOnMps"
     # Path.absolute() keeps ".." components. Normalize relative CLI paths without
     # resolving symlinks, which must remain visible to the trusted catalog.
     model = Path(os.path.abspath(args.model.expanduser()))
@@ -126,7 +131,7 @@ def main():
         os.environ["CHAIN_REDIS_PID"] = str(redis_pid)
         started = time.time_ns()
         command = ["mvn", "-o", "-B", "-pl", "voglander-web", "-am", "-Dmaven.compiler.release=17",
-                   f"-Duser.home={run}", f"-Dtest={CLASS}#{METHOD}", "-Dsurefire.failIfNoSpecifiedTests=false", "test"]
+                   f"-Duser.home={run}", f"-Dtest={test_class}#{method}", "-Dsurefire.failIfNoSpecifiedTests=false", "test"]
         # Isolate application logs and settings while keeping offline Maven's configured cache.
         settings = Path.home() / ".m2/settings.xml"
         if settings.is_file():
@@ -135,16 +140,16 @@ def main():
             command.append(f"-Dmaven.repo.local={Path.home() / '.m2/repository'}")
         with (run / "maven.log").open("w") as log:
             subprocess.run(command, cwd=ROOT, stdout=log, stderr=log, check=True, timeout=420)
-        reports = [p for p in (ROOT / "voglander-web/target").rglob(f"TEST-{CLASS}.xml")
+        reports = [p for p in (ROOT / "voglander-web/target").rglob(f"TEST-{test_class}.xml")
                    if p.stat().st_mtime_ns >= started]
         if len(reports) != 1:
             raise RuntimeError("expected one fresh Surefire report")
         suite = ET.parse(reports[0]).getroot()
-        if ([case.get("name") for case in suite.findall("testcase")] != [METHOD]
+        if ([(case.get("classname"), case.get("name")) for case in suite.findall("testcase")] != [(test_class, method)]
                 or any(suite.get(k) != "0" for k in ("skipped", "errors", "failures"))):
             raise RuntimeError("targeted test missing, skipped or failed")
         shutil.copyfile(reports[0], run / "surefire.xml")
-    print("PASS", CLASS, METHOD)
+    print("PASS", test_class, method)
 
 
 if __name__ == "__main__":
