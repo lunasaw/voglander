@@ -183,6 +183,7 @@ class VisionMpsChainTest {
         executeAndObserve();
         verifyResult(release.releaseId(), release.planSha256());
         verifyUnboundedControls(release.releaseId(), device);
+        verifyCancellationDuringReply(release.releaseId(), device);
     }
 
     private void registerSource(JSONObject device) {
@@ -298,6 +299,57 @@ class VisionMpsChainTest {
                 tasks.cancel(command(id, "CANCEL"));
             }
         }
+    }
+
+    private void verifyCancellationDuringReply(String release, JSONObject device) throws Exception {
+        var request = new VisionPipelineTaskService.Request(release, device.getString("deviceId"),
+            device.getString("channelId"), 5, 900, 1);
+        String blocked = pipelines.create(ACTOR, "mps-held-reply", request);
+        Files.createFile(RUN.resolve("hold-next-reply"));
+        runtime.tick();
+        // This marker is created by the private profiler only after a real MPS prediction.
+        await().atMost(Duration.ofSeconds(45)).until(() -> Files.exists(RUN.resolve("reply-held")));
+        var telemetry = Files.readAllLines(RUN.resolve("mps.jsonl")).stream().map(JSON::parseObject).toList();
+        assertEquals(EXPECTED.size() + 3, telemetry.size());
+        var held = telemetry.get(telemetry.size() - 1);
+        assertEquals(telemetry.get(0).getLong("pid"), held.getLong("pid"));
+        assertEquals("mps", held.getString("predictor"));
+        assertEquals("mps", held.getString("weights"));
+        assertTrue(held.getBooleanValue("present"));
+        var oldWorker = ProcessHandle.of(held.getLongValue("pid")).orElseThrow();
+        assertTrue(oldWorker.isAlive());
+        assertEquals("CANCELLING", tasks.cancel(command(blocked, "CANCEL")).getState());
+        await().atMost(Duration.ofSeconds(12)).until(() -> "CANCELLED".equals(tasks.getForExecution(blocked).getState()));
+        assertFalse(oldWorker.isAlive());
+        assertFalse(Files.exists(RUN.resolve("worker.sock")));
+        assertEquals(1, db.queryForObject("""
+            SELECT COUNT(*) FROM tb_vision_pipeline_task p JOIN tb_biz_task_execution e ON e.task_id=p.task_id
+            WHERE p.task_id=? AND p.last_frame_seq=0 AND p.latest_asset_id=? AND e.state='CANCELLED'
+              AND e.lease_until IS NULL AND e.claim_token IS NULL
+            """, Integer.class, blocked, held.getString("asset")));
+        assertEquals(0, db.queryForObject("SELECT COUNT(*) FROM tb_vision_pipeline_state WHERE task_id=?", Integer.class, blocked));
+        assertEquals(0, db.queryForObject("SELECT COUNT(*) FROM tb_vision_plugin_event WHERE task_id=?", Integer.class, blocked));
+
+        String next = pipelines.create(ACTOR, "mps-after-cancel", request);
+        runtime.tick();
+        await().atMost(Duration.ofSeconds(60)).until(() -> "COMPLETED".equals(tasks.getForExecution(next).getState()));
+        var replies = Files.readAllLines(RUN.resolve("mps.jsonl")).stream().map(JSON::parseObject).toList();
+        assertEquals(telemetry.size() + 1, replies.size());
+        var replacement = replies.get(replies.size() - 1);
+        assertNotEquals(held.getLong("pid"), replacement.getLong("pid"));
+        assertEquals("mps", replacement.getString("weights"));
+        assertEquals("mps", replacement.getString("predictor"));
+        assertEquals("0", replacement.getString("fallback"));
+        assertTrue(replacement.getLongValue("mpsBytes") > 0);
+        assertTrue(replacement.getBooleanValue("present"));
+        assertEquals(1, db.queryForObject("""
+            SELECT COUNT(*) FROM tb_vision_pipeline_task p JOIN tb_vision_pipeline_state s ON s.task_id=p.task_id
+            WHERE p.task_id=? AND p.last_frame_seq=1 AND p.runtime_health='HEALTHY'
+              AND p.latest_asset_id=? AND s.version=1 AND s.value_json='true'
+            """, Integer.class, next, replacement.getString("asset")));
+        assertEquals(2, db.queryForObject("SELECT COUNT(*) FROM tb_vision_plugin_event_outbox", Integer.class));
+        assertEquals(1, registry.getRef(streamId));
+        System.out.println("Held MPS reply: cancelled with no state or event, old PID reaped, new MPS worker succeeded");
     }
 
     private void afterFrame(int n) throws Exception {

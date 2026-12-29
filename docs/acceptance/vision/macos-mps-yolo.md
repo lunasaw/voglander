@@ -25,7 +25,7 @@ ffmpeg -nostdin -loglevel error -i /path/to/skimage/data/coffee.png -frames:v 1 
 "$PYTHON" -B scripts/vision-mps-chain/run.py --model "$MODEL" --device-script "$DEVICE"
 ```
 
-脚本创建私有临时目录，启动专用回环 Redis 和设备进程，使用临时 SQLite、短路径 UDS 和复制的 Python 解释器。私有环境中的 `observe.py` 只读取成功返回时的模型、张量和输出信息。运行结束后关停这些进程，保留 `maven.log`、`surefire.xml`、`chain.db`、`images` 和 `mps.jsonl`。这些材料可能包含现场图片，仅在本机保管。
+脚本创建私有临时目录，启动专用回环 Redis 和设备进程，使用临时 SQLite、短路径 UDS 和复制的 Python 解释器。私有环境中的 `observe.py` 记录成功推理时的模型、张量和输出信息，仅在故障用例中延迟一次回包。运行结束后关停这些进程，保留 `maven.log`、`surefire.xml`、`chain.db`、`images` 和 `mps.jsonl`。这些材料可能包含现场图片，仅在本机保管。
 
 ## 验收判据
 
@@ -39,7 +39,8 @@ ffmpeg -nostdin -loglevel error -i /path/to/skimage/data/coffee.png -frames:v 1 
 
 - 五帧任务按 25 秒采样，给素材切换和实际截图验证留出时间。逐帧检查 RGB、文件摘要、777 秒自定义 TTL、最新帧、已提交检查点和状态。仅第 3 和第 5 帧产生事件、Outbox 和证据保留请求。
 - 持续任务使用默认 5 秒采样、900 秒 TTL、`maxFrames=0`。暂停超过一个采样周期仍持有租约，恢复时保持既有状态，取消后清空领取令牌和租约。共两帧，不产生新事件。
-- 七帧复用同一个进程和模型。检查权重和 predictor 为 `mps`、显存分配大于零和 `PYTORCH_ENABLE_MPS_FALLBACK=0`。伪造输出、损坏帧、过期授权或协议失败不能充当无人样本。
+- 前七帧复用同一个进程和模型。检查权重和 predictor 为 `mps`、显存分配大于零和 `PYTORCH_ENABLE_MPS_FALLBACK=0`。伪造输出、损坏帧、过期授权或协议失败不能充当无人样本。
+- 第八次推理得到真实结果后，测试环境会将回包延迟 60 秒。此时请求取消，须在 12 秒内释放租约、结束旧进程并移除其 socket，且不写入人员状态、进度或事件。第九次推理由新进程在 MPS 上完成，首次基线不产生事件。共记录九次推理，其中八帧提交，事件总数仍为两条。
 - 默认没有外部接收方，Outbox 保持 `PENDING`。部署方可提供唯一的 `TrustedVisionEventSink`，按 `transitionKey` 去重后确认。投递超时或失败最多尝试三次，死信可经内部 `retryDeadLetter` 重置。证据保留和普通帧清理独立执行。
 
 ## 正式运行配置
@@ -90,4 +91,4 @@ voglander:
 
 本机 worker 同时只执行一次模型推理。等待使用模型或等待 UDS 应答时，任务线程每约 200 毫秒检查取消请求，按当前任务租约的刷新周期续租。排队任务退出不影响正在推理的任务。已发送的推理被取消或超时时，执行器会在交给下一个任务前关闭原进程。后续启动仍计入同一个重启预算。暂停允许在途帧完成。
 
-七帧实测覆盖正常推理、暂停、恢复和帧间取消。推理阻塞时的回收、重启限额和迟到结果分别由 `VisionWorkerCancellationTest`、`LocalPythonRuntimeSupervisorTest` 和 `VisionPythonPluginExecutorTest` 验证。
+除真机链路外，推理阻塞时的回收、重启限额和迟到结果分别由 `VisionWorkerCancellationTest`、`LocalPythonRuntimeSupervisorTest` 和 `VisionPythonPluginExecutorTest` 验证。
