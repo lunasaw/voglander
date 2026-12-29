@@ -16,14 +16,23 @@ import java.util.HashSet;
 import static org.junit.jupiter.api.Assertions.*;
 
 class BoundaryArchitectureTest {
-    private static final Path ROOT = Path.of("").toAbsolutePath().getParent();
+    private static final Path ROOT = repositoryRoot();
     private static final Path REPORT = ROOT.resolve("voglander-web/target/architecture-scan.json");
 
+    private static Path repositoryRoot() {
+        Path current = Path.of("").toAbsolutePath();
+        return Files.isDirectory(current.resolve("voglander-web")) ? current : current.getParent();
+    }
+
     @Test
-    void compiledProductionBoundaries() throws IOException {
+    void compiledProductionBoundaries() throws Exception {
         BoundaryScan scan = new BoundaryScan();
         for (String module : BoundaryScan.MODULES) {
-            Path classes = ROOT.resolve("voglander-" + module + "/target/classes");
+            // Never inspect a stale sibling from a different embedded-zlm profile.
+            Path classes = module.equals("web")
+                ? Path.of(io.github.lunasaw.voglander.web.ApplicationWeb.class.getProtectionDomain()
+                    .getCodeSource().getLocation().toURI())
+                : ROOT.resolve("voglander-" + module + "/target/classes");
             Path source = ROOT.resolve("voglander-" + module + "/src/main/java");
             var uncompiled = new HashSet<Path>();
             try (var paths = Files.walk(source)) {
