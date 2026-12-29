@@ -470,6 +470,27 @@ class BizTaskWorkerTest {
         verifyNoInteractions(completionManager);
     }
 
+    @Test
+    void stalePipelineClaimLeavesTerminalDecisionToLeaseRecovery() throws Exception {
+        var claimed = stubSuccessfulClaim("bexec_stale_pipeline");
+        claimed.setMaxAttempts(3);
+        when(redisLockUtil.generateLockValue()).thenReturn("lock-stale_pipeline");
+        var task = task(claimed.getTaskId(), "VISION_PIPELINE", 1, "{}");
+        task.setTaskMode("ONCE");
+        when(bizTaskManager.getForExecution(claimed.getTaskId())).thenReturn(task);
+        when(handlerRegistry.require("VISION_PIPELINE", 1)).thenReturn(handler);
+        when(handler.taskType()).thenReturn("VISION_PIPELINE");
+        when(handler.execute(any(), any())).thenThrow(new IllegalStateException("expired lease"));
+        when(handler.classify(any(), any())).thenReturn(RetryDecision.permanent("VISION_FENCING_TOKEN_STALE", "stale"));
+
+        worker.execute(claimed.getExecutionId());
+
+        verify(handler).execute(any(), any());
+        verify(executionManager, never()).updateProgress(any());
+        verify(executionManager, never()).markRetryWait(any());
+        verifyNoInteractions(completionManager);
+    }
+
     private BizTaskExecutionDTO stubSuccessfulClaim(String executionId) {
         BizTaskExecutionDTO current = execution(executionId, "PENDING", 7);
         BizTaskExecutionDTO claimed = execution(executionId, "RUNNING", 8);

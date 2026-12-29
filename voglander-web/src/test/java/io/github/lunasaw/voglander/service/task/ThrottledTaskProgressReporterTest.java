@@ -1,12 +1,15 @@
 package io.github.lunasaw.voglander.service.task;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.sql.SQLException;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -17,7 +20,11 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.CannotAcquireLockException;
+import org.springframework.dao.DataIntegrityViolationException;
 
+import io.github.lunasaw.voglander.common.exception.ServiceException;
+import io.github.lunasaw.voglander.common.exception.ServiceExceptionEnum;
 import io.github.lunasaw.voglander.manager.domaon.dto.task.BizTaskProgressDTO;
 import io.github.lunasaw.voglander.manager.manager.BizTaskExecutionManager;
 
@@ -66,6 +73,42 @@ class ThrottledTaskProgressReporterTest {
         reporter.accept(terminal);
 
         verify(executionManager, times(2)).updateProgress(any());
+    }
+
+    @Test
+    void retryOnlyRolledBackProgressAndRememberItsRevisionAfterSuccess() {
+        var update = progress(2, 0, "vision frame 2", 2, NOW.plusSeconds(5));
+        var busy = new CannotAcquireLockException("write conflict", new SQLException("[SQLITE_BUSY_SNAPSHOT]", null, 517));
+        when(executionManager.updateProgress(update)).thenThrow(busy).thenReturn(true);
+
+        reporter.accept(update);
+        var terminal = progress(2, 0, "vision frame 2", 2, NOW.plusSeconds(6));
+        terminal.setForcePersist(true);
+        reporter.accept(terminal);
+
+        verify(executionManager, times(2)).updateProgress(update);
+        verify(executionManager, never()).updateProgress(terminal);
+    }
+
+    @Test
+    void staleClaimAfterBusyMustStopWithoutTryingToTakeOver() {
+        var update = progress(2, 0, "vision frame 2", 2, NOW.plusSeconds(5));
+        var busy = new CannotAcquireLockException("write conflict", new SQLException("[SQLITE_BUSY]", null, 5));
+        when(executionManager.updateProgress(update)).thenThrow(busy).thenReturn(false);
+
+        var rejected = assertThrows(ServiceException.class, () -> reporter.accept(update));
+        assertEquals(ServiceExceptionEnum.TASK_CLAIM_CONFLICT.getCode(), rejected.getCode());
+        verify(executionManager, times(2)).updateProgress(update);
+    }
+
+    @Test
+    void integrityFailureIsNotRetriedOrReportedAsClaimLoss() {
+        var update = progress(2, 0, "vision frame 2", 2, NOW.plusSeconds(5));
+        var invalid = new DataIntegrityViolationException("invalid progress");
+        when(executionManager.updateProgress(update)).thenThrow(invalid);
+
+        assertSame(invalid, assertThrows(DataIntegrityViolationException.class, () -> reporter.accept(update)));
+        verify(executionManager).updateProgress(update);
     }
 
     private BizTaskProgressDTO progress(long current, long total, String message, long revision,

@@ -35,8 +35,11 @@ public class VisionPipelineExecutionManager {
     @Transactional
     public boolean renew(String executionId, String token, LocalDateTime now, LocalDateTime until) {
         String taskId = tasks.pipelineForExecution(executionId, token, now);
-        return taskId != null && tasks.hasAccess(taskId)
-            && tasks.renew(taskId, executionId, token, now, until) == 1;
+        if (taskId == null || !tasks.hasAccess(taskId)) return false;
+        // The caller may have waited for a database writer after preparing the heartbeat.
+        LocalDateTime checkedAt = LocalDateTime.now();
+        if (now.isAfter(checkedAt)) checkedAt = now;
+        return until.isAfter(checkedAt) && tasks.renew(taskId, executionId, token, checkedAt, until) == 1;
     }
 
     public boolean accessRevoked(Claim claim) {

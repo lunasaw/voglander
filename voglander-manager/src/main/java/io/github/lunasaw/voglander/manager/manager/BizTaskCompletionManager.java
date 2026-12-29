@@ -78,6 +78,7 @@ public class BizTaskCompletionManager {
         BizTaskExecutionDO execution = requireRunningExecution(command);
         BizTaskDO task = requireTask(execution.getTaskId());
         Assert.isTrue(task.getTaskId().equals(command.getTaskId()), "完成命令任务与执行不匹配");
+        requireLivePipeline(task, execution, command.getFinishedAt());
 
         TaskCompletionParticipant completionParticipant = participant == null
             ? TaskCompletionParticipant.noop() : participant;
@@ -136,6 +137,7 @@ public class BizTaskCompletionManager {
         BizTaskExecutionDO execution = requireRunningExecution(command);
         BizTaskDO task = requireTask(execution.getTaskId());
         Assert.isTrue(task.getTaskId().equals(command.getTaskId()), "失败命令任务与执行不匹配");
+        requireLivePipeline(task, execution, command.getFinishedAt());
 
         int executionAffected = bizTaskExecutionMapper.markTerminal(execution.getExecutionId(),
             command.getClaimToken(), TaskExecutionStateEnum.FAILED.name(), command.getFinishedAt(), null, null,
@@ -379,6 +381,18 @@ public class BizTaskCompletionManager {
             "失败事件executionId不匹配");
         Assert.isTrue(TaskEventTypeEnum.FAILED.name().equals(failureEvent.getEventType()),
             "失败完成事件类型必须为FAILED");
+    }
+
+    // Reject an expired worker before invoking a completion participant. The conditional UPDATE
+    // checks the lease again, while the recovery scanner uses its own expired-lease predicate.
+    private void requireLivePipeline(BizTaskDO task, BizTaskExecutionDO execution, LocalDateTime finishedAt) {
+        if (!"VISION_PIPELINE".equals(task.getTaskType())) return;
+        if (execution.getLeaseUntil() == null || !execution.getLeaseUntil().isAfter(finishedAt)
+            || !execution.getLeaseUntil().isAfter(LocalDateTime.now())
+            || execution.getScheduleVersion() == null || !execution.getScheduleVersion().equals(task.getScheduleVersion())
+            || !(TaskStateEnum.RUNNING.name().equals(task.getState()) || TaskStateEnum.PAUSED.name().equals(task.getState()))) {
+            throw stateConflict();
+        }
     }
 
     private BizTaskExecutionDO requireRunningExecution(BizTaskExecutionDTO command) {

@@ -59,7 +59,8 @@ final class ThrottledTaskProgressReporter implements Consumer<BizTaskProgressDTO
         if (!shouldPersist(progress, forced)) {
             return;
         }
-        if (!executionManager.updateProgress(progress)) {
+        // Retry only a rolled-back progress transaction. A rejected claim must never be retried.
+        if (!TaskWriteContention.retry(() -> executionManager.updateProgress(progress))) {
             throw new ServiceException(ServiceExceptionEnum.TASK_CLAIM_CONFLICT)
                 .setDetailMessage("Progress update no longer owns the active claim");
         }

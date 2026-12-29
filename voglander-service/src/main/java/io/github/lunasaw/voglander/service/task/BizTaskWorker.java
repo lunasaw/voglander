@@ -21,6 +21,7 @@ import io.github.lunasaw.voglander.common.enums.task.TaskModeEnum;
 import io.github.lunasaw.voglander.common.enums.task.TaskEventTypeEnum;
 import io.github.lunasaw.voglander.common.enums.task.TaskExecutionStateEnum;
 import io.github.lunasaw.voglander.common.enums.task.TaskStateEnum;
+import io.github.lunasaw.voglander.common.enums.vision.VisionStableErrorCode;
 import io.github.lunasaw.voglander.common.exception.ServiceException;
 import io.github.lunasaw.voglander.common.exception.ServiceExceptionEnum;
 import io.github.lunasaw.voglander.manager.domaon.dto.task.BizTaskDTO;
@@ -203,6 +204,12 @@ final class BizTaskWorker implements BusinessTaskExecutionWorker {
             }
             TaskAttemptContext attemptContext = attemptContext(execution);
             RetryDecision decision = TaskRetryDecisionNormalizer.normalize(handler, exception, attemptContext);
+            if ("VISION_PIPELINE".equals(task.getTaskType())
+                && VisionStableErrorCode.VISION_FENCING_TOKEN_STALE.name().equals(decision.failureCode())) {
+                // This worker no longer owns any write, including progress and completion. Let
+                // the lease scanner decide whether to resume the saved frame on another attempt.
+                return;
+            }
             LocalDateTime retryAt = retryPlanner.nextAttemptTime(decision, attemptContext, LocalDateTime.now(clock));
             if (retryAt != null) {
                 boolean retryScheduled = TaskWriteContention.retry(() -> executionManager.markRetryWait(

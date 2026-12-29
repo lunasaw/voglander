@@ -1,11 +1,9 @@
 package io.github.lunasaw.voglander.manager.manager;
 
-import java.sql.SQLException;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.stream.Collectors;
 
-import org.springframework.dao.DataAccessException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,8 +25,8 @@ import io.github.lunasaw.voglander.manager.domaon.dto.task.BizTaskAccessScopeDTO
 import io.github.lunasaw.voglander.manager.domaon.dto.task.BizTaskExecutionDTO;
 import io.github.lunasaw.voglander.manager.domaon.dto.task.BizTaskExecutionQueryDTO;
 import io.github.lunasaw.voglander.manager.domaon.dto.task.BizTaskProgressDTO;
-import io.github.lunasaw.voglander.manager.service.BizTaskExecutionService;
 import io.github.lunasaw.voglander.manager.manager.vision.runtime.VisionPipelineExecutionManager;
+import io.github.lunasaw.voglander.manager.service.BizTaskExecutionService;
 import io.github.lunasaw.voglander.manager.service.BizTaskService;
 import io.github.lunasaw.voglander.repository.domain.task.BizTaskExecutionQueryCondition;
 import io.github.lunasaw.voglander.repository.entity.BizTaskDO;
@@ -187,36 +185,25 @@ public class BizTaskExecutionManager {
         Assert.isTrue(progress.getTotal() == 0 || progress.getCurrent() <= progress.getTotal(),
             "progress current不能超过total");
         Assert.isTrue(progress.getRevision() > 0, "progress revision必须为正数");
-        BizTaskExecutionDO execution = findInternal(progress.getExecutionId());
-        if (execution == null) {
+        // Start with the guarded write. A SELECT first could acquire a SQLite WAL snapshot that a
+        // concurrent scheduler commit invalidates before this execution can record its progress.
+        int updated = bizTaskExecutionMapper.updateProgress(progress.getExecutionId(), progress.getClaimToken(),
+            progress.getCurrent(), progress.getTotal(), progress.getMessage(), progress.getRevision(),
+            progress.getReportedAt(), progress.getTaskId());
+        if (updated != 1) {
+            BizTaskExecutionDO execution = findInternal(progress.getExecutionId());
+            Assert.isTrue(execution == null || progress.getTaskId().equals(execution.getTaskId()),
+                "progress taskId与execution不匹配");
             return false;
         }
-        Assert.isTrue(progress.getTaskId().equals(execution.getTaskId()), "progress taskId与execution不匹配");
-        BizTaskDO task = findTask(execution.getTaskId());
+        BizTaskDO task = findTask(progress.getTaskId());
         if (task == null) {
             throw new ServiceException(ServiceExceptionEnum.TASK_NOT_FOUND);
         }
-        boolean executionUpdated;
-        try {
-            executionUpdated = bizTaskExecutionMapper.updateProgress(progress.getExecutionId(), progress.getClaimToken(),
-                progress.getCurrent(), progress.getTotal(), progress.getMessage(), progress.getRevision(),
-                progress.getReportedAt()) == 1;
-        } catch (DataAccessException exception) {
-            if (isSqliteBusy(exception)) {
-                return false;
-            }
-            throw exception;
-        }
-        if (!executionUpdated || !isSingleExecutionMode(task)) {
-            if (executionUpdated) {
-                publishProgressEvent(task, progress);
-            }
-            return executionUpdated;
-        }
-        int taskUpdated = bizTaskMapper.mirrorExecutionProgress(task.getTaskId(), progress.getCurrent(),
-            progress.getTotal(), progress.getMessage(), progress.getRevision(), progress.getReportedAt());
-        if (taskUpdated != 1) {
-            throw stateConflict();
+        if (isSingleExecutionMode(task)) {
+            int mirrored = bizTaskMapper.mirrorExecutionProgress(task.getTaskId(), progress.getCurrent(),
+                progress.getTotal(), progress.getMessage(), progress.getRevision(), progress.getReportedAt());
+            if (mirrored != 1) throw stateConflict();
         }
         publishProgressEvent(task, progress);
         return true;
@@ -427,20 +414,5 @@ public class BizTaskExecutionManager {
 
     private Long toEpochMillis(LocalDateTime value) {
         return value == null ? null : value.atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli();
-    }
-
-    private boolean isSqliteBusy(DataAccessException exception) {
-        Throwable cause = exception;
-        while (cause != null) {
-            if (cause instanceof SQLException) {
-                SQLException sqlException = (SQLException)cause;
-                if (sqlException.getErrorCode() == 5 && sqlException.getMessage() != null
-                    && sqlException.getMessage().contains("SQLITE_BUSY")) {
-                    return true;
-                }
-            }
-            cause = cause.getCause();
-        }
-        return false;
     }
 }

@@ -277,9 +277,9 @@ final class DeviceExportStoreMock {
             row.setLeaseUntil(i.getArgument(3));
             return 1;
         });
-        when(attempts.updateProgress(any(), any(), anyLong(), anyLong(), any(), anyLong(), any())).thenAnswer(i -> {
+        when(attempts.updateProgress(any(), any(), anyLong(), anyLong(), any(), anyLong(), any(), any())).thenAnswer(i -> {
             BizTaskExecutionDO row = claimed(i);
-            if (row == null) return 0;
+            if (row == null || !row.getTaskId().equals(i.getArgument(7))) return 0;
             row.setProgressCurrent(i.getArgument(2));
             row.setProgressTotal(i.getArgument(3));
             row.setProgressMessage(i.getArgument(4));
