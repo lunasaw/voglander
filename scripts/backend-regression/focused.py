@@ -13,6 +13,11 @@ import unittest
 import xml.etree.ElementTree as ET
 
 REPORTS = Path('voglander-web/target/surefire-reports')
+# Keep the embedded binary checksum gate and put fresh reports where the
+# selectors and full-build verification both expect them.
+MAVEN_TEST = ('mvn', '-B', '-ntp', '-Pembedded-zlm', '-Dweb.build.directory=target',
+              '-pl', 'voglander-web', '-am',
+              '-Djacoco.skip=true', '-Dsurefire.failIfNoSpecifiedTests=false')
 # Surefire reports an ordinary @TempDir Path test as name(Path), without an
 # invocation index. Other parameter signatures still require a numbered case.
 CASE_NAME = re.compile(r'(\w+)(?:\(Path\)|(?:\([^()]*\))?\[(\d+)\])?')
@@ -192,9 +197,7 @@ def run(groups):
             raise ValueError('refusing stale Surefire reports')
         with fixture(kind) as (flags, environment), tempfile.TemporaryFile() as log:
             print(f'Running {kind}: {len(methods)} methods', flush=True)
-            command = ['mvn', '-B', '-ntp', '-pl', 'voglander-web', '-am',
-                       '-Djacoco.skip=true', '-Dsurefire.failIfNoSpecifiedTests=false',
-                       '-Dtest=' + ','.join(methods), *flags, 'test']
+            command = [*MAVEN_TEST, '-Dtest=' + ','.join(methods), *flags, 'test']
             try:
                 subprocess.run(command, env=os.environ | environment, check=True,
                                stdout=log, stderr=subprocess.STDOUT)
