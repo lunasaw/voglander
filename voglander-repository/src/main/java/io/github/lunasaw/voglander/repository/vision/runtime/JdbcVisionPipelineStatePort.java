@@ -4,6 +4,8 @@ import java.time.ZoneOffset;
 import java.util.UUID;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.dao.DataAccessException;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -20,10 +22,12 @@ import io.github.lunasaw.voglander.repository.mapper.vision.VisionPipelineStateM
 @ConditionalOnProperty(name = "voglander.vision.enabled", havingValue = "true")
 public class JdbcVisionPipelineStatePort implements VisionPipelineStatePort {
     private final VisionPipelineStateMapper mapper;
+    private final JdbcTemplate jdbc;
     private final VisionPipelineStateMachine machine = new VisionPipelineStateMachine();
 
-    public JdbcVisionPipelineStatePort(VisionPipelineStateMapper mapper) {
+    public JdbcVisionPipelineStatePort(VisionPipelineStateMapper mapper, JdbcTemplate jdbc) {
         this.mapper = mapper;
+        this.jdbc = jdbc;
     }
 
     @Override
@@ -34,13 +38,29 @@ public class JdbcVisionPipelineStatePort implements VisionPipelineStatePort {
 
     @Override
     @Transactional
-    public VisionStateMutationResult mutate(VisionStateMutationCommand command) {
+    public synchronized VisionStateMutationResult mutate(VisionStateMutationCommand command) {
         VisionPipelineStateDO row = mapper.selectByIdentity(command.taskId(), command.nodeId(), command.stateKey());
         VisionPipelineState before = row == null ? VisionPipelineState.unknown(command.taskId(), command.nodeId(), command.stateKey()) : toModel(row);
         // A state row is authoritative for the current fence. A missing row is created only by its first owner.
         if (row != null && command.fencingToken() < row.getFencingToken()) {
             return new VisionStateMutationResult(VisionStateMutationResult.Status.REJECTED, before, null,
                 io.github.lunasaw.voglander.common.enums.vision.VisionStableErrorCodeEnum.STALE_FENCING_TOKEN);
+        }
+        if (command.expectedVersion() >= 0 && command.expectedVersion() != before.version()) {
+            return new VisionStateMutationResult(VisionStateMutationResult.Status.REJECTED, before, null,
+                io.github.lunasaw.voglander.common.enums.vision.VisionStableErrorCodeEnum.STATE_VERSION_CONFLICT);
+        }
+        if (command.transitionKey() != null && !command.transitionKey().isBlank()) {
+            var existing = jdbc.query("SELECT transition_digest,event_id FROM tb_vision_pipeline_transition WHERE transition_key=?",
+                (rs, index) -> new String[] {rs.getString(1), rs.getString(2)}, command.transitionKey());
+            if (!existing.isEmpty()) {
+                var row0 = existing.get(0);
+                var code = row0[0].equals(command.transitionDigest())
+                    ? io.github.lunasaw.voglander.common.enums.vision.VisionStableErrorCodeEnum.TRANSITION_DUPLICATE
+                    : io.github.lunasaw.voglander.common.enums.vision.VisionStableErrorCodeEnum.TRANSITION_DIGEST_CONFLICT;
+                return new VisionStateMutationResult(code == io.github.lunasaw.voglander.common.enums.vision.VisionStableErrorCodeEnum.TRANSITION_DUPLICATE
+                    ? VisionStateMutationResult.Status.DUPLICATE : VisionStateMutationResult.Status.REJECTED, before, row0[1], code);
+            }
         }
         if (command.observed() == null) {
             return new VisionStateMutationResult(VisionStateMutationResult.Status.UNCHANGED, before, null,
@@ -50,8 +70,15 @@ public class JdbcVisionPipelineStatePort implements VisionPipelineStatePort {
         VisionStateMutationResult result = machine.apply(command.taskId(), command.nodeId(), command.stateKey(),
             command.observed(), before.version(), command.fencingToken(), command.transitionKey(),
             command.transitionDigest(), command.eventId(), command.observedAt());
-        if (!result.accepted() || result.status() == VisionStateMutationResult.Status.DUPLICATE
-            || result.status() == VisionStateMutationResult.Status.UNCHANGED) return result;
+        if (!result.accepted() || result.status() == VisionStateMutationResult.Status.DUPLICATE) return result;
+        if (result.status() == VisionStateMutationResult.Status.UNCHANGED) {
+            if (command.transitionKey() != null && !command.transitionKey().isBlank()) {
+                jdbc.update("INSERT INTO tb_vision_pipeline_transition(transition_key,transition_digest,event_id,task_id,fencing_token,created_at) VALUES(?,?,?,?,?,?)",
+                    command.transitionKey(), command.transitionDigest(), command.eventId(), command.taskId(),
+                    command.fencingToken(), command.observedAt().toString());
+            }
+            return result;
+        }
         VisionPipelineState next = result.state();
         VisionPipelineStateDO target = row == null ? new VisionPipelineStateDO() : row;
         target.setStateId(row == null ? UUID.randomUUID().toString() : row.getStateId());
@@ -65,6 +92,19 @@ public class JdbcVisionPipelineStatePort implements VisionPipelineStatePort {
         if (changed == 0) {
             return new VisionStateMutationResult(VisionStateMutationResult.Status.REJECTED, before, null,
                 io.github.lunasaw.voglander.common.enums.vision.VisionStableErrorCodeEnum.STATE_VERSION_CONFLICT);
+        }
+        if (command.transitionKey() != null && !command.transitionKey().isBlank()) {
+            try {
+                jdbc.update("INSERT INTO tb_vision_pipeline_transition(transition_key,transition_digest,event_id,task_id,fencing_token,created_at) VALUES(?,?,?,?,?,?)",
+                    command.transitionKey(), command.transitionDigest(), command.eventId(), command.taskId(),
+                    command.fencingToken(), command.observedAt().toString());
+            } catch (DataAccessException duplicate) {
+                var existing = jdbc.query("SELECT transition_digest,event_id FROM tb_vision_pipeline_transition WHERE transition_key=?",
+                    (rs, index) -> new String[] {rs.getString(1), rs.getString(2)}, command.transitionKey());
+                if (!existing.isEmpty() && !existing.get(0)[0].equals(command.transitionDigest())) {
+                    throw new IllegalStateException("transition digest conflict", duplicate);
+                }
+            }
         }
         return result;
     }
