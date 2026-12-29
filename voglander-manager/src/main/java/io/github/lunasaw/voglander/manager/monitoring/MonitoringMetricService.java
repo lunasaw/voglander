@@ -21,7 +21,6 @@ import io.github.lunasaw.voglander.repository.monitoring.MonitoringEventStore;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -82,12 +81,10 @@ public class MonitoringMetricService {
         this.redis = redis;
     }
 
-    @Scheduled(fixedDelay = MonitoringMetric.SAMPLE_PERIOD_MS)
     public void scheduledSample() {
         sampleNow();
     }
 
-    @Scheduled(cron = "0 0 * * * *")
     public void scheduledCleanup() {
         cleanupExpired();
     }
