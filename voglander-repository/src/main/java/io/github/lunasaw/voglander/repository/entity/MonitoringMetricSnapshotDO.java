@@ -7,6 +7,7 @@ import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
 
 import java.io.Serializable;
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 /** Persisted observation of one monitoring metric. */
@@ -27,4 +28,23 @@ public class MonitoringMetricSnapshotDO implements Serializable {
     private String dimensions;
     private String reason;
     private LocalDateTime createdAt;
+
+    /** Compatibility fields used by the older service implementation. They are
+     * intentionally excluded from the active V1 snapshot table mapping. */
+    @TableField(exist = false)
+    private String batchId;
+    @TableField(exist = false)
+    private LocalDateTime writtenAt;
+    @TableField(exist = false)
+    private String scope;
+    @TableField(exist = false)
+    private String deviceId;
+    @TableField(exist = false)
+    private String channelId;
+    @TableField(exist = false)
+    private String nodeId;
+
+    public void setValue(BigDecimal value) {
+        this.value = value == null ? null : value.doubleValue();
+    }
 }
