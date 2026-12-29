@@ -31,7 +31,8 @@ The protocol and worker tests can be run offline with:
 
 ```bash
 export TMPDIR=/private/tmp
-/tmp/voglander-python-tests-20261229/bin/python -B -m unittest \
+PYTHON=/path/to/venv/bin/python
+$PYTHON -B -m unittest \
   discover -s plugins/vision-runtime/tests -p 'test_*.py'
 ```
 
