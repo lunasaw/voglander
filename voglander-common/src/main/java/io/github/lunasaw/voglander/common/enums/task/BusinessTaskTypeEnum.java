@@ -6,6 +6,7 @@ public enum BusinessTaskTypeEnum {
     DATA_EXPORT,
     DATA_IMPORT,
     AI_ANALYSIS,
+    /** Continuous ZLM snapshot and vision plugin runtime. */
     VISION_PIPELINE,
     TEST
 }

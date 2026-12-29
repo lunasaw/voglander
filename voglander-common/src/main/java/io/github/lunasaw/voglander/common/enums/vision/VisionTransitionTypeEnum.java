@@ -1,6 +1,6 @@
 package io.github.lunasaw.voglander.common.enums.vision;
 
-/** Stable transition interpretation for a presence state. */
+/** Stable state transition categories used by event reporters. */
 public enum VisionTransitionTypeEnum {
     BASELINE,
     PERSON_PRESENT,

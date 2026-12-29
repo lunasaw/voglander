@@ -1,9 +1,11 @@
 package io.github.lunasaw.voglander.common.enums.vision;
 
-/** Lifecycle of one bounded vision frame attempt. */
+/** Lifecycle statuses used by bounded frame attempts and durable checkpoints. */
 public enum VisionFrameStatusEnum {
     CREATED,
     RUNNING,
+    IN_PROGRESS,
+    READY,
     COMPLETED,
     SKIPPED,
     FAILED
