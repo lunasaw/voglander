@@ -245,8 +245,7 @@ def junit(*groups, reuse=False, strict=False):
                 flags.extend([prefix + 'url=jdbc:sqlite:' + tmp + '/isolated.db?busy_timeout=10000',
                               prefix + 'driver-class-name=org.sqlite.JDBC'])
             selection = 'DeviceManagerTemplateTest' if groups == ('templates',) else ','.join(methods)
-            run('mvn', '-B', '-ntp', '-pl', 'voglander-web', '-am', '-Djacoco.skip=true',
-                '-Dsurefire.failIfNoSpecifiedTests=false', '-Dtest=' + selection,
+            run(*focused.MAVEN_TEST, '-Dtest=' + selection,
                 *flags, '-Dgovernance.lifecycle.strict=' + str(strict).lower(), 'test', env=os.environ | env)
     original = focused.REPORTS
     try:
