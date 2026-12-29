@@ -135,6 +135,39 @@ class VisionPipelineRuntimeTest extends BaseTest {
     }
 
     @Test
+    void stateStoreRejectsUnclaimedWritesAndAStaleClockCannotResurrectAnExpiredLease() {
+        var first = claim();
+        executions.start(first);
+        asset(first, "stale");
+        var old = java.time.Instant.now().minusSeconds(60);
+        var command = VisionStateMutationCommand.person(first.taskId(), "publishEvent", "stale", true, 0,
+            first.attempt(), "asset_stale", old);
+        assertThrows(IllegalArgumentException.class, () -> states.apply(command, null));
+        jdbc.update("UPDATE tb_biz_task_execution SET lease_until=? WHERE execution_id=?",
+            LocalDateTime.now().minusSeconds(5), first.executionId());
+        var delayed = new VisionPipelineRuntimeContext("default", first.executionId(),
+            first.attempt(), "stale", first.token(), first.scheduleVersion(), old);
+        assertEquals(VisionStateMutationResult.Status.REJECTED, states.apply(command, delayed).status());
+        assertEquals(0L, states.current(first.taskId(), "publishEvent", "personPresence").version());
+    }
+
+    @Test
+    void takeoverCannotReissueAnImageGrantForAnAssetNoLongerOwnedByThePipeline() {
+        var first = claim();
+        var session = executions.start(first);
+        asset(first, "moved");
+        executions.ready(first, "moved", "asset", "asset_moved", session.binding().planSha());
+        jdbc.update("UPDATE tb_image_asset SET owner_id='different_task' WHERE asset_id='asset_moved'");
+        jdbc.update("UPDATE tb_biz_task_execution SET state='RETRY_WAIT', claim_token=NULL, lease_until=NULL WHERE execution_id=?",
+            first.executionId());
+        var now = LocalDateTime.now();
+        assertEquals(1, claims.claim(first.executionId(), 1, "second", "worker2", now, now.plusMinutes(2)));
+        var second = new Claim(first.taskId(), first.executionId(), 2, 1, "second");
+        org.junit.jupiter.api.Assertions.assertNull(executions.start(second).recovery());
+        assertEquals(VisionStateMutationResult.Status.REJECTED, apply(second, "moved", true, 0).status());
+    }
+
+    @Test
     void onlyActiveClaimCanPublishAndRecoverTheLatestFrame() {
         var first = claim();
         var session = executions.start(first);

@@ -1,6 +1,10 @@
 package io.github.lunasaw.voglander.repository.vision.runtime;
 
+import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+
+import io.github.lunasaw.voglander.common.enums.vision.VisionStableErrorCodeEnum;
+import io.github.lunasaw.voglander.repository.mapper.vision.VisionPipelineTaskMapper;
 import java.util.UUID;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
@@ -24,8 +28,11 @@ import com.alibaba.fastjson2.JSON;
 public class JdbcVisionPipelineStatePort implements VisionPipelineStatePort {
     private final VisionPipelineStateMapper mapper;
     private final JdbcTemplate jdbc;
+    private final VisionPipelineTaskMapper tasks;
 
-    public JdbcVisionPipelineStatePort(VisionPipelineStateMapper mapper, JdbcTemplate jdbc) {
+    public JdbcVisionPipelineStatePort(VisionPipelineStateMapper mapper, JdbcTemplate jdbc,
+        VisionPipelineTaskMapper tasks) {
+        this.tasks = tasks;
         this.mapper = mapper;
         this.jdbc = jdbc;
     }
@@ -38,24 +45,25 @@ public class JdbcVisionPipelineStatePort implements VisionPipelineStatePort {
 
     @Override
     @Transactional
-    public synchronized VisionStateMutationResult mutate(VisionStateMutationCommand command) {
-        return mutate(command, null);
-    }
-
-    @Override
-    @Transactional
-    public synchronized VisionStateMutationResult mutate(VisionStateMutationCommand command,
+    public VisionStateMutationResult mutate(VisionStateMutationCommand command,
         VisionPipelineRuntimeContext context) {
+        if (context == null) throw new IllegalArgumentException("a live vision claim is required");
+        if (context.attempt() != command.fencingToken() || context.attempt() > Integer.MAX_VALUE) {
+            return rejected(current(command.taskId(), command.nodeId(), command.stateKey()),
+                VisionStableErrorCodeEnum.STALE_FENCING_TOKEN);
+        }
+        // Take the same database lock as takeover and checkpoint writes, even before the first state row exists.
+        // The worker's observation timestamp cannot authorize a write after lease expiry.
+        LocalDateTime now = LocalDateTime.now();
+        if (tasks.lockOwned(command.taskId(), context.executionId(), context.claimToken(), (int) context.attempt(),
+            context.scheduleVersion(), now) != 1) {
+            return rejected(current(command.taskId(), command.nodeId(), command.stateKey()), VisionStableErrorCodeEnum.LEASE_EXPIRED);
+        }
         VisionPipelineStateDO row = mapper.selectByIdentity(command.taskId(), command.nodeId(), command.stateKey());
         VisionPipelineState before = row == null ? VisionPipelineState.unknown(command.taskId(), command.nodeId(), command.stateKey()) : toModel(row);
-        if (context != null) {
-            var leaseError = validateLease(command, context);
-            if (leaseError != null) return rejected(before, leaseError);
-        }
-        // A state row is authoritative for the current fence. A missing row is created only by its first owner.
         if (row != null && command.fencingToken() < row.getFencingToken()) {
             return new VisionStateMutationResult(VisionStateMutationResult.Status.REJECTED, before, null,
-                io.github.lunasaw.voglander.common.enums.vision.VisionStableErrorCodeEnum.STALE_FENCING_TOKEN);
+                VisionStableErrorCodeEnum.STALE_FENCING_TOKEN);
         }
         if (command.transitionKey() != null && !command.transitionKey().isBlank()) {
             var existing = jdbc.query("SELECT transition_digest,event_id FROM tb_vision_pipeline_transition WHERE transition_key=?",
@@ -63,21 +71,21 @@ public class JdbcVisionPipelineStatePort implements VisionPipelineStatePort {
             if (!existing.isEmpty()) {
                 var row0 = existing.get(0);
                 var code = row0[0].equals(command.transitionDigest())
-                    ? io.github.lunasaw.voglander.common.enums.vision.VisionStableErrorCodeEnum.TRANSITION_DUPLICATE
-                    : io.github.lunasaw.voglander.common.enums.vision.VisionStableErrorCodeEnum.TRANSITION_DIGEST_CONFLICT;
-                return new VisionStateMutationResult(code == io.github.lunasaw.voglander.common.enums.vision.VisionStableErrorCodeEnum.TRANSITION_DUPLICATE
+                    ? VisionStableErrorCodeEnum.TRANSITION_DUPLICATE
+                    : VisionStableErrorCodeEnum.TRANSITION_DIGEST_CONFLICT;
+                return new VisionStateMutationResult(code == VisionStableErrorCodeEnum.TRANSITION_DUPLICATE
                     ? VisionStateMutationResult.Status.DUPLICATE : VisionStateMutationResult.Status.REJECTED, before, row0[1], code);
             }
         }
         if (command.observed() == null) {
             return new VisionStateMutationResult(VisionStateMutationResult.Status.UNCHANGED, before, null,
-                io.github.lunasaw.voglander.common.enums.vision.VisionStableErrorCodeEnum.NONE);
+                VisionStableErrorCodeEnum.NONE);
         }
         if (command.expectedVersion() >= 0 && command.expectedVersion() != before.version()) {
-            return rejected(before, io.github.lunasaw.voglander.common.enums.vision.VisionStableErrorCodeEnum.STATE_VERSION_CONFLICT);
+            return rejected(before, VisionStableErrorCodeEnum.STATE_VERSION_CONFLICT);
         }
-        if (context != null && !validateAsset(command, context)) {
-            return rejected(before, io.github.lunasaw.voglander.common.enums.vision.VisionStableErrorCodeEnum.ASSET_NOT_READY);
+        if (!validateAsset(command, context.frameId(), now)) {
+            return rejected(before, VisionStableErrorCodeEnum.ASSET_NOT_READY);
         }
         // Only committed rows may participate in idempotency. A rolled-back
         // outbox insert must leave no transition digest in a singleton cache.
@@ -92,7 +100,7 @@ public class JdbcVisionPipelineStatePort implements VisionPipelineStatePort {
             int observed = mapper.touchCas(before.taskId(), before.nodeId(), before.stateKey(), before.version(),
                 command.fencingToken(), command.observedAt().atZone(ZoneOffset.UTC).toLocalDateTime());
             if (observed != 1) {
-                return rejected(before, io.github.lunasaw.voglander.common.enums.vision.VisionStableErrorCodeEnum.STATE_VERSION_CONFLICT);
+                return rejected(before, VisionStableErrorCodeEnum.STATE_VERSION_CONFLICT);
             }
             return result;
         }
@@ -111,9 +119,9 @@ public class JdbcVisionPipelineStatePort implements VisionPipelineStatePort {
         int changed = row == null ? mapper.insert(target) : mapper.updateCas(target);
         if (changed == 0) {
             return new VisionStateMutationResult(VisionStateMutationResult.Status.REJECTED, before, null,
-                io.github.lunasaw.voglander.common.enums.vision.VisionStableErrorCodeEnum.STATE_VERSION_CONFLICT);
+                VisionStableErrorCodeEnum.STATE_VERSION_CONFLICT);
         }
-        if (context != null && result.status() == VisionStateMutationResult.Status.CHANGED) {
+        if (result.status() == VisionStateMutationResult.Status.CHANGED) {
             appendEventAndRetention(command, context, before);
         }
         if (command.transitionKey() != null && !command.transitionKey().isBlank()) {
@@ -125,45 +133,11 @@ public class JdbcVisionPipelineStatePort implements VisionPipelineStatePort {
     }
 
     private VisionStateMutationResult rejected(VisionPipelineState before,
-        io.github.lunasaw.voglander.common.enums.vision.VisionStableErrorCodeEnum code) {
+        VisionStableErrorCodeEnum code) {
         return new VisionStateMutationResult(VisionStateMutationResult.Status.REJECTED, before, null, code);
     }
 
-    private io.github.lunasaw.voglander.common.enums.vision.VisionStableErrorCodeEnum validateLease(
-        VisionStateMutationCommand command, VisionPipelineRuntimeContext context) {
-        if (command.fencingToken() <= 0) {
-            return io.github.lunasaw.voglander.common.enums.vision.VisionStableErrorCodeEnum.STALE_FENCING_TOKEN;
-        }
-        var rows = jdbc.query("""
-            SELECT e.attempt_count,e.state,e.claim_token,e.lease_until,e.schedule_version,
-                   t.schedule_version,t.state,p.fencing_token
-            FROM tb_biz_task_execution e
-            JOIN tb_biz_task t ON t.task_id=e.task_id
-            JOIN tb_vision_pipeline_task p ON p.task_id=e.task_id
-            WHERE e.execution_id=? AND e.task_id=?
-            """, (rs, i) -> new LeaseFacts(rs.getLong(1), rs.getString(2), rs.getString(3),
-                rs.getString(4), rs.getLong(5), rs.getLong(6), rs.getString(7), rs.getLong(8)),
-            context.executionId(), command.taskId());
-        if (rows.isEmpty()) return io.github.lunasaw.voglander.common.enums.vision.VisionStableErrorCodeEnum.LEASE_EXPIRED;
-        LeaseFacts facts = rows.get(0);
-        if (facts.attempt() != context.attempt() || !"RUNNING".equals(facts.executionState())
-            || facts.claimToken() == null || !java.security.MessageDigest.isEqual(
-                facts.claimToken().getBytes(java.nio.charset.StandardCharsets.UTF_8),
-                context.claimToken().getBytes(java.nio.charset.StandardCharsets.UTF_8))
-            || facts.scheduleVersion() != context.scheduleVersion()
-            || facts.taskScheduleVersion() != context.scheduleVersion()
-            || !("RUNNING".equals(facts.taskState()) || "PAUSED".equals(facts.taskState()))
-            || facts.fencingToken() != command.fencingToken()) {
-            return facts.fencingToken() != command.fencingToken()
-                ? io.github.lunasaw.voglander.common.enums.vision.VisionStableErrorCodeEnum.STALE_FENCING_TOKEN
-                : io.github.lunasaw.voglander.common.enums.vision.VisionStableErrorCodeEnum.LEASE_EXPIRED;
-        }
-        var lease = parseDateTime(facts.leaseUntil());
-        return lease == null || !lease.isAfter(context.now().atZone(java.time.ZoneOffset.systemDefault()).toLocalDateTime())
-            ? io.github.lunasaw.voglander.common.enums.vision.VisionStableErrorCodeEnum.LEASE_EXPIRED : null;
-    }
-
-    private boolean validateAsset(VisionStateMutationCommand command, VisionPipelineRuntimeContext context) {
+    private boolean validateAsset(VisionStateMutationCommand command, String frameId, LocalDateTime now) {
         if (command.imageAssetRef() == null || command.imageAssetRef().isBlank()) return false;
         // Lock the asset and invalidate any stale TTL candidate before committing event evidence.
         // The retention request, state and outbox participate in this same transaction.
@@ -175,7 +149,7 @@ public class JdbcVisionPipelineStatePort implements VisionPipelineStatePort {
                 WHERE s.asset_id=tb_image_asset.asset_id AND s.source_type='VISION_FRAME'
                   AND s.source_task_id=tb_image_asset.owner_id AND s.source_entity_id=?)
             """, command.imageAssetRef(), command.taskId(),
-            context.now().atZone(java.time.ZoneId.systemDefault()).toLocalDateTime(), context.frameId()) == 1;
+            now, frameId) == 1;
     }
 
     private void appendEventAndRetention(VisionStateMutationCommand command, VisionPipelineRuntimeContext context,
@@ -219,18 +193,9 @@ public class JdbcVisionPipelineStatePort implements VisionPipelineStatePort {
             "EVENT_EVIDENCE", localTime(context.now().plusSeconds(900)), command.fencingToken(), localTime(context.now()));
     }
 
-    private static String localTime(java.time.Instant instant) {
-        return instant.atZone(java.time.ZoneId.systemDefault()).toLocalDateTime().toString();
+    private static LocalDateTime localTime(java.time.Instant instant) {
+        return LocalDateTime.ofInstant(instant, java.time.ZoneId.systemDefault());
     }
-
-    private static java.time.LocalDateTime parseDateTime(String value) {
-        if (value == null || value.isBlank()) return null;
-        try { return java.time.LocalDateTime.parse(value.replace(' ', 'T')); }
-        catch (RuntimeException ignored) { return null; }
-    }
-
-    private record LeaseFacts(long attempt, String executionState, String claimToken, String leaseUntil,
-                              long scheduleVersion, long taskScheduleVersion, String taskState, long fencingToken) { }
 
     private static VisionPipelineState toModel(VisionPipelineStateDO row) {
         return new VisionPipelineState(row.getTaskId(), row.getNodeId(), row.getStateKey(), row.getValueJson(),

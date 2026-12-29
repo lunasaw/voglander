@@ -16,4 +16,9 @@ public record VisionPipelineRuntimeContext(String siteKey, String executionId, l
             throw new IllegalArgumentException("invalid vision runtime context");
         }
     }
+
+    @Override public String toString() {
+        return "VisionPipelineRuntimeContext[executionId=" + executionId + ", attempt=" + attempt
+            + ", frameId=" + frameId + ", scheduleVersion=" + scheduleVersion + "]";
+    }
 }

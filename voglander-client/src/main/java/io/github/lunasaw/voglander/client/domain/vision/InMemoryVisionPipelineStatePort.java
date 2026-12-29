@@ -14,7 +14,14 @@ public final class InMemoryVisionPipelineStatePort implements VisionPipelineStat
     }
 
     @Override
-    public VisionStateMutationResult mutate(VisionStateMutationCommand command) {
+    public VisionStateMutationResult mutate(VisionStateMutationCommand command, VisionPipelineRuntimeContext context) {
+        if (context == null || context.attempt() != command.fencingToken()) {
+            throw new IllegalArgumentException("a matching claim is required");
+        }
+        return mutate(command);
+    }
+
+    VisionStateMutationResult mutate(VisionStateMutationCommand command) {
         return machine.apply(command.taskId(), command.nodeId(), command.stateKey(), command.observed(),
             command.expectedVersion(), command.fencingToken(), command.transitionKey(), command.transitionDigest(),
             command.eventId(), command.observedAt());

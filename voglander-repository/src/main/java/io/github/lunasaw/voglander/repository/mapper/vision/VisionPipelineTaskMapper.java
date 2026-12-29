@@ -40,14 +40,24 @@ public interface VisionPipelineTaskMapper extends BaseMapper<VisionPipelineTaskD
     @Select("SELECT owner_id FROM tb_biz_task WHERE task_id=#{taskId} AND owner_type='USER' AND task_type='VISION_PIPELINE'")
     String owner(@Param("taskId") String taskId);
 
-    @Update("""
-        UPDATE tb_vision_pipeline_task SET latest_asset_id=#{assetId}, latest_frame_at=#{now}, update_time=#{now}
-        WHERE task_id=#{taskId} AND fencing_token=#{fence}
+    String READY_ASSET = """
           AND EXISTS (SELECT 1 FROM tb_image_asset a JOIN tb_image_asset_source s ON s.asset_id=a.asset_id
             WHERE a.asset_id=#{assetId} AND a.owner_type='VISION_PIPELINE' AND a.owner_id=#{taskId}
               AND a.status='AVAILABLE' AND (a.expires_at IS NULL OR a.expires_at > #{now})
               AND s.source_type='VISION_FRAME' AND s.source_task_id=#{taskId} AND s.source_entity_id=#{frameId})
-        """)
+        """;
+
+    @Select("""
+        SELECT COUNT(*) FROM tb_vision_pipeline_task
+        WHERE task_id=#{taskId} AND latest_asset_id=#{assetId}
+        """ + READY_ASSET)
+    int canRecover(@Param("taskId") String taskId, @Param("frameId") String frameId,
+        @Param("assetId") String assetId, @Param("now") LocalDateTime now);
+
+    @Update("""
+        UPDATE tb_vision_pipeline_task SET latest_asset_id=#{assetId}, latest_frame_at=#{now}, update_time=#{now}
+        WHERE task_id=#{taskId} AND fencing_token=#{fence}
+        """ + READY_ASSET)
     int updateLatest(@Param("taskId") String taskId, @Param("fence") long fence,
         @Param("frameId") String frameId, @Param("assetId") String assetId, @Param("now") LocalDateTime now);
 

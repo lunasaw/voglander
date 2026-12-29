@@ -22,10 +22,6 @@ public class VisionPipelineStateManager {
         return statePort.current(taskId, nodeId, stateKey);
     }
 
-    public VisionStateMutationResult apply(VisionStateMutationCommand command) {
-        return statePort.mutate(command);
-    }
-
     public VisionStateMutationResult apply(VisionStateMutationCommand command,
         VisionPipelineRuntimeContext context) {
         return statePort.mutate(command, context);

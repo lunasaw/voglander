@@ -62,7 +62,8 @@ public class VisionPipelineExecutionManager {
         Recovery recovery = null;
         if (row != null && "READY".equals(row.getCheckpointStatus()) && claim.executionId().equals(row.getExecutionId())
             && row.getFencingToken() < claim.attempt() && task.getPlanSha256().equals(row.getInputSha256())
-            && row.getImageAssetId() != null && row.getImageAssetId().equals(task.getLatestAssetId())) {
+            && row.getImageAssetId() != null
+            && tasks.canRecover(claim.taskId(), row.getFrameId(), row.getImageAssetId(), LocalDateTime.now()) == 1) {
             recovery = new Recovery(row.getFrameId(), row.getImageAssetId(), row.getUpdateTime());
         }
         return new Session(binding, recovery, task.getLastFrameSeq());
