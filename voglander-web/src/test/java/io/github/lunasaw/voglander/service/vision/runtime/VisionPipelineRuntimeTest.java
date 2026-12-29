@@ -94,6 +94,47 @@ class VisionPipelineRuntimeTest extends BaseTest {
     }
 
     @Test
+    @org.springframework.transaction.annotation.Transactional(
+        propagation = org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED)
+    void outboxAbortRollsBackStateEventAndEvidenceAndTheSameFrameCanBeRetried() {
+        // Leave the test transaction so the production state port owns commit and rollback.
+        var claim = claim(GRAPH.replace("\"presence\"", "\"rollback\""), "vision-rollback-01");
+        executions.start(claim);
+        asset(claim, "rb_baseline");
+        asset(claim, "rb_change");
+        assertEquals(VisionStateMutationResult.Status.BASELINED, apply(claim, "rb_baseline", false, 0).status());
+        jdbc.execute("""
+            CREATE TRIGGER vision_reject_outbox BEFORE INSERT ON tb_vision_plugin_event_outbox
+            BEGIN SELECT RAISE(ABORT, 'outbox unavailable'); END
+            """);
+        try {
+            assertThrows(org.springframework.dao.DataAccessException.class, () -> apply(claim, "rb_change", true, 1));
+        } finally {
+            jdbc.execute("DROP TRIGGER vision_reject_outbox");
+        }
+        assertEquals(1L, states.current(claim.taskId(), "publishEvent", "personPresence").version());
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM tb_vision_plugin_event WHERE task_id=?",
+            Integer.class, claim.taskId()));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM tb_vision_asset_retention_request WHERE task_id=?",
+            Integer.class, claim.taskId()));
+        assertEquals(VisionStateMutationResult.Status.CHANGED, apply(claim, "rb_change", true, 1).status());
+        assertEquals(2L, states.current(claim.taskId(), "publishEvent", "personPresence").version());
+    }
+
+    @Test
+    void expiredPipelineCannotReviveItselfOrStoreAnotherCheckpoint() {
+        var first = claim();
+        executions.start(first);
+        var now = LocalDateTime.now();
+        jdbc.update("UPDATE tb_biz_task_execution SET lease_until=? WHERE execution_id=?",
+            now.minusSeconds(2).toString(), first.executionId());
+        assertEquals(0, claims.heartbeat(first.executionId(), first.token(), now, now.plusMinutes(1)));
+        assertEquals(VisionStateMutationResult.Status.REJECTED, apply(first, "delayed", true, 0).status());
+        assertThrows(VisionPipelineExecutionManager.LostClaim.class,
+            () -> executions.ready(first, "delayed", "asset", "asset_delayed", "a".repeat(64)));
+    }
+
+    @Test
     void onlyActiveClaimCanPublishAndRecoverTheLatestFrame() {
         var first = claim();
         var session = executions.start(first);
@@ -143,8 +184,12 @@ class VisionPipelineRuntimeTest extends BaseTest {
     }
 
     private Claim claim() {
-        var release = releases.publish(17, 0, GRAPH);
-        var id = pipelines.create(17, "vision-claim-test-01", new VisionPipelineTaskService.Request(
+        return claim(GRAPH, "vision-claim-test-01");
+    }
+
+    private Claim claim(String graph, String key) {
+        var release = releases.publish(17, 0, graph);
+        var id = pipelines.create(17, key, new VisionPipelineTaskService.Request(
             release.releaseId(), "front", "door", 5, 900, 1));
         var execution = jdbc.queryForObject("SELECT execution_id FROM tb_biz_task_execution WHERE task_id=?", String.class, id);
         var now = LocalDateTime.now();
