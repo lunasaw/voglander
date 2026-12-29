@@ -1,5 +1,7 @@
 """Offline checks for the SDK and the replay gates used by backend CI."""
+import os
 from pathlib import Path
+import subprocess
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
@@ -57,3 +59,34 @@ class SipSdk(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, reason):
                     prepare_sip.install(self.root, self.local)
                 self.assertNotIn('mvn', [c.args[0][0] for c in run.call_args_list])
+
+    def test_coverage_launcher_keeps_failures_and_uses_the_pinned_sdk(self):
+        launcher = self.root / 'generate-coverage-report.sh'
+        launcher.write_bytes(Path('generate-coverage-report.sh').read_bytes())
+        scripts = self.root / 'scripts/backend-regression'
+        scripts.mkdir(parents=True)
+        (scripts / 'prepare_sip.py').write_text("import os\nprint('sdk')\nexit(int(os.environ['SDK_EXIT']))\n")
+        (scripts / 'coverage.py').write_text("import os\nprint('coverage')\nexit(int(os.environ['REPORT_EXIT']))\n")
+        mvn = self.root / 'mvn'
+        mvn.write_text('#!/bin/bash\nset -eu\necho "$MAVEN_OPTS"\necho "$@"\nexit "$MAVEN_EXIT"\n')
+        mvn.chmod(0o700)
+        report = self.root / 'voglander-coverage-report/target/site/jacoco-aggregate/index.html'
+        report.parent.mkdir(parents=True)
+        report.write_text('report')
+        env = dict(os.environ, GITHUB_ACTIONS='true', RUNNER_TEMP=str(self.root), MAVEN_OPTS='-Xmx1g',
+                   PATH=str(self.root) + os.pathsep + os.environ['PATH'])
+        for stage in ('SDK_EXIT', 'MAVEN_EXIT', 'REPORT_EXIT', None):
+            with self.subTest(stage=stage):
+                result = subprocess.run(['bash', launcher, '-Ponvif-lab'], text=True, capture_output=True,
+                                        env=env | {k: '9' if k == stage else '0'
+                                                   for k in ('SDK_EXIT', 'MAVEN_EXIT', 'REPORT_EXIT')})
+                self.assertEqual(result.returncode, 9 if stage else 0, result.stderr)
+                lines = result.stdout.splitlines()
+                self.assertEqual(lines[0], 'sdk')
+                if stage == 'SDK_EXIT':
+                    self.assertEqual(lines, ['sdk'])
+                    continue
+                self.assertEqual(lines[1], '-Xmx1g -Dmaven.repo.local=' + str(self.root / 'voglander-maven'))
+                self.assertIn('-P!ossrh,backend-regression', lines[2])
+                self.assertTrue(lines[2].endswith('-Ponvif-lab clean verify'))
+                self.assertEqual('coverage' in lines, stage != 'MAVEN_EXIT')

@@ -27,7 +27,7 @@
 - `tests` 为完整包名加 `测试类#方法名` 的非空数组，每个方法单列。只接受 `voglander-web/src/test/java/io/github/lunasaw/voglander/` 中的 `*Test`、`*Tests` 或 `*IT`。变更的测试类要有对应选择。禁止通配符、参数和命令。支持现有生产模块的 Java 源码、Repository 的 `mapper/*Mapper.xml` 及 Web Java 测试。生产源码、Mapper 和常规测试类合计至多 12 个文件、1000 行增删可使用选测，超限按原检查处理。
 - 参数化或重复方法在 `counts` 对象中以完整的 `测试类#方法名` 为键，正整数预期调用次数为值。只允许引用本清单的 `tests`。普通方法默认各执行一次。例如三个方法中有一个含两个参数样本，就为该方法登记 2，每个环境必须实跑三个方法、四次用例，序号完整且不重复。
 - 可选 `fixture` 为单个环境名或不重复的环境名数组，每个环境执行该清单的全部方法。`default` 使用默认测试配置。`redis` 使用隔离 Redis 7.2.11，关闭模拟，选库 15。`postgres` 使用临时 PostgreSQL 16 初建库，`postgres-regional` 另应用区域迁移。只在一次性 CI 主机使用回环端口，临时数据库凭据每次生成，仅用环境变量传递。其他依赖和数据库方言另在私有隔离环境留证。
-- 验收脚本使用 `assets` 数组，每项为 `TestClass.test_method`。必须同时提交并在 `files` 中列出固定的 `scripts/backend-regression/test_issue_<Issue号>.py`。只写无需私有凭据或导出文件的关联 unittest。可登记同目录树下的 Python、Shell、JavaScript、JSON、XML、CSV 和 Java 验收文件，另允许本目录的 `Dockerfile`。只有独立资产及依赖私有输入的 Web 测试辅助类和 `*IT` 可省略 `tests` 和 `fixture`。生产代码及常规测试类仍须选 JUnit 方法。离线检查不能作为业务通过证据。
+- 验收脚本使用 `assets` 数组，每项为 `TestClass.test_method`。必须同时提交并在 `files` 中列出固定的 `scripts/backend-regression/test_issue_<Issue号>.py`。只写无需私有凭据或导出文件的关联 unittest。可登记同目录树下的 Python、Shell、JavaScript、JSON、XML、CSV 和 Java 验收文件，另允许本目录的 `Dockerfile`。根目录的 `generate-coverage-report.sh` 仅允许原位文本修改，须同批更新对应的离线检查。只有独立资产及依赖私有输入的 Web 测试辅助类和 `*IT` 可省略 `tests` 和 `fixture`。生产代码及常规测试类仍须选 JUnit 方法。离线检查不能作为业务通过证据。
 
 在干净检出目录用 Python 3.10+ 预览提交后的选择。以下命令只核对范围，不执行测试。
 
@@ -44,9 +44,10 @@ python3 -B scripts/backend-regression/scope.py plan pull_request "$(git rev-pars
 ### 检查范围
 
 - 根目录的 generate-coverage-report.sh 运行一次 Maven clean verify，检查 Surefire 结果和七个生产模块的 JaCoCo 行、分支统计。聚合口径沿用父 POM 的排除项。未满足外部依赖而跳过的测试单列。JaCoCo 仅测 Maven 测试 JVM，独立 JAR 场景不计入。
-- runtime.json 固定主站、验证台的开关和各自路由。inventory.py 通过正式启动脚本在隔离环境比对 Spring 注册表，按方法和路径逐条核实。合计 478 条。旧套件覆盖 442 条，另 34 条由 RuntimeRoutesHttpTest 在随机端口实测。设备清单导出的两条路由由 [DeviceExportContractTest](../../voglander-web/src/test/java/io/github/lunasaw/voglander/service/task/DeviceExportContractTest.java) 以 Apifox 9185353、9185440 和 9185441 的同版 Mock 数据做进程内契约验证。路由相符本身只证明入口存在。
-- 核心脚本、运行器和最终汇总逐条核对同一份 [430 条冻结清单](runner/kits/coverage-1213/routes.csv)及其 SHA-256。新增的 `POST /api/v1/device-exports` 和 `GET /api/v1/device-exports/{taskId}/file` 在核心报告中必须保留空步骤和 `none`。汇总单独核对上述进程内测试的 15 个方法、32 个成功实例，含历史路径的 18 个参数序号。未执行、失败、重试、跳过或额外实例均拒绝。原场景、34 个探针、两条导出路由须互不重叠，三者并集须逐条等于运行清单。汇总中的 `deviceExportContract` 单列 XML 摘要、实例数和路由，不增加原场景的请求和断言数。
-- runner 复用原 Apifox 集合的 163 个场景，按脚本指纹和合成输入校验，另有地图 4 个、异常 2 个。replay.sh 核实共 2243 次请求和 7242 条断言，另验退出后旧令牌的拒绝结果、流式事件和数据清理。最小复现不重复计数。媒体样本由 FFmpeg testsrc2 和纯色信号生成，固定字节以复验 Range 和整段内容。
+- CI 使用 `prepare_sip.py` 校验 SIP 源码提交、SDK 版本并在运行器临时目录执行 Maven install。Central 的 1.8.14 缺少现用的级联接口。可用包含这些接口及监听器清理的正式版本后，再统一升级并移除源码构建。
+- `runtime.json` 固定两组开关和对应的路由。`inventory.py` 用正式启动脚本比对每组 Spring 注册的请求方法和路径。两组分别有 442 和 401 条，去重后共 444 条。两组都包含内置 ZLM 设置的 GET、PUT。注册表核验只证明入口存在。
+- `RuntimeRoutesHttpTest` 在随机端口核验 33 条 HTTP 探针，包括两个监控 GET。[DeviceExportContractTest](../../voglander-web/src/test/java/io/github/lunasaw/voglander/service/task/DeviceExportContractTest.java) 用同版 Apifox 样例在进程内验证两条导出路由。汇总单独核对 32 个成功实例、报告与构建产物摘要，拒绝缺失、失败、重试、跳过或额外实例。
+- 回放启用 business、media、cloud 和 onvif-repro 共 12 个场景，加上地图 4 个、异常 2 个，合计 325 次请求、981 条断言。已退役的协议实验室套件不计入。HTTP 探针和导出用例单独留证。
 - GitHub 只上传汇总、路由状态、覆盖率文件。测试输出目录可能含运行时凭证，禁止提交或整包上传。不要指向现役站点或复用已有数据库。
 
 ### 本地完整复验
