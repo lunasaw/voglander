@@ -285,8 +285,12 @@
     <profiles>
 		<profile>
 			<id>embedded-zlm</id>
+			<activation>
+				<activeByDefault>true</activeByDefault>
+			</activation>
 			<properties>
 				<web.build.directory>target/embedded</web.build.directory>
+				<embedded.zlm.binary>${project.basedir}/src/main/resources/embedded-zlm/macos-arm64/MediaServer</embedded.zlm.binary>
 			</properties>
 			<build>
 				<plugins>
@@ -301,7 +305,7 @@
 								<goals><goal>run</goal></goals>
 								<configuration>
 									<target>
-										<fail unless="embedded.zlm.binary" message="Pass -Dembedded.zlm.binary=/absolute/path/to/MediaServer"/>
+										<fail unless="embedded.zlm.binary" message="The default embedded MediaServer binary is missing"/>
 										<property name="bundle" value="${project.build.outputDirectory}/embedded-zlm/macos-arm64"/>
 										<loadproperties srcFile="${bundle}/release.properties"/>
 										<copy file="${embedded.zlm.binary}" tofile="${bundle}/MediaServer" overwrite="true"/>

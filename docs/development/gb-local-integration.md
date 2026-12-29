@@ -81,7 +81,7 @@ python3 -B voglander/scripts/gb-local.py restart all
 
 ## 复现后端包
 
-[构建脚本](../../scripts/build-gb-local.sh)默认在临时目录从当前 Voglander 的 `HEAD` 打包。内置媒体代码已随主仓合入。默认模式使用 POM 指定的 SIP SDK 1.8.14，无需检出 SIP 源码。离线构建前请确认 Maven 已缓存依赖。完整的输入、校验、包内复核和运行验收步骤见[内置 ZLM 安装包流程](embedded-zlm-package.md)。本机若还没有带 MediaServer 的包，必须用 `GB_ZLM_BINARY` 指定与发布清单校验值一致的 macOS ARM64 二进制文件。
+[构建脚本](../../scripts/build-gb-local.sh)默认在临时目录从当前 Voglander 的 `HEAD` 打包。内置媒体代码和 macOS ARM64 `MediaServer` 已随主仓合入，默认流程会校验并打进安装包。默认模式使用 POM 指定的 SIP SDK 1.8.14，无需检出 SIP 源码。离线构建前请确认 Maven 已缓存依赖。完整的输入、校验、包内复核和运行验收步骤见[内置 ZLM 安装包流程](embedded-zlm-package.md)。需要临时替换二进制时才设置 `GB_ZLM_BINARY`，替代文件仍须匹配发布清单。
 
 ```sh
 bash voglander/scripts/build-gb-local.sh

@@ -1,17 +1,18 @@
 # 内置 ZLM 安装包流程
 
-本流程为 Voglander macOS Apple Silicon 安装包注入并验收 ZLMediaKit `MediaServer`。仓库只保存 ZLM 来源说明、许可证和发布校验值，不提交平台专用可执行文件。构建输入必须是 macOS ARM64 的 `MediaServer`，并且 SHA-256 必须匹配 [`release.properties`](../../voglander-web/src/main/resources/embedded-zlm/macos-arm64/release.properties)。
+本流程为 Voglander macOS Apple Silicon 安装包构建并验收 ZLMediaKit `MediaServer`。仓库默认保存与发布清单匹配的 macOS ARM64 二进制，因此普通 Maven 构建也会生成包含内置 ZLM 的安装包。构建输入的 SHA-256 必须匹配 [`release.properties`](../../voglander-web/src/main/resources/embedded-zlm/macos-arm64/release.properties)。
 
 ## 固定构建输入
 
-当前包只支持 `macos-arm64`。先准备与发布清单匹配的二进制并核对摘要。
+当前包只支持 `macos-arm64`。默认输入位于 `voglander-web/src/main/resources/embedded-zlm/macos-arm64/MediaServer`，也可以用 `GB_ZLM_BINARY` 临时替换输入。构建前核对摘要。
 
 ```sh
 cd /path/to/voglander
-export GB_ZLM_BINARY=/path/to/MediaServer
+export GB_ZLM_BINARY=/path/to/MediaServer # 可选
 expected="$(sed -n 's/^zlm\.macos\.arm64\.sha256=//p' \
   voglander-web/src/main/resources/embedded-zlm/macos-arm64/release.properties)"
-actual="$(shasum -a 256 "$GB_ZLM_BINARY" | awk '{print $1}')"
+binary="${GB_ZLM_BINARY:-voglander-web/src/main/resources/embedded-zlm/macos-arm64/MediaServer}"
+actual="$(shasum -a 256 "$binary" | awk '{print $1}')"
 test "$actual" = "$expected"
 ```
 
@@ -22,15 +23,13 @@ test "$actual" = "$expected"
 ```sh
 mkdir -p "$HOME/tmp/voglander-gb"
 output="$HOME/tmp/voglander-gb/voglander-embedded-zlm.jar"
-GB_ZLM_BINARY="$GB_ZLM_BINARY" \
-  bash scripts/build-gb-local.sh "$output"
+bash scripts/build-gb-local.sh "$output"
 ```
 
 也可以直接调用 Maven profile 生成工作树内的包。
 
 ```sh
-mvn -B -pl voglander-web -am -Pembedded-zlm \
-  -Dembedded.zlm.binary="$GB_ZLM_BINARY" \
+mvn -B -pl voglander-web -am \
   -DskipTests -Dgpg.skip=true \
   -Dmaven.compiler.source=17 -Dmaven.compiler.target=17 package
 ```
@@ -82,4 +81,4 @@ curl -sS -H "Authorization: Bearer $TOKEN" \
 - `/analytics` 浏览器页面实际渲染出新鲜指标、来源状态和趋势数据
 - `MonitoringControllerTest` 通过 4/4
 
-本流程不把 19 MB 的平台二进制提交进 Git。缺少 `GB_ZLM_BINARY` 且没有已有带 ZLM 的源 JAR 时，构建脚本会直接失败并提示补充输入。
+默认构建会校验并打包仓库内的 19 MB 平台二进制。若使用 `GB_ZLM_BINARY` 覆盖输入，仍必须匹配发布清单，否则构建会直接失败。
