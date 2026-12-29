@@ -29,7 +29,10 @@ spring:
           #          username: root
           #          password: root
           driver-class-name: org.sqlite.JDBC
-          url: jdbc:sqlite:test-app.db?busy_timeout=10000
+          # Each Spring test context gets an isolated file. Sharing test-app.db
+          # across contexts caused SQLITE_BUSY_SNAPSHOT during parallel context
+          # startup and made unrelated tests order-dependent.
+          url: jdbc:sqlite:${java.io.tmpdir}/voglander-test-${random.uuid}.db?busy_timeout=10000
 
     # hikari 线程池
     hikari:

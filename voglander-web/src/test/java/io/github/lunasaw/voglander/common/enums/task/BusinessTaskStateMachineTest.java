@@ -91,7 +91,7 @@ class BusinessTaskStateMachineTest {
     private static Stream<Arguments> stableEnumCodes() {
         return Stream.of(
             Arguments.of(BusinessTaskTypeEnum.class,
-                List.of("IMAGE_COLLECTION", "DATA_EXPORT", "DATA_IMPORT", "AI_ANALYSIS", "TEST")),
+                List.of("IMAGE_COLLECTION", "DATA_EXPORT", "DATA_IMPORT", "AI_ANALYSIS", "VISION_PIPELINE", "TEST")),
             Arguments.of(TaskModeEnum.class, List.of("ONCE", "AT_TIME", "FIXED_RATE")),
             Arguments.of(TaskStateEnum.class,
                 List.of("SCHEDULED", "RUNNING", "PAUSED", "CANCELLING", "COMPLETED", "PARTIAL_COMPLETED",

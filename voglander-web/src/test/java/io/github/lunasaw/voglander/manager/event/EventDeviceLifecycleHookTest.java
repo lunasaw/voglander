@@ -12,6 +12,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.annotation.Transactional;
 
 import io.github.lunasaw.voglander.BaseTest;
@@ -27,6 +28,10 @@ import io.github.lunasaw.voglander.support.UniqueKeyFactory;
 
 @DisplayName("PR-1 — DeviceManager & DeviceChannelManager & OnvifDeviceManager 换代身份钩子集成测试")
 @Transactional
+// Reserve the write transaction before the ONVIF read/insert sequence. A deferred SQLite
+// snapshot cannot be upgraded if an asynchronous writer commits between those operations.
+@TestPropertySource(properties = "spring.datasource.dynamic.datasource.master.url="
+    + "jdbc:sqlite:${java.io.tmpdir}/voglander-lifecycle-${random.uuid}.db?busy_timeout=10000&transaction_mode=IMMEDIATE")
 class EventDeviceLifecycleHookTest extends BaseTest {
 
     private static final String TEST_SITE = "site-hook-integration";

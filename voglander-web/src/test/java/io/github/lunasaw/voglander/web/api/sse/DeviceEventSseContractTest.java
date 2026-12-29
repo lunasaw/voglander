@@ -282,6 +282,12 @@ class DeviceEventSseContractTest {
 
         jdbc = new JdbcTemplate(ds);
         jdbc.execute("PRAGMA foreign_keys = ON");
+        // Keep this fixture focused on explicit user/channel grants. The
+        // 1.0.56 schema migration seeds a system-administrator SITE ACL for
+        // every registration, which otherwise makes row-count assertions
+        // depend on the production bootstrap role.
+        jdbc.update("DELETE FROM tb_event_resource_acl");
+        jdbc.update("UPDATE tb_role SET status = 0 WHERE role_name = ?", "系统管理员");
 
         EventPlatformProperties platformProperties = new EventPlatformProperties(SITE_ID);
         EventRegistrationIdentityStore regStore = new EventRegistrationIdentityStore(jdbc);
@@ -734,14 +740,14 @@ class DeviceEventSseContractTest {
         assertTrue(detail.required("durationMs").isNull());
         assertTrue(detail.required("endedTime").isNull());
 
-        var alarmPage = alarms.list(channel);
+        var alarmPage = alarms.list(sender);
         assertEquals(2L, alarmPage.getLong("total"));
         long alarmId = alarmPage.getJSONArray("items").getJSONObject(0).getLongValue("id");
         alarms.acknowledge(alarmId);
         assertEquals(detail, eventDetail(http, channel1OnlyToken, eventId, 200).required("data"));
         var oldFrames = parseSseFrames(legacyStream.getResponse().getContentAsString(StandardCharsets.UTF_8));
         assertEquals(2L, oldFrames.stream().filter(frame -> "alarm.new".equals(frame.event())
-            && frame.id() == null && frame.data().contains(channel)).count());
+            && frame.id() == null && frame.data().contains(sender)).count());
 
         var reconnected = openEvents(channel1OnlyToken);
         assertTrue(eventFrames(reconnected).isEmpty());
@@ -760,9 +766,9 @@ class DeviceEventSseContractTest {
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM tb_event_source_state", Integer.class));
         assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM tb_event", Integer.class));
         assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM tb_event_signal", Integer.class));
-        assertEquals(3L, alarms.list(channel).getLong("total"));
-        verify(publisher, org.mockito.Mockito.times(3)).pushAlarm(channel, null, null,
-            xml.getAlarmPriority(), xml.getAlarmTime());
+        assertEquals(3L, alarms.list(sender).getLong("total"));
+        verify(publisher, org.mockito.Mockito.times(3)).pushAlarm(sender, null, null,
+            xml.getAlarmPriority(), xml.getAlarmTime(), xml.getAlarmMethod());
         verify(legacy, org.mockito.Mockito.times(3)).add(any(AlarmDTO.class));
         bindings.close();
     }

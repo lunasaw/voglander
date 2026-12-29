@@ -73,6 +73,12 @@ public abstract class OnvifCollectionFixture {
         ReflectionTestUtils.setField(schema, "dataSource", source);
         schema.initSchemaIfEmpty();
         connect();
+        // The schema migration grants the built-in administrator a SITE ACL for
+        // every registration. These collection tests exercise the explicit
+        // user-scoped lease and ACL paths, so remove that seeded row and disable
+        // the trigger source before creating the fixture registration.
+        db.update("DELETE FROM tb_event_resource_acl");
+        db.update("UPDATE tb_role SET status = 0 WHERE role_name = ?", "系统管理员");
         device = registry.syncDeviceRegistration("ONVIF", "onvif-one", "endpoint", ZoneOffset.UTC);
         configure(target(rule("on1-seq"), null));
     }

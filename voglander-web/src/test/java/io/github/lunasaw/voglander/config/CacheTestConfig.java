@@ -6,6 +6,7 @@ import java.sql.ResultSet;
 import java.sql.Statement;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
@@ -50,9 +51,11 @@ public class CacheTestConfig {
     /**
      * 动态缓存管理器：无预设名集合，{@code getCache} 按需创建任意缓存区，
      * 语义对齐生产的 {@code RedisCacheManager}。
+     * 心跳窗口测试自行提供同名缓存管理器，互斥注册可避免导入顺序影响测试。
      */
     @Bean
     @Primary
+    @ConditionalOnProperty(name = "voglander.test.heartbeat-window", havingValue = "false", matchIfMissing = true)
     public CacheManager cacheManager() {
         // 默认构造 = 动态模式（dynamic=true），任意 name 首次访问即创建
         return new ConcurrentMapCacheManager();

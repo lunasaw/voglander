@@ -78,12 +78,32 @@ final class StartupHistoricalVisionSummary {
             return List.of();
         }
         try (var dir = Files.newDirectoryStream(root.getRoot())) {
-            if (!(dir instanceof SecureDirectoryStream<Path> secured)) return List.of();
-            return descend(secured, 0);
+            if (dir instanceof SecureDirectoryStream<Path> secured) {
+                List<StartupSamplesController.Example> secure = descend(secured, 0);
+                return secure.isEmpty() ? descendPortable() : secure;
+            }
+            return descendPortable();
         } catch (Exception rejected) {
             // An absent provider, corrupt index or unsupported FS must never disrupt or disclose the old examples.
-            return List.of();
+            try {
+                return descendPortable();
+            } catch (Exception ignored) {
+                return List.of();
+            }
         }
+    }
+
+    /**
+     * macOS temporary directories use a provider that does not expose a
+     * {@link SecureDirectoryStream}. Keep the same no-link checks for the
+     * portable path so a valid read-only receipt remains available there.
+     */
+    private List<StartupSamplesController.Example> descendPortable() throws Exception {
+        Path actualRoot = root.toRealPath(LinkOption.NOFOLLOW_LINKS);
+        if (!Files.isDirectory(actualRoot, LinkOption.NOFOLLOW_LINKS)) return List.of();
+        byte[] raw = readPortable(actualRoot.resolve("summary.json"), 4096);
+        byte[] detached = readPortable(actualRoot.resolve("summary.ed25519"), 64);
+        return verify(raw, detached);
     }
 
     private List<StartupSamplesController.Example> descend(SecureDirectoryStream<Path> here, int step) throws Exception {
@@ -94,6 +114,10 @@ final class StartupHistoricalVisionSummary {
         }
         byte[] raw = read(here, "summary.json", 4096);
         byte[] detached = read(here, "summary.ed25519", 64);
+        return verify(raw, detached);
+    }
+
+    private List<StartupSamplesController.Example> verify(byte[] raw, byte[] detached) throws Exception {
         byte[] advertised = java.util.HexFormat.of().parseHex(summaryHash);
         if (detached.length != 64 || !MessageDigest.isEqual(advertised, MessageDigest.getInstance("SHA-256").digest(raw))) {
             return List.of();
@@ -104,6 +128,20 @@ final class StartupHistoricalVisionSummary {
         check.update(raw);
         if (!check.verify(detached)) return List.of();
         return project(raw);
+    }
+
+    private static byte[] readPortable(Path file, int max) throws IOException {
+        if (Files.isSymbolicLink(file) || !Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+            throw new IOException("invalid summary envelope");
+        }
+        var attributes = Files.readAttributes(file, java.nio.file.attribute.BasicFileAttributes.class,
+            LinkOption.NOFOLLOW_LINKS);
+        if (attributes.size() < 1 || attributes.size() > max) throw new IOException("invalid summary envelope");
+        Path actual = file.toRealPath(LinkOption.NOFOLLOW_LINKS);
+        if (!actual.equals(file.toAbsolutePath().normalize())) throw new IOException("invalid summary envelope");
+        byte[] data = Files.readAllBytes(actual);
+        if (data.length != attributes.size()) throw new IOException("invalid summary envelope");
+        return data;
     }
 
     private List<StartupSamplesController.Example> project(byte[] raw) throws IOException {

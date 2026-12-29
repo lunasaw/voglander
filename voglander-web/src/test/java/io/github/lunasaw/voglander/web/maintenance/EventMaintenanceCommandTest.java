@@ -50,6 +50,11 @@ class EventMaintenanceCommandTest {
         ReflectionTestUtils.setField(initializer, "dataSource", source);
         initializer.initSchemaIfEmpty();
         jdbc = new JdbcTemplate(source);
+        // The application schema seeds the administrator's site grant. Maintenance command
+        // assertions exercise grants created by the request itself, so start this isolated
+        // fixture without the stock ACL row.
+        jdbc.update("DELETE FROM tb_event_resource_acl");
+        jdbc.update("UPDATE tb_role SET status=0 WHERE role_name='系统管理员'");
         config = write("deployment.properties", "voglander.site-id=site-a\nspring.datasource.url=" + url + "\n");
         jdbc.update("INSERT INTO tb_device (device_id, type, ip, port, server_ip) VALUES (?, 2, ?, ?, ?)",
             "NVR-A", "192.0.2.2", 5060, "192.0.2.1");

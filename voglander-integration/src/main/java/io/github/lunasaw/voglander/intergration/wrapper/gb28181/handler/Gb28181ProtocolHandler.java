@@ -166,15 +166,7 @@ public class Gb28181ProtocolHandler implements ProtocolEventHandler {
                 publishVisual("device.online", event.deviceId(), null, null);
                 break;
             case "Lifecycle.Offline":
-                if (registrationBindings != null) {
-                    registrationBindings.disconnected(event);
-                }
-                if (talk != null) talk.deviceOffline(event.deviceId());
-                deviceRegisterService.offline(event.deviceId());
-                // 🔴 Stage 2（1.0.4）：级联通道下线
-                deviceChannelManager.cascadeOffline(event.deviceId());
-                log.info("设备离线 + 通道级联下线, deviceId={}", event.deviceId());
-                publishVisual("device.offline", event.deviceId(), null, null);
+                handleOffline(event);
                 break;
             case "Lifecycle.RemoteAddressChanged":
                 handleRemoteAddressChanged(event);
@@ -345,7 +337,10 @@ public class Gb28181ProtocolHandler implements ProtocolEventHandler {
         // GB28181 REGISTER 只确认协议，不能据此把已登记的 NVR 改成 IPC。
         req.setProtocol(DeviceProtocolEnum.GB28181.getType());
         if (payload != null) {
-            req.setExpire(intValue(payload.get("expire")));
+            // sip-gateway versions use both singular and header-style names
+            // for the REGISTER lease. Preserve an explicit zero in either form.
+            Object expire = payload.containsKey("expire") ? payload.get("expire") : payload.get("expires");
+            req.setExpire(intValue(expire));
             req.setTransport(stringValue(payload.get("transport")));
             req.setLocalIp(stringValue(payload.get("localIp")));
             req.setRemoteIp(stringValue(payload.get("remoteIp")));
@@ -356,6 +351,13 @@ public class Gb28181ProtocolHandler implements ProtocolEventHandler {
         }
         if (req.getRegisterTime() == null) {
             req.setRegisterTime(LocalDateTime.now());
+        }
+        // REGISTER with Expires: 0 is an explicit device unregister. Some
+        // gateway versions expose it as Lifecycle.Register, so handle the
+        // lease release here instead of writing the device ONLINE again.
+        if (req.getExpire() != null && req.getExpire() <= 0) {
+            handleOffline(event);
+            return;
         }
         var registration = deviceRegisterService.login(req);
         if (!req.sessionCurrent()) {
@@ -375,6 +377,18 @@ public class Gb28181ProtocolHandler implements ProtocolEventHandler {
         sseData.put("expire", req.getExpire() != null ? req.getExpire() : 0);
         sseData.put("ts", System.currentTimeMillis());
         eventPublisher.publishEvent(new SseRelayEvent("device.register", sseData));
+    }
+
+    private void handleOffline(DeviceEvent event) {
+        if (registrationBindings != null) {
+            registrationBindings.disconnected(event);
+        }
+        if (talk != null) talk.deviceOffline(event.deviceId());
+        deviceRegisterService.offline(event.deviceId());
+        // 🔴 Stage 2（1.0.4）：级联通道下线
+        deviceChannelManager.cascadeOffline(event.deviceId());
+        log.info("设备离线 + 通道级联下线, deviceId={}", event.deviceId());
+        publishVisual("device.offline", event.deviceId(), null, null);
     }
 
     /**
