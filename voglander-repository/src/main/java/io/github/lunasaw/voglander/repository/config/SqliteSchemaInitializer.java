@@ -137,7 +137,8 @@ public class SqliteSchemaInitializer {
             new ClassPathResource("db/migration/sqlite/1.0.24-onvif-network-settings.sql"),
             new ClassPathResource("db/migration/sqlite/1.0.28-cascade-attempt-fence.sql"),
             new ClassPathResource("db/migration/sqlite/1.0.30-cascade-invite-ticket.sql"),
-            new ClassPathResource("db/migration/sqlite/1.0.35-cascade-media-lifecycle.sql"));
+            new ClassPathResource("db/migration/sqlite/1.0.35-cascade-media-lifecycle.sql"),
+            new ClassPathResource("db/migration/sqlite/1.0.55-monitoring.sql"));
     }
 
     private void migrateBusinessTaskSchema() {
