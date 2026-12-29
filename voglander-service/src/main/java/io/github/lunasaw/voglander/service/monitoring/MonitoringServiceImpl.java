@@ -8,6 +8,7 @@ import io.github.lunasaw.voglander.manager.manager.DeviceChannelManager;
 import io.github.lunasaw.voglander.manager.manager.DeviceManager;
 import io.github.lunasaw.voglander.manager.manager.MediaNodeManager;
 import io.github.lunasaw.voglander.manager.manager.MediaSessionManager;
+import io.github.lunasaw.voglander.manager.monitoring.MonitoringMaintenance;
 import io.github.lunasaw.voglander.manager.monitoring.MonitoringSnapshotManager;
 import io.github.lunasaw.voglander.manager.monitoring.MonitoringSnapshotManager.Filter;
 import io.github.lunasaw.voglander.manager.monitoring.MonitoringSnapshotManager.Sample;
@@ -29,7 +30,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import lombok.extern.slf4j.Slf4j;
@@ -37,7 +37,7 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 @Service
 @TechnicalScheduler(category = TechnicalScheduler.Category.MAINTENANCE)
-public class MonitoringServiceImpl implements MonitoringService {
+public class MonitoringServiceImpl implements MonitoringService, MonitoringMaintenance {
     private static final long MAX_RETENTION_MS = 7L * 24 * 60 * 60 * 1000;
     private static final long DASHBOARD_CACHE_TTL_MS = 15_000L;
     private static final long SNAPSHOT_CACHE_TTL_MS = 30_000L;
@@ -75,7 +75,6 @@ public class MonitoringServiceImpl implements MonitoringService {
     }
 
     @Override
-    @Scheduled(fixedDelayString = "${voglander.monitoring.sampling-interval-ms:15000}", initialDelayString = "${voglander.monitoring.sampling-initial-delay-ms:5000}")
     @Transactional(rollbackFor = Exception.class)
     public void sample() {
         if (!sampling.compareAndSet(false, true)) return;
@@ -261,7 +260,7 @@ public class MonitoringServiceImpl implements MonitoringService {
         }).toList();
     }
 
-    @Scheduled(fixedDelayString = "${voglander.monitoring.cleanup-interval-ms:3600000}", initialDelayString = "${voglander.monitoring.cleanup-initial-delay-ms:3600000}")
+    @Override
     public void cleanup() {
         snapshots.deleteBefore(clock.millis() - MAX_RETENTION_MS);
         dashboardCache.clear();

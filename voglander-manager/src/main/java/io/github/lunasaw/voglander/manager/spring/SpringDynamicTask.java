@@ -3,6 +3,7 @@ package io.github.lunasaw.voglander.manager.spring;
 import jakarta.annotation.PostConstruct;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import org.springframework.stereotype.Component;
@@ -16,6 +17,9 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 
 import io.github.lunasaw.voglander.common.anno.TechnicalScheduler;
+import io.github.lunasaw.voglander.common.monitoring.MonitoringMetric;
+import io.github.lunasaw.voglander.manager.monitoring.MonitoringMaintenance;
+import io.github.lunasaw.voglander.manager.monitoring.MonitoringMetricService;
 
 /**
  * 动态定时任务
@@ -29,7 +33,15 @@ public class SpringDynamicTask {
     private final Logger logger = LoggerFactory.getLogger(SpringDynamicTask.class);
     private final Map<String, ScheduledFuture<?>> futureMap = new ConcurrentHashMap<>();
     private final Map<String, Runnable> runnableMap = new ConcurrentHashMap<>();
+    private final ObjectProvider<MonitoringMetricService> monitoringMetrics;
+    private final ObjectProvider<MonitoringMaintenance> monitoringSnapshots;
     private ThreadPoolTaskScheduler threadPoolTaskScheduler;
+
+    public SpringDynamicTask(ObjectProvider<MonitoringMetricService> monitoringMetrics,
+                             ObjectProvider<MonitoringMaintenance> monitoringSnapshots) {
+        this.monitoringMetrics = monitoringMetrics;
+        this.monitoringSnapshots = monitoringSnapshots;
+    }
 
     @PostConstruct
     public void DynamicTask() {
@@ -143,6 +155,28 @@ public class SpringDynamicTask {
             return null;
         }
         return runnableMap.get(key);
+    }
+
+    @Scheduled(fixedDelay = MonitoringMetric.SAMPLE_PERIOD_MS)
+    public void sampleMonitoringMetrics() {
+        monitoringMetrics.getObject().sampleNow();
+    }
+
+    @Scheduled(cron = "0 0 * * * *")
+    public void cleanupMonitoringMetrics() {
+        monitoringMetrics.getObject().cleanupExpired();
+    }
+
+    @Scheduled(fixedDelayString = "${voglander.monitoring.sampling-interval-ms:15000}",
+        initialDelayString = "${voglander.monitoring.sampling-initial-delay-ms:5000}")
+    public void sampleMonitoringSnapshots() {
+        monitoringSnapshots.getObject().sample();
+    }
+
+    @Scheduled(fixedDelayString = "${voglander.monitoring.cleanup-interval-ms:3600000}",
+        initialDelayString = "${voglander.monitoring.cleanup-initial-delay-ms:3600000}")
+    public void cleanupMonitoringSnapshots() {
+        monitoringSnapshots.getObject().cleanup();
     }
 
     /**
