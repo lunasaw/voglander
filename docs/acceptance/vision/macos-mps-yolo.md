@@ -8,7 +8,7 @@
 
 - 使用 JDK 17、Maven、FFmpeg、Redis 和带有 PyTorch、Pillow、Ultralytics 的 Python 3.11 环境。Maven 本地缓存需有后端和模拟器依赖。Python 需能在 `mps` 上创建张量。
 - 模拟器使用 `device-simulator` 的 `dev` 分支，需包含 `9e769fc` 引入的两张默认验收图。
-- 新机器先按[普通站点编译说明](../../../STARTUP.md#1-编译与-redis)的第一段准备固定版本 SIP 依赖。只需安装依赖，跳过后面的建站步骤。互动演示的专用缓存与本用例默认的 `~/.m2/repository` 独立。
+- 下面的 Maven 预热步骤会直接下载[根 POM](../../../pom.xml)指定的正式 SIP 依赖，无需另行编译 SDK。互动演示的专用缓存与本用例默认的 `~/.m2/repository` 独立。
 - 下方命令与[互动演示](../../../STARTUP.md#apple-芯片-mac-互动演示)共用模型准备脚本。先复用本地 `yolo26n-pose.pt`，缺失时从 [Ultralytics v8.4.0](https://github.com/ultralytics/assets/releases/tag/v8.4.0) 下载到 `../yolo/yolo26n-pose.pt`。脚本校验 SHA-256 `eb3bb8268828aeaf515cec23a4bfafd793944a86fe9af94ba7823609c14522a9` 和权重内部版本 `8.3.222`，失败时保留已有文件并停止。`--prepare-model` 只输出校验通过的绝对路径供 `--model` 使用，不启动服务。
 
 ## 新 Mac 复现单路人员检测

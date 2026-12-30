@@ -25,7 +25,6 @@ import time
 import zipfile
 
 sys.dont_write_bytecode = True
-import prepare_sip
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts/vision-mps-chain"))
@@ -156,17 +155,6 @@ def command(run, repo):
             "-Dsurefire.failIfNoSpecifiedTests=false", "test"]
 
 
-def prepare_sdk(root):
-    repo = root / "maven"
-    marker = repo / (".sip-" + prepare_sip.REVISION)
-    if not marker.is_file():
-        print("首次准备与后端 CI 同版的 SIP 依赖，使用演示专用 Maven 缓存", flush=True)
-        with tempfile.TemporaryDirectory(dir=root) as source:
-            prepare_sip.install(Path(source), repo)
-        marker.touch()
-    return repo
-
-
 @contextlib.contextmanager
 def local_redis(run):
     with contextlib.ExitStack() as probes:
@@ -248,7 +236,7 @@ def main():
 
 
 def launch(root, device, weights):
-    repo = prepare_sdk(root)
+    repo = root / "maven"
     run = Path(tempfile.mkdtemp(prefix="vision-mac-", dir="/tmp"))
     (run / "device").symlink_to(device, target_is_directory=True)
     os.environ.update(VOG_VISION_MAC_DEMO="true", MAC_DEMO_PID=str(os.getpid()), MAC_DEMO_JWT=secrets.token_hex(32),

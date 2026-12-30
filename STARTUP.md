@@ -21,7 +21,7 @@
 | 2 | [voglander](scripts/backend-regression/vision_mac.py) | `uv run --python 3.11.16 scripts/backend-regression/vision_mac.py` | `后端已就绪`，监听 `127.0.0.1:19818`，本终端显示本轮随机密码 |
 | 3 | [voglander-vben-frontend](https://github.com/lunasaw/voglander-vben-frontend/blob/dev/STARTUP.md) | `./scripts/vision-mac.sh` | Vite 就绪后打开 [人员检测](http://127.0.0.1:19666/vision/pipeline)，请求经 `/api` 代理到 `19818` |
 
-**自动完成**　模拟器编译自己的控制台、加载 Git 中的 27 张 JPEG 与 23 段 MP4，启动内置 ZLM 和单路 RTSP。后端用 [CI 固定的 SIP 源码](scripts/backend-regression/prepare_sip.py)准备独立 Maven 缓存，通过 uv 安装 Python 依赖并检查 MPS。它用临时 Redis、SQLite 和文件目录启动 [P0 演示](voglander-web/src/test/java/io/github/lunasaw/voglander/service/task/VisionMacDemoTest.java)，登记 `S1/D1/C1` 对应的 `MPS Camera / MPS stream`，发布「人员出现检测」并授权。无需改 `.env`、YAML、SIP、Redis、媒体节点、素材路径或设备国标编码。
+**自动完成**　模拟器编译自己的控制台、加载 Git 中的 27 张 JPEG 与 23 段 MP4，启动内置 ZLM 和单路 RTSP。后端按[根 POM](pom.xml)直接从 Maven Central 获取正式 SIP SDK，使用演示专用 Maven 缓存，通过 uv 安装 Python 依赖并检查 MPS。它用临时 Redis、SQLite 和文件目录启动 [P0 演示](voglander-web/src/test/java/io/github/lunasaw/voglander/service/task/VisionMacDemoTest.java)，登记 `S1/D1/C1` 对应的 `MPS Camera / MPS stream`，发布「人员出现检测」并授权。无需改 `.env`、YAML、SIP、Redis、媒体节点、素材路径或设备国标编码。
 
 **登录体验**　四个账号使用本轮同一个临时密码。需要同时登录时用不同浏览器配置文件。
 
@@ -76,23 +76,13 @@
 
 以下操作用于保留数据的普通站点。准备 JDK 17、Maven 3.9+、Redis、Bash、OpenSSL。Mac 默认使用 zsh，先执行 `bash` 再粘贴后面的命令。
 
-**新机器的 Maven 仓库**　后端需要 [CI 固定的 SIP 版本](scripts/backend-regression/prepare_sip.py)，Maven Central 的同号 `1.8.14` 缺少本版需要的接口。首次在后端根目录执行下方命令，更新本机默认 Maven 仓库的同版本依赖。自定义缓存时改成实际的 Maven 本地仓库。互动演示有自己的缓存，会自动完成这一步。
-
-```bash
-export JAVA_HOME="$(/usr/libexec/java_home -v 17)"
-export PATH="$JAVA_HOME/bin:$PATH"
-uv run --no-project --python 3.11.16 python -B - <<'PYTHON'
-import runpy, tempfile
-from pathlib import Path
-with tempfile.TemporaryDirectory() as folder:
-    runpy.run_path("scripts/backend-regression/prepare_sip.py")["install"](
-        Path(folder), Path.home() / ".m2/repository")
-PYTHON
-```
+**新机器的 Maven 仓库**　构建直接使用[根 POM](pom.xml)指定的同版 SIP SDK、国标客户端、服务端与网关 BOM。首次编译需要能访问 Maven Central，无需检出 Sip-Proxy、另行执行 `mvn install` 或复制旧机的 `.m2`。若公司镜像尚未同步新版本，请在同步后用 `mvn -U` 重试原构建命令。
 
 在仓库根目录执行。命令只编译应用，跳过测试。内置媒体引擎面向 macOS arm64，详见[内置 ZLM 说明](docs/development/embedded-zlm-package.md)。
 
 ```bash
+export JAVA_HOME="$(/usr/libexec/java_home -v 17)"
+export PATH="$JAVA_HOME/bin:$PATH"
 java -version
 mvn -version
 mvn -B -pl voglander-web -am -Pembedded-zlm -DskipTests -Dgpg.skip=true -Dmaven.compiler.release=17 package

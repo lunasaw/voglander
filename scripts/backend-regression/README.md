@@ -29,6 +29,8 @@
 - 可选 `fixture` 为单个环境名或不重复的环境名数组，每个环境执行该清单的全部方法。`default` 使用默认测试配置。`redis` 使用隔离 Redis 7.2.11，关闭模拟，选库 15。`postgres` 使用临时 PostgreSQL 16 初建库，`postgres-regional` 另应用区域迁移。只在一次性 CI 主机使用回环端口，临时数据库凭据每次生成，仅用环境变量传递。其他依赖和数据库方言另在私有隔离环境留证。
 - 验收脚本使用 `assets` 数组，每项为 `TestClass.test_method`。必须同时提交并在 `files` 中列出固定的 `scripts/backend-regression/test_issue_<Issue号>.py`。只写无需私有凭据或导出文件的关联 unittest。可登记同目录树下的 Python、Shell、JavaScript、JSON、XML、CSV 和 Java 验收文件，另允许本目录的 `Dockerfile`。根目录的 `generate-coverage-report.sh` 仅允许原位文本修改，须同批更新对应的离线检查。只有独立资产及依赖私有输入的 Web 测试辅助类和 `*IT` 可省略 `tests` 和 `fixture`。生产代码及常规测试类仍须选 JUnit 方法。离线检查不能作为业务通过证据。
 
+- SIP 版本升级可用 `assets` 选测。根 `pom.xml` 中只有 `gb28181-proxy.version` 和 `sip-gateway.version` 两个属性可变，升级前后均须同版且为三段数字。国标本地构建脚本只登记 `scripts/build-gb-local.sh`、`scripts/gb-local.py` 和 `scripts/test_gb_local.py`。上述改动都须配套更新离线检查。
+
 在干净检出目录用 Python 3.10+ 预览提交后的选择。以下命令只核对范围，不执行测试。
 
 ```sh
@@ -44,7 +46,7 @@ python3 -B scripts/backend-regression/scope.py plan pull_request "$(git rev-pars
 ### 检查范围
 
 - 根目录的 generate-coverage-report.sh 运行一次 Maven clean verify，检查 Surefire 结果和七个生产模块的 JaCoCo 行、分支统计。聚合口径沿用父 POM 的排除项。未满足外部依赖而跳过的测试单列。JaCoCo 仅测 Maven 测试 JVM，独立 JAR 场景不计入。
-- CI 使用 `prepare_sip.py` 校验 SIP 源码提交、SDK 版本并在运行器临时目录执行 Maven install。Central 的 1.8.14 缺少现用的级联接口。可用包含这些接口及监听器清理的正式版本后，再统一升级并移除源码构建。
+- CI、覆盖率检查、Mac 演示和单站点镜像由 Maven 直接解析根 POM 中的正式 SIP 依赖。CI 使用本轮运行器独立仓库，不再检出或编译 SIP 源码。
 - `runtime.json` 固定两组开关和对应的路由。`inventory.py` 用正式启动脚本比对每组 Spring 注册的请求方法和路径。两组分别有 442 和 401 条，去重后共 444 条。两组都包含内置 ZLM 设置的 GET、PUT。注册表核验只证明入口存在。
 - `RuntimeRoutesHttpTest` 在随机端口核验 33 条 HTTP 探针，包括两个监控 GET。[DeviceExportContractTest](../../voglander-web/src/test/java/io/github/lunasaw/voglander/service/task/DeviceExportContractTest.java) 用同版 Apifox 样例在进程内验证两条导出路由。汇总单独核对 32 个成功实例、报告与构建产物摘要，拒绝缺失、失败、重试、跳过或额外实例。
 - 回放启用 business、media、cloud 和 onvif-repro 共 12 个场景，加上地图 4 个、异常 2 个，合计 325 次请求、981 条断言。已退役的协议实验室套件不计入。HTTP 探针和导出用例单独留证。

@@ -81,7 +81,7 @@ python3 -B voglander/scripts/gb-local.py restart all
 
 ## 复现后端包
 
-[构建脚本](../../scripts/build-gb-local.sh)默认在临时目录从当前 Voglander 的 `HEAD` 打包。内置媒体代码和 macOS ARM64 `MediaServer` 已随主仓合入，默认流程会校验并打进安装包。默认模式使用 POM 指定的 SIP SDK 1.8.14，无需检出 SIP 源码。离线构建前请确认 Maven 已缓存依赖。完整的输入、校验、包内复核和运行验收步骤见[内置 ZLM 安装包流程](embedded-zlm-package.md)。需要临时替换二进制时才设置 `GB_ZLM_BINARY`，替代文件仍须匹配发布清单。
+[构建脚本](../../scripts/build-gb-local.sh)默认在临时目录从当前 Voglander 的 `HEAD` 打包。内置媒体代码和 macOS ARM64 `MediaServer` 已随主仓合入，默认流程会校验并打进安装包。默认和 `workspace` 模式直接使用[根 POM](../../pom.xml)指定的正式 SIP SDK。首次运行由 Maven 下载依赖，无需检出或构建 SIP 源码。完整的输入、校验、包内复核和运行验收步骤见[内置 ZLM 安装包流程](embedded-zlm-package.md)。需要临时替换二进制时才设置 `GB_ZLM_BINARY`，替代文件仍须匹配发布清单。
 
 ```sh
 bash voglander/scripts/build-gb-local.sh
@@ -91,7 +91,7 @@ bash voglander/scripts/build-gb-local.sh
 
 ### 联调本地源码
 
-仅在需要测试未发布的 Java 改动时使用此模式。先用 `git status --short` 核对两个仓库的输入。脚本以 Voglander 当前提交为基础叠加工作区主代码，包含未跟踪的 Java 源文件。SIP 源码使用下表固定的快照 POM 构建，安装到本机 Maven 快照坐标，保留正式版依赖。
+只在测试本地 Voglander 的 Java 改动时使用。脚本在后端当前提交上叠加本仓工作区中的 Java 源文件（含未跟踪文件）。使用同一套正式 SIP 依赖，不读取相邻 SIP 仓库。
 
 ```sh
 GB_LOCAL_SOURCE=workspace bash voglander/scripts/build-gb-local.sh
@@ -99,7 +99,7 @@ GB_LOCAL_SOURCE=workspace bash voglander/scripts/build-gb-local.sh
 
 ### 复现升级前的固定基线
 
-仅用于历史对比和回退。该模式合成下表的后端及内置媒体版本，只覆盖 `sip-common` 快照。模拟器和管理端需另行准备。
+仅用于历史对比和回退。`pinned` 模式合成下表的后端及内置媒体版本，离线复用已缓存的 `sip-common:1.8.13-event-v1-SNAPSHOT` 与 `1.8.13` 组件。表中的 SIP 提交仅标识历史来源，脚本不会检出或重编 SDK。新机器使用上面的默认模式。模拟器和管理端需另行准备。
 
 | 仓库与分支 | 历史代码版本 |
 | --- | --- |

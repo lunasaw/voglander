@@ -55,19 +55,23 @@ class LocalPortTest(unittest.TestCase):
 
     def test_release_and_known_local_bundles_pass_before_restart(self):
         snapshot = "1.8.13-event-v1-SNAPSHOT"
-        for mode, common, sdk in [("release", "1.8.14", "1.8.14"), ("workspace", snapshot, snapshot),
-                                  ("pinned", snapshot, "1.8.13")]:
-            with self.subTest(mode=mode):
+        release = gb.sip_release()
+        self.assertNotEqual(release, "1.8.14")
+        for mode, common, sdk in [("release", release, release), ("workspace", release, release),
+                                  ("pinned", snapshot, "1.8.13"), (None, snapshot, snapshot),
+                                  (None, "1.8.14", "1.8.14")]:
+            with self.subTest(mode=mode, common=common):
                 jars = [f"BOOT-INF/lib/{name}-{common if name == 'sip-common' else sdk}.jar"
                         for name in gb.SIP_MODULES]
                 gb.check_sip_bundle(jars)
                 gb.check_sip_bundle(jars, mode)
                 with self.assertRaisesRegex(RuntimeError, "SIP"):
-                    gb.check_sip_bundle(jars, "release" if mode != "release" else "workspace")
+                    gb.check_sip_bundle(jars, "pinned" if sdk == release else "release")
 
     def test_missing_mixed_and_duplicate_sdk_jars_block_restart(self):
-        jars = [f"BOOT-INF/lib/{name}-1.8.14.jar" for name in gb.SIP_MODULES]
-        for files in (jars[1:], jars[:-1] + [jars[-1].replace("1.8.14", "1.8.13")],
+        release = gb.sip_release()
+        jars = [f"BOOT-INF/lib/{name}-{release}.jar" for name in gb.SIP_MODULES]
+        for files in (jars[1:], jars[:-1] + [jars[-1].replace(release, "1.8.13")],
                       jars + [jars[0]], jars + ["BOOT-INF/lib/gb28181-server-1.8.13.jar"]):
             with self.subTest(files=files), self.assertRaisesRegex(RuntimeError, "SIP"):
                 gb.check_sip_bundle(files)

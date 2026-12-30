@@ -1,10 +1,15 @@
 {
-  "reason": "主干合并检查中单站点镜像从 Central 取到了不含级联接口的 SIP 依赖。验证在线构建复用固定源码，SDK 失败时终止，保留设置和离线构建隔离。",
+  "reason": "单站点镜像与本机国标构建直接使用正式 SIP 依赖，验证七个组件版本、历史包回退、构建失败传播和 Maven 设置。",
   "files": [
+    "pom.xml",
     "deploy/single-site/Dockerfile",
+    "scripts/build-gb-local.sh",
+    "scripts/gb-local.py",
+    "scripts/test_gb_local.py",
     "scripts/backend-regression/test_issue_552.py"
   ],
   "assets": [
-    "SingleSiteSip.test_prepare_before_package_and_stop_on_sdk_failure"
+    "SingleSiteSip.test_package_directly_with_optional_settings_and_propagate_failure",
+    "SingleSiteSip.test_local_build_uses_only_published_sdk"
   ]
 }

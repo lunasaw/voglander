@@ -149,6 +149,15 @@ class VisionMac(unittest.TestCase):
         self.assertEqual(target.stat().st_ino, self.original_inode)
         self.assertEqual(list(target.parent.iterdir()), [target])
 
+    def test_demo_uses_maven_directly_without_a_checkout_or_sdk_marker(self):
+        with (patch.object(demo, 'publisher', return_value=self.device),
+              patch.object(demo.chain, 'prepare_worker'), patch.object(demo, 'serve') as serve,
+              patch.object(demo.subprocess, 'run', side_effect=AssertionError('unexpected build')) as command, patch.dict(os.environ),
+              patch.object(demo.tempfile, 'mkdtemp', return_value=str(self.root))):
+            demo.launch(self.root, self.device, self.root / 'yolo26n-pose.pt')
+            command.assert_not_called()
+            serve.assert_called_once_with(self.root, self.device, self.root / 'maven')
+
     def test_isolated_backend_selection(self):
         command = demo.command(self.root, self.root / "repo")
         self.assertIn("-Duser.home=" + str(self.root), command)
