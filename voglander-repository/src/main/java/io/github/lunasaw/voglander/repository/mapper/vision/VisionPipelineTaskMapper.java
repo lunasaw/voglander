@@ -98,12 +98,12 @@ public interface VisionPipelineTaskMapper extends BaseMapper<VisionPipelineTaskD
         WHERE p.task_id=#{taskId} AND t.task_type='VISION_PIPELINE' AND t.task_mode='ONCE'
           AND t.subject_type='CAMERA' AND t.subject_id=p.channel_id
           AND (t.biz_key IS NULL OR t.biz_key!='VISION_PERSON_TEMPLATE' OR (
-            p.orchestration_id='builtin-person-presence' AND COALESCE(p.blocked_reason,'')!='VISION_TEMPLATE_REVOKED'
+            COALESCE(p.blocked_reason,'')!='VISION_TEMPLATE_REVOKED'
             AND EXISTS (SELECT 1 FROM tb_vision_template_grant g
-              WHERE g.release_id=p.release_id AND g.user_id=u.id AND g.device_id=p.device_id
-                AND g.channel_id=p.channel_id AND g.can_use=1 AND g.release_id IN (
-        """ + VisionTemplateMapper.PUBLISHED + """
-            ))))
+              JOIN tb_vision_orchestration_revision v ON v.revision_id=g.release_id
+        """ + VisionTemplateMapper.ROOT + """
+              WHERE v.orchestration_id=p.orchestration_id AND g.release_id=p.release_id AND g.user_id=u.id AND g.device_id=p.device_id
+                AND g.channel_id=p.channel_id AND g.can_use=1)))
           AND m.permission IN
         <foreach collection="required" item="permission" open="(" close=")" separator=",">#{permission}</foreach>
         </script>

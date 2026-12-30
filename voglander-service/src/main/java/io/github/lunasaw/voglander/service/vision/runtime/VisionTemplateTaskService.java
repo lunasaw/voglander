@@ -39,6 +39,7 @@ public class VisionTemplateTaskService {
             }
             return replay.taskId();
         }
+        access.requireCurrent(release);
         var active = records.active(release, device, channel);
         if (active != null && !owner.equals(active.owner())) throw VisionTemplateService.conflict();
         String taskId;

@@ -85,7 +85,7 @@ abstract class VisionPipelineContractSupport {
     @Autowired BizTaskManager tasks;
     @Autowired BizTaskExecutionManager taskExecutions;
     @Autowired BusinessTaskAuthorizationService authorization;
-    private MockMvc mvc;
+    MockMvc mvc;
     String releaseId;
     String taskId;
 
@@ -219,7 +219,7 @@ abstract class VisionPipelineContractSupport {
             throw result.getResolvedException();
         }
         assertEquals(status, response.getStatus());
-        if (status != 401) assertEquals("no-store", response.getHeader("Cache-Control"));
+        assertEquals("no-store", response.getHeader("Cache-Control"));
         return JSON.parseObject(response.getContentAsString(StandardCharsets.UTF_8));
     }
 }

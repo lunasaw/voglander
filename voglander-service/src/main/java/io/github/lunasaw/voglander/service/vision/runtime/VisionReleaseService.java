@@ -66,7 +66,7 @@ public class VisionReleaseService implements VisionOrchestrationReleaseResolver 
         return verify(release);
     }
 
-    private Release requirePublished(String releaseId) {
+    Release requirePublished(String releaseId) {
         var release = manager.published(releaseId);
         if (release == null) throw new VisionRuntimeException(VisionStableErrorCode.ORCHESTRATION_RELEASE_NOT_FOUND);
         return release;
@@ -83,7 +83,7 @@ public class VisionReleaseService implements VisionOrchestrationReleaseResolver 
         return new Binding(release, plan, contract);
     }
 
-    private Contract contract(CompiledExecutionPlan plan) {
+    Contract contract(CompiledExecutionPlan plan) {
         var plugin = catalog.flatMap(c -> c.findByInstanceId("yolo-person-default"))
             .orElseThrow(() -> new VisionRuntimeException(VisionStableErrorCode.VISION_PLUGIN_PIN_INVALID));
         var pin = plugin.pin();

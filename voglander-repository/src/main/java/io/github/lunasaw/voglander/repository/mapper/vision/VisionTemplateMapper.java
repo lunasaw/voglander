@@ -12,17 +12,59 @@ import org.apache.ibatis.annotations.Update;
 /** Live assignment reads deliberately bypass session and device caches. */
 @Mapper
 public interface VisionTemplateMapper {
-    String PUBLISHED = """
-        SELECT o.published_revision_id FROM tb_vision_orchestration o
-        JOIN tb_vision_orchestration_revision v ON v.revision_id=o.published_revision_id
-          AND v.orchestration_id=o.orchestration_id
-        WHERE o.orchestration_id='builtin-person-presence' AND o.owner_type='USER' AND o.owner_id='1'
-          AND o.state='ACTIVE' AND v.state='PUBLISHED' AND v.revoked_at IS NULL
+    // Only the original USER root is a template. Copies are explicit site-owned roots.
+    String OFFICIAL = "builtin-person-presence";
+    String MANAGED = """
+        o.owner_id='1' AND ((o.orchestration_id='builtin-person-presence' AND o.owner_type='USER')
+          OR (o.orchestration_id!='builtin-person-presence' AND o.owner_type='SITE_TEMPLATE'))
         """;
+    String ROOT = """
+        JOIN tb_vision_orchestration o ON o.orchestration_id=v.orchestration_id
+          AND o.state='ACTIVE' AND v.state='PUBLISHED' AND v.revoked_at IS NULL AND
+        """ + MANAGED;
+    String RELEASE = " FROM tb_vision_orchestration_revision v " + ROOT;
+    String TASK_RELEASE = """
+        JOIN tb_vision_orchestration_revision v ON v.revision_id=p.release_id
+          AND v.orchestration_id=p.orchestration_id
+        """ + ROOT;
 
     @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
-    @Select(PUBLISHED)
+    @Select("SELECT v.revision_id" + RELEASE
+        + " WHERE o.orchestration_id='builtin-person-presence' AND v.revision_id=o.published_revision_id")
     String published();
+
+    @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
+    @Select("SELECT COUNT(*) FROM tb_vision_orchestration WHERE orchestration_id=#{id} AND owner_type='SITE_TEMPLATE'")
+    int siteTemplate(@Param("id") String id);
+
+    default boolean managed(String id) {
+        return OFFICIAL.equals(id) || siteTemplate(id) == 1;
+    }
+
+    record Version(String templateId, int revision, boolean current) { }
+
+    @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
+    @Select("SELECT o.orchestration_id,v.revision_no,CASE WHEN v.revision_id=o.published_revision_id THEN 1 ELSE 0 END"
+        + RELEASE + " WHERE v.revision_id=#{release}")
+    Version version(@Param("release") String release);
+
+    record Entry(String templateId, String releaseId, int revision, boolean current,
+                 boolean canUse, boolean canReview, String graphJson) { }
+
+    @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
+    @Select("""
+        SELECT o.orchestration_id,v.revision_id,v.revision_no,
+          CASE WHEN v.revision_id=o.published_revision_id THEN 1 ELSE 0 END AS is_current,
+          COALESCE(g.can_use,0) AS can_use,COALESCE(g.can_review,0) AS can_review,v.graph_json
+        """ + RELEASE + """
+        JOIN tb_user u ON u.id=#{actor} AND u.status=1
+        LEFT JOIN (SELECT release_id,MAX(can_use) AS can_use,MAX(can_review) AS can_review
+            FROM tb_vision_template_grant WHERE user_id=#{actor} GROUP BY release_id) g ON g.release_id=v.revision_id
+        WHERE u.id=1 OR g.can_use=1 OR g.can_review=1
+        ORDER BY CASE WHEN o.orchestration_id='builtin-person-presence' THEN 0 ELSE 1 END,
+          o.orchestration_id,v.revision_no DESC
+        """)
+    List<Entry> catalog(@Param("actor") long actor);
 
     // There is no template row to lock on first publication. Lock the fixed owner on row-locking engines.
     // SQLite must leave its first table access to the write below to avoid upgrading a read transaction.
@@ -37,12 +79,20 @@ public interface VisionTemplateMapper {
         """)
     Integer lockPublisher();
 
-    // Locks the existing template and serializes writers on SQLite even before it exists.
-    @Update("""
-        UPDATE tb_vision_orchestration SET version=version+1
+    // SQLite needs a write reservation before its first read, even when the table is empty.
+    // No row (including the root version) changes on a replay.
+    @Update("UPDATE tb_vision_orchestration SET version=version WHERE 1=0")
+    int reserveWriter();
+
+    @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
+    @Select("""
+        <script>
+        SELECT 1 FROM tb_vision_orchestration
         WHERE orchestration_id='builtin-person-presence' AND owner_type='USER' AND owner_id='1'
+        <if test="_databaseId == 'mysql' or _databaseId == 'postgresql'">FOR UPDATE</if>
+        </script>
         """)
-    int lockTemplate();
+    Integer lockTemplate();
 
     @Select("SELECT COUNT(*) FROM tb_user WHERE id=#{actor} AND status=1")
     @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
@@ -108,8 +158,8 @@ public interface VisionTemplateMapper {
     @Select("""
         SELECT g.grant_id FROM tb_vision_template_grant g JOIN tb_user u ON u.id=g.user_id AND u.status=1
         WHERE g.user_id=#{actor} AND g.release_id=#{release} AND g.device_id=#{device}
-          AND g.channel_id=#{channel} AND g.can_use=1 AND g.release_id IN (
-        """ + PUBLISHED + ")")
+          AND g.channel_id=#{channel} AND g.can_use=1 AND EXISTS (SELECT 1
+        """ + RELEASE + " WHERE v.revision_id=g.release_id)")
     String useGrant(@Param("actor") long actor, @Param("release") String release, @Param("device") String device,
         @Param("channel") String channel);
 }

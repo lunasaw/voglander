@@ -32,7 +32,7 @@ public class VisionTemplateController extends VisionTemplateHttp {
 
     public record TemplateVO(String releaseId, String templateName, int intervalSeconds, boolean canUse, boolean canReview) {
         static TemplateVO from(VisionTemplateService.Template value) {
-            return new TemplateVO(value.releaseId(), VisionTemplateService.NAME, 5, value.canUse(), value.canReview());
+            return new TemplateVO(value.releaseId(), value.templateName(), 5, value.canUse(), value.canReview());
         }
     }
     public record CatalogVO(boolean canManage, List<TemplateVO> items) { }

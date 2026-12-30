@@ -27,7 +27,7 @@ public class VisionOrchestrationManager {
     private final VisionTemplateMapper templates;
 
     public boolean mayUse(Release release, String owner, String device, String channel) {
-        if (!"builtin-person-presence".equals(release.orchestrationId())) return release.owner().equals(owner);
+        if (!templates.managed(release.orchestrationId())) return release.owner().equals(owner);
         return "1".equals(release.owner()) && owner != null && owner.matches("[1-9][0-9]{0,17}")
             && templates.useGrant(Long.parseLong(owner), release.releaseId(), device, channel) != null;
     }
@@ -44,11 +44,29 @@ public class VisionOrchestrationManager {
     @Transactional
     public Release publish(String owner, String id, int expected, String graph, String graphSha,
         String plan, String planSha, Contract contract) {
+        return publish(owner, id, expected, graph, graphSha, plan, planSha, contract, null);
+    }
+
+    // Called only in the draft publication transaction. A copy enters the catalog at revision one.
+    Release publishTemplate(String id, int revision, String source, VisionTemplateDraftManager.Publication content) {
+        return publish("1", id, revision - 1, content.graphJson(), content.graphSha256(), content.planJson(),
+            content.planSha256(), content.contract(), source);
+    }
+
+    private Release publish(String owner, String id, int expected, String graph, String graphSha,
+        String plan, String planSha, Contract contract, String source) {
         LocalDateTime now = LocalDateTime.now();
         String releaseId = "vrel_" + UUID.randomUUID().toString().replace("-", "");
         try {
-            if (expected == 0 && orchestrations.createDraft(id, owner, now) != 1) throw new RevisionConflict();
-            if (orchestrations.publish(id, owner, expected, releaseId, now) != 1) throw new RevisionConflict();
+            if (source == null) {
+                if (expected == 0 && orchestrations.createDraft(id, owner, now) != 1) throw new RevisionConflict();
+                if (orchestrations.publish(id, owner, expected, releaseId, now) != 1) throw new RevisionConflict();
+            } else {
+                String name = VisionTemplateManager.templateName(graph);
+                int written = expected == 0 ? orchestrations.publishCopy(id, name, releaseId, now)
+                    : orchestrations.upgrade(id, name, expected, source, releaseId, now);
+                if (written != 1) throw new RevisionConflict();
+            }
             storeContract(contract, now);
             var row = new VisionOrchestrationRevisionDO();
             row.setRevisionId(releaseId);
@@ -62,7 +80,7 @@ public class VisionOrchestrationManager {
             row.setCreatedBy(owner);
             row.setCreatedAt(now);
             row.setPublishedAt(now);
-            revisions.insert(row);
+            if (revisions.insert(row) != 1) throw new IllegalStateException("Release not persisted");
             return release(owner, row);
         } catch (DuplicateKeyException race) {
             throw new RevisionConflict();
@@ -70,25 +88,27 @@ public class VisionOrchestrationManager {
     }
 
     public Release published(String releaseId) {
-        var row = revisions.selectById(releaseId);
-        if (row == null || !"PUBLISHED".equals(row.getState()) || row.getRevokedAt() != null) return null;
-        var root = orchestrations.selectById(row.getOrchestrationId());
-        if (root == null || !"ACTIVE".equals(root.getState()) || !"USER".equals(root.getOwnerType())) return null;
-        return release(root.getOwnerId(), row);
+        var row = revisions.published(releaseId);
+        return row == null ? null : new Release(row.owner(), row.templateId(), row.releaseId(), row.revision(),
+            row.graph(), row.graphSha(), row.plan(), row.planSha());
     }
 
     public boolean matches(Contract contract) {
-        var row = contracts.selectById(contract.id());
-        return row != null && contract.site().equals(row.getSiteKey())
-            && contract.pluginId().equals(row.getPluginId()) && contract.version().equals(row.getPluginVersion())
-            && contract.manifestSha256().equals(row.getManifestSha256()) && contract.digest().equals(row.getContractSha256())
-            && contract.capabilities().equals(row.getCapabilitiesJson()) && contract.ports().equals(row.getPortsJson())
-            && "PYTHON".equals(row.getExecutorType()) && "yolo.person".equals(row.getEntrypoint());
+        return matches(contract, contracts.pin(contract.id()));
+    }
+
+    private static boolean matches(Contract contract, VisionPluginContractMapper.Pin row) {
+        return row != null && contract.site().equals(row.site())
+            && contract.pluginId().equals(row.pluginId()) && contract.version().equals(row.version())
+            && contract.manifestSha256().equals(row.manifestSha256()) && contract.digest().equals(row.digest())
+            && contract.capabilities().equals(row.capabilities()) && contract.ports().equals(row.ports())
+            && "PYTHON".equals(row.executor()) && "yolo.person".equals(row.entrypoint());
     }
 
     private void storeContract(Contract contract, LocalDateTime now) {
-        if (contracts.selectById(contract.id()) != null) {
-            if (!matches(contract)) throw new ContractConflict();
+        var existing = contracts.pin(contract.id());
+        if (existing != null) {
+            if (!matches(contract, existing)) throw new ContractConflict();
             return;
         }
         var row = new VisionPluginContractDO();
@@ -103,7 +123,7 @@ public class VisionOrchestrationManager {
         row.setCapabilitiesJson(contract.capabilities());
         row.setContractSha256(contract.digest());
         row.setCreatedAt(now);
-        contracts.insert(row);
+        if (contracts.insert(row) != 1) throw new IllegalStateException("Contract not persisted");
     }
 
     private static Release release(String owner, VisionOrchestrationRevisionDO row) {

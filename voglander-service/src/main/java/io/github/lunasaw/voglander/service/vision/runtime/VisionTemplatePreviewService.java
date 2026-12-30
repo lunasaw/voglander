@@ -4,8 +4,6 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.Base64;
-import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
@@ -18,8 +16,6 @@ import io.github.lunasaw.voglander.client.vision.VisionNodeInput;
 import io.github.lunasaw.voglander.common.enums.vision.VisionStableErrorCode;
 import io.github.lunasaw.voglander.intergration.wrapper.image.config.ImageProperties;
 import io.github.lunasaw.voglander.service.image.ImageValidationService;
-import io.github.lunasaw.voglander.service.vision.python.VisionImageAssetReadClient;
-import io.github.lunasaw.voglander.service.vision.python.VisionPythonPersonNodeExecutor;
 import io.github.lunasaw.voglander.service.vision.runtime.node.VisionZlmSnapshotNodeExecutor;
 import lombok.RequiredArgsConstructor;
 
@@ -31,8 +27,7 @@ public class VisionTemplatePreviewService {
     private final VisionTemplateService access;
     private final VisionPipelineBindings bindings;
     private final VisionZlmSnapshotNodeExecutor snapshot;
-    private final Optional<VisionPythonPersonNodeExecutor> inference;
-    private final VisionImageAssetReadClient images;
+    private final VisionTemplateInference inference;
     private final ImageValidationService validation;
     private final ImageProperties limits;
 
@@ -40,32 +35,28 @@ public class VisionTemplatePreviewService {
 
     public Preview preview(long actor, String release, String device, String channel) {
         long started = System.nanoTime();
+        access.requireCurrent(release);
         String initialGrant = access.requireUse(actor, release, device, channel);
         Runnable recheck = () -> {
+            access.requireCurrent(release);
             if (!initialGrant.equals(access.requireUse(actor, release, device, channel))) {
                 throw VisionTemplateService.denied();
             }
         };
         access.requireOnline(device, channel);
         var plan = bindings.check(Long.toString(actor), release, device, channel, 5, 900).plan();
-        var predictor = inference.orElseThrow(VisionTemplatePreviewService::unavailable);
+        inference.requireAvailable();
         String id = "vpreview_" + UUID.randomUUID().toString().replace("-", "");
         var context = new VisionNodeExecutionContext(id, id, 1, id, Instant.now(),
             new VisionNodeExecutionContext.Source(device, channel),
             new VisionNodeExecutionContext.Orchestration(release, plan.graphSha256()), 1, Set.of());
         recheck.run();
         byte[] jpeg = capture(context);
-        recheck.run();
-        var result = images.withPreview(jpeg, grant -> predictor.execute(context,
-            new VisionNodeInput(Map.of("imageAssetRef", grant.imageAssetRef(), "grant", grant), Map.of()), recheck));
-        recheck.run();
-        if (!result.success() || !(result.value("hasPerson") instanceof Boolean present)
-            || !(result.value("confidence") instanceof Number confidence)
-            || !(result.value("observedAt") instanceof String time)) throw unavailable();
+        var result = inference.observe(context, plan, jpeg, recheck);
         String encoded = Base64.getEncoder().encodeToString(jpeg);
         recheck.run();
-        return new Preview(Instant.parse(time).toEpochMilli(), present,
-            TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started), confidence.doubleValue(), encoded);
+        return new Preview(result.observedAt().toEpochMilli(), result.hasPerson(),
+            TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started), result.confidence(), encoded);
     }
 
     private byte[] capture(VisionNodeExecutionContext context) {

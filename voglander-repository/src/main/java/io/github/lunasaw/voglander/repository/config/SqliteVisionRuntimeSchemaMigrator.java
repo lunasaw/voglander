@@ -29,7 +29,10 @@ public class SqliteVisionRuntimeSchemaMigrator implements RequiresSqliteSchema {
             var scripts = new ResourceDatabasePopulator(
                 new ClassPathResource("db/migration/sqlite/1.0.27-vision-plugin-events.sql"),
                 new ClassPathResource("db/migration/sqlite/1.0.60-vision-plugin-runtime.sql"));
-            if (runtime) scripts.addScript(new ClassPathResource("db/migration/sqlite/1.0.63-vision-template.sql"));
+            if (runtime) {
+                scripts.addScript(new ClassPathResource("db/migration/sqlite/1.0.63-vision-template.sql"));
+                scripts.addScript(new ClassPathResource("db/migration/sqlite/1.0.64-vision-template-draft.sql"));
+            }
             scripts.execute(dataSource);
         }
     }
