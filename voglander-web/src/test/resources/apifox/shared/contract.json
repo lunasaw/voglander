@@ -1,8 +1,8 @@
 {
   "projectId": 6629203,
   "branchId": 6336767,
-  "version": "vog-shared-3d8cc2aed27097fa",
-  "exportSha256": "f1ecf41385ccb279671c90b2184ecd2046aea2e53a424fd1f8c6f4f4cbf269b1",
+  "version": "vog-shared-5ecfa6a4960b2915",
+  "exportSha256": "e76d7f148a381dcf76fb669bf57666f0290f06eff57e3397df44c707d7eef140",
   "endpoints": [
     {
       "id": 468952793,
@@ -35593,6 +35593,26 @@
           }
         ]
       }
+    },
+    {
+      "id": 17938366,
+      "apiDetailId": 553335247,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"canManage\":true,\"items\":[{\"releaseId\":\"vrel_02020202020242028202020202020202\",\"templateName\":\"入口人员检测 v2\",\"intervalSeconds\":5,\"canUse\":true,\"canReview\":true},{\"releaseId\":\"vrel_01010101010141018101010101010101\",\"templateName\":\"人员出现检测（历史）\",\"intervalSeconds\":5,\"canUse\":false,\"canReview\":true}]}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
     }
   ],
   "bindings": {
@@ -38622,7 +38642,8 @@
     "page:VisionPipeline:tasksAdminRunning": 17938365,
     "page:VisionPipeline:templatesAdminFull": 17938362,
     "page:VisionPipeline:tasksAdminAccepted": 17938364,
-    "page:VisionPipeline:publishAdmin": 17938363
+    "page:VisionPipeline:publishAdmin": 17938363,
+    "page:VisionPipeline:templatesAdminFullV2": 17938366
   },
   "preview": {
     "login": "preview:468952853",
