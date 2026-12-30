@@ -3,6 +3,8 @@ package io.github.lunasaw.voglander.manager.manager.vision.runtime;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+
+import com.alibaba.fastjson2.JSON;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,13 +27,40 @@ public class VisionTemplateManager {
     public record Rights(boolean canUse, boolean canReview) { }
     public record Camera(String deviceId, String channelId, String deviceName, String channelName, boolean online) { }
 
+    public record CatalogEntry(String templateId, String releaseId, String templateName, int revision,
+                               boolean current, boolean canUse, boolean canReview, String graphJson) { }
+
+    public List<CatalogEntry> catalog(long actor) {
+        return templates.catalog(actor).stream().map(row -> new CatalogEntry(row.templateId(), row.releaseId(),
+            templateName(row.graphJson()), row.revision(), row.current(), row.canUse(), row.canReview(), row.graphJson()))
+            .toList();
+    }
+
+    static String templateName(String graphJson) {
+        return JSON.parseObject(graphJson).getString("displayName");
+    }
+
+    public boolean managed(String templateId) {
+        return templates.managed(templateId);
+    }
+
+    public boolean released(String release) {
+        return templates.version(release) != null;
+    }
+
+    public boolean selectable(String release) {
+        var version = templates.version(release);
+        return version != null && version.current();
+    }
+
     public boolean lockForPublication() {
         templates.lockPublisher();
         return lock();
     }
 
     public boolean lock() {
-        return templates.lockTemplate() == 1;
+        templates.reserveWriter();
+        return templates.lockTemplate() != null;
     }
 
     public boolean enabled(long actor) {

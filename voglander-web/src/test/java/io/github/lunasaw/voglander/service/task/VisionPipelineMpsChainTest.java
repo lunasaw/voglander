@@ -13,6 +13,7 @@ import java.security.MessageDigest;
 import java.time.Duration;
 import java.util.Base64;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.UUID;
 import javax.imageio.ImageIO;
 
@@ -30,7 +31,11 @@ import io.github.lunasaw.voglander.web.ApplicationWeb;
 /** Exercises real logins, HTTP access decisions, scheduled inference and evidence on a private loopback stack. */
 @EnabledIfEnvironmentVariable(named = "VOG_TEST_MPS_CHAIN", matches = "true")
 @SpringBootTest(classes = {ApplicationWeb.class, VisionMpsFixture.Config.class},
-    webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = "server.address=127.0.0.1")
+    webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
+        "server.address=127.0.0.1",
+        "voglander.vision-runtime.trial.empty-jpeg=${ABSENT_JPEG:}",
+        "voglander.vision-runtime.trial.person-jpeg=${PERSON_JPEG:}"
+    })
 class VisionPipelineMpsChainTest extends VisionMpsFixture {
     private static final String TEMPLATES = "/api/v1/vision/pipeline-templates";
     private static final String TASKS = "/api/v1/vision/pipeline-tasks";
@@ -44,8 +49,7 @@ class VisionPipelineMpsChainTest extends VisionMpsFixture {
     private String grants;
     private JSONObject source;
 
-    @Test
-    void publishOperateAndReview() throws Exception {
+    private String installAndGrant() throws Exception {
         var camera = prepareCamera();
         db.update("INSERT INTO tb_user(id,username,password) VALUES (?,?,?)", REVIEWER, "mps-reviewer", UUID.randomUUID().toString());
         admin = login("admin");
@@ -70,6 +74,12 @@ class VisionPipelineMpsChainTest extends VisionMpsFixture {
         assertTrue(menu(reviewer));
         assertEquals(2, get(admin, grants).getJSONArray("data").size());
         assertEquals(1, get(operator, TEMPLATES + "/" + release + "/channels").getJSONArray("data").size());
+        return release;
+    }
+
+    @Test
+    void publishOperateAndReview() throws Exception {
+        var release = installAndGrant();
         call(reviewer, "POST", TASKS, JSONObject.of("releaseId", release, "deviceId", source.getString("deviceId"),
             "channelId", source.getString("channelId"), "idempotencyKey", UUID.randomUUID().toString()), 403);
         call(reviewer, "POST", TASKS + "/preview", source, 403);
@@ -101,8 +111,84 @@ class VisionPipelineMpsChainTest extends VisionMpsFixture {
         assertFalse(menu(operator));
         call(operator, "POST", TASKS, request, 403);
         assertEquals(0, get(admin, grants).getJSONArray("data").size());
+        verifyAcceleration(6); // Preview and at least five real predictions.
+    }
+
+    @Test
+    void upgradeWhileCapturing() throws Exception {
+        var first = installAndGrant();
+        var start = new JSONObject(source);
+        start.put("idempotencyKey", UUID.randomUUID().toString());
+        taskId = post(operator, TASKS, start).getString("taskId");
+        awaitPresence(true, 1);
+        switchWhilePaused(false);
+        awaitPresence(false, 1);
+        await().atMost(Duration.ofSeconds(40)).until(() -> {
+            var items = events().getJSONArray("items");
+            return items.size() == 1 && "READY".equals(items.getJSONObject(0).getString("evidenceStatus"));
+        });
+        var event = events().getJSONArray("items").getJSONObject(0);
+        var original = TASKS + "/" + taskId + "/events/" + event.getString("eventId") + "/original";
+        var before = request(reviewer, "GET", original, null);
+        assertEquals(200, before.statusCode());
+        var name = task(operator).getString("templateName");
+
+        var second = trialAndPublish(first);
+        assertNotEquals(first, second);
+        assertEquals(second, post(admin, TEMPLATES + "/publish", null).getString("releaseId"));
+        assertTrue(get(admin, TEMPLATES + "/" + second + "/grants").getJSONArray("data").isEmpty());
+        long atPublish = frames();
+        await().atMost(Duration.ofSeconds(30)).until(() -> frames() > atPublish);
+        assertEquals(first, task(operator).getString("releaseId"));
+        assertEquals(name, task(operator).getString("templateName"));
+        assertEquals(event, events().getJSONArray("items").getJSONObject(0));
+        var after = request(reviewer, "GET", original, null);
+        assertEquals(200, after.statusCode());
+        assertArrayEquals(before.body(), after.body());
+        assertEquals(taskId, post(operator, TASKS, start).getString("taskId"));
+        var fresh = new JSONObject(start);
+        fresh.put("idempotencyKey", UUID.randomUUID().toString());
+        call(operator, "POST", TASKS, fresh, 403);
+        fresh.put("releaseId", second);
+        call(operator, "POST", TASKS, fresh, 403);
+        switchWhilePaused(true);
+        awaitPresence(true, 1);
+        post(operator, control(), JSONObject.of("action", "STOP"));
+        await().atMost(Duration.ofSeconds(30)).until(() -> "STOPPED".equals(task(reviewer).getString("status")));
+        verifyEvidence();
+        grant(ACTOR, false, false);
+        assertFalse(menu(operator));
+        call(operator, "POST", TASKS, start, 403);
+        assertTrue(get(admin, grants).getJSONArray("data").isEmpty());
+        verifyAcceleration(7); // Three trial observations plus at least four scheduled frames.
+    }
+
+    private String trialAndPublish(String first) throws Exception {
+        String drafts = TEMPLATES + "/drafts";
+        var draft = post(admin, drafts, JSONObject.of("sourceReleaseId", first, "mode", "UPGRADE",
+            "idempotencyKey", UUID.randomUUID().toString()));
+        String path = drafts + "/" + draft.getString("draftId");
+        var saved = post(admin, path + "/save", JSONObject.of("expectedVersion", draft.getInteger("version"),
+            "templateName", "入口人员检测", "confidenceMin", 0.75));
+        var valid = post(admin, path + "/validate", JSONObject.of("expectedVersion", saved.getInteger("version")));
+        var tested = post(admin, path + "/trial", JSONObject.of("expectedVersion", valid.getInteger("version")));
+        assertEquals("TESTED", tested.getString("state"));
+        var trial = tested.getJSONObject("trial");
+        assertTrue(trial.getBoolean("passed"));
+        assertEquals(List.of("APPEARED", "LEFT"), trial.getJSONArray("events"));
+        assertEquals(1, events().getInteger("total"));
+        var publication = JSONObject.of("expectedVersion", tested.getInteger("version"));
+        var published = post(admin, path + "/publish", publication);
+        assertEquals(published, post(admin, path + "/publish", publication));
+        assertEquals(published, get(admin, path + "/detail").getJSONObject("data"));
+        assertEquals(2, published.getInteger("revision"));
+        assertEquals("PUBLISHED", published.getString("state"));
+        return published.getString("publishedReleaseId");
+    }
+
+    private void verifyAcceleration(int minimum) throws Exception {
         var observed = Files.readAllLines(RUN.resolve("mps.jsonl"));
-        assertTrue(observed.size() >= 6, "expected preview and at least five real predictions");
+        assertTrue(observed.size() >= minimum, "missing MPS predictions");
         for (var line : observed) {
             var frame = JSON.parseObject(line);
             assertEquals("mps", frame.getString("weights"));
@@ -227,7 +313,7 @@ class VisionPipelineMpsChainTest extends VisionMpsFixture {
 
     private HttpResponse<byte[]> request(String token, String method, String path, JSONObject body) throws Exception {
         var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
-            .timeout(Duration.ofSeconds(75)).header("Content-Type", "application/json");
+            .timeout(Duration.ofSeconds(path.endsWith("/trial") ? 210 : 75)).header("Content-Type", "application/json");
         if (token != null) request.header("Authorization", "Bearer " + token);
         request.method(method, body == null ? HttpRequest.BodyPublishers.noBody() :
             HttpRequest.BodyPublishers.ofByteArray(JSON.toJSONBytes(body)));

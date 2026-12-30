@@ -39,6 +39,7 @@ public class VisionTemplateTaskService {
             }
             return replay.taskId();
         }
+        access.requireCurrent(release);
         var active = records.active(release, device, channel);
         if (active != null && actor != 1 && !owner.equals(active.owner())) throw VisionTemplateService.conflict();
         String taskId;
@@ -60,7 +61,7 @@ public class VisionTemplateTaskService {
         if (task == null || !task.taskId().equals(taskId)) throw VisionTemplateService.denied();
         if (actor == 1) {
             access.requireEnabled(actor);
-            if (!task.release().equals(templates.published())) throw VisionTemplateService.denied();
+            if (!templates.released(task.release())) throw VisionTemplateService.denied();
         } else {
             if (!Long.toString(actor).equals(task.owner())) throw VisionTemplateService.denied();
             access.requireUse(actor, task.release(), task.device(), task.channel());

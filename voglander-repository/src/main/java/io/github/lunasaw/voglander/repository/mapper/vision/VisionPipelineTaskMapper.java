@@ -1,5 +1,6 @@
 package io.github.lunasaw.voglander.repository.mapper.vision;
 
+import java.io.Serializable;
 import java.time.LocalDateTime;
 import java.util.List;
 import org.apache.ibatis.annotations.Mapper;
@@ -13,6 +14,29 @@ import io.github.lunasaw.voglander.repository.entity.vision.VisionPipelineTaskDO
 
 @Mapper
 public interface VisionPipelineTaskMapper extends BaseMapper<VisionPipelineTaskDO> {
+    // The original PostgreSQL runtime schema stores local times as TEXT. Only convert the
+    // selected columns, so old bindings remain readable without rewriting any task rows.
+    @Override
+    @Select("""
+        <script>
+        SELECT task_id,orchestration_id,release_id,release_sha256,plan_sha256,device_id,channel_id,
+          device_name_snapshot,channel_name_snapshot,interval_seconds,frame_ttl_seconds,transition_retention,
+          latest_asset_id,last_frame_seq,source_mode,runtime_health,consecutive_invalid_frames,
+          last_error_code,blocked_reason,fencing_token,version,
+          <choose>
+            <when test="_databaseId == 'postgresql'">
+              CAST(latest_frame_at AS TIMESTAMP) AS latest_frame_at,
+              CAST(last_invalid_at AS TIMESTAMP) AS last_invalid_at,
+              CAST(create_time AS TIMESTAMP) AS create_time,
+              CAST(update_time AS TIMESTAMP) AS update_time
+            </when>
+            <otherwise>latest_frame_at,last_invalid_at,create_time,update_time</otherwise>
+          </choose>
+        FROM tb_vision_pipeline_task WHERE task_id=#{id}
+        </script>
+        """)
+    VisionPipelineTaskDO selectById(@Param("id") Serializable id);
+
     // SQLite can wait for the writer after MyBatis has bound the Java timestamp. Check its
     // execution-time clock as well. Leases are stored as JVM-local ISO dates, without an offset.
     String SQLITE_LIVE_LEASE = """
@@ -98,12 +122,12 @@ public interface VisionPipelineTaskMapper extends BaseMapper<VisionPipelineTaskD
         WHERE p.task_id=#{taskId} AND t.task_type='VISION_PIPELINE' AND t.task_mode='ONCE'
           AND t.subject_type='CAMERA' AND t.subject_id=p.channel_id
           AND (t.biz_key IS NULL OR t.biz_key!='VISION_PERSON_TEMPLATE' OR (
-            p.orchestration_id='builtin-person-presence' AND COALESCE(p.blocked_reason,'')!='VISION_TEMPLATE_REVOKED'
+            COALESCE(p.blocked_reason,'')!='VISION_TEMPLATE_REVOKED'
             AND EXISTS (SELECT 1 FROM tb_vision_template_grant g
-              WHERE g.release_id=p.release_id AND g.user_id=u.id AND g.device_id=p.device_id
-                AND g.channel_id=p.channel_id AND g.can_use=1 AND g.release_id IN (
-        """ + VisionTemplateMapper.PUBLISHED + """
-            ))))
+              JOIN tb_vision_orchestration_revision v ON v.revision_id=g.release_id
+        """ + VisionTemplateMapper.ROOT + """
+              WHERE v.orchestration_id=p.orchestration_id AND g.release_id=p.release_id AND g.user_id=u.id AND g.device_id=p.device_id
+                AND g.channel_id=p.channel_id AND g.can_use=1)))
           AND m.permission IN
         <foreach collection="required" item="permission" open="(" close=")" separator=",">#{permission}</foreach>
         </script>
@@ -117,8 +141,8 @@ public interface VisionPipelineTaskMapper extends BaseMapper<VisionPipelineTaskD
         JOIN tb_device d ON d.device_id=p.device_id AND d.status=1
         JOIN tb_device_channel c ON c.device_id=d.device_id AND c.channel_id=p.channel_id AND c.status=1
         WHERE p.task_id=#{taskId} AND t.owner_id='1'
-          AND COALESCE(p.blocked_reason,'')!='VISION_TEMPLATE_REVOKED' AND p.release_id IN (
-        """ + VisionTemplateMapper.PUBLISHED + ")")
+          AND COALESCE(p.blocked_reason,'')!='VISION_TEMPLATE_REVOKED'
+        """)
     int activeAdministratorTemplate(@Param("taskId") String taskId);
 
     default boolean hasAccess(String taskId) {

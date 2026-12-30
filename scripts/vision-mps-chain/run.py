@@ -102,8 +102,14 @@ def main():
                           help="let Spring drive scans, evidence and redelivery, then revoke active grants")
     scenario.add_argument("--product", action="store_true",
                           help="sign in as three users and exercise the HTTP pipeline and evidence APIs")
+    scenario.add_argument("--versions", action="store_true",
+                          help="test an upgrade during capture using explicit ABSENT_JPEG and PERSON_JPEG samples")
     args = parser.parse_args()
-    if args.product:
+    if args.versions:
+        if not all(os.getenv(key) for key in ("ABSENT_JPEG", "PERSON_JPEG")):
+            parser.error("--versions requires both ABSENT_JPEG and PERSON_JPEG for the server-side trial")
+        test_class, method = f"{TEST_PACKAGE}.VisionPipelineMpsChainTest", "upgradeWhileCapturing"
+    elif args.product:
         test_class, method = f"{TEST_PACKAGE}.VisionPipelineMpsChainTest", "publishOperateAndReview"
     elif args.scheduled:
         test_class, method = f"{TEST_PACKAGE}.VisionScheduledMpsChainTest", "observeScheduledDispatch"

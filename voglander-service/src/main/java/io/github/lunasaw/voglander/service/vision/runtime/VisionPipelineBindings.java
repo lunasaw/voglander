@@ -12,6 +12,7 @@ import io.github.lunasaw.voglander.manager.manager.DeviceChannelManager;
 import io.github.lunasaw.voglander.manager.manager.DeviceManager;
 import io.github.lunasaw.voglander.manager.manager.UserManager;
 import io.github.lunasaw.voglander.manager.manager.vision.runtime.VisionPipelineExecutionManager.Binding;
+import io.github.lunasaw.voglander.manager.manager.vision.runtime.VisionTemplateManager;
 import io.github.lunasaw.voglander.service.vision.orchestration.CompiledExecutionPlan;
 import lombok.RequiredArgsConstructor;
 
@@ -24,6 +25,7 @@ class VisionPipelineBindings {
     private final DeviceManager devices;
     private final DeviceChannelManager channels;
     private final VisionReleaseService releases;
+    private final VisionTemplateManager templates;
 
     record Checked(Binding binding, String deviceName, String channelName, CompiledExecutionPlan plan, JSONObject plugin) { }
 
@@ -32,7 +34,7 @@ class VisionPipelineBindings {
         long actor = Long.parseLong(owner);
         if (actor != 1) requireCapturePermissions(actor);
         var release = releases.authorized(releaseId, owner, deviceId, channelId);
-        if (actor == 1 && !"builtin-person-presence".equals(release.release().orchestrationId())) {
+        if (actor == 1 && !templates.managed(release.release().orchestrationId())) {
             requireCapturePermissions(actor);
         }
         var device = devices.getByDeviceId(deviceId);

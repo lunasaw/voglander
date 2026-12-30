@@ -11,7 +11,8 @@ final class VisionTemplateTaskAssembler {
     static JSONObject item(Summary summary) {
         var task = summary.identity();
         var item = JSONObject.of("taskId", task.taskId(), "releaseId", task.release(),
-            "templateName", VisionTemplateService.NAME, "deviceId", task.device(), "channelId", task.channel(),
+            "templateName", VisionTemplateService.displayName(summary.templateId(), summary.templateName(), summary.revision()),
+            "deviceId", task.device(), "channelId", task.channel(),
             "deviceName", summary.deviceName(), "channelName", summary.channelName(), "status", status(summary),
             "health", summary.health(), "canControl", summary.canControl(), "canReview", summary.canReview());
         if (summary.observedTime() != null && summary.hasPerson() != null) {
