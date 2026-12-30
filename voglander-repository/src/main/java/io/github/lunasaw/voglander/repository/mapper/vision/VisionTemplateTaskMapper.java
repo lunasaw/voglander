@@ -86,14 +86,20 @@ public interface VisionTemplateTaskMapper {
 
     @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
     @Select("""
+        <script>
         SELECT p.task_id,t.owner_id,p.release_id,p.device_id,p.channel_id,
           p.device_name_snapshot,p.channel_name_snapshot,t.state,x.state AS execution_state,p.runtime_health,
-          g.can_use,g.can_review,s.last_observed_at,s.value_json,p.orchestration_id,v.graph_json,v.revision_no
+          g.can_use,g.can_review,
+          <choose>
+            <when test="_databaseId == 'postgresql'">CAST(s.last_observed_at AS TIMESTAMP) AS last_observed_at</when>
+            <otherwise>s.last_observed_at</otherwise>
+          </choose>,
+          s.value_json,p.orchestration_id,v.graph_json,v.revision_no
         """ + GRANTED + """
         LEFT JOIN tb_biz_task_execution x ON x.task_id=t.task_id AND x.schedule_version=t.schedule_version
         LEFT JOIN tb_vision_pipeline_state s ON s.task_id=p.task_id AND s.node_id='publishEvent'
           AND s.state_key='personPresence'
-        """ + VISIBLE + " ORDER BY t.create_time DESC,t.task_id DESC LIMIT #{limit} OFFSET #{offset}")
+        """ + VISIBLE + " ORDER BY t.create_time DESC,t.task_id DESC LIMIT #{limit} OFFSET #{offset}</script>")
     List<Summary> page(@Param("actor") long actor, @Param("owner") String owner, @Param("use") int use,
         @Param("offset") long offset, @Param("limit") int limit);
 }

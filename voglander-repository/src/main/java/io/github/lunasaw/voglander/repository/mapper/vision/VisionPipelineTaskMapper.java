@@ -1,5 +1,6 @@
 package io.github.lunasaw.voglander.repository.mapper.vision;
 
+import java.io.Serializable;
 import java.time.LocalDateTime;
 import java.util.List;
 import org.apache.ibatis.annotations.Mapper;
@@ -13,6 +14,29 @@ import io.github.lunasaw.voglander.repository.entity.vision.VisionPipelineTaskDO
 
 @Mapper
 public interface VisionPipelineTaskMapper extends BaseMapper<VisionPipelineTaskDO> {
+    // The original PostgreSQL runtime schema stores local times as TEXT. Only convert the
+    // selected columns, so old bindings remain readable without rewriting any task rows.
+    @Override
+    @Select("""
+        <script>
+        SELECT task_id,orchestration_id,release_id,release_sha256,plan_sha256,device_id,channel_id,
+          device_name_snapshot,channel_name_snapshot,interval_seconds,frame_ttl_seconds,transition_retention,
+          latest_asset_id,last_frame_seq,source_mode,runtime_health,consecutive_invalid_frames,
+          last_error_code,blocked_reason,fencing_token,version,
+          <choose>
+            <when test="_databaseId == 'postgresql'">
+              CAST(latest_frame_at AS TIMESTAMP) AS latest_frame_at,
+              CAST(last_invalid_at AS TIMESTAMP) AS last_invalid_at,
+              CAST(create_time AS TIMESTAMP) AS create_time,
+              CAST(update_time AS TIMESTAMP) AS update_time
+            </when>
+            <otherwise>latest_frame_at,last_invalid_at,create_time,update_time</otherwise>
+          </choose>
+        FROM tb_vision_pipeline_task WHERE task_id=#{id}
+        </script>
+        """)
+    VisionPipelineTaskDO selectById(@Param("id") Serializable id);
+
     // SQLite can wait for the writer after MyBatis has bound the Java timestamp. Check its
     // execution-time clock as well. Leases are stored as JVM-local ISO dates, without an offset.
     String SQLITE_LIVE_LEASE = """
