@@ -248,7 +248,7 @@ docker compose up --build -d --wait
 | 运行时与框架 | Java / Spring Boot | 17 / 3.5.3 |
 | ORM 与数据库 | MyBatis-Plus / SQLite · MySQL · PostgreSQL | 3.5.5 / 内嵌 · 8.2.0 · 42.7.3 |
 | 缓存与集群 | Redis | 6.0+ |
-| 国标 SIP 网关 | [sip-gateway-spring-boot-starter](https://github.com/lunasaw/Sip-Proxy) | 1.8.10 |
+| 国标 SIP 网关 | [sip-gateway-spring-boot-starter](https://github.com/lunasaw/Sip-Proxy) | [1.8.15](pom.xml) |
 | 媒体服务封装 | [zlm-spring-boot-starter](https://github.com/lunasaw/zlm-spring-boot-starter) | 1.0.12 |
 | 序列化与可观测 | FastJSON2 / SkyWalking / SpringDoc OpenAPI / JaCoCo | latest / 9.1.0 / 2.8.9 / 0.8.11 |
 
