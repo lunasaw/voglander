@@ -4,31 +4,53 @@
 
 **[人员检测单节点部署（Apple Silicon）](VISION-RUNTIME.md)** 介绍如何发布模板、启动持续检测和复核原图。该流程使用 macOS 原生后端和同机 Python worker。下文的 Docker Compose 用于点播和回放，`compose.vision.yml` 与 `compose.vision-tasks.yml` 供合成分析和演练使用，均未配置这套 MPS 推理环境。
 
+各仓库从源码分开运行时，从[后端独立启动](../../STARTUP.md)开始。下面的端口和数据卷仅适用于 Compose。
+
 ## 部署
 
 准备 Linux Docker Engine、Compose v2、curl、openssl。在同一父目录下签出前后端匹配分支：
 
 ```sh
-git clone -b feat/gb28181-operator https://github.com/lunasaw/voglander.git backend
-git clone -b feat/gb28181-operator https://github.com/lunasaw/voglander-vben-frontend.git frontend
+git clone -b dev https://github.com/lunasaw/voglander.git backend
+git clone -b dev https://github.com/lunasaw/voglander-vben-frontend.git frontend
 cd backend/deploy/single-site
 umask 077
-cp .env.example .env
+test -f .env || cp .env.example .env
 ```
 
-在 `.env` 填入三个独立安全随机值。例如 JWT/API 用 `openssl rand -hex 32`；管理员口令用 `openssl rand -hex 20`。这些值不要写入 Git、截图或工单。然后执行：
+首次部署在 `.env` 分别设置 `VOG_JWT_SECRET`、`VOG_ZLM_SECRET` 和 `VOG_ADMIN_PASSWORD`。前两项各用一次 `openssl rand -hex 32`，管理员口令用 `openssl rand -hex 20`。不要将这些值写入 Git、截图或工单。保留已有站点的凭据和项目名。上面的目录布局使用默认 `VOG_FRONTEND_DIR=../../../frontend`。若两仓目录名为 `voglander` 和 `vue-vben-admin`，改成 `../../../vue-vben-admin`。
 
 ```sh
+docker compose config --quiet
 docker compose up --build -d --wait
 docker compose ps
 ```
 
 从宿主机打开 `http://127.0.0.1:8080`，用户名 `admin`，密码是 `.env` 中的 `VOG_ADMIN_PASSWORD`。该密码只执行首次初始化（也替换历史默认密码），不会覆盖用户已经修改的密码。不要把 HTTP 端口直接暴露到互联网。给局域网用户部署 HTTPS 反向代理，并保持 Redis、ZLM HTTP/RTMP、应用 HTTP 和 Hook 不暴露到主机。限流会影响经过同一代理 IP 的登录流量，请由站点管理员按部署调整。
 
-用真机时：
+### 宿主机与容器端口
+
+| 用途 | 宿主机默认入口 | 容器内目标 |
+| --- | --- | --- |
+| 管理端与 API | `127.0.0.1:8080`，由 `VOG_EDGE_BIND`、`VOG_EDGE_PORT` 控制 | Nginx `8080` 将普通 `/api/` 请求去掉一层前缀，转给 `media:18181` |
+| 国标 SIP | `5060/UDP` | 主节点 `5060/UDP` |
+| 北京媒体 | WebRTC `18000`，RTP `31000–31063` | 同端口，均为 TCP/UDP |
+| 上海媒体 | WebRTC `18001`，RTP `31100–31163` | 同端口，均为 TCP/UDP |
+| 后端、Redis、ZLM 管理与取流 | 不直接发布 | 后端 `18181`，Redis `16379`，ZLM HTTP `18082`、RTSP `18554`、RTMP `11935` |
+| [合成分析插件](../../plugins/synthetic-vision/README.md) | 按需叠加，沿用站点网页 | 与主媒体容器共享网络，内部 `127.0.0.1:18889` |
+
+设备和媒体端口默认仅绑定 `VOG_DEVICE_BIND=127.0.0.1`。本机原生联调使用 `19666 → 19818`，与上表的容器网络分别配置。
+
+### 首次启动与数据卷
+
+- 默认项目名为 `voglander`。正式站点将 `app-data` 挂到 `/data`，数据库是 `/data/app.db`，本地图片在 `/data/.voglander/images`。协议验证台有独立的 `lab-app-data`、Redis 和媒体服务。更换项目名会选择另一套卷，重启前核对项目名和挂载，避免误判数据丢失。
+- 正式后端默认开启 `VOG_BOOTSTRAP_OFFLINE_DEVICE_EXAMPLES=true`。第一次初始化时按类别补空，空库可见 3 台国标设备及各 1 个通道、3 台 ONVIF 设备和 1 个禁用的上级平台。这些记录都是离线示例，不发起网络请求，也不能用来启动人员检测。
+- 需要空白设备列表时，在首次启动前设置 `VOG_BOOTSTRAP_OFFLINE_DEVICE_EXAMPLES=false`。已有数据会保留，关闭开关不会删除示例。默认不启动在线模拟设备，也不会预置人员检测模板授权、任务或事件。
+
+### 接入真机
 
 1. 把 `VOG_MEDIA_IP` 改为设备与浏览器都可达的宿主机 IPv4；`VOG_DEVICE_BIND` 设置为同一 LAN 接口。
-2. 防火墙将 UDP 5060、UDP/TCP 31000–31063 限制在设备 VLAN；UDP/TCP 18000 限制在许可播放器网段。不要把这些端口映射到公网。
+2. 将 UDP 5060 和两个节点的 RTP 范围限制在设备 VLAN，将 WebRTC 18000、18001 的 TCP/UDP 限制在许可播放器网段。不要把这些端口映射到公网。
 3. 将设备 SIP 平台设为宿主机地址、UDP 5060、平台 ID `34020000002000000001`；按所用设备注册模式预置设备凭证。设备状态与目录在设备列表出现后，点击通道数进入通道列表。WebRTC 先验收 H.264；不能从模拟验证推断 H.265、厂家私有协议、NAT 穿透或跨门店可用。
 4. 点击「实时点播」。切到「录像回放」，按设备当地时间选择不超过 24 小时的范围。页面区分无录像、媒体未就绪、WebRTC 协商失败和未收到首帧。该版本不包含倍速、拖拽定位或多画面值守。
 
@@ -145,7 +167,7 @@ Web 服务类型 Key**。JS Key 或 JS 安全密钥都不能替代；错配的�
 默认 `docker compose up` 同时启动两个生产媒体节点：`zlm-product`（北京，
 `beijing`）和 `zlm-shanghai`（上海，`shanghai`）。注册时写入离线元数据；
 只有各自容器实际发出的心跳才更新在线状态，媒体 API/Hook 不对宿主机公开。
-启动不会创建设备、媒体流或调度租约。独立协议验证台另有内部媒体容器和
+节点初始化不会创建媒体流或调度租约。[离线示例](#首次启动与数据卷)由单独的开关控制。独立协议验证台另有内部媒体容器和
 独立数据域，不进入生产节点列表。
 
 首次启动初始化两个区域及其节点，调用集群页能力/协议检查即可确认各节点

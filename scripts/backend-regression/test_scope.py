@@ -89,6 +89,14 @@ class Selection(Isolated):
         with self.assertRaises(ValueError):  # stale manifest cannot authorize this change
             scope.plan('push', head, self.commit())
 
+    def test_root_startup_guide_does_not_cover_other_paths(self):
+        write('STARTUP.md', 'Mac quick start\n')
+        head = self.commit()
+        self.assertEqual(scope.plan('push', self.base, head), ('docs', {}))
+        write('other/STARTUP.md', 'unreviewed\n')
+        with self.assertRaisesRegex(ValueError, 'unmapped'):
+            scope.plan('push', head, self.commit())
+
     def test_docs_policy_and_unmapped(self):
         for path, expected in [('docs/guide.md', 'docs'), ('scripts/backend-regression/scope.py', 'policy')]:
             before = git('rev-parse', 'HEAD')
@@ -339,6 +347,18 @@ class Selection(Isolated):
         write(SUITE, 'new check\n')
         self.request = dict(files=[*paths, SUITE], reason='check assets', assets=['Case.test_config'])
         write(MANIFEST, json.dumps(self.request))
+
+    def test_only_the_existing_single_site_build_can_select_offline_checks(self):
+        self.edit_assets('deploy/single-site/Dockerfile')
+        head = self.commit()
+        for event in ('pull_request', 'push'):
+            self.assertEqual(scope.plan(event, self.base, head), ('assets', {'assets:42': ['Case.test_config']}))
+        other = 'deploy/single-site/Dockerfile.artifacts'
+        write(other, 'FROM scratch\n')
+        self.request['files'].append(other)
+        write(MANIFEST, json.dumps(self.request))
+        with self.assertRaisesRegex(ValueError, 'unmapped'):
+            scope.plan('push', self.base, self.commit())
 
     def test_coverage_launcher_requires_review_and_cannot_hide_java(self):
         launcher = 'generate-coverage-report.sh'

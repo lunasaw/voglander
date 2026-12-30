@@ -2,26 +2,71 @@
 
 本页覆盖单机 Apple Silicon、设备模拟器自带的 ZLMediaKit、Ultralytics `yolo26n-pose.pt` 和正式业务任务 Runtime。该流程验证人员状态变化与持久化，不衡量吞吐量或识别精度。
 
+如需在浏览器持续操作，请使用[三仓互动演示](../../../STARTUP.md#apple-芯片-mac-互动演示)。以下脚本在验收结束时退出。
+
 ## 准备
 
 - 使用 JDK 17、Maven、FFmpeg、Redis 和带有 PyTorch、Pillow、Ultralytics 的 Python 3.11 环境。Maven 本地缓存需有后端和模拟器依赖。Python 需能在 `mps` 上创建张量。
-- 模拟器使用 `codex/vision-device-materials` 上支持单片 IDR 和严格解码的版本。先在模拟器仓库运行 `mvn -B -Dmaven.compiler.release=17 -DskipTests package`。
-- 本次实测使用的本地依赖是 `sip-proxy` 的 `codex/stop-sip-stack`，版本仍为 `sip-common:1.8.14`。复现相同的 SIP 监听器行为时在该仓库执行 `mvn -B -pl sip-common -am -Dtest=SipOutboundPortTest,SipLayerLoopbackIT -Dsurefire.failIfNoSpecifiedTests=false -Dgpg.skip=true -Dmaven.javadoc.skip=true install`。该命令会更新本机同版本的 Maven 构件。
-- 模型文件须由操作员预置，SHA-256 为 `eb3bb8268828aeaf515cec23a4bfafd793944a86fe9af94ba7823609c14522a9`。联调脚本在启动服务前校验摘要，不下载权重。
+- 模拟器使用 `device-simulator` 的 `dev` 分支，需包含 `9e769fc` 引入的两张默认验收图。
+- 新机器先按[普通站点编译说明](../../../STARTUP.md#1-编译与-redis)的第一段准备固定版本 SIP 依赖。只需安装依赖，跳过后面的建站步骤。互动演示的专用缓存与本用例默认的 `~/.m2/repository` 独立。
+- 下方命令与[互动演示](../../../STARTUP.md#apple-芯片-mac-互动演示)共用模型准备脚本。先复用本地 `yolo26n-pose.pt`，缺失时从 [Ultralytics v8.4.0](https://github.com/ultralytics/assets/releases/tag/v8.4.0) 下载到 `../yolo/yolo26n-pose.pt`。脚本校验 SHA-256 `eb3bb8268828aeaf515cec23a4bfafd793944a86fe9af94ba7823609c14522a9` 和权重内部版本 `8.3.222`，失败时保留已有文件并停止。`--prepare-model` 只输出校验通过的绝对路径供 `--model` 使用，不启动服务。
 
-## 运行
+## 新 Mac 复现单路人员检测
 
-在后端仓库执行。下面假设两个仓库和 `yolo` 目录同级，按实际位置设置路径。第一张照片来自 [Ultralytics 示例](https://github.com/ultralytics/ultralytics/blob/main/ultralytics/assets/bus.jpg)，第二张来自 [scikit-image 的 coffee 示例](https://scikit-image.org/docs/stable/api/skimage.data.html#skimage.data.coffee)，作者 Rachel Michetti，CC0。若不提供第二张，模拟器使用内置无人标牌。
+准备并列的 `voglander/` 和 `device-simulator/` 两份 dev 源码以及上面的工具。使用 macOS 26 或更新版本和原生 arm64 终端。以下命令用 uv 准备 Python，首次需能下载依赖。无需复制旧机器的 Python 虚拟环境、站点库、密钥、视频目录或 SIP 配置。
+
+**一次性准备**　在后端仓库根目录执行。后端验收脚本使用 Maven 离线模式，先用一条指定方法的契约测试准备构建依赖。若 Maven 使用镜像或独立缓存，准备与运行要使用同一个本地仓库。
+
+```bash
+(
+set -eu
+export JAVA_HOME="$(/usr/libexec/java_home -v 17)"
+export PATH="$JAVA_HOME/bin:$PATH"
+test "$(uname -m)" = arm64
+for cmd in mvn redis-server ffmpeg uv; do command -v "$cmd"; done
+ffmpeg -hide_banner -encoders 2>/dev/null | grep -w libx264
+umask 077
+VENV="$HOME/.voglander/vision-mps-check"
+test -x "$VENV/bin/python" || uv venv --python 3.11.16 "$VENV"
+uv pip install --python "$VENV/bin/python" -r scripts/backend-regression/vision_mac.py
+"$VENV/bin/python" -B scripts/backend-regression/vision_mac.py --prepare-model
+(cd ../device-simulator && mvn -B -Dmaven.compiler.release=17 -DskipTests package)
+mvn -B -pl voglander-web -am -Dmaven.compiler.release=17 \
+  -Dtest=VisionPipelineContractTest#administratorPublishesOnceAndManagementIsSeparateFromUse \
+  -Dsurefire.failIfNoSpecifiedTests=false test
+)
+```
+
+自动验收使用 `~/.voglander/vision-mps-check` 中的独立 Python 环境，按互动演示脚本锁定的版本安装依赖。worker 从解释器的 `site-packages` 读取 Torch，临时的 `uv run --with` 依赖可能对子进程不可见。使用三仓互动演示时无需另建此环境。
+
+**每次复现**　在后端根目录执行。不要先启动常驻模拟器或后端来给这条命令提供数据。脚本使用自己的临时实例，不接管 `19090`、`19666`、`19818` 或 `6379`。
+
+```bash
+(
+  set -eu
+  export JAVA_HOME="$(/usr/libexec/java_home -v 17)"
+  export PATH="$JAVA_HOME/bin:$PATH"
+  unset PERSON_JPEG ABSENT_JPEG
+  PYTHON="$HOME/.voglander/vision-mps-check/bin/python"
+  MODEL=$("$PYTHON" -B scripts/backend-regression/vision_mac.py --prepare-model)
+  "$PYTHON" -B scripts/vision-mps-chain/run.py --product \
+    --model "$MODEL" \
+    --device-script ../device-simulator/scripts/vision-zlm-smoke.sh
+)
+```
+
+预期终端出现 `PASS`、`VisionPipelineMpsChainTest` 和 `publishOperateAndReview`。该用例通过 HTTP 自动完成发布、授权、预览、检测和复核。它登记临时的 `MPS Camera / MPS stream`，复用模拟器发布的 RTSP 流。在交互站点登录时看不到本轮数据是正常的。
+
+## 已有 Python 环境时单独选择场景
+
+按需选择下列三条命令中的一条。已运行上面的 `--product` 可跳过本节。在后端仓库执行。下面假设两个仓库同级，按实际位置设置解释器和模拟器路径。第一张照片来自 [Ultralytics 示例](https://github.com/ultralytics/ultralytics/blob/main/ultralytics/assets/bus.jpg)，第二张来自 [scikit-image 的 coffee 示例](https://scikit-image.org/docs/stable/api/skimage.data.html#skimage.data.coffee)，作者 Rachel Michetti，CC0。新版模拟器已将这两张验收 JPEG 一起放进 JAR，默认直接使用。旧版仍需提供两张照片。可选的 `PERSON_JPEG`、`ABSENT_JPEG` 会分别覆盖默认图。
 
 ```bash
 set -eu
 PYTHON=/path/to/ultralytics-env/bin/python
-MODEL=../yolo/yolo26n-pose.pt
+MODEL=$("$PYTHON" -B scripts/backend-regression/vision_mac.py --prepare-model)
 DEVICE=../device-simulator/scripts/vision-zlm-smoke.sh
-EVIDENCE=$(mktemp -d /private/tmp/vision-inputs.XXXXXXXX)
-export PERSON_JPEG="$("$PYTHON" -c 'import sysconfig; from pathlib import Path; print(Path(sysconfig.get_path("purelib")) / "ultralytics/assets/bus.jpg")')"
-export ABSENT_JPEG="$EVIDENCE/coffee.jpg"
-ffmpeg -nostdin -loglevel error -i /path/to/skimage/data/coffee.png -frames:v 1 -q:v 2 "$ABSENT_JPEG"
+unset PERSON_JPEG ABSENT_JPEG
 "$PYTHON" -B scripts/vision-mps-chain/run.py --model "$MODEL" --device-script "$DEVICE"
 "$PYTHON" -B scripts/vision-mps-chain/run.py --model "$MODEL" --device-script "$DEVICE" --scheduled
 "$PYTHON" -B scripts/vision-mps-chain/run.py --model "$MODEL" --device-script "$DEVICE" --product

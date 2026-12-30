@@ -1,8 +1,8 @@
 {
   "projectId": 6629203,
   "branchId": 6336767,
-  "version": "vog-shared-c1f644af2c619a55",
-  "exportSha256": "de191a8f5f9a09dfbbf50d589629df76554e81c0579e21c3fd87a96a71d73390",
+  "version": "vog-shared-023c632c663ff882",
+  "exportSha256": "04d7117b6997245272f4e11462b821f3d75e4d67b5a738049e4cf9b1ddd3dfc4",
   "endpoints": [
     {
       "id": 468952793,
@@ -6173,7 +6173,9 @@
         "path": [
           {
             "name": "releaseId",
-            "schema": {}
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            }
           }
         ]
       }
@@ -6186,7 +6188,9 @@
         "path": [
           {
             "name": "releaseId",
-            "schema": {}
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            }
           }
         ]
       }
@@ -6199,7 +6203,9 @@
         "path": [
           {
             "name": "releaseId",
-            "schema": {}
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            }
           }
         ]
       }
@@ -6236,7 +6242,9 @@
         "path": [
           {
             "name": "taskId",
-            "schema": {}
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            }
           }
         ]
       }
@@ -6267,6 +6275,97 @@
           {
             "name": "eventId",
             "schema": {}
+          }
+        ]
+      }
+    },
+    {
+      "id": 553444389,
+      "method": "get",
+      "path": "/api/v1/vision/pipeline-templates/drafts",
+      "parameters": {
+        "path": []
+      }
+    },
+    {
+      "id": 553444390,
+      "method": "post",
+      "path": "/api/v1/vision/pipeline-templates/drafts",
+      "parameters": {
+        "path": []
+      }
+    },
+    {
+      "id": 553444392,
+      "method": "get",
+      "path": "/api/v1/vision/pipeline-templates/drafts/{draftId}/detail",
+      "parameters": {
+        "path": [
+          {
+            "name": "draftId",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": 553444800,
+      "method": "post",
+      "path": "/api/v1/vision/pipeline-templates/drafts/{draftId}/save",
+      "parameters": {
+        "path": [
+          {
+            "name": "draftId",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": 553444802,
+      "method": "post",
+      "path": "/api/v1/vision/pipeline-templates/drafts/{draftId}/validate",
+      "parameters": {
+        "path": [
+          {
+            "name": "draftId",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": 553444805,
+      "method": "post",
+      "path": "/api/v1/vision/pipeline-templates/drafts/{draftId}/trial",
+      "parameters": {
+        "path": [
+          {
+            "name": "draftId",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": 553444832,
+      "method": "post",
+      "path": "/api/v1/vision/pipeline-templates/drafts/{draftId}/publish",
+      "parameters": {
+        "path": [
+          {
+            "name": "draftId",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            }
           }
         ]
       }
@@ -33217,6 +33316,10 @@
             "value": "5df311301fad16fb25e3b5de49ff9b5462034ee486ead3f843ed94f56dbc730b"
           },
           {
+            "key": "X-Content-Type-Options",
+            "value": "nosniff"
+          },
+          {
             "key": "Cache-Control",
             "value": "no-store"
           }
@@ -34167,6 +34270,1246 @@
           {
             "key": "Content-Type",
             "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17938095,
+      "apiDetailId": 553335524,
+      "conditions": [],
+      "response": {
+        "code": 400,
+        "bodyType": "json",
+        "bodyData": "{\"code\":400,\"msg\":\"请求参数错误\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17938122,
+      "apiDetailId": 553444389,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"items\":[{\"draftId\":\"vdraft_05050505050545058505050505050505\",\"templateId\":\"builtin-person-presence\",\"sourceReleaseId\":\"vrel_01010101010141018101010101010101\",\"mode\":\"UPGRADE\",\"templateName\":\"入口人员检测\",\"revision\":2,\"version\":2,\"state\":\"DRAFT\",\"confidenceMin\":0.75,\"pluginVersion\":\"1.0.0\"},{\"draftId\":\"vdraft_04040404040444048404040404040404\",\"templateId\":\"vtpl_03030303030343038303030303030303\",\"sourceReleaseId\":\"vrel_01010101010141018101010101010101\",\"mode\":\"COPY\",\"templateName\":\"人员出现检测\",\"revision\":1,\"version\":1,\"state\":\"DRAFT\",\"confidenceMin\":0.65,\"pluginVersion\":\"1.0.0\"}],\"total\":2,\"versions\":[{\"releaseId\":\"vrel_01010101010141018101010101010101\",\"templateId\":\"builtin-person-presence\",\"templateName\":\"人员出现检测\",\"revision\":1,\"current\":true,\"confidenceMin\":0.65,\"pluginVersion\":\"1.0.0\"}]}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17938123,
+      "apiDetailId": 553444390,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"draftId\":\"vdraft_04040404040444048404040404040404\",\"templateId\":\"vtpl_03030303030343038303030303030303\",\"sourceReleaseId\":\"vrel_01010101010141018101010101010101\",\"mode\":\"COPY\",\"templateName\":\"人员出现检测\",\"revision\":1,\"version\":1,\"state\":\"DRAFT\",\"confidenceMin\":0.65,\"pluginVersion\":\"1.0.0\"}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17938124,
+      "apiDetailId": 553444392,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"draftId\":\"vdraft_04040404040444048404040404040404\",\"templateId\":\"vtpl_03030303030343038303030303030303\",\"sourceReleaseId\":\"vrel_01010101010141018101010101010101\",\"mode\":\"COPY\",\"templateName\":\"人员出现检测\",\"revision\":1,\"version\":1,\"state\":\"DRAFT\",\"confidenceMin\":0.65,\"pluginVersion\":\"1.0.0\"}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17938125,
+      "apiDetailId": 553444805,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"draftId\":\"vdraft_05050505050545058505050505050505\",\"templateId\":\"builtin-person-presence\",\"sourceReleaseId\":\"vrel_01010101010141018101010101010101\",\"mode\":\"UPGRADE\",\"templateName\":\"入口人员检测\",\"revision\":2,\"version\":4,\"state\":\"TESTED\",\"confidenceMin\":0.75,\"pluginVersion\":\"1.0.0\",\"trial\":{\"passed\":true,\"modelSha256\":\"dd7499f7f4cda079aecf18ccae4ababb37b637edbfe4954f63a8902571b57ca9\",\"graphSha256\":\"150bfe2f65958d7e7a4e0640d4a0560fda940101226712eba679ed47620dbdbf\",\"samples\":[{\"sample\":\"EMPTY\",\"sha256\":\"481399713f38f8ddbbaf2915cd49802c13d3adb8edf6f7138858b9e4a51ea0bc\",\"hasPerson\":false,\"confidence\":0},{\"sample\":\"PERSON\",\"sha256\":\"e43b8b6662f3f3d92559ca86829a346cfbbd594c781fe840f5d57b313e71bd7c\",\"hasPerson\":true,\"confidence\":0.91},{\"sample\":\"EMPTY\",\"sha256\":\"481399713f38f8ddbbaf2915cd49802c13d3adb8edf6f7138858b9e4a51ea0bc\",\"hasPerson\":false,\"confidence\":0}],\"events\":[\"APPEARED\",\"LEFT\"]}}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17938126,
+      "apiDetailId": 553444392,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"draftId\":\"vdraft_05050505050545058505050505050505\",\"templateId\":\"builtin-person-presence\",\"sourceReleaseId\":\"vrel_01010101010141018101010101010101\",\"mode\":\"UPGRADE\",\"templateName\":\"人员出现检测\",\"revision\":2,\"version\":1,\"state\":\"DRAFT\",\"confidenceMin\":0.65,\"pluginVersion\":\"1.0.0\"}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17938127,
+      "apiDetailId": 553444389,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"items\":[],\"total\":0,\"versions\":[{\"releaseId\":\"vrel_01010101010141018101010101010101\",\"templateId\":\"builtin-person-presence\",\"templateName\":\"人员出现检测\",\"revision\":1,\"current\":true,\"confidenceMin\":0.65,\"pluginVersion\":\"1.0.0\"}]}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17938128,
+      "apiDetailId": 553444390,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"draftId\":\"vdraft_05050505050545058505050505050505\",\"templateId\":\"builtin-person-presence\",\"sourceReleaseId\":\"vrel_01010101010141018101010101010101\",\"mode\":\"UPGRADE\",\"templateName\":\"人员出现检测\",\"revision\":2,\"version\":1,\"state\":\"DRAFT\",\"confidenceMin\":0.65,\"pluginVersion\":\"1.0.0\"}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17938129,
+      "apiDetailId": 553444805,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"draftId\":\"vdraft_05050505050545058505050505050505\",\"templateId\":\"builtin-person-presence\",\"sourceReleaseId\":\"vrel_01010101010141018101010101010101\",\"mode\":\"UPGRADE\",\"templateName\":\"入口人员检测\",\"revision\":2,\"version\":4,\"state\":\"TRIAL_FAILED\",\"confidenceMin\":0.75,\"pluginVersion\":\"1.0.0\",\"trial\":{\"passed\":false,\"modelSha256\":\"dd7499f7f4cda079aecf18ccae4ababb37b637edbfe4954f63a8902571b57ca9\",\"graphSha256\":\"150bfe2f65958d7e7a4e0640d4a0560fda940101226712eba679ed47620dbdbf\",\"samples\":[{\"sample\":\"EMPTY\",\"sha256\":\"481399713f38f8ddbbaf2915cd49802c13d3adb8edf6f7138858b9e4a51ea0bc\",\"hasPerson\":false,\"confidence\":0},{\"sample\":\"PERSON\",\"sha256\":\"e43b8b6662f3f3d92559ca86829a346cfbbd594c781fe840f5d57b313e71bd7c\",\"hasPerson\":false,\"confidence\":0},{\"sample\":\"EMPTY\",\"sha256\":\"481399713f38f8ddbbaf2915cd49802c13d3adb8edf6f7138858b9e4a51ea0bc\",\"hasPerson\":false,\"confidence\":0}],\"events\":[]}}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17938130,
+      "apiDetailId": 553444805,
+      "conditions": [],
+      "response": {
+        "code": 400,
+        "bodyType": "json",
+        "bodyData": "{\"code\":400,\"msg\":\"请求参数错误\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17938131,
+      "apiDetailId": 553444392,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"draftId\":\"vdraft_05050505050545058505050505050505\",\"templateId\":\"builtin-person-presence\",\"sourceReleaseId\":\"vrel_01010101010141018101010101010101\",\"mode\":\"UPGRADE\",\"templateName\":\"入口人员检测\",\"revision\":2,\"version\":2,\"state\":\"DRAFT\",\"confidenceMin\":0.75,\"pluginVersion\":\"1.0.0\"}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17938132,
+      "apiDetailId": 553444389,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"items\":[{\"draftId\":\"vdraft_04040404040444048404040404040404\",\"templateId\":\"vtpl_03030303030343038303030303030303\",\"sourceReleaseId\":\"vrel_01010101010141018101010101010101\",\"mode\":\"COPY\",\"templateName\":\"人员出现检测\",\"revision\":1,\"version\":1,\"state\":\"DRAFT\",\"confidenceMin\":0.65,\"pluginVersion\":\"1.0.0\"}],\"total\":1,\"versions\":[{\"releaseId\":\"vrel_01010101010141018101010101010101\",\"templateId\":\"builtin-person-presence\",\"templateName\":\"人员出现检测\",\"revision\":1,\"current\":true,\"confidenceMin\":0.65,\"pluginVersion\":\"1.0.0\"}]}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17938133,
+      "apiDetailId": 553444390,
+      "conditions": [],
+      "response": {
+        "code": 400,
+        "bodyType": "json",
+        "bodyData": "{\"code\":400,\"msg\":\"请求参数错误\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17938134,
+      "apiDetailId": 553444805,
+      "conditions": [],
+      "response": {
+        "code": 401,
+        "bodyType": "json",
+        "bodyData": "{\"code\":401,\"msg\":\"未登录或 token 已过期\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17938135,
+      "apiDetailId": 553444392,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"draftId\":\"vdraft_05050505050545058505050505050505\",\"templateId\":\"builtin-person-presence\",\"sourceReleaseId\":\"vrel_01010101010141018101010101010101\",\"mode\":\"UPGRADE\",\"templateName\":\"入口人员检测\",\"revision\":2,\"version\":3,\"state\":\"VALIDATED\",\"confidenceMin\":0.75,\"pluginVersion\":\"1.0.0\"}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17938140,
+      "apiDetailId": 553444390,
+      "conditions": [],
+      "response": {
+        "code": 401,
+        "bodyType": "json",
+        "bodyData": "{\"code\":401,\"msg\":\"未登录或 token 已过期\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17938141,
+      "apiDetailId": 553444389,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"items\":[{\"draftId\":\"vdraft_04040404040444048404040404040404\",\"templateId\":\"vtpl_03030303030343038303030303030303\",\"sourceReleaseId\":\"vrel_01010101010141018101010101010101\",\"mode\":\"COPY\",\"templateName\":\"人员出现检测\",\"revision\":1,\"version\":1,\"state\":\"DRAFT\",\"confidenceMin\":0.65,\"pluginVersion\":\"1.0.0\"}],\"total\":1,\"versions\":[{\"releaseId\":\"vrel_02020202020242028202020202020202\",\"templateId\":\"builtin-person-presence\",\"templateName\":\"入口人员检测\",\"revision\":2,\"current\":true,\"confidenceMin\":0.75,\"pluginVersion\":\"1.0.0\"},{\"releaseId\":\"vrel_01010101010141018101010101010101\",\"templateId\":\"builtin-person-presence\",\"templateName\":\"人员出现检测\",\"revision\":1,\"current\":false,\"confidenceMin\":0.65,\"pluginVersion\":\"1.0.0\"}]}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17938142,
+      "apiDetailId": 553444392,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"draftId\":\"vdraft_05050505050545058505050505050505\",\"templateId\":\"builtin-person-presence\",\"sourceReleaseId\":\"vrel_01010101010141018101010101010101\",\"mode\":\"UPGRADE\",\"templateName\":\"入口人员检测\",\"revision\":2,\"version\":4,\"state\":\"TESTED\",\"confidenceMin\":0.75,\"pluginVersion\":\"1.0.0\",\"trial\":{\"passed\":true,\"modelSha256\":\"dd7499f7f4cda079aecf18ccae4ababb37b637edbfe4954f63a8902571b57ca9\",\"graphSha256\":\"150bfe2f65958d7e7a4e0640d4a0560fda940101226712eba679ed47620dbdbf\",\"samples\":[{\"sample\":\"EMPTY\",\"sha256\":\"481399713f38f8ddbbaf2915cd49802c13d3adb8edf6f7138858b9e4a51ea0bc\",\"hasPerson\":false,\"confidence\":0},{\"sample\":\"PERSON\",\"sha256\":\"e43b8b6662f3f3d92559ca86829a346cfbbd594c781fe840f5d57b313e71bd7c\",\"hasPerson\":true,\"confidence\":0.91},{\"sample\":\"EMPTY\",\"sha256\":\"481399713f38f8ddbbaf2915cd49802c13d3adb8edf6f7138858b9e4a51ea0bc\",\"hasPerson\":false,\"confidence\":0}],\"events\":[\"APPEARED\",\"LEFT\"]}}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17938143,
+      "apiDetailId": 553444805,
+      "conditions": [],
+      "response": {
+        "code": 403,
+        "bodyType": "json",
+        "bodyData": "{\"code\":403,\"msg\":\"无权访问\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17938144,
+      "apiDetailId": 553444390,
+      "conditions": [],
+      "response": {
+        "code": 403,
+        "bodyType": "json",
+        "bodyData": "{\"code\":403,\"msg\":\"无权访问\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17938145,
+      "apiDetailId": 553444389,
+      "conditions": [],
+      "response": {
+        "code": 400,
+        "bodyType": "json",
+        "bodyData": "{\"code\":400,\"msg\":\"请求参数错误\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17938146,
+      "apiDetailId": 553444392,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"draftId\":\"vdraft_05050505050545058505050505050505\",\"templateId\":\"builtin-person-presence\",\"sourceReleaseId\":\"vrel_01010101010141018101010101010101\",\"mode\":\"UPGRADE\",\"templateName\":\"入口人员检测\",\"revision\":2,\"version\":4,\"state\":\"TRIAL_FAILED\",\"confidenceMin\":0.75,\"pluginVersion\":\"1.0.0\",\"trial\":{\"passed\":false,\"modelSha256\":\"dd7499f7f4cda079aecf18ccae4ababb37b637edbfe4954f63a8902571b57ca9\",\"graphSha256\":\"150bfe2f65958d7e7a4e0640d4a0560fda940101226712eba679ed47620dbdbf\",\"samples\":[{\"sample\":\"EMPTY\",\"sha256\":\"481399713f38f8ddbbaf2915cd49802c13d3adb8edf6f7138858b9e4a51ea0bc\",\"hasPerson\":false,\"confidence\":0},{\"sample\":\"PERSON\",\"sha256\":\"e43b8b6662f3f3d92559ca86829a346cfbbd594c781fe840f5d57b313e71bd7c\",\"hasPerson\":false,\"confidence\":0},{\"sample\":\"EMPTY\",\"sha256\":\"481399713f38f8ddbbaf2915cd49802c13d3adb8edf6f7138858b9e4a51ea0bc\",\"hasPerson\":false,\"confidence\":0}],\"events\":[]}}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17938147,
+      "apiDetailId": 553444805,
+      "conditions": [],
+      "response": {
+        "code": 404,
+        "bodyType": "json",
+        "bodyData": "{\"code\":404,\"msg\":\"资源不存在\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17938148,
+      "apiDetailId": 553444390,
+      "conditions": [],
+      "response": {
+        "code": 404,
+        "bodyType": "json",
+        "bodyData": "{\"code\":404,\"msg\":\"资源不存在\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17938149,
+      "apiDetailId": 553444389,
+      "conditions": [],
+      "response": {
+        "code": 401,
+        "bodyType": "json",
+        "bodyData": "{\"code\":401,\"msg\":\"未登录或 token 已过期\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17938150,
+      "apiDetailId": 553444392,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"draftId\":\"vdraft_05050505050545058505050505050505\",\"templateId\":\"builtin-person-presence\",\"sourceReleaseId\":\"vrel_01010101010141018101010101010101\",\"mode\":\"UPGRADE\",\"templateName\":\"入口人员检测\",\"revision\":2,\"version\":5,\"state\":\"PUBLISHED\",\"confidenceMin\":0.75,\"pluginVersion\":\"1.0.0\",\"trial\":{\"passed\":true,\"modelSha256\":\"dd7499f7f4cda079aecf18ccae4ababb37b637edbfe4954f63a8902571b57ca9\",\"graphSha256\":\"150bfe2f65958d7e7a4e0640d4a0560fda940101226712eba679ed47620dbdbf\",\"samples\":[{\"sample\":\"EMPTY\",\"sha256\":\"481399713f38f8ddbbaf2915cd49802c13d3adb8edf6f7138858b9e4a51ea0bc\",\"hasPerson\":false,\"confidence\":0},{\"sample\":\"PERSON\",\"sha256\":\"e43b8b6662f3f3d92559ca86829a346cfbbd594c781fe840f5d57b313e71bd7c\",\"hasPerson\":true,\"confidence\":0.91},{\"sample\":\"EMPTY\",\"sha256\":\"481399713f38f8ddbbaf2915cd49802c13d3adb8edf6f7138858b9e4a51ea0bc\",\"hasPerson\":false,\"confidence\":0}],\"events\":[\"APPEARED\",\"LEFT\"]},\"publishedReleaseId\":\"vrel_02020202020242028202020202020202\"}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17938151,
+      "apiDetailId": 553444805,
+      "conditions": [],
+      "response": {
+        "code": 409,
+        "bodyType": "json",
+        "bodyData": "{\"code\":409,\"msg\":\"当前状态不允许该操作\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17938152,
+      "apiDetailId": 553444390,
+      "conditions": [],
+      "response": {
+        "code": 409,
+        "bodyType": "json",
+        "bodyData": "{\"code\":409,\"msg\":\"当前状态不允许该操作\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17938153,
+      "apiDetailId": 553444389,
+      "conditions": [],
+      "response": {
+        "code": 403,
+        "bodyType": "json",
+        "bodyData": "{\"code\":403,\"msg\":\"无权访问\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17938154,
+      "apiDetailId": 553444392,
+      "conditions": [],
+      "response": {
+        "code": 400,
+        "bodyType": "json",
+        "bodyData": "{\"code\":400,\"msg\":\"请求参数错误\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17938155,
+      "apiDetailId": 553444805,
+      "conditions": [],
+      "response": {
+        "code": 503,
+        "bodyType": "json",
+        "bodyData": "{\"code\":503,\"msg\":\"服务暂不可用\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17938156,
+      "apiDetailId": 553444390,
+      "conditions": [],
+      "response": {
+        "code": 503,
+        "bodyType": "json",
+        "bodyData": "{\"code\":503,\"msg\":\"服务暂不可用\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17938157,
+      "apiDetailId": 553444389,
+      "conditions": [],
+      "response": {
+        "code": 503,
+        "bodyType": "json",
+        "bodyData": "{\"code\":503,\"msg\":\"服务暂不可用\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17938158,
+      "apiDetailId": 553444392,
+      "conditions": [],
+      "response": {
+        "code": 401,
+        "bodyType": "json",
+        "bodyData": "{\"code\":401,\"msg\":\"未登录或 token 已过期\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17938159,
+      "apiDetailId": 553444800,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"draftId\":\"vdraft_05050505050545058505050505050505\",\"templateId\":\"builtin-person-presence\",\"sourceReleaseId\":\"vrel_01010101010141018101010101010101\",\"mode\":\"UPGRADE\",\"templateName\":\"入口人员检测\",\"revision\":2,\"version\":2,\"state\":\"DRAFT\",\"confidenceMin\":0.75,\"pluginVersion\":\"1.0.0\"}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17938160,
+      "apiDetailId": 553444802,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"draftId\":\"vdraft_05050505050545058505050505050505\",\"templateId\":\"builtin-person-presence\",\"sourceReleaseId\":\"vrel_01010101010141018101010101010101\",\"mode\":\"UPGRADE\",\"templateName\":\"入口人员检测\",\"revision\":2,\"version\":3,\"state\":\"VALIDATED\",\"confidenceMin\":0.75,\"pluginVersion\":\"1.0.0\"}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17938161,
+      "apiDetailId": 553444832,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"draftId\":\"vdraft_05050505050545058505050505050505\",\"templateId\":\"builtin-person-presence\",\"sourceReleaseId\":\"vrel_01010101010141018101010101010101\",\"mode\":\"UPGRADE\",\"templateName\":\"入口人员检测\",\"revision\":2,\"version\":5,\"state\":\"PUBLISHED\",\"confidenceMin\":0.75,\"pluginVersion\":\"1.0.0\",\"trial\":{\"passed\":true,\"modelSha256\":\"dd7499f7f4cda079aecf18ccae4ababb37b637edbfe4954f63a8902571b57ca9\",\"graphSha256\":\"150bfe2f65958d7e7a4e0640d4a0560fda940101226712eba679ed47620dbdbf\",\"samples\":[{\"sample\":\"EMPTY\",\"sha256\":\"481399713f38f8ddbbaf2915cd49802c13d3adb8edf6f7138858b9e4a51ea0bc\",\"hasPerson\":false,\"confidence\":0},{\"sample\":\"PERSON\",\"sha256\":\"e43b8b6662f3f3d92559ca86829a346cfbbd594c781fe840f5d57b313e71bd7c\",\"hasPerson\":true,\"confidence\":0.91},{\"sample\":\"EMPTY\",\"sha256\":\"481399713f38f8ddbbaf2915cd49802c13d3adb8edf6f7138858b9e4a51ea0bc\",\"hasPerson\":false,\"confidence\":0}],\"events\":[\"APPEARED\",\"LEFT\"]},\"publishedReleaseId\":\"vrel_02020202020242028202020202020202\"}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17938162,
+      "apiDetailId": 553444392,
+      "conditions": [],
+      "response": {
+        "code": 403,
+        "bodyType": "json",
+        "bodyData": "{\"code\":403,\"msg\":\"无权访问\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17938171,
+      "apiDetailId": 553444800,
+      "conditions": [],
+      "response": {
+        "code": 400,
+        "bodyType": "json",
+        "bodyData": "{\"code\":400,\"msg\":\"请求参数错误\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17938172,
+      "apiDetailId": 553444802,
+      "conditions": [],
+      "response": {
+        "code": 400,
+        "bodyType": "json",
+        "bodyData": "{\"code\":400,\"msg\":\"请求参数错误\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17938173,
+      "apiDetailId": 553444832,
+      "conditions": [],
+      "response": {
+        "code": 400,
+        "bodyType": "json",
+        "bodyData": "{\"code\":400,\"msg\":\"请求参数错误\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17938174,
+      "apiDetailId": 553444392,
+      "conditions": [],
+      "response": {
+        "code": 404,
+        "bodyType": "json",
+        "bodyData": "{\"code\":404,\"msg\":\"资源不存在\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17938175,
+      "apiDetailId": 553444800,
+      "conditions": [],
+      "response": {
+        "code": 401,
+        "bodyType": "json",
+        "bodyData": "{\"code\":401,\"msg\":\"未登录或 token 已过期\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17938176,
+      "apiDetailId": 553444802,
+      "conditions": [],
+      "response": {
+        "code": 401,
+        "bodyType": "json",
+        "bodyData": "{\"code\":401,\"msg\":\"未登录或 token 已过期\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17938177,
+      "apiDetailId": 553444832,
+      "conditions": [],
+      "response": {
+        "code": 401,
+        "bodyType": "json",
+        "bodyData": "{\"code\":401,\"msg\":\"未登录或 token 已过期\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17938178,
+      "apiDetailId": 553444392,
+      "conditions": [],
+      "response": {
+        "code": 503,
+        "bodyType": "json",
+        "bodyData": "{\"code\":503,\"msg\":\"服务暂不可用\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17938179,
+      "apiDetailId": 553444800,
+      "conditions": [],
+      "response": {
+        "code": 403,
+        "bodyType": "json",
+        "bodyData": "{\"code\":403,\"msg\":\"无权访问\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17938180,
+      "apiDetailId": 553335247,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"canManage\":true,\"items\":[{\"releaseId\":\"vrel_02020202020242028202020202020202\",\"templateName\":\"入口人员检测 v2\",\"intervalSeconds\":5,\"canUse\":false,\"canReview\":false},{\"releaseId\":\"vrel_01010101010141018101010101010101\",\"templateName\":\"人员出现检测（历史）\",\"intervalSeconds\":5,\"canUse\":false,\"canReview\":false}]}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17938181,
+      "apiDetailId": 553444832,
+      "conditions": [],
+      "response": {
+        "code": 403,
+        "bodyType": "json",
+        "bodyData": "{\"code\":403,\"msg\":\"无权访问\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17938182,
+      "apiDetailId": 553444802,
+      "conditions": [],
+      "response": {
+        "code": 403,
+        "bodyType": "json",
+        "bodyData": "{\"code\":403,\"msg\":\"无权访问\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17938183,
+      "apiDetailId": 553444800,
+      "conditions": [],
+      "response": {
+        "code": 404,
+        "bodyType": "json",
+        "bodyData": "{\"code\":404,\"msg\":\"资源不存在\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17938184,
+      "apiDetailId": 553444832,
+      "conditions": [],
+      "response": {
+        "code": 404,
+        "bodyType": "json",
+        "bodyData": "{\"code\":404,\"msg\":\"资源不存在\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17938185,
+      "apiDetailId": 553335247,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"canManage\":false,\"items\":[{\"releaseId\":\"vrel_01010101010141018101010101010101\",\"templateName\":\"人员出现检测（历史）\",\"intervalSeconds\":5,\"canUse\":false,\"canReview\":false}]}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17938186,
+      "apiDetailId": 553444802,
+      "conditions": [],
+      "response": {
+        "code": 404,
+        "bodyType": "json",
+        "bodyData": "{\"code\":404,\"msg\":\"资源不存在\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17938187,
+      "apiDetailId": 553444800,
+      "conditions": [],
+      "response": {
+        "code": 409,
+        "bodyType": "json",
+        "bodyData": "{\"code\":409,\"msg\":\"当前状态不允许该操作\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17938188,
+      "apiDetailId": 553444832,
+      "conditions": [],
+      "response": {
+        "code": 409,
+        "bodyType": "json",
+        "bodyData": "{\"code\":409,\"msg\":\"当前状态不允许该操作\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17938189,
+      "apiDetailId": 553444802,
+      "conditions": [],
+      "response": {
+        "code": 409,
+        "bodyType": "json",
+        "bodyData": "{\"code\":409,\"msg\":\"当前状态不允许该操作\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17938190,
+      "apiDetailId": 553335247,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"canManage\":false,\"items\":[{\"releaseId\":\"vrel_01010101010141018101010101010101\",\"templateName\":\"人员出现检测（历史）\",\"intervalSeconds\":5,\"canUse\":false,\"canReview\":true}]}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17938191,
+      "apiDetailId": 553444800,
+      "conditions": [],
+      "response": {
+        "code": 503,
+        "bodyType": "json",
+        "bodyData": "{\"code\":503,\"msg\":\"服务暂不可用\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17938192,
+      "apiDetailId": 553444832,
+      "conditions": [],
+      "response": {
+        "code": 503,
+        "bodyType": "json",
+        "bodyData": "{\"code\":503,\"msg\":\"服务暂不可用\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17938193,
+      "apiDetailId": 553444802,
+      "conditions": [],
+      "response": {
+        "code": 503,
+        "bodyType": "json",
+        "bodyData": "{\"code\":503,\"msg\":\"服务暂不可用\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17938194,
+      "apiDetailId": 553335247,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"canManage\":false,\"items\":[{\"releaseId\":\"vrel_02020202020242028202020202020202\",\"templateName\":\"入口人员检测 v2\",\"intervalSeconds\":5,\"canUse\":true,\"canReview\":false},{\"releaseId\":\"vrel_01010101010141018101010101010101\",\"templateName\":\"人员出现检测（历史）\",\"intervalSeconds\":5,\"canUse\":false,\"canReview\":false}]}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
           }
         ]
       }
@@ -37126,7 +38469,76 @@
     "bootstrap:VisionPipeline:access-denied:POST /api/auth/login": 17899754,
     "bootstrap:VisionPipeline:access-denied:GET /api/auth/codes": 17899757,
     "bootstrap:VisionPipeline:access-denied:GET /api/user/info": 17899768,
-    "bootstrap:VisionPipeline:access-denied:GET /api/system/menu/permissions": 17899769
+    "bootstrap:VisionPipeline:access-denied:GET /api/system/menu/permissions": 17899769,
+    "page:VisionPipeline:publish400": 17938095,
+    "page:VisionPipeline:drafts": 17938122,
+    "page:VisionPipeline:draftsEmpty": 17938127,
+    "page:VisionPipeline:draftsCopy": 17938132,
+    "page:VisionPipeline:draftsV2": 17938141,
+    "page:VisionPipeline:drafts400": 17938145,
+    "page:VisionPipeline:drafts401": 17938149,
+    "page:VisionPipeline:drafts403": 17938153,
+    "page:VisionPipeline:drafts503": 17938157,
+    "page:VisionPipeline:copyDraft": 17938123,
+    "page:VisionPipeline:upgradeDraft": 17938128,
+    "page:VisionPipeline:copyDraft400": 17938133,
+    "page:VisionPipeline:copyDraft401": 17938140,
+    "page:VisionPipeline:copyDraft403": 17938144,
+    "page:VisionPipeline:copyDraft404": 17938148,
+    "page:VisionPipeline:copyDraft409": 17938152,
+    "page:VisionPipeline:copyDraft503": 17938156,
+    "page:VisionPipeline:draftCopied": 17938124,
+    "page:VisionPipeline:draftUpgrade": 17938126,
+    "page:VisionPipeline:draftSaved": 17938131,
+    "page:VisionPipeline:draftValidated": 17938135,
+    "page:VisionPipeline:draftTested": 17938142,
+    "page:VisionPipeline:draftTrialFailed": 17938146,
+    "page:VisionPipeline:draftPublished": 17938150,
+    "page:VisionPipeline:draft400": 17938154,
+    "page:VisionPipeline:draft401": 17938158,
+    "page:VisionPipeline:draft403": 17938162,
+    "page:VisionPipeline:draft404": 17938174,
+    "page:VisionPipeline:draft503": 17938178,
+    "page:VisionPipeline:saveDraft": 17938159,
+    "page:VisionPipeline:saveDraft400": 17938171,
+    "page:VisionPipeline:saveDraft401": 17938175,
+    "page:VisionPipeline:saveDraft403": 17938179,
+    "page:VisionPipeline:saveDraft404": 17938183,
+    "page:VisionPipeline:saveDraft409": 17938187,
+    "page:VisionPipeline:saveDraft503": 17938191,
+    "page:VisionPipeline:validateDraft": 17938160,
+    "page:VisionPipeline:validateDraft400": 17938172,
+    "page:VisionPipeline:validateDraft401": 17938176,
+    "page:VisionPipeline:validateDraft403": 17938182,
+    "page:VisionPipeline:validateDraft404": 17938186,
+    "page:VisionPipeline:validateDraft409": 17938189,
+    "page:VisionPipeline:validateDraft503": 17938193,
+    "page:VisionPipeline:trialDraft": 17938125,
+    "page:VisionPipeline:trialFailed": 17938129,
+    "page:VisionPipeline:trialDraft400": 17938130,
+    "page:VisionPipeline:trialDraft401": 17938134,
+    "page:VisionPipeline:trialDraft403": 17938143,
+    "page:VisionPipeline:trialDraft404": 17938147,
+    "page:VisionPipeline:trialDraft409": 17938151,
+    "page:VisionPipeline:trialDraft503": 17938155,
+    "page:VisionPipeline:publishDraft": 17938161,
+    "page:VisionPipeline:publishDraft400": 17938173,
+    "page:VisionPipeline:publishDraft401": 17938177,
+    "page:VisionPipeline:publishDraft403": 17938181,
+    "page:VisionPipeline:publishDraft404": 17938184,
+    "page:VisionPipeline:publishDraft409": 17938188,
+    "page:VisionPipeline:publishDraft503": 17938192,
+    "page:VisionPipeline:templatesAdminV2": 17938180,
+    "page:VisionPipeline:templatesHistoryUse": 17938185,
+    "page:VisionPipeline:templatesHistoryReview": 17938190,
+    "page:VisionPipeline:templatesBothUse": 17938194,
+    "preview:553444389": 17938122,
+    "preview:553444390": 17938123,
+    "preview:553444392": 17938124,
+    "preview:553444800": 17938159,
+    "preview:553444802": 17938160,
+    "preview:553444805": 17938125,
+    "preview:553444832": 17938161
   },
   "preview": {
     "login": "preview:468952853",
@@ -39536,6 +40948,48 @@
         "path": "/api/v1/vision/pipeline-tasks/{taskId}/events/{eventId}/original",
         "id": 553335625,
         "key": "preview:553335625"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/vision/pipeline-templates/drafts",
+        "id": 553444389,
+        "key": "preview:553444389"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/vision/pipeline-templates/drafts",
+        "id": 553444390,
+        "key": "preview:553444390"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/vision/pipeline-templates/drafts/{draftId}/detail",
+        "id": 553444392,
+        "key": "preview:553444392"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/vision/pipeline-templates/drafts/{draftId}/save",
+        "id": 553444800,
+        "key": "preview:553444800"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/vision/pipeline-templates/drafts/{draftId}/validate",
+        "id": 553444802,
+        "key": "preview:553444802"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/vision/pipeline-templates/drafts/{draftId}/trial",
+        "id": 553444805,
+        "key": "preview:553444805"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/vision/pipeline-templates/drafts/{draftId}/publish",
+        "id": 553444832,
+        "key": "preview:553444832"
       }
     ],
     "transitions": [
@@ -110608,6 +112062,43 @@
               ],
               "additionalProperties": false
             }
+          },
+          {
+            "code": 400,
+            "contentType": "json",
+            "headers": [
+              {
+                "name": "Cache-Control",
+                "required": true,
+                "type": "string",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            ],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    400
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
           }
         ]
       },
@@ -110623,7 +112114,9 @@
               "type": "string",
               "schema": {
                 "type": "string",
-                "minLength": 1
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^[A-Za-z0-9_-]{1,128}$"
               }
             }
           ],
@@ -110845,7 +112338,9 @@
               "type": "string",
               "schema": {
                 "type": "string",
-                "minLength": 1
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^[A-Za-z0-9_-]{1,128}$"
               }
             }
           ],
@@ -110874,11 +112369,15 @@
               },
               "deviceId": {
                 "type": "string",
-                "minLength": 1
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^[A-Za-z0-9_-]{1,128}$"
               },
               "channelId": {
                 "type": "string",
-                "minLength": 1
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^[A-Za-z0-9_-]{1,128}$"
               },
               "canUse": {
                 "type": "boolean"
@@ -111095,7 +112594,9 @@
               "type": "string",
               "schema": {
                 "type": "string",
-                "minLength": 1
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^[A-Za-z0-9_-]{1,128}$"
               }
             }
           ],
@@ -111308,15 +112809,21 @@
             "properties": {
               "releaseId": {
                 "type": "string",
-                "minLength": 1
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^[A-Za-z0-9_-]{1,128}$"
               },
               "deviceId": {
                 "type": "string",
-                "minLength": 1
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^[A-Za-z0-9_-]{1,128}$"
               },
               "channelId": {
                 "type": "string",
-                "minLength": 1
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^[A-Za-z0-9_-]{1,128}$"
               }
             },
             "required": [
@@ -111603,15 +113110,21 @@
             "properties": {
               "releaseId": {
                 "type": "string",
-                "minLength": 1
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^[A-Za-z0-9_-]{1,128}$"
               },
               "deviceId": {
                 "type": "string",
-                "minLength": 1
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^[A-Za-z0-9_-]{1,128}$"
               },
               "channelId": {
                 "type": "string",
-                "minLength": 1
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^[A-Za-z0-9_-]{1,128}$"
               },
               "idempotencyKey": {
                 "type": "string",
@@ -112127,7 +113640,9 @@
               "type": "string",
               "schema": {
                 "type": "string",
-                "minLength": 1
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^[A-Za-z0-9_-]{1,128}$"
               }
             }
           ],
@@ -112871,6 +114386,3307 @@
                   "type": "integer",
                   "enum": [
                     410
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 503,
+            "contentType": "json",
+            "headers": [
+              {
+                "name": "Cache-Control",
+                "required": true,
+                "type": "string",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            ],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    503
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          }
+        ]
+      },
+      "553444389": {
+        "moduleId": 5669278,
+        "status": "designing",
+        "auth": "bearer",
+        "parameters": {
+          "path": [],
+          "header": [
+            {
+              "name": "Authorization",
+              "required": true,
+              "type": "string",
+              "schema": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          ],
+          "query": [
+            {
+              "name": "pageNum",
+              "required": false,
+              "type": "integer",
+              "schema": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2147483647,
+                "default": 1
+              }
+            },
+            {
+              "name": "pageSize",
+              "required": false,
+              "type": "integer",
+              "schema": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100,
+                "default": 20
+              }
+            }
+          ]
+        },
+        "requestBody": {
+          "type": "none",
+          "required": false,
+          "parameters": []
+        },
+        "responses": [
+          {
+            "code": 200,
+            "contentType": "json",
+            "headers": [
+              {
+                "name": "Cache-Control",
+                "required": true,
+                "type": "string",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            ],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    0
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "data": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "draftId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 128,
+                            "pattern": "^[A-Za-z0-9_-]{1,128}$"
+                          },
+                          "templateId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 128,
+                            "pattern": "^[A-Za-z0-9_-]{1,128}$"
+                          },
+                          "sourceReleaseId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 128,
+                            "pattern": "^[A-Za-z0-9_-]{1,128}$"
+                          },
+                          "mode": {
+                            "type": "string",
+                            "enum": [
+                              "COPY",
+                              "UPGRADE"
+                            ]
+                          },
+                          "templateName": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 64,
+                            "pattern": "^(?!\\s)(?!.*\\s$)[^\\u0000-\\u001f\\u007f-\\u009f]+$"
+                          },
+                          "revision": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 2147483647
+                          },
+                          "version": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 2147483647
+                          },
+                          "state": {
+                            "type": "string",
+                            "enum": [
+                              "DRAFT",
+                              "VALIDATED",
+                              "TESTED",
+                              "TRIAL_FAILED",
+                              "PUBLISHED"
+                            ]
+                          },
+                          "confidenceMin": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          },
+                          "pluginVersion": {
+                            "type": "string",
+                            "enum": [
+                              "1.0.0"
+                            ]
+                          },
+                          "trial": {
+                            "type": "object",
+                            "properties": {
+                              "passed": {
+                                "type": "boolean"
+                              },
+                              "modelSha256": {
+                                "type": "string",
+                                "minLength": 64,
+                                "maxLength": 64,
+                                "pattern": "^[a-f0-9]{64}$"
+                              },
+                              "graphSha256": {
+                                "type": "string",
+                                "minLength": 64,
+                                "maxLength": 64,
+                                "pattern": "^[a-f0-9]{64}$"
+                              },
+                              "samples": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "sample": {
+                                      "type": "string",
+                                      "enum": [
+                                        "EMPTY",
+                                        "PERSON"
+                                      ]
+                                    },
+                                    "sha256": {
+                                      "type": "string",
+                                      "minLength": 64,
+                                      "maxLength": 64,
+                                      "pattern": "^[a-f0-9]{64}$"
+                                    },
+                                    "hasPerson": {
+                                      "type": "boolean"
+                                    },
+                                    "confidence": {
+                                      "type": "number",
+                                      "minimum": 0,
+                                      "maximum": 1
+                                    }
+                                  },
+                                  "required": [
+                                    "sample",
+                                    "sha256",
+                                    "hasPerson",
+                                    "confidence"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "minItems": 3,
+                                "maxItems": 3
+                              },
+                              "events": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "enum": [
+                                    "APPEARED",
+                                    "LEFT"
+                                  ]
+                                },
+                                "minItems": 0,
+                                "maxItems": 2
+                              }
+                            },
+                            "required": [
+                              "passed",
+                              "modelSha256",
+                              "graphSha256",
+                              "samples",
+                              "events"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "publishedReleaseId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 128,
+                            "pattern": "^[A-Za-z0-9_-]{1,128}$"
+                          }
+                        },
+                        "required": [
+                          "draftId",
+                          "templateId",
+                          "sourceReleaseId",
+                          "mode",
+                          "templateName",
+                          "revision",
+                          "version",
+                          "state",
+                          "confidenceMin",
+                          "pluginVersion"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "total": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "versions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "releaseId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 128,
+                            "pattern": "^[A-Za-z0-9_-]{1,128}$"
+                          },
+                          "templateId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 128,
+                            "pattern": "^[A-Za-z0-9_-]{1,128}$"
+                          },
+                          "templateName": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 64,
+                            "pattern": "^(?!\\s)(?!.*\\s$)[^\\u0000-\\u001f\\u007f-\\u009f]+$"
+                          },
+                          "revision": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 2147483647
+                          },
+                          "current": {
+                            "type": "boolean"
+                          },
+                          "confidenceMin": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          },
+                          "pluginVersion": {
+                            "type": "string",
+                            "enum": [
+                              "1.0.0"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "releaseId",
+                          "templateId",
+                          "templateName",
+                          "revision",
+                          "current",
+                          "confidenceMin",
+                          "pluginVersion"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "total",
+                    "versions"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "code",
+                "msg",
+                "data"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 400,
+            "contentType": "json",
+            "headers": [
+              {
+                "name": "Cache-Control",
+                "required": true,
+                "type": "string",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            ],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    400
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 401,
+            "contentType": "json",
+            "headers": [
+              {
+                "name": "Cache-Control",
+                "required": true,
+                "type": "string",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            ],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    401
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 403,
+            "contentType": "json",
+            "headers": [
+              {
+                "name": "Cache-Control",
+                "required": true,
+                "type": "string",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            ],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    403
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 503,
+            "contentType": "json",
+            "headers": [
+              {
+                "name": "Cache-Control",
+                "required": true,
+                "type": "string",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            ],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    503
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          }
+        ]
+      },
+      "553444390": {
+        "moduleId": 5669278,
+        "status": "designing",
+        "auth": "bearer",
+        "parameters": {
+          "path": [],
+          "header": [
+            {
+              "name": "Authorization",
+              "required": true,
+              "type": "string",
+              "schema": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          ],
+          "query": []
+        },
+        "requestBody": {
+          "type": "application/json",
+          "required": true,
+          "schema": {
+            "type": "object",
+            "properties": {
+              "sourceReleaseId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^[A-Za-z0-9_-]{1,128}$"
+              },
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "COPY",
+                  "UPGRADE"
+                ]
+              },
+              "idempotencyKey": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^[!-~]{1,128}$"
+              }
+            },
+            "required": [
+              "sourceReleaseId",
+              "mode",
+              "idempotencyKey"
+            ],
+            "additionalProperties": false
+          },
+          "parameters": []
+        },
+        "responses": [
+          {
+            "code": 200,
+            "contentType": "json",
+            "headers": [
+              {
+                "name": "Cache-Control",
+                "required": true,
+                "type": "string",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            ],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    0
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "data": {
+                  "type": "object",
+                  "properties": {
+                    "draftId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128,
+                      "pattern": "^[A-Za-z0-9_-]{1,128}$"
+                    },
+                    "templateId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128,
+                      "pattern": "^[A-Za-z0-9_-]{1,128}$"
+                    },
+                    "sourceReleaseId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128,
+                      "pattern": "^[A-Za-z0-9_-]{1,128}$"
+                    },
+                    "mode": {
+                      "type": "string",
+                      "enum": [
+                        "COPY",
+                        "UPGRADE"
+                      ]
+                    },
+                    "templateName": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64,
+                      "pattern": "^(?!\\s)(?!.*\\s$)[^\\u0000-\\u001f\\u007f-\\u009f]+$"
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 2147483647
+                    },
+                    "version": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 2147483647
+                    },
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "DRAFT",
+                        "VALIDATED",
+                        "TESTED",
+                        "TRIAL_FAILED",
+                        "PUBLISHED"
+                      ]
+                    },
+                    "confidenceMin": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "pluginVersion": {
+                      "type": "string",
+                      "enum": [
+                        "1.0.0"
+                      ]
+                    },
+                    "trial": {
+                      "type": "object",
+                      "properties": {
+                        "passed": {
+                          "type": "boolean"
+                        },
+                        "modelSha256": {
+                          "type": "string",
+                          "minLength": 64,
+                          "maxLength": 64,
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "graphSha256": {
+                          "type": "string",
+                          "minLength": 64,
+                          "maxLength": 64,
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "samples": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "sample": {
+                                "type": "string",
+                                "enum": [
+                                  "EMPTY",
+                                  "PERSON"
+                                ]
+                              },
+                              "sha256": {
+                                "type": "string",
+                                "minLength": 64,
+                                "maxLength": 64,
+                                "pattern": "^[a-f0-9]{64}$"
+                              },
+                              "hasPerson": {
+                                "type": "boolean"
+                              },
+                              "confidence": {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 1
+                              }
+                            },
+                            "required": [
+                              "sample",
+                              "sha256",
+                              "hasPerson",
+                              "confidence"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "minItems": 3,
+                          "maxItems": 3
+                        },
+                        "events": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "APPEARED",
+                              "LEFT"
+                            ]
+                          },
+                          "minItems": 0,
+                          "maxItems": 2
+                        }
+                      },
+                      "required": [
+                        "passed",
+                        "modelSha256",
+                        "graphSha256",
+                        "samples",
+                        "events"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "publishedReleaseId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128,
+                      "pattern": "^[A-Za-z0-9_-]{1,128}$"
+                    }
+                  },
+                  "required": [
+                    "draftId",
+                    "templateId",
+                    "sourceReleaseId",
+                    "mode",
+                    "templateName",
+                    "revision",
+                    "version",
+                    "state",
+                    "confidenceMin",
+                    "pluginVersion"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "code",
+                "msg",
+                "data"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 400,
+            "contentType": "json",
+            "headers": [
+              {
+                "name": "Cache-Control",
+                "required": true,
+                "type": "string",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            ],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    400
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 401,
+            "contentType": "json",
+            "headers": [
+              {
+                "name": "Cache-Control",
+                "required": true,
+                "type": "string",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            ],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    401
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 403,
+            "contentType": "json",
+            "headers": [
+              {
+                "name": "Cache-Control",
+                "required": true,
+                "type": "string",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            ],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    403
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 404,
+            "contentType": "json",
+            "headers": [
+              {
+                "name": "Cache-Control",
+                "required": true,
+                "type": "string",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            ],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    404
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 409,
+            "contentType": "json",
+            "headers": [
+              {
+                "name": "Cache-Control",
+                "required": true,
+                "type": "string",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            ],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    409
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 503,
+            "contentType": "json",
+            "headers": [
+              {
+                "name": "Cache-Control",
+                "required": true,
+                "type": "string",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            ],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    503
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          }
+        ]
+      },
+      "553444392": {
+        "moduleId": 5669278,
+        "status": "designing",
+        "auth": "bearer",
+        "parameters": {
+          "path": [
+            {
+              "name": "draftId",
+              "required": true,
+              "type": "string",
+              "schema": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^[A-Za-z0-9_-]{1,128}$"
+              }
+            }
+          ],
+          "header": [
+            {
+              "name": "Authorization",
+              "required": true,
+              "type": "string",
+              "schema": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          ],
+          "query": []
+        },
+        "requestBody": {
+          "type": "none",
+          "required": false,
+          "parameters": []
+        },
+        "responses": [
+          {
+            "code": 200,
+            "contentType": "json",
+            "headers": [
+              {
+                "name": "Cache-Control",
+                "required": true,
+                "type": "string",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            ],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    0
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "data": {
+                  "type": "object",
+                  "properties": {
+                    "draftId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128,
+                      "pattern": "^[A-Za-z0-9_-]{1,128}$"
+                    },
+                    "templateId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128,
+                      "pattern": "^[A-Za-z0-9_-]{1,128}$"
+                    },
+                    "sourceReleaseId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128,
+                      "pattern": "^[A-Za-z0-9_-]{1,128}$"
+                    },
+                    "mode": {
+                      "type": "string",
+                      "enum": [
+                        "COPY",
+                        "UPGRADE"
+                      ]
+                    },
+                    "templateName": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64,
+                      "pattern": "^(?!\\s)(?!.*\\s$)[^\\u0000-\\u001f\\u007f-\\u009f]+$"
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 2147483647
+                    },
+                    "version": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 2147483647
+                    },
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "DRAFT",
+                        "VALIDATED",
+                        "TESTED",
+                        "TRIAL_FAILED",
+                        "PUBLISHED"
+                      ]
+                    },
+                    "confidenceMin": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "pluginVersion": {
+                      "type": "string",
+                      "enum": [
+                        "1.0.0"
+                      ]
+                    },
+                    "trial": {
+                      "type": "object",
+                      "properties": {
+                        "passed": {
+                          "type": "boolean"
+                        },
+                        "modelSha256": {
+                          "type": "string",
+                          "minLength": 64,
+                          "maxLength": 64,
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "graphSha256": {
+                          "type": "string",
+                          "minLength": 64,
+                          "maxLength": 64,
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "samples": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "sample": {
+                                "type": "string",
+                                "enum": [
+                                  "EMPTY",
+                                  "PERSON"
+                                ]
+                              },
+                              "sha256": {
+                                "type": "string",
+                                "minLength": 64,
+                                "maxLength": 64,
+                                "pattern": "^[a-f0-9]{64}$"
+                              },
+                              "hasPerson": {
+                                "type": "boolean"
+                              },
+                              "confidence": {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 1
+                              }
+                            },
+                            "required": [
+                              "sample",
+                              "sha256",
+                              "hasPerson",
+                              "confidence"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "minItems": 3,
+                          "maxItems": 3
+                        },
+                        "events": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "APPEARED",
+                              "LEFT"
+                            ]
+                          },
+                          "minItems": 0,
+                          "maxItems": 2
+                        }
+                      },
+                      "required": [
+                        "passed",
+                        "modelSha256",
+                        "graphSha256",
+                        "samples",
+                        "events"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "publishedReleaseId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128,
+                      "pattern": "^[A-Za-z0-9_-]{1,128}$"
+                    }
+                  },
+                  "required": [
+                    "draftId",
+                    "templateId",
+                    "sourceReleaseId",
+                    "mode",
+                    "templateName",
+                    "revision",
+                    "version",
+                    "state",
+                    "confidenceMin",
+                    "pluginVersion"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "code",
+                "msg",
+                "data"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 400,
+            "contentType": "json",
+            "headers": [
+              {
+                "name": "Cache-Control",
+                "required": true,
+                "type": "string",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            ],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    400
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 401,
+            "contentType": "json",
+            "headers": [
+              {
+                "name": "Cache-Control",
+                "required": true,
+                "type": "string",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            ],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    401
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 403,
+            "contentType": "json",
+            "headers": [
+              {
+                "name": "Cache-Control",
+                "required": true,
+                "type": "string",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            ],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    403
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 404,
+            "contentType": "json",
+            "headers": [
+              {
+                "name": "Cache-Control",
+                "required": true,
+                "type": "string",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            ],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    404
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 503,
+            "contentType": "json",
+            "headers": [
+              {
+                "name": "Cache-Control",
+                "required": true,
+                "type": "string",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            ],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    503
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          }
+        ]
+      },
+      "553444800": {
+        "moduleId": 5669278,
+        "status": "designing",
+        "auth": "bearer",
+        "parameters": {
+          "path": [
+            {
+              "name": "draftId",
+              "required": true,
+              "type": "string",
+              "schema": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^[A-Za-z0-9_-]{1,128}$"
+              }
+            }
+          ],
+          "header": [
+            {
+              "name": "Authorization",
+              "required": true,
+              "type": "string",
+              "schema": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          ],
+          "query": []
+        },
+        "requestBody": {
+          "type": "application/json",
+          "required": true,
+          "schema": {
+            "type": "object",
+            "properties": {
+              "expectedVersion": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2147483647
+              },
+              "templateName": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "pattern": "^(?!\\s)(?!.*\\s$)[^\\u0000-\\u001f\\u007f-\\u009f]+$"
+              },
+              "confidenceMin": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              }
+            },
+            "required": [
+              "expectedVersion",
+              "templateName",
+              "confidenceMin"
+            ],
+            "additionalProperties": false
+          },
+          "parameters": []
+        },
+        "responses": [
+          {
+            "code": 200,
+            "contentType": "json",
+            "headers": [
+              {
+                "name": "Cache-Control",
+                "required": true,
+                "type": "string",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            ],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    0
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "data": {
+                  "type": "object",
+                  "properties": {
+                    "draftId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128,
+                      "pattern": "^[A-Za-z0-9_-]{1,128}$"
+                    },
+                    "templateId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128,
+                      "pattern": "^[A-Za-z0-9_-]{1,128}$"
+                    },
+                    "sourceReleaseId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128,
+                      "pattern": "^[A-Za-z0-9_-]{1,128}$"
+                    },
+                    "mode": {
+                      "type": "string",
+                      "enum": [
+                        "COPY",
+                        "UPGRADE"
+                      ]
+                    },
+                    "templateName": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64,
+                      "pattern": "^(?!\\s)(?!.*\\s$)[^\\u0000-\\u001f\\u007f-\\u009f]+$"
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 2147483647
+                    },
+                    "version": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 2147483647
+                    },
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "DRAFT",
+                        "VALIDATED",
+                        "TESTED",
+                        "TRIAL_FAILED",
+                        "PUBLISHED"
+                      ]
+                    },
+                    "confidenceMin": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "pluginVersion": {
+                      "type": "string",
+                      "enum": [
+                        "1.0.0"
+                      ]
+                    },
+                    "trial": {
+                      "type": "object",
+                      "properties": {
+                        "passed": {
+                          "type": "boolean"
+                        },
+                        "modelSha256": {
+                          "type": "string",
+                          "minLength": 64,
+                          "maxLength": 64,
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "graphSha256": {
+                          "type": "string",
+                          "minLength": 64,
+                          "maxLength": 64,
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "samples": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "sample": {
+                                "type": "string",
+                                "enum": [
+                                  "EMPTY",
+                                  "PERSON"
+                                ]
+                              },
+                              "sha256": {
+                                "type": "string",
+                                "minLength": 64,
+                                "maxLength": 64,
+                                "pattern": "^[a-f0-9]{64}$"
+                              },
+                              "hasPerson": {
+                                "type": "boolean"
+                              },
+                              "confidence": {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 1
+                              }
+                            },
+                            "required": [
+                              "sample",
+                              "sha256",
+                              "hasPerson",
+                              "confidence"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "minItems": 3,
+                          "maxItems": 3
+                        },
+                        "events": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "APPEARED",
+                              "LEFT"
+                            ]
+                          },
+                          "minItems": 0,
+                          "maxItems": 2
+                        }
+                      },
+                      "required": [
+                        "passed",
+                        "modelSha256",
+                        "graphSha256",
+                        "samples",
+                        "events"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "publishedReleaseId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128,
+                      "pattern": "^[A-Za-z0-9_-]{1,128}$"
+                    }
+                  },
+                  "required": [
+                    "draftId",
+                    "templateId",
+                    "sourceReleaseId",
+                    "mode",
+                    "templateName",
+                    "revision",
+                    "version",
+                    "state",
+                    "confidenceMin",
+                    "pluginVersion"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "code",
+                "msg",
+                "data"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 400,
+            "contentType": "json",
+            "headers": [
+              {
+                "name": "Cache-Control",
+                "required": true,
+                "type": "string",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            ],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    400
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 401,
+            "contentType": "json",
+            "headers": [
+              {
+                "name": "Cache-Control",
+                "required": true,
+                "type": "string",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            ],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    401
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 403,
+            "contentType": "json",
+            "headers": [
+              {
+                "name": "Cache-Control",
+                "required": true,
+                "type": "string",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            ],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    403
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 404,
+            "contentType": "json",
+            "headers": [
+              {
+                "name": "Cache-Control",
+                "required": true,
+                "type": "string",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            ],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    404
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 409,
+            "contentType": "json",
+            "headers": [
+              {
+                "name": "Cache-Control",
+                "required": true,
+                "type": "string",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            ],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    409
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 503,
+            "contentType": "json",
+            "headers": [
+              {
+                "name": "Cache-Control",
+                "required": true,
+                "type": "string",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            ],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    503
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          }
+        ]
+      },
+      "553444802": {
+        "moduleId": 5669278,
+        "status": "designing",
+        "auth": "bearer",
+        "parameters": {
+          "path": [
+            {
+              "name": "draftId",
+              "required": true,
+              "type": "string",
+              "schema": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^[A-Za-z0-9_-]{1,128}$"
+              }
+            }
+          ],
+          "header": [
+            {
+              "name": "Authorization",
+              "required": true,
+              "type": "string",
+              "schema": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          ],
+          "query": []
+        },
+        "requestBody": {
+          "type": "application/json",
+          "required": true,
+          "schema": {
+            "type": "object",
+            "properties": {
+              "expectedVersion": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2147483647
+              }
+            },
+            "required": [
+              "expectedVersion"
+            ],
+            "additionalProperties": false
+          },
+          "parameters": []
+        },
+        "responses": [
+          {
+            "code": 200,
+            "contentType": "json",
+            "headers": [
+              {
+                "name": "Cache-Control",
+                "required": true,
+                "type": "string",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            ],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    0
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "data": {
+                  "type": "object",
+                  "properties": {
+                    "draftId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128,
+                      "pattern": "^[A-Za-z0-9_-]{1,128}$"
+                    },
+                    "templateId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128,
+                      "pattern": "^[A-Za-z0-9_-]{1,128}$"
+                    },
+                    "sourceReleaseId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128,
+                      "pattern": "^[A-Za-z0-9_-]{1,128}$"
+                    },
+                    "mode": {
+                      "type": "string",
+                      "enum": [
+                        "COPY",
+                        "UPGRADE"
+                      ]
+                    },
+                    "templateName": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64,
+                      "pattern": "^(?!\\s)(?!.*\\s$)[^\\u0000-\\u001f\\u007f-\\u009f]+$"
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 2147483647
+                    },
+                    "version": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 2147483647
+                    },
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "DRAFT",
+                        "VALIDATED",
+                        "TESTED",
+                        "TRIAL_FAILED",
+                        "PUBLISHED"
+                      ]
+                    },
+                    "confidenceMin": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "pluginVersion": {
+                      "type": "string",
+                      "enum": [
+                        "1.0.0"
+                      ]
+                    },
+                    "trial": {
+                      "type": "object",
+                      "properties": {
+                        "passed": {
+                          "type": "boolean"
+                        },
+                        "modelSha256": {
+                          "type": "string",
+                          "minLength": 64,
+                          "maxLength": 64,
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "graphSha256": {
+                          "type": "string",
+                          "minLength": 64,
+                          "maxLength": 64,
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "samples": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "sample": {
+                                "type": "string",
+                                "enum": [
+                                  "EMPTY",
+                                  "PERSON"
+                                ]
+                              },
+                              "sha256": {
+                                "type": "string",
+                                "minLength": 64,
+                                "maxLength": 64,
+                                "pattern": "^[a-f0-9]{64}$"
+                              },
+                              "hasPerson": {
+                                "type": "boolean"
+                              },
+                              "confidence": {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 1
+                              }
+                            },
+                            "required": [
+                              "sample",
+                              "sha256",
+                              "hasPerson",
+                              "confidence"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "minItems": 3,
+                          "maxItems": 3
+                        },
+                        "events": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "APPEARED",
+                              "LEFT"
+                            ]
+                          },
+                          "minItems": 0,
+                          "maxItems": 2
+                        }
+                      },
+                      "required": [
+                        "passed",
+                        "modelSha256",
+                        "graphSha256",
+                        "samples",
+                        "events"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "publishedReleaseId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128,
+                      "pattern": "^[A-Za-z0-9_-]{1,128}$"
+                    }
+                  },
+                  "required": [
+                    "draftId",
+                    "templateId",
+                    "sourceReleaseId",
+                    "mode",
+                    "templateName",
+                    "revision",
+                    "version",
+                    "state",
+                    "confidenceMin",
+                    "pluginVersion"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "code",
+                "msg",
+                "data"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 400,
+            "contentType": "json",
+            "headers": [
+              {
+                "name": "Cache-Control",
+                "required": true,
+                "type": "string",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            ],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    400
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 401,
+            "contentType": "json",
+            "headers": [
+              {
+                "name": "Cache-Control",
+                "required": true,
+                "type": "string",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            ],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    401
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 403,
+            "contentType": "json",
+            "headers": [
+              {
+                "name": "Cache-Control",
+                "required": true,
+                "type": "string",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            ],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    403
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 404,
+            "contentType": "json",
+            "headers": [
+              {
+                "name": "Cache-Control",
+                "required": true,
+                "type": "string",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            ],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    404
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 409,
+            "contentType": "json",
+            "headers": [
+              {
+                "name": "Cache-Control",
+                "required": true,
+                "type": "string",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            ],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    409
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 503,
+            "contentType": "json",
+            "headers": [
+              {
+                "name": "Cache-Control",
+                "required": true,
+                "type": "string",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            ],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    503
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          }
+        ]
+      },
+      "553444805": {
+        "moduleId": 5669278,
+        "status": "designing",
+        "auth": "bearer",
+        "parameters": {
+          "path": [
+            {
+              "name": "draftId",
+              "required": true,
+              "type": "string",
+              "schema": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^[A-Za-z0-9_-]{1,128}$"
+              }
+            }
+          ],
+          "header": [
+            {
+              "name": "Authorization",
+              "required": true,
+              "type": "string",
+              "schema": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          ],
+          "query": []
+        },
+        "requestBody": {
+          "type": "application/json",
+          "required": true,
+          "schema": {
+            "type": "object",
+            "properties": {
+              "expectedVersion": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2147483647
+              }
+            },
+            "required": [
+              "expectedVersion"
+            ],
+            "additionalProperties": false
+          },
+          "parameters": []
+        },
+        "responses": [
+          {
+            "code": 200,
+            "contentType": "json",
+            "headers": [
+              {
+                "name": "Cache-Control",
+                "required": true,
+                "type": "string",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            ],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    0
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "data": {
+                  "type": "object",
+                  "properties": {
+                    "draftId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128,
+                      "pattern": "^[A-Za-z0-9_-]{1,128}$"
+                    },
+                    "templateId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128,
+                      "pattern": "^[A-Za-z0-9_-]{1,128}$"
+                    },
+                    "sourceReleaseId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128,
+                      "pattern": "^[A-Za-z0-9_-]{1,128}$"
+                    },
+                    "mode": {
+                      "type": "string",
+                      "enum": [
+                        "COPY",
+                        "UPGRADE"
+                      ]
+                    },
+                    "templateName": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64,
+                      "pattern": "^(?!\\s)(?!.*\\s$)[^\\u0000-\\u001f\\u007f-\\u009f]+$"
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 2147483647
+                    },
+                    "version": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 2147483647
+                    },
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "DRAFT",
+                        "VALIDATED",
+                        "TESTED",
+                        "TRIAL_FAILED",
+                        "PUBLISHED"
+                      ]
+                    },
+                    "confidenceMin": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "pluginVersion": {
+                      "type": "string",
+                      "enum": [
+                        "1.0.0"
+                      ]
+                    },
+                    "trial": {
+                      "type": "object",
+                      "properties": {
+                        "passed": {
+                          "type": "boolean"
+                        },
+                        "modelSha256": {
+                          "type": "string",
+                          "minLength": 64,
+                          "maxLength": 64,
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "graphSha256": {
+                          "type": "string",
+                          "minLength": 64,
+                          "maxLength": 64,
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "samples": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "sample": {
+                                "type": "string",
+                                "enum": [
+                                  "EMPTY",
+                                  "PERSON"
+                                ]
+                              },
+                              "sha256": {
+                                "type": "string",
+                                "minLength": 64,
+                                "maxLength": 64,
+                                "pattern": "^[a-f0-9]{64}$"
+                              },
+                              "hasPerson": {
+                                "type": "boolean"
+                              },
+                              "confidence": {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 1
+                              }
+                            },
+                            "required": [
+                              "sample",
+                              "sha256",
+                              "hasPerson",
+                              "confidence"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "minItems": 3,
+                          "maxItems": 3
+                        },
+                        "events": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "APPEARED",
+                              "LEFT"
+                            ]
+                          },
+                          "minItems": 0,
+                          "maxItems": 2
+                        }
+                      },
+                      "required": [
+                        "passed",
+                        "modelSha256",
+                        "graphSha256",
+                        "samples",
+                        "events"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "publishedReleaseId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128,
+                      "pattern": "^[A-Za-z0-9_-]{1,128}$"
+                    }
+                  },
+                  "required": [
+                    "draftId",
+                    "templateId",
+                    "sourceReleaseId",
+                    "mode",
+                    "templateName",
+                    "revision",
+                    "version",
+                    "state",
+                    "confidenceMin",
+                    "pluginVersion"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "code",
+                "msg",
+                "data"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 400,
+            "contentType": "json",
+            "headers": [
+              {
+                "name": "Cache-Control",
+                "required": true,
+                "type": "string",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            ],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    400
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 401,
+            "contentType": "json",
+            "headers": [
+              {
+                "name": "Cache-Control",
+                "required": true,
+                "type": "string",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            ],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    401
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 403,
+            "contentType": "json",
+            "headers": [
+              {
+                "name": "Cache-Control",
+                "required": true,
+                "type": "string",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            ],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    403
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 404,
+            "contentType": "json",
+            "headers": [
+              {
+                "name": "Cache-Control",
+                "required": true,
+                "type": "string",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            ],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    404
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 409,
+            "contentType": "json",
+            "headers": [
+              {
+                "name": "Cache-Control",
+                "required": true,
+                "type": "string",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            ],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    409
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 503,
+            "contentType": "json",
+            "headers": [
+              {
+                "name": "Cache-Control",
+                "required": true,
+                "type": "string",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            ],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    503
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          }
+        ]
+      },
+      "553444832": {
+        "moduleId": 5669278,
+        "status": "designing",
+        "auth": "bearer",
+        "parameters": {
+          "path": [
+            {
+              "name": "draftId",
+              "required": true,
+              "type": "string",
+              "schema": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^[A-Za-z0-9_-]{1,128}$"
+              }
+            }
+          ],
+          "header": [
+            {
+              "name": "Authorization",
+              "required": true,
+              "type": "string",
+              "schema": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          ],
+          "query": []
+        },
+        "requestBody": {
+          "type": "application/json",
+          "required": true,
+          "schema": {
+            "type": "object",
+            "properties": {
+              "expectedVersion": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2147483647
+              }
+            },
+            "required": [
+              "expectedVersion"
+            ],
+            "additionalProperties": false
+          },
+          "parameters": []
+        },
+        "responses": [
+          {
+            "code": 200,
+            "contentType": "json",
+            "headers": [
+              {
+                "name": "Cache-Control",
+                "required": true,
+                "type": "string",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            ],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    0
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "data": {
+                  "type": "object",
+                  "properties": {
+                    "draftId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128,
+                      "pattern": "^[A-Za-z0-9_-]{1,128}$"
+                    },
+                    "templateId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128,
+                      "pattern": "^[A-Za-z0-9_-]{1,128}$"
+                    },
+                    "sourceReleaseId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128,
+                      "pattern": "^[A-Za-z0-9_-]{1,128}$"
+                    },
+                    "mode": {
+                      "type": "string",
+                      "enum": [
+                        "COPY",
+                        "UPGRADE"
+                      ]
+                    },
+                    "templateName": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64,
+                      "pattern": "^(?!\\s)(?!.*\\s$)[^\\u0000-\\u001f\\u007f-\\u009f]+$"
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 2147483647
+                    },
+                    "version": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 2147483647
+                    },
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "DRAFT",
+                        "VALIDATED",
+                        "TESTED",
+                        "TRIAL_FAILED",
+                        "PUBLISHED"
+                      ]
+                    },
+                    "confidenceMin": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "pluginVersion": {
+                      "type": "string",
+                      "enum": [
+                        "1.0.0"
+                      ]
+                    },
+                    "trial": {
+                      "type": "object",
+                      "properties": {
+                        "passed": {
+                          "type": "boolean"
+                        },
+                        "modelSha256": {
+                          "type": "string",
+                          "minLength": 64,
+                          "maxLength": 64,
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "graphSha256": {
+                          "type": "string",
+                          "minLength": 64,
+                          "maxLength": 64,
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "samples": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "sample": {
+                                "type": "string",
+                                "enum": [
+                                  "EMPTY",
+                                  "PERSON"
+                                ]
+                              },
+                              "sha256": {
+                                "type": "string",
+                                "minLength": 64,
+                                "maxLength": 64,
+                                "pattern": "^[a-f0-9]{64}$"
+                              },
+                              "hasPerson": {
+                                "type": "boolean"
+                              },
+                              "confidence": {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 1
+                              }
+                            },
+                            "required": [
+                              "sample",
+                              "sha256",
+                              "hasPerson",
+                              "confidence"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "minItems": 3,
+                          "maxItems": 3
+                        },
+                        "events": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "APPEARED",
+                              "LEFT"
+                            ]
+                          },
+                          "minItems": 0,
+                          "maxItems": 2
+                        }
+                      },
+                      "required": [
+                        "passed",
+                        "modelSha256",
+                        "graphSha256",
+                        "samples",
+                        "events"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "publishedReleaseId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128,
+                      "pattern": "^[A-Za-z0-9_-]{1,128}$"
+                    }
+                  },
+                  "required": [
+                    "draftId",
+                    "templateId",
+                    "sourceReleaseId",
+                    "mode",
+                    "templateName",
+                    "revision",
+                    "version",
+                    "state",
+                    "confidenceMin",
+                    "pluginVersion"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "code",
+                "msg",
+                "data"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 400,
+            "contentType": "json",
+            "headers": [
+              {
+                "name": "Cache-Control",
+                "required": true,
+                "type": "string",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            ],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    400
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 401,
+            "contentType": "json",
+            "headers": [
+              {
+                "name": "Cache-Control",
+                "required": true,
+                "type": "string",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            ],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    401
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 403,
+            "contentType": "json",
+            "headers": [
+              {
+                "name": "Cache-Control",
+                "required": true,
+                "type": "string",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            ],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    403
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 404,
+            "contentType": "json",
+            "headers": [
+              {
+                "name": "Cache-Control",
+                "required": true,
+                "type": "string",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            ],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    404
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 409,
+            "contentType": "json",
+            "headers": [
+              {
+                "name": "Cache-Control",
+                "required": true,
+                "type": "string",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            ],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    409
                   ]
                 },
                 "msg": {

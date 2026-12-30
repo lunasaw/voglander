@@ -6,8 +6,8 @@ python -B scripts/vision-mps-chain/run.py --model /path/to/yolo26n-pose.pt \
 
 Requires Apple Silicon MPS, local Maven dependencies, redis-server, FFmpeg
 and the simulator's serve/switch/stop commands with single-threaded H.264
-publishing. PERSON_JPEG and ABSENT_JPEG select local photos. Defaults are
-Ultralytics bus.jpg and the simulator's absent sign. Private evidence is
+publishing. PERSON_JPEG and ABSENT_JPEG select local photos. The packaged
+simulator defaults to the accepted bus and coffee photos. Private evidence is
 retained in the printed directory, including camera images. No public stack
 is used.
 """
@@ -125,8 +125,6 @@ def main():
                       CHAIN_WORKER=str(ROOT / "plugins/vision-runtime/realtime_worker.py"),
                       PYTORCH_ENABLE_MPS_FALLBACK="0", YOLO_OFFLINE="true",
                       YOLO_CONFIG_DIR=str(run / "yolo"), MPLCONFIGDIR=str(run / "mpl"))
-    if not os.getenv("PERSON_JPEG"):
-        os.environ["PERSON_JPEG"] = str(Path(sysconfig.get_path("purelib")) / "ultralytics/assets/bus.jpg")
     # The simulator runs under the private evidence directory, not the caller's cwd.
     for name in ("PERSON_JPEG", "ABSENT_JPEG"):
         if os.getenv(name):
