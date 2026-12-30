@@ -1,8 +1,8 @@
 {
   "projectId": 6629203,
   "branchId": 6336767,
-  "version": "vog-shared-c1f644af2c619a55",
-  "exportSha256": "de191a8f5f9a09dfbbf50d589629df76554e81c0579e21c3fd87a96a71d73390",
+  "version": "vog-shared-76923add00bba7ee",
+  "exportSha256": "709d65af9a3a4010c476cc4f1a8a040b1c1ca245dbc73951f0ab9ac1b9ec2168",
   "endpoints": [
     {
       "id": 468952793,
@@ -6173,7 +6173,9 @@
         "path": [
           {
             "name": "releaseId",
-            "schema": {}
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            }
           }
         ]
       }
@@ -6186,7 +6188,9 @@
         "path": [
           {
             "name": "releaseId",
-            "schema": {}
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            }
           }
         ]
       }
@@ -6199,7 +6203,9 @@
         "path": [
           {
             "name": "releaseId",
-            "schema": {}
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            }
           }
         ]
       }
@@ -6236,7 +6242,9 @@
         "path": [
           {
             "name": "taskId",
-            "schema": {}
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            }
           }
         ]
       }
@@ -33217,6 +33225,10 @@
             "value": "5df311301fad16fb25e3b5de49ff9b5462034ee486ead3f843ed94f56dbc730b"
           },
           {
+            "key": "X-Content-Type-Options",
+            "value": "nosniff"
+          },
+          {
             "key": "Cache-Control",
             "value": "no-store"
           }
@@ -34167,6 +34179,26 @@
           {
             "key": "Content-Type",
             "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17938095,
+      "apiDetailId": 553335524,
+      "conditions": [],
+      "response": {
+        "code": 400,
+        "bodyType": "json",
+        "bodyData": "{\"code\":400,\"msg\":\"请求参数错误\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
           }
         ]
       }
@@ -37126,7 +37158,8 @@
     "bootstrap:VisionPipeline:access-denied:POST /api/auth/login": 17899754,
     "bootstrap:VisionPipeline:access-denied:GET /api/auth/codes": 17899757,
     "bootstrap:VisionPipeline:access-denied:GET /api/user/info": 17899768,
-    "bootstrap:VisionPipeline:access-denied:GET /api/system/menu/permissions": 17899769
+    "bootstrap:VisionPipeline:access-denied:GET /api/system/menu/permissions": 17899769,
+    "page:VisionPipeline:publish400": 17938095
   },
   "preview": {
     "login": "preview:468952853",
@@ -110608,6 +110641,43 @@
               ],
               "additionalProperties": false
             }
+          },
+          {
+            "code": 400,
+            "contentType": "json",
+            "headers": [
+              {
+                "name": "Cache-Control",
+                "required": true,
+                "type": "string",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            ],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    400
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
           }
         ]
       },
@@ -110623,7 +110693,9 @@
               "type": "string",
               "schema": {
                 "type": "string",
-                "minLength": 1
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^[A-Za-z0-9_-]{1,128}$"
               }
             }
           ],
@@ -110845,7 +110917,9 @@
               "type": "string",
               "schema": {
                 "type": "string",
-                "minLength": 1
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^[A-Za-z0-9_-]{1,128}$"
               }
             }
           ],
@@ -110874,11 +110948,15 @@
               },
               "deviceId": {
                 "type": "string",
-                "minLength": 1
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^[A-Za-z0-9_-]{1,128}$"
               },
               "channelId": {
                 "type": "string",
-                "minLength": 1
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^[A-Za-z0-9_-]{1,128}$"
               },
               "canUse": {
                 "type": "boolean"
@@ -111095,7 +111173,9 @@
               "type": "string",
               "schema": {
                 "type": "string",
-                "minLength": 1
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^[A-Za-z0-9_-]{1,128}$"
               }
             }
           ],
@@ -111308,15 +111388,21 @@
             "properties": {
               "releaseId": {
                 "type": "string",
-                "minLength": 1
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^[A-Za-z0-9_-]{1,128}$"
               },
               "deviceId": {
                 "type": "string",
-                "minLength": 1
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^[A-Za-z0-9_-]{1,128}$"
               },
               "channelId": {
                 "type": "string",
-                "minLength": 1
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^[A-Za-z0-9_-]{1,128}$"
               }
             },
             "required": [
@@ -111603,15 +111689,21 @@
             "properties": {
               "releaseId": {
                 "type": "string",
-                "minLength": 1
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^[A-Za-z0-9_-]{1,128}$"
               },
               "deviceId": {
                 "type": "string",
-                "minLength": 1
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^[A-Za-z0-9_-]{1,128}$"
               },
               "channelId": {
                 "type": "string",
-                "minLength": 1
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^[A-Za-z0-9_-]{1,128}$"
               },
               "idempotencyKey": {
                 "type": "string",
@@ -112127,7 +112219,9 @@
               "type": "string",
               "schema": {
                 "type": "string",
-                "minLength": 1
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^[A-Za-z0-9_-]{1,128}$"
               }
             }
           ],
