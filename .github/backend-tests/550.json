@@ -1,18 +1,15 @@
 {
-  "reason": "复用 #550 的单通道人检契约。临时库验证互动演示的账号、密码、唯一机位与分权。离线检查模拟器交接、权重拒绝和独立 Maven 选例。真实 MPS 演示仅由用户显式启动。",
+  "reason": "修正 #550 互动演示的 TEST-01 命名。独立测试演示就绪和退出信号，离线校验启动器选择显式的内部交互用例。",
   "files": [
     "scripts/backend-regression/test_issue_550.py",
     "scripts/backend-regression/vision_mac.py",
     "voglander-web/src/test/java/io/github/lunasaw/voglander/service/task/VisionMacDemo.java",
-    "voglander-web/src/test/java/io/github/lunasaw/voglander/service/vision/runtime/VisionMacAccess.java",
-    "voglander-web/src/test/java/io/github/lunasaw/voglander/service/vision/runtime/VisionMacAccessTest.java"
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/service/task/VisionMacDemoTest.java"
   ],
   "assets": [
-    "VisionMac.test_accepts_only_the_private_local_publisher",
-    "VisionMac.test_rejects_missing_or_untrusted_weights",
     "VisionMac.test_isolated_backend_selection"
   ],
   "tests": [
-    "io.github.lunasaw.voglander.service.vision.runtime.VisionMacAccessTest#preparesOnlyTheSingleCameraAndItsTwoGrants"
+    "io.github.lunasaw.voglander.service.task.VisionMacDemoTest#signalsReadyUntilStopped"
   ]
 }

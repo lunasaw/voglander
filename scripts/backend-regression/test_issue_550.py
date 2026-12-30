@@ -53,7 +53,7 @@ class VisionMac(unittest.TestCase):
     def test_isolated_backend_selection(self):
         command = demo.command(self.root, self.root / "repo")
         self.assertIn("-Duser.home=" + str(self.root), command)
-        self.assertIn("-Dtest=io.github.lunasaw.voglander.service.task.VisionMacDemo#interactive", command)
+        self.assertIn("-Dtest=io.github.lunasaw.voglander.service.task.VisionMacDemoTest$InteractiveIT#interactive", command)
         self.assertIn("-Dmaven.repo.local=" + str(self.root / "repo"), command)
         self.assertNotIn("-DskipTests", command)
         self.assertEqual(command[-1], "test")

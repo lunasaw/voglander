@@ -15,7 +15,7 @@
 | 2 | [voglander](scripts/backend-regression/vision_mac.py) | `uv run --python 3.11.16 scripts/backend-regression/vision_mac.py` | `后端已就绪`，监听 `127.0.0.1:19818`，本终端显示本轮随机密码 |
 | 3 | [voglander-vben-frontend](https://github.com/lunasaw/voglander-vben-frontend/blob/dev/STARTUP.md) | `./scripts/vision-mac.sh` | Vite 就绪后打开 [人员检测](http://127.0.0.1:19666/vision/pipeline)，请求经 `/api` 代理到 `19818` |
 
-**自动完成**　模拟器编译自己的控制台、加载 Git 中的 27 张 JPEG 与 23 段 MP4，启动内置 ZLM 和单路 RTSP。后端用 [CI 固定的 SIP 源码](scripts/backend-regression/prepare_sip.py)准备独立 Maven 缓存，通过 uv 安装 Python 依赖并检查 MPS。它用临时 Redis、SQLite 和文件目录启动 [P0 演示](voglander-web/src/test/java/io/github/lunasaw/voglander/service/task/VisionMacDemo.java)，登记 `S1/D1/C1` 对应的 `MPS Camera / MPS stream`，发布「人员出现检测」并授权。无需改 `.env`、YAML、SIP、Redis、媒体节点、素材路径或设备国标编码。三个进程须在同一台 Mac 上用同一普通用户启动。
+**自动完成**　模拟器编译自己的控制台、加载 Git 中的 27 张 JPEG 与 23 段 MP4，启动内置 ZLM 和单路 RTSP。后端用 [CI 固定的 SIP 源码](scripts/backend-regression/prepare_sip.py)准备独立 Maven 缓存，通过 uv 安装 Python 依赖并检查 MPS。它用临时 Redis、SQLite 和文件目录启动 [P0 演示](voglander-web/src/test/java/io/github/lunasaw/voglander/service/task/VisionMacDemoTest.java)，登记 `S1/D1/C1` 对应的 `MPS Camera / MPS stream`，发布「人员出现检测」并授权。无需改 `.env`、YAML、SIP、Redis、媒体节点、素材路径或设备国标编码。三个进程须在同一台 Mac 上用同一普通用户启动。
 
 **登录体验**　四个账号使用本轮同一个临时密码。需要同时登录时用不同浏览器配置文件。
 

@@ -87,7 +87,7 @@ def command(run, repo):
     return ["mvn", "-B", "-ntp", "-pl", "voglander-web", "-am", "-Dmaven.compiler.release=17",
             *(["-s", str(settings)] if settings.is_file() else []),
             f"-Duser.home={run}", f"-Dmaven.repo.local={repo}", "-Djacoco.skip=true",
-            "-Dtest=io.github.lunasaw.voglander.service.task.VisionMacDemo#interactive",
+            "-Dtest=io.github.lunasaw.voglander.service.task.VisionMacDemoTest$InteractiveIT#interactive",
             "-Dsurefire.failIfNoSpecifiedTests=false", "test"]
 
 
