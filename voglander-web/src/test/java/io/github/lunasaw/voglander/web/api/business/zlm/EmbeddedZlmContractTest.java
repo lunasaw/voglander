@@ -163,4 +163,31 @@ class EmbeddedZlmContractTest {
         expect("ReadUnavailable", null);
         verify(process, never()).launch(any());
     }
+
+    @Test void automaticWhenUnconfiguredAndExplicitOffSurvivesRestart() throws Exception {
+        when(process.enabledByDefault()).thenReturn(true);
+        service.restore("http://127.0.0.1:9988");
+        awaitState("RUNNING");
+        assertTrue(service.read().enabled());
+        assertEquals(0, service.read().version());
+        assertNull(saved);
+        service.save(false, 0);
+        awaitState("STOPPED");
+        service.shutdown();
+        start();
+        assertFalse(service.read().enabled());
+        assertEquals("STOPPED", service.read().state());
+        verify(process).launch(anyString());
+    }
+
+    @Test void startupConflictIsVisibleAndRetryable() throws Exception {
+        when(process.enabledByDefault()).thenReturn(true);
+        when(process.preflight()).thenReturn("PORT_IN_USE", (String) null);
+        service.restore("http://127.0.0.1:9988");
+        assertEquals("FAILED", service.read().state());
+        assertEquals("PORT_IN_USE", service.read().reason());
+        verify(process, never()).launch(anyString());
+        service.save(true, 0);
+        awaitState("RUNNING");
+    }
 }

@@ -70,6 +70,18 @@ def publisher(root):
     return device
 
 
+def check_media_ports():
+    for port in (28082, 28554, 21935, 21000, 28000):
+        protocols = (socket.SOCK_STREAM, socket.SOCK_DGRAM) if port in (21000, 28000) else (socket.SOCK_STREAM,)
+        for protocol in protocols:
+            try:
+                with socket.socket(socket.AF_INET, protocol) as probe:
+                    probe.bind(("127.0.0.1", port))
+            except OSError as error:
+                kind = "UDP" if protocol == socket.SOCK_DGRAM else "TCP"
+                raise ValueError(f"后端内置 ZLM 无法绑定 127.0.0.1:{port} ({kind})，请检查端口占用") from error
+
+
 def verify_weights(path):
     if path.is_symlink() or not path.is_file():
         raise ValueError(f"模型必须是普通文件，不能使用软链接 {path}")
@@ -188,8 +200,8 @@ def serve(run, device, repo):
                     raise RuntimeError("演示 Redis 或模拟器已停止")
                 if password and (run / "ui-ready").is_file():
                     flag.write_text(str(os.getpid()))
-                    print("后端已就绪 http://127.0.0.1:19818  可以启动管理端")
-                    print("操作 mps-observer  ·  复核 mps-reviewer  ·  管理 admin  ·  无授权 mps-outside")
+                    print("后端已就绪 http://127.0.0.1:19818  内置 ZLM 已运行 (HTTP 28082 / RTSP 28554)，可以启动管理端")
+                    print("操作 mps-observer  ·  复核 mps-reviewer  ·  全部权限 admin  ·  无授权 mps-outside")
                     print("四个账号本轮共用的临时密码", password, flush=True)
                     password = None
                 time.sleep(.5)
@@ -232,6 +244,7 @@ def main():
                 probe.bind(("127.0.0.1", 19818))
         except OSError as error:
             raise ValueError("另一个演示后端正在准备，或 19818 已被占用") from error
+        check_media_ports()
         launch(root, device, model(weight_paths()))
 
 
@@ -240,7 +253,7 @@ def launch(root, device, weights):
     run = Path(tempfile.mkdtemp(prefix="vision-mac-", dir="/tmp"))
     (run / "device").symlink_to(device, target_is_directory=True)
     os.environ.update(VOG_VISION_MAC_DEMO="true", MAC_DEMO_PID=str(os.getpid()), MAC_DEMO_JWT=secrets.token_hex(32),
-                      CHAIN_DIR=str(run), CHAIN_MODEL=str(weights),
+                      MAC_DEMO_ZLM_SECRET=secrets.token_hex(32), CHAIN_DIR=str(run), CHAIN_MODEL=str(weights),
                       CHAIN_WORKER=str(ROOT / "plugins/vision-runtime/realtime_worker.py"),
                       PYTORCH_ENABLE_MPS_FALLBACK="0", YOLO_OFFLINE="true",
                       YOLO_CONFIG_DIR=str(run / "yolo"), MPLCONFIGDIR=str(run / "mpl"))

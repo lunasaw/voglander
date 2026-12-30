@@ -98,4 +98,19 @@ class EmbeddedZlmProcessTest {
         assertTrue(ini.contains("on_server_keepalive=http"));
         assertTrue(ini.contains("on_server_exited=http"));
     }
+
+    @Test
+    void automaticStartupRespectsProfileAndDependencies() {
+        var env = new org.springframework.mock.env.MockEnvironment();
+        var local = new EmbeddedZlmProcess(true, true, "fake", "", env);
+        assertEquals(local.supported(), local.enabledByDefault());
+        env.setActiveProfiles("test");
+        assertFalse(new EmbeddedZlmProcess(true, true, "fake", "", env).enabledByDefault());
+        env.setProperty("local.zlm.embedded.auto-start", "true");
+        assertEquals(local.supported(), new EmbeddedZlmProcess(true, true, "fake", "", env).enabledByDefault());
+        assertFalse(new EmbeddedZlmProcess(false, true, "fake", "", env).enabledByDefault());
+        assertFalse(new EmbeddedZlmProcess(true, false, "fake", "", env).enabledByDefault());
+        env.setProperty("local.zlm.embedded.auto-start", "false");
+        assertFalse(new EmbeddedZlmProcess(true, true, "fake", "", env).enabledByDefault());
+    }
 }

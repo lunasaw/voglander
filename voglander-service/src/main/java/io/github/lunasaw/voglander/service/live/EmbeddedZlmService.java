@@ -41,7 +41,8 @@ public class EmbeddedZlmService {
     }
 
     private Value setting() {
-        return settings.read(EMBEDDED_ZLM_ENABLED).orElse(new Value(false, 0, null));
+        return settings.read(EMBEDDED_ZLM_ENABLED)
+            .orElseGet(() -> new Value(process.enabledByDefault(), 0, null));
     }
 
     public synchronized Status read() {

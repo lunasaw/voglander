@@ -31,7 +31,9 @@ import java.util.concurrent.TimeUnit;
 import com.alibaba.fastjson2.JSON;
 import io.github.lunasaw.zlm.entity.PlayUrl;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 import org.springframework.web.util.UriComponentsBuilder;
 
@@ -46,6 +48,7 @@ public class EmbeddedZlmProcess {
     public static final String SERVER_ID = "zlm-embedded";
     private final boolean enabled;
     private final boolean hooks;
+    private final boolean autoStart;
     private final String secret;
     private final String mediaIp;
     private final String platform = platform(System.getProperty("os.name"), System.getProperty("os.arch"));
@@ -54,9 +57,16 @@ public class EmbeddedZlmProcess {
     private volatile String binaryIssue;
     private volatile boolean checked;
 
+    public EmbeddedZlmProcess(boolean enabled, boolean hooks, String secret, String lanIp) {
+        this(enabled, hooks, secret, lanIp, new org.springframework.core.env.StandardEnvironment());
+    }
+
+    @Autowired
     public EmbeddedZlmProcess(@Value("${zlm.enable:false}") boolean enabled,
             @Value("${zlm.hook-enable:false}") boolean hooks, @Value("${local.zlm.secret:zlm}") String secret,
-            @Value("${local.zlm.embedded.lan-ip:}") String lanIp) {
+            @Value("${local.zlm.embedded.lan-ip:}") String lanIp, Environment environment) {
+        this.autoStart = environment.getProperty("local.zlm.embedded.auto-start", Boolean.class,
+            !environment.matchesProfiles("test"));
         this.enabled = enabled;
         this.hooks = hooks;
         this.secret = secret;
@@ -135,6 +145,10 @@ public class EmbeddedZlmProcess {
 
     public String platform() {
         return platform;
+    }
+
+    public boolean enabledByDefault() {
+        return autoStart && enabled && hooks && supported();
     }
 
     public boolean supported() {

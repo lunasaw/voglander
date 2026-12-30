@@ -37,6 +37,8 @@ import io.github.lunasaw.voglander.service.live.LiveSessionInfo;
 import io.github.lunasaw.voglander.service.live.RedisLiveStreamRegistry;
 import io.github.lunasaw.voglander.service.vision.runtime.VisionPipelineTaskService;
 import io.github.lunasaw.voglander.service.vision.runtime.VisionReleaseService;
+import io.github.lunasaw.voglander.intergration.wrapper.zlm.embedded.EmbeddedZlmProcess;
+import io.github.lunasaw.voglander.intergration.wrapper.zlm.supplier.VoglanderNodeSupplier;
 import io.github.lunasaw.voglander.web.ApplicationWeb;
 import io.github.lunasaw.zlm.config.ZlmNode;
 import io.github.lunasaw.zlm.config.ZlmProperties;
@@ -134,7 +136,7 @@ abstract class VisionMpsFixture {
 
         @Bean
         @Primary
-        NodeSupplier localNodes() throws IOException {
+        NodeSupplier localNodes(org.springframework.beans.factory.ObjectProvider<VoglanderNodeSupplier> platform) throws IOException {
             var device = device();
             var node = new ZlmNode();
             node.setEnabled(true);
@@ -144,7 +146,23 @@ abstract class VisionMpsFixture {
             var zlm = new ZlmProperties();
             zlm.setNodes(List.of(node));
             zlm.afterPropertiesSet();
-            return new DefaultNodeSupplier(zlm);
+            var simulator = new DefaultNodeSupplier(zlm);
+            if (!"true".equals(System.getenv("VOG_VISION_MAC_DEMO"))) return simulator;
+            // Keep P0 bound to the publisher. Resolve the platform node through the ordinary Hook registry.
+            return new NodeSupplier() {
+                @Override
+                public List<ZlmNode> getNodes() {
+                    var nodes = new java.util.ArrayList<>(simulator.getNodes());
+                    platform.getObject().getNodes().stream()
+                        .filter(n -> EmbeddedZlmProcess.SERVER_ID.equals(n.getServerId())).forEach(nodes::add);
+                    return nodes;
+                }
+
+                @Override
+                public ZlmNode getNode(String id) {
+                    return EmbeddedZlmProcess.SERVER_ID.equals(id) ? platform.getObject().getNode(id) : simulator.getNode(id);
+                }
+            };
         }
     }
 

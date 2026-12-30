@@ -1,11 +1,29 @@
 {
-  "reason": "Mac 演示仅使用独立 Maven 缓存，不再依赖 SIP 源码或安装标记。",
+  "reason": "内置 ZLM 按平台默认启动，保留显式关闭，Mac 演示检查独立端口及节点就绪状态。",
   "files": [
     "scripts/backend-regression/test_issue_550.py",
-    "scripts/backend-regression/vision_mac.py"
+    "scripts/backend-regression/vision_mac.py",
+    "voglander-integration/src/main/java/io/github/lunasaw/voglander/intergration/wrapper/zlm/embedded/EmbeddedZlmProcess.java",
+    "voglander-service/src/main/java/io/github/lunasaw/voglander/service/live/EmbeddedZlmService.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/intergration/wrapper/zlm/embedded/EmbeddedZlmProcessTest.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/service/task/VisionMacDemoTest.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/service/task/VisionMpsFixture.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/business/zlm/EmbeddedZlmContractTest.java"
   ],
   "assets": [
     "VisionMac.test_demo_uses_maven_directly_without_a_checkout_or_sdk_marker",
-    "VisionMac.test_isolated_backend_selection"
+    "VisionMac.test_isolated_backend_selection",
+    "VisionMac.test_platform_zlm_checks_tcp_and_udp_without_touching_other_services"
+  ],
+  "tests": [
+    "io.github.lunasaw.voglander.web.api.business.zlm.EmbeddedZlmContractTest#automaticWhenUnconfiguredAndExplicitOffSurvivesRestart",
+    "io.github.lunasaw.voglander.web.api.business.zlm.EmbeddedZlmContractTest#startupConflictIsVisibleAndRetryable",
+    "io.github.lunasaw.voglander.web.api.business.zlm.EmbeddedZlmContractTest#oneProcessAndRestartRestore",
+    "io.github.lunasaw.voglander.web.api.business.zlm.EmbeddedZlmContractTest#rejectsUnsafeStartsWithoutSaving",
+    "io.github.lunasaw.voglander.intergration.wrapper.zlm.embedded.EmbeddedZlmProcessTest#selectsArm64MacOnly",
+    "io.github.lunasaw.voglander.intergration.wrapper.zlm.embedded.EmbeddedZlmProcessTest#servesBrowserMediaOnDedicatedRtcPort",
+    "io.github.lunasaw.voglander.intergration.wrapper.zlm.embedded.EmbeddedZlmProcessTest#automaticStartupRespectsProfileAndDependencies",
+    "io.github.lunasaw.voglander.service.task.VisionMacDemoTest#signalsReadyUntilStopped",
+    "io.github.lunasaw.voglander.service.task.VisionMacDemoTest#requiresAHealthyEmbeddedNode"
   ]
 }
