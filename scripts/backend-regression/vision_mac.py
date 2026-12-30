@@ -1,0 +1,208 @@
+# /// script
+# requires-python = "==3.11.*"
+# dependencies = ["torch==2.16.0", "torchvision==0.29.2", "Pillow==13.0.0", "ultralytics==8.4.265"]
+# ///
+"""Run the interactive P0 fixture against a separately started vision-mac simulator."""
+import contextlib
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import platform
+import re
+import secrets
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+
+sys.dont_write_bytecode = True
+import prepare_sip
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts/vision-mps-chain"))
+import run as chain
+
+PRESENT = "c02019c4979c191eb739ddd944445ef408dad5679acab6fd520ef9d434bfbc63"
+
+
+def private_dir(path):
+    if (path.is_symlink() or not path.is_dir() or path.stat().st_uid != os.getuid()
+            or path.stat().st_mode & 0o077):
+        raise ValueError(f"需要当前用户的私有目录 {path}，请先启动模拟器演示")
+
+
+def publisher(root):
+    private_dir(root)
+    name = (root / "current").read_text().strip()
+    if not re.fullmatch(r"device\.[a-zA-Z0-9]{8}", name):
+        raise ValueError("模拟器实例目录无效")
+    device = root / name
+    private_dir(device)
+    for path in (device / "secret", device / "ready.json"):
+        if path.is_symlink() or not path.is_file() or path.stat().st_uid != os.getuid():
+            raise ValueError("未找到就绪的模拟器，请先启动模拟器演示")
+    data = json.loads((device / "ready.json").read_text())
+    pid = data.get("pid", 0)
+    if (not isinstance(pid, int) or pid <= 1 or data.get("demo") != "vision-mac-v1"
+            or data.get("host") != "127.0.0.1" or data.get("consolePort") != 19090
+            or data.get("sceneId") != "S1" or data.get("deviceId") != "D1" or data.get("channelId") != "C1"
+            or data.get("secretFile") != str(device / "secret")
+            or not all(isinstance(data.get(p), int) and 1024 <= data[p] <= 65535 for p in ("httpPort", "rtspPort"))
+            or data.get("apiUrl") != f"http://127.0.0.1:{data['httpPort']}"
+            or not re.fullmatch(r"vision-D1-C1-[0-9a-f]{8}", data.get("stream", ""))
+            or data.get("streamUrl") != f"rtsp://127.0.0.1:{data['rtspPort']}/live/{data['stream']}"):
+        raise ValueError("需要同机的 S1/D1/C1 演示流")
+    if data.get("material") != "present" or data.get("sourceSha256") != PRESENT:
+        raise ValueError("请在模拟器终端输入 1 并回车，等有人画面确认后再启动后端")
+    os.kill(pid, 0)
+    return device
+
+
+def model(paths):
+    for path in paths:
+        if path.is_file():
+            if (path.is_symlink() or path.name != "yolo26n-pose.pt"
+                    or hashlib.sha256(path.read_bytes()).hexdigest() != chain.MODEL_SHA):
+                raise ValueError(f"模型文件或摘要不符 {path}")
+            return path
+    raise ValueError("请将核验过的 yolo26n-pose.pt 放在后端仓库的 ../yolo/ 下，见 STARTUP.md")
+
+
+def weight_paths():
+    yield ROOT.parent / "yolo/yolo26n-pose.pt"
+    yield Path.home() / ".voglander/vision-p0/artifacts/yolo26n-pose.pt"
+    # A linked worktree may live deeper than the user's other checkouts.
+    common = subprocess.check_output(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                                     cwd=ROOT, text=True).strip()
+    yield Path(common).parent.parent / "yolo/yolo26n-pose.pt"
+
+
+def command(run, repo):
+    settings = Path.home() / ".m2/settings.xml"
+    return ["mvn", "-B", "-ntp", "-pl", "voglander-web", "-am", "-Dmaven.compiler.release=17",
+            *(["-s", str(settings)] if settings.is_file() else []),
+            f"-Duser.home={run}", f"-Dmaven.repo.local={repo}", "-Djacoco.skip=true",
+            "-Dtest=io.github.lunasaw.voglander.service.task.VisionMacDemo#interactive",
+            "-Dsurefire.failIfNoSpecifiedTests=false", "test"]
+
+
+def prepare_sdk(root):
+    repo = root / "maven"
+    marker = repo / (".sip-" + prepare_sip.REVISION)
+    if not marker.is_file():
+        print("首次准备与后端 CI 同版的 SIP 依赖，使用演示专用 Maven 缓存", flush=True)
+        with tempfile.TemporaryDirectory(dir=root) as source:
+            prepare_sip.install(Path(source), repo)
+        marker.touch()
+    return repo
+
+
+@contextlib.contextmanager
+def local_redis(run):
+    with contextlib.ExitStack() as probes:
+        for var in ("CHAIN_REDIS_PORT", "CHAIN_CLIENT_PORT", "CHAIN_SIP_PORT"):
+            sock = probes.enter_context(socket.socket())
+            sock.bind(("127.0.0.1", 0))
+            os.environ[var] = str(sock.getsockname()[1])
+    with (run / "redis.log").open("w") as log:
+        redis = subprocess.Popen(["redis-server", "--bind", "127.0.0.1", "--port", os.environ["CHAIN_REDIS_PORT"],
+                                  "--dir", run, "--save", "", "--appendonly", "no"],
+                                 cwd=run, stdout=log, stderr=log, start_new_session=True)
+        try:
+            os.environ["CHAIN_REDIS_PID"] = str(redis.pid)
+            yield redis
+        finally:
+            chain.stop(redis)
+
+
+def serve(run, device, repo):
+    password = "Vg7!" + secrets.token_hex(10)
+    (run / "ui-input").write_text(password)
+    flag = device / "backend.pid"
+    print(f"正在编译并启动演示站点，首次会下载依赖。日志 {run}/backend.log", flush=True)
+    with local_redis(run) as redis, (run / "backend.log").open("w") as log:
+        process = subprocess.Popen(command(run, repo), cwd=ROOT, stdout=log, stderr=log, start_new_session=True)
+        try:
+            device_pid = json.loads((device / "ready.json").read_text())["pid"]
+            while process.poll() is None:
+                os.kill(device_pid, 0)
+                if redis.poll() is not None or not (device / "ready.json").exists():
+                    raise RuntimeError("演示 Redis 或模拟器已停止")
+                if password and (run / "ui-ready").is_file():
+                    flag.write_text(str(os.getpid()))
+                    print("后端已就绪 http://127.0.0.1:19818  可以启动管理端")
+                    print("操作 mps-observer  ·  复核 mps-reviewer  ·  管理 admin  ·  无授权 mps-outside")
+                    print("四个账号本轮共用的临时密码", password, flush=True)
+                    password = None
+                time.sleep(.5)
+            raise RuntimeError(f"后端已退出，请检查 {run}/backend.log")
+        finally:
+            flag.unlink(missing_ok=True)
+            (run / "ui-input").unlink(missing_ok=True)
+            (run / "ui-finished").touch()
+            try:
+                process.wait(timeout=20 if password is None else 1)
+            except subprocess.TimeoutExpired:
+                os.killpg(process.pid, signal.SIGTERM)
+                chain.stop(process)
+
+
+def main():
+    os.chdir(ROOT)
+    os.umask(0o077)
+    if (platform.system(), platform.machine()) != ("Darwin", "arm64") or sys.version_info[:2] != (3, 11):
+        raise ValueError("请使用 Apple 芯片 Mac 原生终端和 Python 3.11")
+    for tool in ("git", "mvn", "redis-server"):
+        if not shutil.which(tool):
+            raise ValueError(f"缺少 {tool}")
+    for key in list(os.environ):
+        if key.startswith(("SPRING_", "VOG_", "VOGLANDER_", "CHAIN_")) or key in ("PERSON_JPEG", "ABSENT_JPEG"):
+            del os.environ[key]
+    java = subprocess.check_output(["/usr/libexec/java_home", "-v", "17"], text=True).strip()
+    os.environ.update(JAVA_HOME=java, PATH=java + "/bin:" + os.environ["PATH"])
+    root = Path.home() / ".voglander/vision-mac"
+    device = publisher(root)
+    weights = model(weight_paths())
+    with (root / "backend.lock").open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            with socket.socket() as probe:
+                probe.bind(("127.0.0.1", 19818))
+        except OSError as error:
+            raise ValueError("另一个演示后端正在准备，或 19818 已被占用") from error
+        launch(root, device, weights)
+
+
+def launch(root, device, weights):
+    repo = prepare_sdk(root)
+    run = Path(tempfile.mkdtemp(prefix="vision-mac-", dir="/tmp"))
+    (run / "device").symlink_to(device, target_is_directory=True)
+    os.environ.update(VOG_VISION_MAC_DEMO="true", MAC_DEMO_PID=str(os.getpid()), MAC_DEMO_JWT=secrets.token_hex(32),
+                      CHAIN_DIR=str(run), CHAIN_MODEL=str(weights),
+                      CHAIN_WORKER=str(ROOT / "plugins/vision-runtime/realtime_worker.py"),
+                      PYTORCH_ENABLE_MPS_FALLBACK="0", YOLO_OFFLINE="true",
+                      YOLO_CONFIG_DIR=str(run / "yolo"), MPLCONFIGDIR=str(run / "mpl"))
+    chain.prepare_worker(run)
+    if publisher(root) != device:
+        raise ValueError("模拟器已更换，请重新启动后端")
+    serve(run, device, repo)
+
+
+def interrupt(signum, frame):
+    raise KeyboardInterrupt
+
+
+if __name__ == "__main__":
+    signal.signal(signal.SIGTERM, interrupt)
+    signal.signal(signal.SIGHUP, interrupt)
+    try:
+        main()
+    except KeyboardInterrupt:
+        print("演示后端已停止")
+    except (ValueError, OSError, RuntimeError, subprocess.CalledProcessError) as error:
+        sys.exit(f"无法运行演示，{error}")

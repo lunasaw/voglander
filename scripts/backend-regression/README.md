@@ -22,7 +22,7 @@
 
 文件位于 `.github/backend-tests/<Issue号>.json`，参见[实际清单](../../.github/backend-tests/324.json)。每次修复都要新增或更新对应清单。复用历史方法时更新本次文件范围和原因。适用范围内缺少清单、空选、漏列、错列、重复字段、路径越界或未知字段均阻断。
 
-- `files` 为相对仓库根目录的路径数组。所有本次清单的并集必须恰好覆盖改动，删除和重命名旧路径也计入。排除选测清单、上述两份工作流、同目录的 `scope.py`、`focused.py`、`test_scope.py` 和文档。文档限根目录的 `README.md`、`AGENTS.md`、`CLAUDE.md` 及 `docs/`、`api/`、`scripts/backend-regression/` 下的 Markdown。
+- `files` 为相对仓库根目录的路径数组。所有本次清单的并集必须恰好覆盖改动，删除和重命名旧路径也计入。排除选测清单、上述两份工作流、同目录的 `scope.py`、`focused.py`、`test_scope.py` 和文档。文档限根目录的 `README.md`、`STARTUP.md`、`AGENTS.md`、`CLAUDE.md` 及 `docs/`、`api/`、`scripts/backend-regression/` 下的 Markdown。
 - `reason` 简述关联行为和选择理由。审阅时逐项核对 Issue、改动方法、关联测试、依赖条件和私有场景证据。路径检查不能判断业务断言是否充分。
 - `tests` 为完整包名加 `测试类#方法名` 的非空数组，每个方法单列。只接受 `voglander-web/src/test/java/io/github/lunasaw/voglander/` 中的 `*Test`、`*Tests` 或 `*IT`。变更的测试类要有对应选择。禁止通配符、参数和命令。支持现有生产模块的 Java 源码、Repository 的 `mapper/*Mapper.xml` 及 Web Java 测试。生产源码、Mapper 和常规测试类合计至多 12 个文件、1000 行增删可使用选测，超限按原检查处理。
 - 参数化或重复方法在 `counts` 对象中以完整的 `测试类#方法名` 为键，正整数预期调用次数为值。只允许引用本清单的 `tests`。普通方法默认各执行一次。例如三个方法中有一个含两个参数样本，就为该方法登记 2，每个环境必须实跑三个方法、四次用例，序号完整且不重复。

@@ -89,6 +89,14 @@ class Selection(Isolated):
         with self.assertRaises(ValueError):  # stale manifest cannot authorize this change
             scope.plan('push', head, self.commit())
 
+    def test_root_startup_guide_does_not_cover_other_paths(self):
+        write('STARTUP.md', 'Mac quick start\n')
+        head = self.commit()
+        self.assertEqual(scope.plan('push', self.base, head), ('docs', {}))
+        write('other/STARTUP.md', 'unreviewed\n')
+        with self.assertRaisesRegex(ValueError, 'unmapped'):
+            scope.plan('push', head, self.commit())
+
     def test_docs_policy_and_unmapped(self):
         for path, expected in [('docs/guide.md', 'docs'), ('scripts/backend-regression/scope.py', 'policy')]:
             before = git('rev-parse', 'HEAD')

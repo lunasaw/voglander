@@ -1,8 +1,56 @@
 # Voglander 后端独立启动
 
-本页从 `voglander` 仓库根目录启动一个本机站点，适用于新机器。准备 JDK 17、Maven 3.9+、Redis、Bash 和 OpenSSL。要复现人员检测，还需要 Apple 芯片 Mac、FFmpeg、支持 MPS 的 Python 环境和已核验的模型。无需运行 Docker Compose。
+## Apple 芯片 Mac 互动演示
 
-## 启动顺序
+要在新机器上像验收时一样登录、预览、启动检测和复核原图，使用下面三条命令。**三个仓库都用 `dev`，三个终端按表格顺序启动。** 每行命令都在对应仓库根目录执行。完成演示到此为止，跳过本页普通站点的建库、注册和授权。
+
+首次准备以下两项。
+
+1. 使用原生 arm64 终端，安装 Git、JDK 17、Maven 3.9+、Node.js 22.22 或 24.16、Corepack、uv、Redis 和带 libx264 的 FFmpeg。需要能从 GitHub 和依赖源下载工具依赖。已有的 Redis 无需停，也不用另开一个。这里使用 PyTorch MPS，Intel Mac 与 iPhone、iPad 不适用。
+2. 在 `voglander` 的上一级目录放好 `yolo/yolo26n-pose.pt`。已有 `~/.voglander/vision-p0/artifacts/yolo26n-pose.pt` 也可直接使用。使用 Git worktree 时还会查找主仓库旁的 `yolo` 目录。权重不随 Git 分发，来源见 [Ultralytics v8.4.0](https://github.com/ultralytics/assets/releases/tag/v8.4.0)。脚本按上述顺序找文件，核对 SHA-256 `eb3bb8268828aeaf515cec23a4bfafd793944a86fe9af94ba7823609c14522a9`，不接受软链接、Core ML 包或错误权重。
+
+| 顺序 | 仓库 | 一条命令 | 等到什么再继续 |
+| --- | --- | --- | --- |
+| 1 | [device-simulator](https://github.com/lunasaw/device-simulator/blob/dev/STARTUP.md) | `./scripts/vision-mac.sh` | `模拟器已就绪`，打开 [19090 控制台](http://127.0.0.1:19090/) 可见 21 台演示机，P0 初始有人 |
+| 2 | [voglander](scripts/backend-regression/vision_mac.py) | `uv run --python 3.11.16 scripts/backend-regression/vision_mac.py` | `后端已就绪`，监听 `127.0.0.1:19818`，本终端显示本轮随机密码 |
+| 3 | [voglander-vben-frontend](https://github.com/lunasaw/voglander-vben-frontend/blob/dev/STARTUP.md) | `./scripts/vision-mac.sh` | Vite 就绪后打开 [人员检测](http://127.0.0.1:19666/vision/pipeline)，请求经 `/api` 代理到 `19818` |
+
+**自动完成**　模拟器编译自己的控制台、加载 Git 中的 27 张 JPEG 与 23 段 MP4，启动内置 ZLM 和单路 RTSP。后端用 [CI 固定的 SIP 源码](scripts/backend-regression/prepare_sip.py)准备独立 Maven 缓存，通过 uv 安装 Python 依赖并检查 MPS。它用临时 Redis、SQLite 和文件目录启动 [P0 演示](voglander-web/src/test/java/io/github/lunasaw/voglander/service/task/VisionMacDemo.java)，登记 `S1/D1/C1` 对应的 `MPS Camera / MPS stream`，发布「人员出现检测」并授权。无需改 `.env`、YAML、SIP、Redis、媒体节点、素材路径或设备国标编码。三个进程须在同一台 Mac 上用同一普通用户启动。
+
+**登录体验**　四个账号使用本轮同一个临时密码。需要同时登录时用不同浏览器配置文件。
+
+| 账号 | 操作与预期 |
+| --- | --- |
+| `mps-observer` | 选择人员检测模板和唯一通道，先预览，再启动持续检测。等到首帧显示有人，基线不会产生事件 |
+| `mps-reviewer` | 在模拟器终端输入 `0` 回车，等页面显示无人后再输入 `1` 回车。等待下一次采样后，在「变化事件 → 查看原图」复核离开与出现两条记录 |
+| `admin` | 查看已发布模板和两条授权。管理权限与通道使用、复核权限独立 |
+| `mps-outside` | 未授权对照账号，不应看到人员检测入口 |
+
+演示不会自动创建任务或伪造历史事件。采样间隔默认 5 秒，两次切换之间须等到**检测页面**显示新状态。管理端仅有一条检测通道，其余素材用于模拟器本地预览。模拟器的实时推流从已绑定的快照编码，平台复用这一路已发布的流，演示不经过国标注册。要自动跑完就退出，另见[单路自动验收](docs/acceptance/vision/macos-mps-yolo.md#新-mac-复现单路人员检测)。
+
+**停止与重启**　按管理端、后端、模拟器的顺序分别 Ctrl+C。下次按上表重启，生成新的账号密码、空任务列表和浏览器偏好空间。演示不读写普通站点库。`~/.voglander/vision-mac/` 下是演示 Maven 缓存和模拟器实例，后端日志、临时库和证据图片位于终端显示的 `/tmp/vision-mac-…`。目录含私有数据，不共享、不提交。
+
+| 现象 | 处理 |
+| --- | --- |
+| 端口已占用 | 先确认 `19090`、`19818` 和 `19666` 原有进程。演示不会自动关闭原服务或换端口 |
+| 提示模拟器未就绪 | 等第一个终端确认抓拍成功。单独重启后端前，先把模拟器切回有人。重启模拟器后须重新启动后端和管理端 |
+| 后端启动失败 | 先看终端提示，再查本轮 `backend.log`、`redis.log`。确认 JDK 17、模型摘要和 MPS 可用，首次编译完成前不要启动管理端 |
+| 打开页面没有演示账号或机位 | 确认三个终端都用上表命令、相同系统用户和本轮口令。普通 `web.Main --v2` 空目录只有默认场景，普通站点不会创建上述四个演示账号 |
+
+## 机位与素材如何对应
+
+模拟器的 [vision 目录](https://github.com/lunasaw/device-simulator/tree/dev/src/main/resources/media/vision)收录了相同场景的示例文件。互动演示在模拟器中绑定素材。旧版[合成检索插件](plugins/synthetic-vision/README.md)仍由自己的生成器提供画面，不扫描其他仓库的 MP4。将视频放到目录里不会注册设备或建立授权。
+
+| 场景 | 插件机位或输入 | 模拟器对应文件 | 是否需要绑定 |
+| --- | --- | --- | --- |
+| P0 人员检测 | 互动演示 `S1/D1/C1` | `person-present.jpg`、`person-absent.jpg` | 互动演示和回环脚本自动选图，正式站点按真实通道授权 |
+| 三路机器人检索 | 北门 `north`、实验室 `studio`、南厅 `south` | `robot-<机位>.mp4` | 由 [fixtures.py](plugins/synthetic-vision/fixtures.py) 生成，启用插件后使用，不填五机位映射 |
+| 五机位演练 | A 北门 `north`、B 实验室 `studio`、C 西廊 `west`、D 广场 `plaza`、E 东门 `east` | `route-amber-<机位>.mp4` 和 `route-navy-<机位>.mp4` | [人物演练](plugins/synthetic-vision/FACE-ROUTE.md)使用两组角色。[任务片源](plugins/synthetic-vision/task_fixture.py)使用橙衣组，平台任务需另配映射 |
+| 几何与天眼固定样例 | 几何人形、头像及固定回放 | `person-shape`、`face-shape`、`tianyan-*` | 独立素材，不占 P0 或五机位任务名额 |
+
+只有使用 [compose.vision-tasks.yml](deploy/single-site/compose.vision-tasks.yml) 的旧任务演练时，才需要给这个流程设置 `VOG_VISION_FIXTURE_BINDINGS`。先在平台设备列表核实每个机位对应的已登记设备和通道。按 `north=设备国标编码:通道国标编码` 填写，其他机位用英文逗号连接。两个编码都必须为 20 位数字，别名和设备通道组合分别唯一。不要填 `S1`、`D1`、`C1`、文件名或显示名称。未配置或在平台查不到的通道不会进入任务。另按该覆盖文件设置 `VOG_VISION_PERSON_WEIGHTS_FILE` 指向本机可信的 YOLO11n 权重，不能拿 P0 的姿态模型代替。需要地图时另核对位置上报与坐标系。
+
+## 普通常驻站点的启动顺序
 
 每个仓库在自己的终端里运行。只看登录和管理页面时，完成前两步即可。
 
@@ -16,6 +64,22 @@
 [SIP](https://github.com/lunasaw/gb28181-proxy/blob/dev/STARTUP.md)、[ZLM Starter](https://github.com/lunasaw/zlm-spring-boot-starter/blob/dev/STARTUP.md) 和 [ONVIF](https://github.com/lunasaw/Onvif-Proxy/blob/dev/STARTUP.md) 由 Maven 引入。只使用已发布依赖时不用启动三个 SDK 工程。ONVIF 独立测试服务另选。
 
 ## 1. 编译与 Redis
+
+以下操作用于保留数据的普通站点。准备 JDK 17、Maven 3.9+、Redis、Bash、OpenSSL。Mac 默认使用 zsh，先执行 `bash` 再粘贴后面的命令。
+
+**新机器的 Maven 仓库**　后端需要 [CI 固定的 SIP 版本](scripts/backend-regression/prepare_sip.py)，Maven Central 的同号 `1.8.14` 缺少本版需要的接口。首次在后端根目录执行下方命令，更新本机默认 Maven 仓库的同版本依赖。自定义缓存时改成实际的 Maven 本地仓库。互动演示有自己的缓存，会自动完成这一步。
+
+```bash
+export JAVA_HOME="$(/usr/libexec/java_home -v 17)"
+export PATH="$JAVA_HOME/bin:$PATH"
+uv run --no-project --python 3.11.16 python -B - <<'PYTHON'
+import runpy, tempfile
+from pathlib import Path
+with tempfile.TemporaryDirectory() as folder:
+    runpy.run_path("scripts/backend-regression/prepare_sip.py")["install"](
+        Path(folder), Path.home() / ".m2/repository")
+PYTHON
+```
 
 在仓库根目录执行。命令只编译应用，跳过测试。内置媒体引擎面向 macOS arm64，详见[内置 ZLM 说明](docs/development/embedded-zlm-package.md)。
 
