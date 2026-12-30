@@ -23,7 +23,7 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 @RequiredArgsConstructor
 abstract class VisionTemplateHttp {
     private final AuthenticatedUserResolver authentication;
-    private final Validator validator;
+    final Validator validator;
 
     long actor(String bearer) {
         var user = authentication.resolveBearer(bearer);

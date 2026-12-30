@@ -1372,6 +1372,20 @@
       "module" : "voglander-web",
       "signature" : "public org.springframework.http.ResponseEntity<io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.web.api.vision.pipeline.VisionTemplateController$CatalogVO>> io.github.lunasaw.voglander.web.api.vision.pipeline.VisionTemplateController.list(java.lang.String)"
     },
+    "GET /api/v1/vision/pipeline-templates/drafts" : {
+      "controller" : "io.github.lunasaw.voglander.web.api.vision.pipeline.VisionTemplateDraftController",
+      "inferredAjaxData" : false,
+      "method" : "list",
+      "module" : "voglander-web",
+      "signature" : "public org.springframework.http.ResponseEntity<io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.web.api.vision.pipeline.VisionTemplateDraftController$PageVO>> io.github.lunasaw.voglander.web.api.vision.pipeline.VisionTemplateDraftController.list(java.lang.String,int,int)"
+    },
+    "GET /api/v1/vision/pipeline-templates/drafts/{draftId}/detail" : {
+      "controller" : "io.github.lunasaw.voglander.web.api.vision.pipeline.VisionTemplateDraftController",
+      "inferredAjaxData" : false,
+      "method" : "detail",
+      "module" : "voglander-web",
+      "signature" : "public org.springframework.http.ResponseEntity<io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.web.api.vision.pipeline.VisionTemplateDraftController$DraftVO>> io.github.lunasaw.voglander.web.api.vision.pipeline.VisionTemplateDraftController.detail(java.lang.String,java.lang.String)"
+    },
     "GET /api/v1/vision/pipeline-templates/{releaseId}/channels" : {
       "controller" : "io.github.lunasaw.voglander.web.api.vision.pipeline.VisionTemplateController",
       "inferredAjaxData" : false,
@@ -2771,6 +2785,41 @@
       "method" : "control",
       "module" : "voglander-web",
       "signature" : "public org.springframework.http.ResponseEntity<io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.web.api.vision.pipeline.VisionTemplateTaskController$TaskIdVO>> io.github.lunasaw.voglander.web.api.vision.pipeline.VisionTemplateTaskController.control(java.lang.String,java.lang.String,byte[])"
+    },
+    "POST /api/v1/vision/pipeline-templates/drafts" : {
+      "controller" : "io.github.lunasaw.voglander.web.api.vision.pipeline.VisionTemplateDraftController",
+      "inferredAjaxData" : false,
+      "method" : "copy",
+      "module" : "voglander-web",
+      "signature" : "public org.springframework.http.ResponseEntity<io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.web.api.vision.pipeline.VisionTemplateDraftController$DraftVO>> io.github.lunasaw.voglander.web.api.vision.pipeline.VisionTemplateDraftController.copy(java.lang.String,jakarta.servlet.http.HttpServletRequest)"
+    },
+    "POST /api/v1/vision/pipeline-templates/drafts/{draftId}/publish" : {
+      "controller" : "io.github.lunasaw.voglander.web.api.vision.pipeline.VisionTemplateDraftController",
+      "inferredAjaxData" : false,
+      "method" : "publish",
+      "module" : "voglander-web",
+      "signature" : "public org.springframework.http.ResponseEntity<io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.web.api.vision.pipeline.VisionTemplateDraftController$DraftVO>> io.github.lunasaw.voglander.web.api.vision.pipeline.VisionTemplateDraftController.publish(java.lang.String,java.lang.String,jakarta.servlet.http.HttpServletRequest)"
+    },
+    "POST /api/v1/vision/pipeline-templates/drafts/{draftId}/save" : {
+      "controller" : "io.github.lunasaw.voglander.web.api.vision.pipeline.VisionTemplateDraftController",
+      "inferredAjaxData" : false,
+      "method" : "save",
+      "module" : "voglander-web",
+      "signature" : "public org.springframework.http.ResponseEntity<io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.web.api.vision.pipeline.VisionTemplateDraftController$DraftVO>> io.github.lunasaw.voglander.web.api.vision.pipeline.VisionTemplateDraftController.save(java.lang.String,java.lang.String,jakarta.servlet.http.HttpServletRequest)"
+    },
+    "POST /api/v1/vision/pipeline-templates/drafts/{draftId}/trial" : {
+      "controller" : "io.github.lunasaw.voglander.web.api.vision.pipeline.VisionTemplateDraftController",
+      "inferredAjaxData" : false,
+      "method" : "trial",
+      "module" : "voglander-web",
+      "signature" : "public org.springframework.http.ResponseEntity<io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.web.api.vision.pipeline.VisionTemplateDraftController$DraftVO>> io.github.lunasaw.voglander.web.api.vision.pipeline.VisionTemplateDraftController.trial(java.lang.String,java.lang.String,jakarta.servlet.http.HttpServletRequest)"
+    },
+    "POST /api/v1/vision/pipeline-templates/drafts/{draftId}/validate" : {
+      "controller" : "io.github.lunasaw.voglander.web.api.vision.pipeline.VisionTemplateDraftController",
+      "inferredAjaxData" : false,
+      "method" : "validate",
+      "module" : "voglander-web",
+      "signature" : "public org.springframework.http.ResponseEntity<io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.web.api.vision.pipeline.VisionTemplateDraftController$DraftVO>> io.github.lunasaw.voglander.web.api.vision.pipeline.VisionTemplateDraftController.validate(java.lang.String,java.lang.String,jakarta.servlet.http.HttpServletRequest)"
     },
     "POST /api/v1/vision/pipeline-templates/publish" : {
       "controller" : "io.github.lunasaw.voglander.web.api.vision.pipeline.VisionTemplateController",
@@ -9450,6 +9499,84 @@
           "code" : "int",
           "data" : {
             "ref" : "d5f42b6d2a8e9b51d0a75767064b76a6d6187c0396397ebebffecf14ee245029"
+          },
+          "msg" : "string"
+        }
+      }
+    },
+    "GET /api/v1/vision/pipeline-templates/drafts" : {
+      "consumes" : "[]",
+      "controllerAnnotations" : {
+        "org.springframework.boot.autoconfigure.condition.ConditionalOnProperty" : {
+          "havingValue" : "true",
+          "name" : [ "voglander.vision-runtime.enabled" ]
+        }
+      },
+      "errors" : { },
+      "headers" : "[]",
+      "methodAnnotations" : { },
+      "parameters" : {
+        "RequestHeader Authorization" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "RequestParam pageNum" : {
+          "annotations" : { },
+          "default" : "1",
+          "required" : false,
+          "type" : "int"
+        },
+        "RequestParam pageSize" : {
+          "annotations" : { },
+          "default" : "20",
+          "required" : false,
+          "type" : "int"
+        }
+      },
+      "params" : "[]",
+      "produces" : "[]",
+      "response" : {
+        "envelope" : {
+          "code" : "int",
+          "data" : {
+            "ref" : "e1756eaff53005401fe45826b3afe321e969ff60e88da910694b1afcd7afb9ab"
+          },
+          "msg" : "string"
+        }
+      }
+    },
+    "GET /api/v1/vision/pipeline-templates/drafts/{draftId}/detail" : {
+      "consumes" : "[]",
+      "controllerAnnotations" : {
+        "org.springframework.boot.autoconfigure.condition.ConditionalOnProperty" : {
+          "havingValue" : "true",
+          "name" : [ "voglander.vision-runtime.enabled" ]
+        }
+      },
+      "errors" : { },
+      "headers" : "[]",
+      "methodAnnotations" : { },
+      "parameters" : {
+        "PathVariable draftId" : {
+          "annotations" : { },
+          "required" : true,
+          "type" : "java.lang.String"
+        },
+        "RequestHeader Authorization" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        }
+      },
+      "params" : "[]",
+      "produces" : "[]",
+      "response" : {
+        "envelope" : {
+          "code" : "int",
+          "data" : {
+            "keys" : "java.lang.String",
+            "values" : "dynamic"
           },
           "msg" : "string"
         }
@@ -16868,6 +16995,181 @@
           "code" : "int",
           "data" : {
             "ref" : "bc45ed3cebe7125c6ca718fefda49b31de163cbeefa0d4867efb4e59846673fc"
+          },
+          "msg" : "string"
+        }
+      }
+    },
+    "POST /api/v1/vision/pipeline-templates/drafts" : {
+      "consumes" : "[]",
+      "controllerAnnotations" : {
+        "org.springframework.boot.autoconfigure.condition.ConditionalOnProperty" : {
+          "havingValue" : "true",
+          "name" : [ "voglander.vision-runtime.enabled" ]
+        }
+      },
+      "errors" : { },
+      "headers" : "[]",
+      "methodAnnotations" : { },
+      "parameters" : {
+        "RequestHeader Authorization" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        }
+      },
+      "params" : "[]",
+      "produces" : "[]",
+      "response" : {
+        "envelope" : {
+          "code" : "int",
+          "data" : {
+            "keys" : "java.lang.String",
+            "values" : "dynamic"
+          },
+          "msg" : "string"
+        }
+      }
+    },
+    "POST /api/v1/vision/pipeline-templates/drafts/{draftId}/publish" : {
+      "consumes" : "[]",
+      "controllerAnnotations" : {
+        "org.springframework.boot.autoconfigure.condition.ConditionalOnProperty" : {
+          "havingValue" : "true",
+          "name" : [ "voglander.vision-runtime.enabled" ]
+        }
+      },
+      "errors" : { },
+      "headers" : "[]",
+      "methodAnnotations" : { },
+      "parameters" : {
+        "PathVariable draftId" : {
+          "annotations" : { },
+          "required" : true,
+          "type" : "java.lang.String"
+        },
+        "RequestHeader Authorization" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        }
+      },
+      "params" : "[]",
+      "produces" : "[]",
+      "response" : {
+        "envelope" : {
+          "code" : "int",
+          "data" : {
+            "keys" : "java.lang.String",
+            "values" : "dynamic"
+          },
+          "msg" : "string"
+        }
+      }
+    },
+    "POST /api/v1/vision/pipeline-templates/drafts/{draftId}/save" : {
+      "consumes" : "[]",
+      "controllerAnnotations" : {
+        "org.springframework.boot.autoconfigure.condition.ConditionalOnProperty" : {
+          "havingValue" : "true",
+          "name" : [ "voglander.vision-runtime.enabled" ]
+        }
+      },
+      "errors" : { },
+      "headers" : "[]",
+      "methodAnnotations" : { },
+      "parameters" : {
+        "PathVariable draftId" : {
+          "annotations" : { },
+          "required" : true,
+          "type" : "java.lang.String"
+        },
+        "RequestHeader Authorization" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        }
+      },
+      "params" : "[]",
+      "produces" : "[]",
+      "response" : {
+        "envelope" : {
+          "code" : "int",
+          "data" : {
+            "keys" : "java.lang.String",
+            "values" : "dynamic"
+          },
+          "msg" : "string"
+        }
+      }
+    },
+    "POST /api/v1/vision/pipeline-templates/drafts/{draftId}/trial" : {
+      "consumes" : "[]",
+      "controllerAnnotations" : {
+        "org.springframework.boot.autoconfigure.condition.ConditionalOnProperty" : {
+          "havingValue" : "true",
+          "name" : [ "voglander.vision-runtime.enabled" ]
+        }
+      },
+      "errors" : { },
+      "headers" : "[]",
+      "methodAnnotations" : { },
+      "parameters" : {
+        "PathVariable draftId" : {
+          "annotations" : { },
+          "required" : true,
+          "type" : "java.lang.String"
+        },
+        "RequestHeader Authorization" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        }
+      },
+      "params" : "[]",
+      "produces" : "[]",
+      "response" : {
+        "envelope" : {
+          "code" : "int",
+          "data" : {
+            "keys" : "java.lang.String",
+            "values" : "dynamic"
+          },
+          "msg" : "string"
+        }
+      }
+    },
+    "POST /api/v1/vision/pipeline-templates/drafts/{draftId}/validate" : {
+      "consumes" : "[]",
+      "controllerAnnotations" : {
+        "org.springframework.boot.autoconfigure.condition.ConditionalOnProperty" : {
+          "havingValue" : "true",
+          "name" : [ "voglander.vision-runtime.enabled" ]
+        }
+      },
+      "errors" : { },
+      "headers" : "[]",
+      "methodAnnotations" : { },
+      "parameters" : {
+        "PathVariable draftId" : {
+          "annotations" : { },
+          "required" : true,
+          "type" : "java.lang.String"
+        },
+        "RequestHeader Authorization" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        }
+      },
+      "params" : "[]",
+      "produces" : "[]",
+      "response" : {
+        "envelope" : {
+          "code" : "int",
+          "data" : {
+            "keys" : "java.lang.String",
+            "values" : "dynamic"
           },
           "msg" : "string"
         }
@@ -26839,6 +27141,46 @@
         }
       }
     },
+    "add2b23a92a4384a6d44edbf5110ce8e9a54854fea4aa86d875d08a9294313cc" : {
+      "annotations" : { },
+      "fields" : {
+        "confidenceMin" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.math.BigDecimal"
+        },
+        "current" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "boolean"
+        },
+        "pluginVersion" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "releaseId" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "revision" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "int"
+        },
+        "templateId" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "templateName" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        }
+      }
+    },
     "af1605d530354ffcccd87913ceef73d4ac7d6f4572633bafb0b81d6e7ab16245" : {
       "annotations" : { },
       "fields" : {
@@ -29113,6 +29455,35 @@
           "annotations" : { },
           "required" : false,
           "type" : "java.lang.String"
+        }
+      }
+    },
+    "e1756eaff53005401fe45826b3afe321e969ff60e88da910694b1afcd7afb9ab" : {
+      "annotations" : { },
+      "fields" : {
+        "items" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "items" : {
+              "keys" : "java.lang.String",
+              "values" : "dynamic"
+            }
+          }
+        },
+        "total" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
+        },
+        "versions" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "items" : {
+              "ref" : "add2b23a92a4384a6d44edbf5110ce8e9a54854fea4aa86d875d08a9294313cc"
+            }
+          }
         }
       }
     },

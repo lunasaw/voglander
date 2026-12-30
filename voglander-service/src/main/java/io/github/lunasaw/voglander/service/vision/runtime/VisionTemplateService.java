@@ -15,36 +15,23 @@ import io.github.lunasaw.voglander.manager.manager.vision.runtime.VisionTemplate
 import io.github.lunasaw.voglander.service.vision.orchestration.OrchestrationCompiler;
 import lombok.RequiredArgsConstructor;
 
-/** One server-owned graph. The enabled site administrator has full access. Other users need channel grants. */
+/** Enabled site administrators manage all published versions. Other accounts need version-specific grants. */
 @Service
 @RequiredArgsConstructor
 @ConditionalOnProperty(name = "voglander.vision-runtime.enabled", havingValue = "true")
 public class VisionTemplateService implements VisionPipelineMenuAccess, VisionPipelineReviewAccess {
     public static final String NAME = "人员出现检测";
-    private static final String GRAPH = """
-        {"apiVersion":"voglander.vision.orchestration.v1","id":"builtin-person-presence","revision":1,
-         "displayName":"人员出现检测","entryNode":"snap","exitNodes":["publishEvent"],
-         "nodes":[{"id":"snap","kind":"zlm.getSnap"},{"id":"asset","kind":"image.asset.store"},
-                  {"id":"person","kind":"yolo.person"},{"id":"publishEvent","kind":"event.reporter"}],
-         "edges":[{"from":"snap","to":"asset","fromPort":"frame","toPort":"frame"},
-                  {"from":"asset","to":"person","fromPort":"image","toPort":"image"},
-                  {"from":"person","to":"publishEvent","fromPort":"result","toPort":"result"}]}
-        """;
     private final VisionTemplateManager templates;
     private final UserManager users;
     private final VisionReleaseService releases;
 
-    public record Template(String releaseId, boolean canUse, boolean canReview) { }
+    public record Template(String releaseId, String templateName, boolean canUse, boolean canReview) { }
     public record Catalog(boolean canManage, List<Template> items) { }
 
     @Override
     public boolean canEnter(long actorId) {
         if (!templates.enabled(actorId)) return false;
-        if (actorId == 1) return true;
-        String release = templates.published();
-        if (release == null) return false;
-        var rights = templates.rights(actorId, release);
-        return rights.canReview() || (rights.canUse() && hasCapturePermissions(actorId));
+        return actorId == 1 || !visible(actorId).isEmpty();
     }
 
     @Override
@@ -55,11 +42,24 @@ public class VisionTemplateService implements VisionPipelineMenuAccess, VisionPi
 
     public Catalog list(long actor) {
         requireEnabled(actor);
-        String release = templates.published();
-        if (release == null) return new Catalog(actor == 1, List.of());
-        var template = template(actor, release);
-        return new Catalog(actor == 1, actor == 1 || template.canUse() || template.canReview()
-            ? List.of(template) : List.of());
+        return new Catalog(actor == 1, visible(actor));
+    }
+
+    private List<Template> visible(long actor) {
+        var versions = templates.catalog(actor);
+        boolean administrator = actor == 1;
+        boolean capture = !administrator && versions.stream().anyMatch(row -> row.canUse()) && hasCapturePermissions(actor);
+        // A historical use grant still admits its owner to existing tasks, but never creates a new task.
+        return versions.stream()
+            .filter(row -> administrator || row.canReview() || (row.canUse() && capture))
+            .map(row -> new Template(row.releaseId(),
+                displayName(row.templateId(), row.templateName(), row.revision()) + (row.current() ? "" : "（历史）"),
+                row.current() && (administrator || (row.canUse() && capture)), administrator || row.canReview()))
+            .toList();
+    }
+
+    public static String displayName(String id, String name, int revision) {
+        return VisionTemplateGraph.OFFICIAL.equals(id) && revision == 1 ? NAME : name + " v" + revision;
     }
 
     @Transactional
@@ -67,15 +67,20 @@ public class VisionTemplateService implements VisionPipelineMenuAccess, VisionPi
         boolean exists = templates.lockForPublication();
         requireAdmin(actor);
         String release;
+        String name = NAME;
         if (exists) {
             release = templates.published();
             if (release == null) throw conflict();
-            var expected = new OrchestrationCompiler().compile(GRAPH);
+            var current = releases.requirePublished(release);
+            var settings = VisionTemplateGraph.settings(current.graph());
+            var expected = current.revision() == 1 ? new OrchestrationCompiler().compile(VisionTemplateGraph.BUILTIN)
+                : VisionTemplateGraph.compile(VisionTemplateGraph.OFFICIAL, current.revision(), settings);
             releases.resolve(release, expected.graphSha256(), expected.planSha256());
+            name = displayName(current.orchestrationId(), settings.name(), current.revision());
         } else {
-            release = releases.publish(actor, 0, GRAPH).releaseId();
+            release = releases.publish(actor, 0, VisionTemplateGraph.BUILTIN).releaseId();
         }
-        return template(actor, release);
+        return new Template(release, name, true, true);
     }
 
     public List<Grant> grants(long actor, String release) {
@@ -100,8 +105,14 @@ public class VisionTemplateService implements VisionPipelineMenuAccess, VisionPi
 
     public List<Camera> channels(long actor, String release) {
         requireEnabled(actor);
-        if (!release.equals(templates.published()) || !template(actor, release).canUse()) throw denied();
-        return templates.cameras(actor, release);
+        requireCurrent(release);
+        if (actor != 1 && (!templates.rights(actor, release).canUse() || !hasCapturePermissions(actor))) {
+            throw denied();
+        }
+        var cameras = templates.cameras(actor, release);
+        // An upgrade followed by a historical grant can change the rows during this lookup.
+        requireCurrent(release);
+        return cameras;
     }
 
     boolean hasCapturePermissions(long actor) {
@@ -125,18 +136,16 @@ public class VisionTemplateService implements VisionPipelineMenuAccess, VisionPi
         if (!templates.enabled(actor)) throw denied();
     }
 
-    private Template template(long actor, String release) {
-        if (actor == 1) return new Template(release, true, true);
-        var rights = templates.rights(actor, release);
-        return new Template(release, rights.canUse() && hasCapturePermissions(actor), rights.canReview());
+    void requireCurrent(String release) {
+        if (!templates.selectable(release)) throw denied();
     }
 
-    private void requireAdmin(long actor) {
+    void requireAdmin(long actor) {
         if (actor != 1 || !templates.enabled(actor)) throw denied();
     }
 
     private void requirePublished(String release) {
-        if (!release.equals(templates.published())) throw new ServiceException(ServiceExceptionEnum.TASK_NOT_FOUND);
+        if (!templates.released(release)) throw new ServiceException(ServiceExceptionEnum.TASK_NOT_FOUND);
     }
 
     static ServiceException denied() {

@@ -20,7 +20,7 @@ public class VisionTemplateTaskManager {
     public record Identity(String taskId, String owner, String release, String device, String channel, int version) { }
     public record Summary(Identity identity, String deviceName, String channelName, String state, String executionState,
                           String health, boolean canControl, boolean canReview, Long observedTime,
-                          Boolean hasPerson, Change latestEvent) { }
+                          Boolean hasPerson, Change latestEvent, String templateId, String templateName, int revision) { }
     public record Page(List<Summary> items, long total) { }
 
     public Identity task(String taskId) {
@@ -56,7 +56,8 @@ public class VisionTemplateTaskManager {
                 Objects.requireNonNullElse(row.channelName(), row.channelId()), row.state(), row.executionState(),
                 row.health(), control, row.canReview(),
                 row.observedAt() == null ? null : row.observedAt().toInstant(ZoneOffset.UTC).toEpochMilli(),
-                row.presence() == null ? null : Boolean.valueOf(row.presence()), latest.get(row.taskId()));
+                row.presence() == null ? null : Boolean.valueOf(row.presence()), latest.get(row.taskId()),
+                row.templateId(), VisionTemplateManager.templateName(row.graphJson()), row.revision());
         }).toList();
         return new Page(items, total);
     }

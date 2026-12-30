@@ -8,6 +8,7 @@ import org.springframework.transaction.annotation.Transactional;
 import io.github.lunasaw.voglander.client.domain.task.TaskCreateCommand;
 import io.github.lunasaw.voglander.common.constant.task.TaskConstant;
 import io.github.lunasaw.voglander.manager.manager.vision.runtime.VisionPipelineExecutionManager;
+import io.github.lunasaw.voglander.manager.manager.vision.runtime.VisionTemplateManager;
 import io.github.lunasaw.voglander.service.task.BizTaskCreateService;
 import lombok.RequiredArgsConstructor;
 
@@ -19,6 +20,7 @@ public class VisionPipelineTaskService {
     private final VisionPipelineBindings bindings;
     private final VisionPipelineExecutionManager executions;
     private final BizTaskCreateService tasks;
+    private final VisionTemplateManager templates;
 
     public record Request(String releaseId, String deviceId, String channelId,
                           int intervalSeconds, int frameTtlSeconds, int maxFrames) {
@@ -39,7 +41,7 @@ public class VisionPipelineTaskService {
             "source", JSONObject.of("deviceId", binding.device(), "channelId", binding.channel(), "sourceMode", binding.mode()),
             "sampling", JSONObject.of("intervalSeconds", binding.intervalSeconds(), "frameTtlSeconds", binding.frameTtlSeconds(),
                 "maxFrames", request.maxFrames()), "plugin", checked.plugin());
-        String businessKey = "builtin-person-presence".equals(binding.orchestration())
+        String businessKey = templates.managed(binding.orchestration())
             ? TaskConstant.VISION_TEMPLATE_KEY : binding.release();
         var command = new TaskCreateCommand(VisionPipelineTaskHandler.TYPE, "人员状态检测", null, "ONCE",
             null, null, null, payload, 1, businessKey, "CAMERA", binding.channel(), "USER", owner,

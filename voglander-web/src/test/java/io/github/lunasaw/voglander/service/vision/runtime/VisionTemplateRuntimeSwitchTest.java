@@ -9,9 +9,11 @@ import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
 import org.springframework.web.servlet.config.annotation.EnableWebMvc;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
+import io.github.lunasaw.voglander.manager.manager.vision.runtime.VisionTemplateDraftManager;
 import io.github.lunasaw.voglander.manager.manager.vision.runtime.VisionTemplateManager;
 import io.github.lunasaw.voglander.manager.manager.vision.runtime.VisionTemplateTaskManager;
 import io.github.lunasaw.voglander.web.api.vision.pipeline.VisionTemplateController;
+import io.github.lunasaw.voglander.web.api.vision.pipeline.VisionTemplateDraftController;
 import io.github.lunasaw.voglander.web.api.vision.pipeline.VisionTemplateTaskController;
 
 class VisionTemplateRuntimeSwitchTest {
@@ -25,7 +27,8 @@ class VisionTemplateRuntimeSwitchTest {
         var runner = new WebApplicationContextRunner().withUserConfiguration(Routes.class,
             VisionTemplateController.class, VisionTemplateTaskController.class, VisionTemplateService.class,
             VisionTemplateTaskService.class, VisionTemplatePreviewService.class, VisionTemplateManager.class,
-            VisionTemplateTaskManager.class);
+            VisionTemplateTaskManager.class, VisionTemplateDraftManager.class, VisionTemplateDraftController.class,
+            VisionTemplateDraftService.class, VisionTemplateTrial.class, VisionTemplateInference.class);
         if ("false".equals(mode)) runner = runner.withPropertyValues("voglander.vision-runtime.enabled=false");
         runner.run(context -> {
             assertNull(context.getStartupFailure());
@@ -34,6 +37,10 @@ class VisionTemplateRuntimeSwitchTest {
             assertTrue(context.getBeansOfType(VisionTemplateTaskService.class).isEmpty());
             assertTrue(context.getBeansOfType(VisionTemplatePreviewService.class).isEmpty());
             assertTrue(context.getBeansOfType(VisionTemplateManager.class).isEmpty());
+            assertTrue(context.getBeansOfType(VisionTemplateDraftManager.class).isEmpty());
+            assertTrue(context.getBeansOfType(VisionTemplateDraftService.class).isEmpty());
+            assertTrue(context.getBeansOfType(VisionTemplateTrial.class).isEmpty());
+            assertTrue(context.getBeansOfType(VisionTemplateInference.class).isEmpty());
             assertTrue(context.getBeansOfType(VisionTemplateTaskManager.class).isEmpty());
             assertTrue(context.getBean(RequestMappingHandlerMapping.class).getHandlerMethods().isEmpty());
         });
