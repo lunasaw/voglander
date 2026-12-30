@@ -348,6 +348,18 @@ class Selection(Isolated):
         self.request = dict(files=[*paths, SUITE], reason='check assets', assets=['Case.test_config'])
         write(MANIFEST, json.dumps(self.request))
 
+    def test_only_the_existing_single_site_build_can_select_offline_checks(self):
+        self.edit_assets('deploy/single-site/Dockerfile')
+        head = self.commit()
+        for event in ('pull_request', 'push'):
+            self.assertEqual(scope.plan(event, self.base, head), ('assets', {'assets:42': ['Case.test_config']}))
+        other = 'deploy/single-site/Dockerfile.artifacts'
+        write(other, 'FROM scratch\n')
+        self.request['files'].append(other)
+        write(MANIFEST, json.dumps(self.request))
+        with self.assertRaisesRegex(ValueError, 'unmapped'):
+            scope.plan('push', self.base, self.commit())
+
     def test_coverage_launcher_requires_review_and_cannot_hide_java(self):
         launcher = 'generate-coverage-report.sh'
         self.edit_assets(launcher)

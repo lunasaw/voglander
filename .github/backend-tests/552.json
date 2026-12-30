@@ -1,0 +1,10 @@
+{
+  "reason": "主干合并检查中单站点镜像从 Central 取到了不含级联接口的 SIP 依赖。验证在线构建复用固定源码，SDK 失败时终止，保留设置和离线构建隔离。",
+  "files": [
+    "deploy/single-site/Dockerfile",
+    "scripts/backend-regression/test_issue_552.py"
+  ],
+  "assets": [
+    "SingleSiteSip.test_prepare_before_package_and_stop_on_sdk_failure"
+  ]
+}
