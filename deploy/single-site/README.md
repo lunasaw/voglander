@@ -2,6 +2,8 @@
 
 安装后使用原有的 Voglander 登录与设备管理控制台，不需要打开协议验证台。支持通过通道操作发起实时点播、查询设备录像、选择录像片段回放及结束播放。录像来源是前端设备的 RecordInfo，不等于平台代替摄像头全天录像。
 
+**[人员检测单节点部署（Apple Silicon）](VISION-RUNTIME.md)** 介绍如何发布模板、启动持续检测和复核原图。该流程使用 macOS 原生后端和同机 Python worker。下文的 Docker Compose 用于点播和回放，`compose.vision.yml` 与 `compose.vision-tasks.yml` 供合成分析和演练使用，均未配置这套 MPS 推理环境。
+
 ## 部署
 
 准备 Linux Docker Engine、Compose v2、curl、openssl。在同一父目录下签出前后端匹配分支：
