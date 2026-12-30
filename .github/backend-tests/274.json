@@ -1,12 +1,12 @@
 {
-  "reason": "依赖升级需与检查器改动分开。仅旧版 SIP 需要源码准备，新版由 Maven 直接解析。",
+  "reason": "移除 SIP 源码构建。验证 CI 的独立 Maven 仓库、覆盖率脚本的上游参数和失败传播。",
   "files": [
+    "generate-coverage-report.sh",
     "scripts/backend-regression/prepare_sip.py",
     "scripts/backend-regression/test_issue_274.py"
   ],
   "assets": [
-    "SipSdk.test_release_does_not_prepare_sources",
-    "SipSdk.test_pinned_build_and_isolated_repository",
-    "SipSdk.test_rejects_unexpected_revision_or_incompatible_version"
+    "SipSdk.test_ci_resolves_dependencies_without_a_source_checkout",
+    "SipSdk.test_coverage_launcher_propagates_maven_and_report_failures"
   ]
 }
