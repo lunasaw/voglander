@@ -3,12 +3,15 @@
 # dependencies = ["torch==2.16.0", "torchvision==0.29.2", "Pillow==13.0.0", "ultralytics==8.4.265"]
 # ///
 """Run the interactive P0 fixture against a separately started vision-mac simulator."""
+import argparse
 import contextlib
 import fcntl
 import hashlib
 import json
+from itertools import chain as concatenate
 import os
 from pathlib import Path
+import pickletools
 import platform
 import re
 import secrets
@@ -19,6 +22,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import zipfile
 
 sys.dont_write_bytecode = True
 import prepare_sip
@@ -27,6 +31,10 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts/vision-mps-chain"))
 import run as chain
 
+MODEL_NAME = "yolo26n-pose.pt"
+MODEL_RELEASE = "v8.4.0"
+CHECKPOINT_VERSION = "8.3.222"
+MODEL_URL = f"https://github.com/ultralytics/assets/releases/download/{MODEL_RELEASE}/{MODEL_NAME}"
 PRESENT = "c02019c4979c191eb739ddd944445ef408dad5679acab6fd520ef9d434bfbc63"
 
 
@@ -63,23 +71,80 @@ def publisher(root):
     return device
 
 
+def verify_weights(path):
+    if path.is_symlink() or not path.is_file():
+        raise ValueError(f"模型必须是普通文件，不能使用软链接 {path}")
+    with path.open("rb") as stream:
+        if hashlib.file_digest(stream, "sha256").hexdigest() != chain.MODEL_SHA:
+            raise ValueError(f"{MODEL_RELEASE} 模型 SHA-256 不匹配，预期 {chain.MODEL_SHA}")
+        # Only inspect the pinned archive's metadata. Never unpickle a checkpoint here.
+        with zipfile.ZipFile(stream) as archive, archive.open("best/data.pkl") as metadata:
+            strings = (value for _, value, _ in pickletools.genops(metadata) if isinstance(value, str))
+            for key in strings:
+                if key == "version":
+                    if next(strings, None) == CHECKPOINT_VERSION:
+                        return
+                    break
+    raise ValueError(f"模型内部版本不匹配，预期 {CHECKPOINT_VERSION}")
+
+
+def download_weights(output):
+    command = ["/usr/bin/curl", "-q", "--fail", "--silent", "--location", "--proto", "=https",
+               "--proto-redir", "=https", "--max-redirs", "5", "--connect-timeout", "10",
+               "--max-time", "120", "--max-filesize", str(8 * 1024 * 1024), MODEL_URL]
+    proxy = {"HTTP_PROXY": "http://127.0.0.1:7890", "HTTPS_PROXY": "http://127.0.0.1:7890",
+             "ALL_PROXY": "socks5://127.0.0.1:7890"}
+    direct = {k: v for k, v in os.environ.items() if k.upper() not in (*proxy, "NO_PROXY")}
+    for env in (direct, direct | proxy | {k.lower(): v for k, v in proxy.items()}):
+        output.seek(0)
+        output.truncate()
+        result = subprocess.run(command, stdout=output, env=env)
+        if result.returncode == 0:
+            output.flush()
+            return
+        if result.returncode in (23, 63):  # Local write failure or file exceeds the size bound.
+            break
+    raise RuntimeError(f"模型下载失败（curl {result.returncode}），检查网络及目录后重试 {MODEL_URL}")
+
+
 def model(paths):
-    for path in paths:
-        if path.is_file():
-            if (path.is_symlink() or path.name != "yolo26n-pose.pt"
-                    or hashlib.sha256(path.read_bytes()).hexdigest() != chain.MODEL_SHA):
-                raise ValueError(f"模型文件或摘要不符 {path}")
+    paths = iter(paths)
+    target = next(paths)
+    for path in concatenate((target,), paths):
+        if path.name != MODEL_NAME:
+            raise ValueError(f"预期模型文件名 {MODEL_NAME}")
+        if path.is_symlink() or path.exists():
+            try:
+                verify_weights(path)
+            except ValueError as error:
+                raise ValueError(f"{error}。已保留原文件 {path}，请核对后移走异常文件再重试") from error
+            print(f"复用已校验的模型 {MODEL_RELEASE} {path}", file=sys.stderr)
             return path
-    raise ValueError("请将核验过的 yolo26n-pose.pt 放在后端仓库的 ../yolo/ 下，见 STARTUP.md")
+
+    if target.parent.is_symlink():
+        raise ValueError(f"模型下载目录不能是软链接 {target.parent}")
+    target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    print(f"正在下载 {MODEL_RELEASE} 模型到 {target}", file=sys.stderr)
+    with tempfile.NamedTemporaryFile(dir=target.parent, prefix=".yolo26n-", suffix=".part") as temp:
+        download_weights(temp)
+        verify_weights(Path(temp.name))
+        try:
+            # Publish only verified bytes. A simultaneous launch may already own the final name.
+            os.link(temp.name, target)
+        except FileExistsError:
+            verify_weights(target)
+    print(f"模型版本 {CHECKPOINT_VERSION} 和 SHA-256 已校验", file=sys.stderr)
+    return target
 
 
 def weight_paths():
-    yield ROOT.parent / "yolo/yolo26n-pose.pt"
-    yield Path.home() / ".voglander/vision-p0/artifacts/yolo26n-pose.pt"
+    yield ROOT.parent / "yolo" / MODEL_NAME
+    yield Path.home() / ".voglander/vision-p0/artifacts" / MODEL_NAME
     # A linked worktree may live deeper than the user's other checkouts.
-    common = subprocess.check_output(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
-                                     cwd=ROOT, text=True).strip()
-    yield Path(common).parent.parent / "yolo/yolo26n-pose.pt"
+    if (ROOT / ".git").is_file():
+        common = subprocess.check_output(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                                         cwd=ROOT, text=True).strip()
+        yield Path(common).parent.parent / "yolo" / MODEL_NAME
 
 
 def command(run, repo):
@@ -155,6 +220,11 @@ def serve(run, device, repo):
 def main():
     os.chdir(ROOT)
     os.umask(0o077)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--prepare-model", action="store_true", help="校验或下载模型并输出绝对路径，不启动服务")
+    if parser.parse_args().prepare_model:
+        print(model(weight_paths()))
+        return
     if (platform.system(), platform.machine()) != ("Darwin", "arm64") or sys.version_info[:2] != (3, 11):
         raise ValueError("请使用 Apple 芯片 Mac 原生终端和 Python 3.11")
     for tool in ("git", "mvn", "redis-server"):
@@ -167,7 +237,6 @@ def main():
     os.environ.update(JAVA_HOME=java, PATH=java + "/bin:" + os.environ["PATH"])
     root = Path.home() / ".voglander/vision-mac"
     device = publisher(root)
-    weights = model(weight_paths())
     with (root / "backend.lock").open("a") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -175,7 +244,7 @@ def main():
                 probe.bind(("127.0.0.1", 19818))
         except OSError as error:
             raise ValueError("另一个演示后端正在准备，或 19818 已被占用") from error
-        launch(root, device, weights)
+        launch(root, device, model(weight_paths()))
 
 
 def launch(root, device, weights):

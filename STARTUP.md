@@ -4,10 +4,11 @@
 
 要在新机器上像验收时一样登录、预览、启动检测和复核原图，使用下面三条命令。**三个仓库都用 `dev`，三个终端按表格顺序启动。** 每行命令都在对应仓库根目录执行。完成演示到此为止，跳过本页普通站点的建库、注册和授权。
 
-首次准备以下两项。
+**首次准备**　使用原生 arm64 终端，安装 Git、JDK 17、Maven 3.9+、Node.js 22.22 或 24.16、Corepack、uv、Redis 和带 libx264 的 FFmpeg。首次需能访问 GitHub 和依赖源。已有的 Redis 无需停，也不用另开一个。这里使用 PyTorch MPS，Intel Mac 与 iPhone、iPad 不适用。
 
-1. 使用原生 arm64 终端，安装 Git、JDK 17、Maven 3.9+、Node.js 22.22 或 24.16、Corepack、uv、Redis 和带 libx264 的 FFmpeg。需要能从 GitHub 和依赖源下载工具依赖。已有的 Redis 无需停，也不用另开一个。这里使用 PyTorch MPS，Intel Mac 与 iPhone、iPad 不适用。
-2. 在 `voglander` 的上一级目录放好 `yolo/yolo26n-pose.pt`。已有 `~/.voglander/vision-p0/artifacts/yolo26n-pose.pt` 也可直接使用。使用 Git worktree 时还会查找主仓库旁的 `yolo` 目录。权重不随 Git 分发，来源见 [Ultralytics v8.4.0](https://github.com/ultralytics/assets/releases/tag/v8.4.0)。脚本按上述顺序找文件，核对 SHA-256 `eb3bb8268828aeaf515cec23a4bfafd793944a86fe9af94ba7823609c14522a9`，不接受软链接、Core ML 包或错误权重。
+**模型自动准备**　后端启动时先检查 `../yolo/yolo26n-pose.pt`，再检查 `~/.voglander/vision-p0/artifacts/yolo26n-pose.pt`。Git worktree 还会检查主仓库旁的 `yolo/`。命中后校验并原地复用。都没有时，脚本从 [Ultralytics v8.4.0](https://github.com/ultralytics/assets/releases/tag/v8.4.0) 下载到后端仓库同级的 `yolo/`，无需手动拷贝或配置路径。
+
+本地和下载的文件都先校验 SHA-256 `eb3bb8268828aeaf515cec23a4bfafd793944a86fe9af94ba7823609c14522a9`，再检查权重内部版本 `8.3.222`。运行时 Python 包单独固定为 `ultralytics==8.4.265`。只有通过两项校验的下载才会保存为正式文件。重启或清理临时演示库后仍可复用。
 
 | 顺序 | 仓库 | 一条命令 | 等到什么再继续 |
 | --- | --- | --- | --- |
@@ -34,6 +35,8 @@
 | --- | --- |
 | 端口已占用 | 先确认 `19090`、`19818` 和 `19666` 原有进程。演示不会自动关闭原服务或换端口 |
 | 提示模拟器未就绪 | 等第一个终端确认抓拍成功。单独重启后端前，先把模拟器切回有人。重启模拟器后须重新启动后端和管理端 |
+| 模型下载失败 | 确认能访问 GitHub Releases，且仓库上一级允许创建 `yolo/`。修复后重跑后端命令。也可单独执行 `uv run --no-project --python 3.11.16 python -B scripts/backend-regression/vision_mac.py --prepare-model`，只准备模型并输出路径 |
+| 模型版本、SHA-256 或文件类型不符 | 脚本停止并保留原文件，不跟随模型软链接。核对提示路径，将异常文件移到备份位置后重启后端 |
 | 后端启动失败 | 先看终端提示，再查本轮 `backend.log`、`redis.log`。确认 JDK 17、模型摘要和 MPS 可用，首次编译完成前不要启动管理端 |
 | 打开页面没有演示账号或机位 | 确认三个终端都用上表命令、相同系统用户和本轮口令。普通 `web.Main --v2` 空目录只有默认场景，普通站点不会创建上述四个演示账号 |
 
@@ -157,7 +160,7 @@ redis-cli -h 127.0.0.1 -p 6379 ping
 - 在管理端以 `admin` 和首次设置的口令登录。改密后沿用新密码。此命令不启用 Compose 离线示例，也不创建验收用的四个账号、模板授权、任务或事件。
 - 在「业务设置」核对国标服务端口 `19060`、平台编码和 SIP 口令。已有设置优先。把相同信息填到模拟器的外部上级，完成注册和目录同步。不要把网页登录密码当作 SIP 口令。
 - 在支持的 Mac 上启用内置 ZLM，确认 `zlm-embedded` 为 `RUNNING`，HTTP `28082`、RTSP `28554`。先核实设备在线、能点播和截图，再启动检测。启用前如使用外部 ZLM，默认 HTTP 端口为 `8082`。
-- 需要人员检测时，按[单节点人员检测指南](deploy/single-site/VISION-RUNTIME.md)第 2、3 节准备 Python、worker 和模型，再重跑本页第 3 节。管理员发布模板，给操作员和复核员分别授予同一通道的使用和复核权限。首次有效帧建立基线，之后才会产生变化事件。
+- 需要人员检测时，先在后端根目录执行 `uv run --no-project --python 3.11.16 python -B scripts/backend-regression/vision_mac.py --prepare-model`。按[单节点人员检测指南](deploy/single-site/VISION-RUNTIME.md)第 2、3 节准备 Python 和 worker。若输出路径与指南中的 `../yolo/yolo26n-pose.pt` 不同，`cp` 的源文件使用输出路径。再重跑本页第 3 节。管理员发布模板，给操作员和复核员分别授予同一通道的使用和复核权限。首次有效帧建立基线，之后才会产生变化事件。
 
 ## 已有站点与隔离验收
 

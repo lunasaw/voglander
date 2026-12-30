@@ -1,15 +1,14 @@
 {
-  "reason": "修正 #550 互动演示的 TEST-01 命名。独立测试演示就绪和退出信号，离线校验启动器选择显式的内部交互用例。",
+  "reason": "互动演示沿用 #550 已验收的模型摘要。离线验证本地命中、固定版本下载、损坏拒绝、重试与并发保存。",
   "files": [
     "scripts/backend-regression/test_issue_550.py",
-    "scripts/backend-regression/vision_mac.py",
-    "voglander-web/src/test/java/io/github/lunasaw/voglander/service/task/VisionMacDemo.java",
-    "voglander-web/src/test/java/io/github/lunasaw/voglander/service/task/VisionMacDemoTest.java"
+    "scripts/backend-regression/vision_mac.py"
   ],
   "assets": [
-    "VisionMac.test_isolated_backend_selection"
-  ],
-  "tests": [
-    "io.github.lunasaw.voglander.service.task.VisionMacDemoTest#signalsReadyUntilStopped"
+    "VisionMac.test_reuses_verified_local_model_without_network",
+    "VisionMac.test_downloads_pinned_release_once_and_reuses_it",
+    "VisionMac.test_rejects_untrusted_model_or_wrong_checkpoint_version",
+    "VisionMac.test_download_failures_leave_no_partial_file",
+    "VisionMac.test_first_valid_writer_wins_and_retry_discards_partial_data"
   ]
 }
