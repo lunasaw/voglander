@@ -3,10 +3,7 @@
 set -euo pipefail
 umask 077
 vog="$(cd "$(dirname "$0")/.." && pwd -P)"
-sip="$(dirname "$vog")/sip-proxy"
 mode="${GB_LOCAL_SOURCE:-release}"
-# Use the development POMs only for local SDK snapshots. Never overwrite a Central release.
-sip_ref=85707dae2a1d8ebbd9a1bee2f966595ae709d813
 if [[ $# -eq 0 ]]; then mkdir -p "$HOME/tmp/voglander-gb"; fi
 output="${1:-$HOME/tmp/voglander-gb/voglander-$(date +%Y%m%d-%H%M%S).jar}"
 if [[ -e "$output" || -L "$output" || ! -d "$(dirname "$output")" ]]; then
@@ -30,11 +27,6 @@ if [[ "$mode" == pinned ]]; then
     base="$(git -C "$vog" merge-base "$backend_ref" "$embedded_ref")"
     git -C "$vog" diff --binary "$base" "$embedded_ref" -- | (cd "$temp/app" && git apply --whitespace=nowarn -)
 fi
-if [[ "$mode" != release ]]; then
-    mkdir "$temp/sip"
-    git -C "$sip" archive "$sip_ref" | tar -x -C "$temp/sip"
-fi
-
 # Only the explicit workspace build overlays local Java sources. Keep the pinned build reproducible.
 overlay_java() {
     local repo="$1" ref="$2" dest="$3" file
@@ -50,7 +42,6 @@ overlay_java() {
 }
 if [[ "$mode" == workspace ]]; then
     overlay_java "$vog" "$backend_ref" "$temp/app"
-    overlay_java "$sip" "$sip_ref" "$temp/sip"
 fi
 
 resource="embedded-zlm/macos-arm64"
@@ -77,18 +68,10 @@ if [[ -z "$expected" || "$actual" != "$expected" ]]; then
     exit 1
 fi
 
-build=(mvn -o -B -s "$temp/app/settings.xml" -DskipTests -Dgpg.skip=true -Dmaven.javadoc.skip=true)
-if [[ "$mode" != release ]]; then
-    version=1.8.13-event-v1-SNAPSHOT
-    modules=sip-common
-    if [[ "$mode" == workspace ]]; then
-        modules=sip-gateway/sip-gateway-bom,sip-gateway/sip-gateway-spring-boot-starter,sip-gb28181/gb28181-client
-    fi
-    (cd "$temp/sip" && "${build[@]}" -pl "$modules" -am install)
-    build+=(-Dsip-proxy-common.version="$version")
-    if [[ "$mode" == workspace ]]; then
-        build+=(-Dsip-gateway.version="$version" -Dgb28181-proxy.version="$version")
-    fi
+build=(mvn -B -DskipTests -Dgpg.skip=true -Dmaven.javadoc.skip=true)
+# Historical comparison only: reuse the archived, already installed sip-common snapshot.
+if [[ "$mode" == pinned ]]; then
+    build+=(-o -s "$temp/app/settings.xml" -Dsip-proxy-common.version=1.8.13-event-v1-SNAPSHOT)
 fi
 (cd "$temp/app" && "${build[@]}" -pl voglander-web -am -Pembedded-zlm \
     -Dembedded.zlm.binary="$binary" package)

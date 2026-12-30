@@ -1,8 +1,6 @@
 ARG VOG_DOCKERHUB_PREFIX=""
 ARG VOG_BUILD_STAGE=build
 FROM ${VOG_DOCKERHUB_PREFIX}maven:3.9.11-eclipse-temurin-17 AS build
-RUN apt-get update && apt-get install -y --no-install-recommends git python3 \
-    && rm -rf /var/lib/apt/lists/*
 WORKDIR /source
 COPY . .
 # Reuse only downloaded Maven artifacts; keep credential/config files out of the cache.
@@ -12,11 +10,9 @@ ARG TARGETVARIANT
 ARG VOG_MAVEN_CACHE_SCOPE=central
 RUN --mount=type=cache,id=voglander-single-site-maven17-v1-${VOG_MAVEN_CACHE_SCOPE}-${TARGETOS}-${TARGETARCH}${TARGETVARIANT},target=/root/.m2/repository,sharing=locked \
     --mount=type=secret,id=vog_maven_settings,target=/run/secrets/vog_maven_settings \
-    --mount=type=tmpfs,target=/tmp/sip-sdk \
-    set -eu; \
-    if [ -f /run/secrets/vog_maven_settings ]; then export MAVEN_ARGS="-s /run/secrets/vog_maven_settings"; fi; \
-    PYTHONPATH=scripts/backend-regression python3 -B -c 'from pathlib import Path; import prepare_sip; prepare_sip.install(Path("/tmp/sip-sdk"), Path("/root/.m2/repository"))'; \
-    mvn -B -Dmaven.repo.local=/root/.m2/repository -Ponvif-lab -Dmaven.javadoc.skip=true -DskipTests -pl voglander-web -am package
+    set -eu; set --; \
+    if [ -f /run/secrets/vog_maven_settings ]; then set -- -s /run/secrets/vog_maven_settings; fi; \
+    mvn "$@" -B -Dmaven.repo.local=/root/.m2/repository -Ponvif-lab -Dmaven.javadoc.skip=true -DskipTests -pl voglander-web -am package
 
 # Supply one resolved, sealed generation's repository as a named build context.
 FROM scratch AS vog_maven_snapshot

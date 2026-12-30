@@ -11,6 +11,7 @@ import signal
 import subprocess as sp
 import time
 import urllib.request
+from xml.etree import ElementTree
 import zipfile
 
 VOG = Path(__file__).resolve().parents[1]
@@ -114,14 +115,24 @@ def simulator_talk_channels():
     return ",".join(targets)
 
 
+def sip_release():
+    props = ElementTree.parse(VOG / "pom.xml").find("{*}properties")
+    version = props.findtext("{*}gb28181-proxy.version")
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version or "") or version != props.findtext("{*}sip-gateway.version"):
+        raise RuntimeError("Expected matching SIP release versions in pom.xml")
+    return version
+
+
 def check_sip_bundle(entries, mode=None):
     """Reject missing or mixed libraries before stopping a working instance."""
     snapshot = "1.8.13-event-v1-SNAPSHOT"
     prefixes = tuple(f"BOOT-INF/lib/{name}-" for name in SIP_MODULES)
     actual = sorted(name for name in entries if name.startswith(prefixes) and name.endswith(".jar"))
-    # The original local build only replaced sip-common. Retain that rollback path.
-    bundles = {"release": ("1.8.14", "1.8.14"), "workspace": (snapshot, snapshot),
-               "pinned": (snapshot, "1.8.13")}
+    release = sip_release()
+    bundles = {"release": (release, release), "workspace": (release, release), "pinned": (snapshot, "1.8.13")}
+    # Keep rollback to known existing jars separate from validating a newly built candidate.
+    if mode is None:
+        bundles.update(previous=("1.8.14", "1.8.14"), legacy=(snapshot, snapshot))
     for kind, (common, sdk) in bundles.items():
         if mode is not None and mode != kind:
             continue
