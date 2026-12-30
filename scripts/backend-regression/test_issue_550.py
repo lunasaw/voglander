@@ -156,7 +156,18 @@ class VisionMac(unittest.TestCase):
               patch.object(demo.tempfile, 'mkdtemp', return_value=str(self.root))):
             demo.launch(self.root, self.device, self.root / 'yolo26n-pose.pt')
             command.assert_not_called()
+            self.assertEqual(len(os.environ["MAC_DEMO_ZLM_SECRET"]), 64)
             serve.assert_called_once_with(self.root, self.device, self.root / 'maven')
+
+    def test_platform_zlm_checks_tcp_and_udp_without_touching_other_services(self):
+        with patch.object(demo.socket, 'socket') as socket:
+            bind = socket.return_value.__enter__.return_value.bind
+            demo.check_media_ports()
+            self.assertEqual([call.args[0][1] for call in bind.call_args_list],
+                             [28082, 28554, 21935, 21000, 21000, 28000, 28000])
+            bind.side_effect = OSError("in use")
+            with self.assertRaisesRegex(ValueError, '28082'):
+                demo.check_media_ports()
 
     def test_isolated_backend_selection(self):
         command = demo.command(self.root, self.root / "repo")

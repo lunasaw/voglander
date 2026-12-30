@@ -22,7 +22,7 @@
 
 文件位于 `.github/backend-tests/<Issue号>.json`，参见[实际清单](../../.github/backend-tests/324.json)。每次修复都要新增或更新对应清单。复用历史方法时更新本次文件范围和原因。适用范围内缺少清单、空选、漏列、错列、重复字段、路径越界或未知字段均阻断。
 
-- `files` 为相对仓库根目录的路径数组。所有本次清单的并集必须恰好覆盖改动，删除和重命名旧路径也计入。排除选测清单、上述两份工作流、同目录的 `scope.py`、`focused.py`、`test_scope.py` 和文档。文档限根目录的 `README.md`、`STARTUP.md`、`AGENTS.md`、`CLAUDE.md` 及 `docs/`、`api/`、`scripts/backend-regression/` 下的 Markdown。
+- `files` 为相对仓库根目录的路径数组。所有本次清单的并集必须恰好覆盖改动，删除和重命名旧路径也计入。排除选测清单、上述两份工作流、同目录的 `scope.py`、`focused.py`、`test_scope.py` 和文档。文档限根目录的 `README.md`、`STARTUP.md`、`AGENTS.md`、`CLAUDE.md`、`deploy/single-site/VISION-RUNTIME.md` 及 `docs/`、`api/`、`scripts/backend-regression/` 下的 Markdown。
 - `reason` 简述关联行为和选择理由。审阅时逐项核对 Issue、改动方法、关联测试、依赖条件和私有场景证据。路径检查不能判断业务断言是否充分。
 - `tests` 为完整包名加 `测试类#方法名` 的非空数组，每个方法单列。只接受 `voglander-web/src/test/java/io/github/lunasaw/voglander/` 中的 `*Test`、`*Tests` 或 `*IT`。变更的测试类要有对应选择。禁止通配符、参数和命令。支持现有生产模块的 Java 源码、Repository 的 `mapper/*Mapper.xml` 及 Web Java 测试。生产源码、Mapper 和常规测试类合计至多 12 个文件、1000 行增删可使用选测，超限按原检查处理。
 - 参数化或重复方法在 `counts` 对象中以完整的 `测试类#方法名` 为键，正整数预期调用次数为值。只允许引用本清单的 `tests`。普通方法默认各执行一次。例如三个方法中有一个含两个参数样本，就为该方法登记 2，每个环境必须实跑三个方法、四次用例，序号完整且不重复。
@@ -30,6 +30,8 @@
 - 验收脚本使用 `assets` 数组，每项为 `TestClass.test_method`。必须同时提交并在 `files` 中列出固定的 `scripts/backend-regression/test_issue_<Issue号>.py`。只写无需私有凭据或导出文件的关联 unittest。可登记同目录树下的 Python、Shell、JavaScript、JSON、XML、CSV 和 Java 验收文件，另允许本目录的 `Dockerfile`。根目录的 `generate-coverage-report.sh` 仅允许原位文本修改，须同批更新对应的离线检查。只有独立资产及依赖私有输入的 Web 测试辅助类和 `*IT` 可省略 `tests` 和 `fixture`。生产代码及常规测试类仍须选 JUnit 方法。离线检查不能作为业务通过证据。
 
 - SIP 版本升级可用 `assets` 选测。根 `pom.xml` 中只有 `gb28181-proxy.version` 和 `sip-gateway.version` 两个属性可变，升级前后均须同版且为三段数字。国标本地构建脚本只登记 `scripts/build-gb-local.sh`、`scripts/gb-local.py` 和 `scripts/test_gb_local.py`。上述改动都须配套更新离线检查。
+
+`VisionPipelineMpsChainTest` 依赖 Apple MPS、真实媒体与私有 Redis。修改该套件时需同时修改并选中 `VisionPipelineContractTest#administratorControlsAndReviewsAcrossOwners` 进行进程内权限验证，保留 MPS 环境开关。真实媒体验收结果单列。
 
 在干净检出目录用 Python 3.10+ 预览提交后的选择。以下命令只核对范围，不执行测试。
 

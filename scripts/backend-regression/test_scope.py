@@ -98,7 +98,8 @@ class Selection(Isolated):
             scope.plan('push', head, self.commit())
 
     def test_docs_policy_and_unmapped(self):
-        for path, expected in [('docs/guide.md', 'docs'), ('scripts/backend-regression/scope.py', 'policy')]:
+        for path, expected in [('docs/guide.md', 'docs'), ('deploy/single-site/VISION-RUNTIME.md', 'docs'),
+                               ('scripts/backend-regression/scope.py', 'policy')]:
             before = git('rev-parse', 'HEAD')
             write(path, 'updated\n')
             self.assertEqual(scope.plan('push', before, self.commit()), (expected, {}))

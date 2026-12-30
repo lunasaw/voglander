@@ -111,8 +111,19 @@ public interface VisionPipelineTaskMapper extends BaseMapper<VisionPipelineTaskD
     List<String> livePermissions(@Param("taskId") String taskId, @Param("owner") String owner,
         @Param("actor") long actor, @Param("required") List<String> required);
 
+    @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
+    @Select("SELECT COUNT(*) " + VisionTemplateTaskMapper.TASK + """
+        JOIN tb_user u ON u.id=1 AND u.status=1
+        JOIN tb_device d ON d.device_id=p.device_id AND d.status=1
+        JOIN tb_device_channel c ON c.device_id=d.device_id AND c.channel_id=p.channel_id AND c.status=1
+        WHERE p.task_id=#{taskId} AND t.owner_id='1'
+          AND COALESCE(p.blocked_reason,'')!='VISION_TEMPLATE_REVOKED' AND p.release_id IN (
+        """ + VisionTemplateMapper.PUBLISHED + ")")
+    int activeAdministratorTemplate(@Param("taskId") String taskId);
+
     default boolean hasAccess(String taskId) {
         String owner = owner(taskId);
+        if ("1".equals(owner) && activeAdministratorTemplate(taskId) == 1) return true;
         // Compare the actual permission strings in Java even when the database collation folds case.
         return owner != null && owner.matches("[1-9][0-9]{0,17}")
             && livePermissions(taskId, owner, Long.parseLong(owner), VisionPipelinePermissions.REQUIRED)

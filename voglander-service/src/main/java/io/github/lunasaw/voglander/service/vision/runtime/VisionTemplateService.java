@@ -15,7 +15,7 @@ import io.github.lunasaw.voglander.manager.manager.vision.runtime.VisionTemplate
 import io.github.lunasaw.voglander.service.vision.orchestration.OrchestrationCompiler;
 import lombok.RequiredArgsConstructor;
 
-/** One server-owned graph. Publishing grants no access to recordings, tasks or cameras. */
+/** One server-owned graph. The enabled site administrator has full access. Other users need channel grants. */
 @Service
 @RequiredArgsConstructor
 @ConditionalOnProperty(name = "voglander.vision-runtime.enabled", havingValue = "true")
@@ -105,12 +105,14 @@ public class VisionTemplateService implements VisionPipelineMenuAccess, VisionPi
     }
 
     boolean hasCapturePermissions(long actor) {
+        if (actor == 1) return templates.enabled(actor);
         return VisionPipelinePermissions.REQUIRED.stream().allMatch(code -> users.hasEnabledUserGrant(actor, code));
     }
 
     String requireUse(long actor, String release, String device, String channel) {
         String grant = templates.useGrant(actor, release, device, channel);
-        if (grant == null || !hasCapturePermissions(actor)) throw denied();
+        if (grant == null) throw denied();
+        if (actor == 1 ? templates.camera(device, channel) == null : !hasCapturePermissions(actor)) throw denied();
         return grant;
     }
 
@@ -124,6 +126,7 @@ public class VisionTemplateService implements VisionPipelineMenuAccess, VisionPi
     }
 
     private Template template(long actor, String release) {
+        if (actor == 1) return new Template(release, true, true);
         var rights = templates.rights(actor, release);
         return new Template(release, rights.canUse() && hasCapturePermissions(actor), rights.canReview());
     }

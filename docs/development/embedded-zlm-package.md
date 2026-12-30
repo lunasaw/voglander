@@ -51,16 +51,17 @@ unzip -p "$jar" \
 
 ## 运行验收
 
-使用候选包启动 Voglander 后，先登录取得管理员 token。读取内置 ZLM 状态时，`reason` 必须为空。启用接口返回 `STARTING` 后，轮询读取接口直到 `state=RUNNING`。
+使用候选包启动 Voglander 后，先登录取得管理员 token。支持的 Apple 芯片 Mac 在开启 ZLM 与 Hook 且未保存开关时会自动启动内置节点。轮询读取接口，直到 `state=RUNNING` 且 `reason` 为空。站点已手动关闭时会保留选择。仅需重新启用时才执行下面的 PUT，先将 `VERSION` 设为读取结果中的 `version`，再轮询状态。
 
 ```sh
 curl -sS -H "Authorization: Bearer $TOKEN" \
   http://127.0.0.1:19818/business-settings/embedded-zlm
 
+# 可选，仅当管理员决定重新启用时执行
 curl -sS -X PUT \
   -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' \
-  --data '{"enabled":true,"expectedVersion":0}' \
+  --data '{"enabled":true,"expectedVersion":'"${VERSION:?请先读取当前版本}"'}' \
   http://127.0.0.1:19818/business-settings/embedded-zlm
 
 curl -sS -H "Authorization: Bearer $TOKEN" \

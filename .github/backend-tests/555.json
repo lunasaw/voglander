@@ -1,0 +1,28 @@
+{
+  "reason": "人员检测管理员无需自授权，可管理所有任务并复核原图。普通用户保留通道授权及撤权检查。",
+  "files": [
+    "voglander-manager/src/main/java/io/github/lunasaw/voglander/manager/manager/vision/runtime/VisionTemplateManager.java",
+    "voglander-manager/src/main/java/io/github/lunasaw/voglander/manager/manager/vision/runtime/VisionTemplateTaskManager.java",
+    "voglander-repository/src/main/java/io/github/lunasaw/voglander/repository/mapper/vision/VisionPipelineTaskMapper.java",
+    "voglander-repository/src/main/java/io/github/lunasaw/voglander/repository/mapper/vision/VisionTemplateMapper.java",
+    "voglander-repository/src/main/java/io/github/lunasaw/voglander/repository/mapper/vision/VisionTemplateTaskMapper.java",
+    "voglander-service/src/main/java/io/github/lunasaw/voglander/service/vision/runtime/VisionPipelineBindings.java",
+    "voglander-service/src/main/java/io/github/lunasaw/voglander/service/vision/runtime/VisionTemplateService.java",
+    "voglander-service/src/main/java/io/github/lunasaw/voglander/service/vision/runtime/VisionTemplateTaskService.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/service/task/VisionPipelineMpsChainTest.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/service/vision/runtime/VisionPipelineContractSupport.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/service/vision/runtime/VisionPipelineContractTest.java",
+    "voglander-web/src/test/java/io/github/lunasaw/voglander/web/api/vision/pipeline/VisionPipelineEventReadContractTest.java"
+  ],
+  "tests": [
+    "io.github.lunasaw.voglander.service.vision.runtime.VisionPipelineContractTest#administratorControlsAndReviewsAcrossOwners",
+    "io.github.lunasaw.voglander.service.vision.runtime.VisionPipelineContractTest#administratorPublishesWithUseAndReview",
+    "io.github.lunasaw.voglander.service.vision.runtime.VisionPipelineContractTest#administratorStartsWithoutAssignmentAndRetainsLiveChecks",
+    "io.github.lunasaw.voglander.service.vision.runtime.VisionPipelineContractTest#ordinaryStartIsScopedAndReplayedAndControlIsOwnerOnly",
+    "io.github.lunasaw.voglander.service.vision.runtime.VisionPipelineContractTest#assignmentsAreExplicitAndRevocableForEveryActor",
+    "io.github.lunasaw.voglander.service.vision.runtime.VisionPipelineContractTest#previewReadsOnlyEphemeralJpegAndDiscardsItsGrant",
+    "io.github.lunasaw.voglander.service.vision.runtime.VisionPipelineContractTest#onlyReviewersSeeChangesAndTheLastValidObservationSurvivesFailure",
+    "io.github.lunasaw.voglander.service.vision.runtime.VisionPipelineContractTest#activeGrantIsRequiredAtHeartbeatCheckpointAndCommitEvenAfterRegrant",
+    "io.github.lunasaw.voglander.web.api.vision.pipeline.VisionPipelineEventReadContractTest#requiresCurrentTaskReviewEvenWithKnownIdentifiers"
+  ]
+}

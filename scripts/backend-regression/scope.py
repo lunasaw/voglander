@@ -40,7 +40,7 @@ SKILL_DOCS = SKILL_ENTRIES | {
 }
 WORKFLOW = re.compile(r'\.github/workflows/[\w.-]+\.ya?ml')
 MANIFEST = re.compile(r'\.github/backend-tests/([1-9][0-9]*)\.json')
-DOC = re.compile(r'(?:README|STARTUP|AGENTS|CLAUDE|(?:docs|api|scripts/backend-regression)/.+)\.md')
+DOC = re.compile(r'(?:deploy/single-site/VISION-RUNTIME|README|STARTUP|AGENTS|CLAUDE|(?:docs|api|scripts/backend-regression)/.+)\.md')
 TEST_ROOT = 'voglander-web/src/test/java/'
 JAVA = re.compile(r'(?:voglander-(?:web|common|manager|service|repository|integration|client)/src/main/java/'
                   r'|voglander-web/src/test/java/)(?:\w+/)*\w+\.java'
@@ -159,6 +159,16 @@ def read_selection(name, data, changed_stats, groups):
         require('assets' in data and not {'fixture', 'counts'}.intersection(data)
                 and all(f.startswith(TEST_ROOT) for f in java),
                 'production changes require JUnit methods')
+    # This hardware-only HTTP suite requires a live Apple MPS worker. Its paired MockMvc
+    # contract must run in CI, where selecting the live method would produce a skipped test.
+    mps = TEST_ROOT + 'io/github/lunasaw/voglander/service/task/VisionPipelineMpsChainTest.java'
+    if mps in java and mps not in targets:
+        contract = 'io.github.lunasaw.voglander.service.vision.runtime.VisionPipelineContractTest'
+        require(regular(mps) and '@EnabledIfEnvironmentVariable(named = "VOG_TEST_MPS_CHAIN", matches = "true")'
+                in Path(mps).read_text() and contract + '#administratorControlsAndReviewsAcrossOwners' in data.get('tests', [])
+                and TEST_ROOT + contract.replace('.', '/') + '.java' in java,
+                'MPS product checks require the matching administrator MockMvc test')
+        targets.add(mps)
     for path in java:
         if path.startswith(TEST_ROOT) and (path.endswith(('Test.java', 'Tests.java'))
                                           or (path.endswith('IT.java') and 'assets' not in data)):

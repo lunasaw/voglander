@@ -89,8 +89,9 @@ public interface VisionTemplateMapper {
     Camera camera(@Param("device") String device, @Param("channel") String channel);
 
     @Select(CAMERA + """
-        JOIN tb_vision_template_grant g ON g.device_id=c.device_id AND g.channel_id=c.channel_id
-        WHERE g.release_id=#{release} AND g.user_id=#{actor} AND g.can_use=1
+        WHERE #{actor}=1 OR EXISTS (
+            SELECT 1 FROM tb_vision_template_grant g WHERE g.device_id=c.device_id AND g.channel_id=c.channel_id
+              AND g.release_id=#{release} AND g.user_id=#{actor} AND g.can_use=1)
         ORDER BY d.device_id,c.channel_id
         """)
     List<Camera> cameras(@Param("actor") long actor, @Param("release") String release);
@@ -110,6 +111,12 @@ public interface VisionTemplateMapper {
         WHERE g.user_id=#{actor} AND g.release_id=#{release} AND g.device_id=#{device}
           AND g.channel_id=#{channel} AND g.can_use=1 AND g.release_id IN (
         """ + PUBLISHED + ")")
-    String useGrant(@Param("actor") long actor, @Param("release") String release, @Param("device") String device,
+    String assignedUseGrant(@Param("actor") long actor, @Param("release") String release, @Param("device") String device,
         @Param("channel") String channel);
+
+    // The current release is the administrator's access identity. No synthetic assignment is persisted.
+    default String useGrant(long actor, String release, String device, String channel) {
+        if (actor != 1) return assignedUseGrant(actor, release, device, channel);
+        return enabled(actor) == 1 && release != null && release.equals(published()) ? release : null;
+    }
 }
