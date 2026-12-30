@@ -189,7 +189,7 @@ abstract class VisionPipelineContractSupport {
         var reply = exchange(post(PUBLISH), 1, 200);
         releaseId = reply.getJSONObject("data").getString("releaseId");
         assertTrue(releaseId.matches("vrel_[a-f0-9]{32}"));
-        assertEquals(expected("publish", "POST", PUBLISH), reply);
+        assertEquals(expected("publishAdmin", "POST", PUBLISH), reply);
     }
 
     JSONObject expect(MockHttpServletRequestBuilder request, long actor, String key, String method, String path)
@@ -202,7 +202,7 @@ abstract class VisionPipelineContractSupport {
 
     JSONObject expected(String key, String method, String path) {
         String raw = SharedApifox.response(PREFIX + key, method, path).body();
-        if (releaseId != null) raw = raw.replace(fixture("publish", "POST", PUBLISH).getString("releaseId"), releaseId);
+        if (releaseId != null) raw = raw.replace(fixture("publishAdmin", "POST", PUBLISH).getString("releaseId"), releaseId);
         if (taskId != null) raw = raw.replace(fixture("start", "POST", TASKS).getString("taskId"), taskId);
         return JSON.parseObject(raw);
     }

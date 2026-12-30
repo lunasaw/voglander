@@ -50,7 +50,7 @@ public class VisionTemplateTaskManager {
             .map(VisionTemplateTaskMapper.Summary::taskId).toList());
         var items = rows.stream().map(row -> {
             var binding = new Identity(row.taskId(), row.ownerId(), row.releaseId(), row.deviceId(), row.channelId(), 0);
-            boolean control = permitted && row.canUse() && owner.equals(row.ownerId())
+            boolean control = permitted && row.canUse() && (actor == 1 || owner.equals(row.ownerId()))
                 && ("RUNNING".equals(row.state()) || "PAUSED".equals(row.state()));
             return new Summary(binding, Objects.requireNonNullElse(row.deviceName(), row.deviceId()),
                 Objects.requireNonNullElse(row.channelName(), row.channelId()), row.state(), row.executionState(),

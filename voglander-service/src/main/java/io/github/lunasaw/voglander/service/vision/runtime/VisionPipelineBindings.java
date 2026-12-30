@@ -30,10 +30,11 @@ class VisionPipelineBindings {
     Checked check(String owner, String releaseId, String deviceId, String channelId, int interval, int ttl) {
         if (owner == null || !owner.matches("[1-9][0-9]{0,17}")) throw blocked();
         long actor = Long.parseLong(owner);
-        for (String permission : VisionPipelinePermissions.REQUIRED) {
-            if (!users.hasEnabledUserGrant(actor, permission)) throw blocked();
-        }
+        if (actor != 1) requireCapturePermissions(actor);
         var release = releases.authorized(releaseId, owner, deviceId, channelId);
+        if (actor == 1 && !"builtin-person-presence".equals(release.release().orchestrationId())) {
+            requireCapturePermissions(actor);
+        }
         var device = devices.getByDeviceId(deviceId);
         var channel = channels.getDtoByDeviceId(deviceId, channelId);
         if (device == null || channel == null || !deviceId.equals(device.getDeviceId())
@@ -64,6 +65,12 @@ class VisionPipelineBindings {
             throw new VisionRuntimeException(VisionStableErrorCode.VISION_PLUGIN_PIN_INVALID);
         }
         return checked;
+    }
+
+    private void requireCapturePermissions(long actor) {
+        for (String permission : VisionPipelinePermissions.REQUIRED) {
+            if (!users.hasEnabledUserGrant(actor, permission)) throw blocked();
+        }
     }
 
     private static VisionRuntimeException blocked() {

@@ -20,16 +20,16 @@ public interface VisionTemplateTaskMapper {
           AND t.owner_type='USER' AND p.orchestration_id='builtin-person-presence'
         """;
     String GRANTED = TASK + """
-        JOIN tb_vision_template_grant g ON g.release_id=p.release_id AND g.device_id=p.device_id
+        LEFT JOIN tb_vision_template_grant g ON g.release_id=p.release_id AND g.device_id=p.device_id
           AND g.channel_id=p.channel_id AND g.user_id=#{actor}
-        JOIN tb_user u ON u.id=g.user_id AND u.status=1
+        JOIN tb_user u ON u.id=#{actor} AND u.status=1
         """;
     String VISIBLE = """
-        WHERE (g.can_review=1 OR (#{use}=1 AND t.owner_id=#{owner} AND g.can_use=1))
+        WHERE (u.id=1 OR g.can_review=1 OR (#{use}=1 AND t.owner_id=#{owner} AND g.can_use=1))
           AND p.release_id IN (
         """ + VisionTemplateMapper.PUBLISHED + ") ";
 
-    @Select("SELECT COUNT(*) " + GRANTED + " WHERE p.task_id=#{task} AND g.can_review=1 AND p.release_id IN ("
+    @Select("SELECT COUNT(*) " + GRANTED + " WHERE p.task_id=#{task} AND (u.id=1 OR g.can_review=1) AND p.release_id IN ("
         + VisionTemplateMapper.PUBLISHED + ")")
     @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
     int canReview(@Param("actor") long actor, @Param("task") String task);
@@ -80,7 +80,8 @@ public interface VisionTemplateTaskMapper {
     @Select("""
         SELECT p.task_id,t.owner_id,p.release_id,p.device_id,p.channel_id,
           p.device_name_snapshot,p.channel_name_snapshot,t.state,x.state AS execution_state,p.runtime_health,
-          g.can_use,g.can_review,s.last_observed_at,s.value_json
+          CASE WHEN u.id=1 THEN 1 ELSE g.can_use END AS can_use,
+          CASE WHEN u.id=1 THEN 1 ELSE g.can_review END AS can_review,s.last_observed_at,s.value_json
         """ + GRANTED + """
         LEFT JOIN tb_biz_task_execution x ON x.task_id=t.task_id AND x.schedule_version=t.schedule_version
         LEFT JOIN tb_vision_pipeline_state s ON s.task_id=p.task_id AND s.node_id='publishEvent'

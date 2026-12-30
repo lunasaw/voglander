@@ -43,12 +43,12 @@ import io.github.lunasaw.voglander.service.sse.SseEventBus;
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class VisionPipelineContractTest extends VisionPipelineContractSupport {
     @Test
-    void administratorPublishesOnceAndManagementIsSeparateFromUse() throws Exception {
+    void administratorPublishesWithUseAndReview() throws Exception {
         expect(get(TEMPLATES), 0, "templates401", "GET", TEMPLATES);
         expect(get(TEMPLATES), 1, "templatesAdminEmpty", "GET", TEMPLATES);
         publish();
-        expect(post(PUBLISH), 1, "publish", "POST", PUBLISH);
-        expect(get(TEMPLATES), 1, "templatesAdmin", "GET", TEMPLATES);
+        expect(post(PUBLISH), 1, "publishAdmin", "POST", PUBLISH);
+        expect(get(TEMPLATES), 1, "templatesAdminFull", "GET", TEMPLATES);
         expect(get(GRANTS, releaseId), 1, "grantsEmpty", "GET", GRANTS);
     }
 
@@ -79,7 +79,44 @@ class VisionPipelineContractTest extends VisionPipelineContractSupport {
     }
 
     @Test
-    void startIsScopedAndReplayedAndControlIsOwnerOnly() throws Exception {
+    void administratorControlsAndReviewsAcrossOwners() throws Exception {
+        setupAssignments();
+        start();
+        expect(get(TASKS), 1, "tasksAdminAccepted", "GET", TASKS);
+        assertTrue(review.canReview(1, taskId));
+        expect(write(TASKS, source("existing")), 1, "start", "POST", TASKS);
+        expect(write(TASKS, source("existing")), 1, "start", "POST", TASKS);
+        control("PAUSE", 1, "control");
+        assertEquals("PAUSED", state());
+        control("RESUME", 1, "control");
+        assertEquals("RUNNING", state());
+        control("STOP", 1, "control");
+        assertEquals("CANCELLING", state());
+        assertEquals("31", db.queryForObject("SELECT owner_id FROM tb_biz_task WHERE task_id=?", String.class, taskId));
+        db.update("UPDATE tb_user SET status=0 WHERE id=1");
+        assertFalse(review.canReview(1, taskId));
+        expect(get(TASKS), 1, "tasks403", "GET", TASKS);
+        control("STOP", 1, "control403");
+    }
+
+    @Test
+    void administratorStartsWithoutAssignmentAndRetainsLiveChecks() throws Exception {
+        setupAssignments();
+        grant("revoke");
+        grant("revokeReview");
+        expect(get(GRANTS, releaseId), 1, "grantsEmpty", "GET", GRANTS);
+        expect(get(CHANNELS, releaseId), 1, "channels", "GET", CHANNELS);
+        var reply = exchange(write(TASKS, source("admin")), 1, 200);
+        taskId = reply.getJSONObject("data").getString("taskId");
+        assertEquals(expected("start", "POST", TASKS), reply);
+        var claim = claim();
+        assertEquals(VisionStateMutationResult.Status.BASELINED, apply(claim, "first", true, 0).status());
+        db.update("UPDATE tb_user SET status=0 WHERE id=1");
+        assertFalse(apply(claim, "last", false, 1).accepted());
+    }
+
+    @Test
+    void ordinaryStartIsScopedAndReplayedAndControlIsOwnerOnly() throws Exception {
         setupAssignments();
         start();
         expect(write(TASKS, source("one")), 31, "start", "POST", TASKS);
@@ -91,7 +128,7 @@ class VisionPipelineContractTest extends VisionPipelineContractSupport {
         expect(get(TASKS).param("pageSize", "101"), 31, "tasks400", "GET", TASKS);
         assertTrue(review.canReview(32, taskId));
         assertFalse(review.canReview(31, taskId));
-        assertFalse(review.canReview(1, taskId));
+        assertTrue(review.canReview(1, taskId));
         assertFalse(review.canReview(32, "vplan_wrong"));
         assertEquals(1, db.queryForObject("SELECT COUNT(*) FROM tb_vision_pipeline_task", Integer.class));
         assertEquals(1, db.queryForObject("SELECT COUNT(*) FROM tb_biz_task_execution WHERE task_id=?", Integer.class, taskId));
@@ -267,6 +304,8 @@ class VisionPipelineContractTest extends VisionPipelineContractSupport {
         assertThrows(IOException.class, () -> images.read(revoked.imageAssetRef(), revoked.grant()));
         assertEquals(3, released.get());
         verify(lease, times(3)).close();
+        var admin = exchange(write(PREVIEW, source(null)), 1, 200).getJSONObject("data");
+        assertEquals(sample.getString("imageBase64"), admin.getString("imageBase64"));
         for (String table : List.of("tb_biz_task", "tb_vision_pipeline_state", "tb_vision_plugin_event", "tb_image_asset")) {
             assertEquals(0, db.queryForObject("SELECT COUNT(*) FROM " + table, Integer.class));
         }

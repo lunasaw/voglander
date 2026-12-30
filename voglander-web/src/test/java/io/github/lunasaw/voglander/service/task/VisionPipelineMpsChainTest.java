@@ -127,7 +127,7 @@ class VisionPipelineMpsChainTest extends VisionMpsFixture {
         assertTrue(rows.getJSONObject(0).getLongValue("observedTime") > rows.getJSONObject(1).getLongValue("observedTime"));
         assertNotEquals(rows.getJSONObject(0).getString("eventId"), rows.getJSONObject(1).getString("eventId"));
         call(operator, "GET", path, null, 403);
-        call(admin, "GET", path, null, 403);
+        assertEquals(page, get(admin, path).getJSONObject("data"));
         String original = null;
         for (int index = 0; index < 2; index++) {
             var event = rows.getJSONObject(index);
@@ -137,6 +137,9 @@ class VisionPipelineMpsChainTest extends VisionMpsFixture {
             assertEquals("READY", event.getString("evidenceStatus"));
             original = path + "/" + event.getString("eventId") + "/original";
             var response = request(reviewer, "GET", original, null);
+            var adminImage = request(admin, "GET", original, null);
+            assertEquals(200, adminImage.statusCode());
+            assertArrayEquals(response.body(), adminImage.body());
             assertEquals(200, response.statusCode());
             assertEquals("image/jpeg", response.headers().firstValue("Content-Type").orElseThrow());
             assertEquals("nosniff", response.headers().firstValue("X-Content-Type-Options").orElseThrow());

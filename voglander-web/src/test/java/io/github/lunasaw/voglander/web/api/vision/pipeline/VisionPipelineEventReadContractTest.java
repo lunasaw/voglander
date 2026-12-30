@@ -99,7 +99,7 @@ class VisionPipelineEventReadContractTest {
         setField(assets, "assetMapper", session.getMapper(ImageAssetMapper.class));
         var events = new VisionPipelineEventReadManager(session.getMapper(VisionPipelineEventReadMapper.class));
         var service = new VisionPipelineEventReadService(events,
-            (actor, task) -> actor == 32 && TASK.equals(task) && granted.get(), new VisionImageAssetReadClient(assets, storage));
+            (actor, task) -> TASK.equals(task) && (actor == 1 || (actor == 32 && granted.get())), new VisionImageAssetReadClient(assets, storage));
         var auth = mock(AuthService.class);
         when(auth.getUserByToken("review")).thenReturn(user(32));
         when(auth.getUserByToken("operate")).thenReturn(user(31));
@@ -195,10 +195,8 @@ class VisionPipelineEventReadContractTest {
         changes();
         expect("events401", get(EVENTS, TASK));
         expect("original401", get(ORIGINAL, TASK, LAST).param("token", "review"));
-        for (String role : List.of("operate", "admin")) {
-            expect("events403", get(EVENTS, TASK).header("Authorization", "Bearer " + role));
-            expect("original403", get(ORIGINAL, TASK, LAST).header("Authorization", "Bearer " + role));
-        }
+        expect("events403", get(EVENTS, TASK).header("Authorization", "Bearer operate"));
+        expect("original403", get(ORIGINAL, TASK, LAST).header("Authorization", "Bearer operate"));
         expect("events403", review(EVENTS, "plan"));
         expect("original403", review(ORIGINAL, "other", LAST));
         expect("original404", review(ORIGINAL, TASK, "img_2"));
@@ -206,7 +204,12 @@ class VisionPipelineEventReadContractTest {
         granted.set(false);
         expect("events403", review(EVENTS, TASK));
         expect("original403", original());
+        expect("events", get(EVENTS, TASK).header("Authorization", "Bearer admin"));
         verifyNoInteractions(storage);
+        var admin = mvc.perform(get(ORIGINAL, TASK, LAST).header("Authorization", "Bearer admin"))
+            .andReturn().getResponse();
+        assertEquals(200, admin.getStatus());
+        assertArrayEquals(jpeg, admin.getContentAsByteArray());
     }
 
     @Test

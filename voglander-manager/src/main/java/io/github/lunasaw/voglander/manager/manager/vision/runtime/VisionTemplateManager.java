@@ -65,9 +65,10 @@ public class VisionTemplateManager {
         var row = new VisionTemplateMapper.Assignment(grant.userId(), grant.deviceId(), grant.channelId(),
             grant.canUse(), grant.canReview());
         // Keep continuous use stable across review-only edits. A restored use always gets a fresh identity.
-        String current = grant.canUse() ? useGrant(grant.userId(), release, grant.deviceId(), grant.channelId()) : null;
+        String current = grant.canUse()
+            ? templates.assignedUseGrant(grant.userId(), release, grant.deviceId(), grant.channelId()) : null;
         if (!grant.canUse() && templates.removeUse(release, row) == 1) {
-            cancelRevokedTask(administrator, release, grant);
+            if (grant.userId() != 1) cancelRevokedTask(administrator, release, grant);
         } else {
             templates.remove(release, row);
         }

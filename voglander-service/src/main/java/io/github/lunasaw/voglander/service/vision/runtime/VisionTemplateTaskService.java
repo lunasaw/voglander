@@ -33,14 +33,14 @@ public class VisionTemplateTaskService {
         String owner = Long.toString(actor);
         var replay = records.replay(actor, digest);
         if (replay != null) {
-            if (!owner.equals(replay.owner()) || !release.equals(replay.release())
+            if ((actor != 1 && !owner.equals(replay.owner())) || !release.equals(replay.release())
                 || !device.equals(replay.device()) || !channel.equals(replay.channel())) {
                 throw VisionTemplateService.conflict();
             }
             return replay.taskId();
         }
         var active = records.active(release, device, channel);
-        if (active != null && !owner.equals(active.owner())) throw VisionTemplateService.conflict();
+        if (active != null && actor != 1 && !owner.equals(active.owner())) throw VisionTemplateService.conflict();
         String taskId;
         if (active == null) {
             access.requireOnline(device, channel);
@@ -57,14 +57,18 @@ public class VisionTemplateTaskService {
     public String control(long actor, String taskId, Action action) {
         if (!templates.lock()) throw VisionTemplateService.denied();
         var task = records.task(taskId);
-        if (task == null || !task.taskId().equals(taskId) || !Long.toString(actor).equals(task.owner())) {
-            throw VisionTemplateService.denied();
+        if (task == null || !task.taskId().equals(taskId)) throw VisionTemplateService.denied();
+        if (actor == 1) {
+            access.requireEnabled(actor);
+            if (!task.release().equals(templates.published())) throw VisionTemplateService.denied();
+        } else {
+            if (!Long.toString(actor).equals(task.owner())) throw VisionTemplateService.denied();
+            access.requireUse(actor, task.release(), task.device(), task.channel());
         }
-        access.requireUse(actor, task.release(), task.device(), task.channel());
         var command = new BizTaskCommandDTO();
         command.setTaskId(taskId);
         command.setActorType("USER");
-        command.setActorId(task.owner());
+        command.setActorId(Long.toString(actor));
         command.setExpectedVersion(task.version());
         command.setCommand(action.name());
         switch (action) {
