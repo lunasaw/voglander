@@ -32,6 +32,11 @@ class SipSdk(unittest.TestCase):
         self.pom = self.root / 'pom.xml'
         self.pom.write_text('<project><version>1.8.14</version></project>')
 
+    def test_release_does_not_prepare_sources(self):
+        with patch('prepare_sip.subprocess.run') as run:
+            prepare_sip.prepare_ci(self.local, self.root, '1.8.15')
+            run.assert_not_called()
+
     def test_pinned_build_and_isolated_repository(self):
         self.assertRegex(prepare_sip.REVISION, r'^[0-9a-f]{40}$')
         with patch('prepare_sip.subprocess.run') as run, \

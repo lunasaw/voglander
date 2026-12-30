@@ -48,6 +48,7 @@ JAVA = re.compile(r'(?:voglander-(?:web|common|manager|service|repository|integr
 ASSET = re.compile(r'scripts/backend-regression/(?:Dockerfile|[\w./-]+\.(?:py|sh|cjs|mjs|js|xml|csv|json|java))')
 REVIEWED_ASSETS = frozenset((
     'generate-coverage-report.sh',
+    'pom.xml', 'scripts/gb-local.py', 'scripts/build-gb-local.sh', 'scripts/test_gb_local.py',
     'deploy/single-site/Dockerfile',
     'deploy/single-site/zlm.ini',
     'deploy/single-site/zlm-entrypoint.sh',
@@ -88,6 +89,23 @@ def strings(values):
 def regular(name):
     path = Path(name)
     return path.is_file() and path.resolve() == Path.cwd() / path
+
+
+def sip_version_only(base, head):
+    """Allow exactly two matching release changes, no other byte of the root POM."""
+    if not git('ls-tree', base, '--', 'pom.xml') or not git('ls-tree', head, '--', 'pom.xml'):
+        return False
+    before, after = (git('show', rev + ':pom.xml') for rev in (base, head))
+    sdk = r'<gb28181-proxy\.version>([0-9]+\.[0-9]+\.[0-9]+)</gb28181-proxy\.version>'
+    old, new = re.findall(sdk, before), re.findall(sdk, after)
+    if len(old) != 1 or len(new) != 1 or old == new:
+        return False
+    for key in ('gb28181-proxy.version', 'sip-gateway.version'):
+        tag = f'<{key}>{old[0]}</{key}>'
+        if before.count(tag) != 1:
+            return False
+        before = before.replace(tag, f'<{key}>{new[0]}</{key}>')
+    return before == after
 
 
 def check_reviewed_text(revision, path):
@@ -211,6 +229,8 @@ def plan(event, base, head):
         require(not manifests, 'broad change cannot use a focused manifest')
         return 'full', {}
     require(supported, 'unmapped small change: add a reviewed selector and related tests before running CI')
+    if 'pom.xml' in reviewed:
+        require(sip_version_only(base, head), 'unmapped root POM change beyond matching SIP release versions')
     if reviewed:
         # With renames off, each raw -z entry is a header and a path. M alone includes chmod.
         records = git('diff', '--no-renames', '--diff-filter=M', '--raw', '-z',

@@ -348,6 +348,28 @@ class Selection(Isolated):
         self.request = dict(files=[*paths, SUITE], reason='check assets', assets=['Case.test_config'])
         write(MANIFEST, json.dumps(self.request))
 
+    def test_only_matching_sip_release_properties_can_change_in_root_pom(self):
+        pom = ('<project><properties><gb28181-proxy.version>1.8.14</gb28181-proxy.version>'
+               '<sip-gateway.version>1.8.14</sip-gateway.version></properties></project>')
+        tools = ['scripts/build-gb-local.sh', 'scripts/gb-local.py', 'scripts/test_gb_local.py']
+        self.edit_assets('pom.xml', *tools)
+        write('pom.xml', pom)
+        self.base = self.commit()
+        write(SUITE, 'new sip checks\n')
+        for path in tools:
+            write(path, 'use published sdk\n')
+        bumped = pom.replace('1.8.14', '1.8.15')
+        write('pom.xml', bumped)
+        write(MANIFEST, json.dumps(self.request | dict(reason='verify SDK upgrade')))
+        head = self.commit()
+        for event in ('pull_request', 'push'):
+            self.assertEqual(scope.plan(event, self.base, head), ('assets', {'assets:42': ['Case.test_config']}))
+        for bad in (bumped + ' ', bumped.replace('1.8.15', '1.8.16', 1),
+                    bumped.replace('1.8.15', '1.8.15-SNAPSHOT'), bumped.replace('project', 'other')):
+            write('pom.xml', bad)
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, 'unmapped'):
+                scope.plan('push', self.base, self.commit())
+
     def test_only_the_existing_single_site_build_can_select_offline_checks(self):
         self.edit_assets('deploy/single-site/Dockerfile')
         head = self.commit()

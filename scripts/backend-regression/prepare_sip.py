@@ -33,11 +33,18 @@ def install(source, local):
         '-pl', ','.join(MODULES), '-am', 'install')
 
 
+def prepare_ci(local, runner, version):
+    # Build the old SDK only until the separate POM change reaches dev.
+    if version == '1.8.14':
+        with tempfile.TemporaryDirectory(dir=runner) as work:
+            install(Path(work), local)
+
+
 if __name__ == '__main__':
     runner = Path(os.environ['RUNNER_TEMP']).resolve(strict=True)
     local = runner / 'voglander-maven'
-    with tempfile.TemporaryDirectory(dir=runner) as work:
-        install(Path(work), local)
+    version = ElementTree.parse('pom.xml').findtext('{*}properties/{*}gb28181-proxy.version')
+    prepare_ci(local, runner, version)
     with open(os.environ['GITHUB_ENV'], 'a') as output:
         print('MAVEN_OPTS=' + os.environ.get('MAVEN_OPTS', '') + ' -Dmaven.repo.local=' + str(local),
               file=output)
