@@ -1344,6 +1344,48 @@
       "module" : "voglander-web",
       "signature" : "public io.github.lunasaw.voglander.common.domain.AjaxResult<java.lang.Object> io.github.lunasaw.voglander.web.api.vision.VisionController.searchStatus(java.lang.String,java.lang.String,java.lang.String)"
     },
+    "GET /api/v1/vision/pipeline-tasks" : {
+      "controller" : "io.github.lunasaw.voglander.web.api.vision.pipeline.VisionTemplateTaskController",
+      "inferredAjaxData" : false,
+      "method" : "list",
+      "module" : "voglander-web",
+      "signature" : "public org.springframework.http.ResponseEntity<io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.web.api.vision.pipeline.VisionTemplateTaskController$TaskListVO>> io.github.lunasaw.voglander.web.api.vision.pipeline.VisionTemplateTaskController.list(java.lang.String,int,int)"
+    },
+    "GET /api/v1/vision/pipeline-tasks/{taskId}/events" : {
+      "controller" : "io.github.lunasaw.voglander.web.api.vision.pipeline.VisionPipelineEventReadController",
+      "inferredAjaxData" : false,
+      "method" : "list",
+      "module" : "voglander-web",
+      "signature" : "public org.springframework.http.ResponseEntity<io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.web.api.vision.pipeline.VisionPipelineEventReadController$EventListVO>> io.github.lunasaw.voglander.web.api.vision.pipeline.VisionPipelineEventReadController.list(java.lang.String,java.lang.String,int,int)"
+    },
+    "GET /api/v1/vision/pipeline-tasks/{taskId}/events/{eventId}/original" : {
+      "controller" : "io.github.lunasaw.voglander.web.api.vision.pipeline.VisionPipelineEventReadController",
+      "inferredAjaxData" : false,
+      "method" : "original",
+      "module" : "voglander-web",
+      "signature" : "public org.springframework.http.ResponseEntity<byte[]> io.github.lunasaw.voglander.web.api.vision.pipeline.VisionPipelineEventReadController.original(java.lang.String,java.lang.String,java.lang.String,jakarta.servlet.http.HttpServletResponse) throws java.io.IOException"
+    },
+    "GET /api/v1/vision/pipeline-templates" : {
+      "controller" : "io.github.lunasaw.voglander.web.api.vision.pipeline.VisionTemplateController",
+      "inferredAjaxData" : false,
+      "method" : "list",
+      "module" : "voglander-web",
+      "signature" : "public org.springframework.http.ResponseEntity<io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.web.api.vision.pipeline.VisionTemplateController$CatalogVO>> io.github.lunasaw.voglander.web.api.vision.pipeline.VisionTemplateController.list(java.lang.String)"
+    },
+    "GET /api/v1/vision/pipeline-templates/{releaseId}/channels" : {
+      "controller" : "io.github.lunasaw.voglander.web.api.vision.pipeline.VisionTemplateController",
+      "inferredAjaxData" : false,
+      "method" : "channels",
+      "module" : "voglander-web",
+      "signature" : "public org.springframework.http.ResponseEntity<io.github.lunasaw.voglander.common.domain.AjaxResult<java.util.List<io.github.lunasaw.voglander.web.api.vision.pipeline.VisionTemplateController$ChannelVO>>> io.github.lunasaw.voglander.web.api.vision.pipeline.VisionTemplateController.channels(java.lang.String,java.lang.String)"
+    },
+    "GET /api/v1/vision/pipeline-templates/{releaseId}/grants" : {
+      "controller" : "io.github.lunasaw.voglander.web.api.vision.pipeline.VisionTemplateController",
+      "inferredAjaxData" : false,
+      "method" : "grants",
+      "module" : "voglander-web",
+      "signature" : "public org.springframework.http.ResponseEntity<io.github.lunasaw.voglander.common.domain.AjaxResult<java.util.List<io.github.lunasaw.voglander.web.api.vision.pipeline.VisionTemplateController$GrantVO>>> io.github.lunasaw.voglander.web.api.vision.pipeline.VisionTemplateController.grants(java.lang.String,java.lang.String)"
+    },
     "GET /api/v1/vision/plugin-imports/{ticket}" : {
       "controller" : "io.github.lunasaw.voglander.web.api.vision.plugin.intake.VisionPluginIntakeController",
       "inferredAjaxData" : false,
@@ -2709,6 +2751,41 @@
       "module" : "voglander-web",
       "signature" : "public io.github.lunasaw.voglander.common.domain.AjaxResult<java.lang.Object> io.github.lunasaw.voglander.web.api.vision.VisionController.search(java.lang.String,java.lang.String,io.github.lunasaw.voglander.web.api.vision.VisionController$Search)"
     },
+    "POST /api/v1/vision/pipeline-tasks" : {
+      "controller" : "io.github.lunasaw.voglander.web.api.vision.pipeline.VisionTemplateTaskController",
+      "inferredAjaxData" : false,
+      "method" : "start",
+      "module" : "voglander-web",
+      "signature" : "public org.springframework.http.ResponseEntity<io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.web.api.vision.pipeline.VisionTemplateTaskController$TaskIdVO>> io.github.lunasaw.voglander.web.api.vision.pipeline.VisionTemplateTaskController.start(java.lang.String,byte[])"
+    },
+    "POST /api/v1/vision/pipeline-tasks/preview" : {
+      "controller" : "io.github.lunasaw.voglander.web.api.vision.pipeline.VisionTemplateTaskController",
+      "inferredAjaxData" : false,
+      "method" : "preview",
+      "module" : "voglander-web",
+      "signature" : "public org.springframework.http.ResponseEntity<io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.web.api.vision.pipeline.VisionTemplateTaskController$PreviewVO>> io.github.lunasaw.voglander.web.api.vision.pipeline.VisionTemplateTaskController.preview(java.lang.String,byte[])"
+    },
+    "POST /api/v1/vision/pipeline-tasks/{taskId}/control" : {
+      "controller" : "io.github.lunasaw.voglander.web.api.vision.pipeline.VisionTemplateTaskController",
+      "inferredAjaxData" : false,
+      "method" : "control",
+      "module" : "voglander-web",
+      "signature" : "public org.springframework.http.ResponseEntity<io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.web.api.vision.pipeline.VisionTemplateTaskController$TaskIdVO>> io.github.lunasaw.voglander.web.api.vision.pipeline.VisionTemplateTaskController.control(java.lang.String,java.lang.String,byte[])"
+    },
+    "POST /api/v1/vision/pipeline-templates/publish" : {
+      "controller" : "io.github.lunasaw.voglander.web.api.vision.pipeline.VisionTemplateController",
+      "inferredAjaxData" : false,
+      "method" : "publish",
+      "module" : "voglander-web",
+      "signature" : "public org.springframework.http.ResponseEntity<io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.web.api.vision.pipeline.VisionTemplateController$TemplateVO>> io.github.lunasaw.voglander.web.api.vision.pipeline.VisionTemplateController.publish(java.lang.String,byte[])"
+    },
+    "POST /api/v1/vision/pipeline-templates/{releaseId}/grants" : {
+      "controller" : "io.github.lunasaw.voglander.web.api.vision.pipeline.VisionTemplateController",
+      "inferredAjaxData" : false,
+      "method" : "assign",
+      "module" : "voglander-web",
+      "signature" : "public org.springframework.http.ResponseEntity<io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.web.api.vision.pipeline.VisionTemplateController$GrantVO>> io.github.lunasaw.voglander.web.api.vision.pipeline.VisionTemplateController.assign(java.lang.String,java.lang.String,byte[])"
+    },
     "POST /api/v1/vision/plugin-imports" : {
       "controller" : "io.github.lunasaw.voglander.web.api.vision.plugin.intake.VisionPluginIntakeController",
       "inferredAjaxData" : false,
@@ -3466,6 +3543,12 @@
       "provision" : [ "SERVICE_UNAVAILABLE" ],
       "rounds" : [ "BAD_REQUEST", "possible status 200" ]
     },
+    "io.github.lunasaw.voglander.web.api.vision.pipeline.VisionPipelineEventReadController" : {
+      "error" : [ "ResponseEntity.status" ],
+      "list" : [ "AuthenticatedUserResolver.resolveBearer", "ResponseEntity.ok" ],
+      "original" : [ "AuthenticatedUserResolver.resolveBearer", "HttpServletResponse.setCharacterEncoding", "ResponseEntity.ok" ],
+      "reject" : [ "IMAGE_ASSET_GONE", "IMAGE_ASSET_NOT_FOUND", "IMAGE_ASSET_STATE_CONFLICT", "IMAGE_PERMISSION_DENIED", "LOGIN_REQUIRED", "PARAM_ERROR", "TOKEN_EXPIRED", "TOKEN_INVALID", "possible status 400", "possible status 401", "possible status 403", "possible status 404", "possible status 409", "possible status 410", "possible status 503" ]
+    },
     "io.github.lunasaw.voglander.web.api.vision.plugin.VisionPluginManagementCapabilityController" : {
       "capabilities" : [ "ResponseEntity.ok", "ResponseEntity.status", "possible status 403" ]
     },
@@ -3538,7 +3621,7 @@
       "handleServiceException" : [ "/api/v1/stream/events", "LOGIN_REQUIRED", "ResponseEntity.ok", "ResponseEntity.status", "TOKEN_EXPIRED", "TOKEN_INVALID", "UNAUTHORIZED" ]
     },
     "io.github.lunasaw.voglander.web.interceptor.JwtAuthInterceptor" : {
-      "<clinit>" : [ "/system/role(?:/list|/[0-9]+)?", "System:Role:Create", "System:Role:Delete", "System:Role:Edit" ],
+      "<clinit>" : [ "/api/v1/vision/pipeline-(?:tasks|templates)(?:/.*)?", "/system/role(?:/list|/[0-9]+)?", "System:Role:Create", "System:Role:Delete", "System:Role:Edit" ],
       "extractToken" : [ "Authorization" ],
       "preHandle" : [ "/api/v1/events", "/api/v1/events/", "/api/v1/media-orchestration/", "/api/v1/onvif", "/api/v1/onvif/", "/api/v1/proxy-playback/", "AuthService.getUserByToken", "AuthService.hasActiveRolePermission", "Authorization", "Device:Device:Query", "HttpServletResponse.getWriter", "HttpServletResponse.setContentType", "HttpServletResponse.setHeader", "HttpServletResponse.setStatus", "Media:Onvif:List", "Media:Onvif:Operate", "Media:StreamProxy:Play", "possible status 401", "possible status 403" ],
       "requiredPermission" : [ "/api/v1/cloud-recordings/", "/api/v1/device-cmd/guard", "/api/v1/live/", "/api/v1/media-node-capabilities/", "/api/v1/monitoring/", "/api/v1/playback/", "/api/v1/proxy-playback/", "/api/v1/ptz/preset", "Device:Cmd:Alarm", "Device:Cmd:Live", "Device:Cmd:Ptz", "Media:Node:List", "Media:StreamProxy:Edit" ]
@@ -9193,6 +9276,255 @@
         "envelope" : {
           "code" : "int",
           "data" : "dynamic",
+          "msg" : "string"
+        }
+      }
+    },
+    "GET /api/v1/vision/pipeline-tasks" : {
+      "consumes" : "[]",
+      "controllerAnnotations" : {
+        "org.springframework.boot.autoconfigure.condition.ConditionalOnProperty" : {
+          "havingValue" : "true",
+          "name" : [ "voglander.vision-runtime.enabled" ]
+        }
+      },
+      "errors" : { },
+      "headers" : "[]",
+      "methodAnnotations" : { },
+      "parameters" : {
+        "RequestHeader Authorization" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "RequestParam pageNum" : {
+          "annotations" : { },
+          "default" : "1",
+          "required" : false,
+          "type" : "int"
+        },
+        "RequestParam pageSize" : {
+          "annotations" : { },
+          "default" : "20",
+          "required" : false,
+          "type" : "int"
+        }
+      },
+      "params" : "[]",
+      "produces" : "[]",
+      "response" : {
+        "envelope" : {
+          "code" : "int",
+          "data" : {
+            "ref" : "656ae6e4c77c8b16d69b1f1d82fd2245edfbd12cb784a3eb76138e0cedd26f3e"
+          },
+          "msg" : "string"
+        }
+      }
+    },
+    "GET /api/v1/vision/pipeline-tasks/{taskId}/events" : {
+      "consumes" : "[]",
+      "controllerAnnotations" : {
+        "org.springframework.boot.autoconfigure.condition.ConditionalOnProperty" : {
+          "havingValue" : "true",
+          "name" : [ "voglander.vision-runtime.enabled" ]
+        }
+      },
+      "errors" : {
+        "[java.lang.Exception][]" : {
+          "annotations" : { },
+          "produces" : [ ],
+          "response" : {
+            "envelope" : {
+              "code" : "int",
+              "data" : "java.lang.Void",
+              "msg" : "string"
+            }
+          }
+        }
+      },
+      "headers" : "[]",
+      "methodAnnotations" : { },
+      "parameters" : {
+        "PathVariable taskId" : {
+          "annotations" : { },
+          "required" : true,
+          "type" : "java.lang.String"
+        },
+        "RequestHeader Authorization" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "RequestParam pageNum" : {
+          "annotations" : { },
+          "default" : "1",
+          "required" : false,
+          "type" : "int"
+        },
+        "RequestParam pageSize" : {
+          "annotations" : { },
+          "default" : "20",
+          "required" : false,
+          "type" : "int"
+        }
+      },
+      "params" : "[]",
+      "produces" : "[]",
+      "response" : {
+        "envelope" : {
+          "code" : "int",
+          "data" : {
+            "ref" : "69e96678a1a069ff84aed3c540c0dfbc3461fd17087bf27efcc68324d336cdec"
+          },
+          "msg" : "string"
+        }
+      }
+    },
+    "GET /api/v1/vision/pipeline-tasks/{taskId}/events/{eventId}/original" : {
+      "consumes" : "[]",
+      "controllerAnnotations" : {
+        "org.springframework.boot.autoconfigure.condition.ConditionalOnProperty" : {
+          "havingValue" : "true",
+          "name" : [ "voglander.vision-runtime.enabled" ]
+        }
+      },
+      "errors" : {
+        "[java.lang.Exception][]" : {
+          "annotations" : { },
+          "produces" : [ ],
+          "response" : {
+            "envelope" : {
+              "code" : "int",
+              "data" : "java.lang.Void",
+              "msg" : "string"
+            }
+          }
+        }
+      },
+      "headers" : "[]",
+      "methodAnnotations" : { },
+      "parameters" : {
+        "PathVariable eventId" : {
+          "annotations" : { },
+          "required" : true,
+          "type" : "java.lang.String"
+        },
+        "PathVariable taskId" : {
+          "annotations" : { },
+          "required" : true,
+          "type" : "java.lang.String"
+        },
+        "RequestHeader Authorization" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        }
+      },
+      "params" : "[]",
+      "produces" : "[]",
+      "response" : "binary"
+    },
+    "GET /api/v1/vision/pipeline-templates" : {
+      "consumes" : "[]",
+      "controllerAnnotations" : {
+        "org.springframework.boot.autoconfigure.condition.ConditionalOnProperty" : {
+          "havingValue" : "true",
+          "name" : [ "voglander.vision-runtime.enabled" ]
+        }
+      },
+      "errors" : { },
+      "headers" : "[]",
+      "methodAnnotations" : { },
+      "parameters" : {
+        "RequestHeader Authorization" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        }
+      },
+      "params" : "[]",
+      "produces" : "[]",
+      "response" : {
+        "envelope" : {
+          "code" : "int",
+          "data" : {
+            "ref" : "d5f42b6d2a8e9b51d0a75767064b76a6d6187c0396397ebebffecf14ee245029"
+          },
+          "msg" : "string"
+        }
+      }
+    },
+    "GET /api/v1/vision/pipeline-templates/{releaseId}/channels" : {
+      "consumes" : "[]",
+      "controllerAnnotations" : {
+        "org.springframework.boot.autoconfigure.condition.ConditionalOnProperty" : {
+          "havingValue" : "true",
+          "name" : [ "voglander.vision-runtime.enabled" ]
+        }
+      },
+      "errors" : { },
+      "headers" : "[]",
+      "methodAnnotations" : { },
+      "parameters" : {
+        "PathVariable releaseId" : {
+          "annotations" : { },
+          "required" : true,
+          "type" : "java.lang.String"
+        },
+        "RequestHeader Authorization" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        }
+      },
+      "params" : "[]",
+      "produces" : "[]",
+      "response" : {
+        "envelope" : {
+          "code" : "int",
+          "data" : {
+            "items" : {
+              "ref" : "4621dd55a73971d6731937e3b00404f285638a12e243382ed710c4967edb21cf"
+            }
+          },
+          "msg" : "string"
+        }
+      }
+    },
+    "GET /api/v1/vision/pipeline-templates/{releaseId}/grants" : {
+      "consumes" : "[]",
+      "controllerAnnotations" : {
+        "org.springframework.boot.autoconfigure.condition.ConditionalOnProperty" : {
+          "havingValue" : "true",
+          "name" : [ "voglander.vision-runtime.enabled" ]
+        }
+      },
+      "errors" : { },
+      "headers" : "[]",
+      "methodAnnotations" : { },
+      "parameters" : {
+        "PathVariable releaseId" : {
+          "annotations" : { },
+          "required" : true,
+          "type" : "java.lang.String"
+        },
+        "RequestHeader Authorization" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        }
+      },
+      "params" : "[]",
+      "produces" : "[]",
+      "response" : {
+        "envelope" : {
+          "code" : "int",
+          "data" : {
+            "items" : {
+              "ref" : "fb6d2bca099395764bf9f7f982661010fea83b09e099c2b52d368066ec0424bf"
+            }
+          },
           "msg" : "string"
         }
       }
@@ -16431,6 +16763,191 @@
         }
       }
     },
+    "POST /api/v1/vision/pipeline-tasks" : {
+      "consumes" : "[]",
+      "controllerAnnotations" : {
+        "org.springframework.boot.autoconfigure.condition.ConditionalOnProperty" : {
+          "havingValue" : "true",
+          "name" : [ "voglander.vision-runtime.enabled" ]
+        }
+      },
+      "errors" : { },
+      "headers" : "[]",
+      "methodAnnotations" : { },
+      "parameters" : {
+        "RequestBody" : {
+          "annotations" : { },
+          "required" : true,
+          "type" : "binary"
+        },
+        "RequestHeader Authorization" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        }
+      },
+      "params" : "[]",
+      "produces" : "[]",
+      "response" : {
+        "envelope" : {
+          "code" : "int",
+          "data" : {
+            "ref" : "bc45ed3cebe7125c6ca718fefda49b31de163cbeefa0d4867efb4e59846673fc"
+          },
+          "msg" : "string"
+        }
+      }
+    },
+    "POST /api/v1/vision/pipeline-tasks/preview" : {
+      "consumes" : "[]",
+      "controllerAnnotations" : {
+        "org.springframework.boot.autoconfigure.condition.ConditionalOnProperty" : {
+          "havingValue" : "true",
+          "name" : [ "voglander.vision-runtime.enabled" ]
+        }
+      },
+      "errors" : { },
+      "headers" : "[]",
+      "methodAnnotations" : { },
+      "parameters" : {
+        "RequestBody" : {
+          "annotations" : { },
+          "required" : true,
+          "type" : "binary"
+        },
+        "RequestHeader Authorization" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        }
+      },
+      "params" : "[]",
+      "produces" : "[]",
+      "response" : {
+        "envelope" : {
+          "code" : "int",
+          "data" : {
+            "ref" : "eaafedd8cb1d9ee5f59e444b2872702e54798a6f5ca05ce4da5999b670f85942"
+          },
+          "msg" : "string"
+        }
+      }
+    },
+    "POST /api/v1/vision/pipeline-tasks/{taskId}/control" : {
+      "consumes" : "[]",
+      "controllerAnnotations" : {
+        "org.springframework.boot.autoconfigure.condition.ConditionalOnProperty" : {
+          "havingValue" : "true",
+          "name" : [ "voglander.vision-runtime.enabled" ]
+        }
+      },
+      "errors" : { },
+      "headers" : "[]",
+      "methodAnnotations" : { },
+      "parameters" : {
+        "PathVariable taskId" : {
+          "annotations" : { },
+          "required" : true,
+          "type" : "java.lang.String"
+        },
+        "RequestBody" : {
+          "annotations" : { },
+          "required" : true,
+          "type" : "binary"
+        },
+        "RequestHeader Authorization" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        }
+      },
+      "params" : "[]",
+      "produces" : "[]",
+      "response" : {
+        "envelope" : {
+          "code" : "int",
+          "data" : {
+            "ref" : "bc45ed3cebe7125c6ca718fefda49b31de163cbeefa0d4867efb4e59846673fc"
+          },
+          "msg" : "string"
+        }
+      }
+    },
+    "POST /api/v1/vision/pipeline-templates/publish" : {
+      "consumes" : "[]",
+      "controllerAnnotations" : {
+        "org.springframework.boot.autoconfigure.condition.ConditionalOnProperty" : {
+          "havingValue" : "true",
+          "name" : [ "voglander.vision-runtime.enabled" ]
+        }
+      },
+      "errors" : { },
+      "headers" : "[]",
+      "methodAnnotations" : { },
+      "parameters" : {
+        "RequestBody" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "binary"
+        },
+        "RequestHeader Authorization" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        }
+      },
+      "params" : "[]",
+      "produces" : "[]",
+      "response" : {
+        "envelope" : {
+          "code" : "int",
+          "data" : {
+            "ref" : "22b22aa3e7dedf8aa89172534e07fd04e9d6847cf58616883f70d75f7c909db4"
+          },
+          "msg" : "string"
+        }
+      }
+    },
+    "POST /api/v1/vision/pipeline-templates/{releaseId}/grants" : {
+      "consumes" : "[]",
+      "controllerAnnotations" : {
+        "org.springframework.boot.autoconfigure.condition.ConditionalOnProperty" : {
+          "havingValue" : "true",
+          "name" : [ "voglander.vision-runtime.enabled" ]
+        }
+      },
+      "errors" : { },
+      "headers" : "[]",
+      "methodAnnotations" : { },
+      "parameters" : {
+        "PathVariable releaseId" : {
+          "annotations" : { },
+          "required" : true,
+          "type" : "java.lang.String"
+        },
+        "RequestBody" : {
+          "annotations" : { },
+          "required" : true,
+          "type" : "binary"
+        },
+        "RequestHeader Authorization" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        }
+      },
+      "params" : "[]",
+      "produces" : "[]",
+      "response" : {
+        "envelope" : {
+          "code" : "int",
+          "data" : {
+            "ref" : "fb6d2bca099395764bf9f7f982661010fea83b09e099c2b52d368066ec0424bf"
+          },
+          "msg" : "string"
+        }
+      }
+    },
     "POST /api/v1/vision/plugin-imports" : {
       "consumes" : "[application/zip]",
       "controllerAnnotations" : {
@@ -20225,6 +20742,36 @@
         }
       }
     },
+    "22b22aa3e7dedf8aa89172534e07fd04e9d6847cf58616883f70d75f7c909db4" : {
+      "annotations" : { },
+      "fields" : {
+        "canReview" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "boolean"
+        },
+        "canUse" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "boolean"
+        },
+        "intervalSeconds" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "int"
+        },
+        "releaseId" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "templateName" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        }
+      }
+    },
     "22c7769d6a56060a6d5f2cc15a8b2b5d0291afb2a667a5b1d23c2ccbc290223c" : {
       "annotations" : { },
       "fields" : {
@@ -20543,6 +21090,41 @@
               "UNKNOWN" : { }
             }
           }
+        }
+      }
+    },
+    "28fea5f034feb2272fac78daa6e9e52df593c5dc88e51564f537f9e1654398f3" : {
+      "annotations" : { },
+      "fields" : {
+        "afterHasPerson" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "boolean"
+        },
+        "beforeHasPerson" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "boolean"
+        },
+        "eventId" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "evidenceStatus" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "observedTime" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
+        },
+        "taskId" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
         }
       }
     },
@@ -21725,6 +22307,36 @@
           "annotations" : { },
           "required" : false,
           "type" : "java.lang.Long"
+        }
+      }
+    },
+    "4621dd55a73971d6731937e3b00404f285638a12e243382ed710c4967edb21cf" : {
+      "annotations" : { },
+      "fields" : {
+        "channelId" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "channelName" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "deviceId" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "deviceName" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "online" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "boolean"
         }
       }
     },
@@ -22927,6 +23539,26 @@
         }
       }
     },
+    "656ae6e4c77c8b16d69b1f1d82fd2245edfbd12cb784a3eb76138e0cedd26f3e" : {
+      "annotations" : { },
+      "fields" : {
+        "items" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "items" : {
+              "keys" : "java.lang.String",
+              "values" : "dynamic"
+            }
+          }
+        },
+        "total" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
+        }
+      }
+    },
     "65fc36f573ad1fc1d7d70d97b18798b1fbd88f82dfd00f444fdf9091f4c4020c" : {
       "annotations" : { },
       "fields" : {
@@ -22984,6 +23616,25 @@
           "annotations" : { },
           "required" : false,
           "type" : "java.lang.String"
+        }
+      }
+    },
+    "69e96678a1a069ff84aed3c540c0dfbc3461fd17087bf27efcc68324d336cdec" : {
+      "annotations" : { },
+      "fields" : {
+        "items" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "items" : {
+              "ref" : "28fea5f034feb2272fac78daa6e9e52df593c5dc88e51564f537f9e1654398f3"
+            }
+          }
+        },
+        "total" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
         }
       }
     },
@@ -27938,6 +28589,25 @@
         }
       }
     },
+    "d5f42b6d2a8e9b51d0a75767064b76a6d6187c0396397ebebffecf14ee245029" : {
+      "annotations" : { },
+      "fields" : {
+        "canManage" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "boolean"
+        },
+        "items" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "items" : {
+              "ref" : "22b22aa3e7dedf8aa89172534e07fd04e9d6847cf58616883f70d75f7c909db4"
+            }
+          }
+        }
+      }
+    },
     "d669a35d2c0b7636c4222e30d723f1dcf108acf9fbc732795938d72caf93362a" : {
       "annotations" : { },
       "fields" : {
@@ -28815,6 +29485,36 @@
           "annotations" : { },
           "required" : false,
           "type" : "java.lang.String"
+        }
+      }
+    },
+    "eaafedd8cb1d9ee5f59e444b2872702e54798a6f5ca05ce4da5999b670f85942" : {
+      "annotations" : { },
+      "fields" : {
+        "confidence" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "double"
+        },
+        "elapsedMs" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
+        },
+        "hasPerson" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "boolean"
+        },
+        "imageBase64" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "observedTime" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
         }
       }
     },
@@ -29833,6 +30533,36 @@
           "type" : "java.lang.Integer"
         },
         "title" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        }
+      }
+    },
+    "fb6d2bca099395764bf9f7f982661010fea83b09e099c2b52d368066ec0424bf" : {
+      "annotations" : { },
+      "fields" : {
+        "canReview" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "boolean"
+        },
+        "canUse" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "boolean"
+        },
+        "channelId" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "deviceId" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "userId" : {
           "annotations" : { },
           "required" : false,
           "type" : "java.lang.String"

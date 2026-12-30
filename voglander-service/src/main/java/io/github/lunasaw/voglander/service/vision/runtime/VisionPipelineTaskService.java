@@ -6,6 +6,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import io.github.lunasaw.voglander.client.domain.task.TaskCreateCommand;
+import io.github.lunasaw.voglander.common.constant.task.TaskConstant;
 import io.github.lunasaw.voglander.manager.manager.vision.runtime.VisionPipelineExecutionManager;
 import io.github.lunasaw.voglander.service.task.BizTaskCreateService;
 import lombok.RequiredArgsConstructor;
@@ -38,8 +39,10 @@ public class VisionPipelineTaskService {
             "source", JSONObject.of("deviceId", binding.device(), "channelId", binding.channel(), "sourceMode", binding.mode()),
             "sampling", JSONObject.of("intervalSeconds", binding.intervalSeconds(), "frameTtlSeconds", binding.frameTtlSeconds(),
                 "maxFrames", request.maxFrames()), "plugin", checked.plugin());
+        String businessKey = "builtin-person-presence".equals(binding.orchestration())
+            ? TaskConstant.VISION_TEMPLATE_KEY : binding.release();
         var command = new TaskCreateCommand(VisionPipelineTaskHandler.TYPE, "人员状态检测", null, "ONCE",
-            null, null, null, payload, 1, binding.release(), "CAMERA", binding.channel(), "USER", owner,
+            null, null, null, payload, 1, businessKey, "CAMERA", binding.channel(), "USER", owner,
             null, idempotencyKey, 3);
         var result = tasks.createResult(command);
         String taskId = result.getAcceptedTask().getTaskId();

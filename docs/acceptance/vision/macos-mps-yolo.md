@@ -24,6 +24,7 @@ export ABSENT_JPEG="$EVIDENCE/coffee.jpg"
 ffmpeg -nostdin -loglevel error -i /path/to/skimage/data/coffee.png -frames:v 1 -q:v 2 "$ABSENT_JPEG"
 "$PYTHON" -B scripts/vision-mps-chain/run.py --model "$MODEL" --device-script "$DEVICE"
 "$PYTHON" -B scripts/vision-mps-chain/run.py --model "$MODEL" --device-script "$DEVICE" --scheduled
+"$PYTHON" -B scripts/vision-mps-chain/run.py --model "$MODEL" --device-script "$DEVICE" --product
 ```
 
 脚本创建私有临时目录，启动专用回环 Redis 和设备进程，使用临时 SQLite、短路径 UDS 和复制的 Python 解释器。私有环境中的 `observe.py` 记录成功推理时的模型、张量和输出信息，仅在故障用例中延迟一次回包。运行结束后关停这些进程，保留 `maven.log`、`surefire.xml`、`chain.db`、`images` 和 `mps.jsonl`。这些材料可能包含现场图片，仅在本机保管。
@@ -57,6 +58,12 @@ ffmpeg -nostdin -loglevel error -i /path/to/skimage/data/coffee.png -frames:v 1 
 若上一轮已提交帧和检查点，却在上报进度前中断，新执行在续租成功后补齐落后的进度。已达到帧数上限时直接完成，执行进度和父任务进度与摘要一致。已完成的帧不会再次截图、推理或发布事件。
 
 SQLite 语句绑定参数后仍可能等待写锁。视觉任务在执行更新时用 SQLite 的当前时间和 JVM 时区偏移再次检查租约。若等到锁时租约已过期，旧执行不得获取围栏、延长租期、更新帧或提交终态。有效租约下发生无关写入仍能正常推进。两种情况由 `VisionPipelineLeaseWaitTest` 和 `TaskProgressWalContentionTest` 以独立写连接复验。
+
+### 单通道发布、执行与复核
+
+第三条命令启动仅监听本机的 HTTP 服务。测试在独立库内准备通道和三个临时账号。管理员发布「人员出现检测」并分别授予使用权和复核权。操作员预览后以同一幂等键提交两次，必须只产生一个持续任务。预览不产生任务或变化事件。复核员可查询任务，不能启动预览或停止他人任务。
+
+通过 HTTP 暂停任务并切换模拟素材，再恢复采样。首次有人只建立基线，随后两次变化分别产生无人、有人事件。停止后复核员仍能查看对应的两张原图。仅有使用权的操作员、未获复核授权的管理员和撤权后的复核员均无法读取证据。测试还检查禁用缓存、真实 JPEG 解码、MPS 权重和预测器，以及撤销使用权后重放原创建请求会被拒绝。
 
 ## 正式运行配置
 

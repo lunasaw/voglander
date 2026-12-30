@@ -6,6 +6,9 @@ import java.io.InputStream;
 import java.security.MessageDigest;
 import java.time.Clock;
 import java.util.HexFormat;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -26,6 +29,7 @@ public final class VisionImageAssetReadClient implements AssetReadClient {
     private final ImageAssetManager assets;
     private final ImageStorageService storage;
     private final Clock clock;
+    private final ConcurrentHashMap<ImageAccessGrant, AssetBytes> previews = new ConcurrentHashMap<>();
 
     @Autowired
     public VisionImageAssetReadClient(ImageAssetManager assets, ImageStorageService storage) {
@@ -36,11 +40,31 @@ public final class VisionImageAssetReadClient implements AssetReadClient {
         this.assets = assets; this.storage = storage; this.clock = clock;
     }
 
+    /** The in-process worker transport receives the same grant object. No preview is registered in storage. */
+    public <T> T withPreview(byte[] jpeg, Function<ImageAccessGrant, T> operation) {
+        var grant = new ImageAccessGrant("vpreview_" + UUID.randomUUID(), "grant_" + UUID.randomUUID(),
+            clock.instant().plusSeconds(60), 1);
+        try {
+            String digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(jpeg));
+            previews.put(grant, new AssetBytes(jpeg, "image/jpeg", digest));
+            return operation.apply(grant);
+        } catch (java.security.NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException("SHA-256 is required", impossible);
+        } finally {
+            previews.remove(grant);
+        }
+    }
+
     @Override
     public AssetBytes read(String imageAssetRef, ImageAccessGrant grant) throws IOException {
         if (imageAssetRef == null || grant == null || !imageAssetRef.equals(grant.imageAssetRef())
             || !grant.isValid(clock)) {
             throw new IOException("image grant is invalid or expired");
+        }
+        if (imageAssetRef.startsWith("vpreview_")) {
+            var preview = previews.get(grant);
+            if (preview == null) throw new java.io.FileNotFoundException("preview expired");
+            return preview;
         }
         ImageAssetDTO asset = assets.getByAssetId(imageAssetRef);
         if (asset == null || !ImageAssetStatusEnum.AVAILABLE.name().equals(asset.getStatus())

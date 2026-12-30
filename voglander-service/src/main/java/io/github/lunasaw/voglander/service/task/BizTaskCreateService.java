@@ -287,7 +287,8 @@ public class BizTaskCreateService {
         BizTaskDTO task = new BizTaskDTO();
         task.setCreateTime(now);
         task.setUpdateTime(now);
-        task.setTaskId(id(TaskConstant.TASK_ID_PREFIX));
+        task.setTaskId(id(TaskConstant.isTemplatePipeline(command.taskType(), command.bizKey())
+            ? TaskConstant.VISION_TEMPLATE_TASK_PREFIX : TaskConstant.TASK_ID_PREFIX));
         task.setTaskType(command.taskType());
         task.setTaskName(command.taskName());
         task.setDescription(command.description());

@@ -17,6 +17,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Component;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerInterceptor;
+import org.springframework.web.servlet.HandlerMapping;
 import org.springframework.web.servlet.mvc.method.RequestMappingInfoHandlerMapping;
 
 import java.util.Map;
@@ -28,6 +29,7 @@ import java.util.regex.Pattern;
 public class JwtAuthInterceptor implements HandlerInterceptor {
 
     private static final Pattern ROLE_OPTIONS_PATH = Pattern.compile("/system/role(?:/list|/[0-9]+)?");
+    private static final Pattern PIPELINE_PATH = Pattern.compile("/api/v1/vision/pipeline-(?:tasks|templates)(?:/.*)?");
     private static final Map<String, String> ROLE_WRITE_PERMISSIONS = Map.of(
         "POST", "System:Role:Create",
         "PUT", "System:Role:Edit",
@@ -63,10 +65,17 @@ public class JwtAuthInterceptor implements HandlerInterceptor {
         boolean export = handler instanceof HandlerMethod method
             && DeviceExportController.class.isAssignableFrom(method.getBeanType());
         String eventPath = path.isEmpty() ? req.getRequestURI() : path;
+        // Use MVC's matched path so a path parameter cannot change the credential policy.
+        Object pattern = req.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
+        String matchedPath = pattern instanceof String route ? route : eventPath;
+        boolean pipeline = matchedPath != null && PIPELINE_PATH.matcher(matchedPath).matches();
+        if (pipeline) {
+            resp.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
+        }
         boolean events = (handler instanceof HandlerMethod method
             && DeviceEventController.class.isAssignableFrom(method.getBeanType()))
             || (eventPath != null && (eventPath.equals("/api/v1/events") || eventPath.startsWith("/api/v1/events/")));
-        String token = role || onvif || orchestration || export || archives || events
+        String token = role || onvif || orchestration || export || archives || events || pipeline
             ? (header != null && header.startsWith("Bearer ") ? header.substring(7) : null)
             : extractToken(req);
         var user = token == null ? null : authService.getUserByToken(token);

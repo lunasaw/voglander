@@ -17,6 +17,8 @@ public class BusinessTaskSseEventListener {
     @EventListener
     public void onCommitted(BusinessTaskSseEvent event) {
         if (event == null || event.getTopic() == null
+            || ("VISION_PIPELINE".equals(event.getTaskType()) && event.getTaskId() != null
+                && event.getTaskId().startsWith(TaskConstant.VISION_TEMPLATE_TASK_PREFIX))
             || TaskConstant.isDomainOnly(event.getTaskType())
             || TaskConstant.isPrivateVisionPluginType(event.getTaskType())) {
             return;

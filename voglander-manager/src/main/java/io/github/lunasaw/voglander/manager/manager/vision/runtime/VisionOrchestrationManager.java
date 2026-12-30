@@ -13,6 +13,7 @@ import io.github.lunasaw.voglander.repository.entity.vision.VisionPluginContract
 import io.github.lunasaw.voglander.repository.mapper.vision.VisionOrchestrationMapper;
 import io.github.lunasaw.voglander.repository.mapper.vision.VisionOrchestrationRevisionMapper;
 import io.github.lunasaw.voglander.repository.mapper.vision.VisionPluginContractMapper;
+import io.github.lunasaw.voglander.repository.mapper.vision.VisionTemplateMapper;
 import lombok.RequiredArgsConstructor;
 
 /** One transaction publishes the immutable plan, contract and revision pointer. */
@@ -23,6 +24,13 @@ public class VisionOrchestrationManager {
     private final VisionOrchestrationMapper orchestrations;
     private final VisionOrchestrationRevisionMapper revisions;
     private final VisionPluginContractMapper contracts;
+    private final VisionTemplateMapper templates;
+
+    public boolean mayUse(Release release, String owner, String device, String channel) {
+        if (!"builtin-person-presence".equals(release.orchestrationId())) return release.owner().equals(owner);
+        return "1".equals(release.owner()) && owner != null && owner.matches("[1-9][0-9]{0,17}")
+            && templates.useGrant(Long.parseLong(owner), release.releaseId(), device, channel) != null;
+    }
 
     public record Contract(String id, String site, String pluginId, String version, String manifestSha256,
                            String ports, String capabilities, String digest) { }
