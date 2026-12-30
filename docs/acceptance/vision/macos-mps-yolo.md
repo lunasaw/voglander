@@ -13,7 +13,7 @@
 
 ## 新 Mac 复现单路人员检测
 
-准备并列的 `voglander/` 和 `device-simulator/` 两份 dev 源码以及上面的工具。使用原生 arm64 终端。以下命令用 uv 准备 Python，首次需能下载依赖。无需复制旧机器的 Python 虚拟环境、站点库、密钥、视频目录或 SIP 配置。
+准备并列的 `voglander/` 和 `device-simulator/` 两份 dev 源码以及上面的工具。使用 macOS 26 或更新版本和原生 arm64 终端。以下命令用 uv 准备 Python，首次需能下载依赖。无需复制旧机器的 Python 虚拟环境、站点库、密钥、视频目录或 SIP 配置。
 
 **一次性准备**　在后端仓库根目录执行。后端验收脚本使用 Maven 离线模式，先用一条指定方法的契约测试准备构建依赖。若 Maven 使用镜像或独立缓存，准备与运行要使用同一个本地仓库。
 
@@ -25,13 +25,19 @@ export PATH="$JAVA_HOME/bin:$PATH"
 test "$(uname -m)" = arm64
 for cmd in mvn redis-server ffmpeg uv; do command -v "$cmd"; done
 ffmpeg -hide_banner -encoders 2>/dev/null | grep -w libx264
-uv run --no-project --python 3.11.16 python -B scripts/backend-regression/vision_mac.py --prepare-model
+umask 077
+VENV="$HOME/.voglander/vision-mps-check"
+test -x "$VENV/bin/python" || uv venv --python 3.11.16 "$VENV"
+uv pip install --python "$VENV/bin/python" -r scripts/backend-regression/vision_mac.py
+"$VENV/bin/python" -B scripts/backend-regression/vision_mac.py --prepare-model
 (cd ../device-simulator && mvn -B -Dmaven.compiler.release=17 -DskipTests package)
 mvn -B -pl voglander-web -am -Dmaven.compiler.release=17 \
   -Dtest=VisionPipelineContractTest#administratorPublishesOnceAndManagementIsSeparateFromUse \
   -Dsurefire.failIfNoSpecifiedTests=false test
 )
 ```
+
+自动验收使用 `~/.voglander/vision-mps-check` 中的独立 Python 环境，按互动演示脚本锁定的版本安装依赖。worker 从解释器的 `site-packages` 读取 Torch，临时的 `uv run --with` 依赖可能对子进程不可见。使用三仓互动演示时无需另建此环境。
 
 **每次复现**　在后端根目录执行。不要先启动常驻模拟器或后端来给这条命令提供数据。脚本使用自己的临时实例，不接管 `19090`、`19666`、`19818` 或 `6379`。
 
@@ -41,11 +47,9 @@ mvn -B -pl voglander-web -am -Dmaven.compiler.release=17 \
   export JAVA_HOME="$(/usr/libexec/java_home -v 17)"
   export PATH="$JAVA_HOME/bin:$PATH"
   unset PERSON_JPEG ABSENT_JPEG
-  MODEL=$(uv run --no-project --python 3.11.16 python -B scripts/backend-regression/vision_mac.py --prepare-model)
-  uv run --no-project --python 3.11.16 \
-    --with 'torch==2.16.0' --with 'torchvision==0.29.2' \
-    --with 'Pillow==13.0.0' --with 'ultralytics==8.4.265' \
-    python -B scripts/vision-mps-chain/run.py --product \
+  PYTHON="$HOME/.voglander/vision-mps-check/bin/python"
+  MODEL=$("$PYTHON" -B scripts/backend-regression/vision_mac.py --prepare-model)
+  "$PYTHON" -B scripts/vision-mps-chain/run.py --product \
     --model "$MODEL" \
     --device-script ../device-simulator/scripts/vision-zlm-smoke.sh
 )

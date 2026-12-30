@@ -2,9 +2,14 @@
 
 ## Apple 芯片 Mac 互动演示
 
-要在新机器上像验收时一样登录、预览、启动检测和复核原图，使用下面三条命令。**三个仓库都用 `dev`，三个终端按表格顺序启动。** 每行命令都在对应仓库根目录执行。完成演示到此为止，跳过本页普通站点的建库、注册和授权。
+要在新机器上像验收时一样登录、预览、启动检测和复核原图，使用下面三条命令。**三个终端按表格顺序启动。** 开发版三个仓库都用 `dev`。使用主干版本时，模拟器和后端用 `master`，管理端用 `main`。每行命令都在对应仓库根目录执行。完成演示到此为止，跳过本页普通站点的建库、注册和授权。
 
-**首次准备**　使用原生 arm64 终端，安装 Git、JDK 17、Maven 3.9+、Node.js 22.22 或 24.16、Corepack、uv、Redis 和带 libx264 的 FFmpeg。首次需能访问 GitHub 和依赖源。已有的 Redis 无需停，也不用另开一个。这里使用 PyTorch MPS，Intel Mac 与 iPhone、iPad 不适用。
+**新 Mac 首次准备**
+
+- 使用 Apple 芯片、原生 arm64 终端和可用的 PyTorch MPS。随模拟器提供的 MediaServer 将 macOS 26.0 设为最低部署版本。请使用 macOS 26 或更新版本，旧系统未验证。
+- 安装 Git、JDK 17、Maven 3.9+、Node.js 22.22 或 24.16（含 npm 和 npx）、Corepack、uv、Redis 和带 libx264 的 FFmpeg。用 `/usr/libexec/java_home -v 17` 确认系统能找到 JDK 17，确保 `redis-server`、`ffmpeg` 等命令在终端可用。Redis 只需安装，无需启动或停止已有服务。
+- 首次安装需能访问 GitHub 及其发布附件、Maven Central、PyPI、npm 和 `registry.npmmirror.com`。脚本会准备指定版本的 pnpm、Python、模型及 SIP 依赖。无需复制旧机的 Maven 设置、缓存、数据库、账号、密钥或媒体目录，也无需安装 Docker 或独立 ZLM。
+- 三仓使用同一台 Mac 的同一普通用户。保持 `19090`、`19818`、`19666` 空闲，确保主目录、仓库及后端的上一级目录可写。三仓互动演示通过 `~/.voglander/vision-mac/` 交换本轮状态，仓库不必并排放置。
 
 **模型自动准备**　后端启动时先检查 `../yolo/yolo26n-pose.pt`，再检查 `~/.voglander/vision-p0/artifacts/yolo26n-pose.pt`。Git worktree 还会检查主仓库旁的 `yolo/`。命中后校验并原地复用。都没有时，脚本从 [Ultralytics v8.4.0](https://github.com/ultralytics/assets/releases/tag/v8.4.0) 下载到后端仓库同级的 `yolo/`，无需手动拷贝或配置路径。
 
@@ -16,7 +21,7 @@
 | 2 | [voglander](scripts/backend-regression/vision_mac.py) | `uv run --python 3.11.16 scripts/backend-regression/vision_mac.py` | `后端已就绪`，监听 `127.0.0.1:19818`，本终端显示本轮随机密码 |
 | 3 | [voglander-vben-frontend](https://github.com/lunasaw/voglander-vben-frontend/blob/dev/STARTUP.md) | `./scripts/vision-mac.sh` | Vite 就绪后打开 [人员检测](http://127.0.0.1:19666/vision/pipeline)，请求经 `/api` 代理到 `19818` |
 
-**自动完成**　模拟器编译自己的控制台、加载 Git 中的 27 张 JPEG 与 23 段 MP4，启动内置 ZLM 和单路 RTSP。后端用 [CI 固定的 SIP 源码](scripts/backend-regression/prepare_sip.py)准备独立 Maven 缓存，通过 uv 安装 Python 依赖并检查 MPS。它用临时 Redis、SQLite 和文件目录启动 [P0 演示](voglander-web/src/test/java/io/github/lunasaw/voglander/service/task/VisionMacDemoTest.java)，登记 `S1/D1/C1` 对应的 `MPS Camera / MPS stream`，发布「人员出现检测」并授权。无需改 `.env`、YAML、SIP、Redis、媒体节点、素材路径或设备国标编码。三个进程须在同一台 Mac 上用同一普通用户启动。
+**自动完成**　模拟器编译自己的控制台、加载 Git 中的 27 张 JPEG 与 23 段 MP4，启动内置 ZLM 和单路 RTSP。后端用 [CI 固定的 SIP 源码](scripts/backend-regression/prepare_sip.py)准备独立 Maven 缓存，通过 uv 安装 Python 依赖并检查 MPS。它用临时 Redis、SQLite 和文件目录启动 [P0 演示](voglander-web/src/test/java/io/github/lunasaw/voglander/service/task/VisionMacDemoTest.java)，登记 `S1/D1/C1` 对应的 `MPS Camera / MPS stream`，发布「人员出现检测」并授权。无需改 `.env`、YAML、SIP、Redis、媒体节点、素材路径或设备国标编码。
 
 **登录体验**　四个账号使用本轮同一个临时密码。需要同时登录时用不同浏览器配置文件。
 
@@ -35,6 +40,7 @@
 | --- | --- |
 | 端口已占用 | 先确认 `19090`、`19818` 和 `19666` 原有进程。演示不会自动关闭原服务或换端口 |
 | 提示模拟器未就绪 | 等第一个终端确认抓拍成功。单独重启后端前，先把模拟器切回有人。重启模拟器后须重新启动后端和管理端 |
+| 首次安装依赖失败 | 按失败的下载地址检查网络或代理，再重跑对应终端的命令。Maven 若缓存了下载失败，先用 `MAVEN_ARGS=-U` 作为本次命令的前缀。无需复制他人的 `settings.xml` 或凭据 |
 | 模型下载失败 | 确认能访问 GitHub Releases，且仓库上一级允许创建 `yolo/`。修复后重跑后端命令。也可单独执行 `uv run --no-project --python 3.11.16 python -B scripts/backend-regression/vision_mac.py --prepare-model`，只准备模型并输出路径 |
 | 模型版本、SHA-256 或文件类型不符 | 脚本停止并保留原文件，不跟随模型软链接。核对提示路径，将异常文件移到备份位置后重启后端 |
 | 后端启动失败 | 先看终端提示，再查本轮 `backend.log`、`redis.log`。确认 JDK 17、模型摘要和 MPS 可用，首次编译完成前不要启动管理端 |
