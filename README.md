@@ -213,7 +213,7 @@
 
 ## 🚀 快速开始
 
-在另一台 Apple 芯片 Mac 上复现已验收的人员检测，可直接使用 [P0 离线演示包](deploy/single-site/vision-kit/README.md)。解压后运行 `Start.command`，默认入口 `19666`，包内自带在线机位、素材和模型。
+需要从源码分别启动各服务时，先看[后端独立启动](STARTUP.md)。本机管理端使用 `19666`，后端使用 `19818`，设备模拟器使用 `19090`。
 
 ### 方式一：Docker Compose 单站点（含前后端、Redis 和 ZLM）
 
@@ -228,20 +228,9 @@ docker compose up --build -d --wait
 
 ### 方式二：本地源码启动（SQLite 零配置，适合二次开发）
 
-使用 JDK 17、Maven 和本机 Redis（默认 `127.0.0.1:6379`）。默认 SQLite 路径为 JVM 工作目录下的 `app.db`。要复用已有站点，请先[核对端口和数据目录](deploy/single-site/VISION-RUNTIME.md#端口和数据目录)。
+使用 JDK 17、Maven 和本机 Redis（默认 `127.0.0.1:6379`）。从 `dev` 签出后按[后端独立启动](STARTUP.md)编译、初始化管理员并运行。页面默认使用 `19666`，后端监听 `19818`。
 
-```bash
-git clone https://github.com/lunasaw/voglander.git
-cd voglander
-
-# 启动后端（自动创建本地 SQLite app.db，无需安装数据库即可运行）
-mvn spring-boot:run -pl voglander-web
-
-# 如需同时开启 GB28181 协议验证台：
-mvn spring-boot:run -pl voglander-web -Dspring-boot.run.profiles=dev,repo,inte,lab
-```
-
-未覆盖端口时，后端服务在 `http://127.0.0.1:8181`，Swagger 在 `http://127.0.0.1:8181/swagger-ui.html`。配合 web-antd 开发服务时，按[本机启动约定](docs/development/gb-local-integration.md#启动重启和检查)使用 `19666` 入口和 `19818` 后端。
+未指定启动参数时，JAR 默认使用 `8181` 和 JVM 工作目录下的 `app.db`。复用已有站点前先[核对端口和数据目录](deploy/single-site/VISION-RUNTIME.md#端口和数据目录)，不要在不同目录反复初始化。
 
 ### 生产部署（MySQL & 多节点集群）
 

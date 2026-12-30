@@ -4,7 +4,7 @@
 
 **[人员检测单节点部署（Apple Silicon）](VISION-RUNTIME.md)** 介绍如何发布模板、启动持续检测和复核原图。该流程使用 macOS 原生后端和同机 Python worker。下文的 Docker Compose 用于点播和回放，`compose.vision.yml` 与 `compose.vision-tasks.yml` 供合成分析和演练使用，均未配置这套 MPS 推理环境。
 
-**[P0 离线演示包](vision-kit/README.md)** 适用于 macOS 26 Apple 芯片 Mac。解压后双击 `Start.command`，使用独立数据、预置账号与在线模拟通道。接收机器无需安装下文的 Docker 环境。制作压缩包见[打包说明](vision-kit/BUILD.md)。
+各仓库从源码分开运行时，从[后端独立启动](../../STARTUP.md)开始。下面的端口和数据卷仅适用于 Compose。
 
 ## 部署
 

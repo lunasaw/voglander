@@ -4,7 +4,7 @@
 ## 启动
 按[单站点部署](../../deploy/single-site/README.md)准备配套前后端和 `.env`。额外设置独立随机密钥 `VOG_VISION_INTERNAL_TOKEN`（例如 `openssl rand -hex 32`），不要提交到 Git。普通单站点部署不启用插件。
 
-[P0 离线包](../../deploy/single-site/vision-kit/README.md) 的模拟器已附带原插件的机位素材。北门、实验室、南厅对应 `robot-north`、`robot-studio`、`robot-south`。五机位演练分别使用 `route-amber-*` 和 `route-navy-*`。包内 `Materials.html` 可离线回放。合成检索服务仍由下方 Compose 启用。
+[设备模拟器启动说明](https://github.com/lunasaw/device-simulator/blob/dev/STARTUP.md)列出了机位素材和运行方式。北门、实验室、南厅对应 `robot-north`、`robot-studio`、`robot-south`，五机位演练分为 `route-amber-*` 和 `route-navy-*`。素材在模拟器仓库的 `src/main/resources/media/vision/`，这里的合成检索服务仍由下方 Compose 启用。
 
 浏览器默认从 `http://127.0.0.1:8080` 进入站点。插件和主媒体节点共享容器网络，内部监听 `127.0.0.1:18889`，访问后端 `18181`、ZLM HTTP `18082`、RTMP `11935` 和 RTSP `18554`。插件自己的 `/data` 挂载 `vision-data` 卷，站点的 `/data` 使用独立的 `app-data` 卷。
 

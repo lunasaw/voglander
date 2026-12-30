@@ -6,7 +6,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = Path(__file__).resolve().parents[2]
 PLUGIN = ROOT / "plugins/synthetic-vision"
 sys.path[:0] = [str(PLUGIN), str(ROOT / "plugins/vision-runtime/synthetic-media")]
 import face_route
