@@ -11,17 +11,14 @@
 
 ## 运行
 
-在后端仓库执行。下面假设两个仓库和 `yolo` 目录同级，按实际位置设置路径。第一张照片来自 [Ultralytics 示例](https://github.com/ultralytics/ultralytics/blob/main/ultralytics/assets/bus.jpg)，第二张来自 [scikit-image 的 coffee 示例](https://scikit-image.org/docs/stable/api/skimage.data.html#skimage.data.coffee)，作者 Rachel Michetti，CC0。若不提供第二张，模拟器使用内置无人标牌。
+在后端仓库执行。下面假设两个仓库和 `yolo` 目录同级，按实际位置设置路径。第一张照片来自 [Ultralytics 示例](https://github.com/ultralytics/ultralytics/blob/main/ultralytics/assets/bus.jpg)，第二张来自 [scikit-image 的 coffee 示例](https://scikit-image.org/docs/stable/api/skimage.data.html#skimage.data.coffee)，作者 Rachel Michetti，CC0。新版模拟器已将这两张验收 JPEG 一起放进 JAR，默认直接使用。旧版仍需提供两张照片。可选的 `PERSON_JPEG`、`ABSENT_JPEG` 会分别覆盖默认图。
 
 ```bash
 set -eu
 PYTHON=/path/to/ultralytics-env/bin/python
 MODEL=../yolo/yolo26n-pose.pt
 DEVICE=../device-simulator/scripts/vision-zlm-smoke.sh
-EVIDENCE=$(mktemp -d /private/tmp/vision-inputs.XXXXXXXX)
-export PERSON_JPEG="$("$PYTHON" -c 'import sysconfig; from pathlib import Path; print(Path(sysconfig.get_path("purelib")) / "ultralytics/assets/bus.jpg")')"
-export ABSENT_JPEG="$EVIDENCE/coffee.jpg"
-ffmpeg -nostdin -loglevel error -i /path/to/skimage/data/coffee.png -frames:v 1 -q:v 2 "$ABSENT_JPEG"
+unset PERSON_JPEG ABSENT_JPEG
 "$PYTHON" -B scripts/vision-mps-chain/run.py --model "$MODEL" --device-script "$DEVICE"
 "$PYTHON" -B scripts/vision-mps-chain/run.py --model "$MODEL" --device-script "$DEVICE" --scheduled
 "$PYTHON" -B scripts/vision-mps-chain/run.py --model "$MODEL" --device-script "$DEVICE" --product

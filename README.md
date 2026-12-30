@@ -213,7 +213,9 @@
 
 ## 🚀 快速开始
 
-### 方式一：Docker Compose 一键体验（推荐，含前后端 + ZLM + 模拟设备）
+在另一台 Apple 芯片 Mac 上复现已验收的人员检测，可直接使用 [P0 离线演示包](deploy/single-site/vision-kit/README.md)。解压后运行 `Start.command`，默认入口 `19666`，包内自带在线机位、素材和模型。
+
+### 方式一：Docker Compose 单站点（含前后端、Redis 和 ZLM）
 
 1. 准备 Docker 与 Compose v2，签出匹配版本的 [后端](https://github.com/lunasaw/voglander) 和 [前端](https://github.com/lunasaw/voglander-vben-frontend)。
 2. 按 [单站点部署指南](deploy/single-site/README.md) 填写本地环境凭证及前端路径，在 `deploy/single-site` 目录启动：
@@ -222,11 +224,11 @@
 docker compose up --build -d --wait
 ```
 
-3. 浏览器打开 [http://127.0.0.1:8080](http://127.0.0.1:8080) 登录控制台。没有实体摄像头时可按部署文档启用内置 FFmpeg 模拟设备；如需体验算法与地图，再按需启用 [合成分析插件](plugins/synthetic-vision/README.md) 与 [高德事件地图](deploy/single-site/README.md#高德事件地图)。
+3. 打开 [http://127.0.0.1:8080](http://127.0.0.1:8080) 登录控制台。首次启动默认补充[离线设备示例](deploy/single-site/README.md#首次启动与数据卷)。在线模拟设备和[合成分析插件](plugins/synthetic-vision/README.md)需单独启用。Apple Silicon 上的持续人员检测见[单节点部署指南](deploy/single-site/VISION-RUNTIME.md)。地图配置见[高德事件地图](deploy/single-site/README.md#高德事件地图)。
 
 ### 方式二：本地源码启动（SQLite 零配置，适合二次开发）
 
-环境要求：JDK 17+、Maven 3.6+（MySQL、Redis 均为生产可选项）。
+使用 JDK 17、Maven 和本机 Redis（默认 `127.0.0.1:6379`）。默认 SQLite 路径为 JVM 工作目录下的 `app.db`。要复用已有站点，请先[核对端口和数据目录](deploy/single-site/VISION-RUNTIME.md#端口和数据目录)。
 
 ```bash
 git clone https://github.com/lunasaw/voglander.git
@@ -239,9 +241,7 @@ mvn spring-boot:run -pl voglander-web
 mvn spring-boot:run -pl voglander-web -Dspring-boot.run.profiles=dev,repo,inte,lab
 ```
 
-启动后访问：
-- **后端服务**：`http://localhost:8081`
-- **Swagger API 文档**：`http://localhost:8081/swagger-ui.html`
+未覆盖端口时，后端服务在 `http://127.0.0.1:8181`，Swagger 在 `http://127.0.0.1:8181/swagger-ui.html`。配合 web-antd 开发服务时，按[本机启动约定](docs/development/gb-local-integration.md#启动重启和检查)使用 `19666` 入口和 `19818` 后端。
 
 ### 生产部署（MySQL & 多节点集群）
 

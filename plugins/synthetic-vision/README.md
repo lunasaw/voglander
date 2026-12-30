@@ -2,7 +2,13 @@
 独立学习环境功能，仅处理三路内置的程序绘制机器人流。不接收照片、外部摄像头或任意流地址，不生成真人生物特征。地图红点表示该机位在这一轮画面中检测到合成角色，不表示角色的实时位置。
 
 ## 启动
-按 [单站点部署](../../deploy/single-site/README.md) 准备 .env，前后端使用相同的 feature 分支。额外设置独立随机密钥 `VOG_VISION_INTERNAL_TOKEN`（例如 `openssl rand -hex 32`），不要提交到 Git。普通单站点部署不启用插件。
+按[单站点部署](../../deploy/single-site/README.md)准备配套前后端和 `.env`。额外设置独立随机密钥 `VOG_VISION_INTERNAL_TOKEN`（例如 `openssl rand -hex 32`），不要提交到 Git。普通单站点部署不启用插件。
+
+[P0 离线包](../../deploy/single-site/vision-kit/README.md) 的模拟器已附带原插件的机位素材。北门、实验室、南厅对应 `robot-north`、`robot-studio`、`robot-south`。五机位演练分别使用 `route-amber-*` 和 `route-navy-*`。包内 `Materials.html` 可离线回放。合成检索服务仍由下方 Compose 启用。
+
+浏览器默认从 `http://127.0.0.1:8080` 进入站点。插件和主媒体节点共享容器网络，内部监听 `127.0.0.1:18889`，访问后端 `18181`、ZLM HTTP `18082`、RTMP `11935` 和 RTSP `18554`。插件自己的 `/data` 挂载 `vision-data` 卷，站点的 `/data` 使用独立的 `app-data` 卷。
+
+这里的三路合成机位与站点首次启动时的离线设备示例相互独立。要检测真实通道上的人员变化，请使用[人员检测单节点部署](../../deploy/single-site/VISION-RUNTIME.md)。本机管理端和后端约定为 `19666 → 19818`，推理走 Unix socket，无需此插件或它的令牌。
 
 ```sh
 cd deploy/single-site
