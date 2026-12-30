@@ -97,10 +97,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--device-script", type=Path, required=True)
     parser.add_argument("--model", type=Path, required=True)
-    parser.add_argument("--scheduled", action="store_true",
-                        help="let Spring drive scans, evidence and redelivery, then revoke active grants")
+    scenario = parser.add_mutually_exclusive_group()
+    scenario.add_argument("--scheduled", action="store_true",
+                          help="let Spring drive scans, evidence and redelivery, then revoke active grants")
+    scenario.add_argument("--product", action="store_true",
+                          help="sign in as three users and exercise the HTTP pipeline and evidence APIs")
     args = parser.parse_args()
-    if args.scheduled:
+    if args.product:
+        test_class, method = f"{TEST_PACKAGE}.VisionPipelineMpsChainTest", "publishOperateAndReview"
+    elif args.scheduled:
         test_class, method = f"{TEST_PACKAGE}.VisionScheduledMpsChainTest", "observeScheduledDispatch"
     else:
         test_class, method = f"{TEST_PACKAGE}.VisionMpsChainTest", "continuousPresenceOnMps"

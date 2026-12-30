@@ -29,6 +29,13 @@ public final class TaskConstant {
         return DATA_EXPORT.equals(type) && DEVICE_CSV.equals(subjectType);
     }
 
+    public static final String VISION_TEMPLATE_KEY = "VISION_PERSON_TEMPLATE";
+    public static final String VISION_TEMPLATE_TASK_PREFIX = "btask_vp_";
+
+    public static boolean isTemplatePipeline(String type, String bizKey) {
+        return "VISION_PIPELINE".equals(type) && VISION_TEMPLATE_KEY.equals(bizKey);
+    }
+
     public static final String TASK_ID_PREFIX = "btask_";
     public static final String EXECUTION_ID_PREFIX = "bexec_";
     public static final String EVENT_ID_PREFIX = "bevt_";

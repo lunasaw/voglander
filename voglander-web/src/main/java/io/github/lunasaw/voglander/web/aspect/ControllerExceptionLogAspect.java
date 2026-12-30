@@ -41,6 +41,7 @@ public class ControllerExceptionLogAspect {
         + " && !within(io.github.lunasaw.voglander.web.api.vision.plugin.VisionPluginRegistryController)"
         + " && !within(io.github.lunasaw.voglander.web.api.vision.plugin.VisionPluginRegistry)"
         + " && !within(io.github.lunasaw.voglander.web.api.vision.plugin.VisionPluginStore)"
+        + " && !within(io.github.lunasaw.voglander.web.api.vision.pipeline..*)"
         + " && !within(io.github.lunasaw.voglander.web.api.onvif..*)"
         + " && !within(io.github.lunasaw.voglander.web.api.lab..*)"
         + " && !within(io.github.lunasaw.voglander.web.api.iptv..*)"

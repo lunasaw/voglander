@@ -5,6 +5,7 @@ import java.util.List;
 
 import io.github.lunasaw.voglander.manager.service.AuthService;
 import io.github.lunasaw.voglander.service.tianyan.TianyanActors;
+import io.github.lunasaw.voglander.service.vision.runtime.VisionPipelineMenuAccess;
 import org.springframework.beans.factory.annotation.Value;
 
 import org.apache.commons.lang3.StringUtils;
@@ -48,6 +49,7 @@ public class MenuController {
     private io.github.lunasaw.voglander.manager.cluster.RegionalMediaStore regionalMediaStore;
 
     @Autowired private TianyanActors tianyanActors;
+    @Autowired(required = false) private VisionPipelineMenuAccess pipelineMenu;
 
     @Value("${voglander.vision.enabled:false}")
     private boolean visionEnabled;
@@ -130,26 +132,54 @@ public class MenuController {
                 "mdi:cog-outline", "/system/business-settings/index", 9988, true));
             // Navigation is available to the default site admin even before optional services are configured.
             // These badges are informational; the feature switches and service authorization stay unchanged.
-            menuVOList.add(menuGroup("VisionOperations", "/vision-operations", "视觉与地图",
-                "mdi:map-search-outline", 9990, List.of(
-                    adminModule("VisionTasks", "/synthetic-vision/tasks", "视觉任务",
-                        "mdi:clipboard-play-outline", "/vision/synthetic/tasks", 9990, visionEnabled && visionTasksEnabled),
-                    adminModule("SyntheticFaceRoute", "/synthetic-vision/face-route", "天眼演练",
-                        "mdi:crosshairs-gps", "/vision/synthetic/face-route", 9991, visionEnabled && faceRouteEnabled),
-                    adminModule("VisionOffline", "/synthetic-vision/offline", "离线检索",
-                        "mdi:folder-search-outline", "/vision/synthetic/offline", 9992, visionEnabled),
-                    adminModule("NationalDeviceMap", "/device-map", "设备地图",
-                        "mdi:map-outline", "/device/map/index", 9993, deviceMapEnabled),
-                    adminModule("VisionOnline", "/synthetic-vision/online", "在线检索",
-                        "mdi:map-marker-radius-outline", "/vision/synthetic/online", 9994, visionEnabled))));
+            var visionPages = new ArrayList<>(List.of(
+                adminModule("VisionTasks", "/synthetic-vision/tasks", "视觉任务",
+                    "mdi:clipboard-play-outline", "/vision/synthetic/tasks", 9990, visionEnabled && visionTasksEnabled),
+                adminModule("SyntheticFaceRoute", "/synthetic-vision/face-route", "天眼演练",
+                    "mdi:crosshairs-gps", "/vision/synthetic/face-route", 9991, visionEnabled && faceRouteEnabled),
+                adminModule("VisionOffline", "/synthetic-vision/offline", "离线检索",
+                    "mdi:folder-search-outline", "/vision/synthetic/offline", 9992, visionEnabled),
+                adminModule("NationalDeviceMap", "/device-map", "设备地图",
+                    "mdi:map-outline", "/device/map/index", 9993, deviceMapEnabled),
+                adminModule("VisionOnline", "/synthetic-vision/online", "在线检索",
+                    "mdi:map-marker-radius-outline", "/vision/synthetic/online", 9994, visionEnabled)));
+            if (pipelineMenu != null) {
+                visionPages.add(pipelinePage());
+            }
+            menuVOList.add(visionGroup(visionPages));
             // Registration and the optional demo report their own state inside the admin page.
             menuVOList.add(adminModule("VisionPlugins", "/synthetic-vision/plugins", "插件管理",
                 "mdi:puzzle-outline", "/vision/synthetic/plugins", 9993, true));
             addMediaOperations(menuVOList, adminModule("RegionalMediaWorkbench", "/media-orchestration", "集群编排",
                 "mdi:lan-connect", "/media/orchestration/index", 9989, regionalPreviewEnabled
                     || (regionalMediaStore != null && regionalMediaStore.read().isPresent())));
+        } else if (Integer.valueOf(1).equals(caller.getStatus()) && canOpenPipeline(userId)) {
+            menuVOList = new ArrayList<>(menuVOList);
+            menuVOList.add(visionGroup(List.of(pipelinePage())));
         }
         return AjaxResult.success(menuVOList);
+    }
+
+    private boolean canOpenPipeline(long userId) {
+        if (pipelineMenu == null) {
+            return false;
+        }
+        try {
+            return pipelineMenu.canEnter(userId);
+        } catch (RuntimeException failure) {
+            // A missing optional grant store must not make every other navigation entry unavailable.
+            log.warn("Cannot verify vision pipeline menu access ({})", failure.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+    private MenuVO visionGroup(List<MenuVO> pages) {
+        return menuGroup("VisionOperations", "/vision-operations", "视觉与地图", "mdi:map-search-outline", 9990, pages);
+    }
+
+    private MenuVO pipelinePage() {
+        return adminModule("VisionPipeline", "/vision/pipeline", "人员检测",
+            "mdi:account-search-outline", "/vision/pipeline/index", 9995, true);
     }
 
     @Value("${voglander.media-orchestration.preview-enabled:false}")

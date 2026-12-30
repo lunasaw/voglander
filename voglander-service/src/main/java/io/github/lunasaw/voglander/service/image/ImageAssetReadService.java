@@ -25,7 +25,7 @@ public class ImageAssetReadService {
 
     public ImageAssetDTO requireReadable(String assetId) {
         ImageAssetDTO asset = assetManager.getByAssetId(assetId);
-        if (asset == null) {
+        if (asset == null || ImageAssetManager.isPrivatePipelineFrame(asset)) {
             throw new ServiceException(ServiceExceptionEnum.IMAGE_ASSET_NOT_FOUND);
         }
         if ("DELETED".equals(asset.getStatus())) {

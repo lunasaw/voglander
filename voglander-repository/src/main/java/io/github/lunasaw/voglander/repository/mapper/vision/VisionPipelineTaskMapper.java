@@ -96,7 +96,15 @@ public interface VisionPipelineTaskMapper extends BaseMapper<VisionPipelineTaskD
         JOIN tb_role_menu rm ON rm.role_id=r.id
         JOIN tb_menu m ON m.id=rm.menu_id AND m.status=1
         WHERE p.task_id=#{taskId} AND t.task_type='VISION_PIPELINE' AND t.task_mode='ONCE'
-          AND t.subject_type='CAMERA' AND t.subject_id=p.channel_id AND m.permission IN
+          AND t.subject_type='CAMERA' AND t.subject_id=p.channel_id
+          AND (t.biz_key IS NULL OR t.biz_key!='VISION_PERSON_TEMPLATE' OR (
+            p.orchestration_id='builtin-person-presence' AND COALESCE(p.blocked_reason,'')!='VISION_TEMPLATE_REVOKED'
+            AND EXISTS (SELECT 1 FROM tb_vision_template_grant g
+              WHERE g.release_id=p.release_id AND g.user_id=u.id AND g.device_id=p.device_id
+                AND g.channel_id=p.channel_id AND g.can_use=1 AND g.release_id IN (
+        """ + VisionTemplateMapper.PUBLISHED + """
+            ))))
+          AND m.permission IN
         <foreach collection="required" item="permission" open="(" close=")" separator=",">#{permission}</foreach>
         </script>
         """)
@@ -134,7 +142,8 @@ public interface VisionPipelineTaskMapper extends BaseMapper<VisionPipelineTaskD
 
     @Update("""
         UPDATE tb_vision_pipeline_task SET runtime_health='BLOCKED', last_error_code=#{error},
-          blocked_reason=#{error}, update_time=#{now}
+          blocked_reason=CASE WHEN blocked_reason='VISION_TEMPLATE_REVOKED' THEN blocked_reason ELSE #{error} END,
+          update_time=#{now}
         WHERE task_id=#{taskId} AND fencing_token=#{fence}
         """)
     int block(@Param("taskId") String taskId, @Param("fence") long fence,
@@ -145,7 +154,7 @@ public interface VisionPipelineTaskMapper extends BaseMapper<VisionPipelineTaskD
           last_frame_seq=last_frame_seq+1, consecutive_invalid_frames=CASE WHEN #{healthy} = 1
           THEN 0 ELSE consecutive_invalid_frames+1 END, last_invalid_at=CASE WHEN #{healthy} = 1
           THEN last_invalid_at ELSE #{now} END, blocked_reason=NULL, update_time=#{now}
-        WHERE task_id=#{taskId} AND fencing_token=#{fence}
+        WHERE task_id=#{taskId} AND fencing_token=#{fence} AND COALESCE(blocked_reason,'')!='VISION_TEMPLATE_REVOKED'
         """)
     int finish(@Param("taskId") String taskId, @Param("fence") long fence, @Param("health") String health,
         @Param("error") String error, @Param("healthy") int healthy,

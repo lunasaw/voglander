@@ -33,7 +33,7 @@ class VisionPipelineBindings {
         for (String permission : VisionPipelinePermissions.REQUIRED) {
             if (!users.hasEnabledUserGrant(actor, permission)) throw blocked();
         }
-        var release = releases.authorized(releaseId, owner);
+        var release = releases.authorized(releaseId, owner, deviceId, channelId);
         var device = devices.getByDeviceId(deviceId);
         var channel = channels.getDtoByDeviceId(deviceId, channelId);
         if (device == null || channel == null || !deviceId.equals(device.getDeviceId())

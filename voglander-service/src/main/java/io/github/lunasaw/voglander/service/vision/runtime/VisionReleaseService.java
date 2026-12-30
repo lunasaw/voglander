@@ -58,9 +58,11 @@ public class VisionReleaseService implements VisionOrchestrationReleaseResolver 
 
     record Binding(Release release, CompiledExecutionPlan plan, Contract contract) { }
 
-    Binding authorized(String releaseId, String owner) {
+    Binding authorized(String releaseId, String owner, String device, String channel) {
         var release = requirePublished(releaseId);
-        if (!release.owner().equals(owner)) throw new VisionRuntimeException(VisionStableErrorCode.VISION_TASK_BLOCKED);
+        if (!manager.mayUse(release, owner, device, channel)) {
+            throw new VisionRuntimeException(VisionStableErrorCode.VISION_TASK_BLOCKED);
+        }
         return verify(release);
     }
 

@@ -90,17 +90,21 @@
         INSERT INTO tb_image_asset (<include refid="InsertColumns"/>) VALUES (<include refid="InsertValues"/>) ON CONFLICT DO NOTHING
     </insert>
     <select id="selectByAssetId" resultMap="BaseResultMap">SELECT <include refid="Columns"/> FROM tb_image_asset WHERE asset_id=#{assetId} LIMIT 1</select>
+	<!-- Apply the same exclusion as ImageAssetManager before counting and paging. Keep legacy owners. -->
+	<sql id="visibleInImageLibrary">
+		NOT (a.owner_type = 'VISION_PIPELINE' AND SUBSTR(a.owner_id, 1, 9) IN ('btask_vp_', 'vpreview_'))
+	</sql>
     <select id="selectEnrichedByAssetId" resultMap="EnrichedResultMap">
         SELECT <include refid="EnrichedColumns"/> FROM tb_image_asset a
         LEFT JOIN tb_image_asset_source s ON s.asset_id=a.asset_id
-        WHERE a.asset_id=#{assetId} LIMIT 1
+		WHERE a.asset_id=#{assetId} AND <include refid="visibleInImageLibrary"/> LIMIT 1
     </select>
     <select id="selectByIdempotency" resultMap="BaseResultMap">SELECT <include refid="Columns"/> FROM tb_image_asset
         WHERE owner_type=#{ownerType} AND owner_id=#{ownerId} AND idempotency_key=#{idempotencyKey} LIMIT 1</select>
     <select id="selectPageByCondition" databaseId="mysql" resultMap="BaseResultMap">
         SELECT DISTINCT <include refid="QualifiedColumns"/> FROM tb_image_asset a
         LEFT JOIN tb_image_asset_source s ON s.asset_id=a.asset_id
-        WHERE 1=1
+		WHERE <include refid="visibleInImageLibrary"/>
         <if test="status == null or status == ''">AND a.status &lt;&gt; 'DELETED'</if>
         <if test="ownerType != null and ownerType != ''">AND a.owner_type=#{ownerType}</if>
         <if test="ownerId != null and ownerId != ''">AND a.owner_id=#{ownerId}</if>
@@ -120,7 +124,7 @@
     <select id="selectPageByCondition" databaseId="sqlite" resultMap="BaseResultMap">
         SELECT DISTINCT <include refid="QualifiedColumns"/> FROM tb_image_asset a
         LEFT JOIN tb_image_asset_source s ON s.asset_id=a.asset_id
-        WHERE 1=1
+		WHERE <include refid="visibleInImageLibrary"/>
         <if test="status == null or status == ''">AND a.status &lt;&gt; 'DELETED'</if>
         <if test="ownerType != null and ownerType != ''">AND a.owner_type=#{ownerType}</if>
         <if test="ownerId != null and ownerId != ''">AND a.owner_id=#{ownerId}</if>
@@ -140,7 +144,7 @@
     <select id="selectPageByCondition" databaseId="postgresql" resultMap="BaseResultMap">
         SELECT DISTINCT <include refid="QualifiedColumns"/> FROM tb_image_asset a
         LEFT JOIN tb_image_asset_source s ON s.asset_id=a.asset_id
-        WHERE 1=1
+		WHERE <include refid="visibleInImageLibrary"/>
         <if test="status == null or status == ''">AND a.status &lt;&gt; 'DELETED'</if>
         <if test="ownerType != null and ownerType != ''">AND a.owner_type=#{ownerType}</if>
         <if test="ownerId != null and ownerId != ''">AND a.owner_id=#{ownerId}</if>
@@ -164,7 +168,7 @@
         <bind name="channelSuffix" value="channelId == null ? null : '%:' + channelId"/>
         SELECT <include refid="EnrichedColumns"/> FROM tb_image_asset a
         LEFT JOIN tb_image_asset_source s ON s.asset_id=a.asset_id
-        WHERE 1=1
+		WHERE <include refid="visibleInImageLibrary"/>
         <if test="status == null or status == ''">AND a.status &lt;&gt; 'DELETED'</if>
         <if test="ownerType != null and ownerType != ''">AND a.owner_type=#{ownerType}</if>
         <if test="ownerId != null and ownerId != ''">AND a.owner_id=#{ownerId}</if>
@@ -181,8 +185,8 @@
         <if test="capturedEnd != null">AND a.captured_at &lt;=#{capturedEnd}</if>
         ORDER BY a.captured_at DESC,a.asset_id DESC
     </select>
-    <select id="countVisible" resultType="long">SELECT COUNT(*) FROM tb_image_asset
-        WHERE 1=1
+	<select id="countVisible" resultType="long">SELECT COUNT(*) FROM tb_image_asset a
+		WHERE <include refid="visibleInImageLibrary"/>
         <if test="ownerType != null and ownerType != ''">AND owner_type=#{ownerType}</if>
         <if test="ownerId != null and ownerId != ''">AND owner_id=#{ownerId}</if>
         <if test="status != null and status != ''">AND status=#{status}</if>

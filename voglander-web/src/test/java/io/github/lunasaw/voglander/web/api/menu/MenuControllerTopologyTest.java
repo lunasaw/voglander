@@ -7,6 +7,7 @@ import io.github.lunasaw.voglander.manager.domaon.dto.UserDTO;
 import io.github.lunasaw.voglander.manager.manager.MenuManager;
 import io.github.lunasaw.voglander.manager.service.AuthService;
 import io.github.lunasaw.voglander.service.tianyan.TianyanActors;
+import io.github.lunasaw.voglander.service.vision.runtime.VisionPipelineMenuAccess;
 import io.github.lunasaw.voglander.web.api.menu.vo.MenuVO;
 import java.lang.reflect.Proxy;
 import java.util.List;
@@ -83,6 +84,45 @@ class MenuControllerTopologyTest {
         var noMedia = setup(1L, List.of());
         var fallback = route(noMedia.controller.getUserPermissions(noMedia.token).getData(), "MediaNodeOperations");
         assertEquals(List.of("RegionalMediaWorkbench"), names(fallback.getChildren()));
+    }
+
+    @Test
+    void pipelineNavigationReflectsCurrentGrantsAndDoesNotExposeAdminPages() {
+        var fixture = setup(2L, mediaWithNodes(false));
+        var granted = new java.util.concurrent.atomic.AtomicBoolean(true);
+        VisionPipelineMenuAccess access = actor -> actor == 2 && granted.get();
+        ReflectionTestUtils.setField(fixture.controller, "pipelineMenu", access);
+        var menus = fixture.controller.getUserPermissions(fixture.token).getData();
+        assertEquals(List.of("Media", "VisionOperations"), names(menus));
+        var group = route(menus, "VisionOperations");
+        assertEquals("/vision/pipeline", group.getRedirect());
+        assertEquals(List.of("VisionPipeline"), names(group.getChildren()));
+        assertEquals("/vision/pipeline/index", group.getChildren().get(0).getComponent());
+        granted.set(false);
+        assertEquals(List.of("Media"), names(fixture.controller.getUserPermissions(fixture.token).getData()));
+    }
+
+    @Test
+    void unavailableGrantsHideOnlyTheOptionalEntry() {
+        var fixture = setup(2L, mediaWithNodes(false));
+        VisionPipelineMenuAccess unavailable = actor -> {
+            throw new IllegalStateException("grant store unavailable");
+        };
+        ReflectionTestUtils.setField(fixture.controller, "pipelineMenu", unavailable);
+        var menus = fixture.controller.getUserPermissions(fixture.token).getData();
+        assertEquals(List.of("Media"), names(menus));
+    }
+
+    @Test
+    void adminCanPublishBeforeTheFirstGrantWithoutDuplicatingTheGroup() {
+        var fixture = setup(1L, mediaWithNodes(true));
+        VisionPipelineMenuAccess access = actor -> false;
+        ReflectionTestUtils.setField(fixture.controller, "pipelineMenu", access);
+        var menus = fixture.controller.getUserPermissions(fixture.token).getData();
+        assertEquals(1, names(menus).stream().filter("VisionOperations"::equals).count());
+        var vision = route(menus, "VisionOperations");
+        assertEquals("/synthetic-vision/tasks", vision.getRedirect());
+        assertEquals("/vision/pipeline", route(vision.getChildren(), "VisionPipeline").getPath());
     }
 
     private static Fixture setup(long userId, List<MenuDTO> permissionTree) {

@@ -110,12 +110,21 @@ public class ImageAssetManager {
         return ImageAssetAssembler.toDTO(assetMapper.selectByAssetId(assetId));
     }
 
+    /** Exclusion only. A pipeline event still needs a live review grant and a matching evidence binding. */
+    public static boolean isPrivatePipelineFrame(ImageAssetDTO asset) {
+        if (asset == null || !"VISION_PIPELINE".equals(asset.getOwnerType())) return false;
+        String owner = asset.getOwnerId();
+        return owner != null && (owner.startsWith("btask_vp_") || owner.startsWith("vpreview_"));
+    }
+
     public ImageAssetDTO getByAssetId(String assetId, String ownerType, String ownerId) {
         ImageAssetDTO asset = getByAssetId(assetId);
         if (asset == null) return null;
         // A null owner pair represents the module-level image scope. The Web layer has already enforced the
         // image permission; non-null pairs retain the narrower owner policy for service-to-service callers.
-        if (!StringUtils.hasText(ownerType) && !StringUtils.hasText(ownerId)) return asset;
+        if (!StringUtils.hasText(ownerType) && !StringUtils.hasText(ownerId)) {
+            return isPrivatePipelineFrame(asset) ? null : asset;
+        }
         if (!Objects.equals(asset.getOwnerType(), ownerType) || !Objects.equals(asset.getOwnerId(), ownerId)) {
             return null;
         }
@@ -245,7 +254,7 @@ public class ImageAssetManager {
     }
 
     private void publishAssetEvent(ImageAssetDTO asset, String eventType) {
-        if (asset == null || sseEventPublisher == null) return;
+        if (asset == null || sseEventPublisher == null || isPrivatePipelineFrame(asset)) return;
         String topic;
         if ("ASSET_DELETING".equals(eventType)) {
             topic = ImageConstant.SSE_ASSET_DELETING;
