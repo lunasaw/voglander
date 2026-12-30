@@ -1,8 +1,8 @@
 {
   "projectId": 6629203,
   "branchId": 6336767,
-  "version": "vog-shared-d6fea58c7d0ff479",
-  "exportSha256": "87afba8cc6c1ca092bd9f5368f3372d44c201110f1f29b610c17f48882b8ed00",
+  "version": "vog-shared-c1f644af2c619a55",
+  "exportSha256": "de191a8f5f9a09dfbbf50d589629df76554e81c0579e21c3fd87a96a71d73390",
   "endpoints": [
     {
       "id": 468952793,
@@ -6145,6 +6145,128 @@
             "schema": {
               "pattern": "^[a-z]+\\.[a-z_]+$"
             }
+          }
+        ]
+      }
+    },
+    {
+      "id": 553335247,
+      "method": "get",
+      "path": "/api/v1/vision/pipeline-templates",
+      "parameters": {
+        "path": []
+      }
+    },
+    {
+      "id": 553335524,
+      "method": "post",
+      "path": "/api/v1/vision/pipeline-templates/publish",
+      "parameters": {
+        "path": []
+      }
+    },
+    {
+      "id": 553335528,
+      "method": "get",
+      "path": "/api/v1/vision/pipeline-templates/{releaseId}/grants",
+      "parameters": {
+        "path": [
+          {
+            "name": "releaseId",
+            "schema": {}
+          }
+        ]
+      }
+    },
+    {
+      "id": 553335540,
+      "method": "post",
+      "path": "/api/v1/vision/pipeline-templates/{releaseId}/grants",
+      "parameters": {
+        "path": [
+          {
+            "name": "releaseId",
+            "schema": {}
+          }
+        ]
+      }
+    },
+    {
+      "id": 553335549,
+      "method": "get",
+      "path": "/api/v1/vision/pipeline-templates/{releaseId}/channels",
+      "parameters": {
+        "path": [
+          {
+            "name": "releaseId",
+            "schema": {}
+          }
+        ]
+      }
+    },
+    {
+      "id": 553335559,
+      "method": "post",
+      "path": "/api/v1/vision/pipeline-tasks/preview",
+      "parameters": {
+        "path": []
+      }
+    },
+    {
+      "id": 553335562,
+      "method": "post",
+      "path": "/api/v1/vision/pipeline-tasks",
+      "parameters": {
+        "path": []
+      }
+    },
+    {
+      "id": 553335581,
+      "method": "get",
+      "path": "/api/v1/vision/pipeline-tasks",
+      "parameters": {
+        "path": []
+      }
+    },
+    {
+      "id": 553335611,
+      "method": "post",
+      "path": "/api/v1/vision/pipeline-tasks/{taskId}/control",
+      "parameters": {
+        "path": [
+          {
+            "name": "taskId",
+            "schema": {}
+          }
+        ]
+      }
+    },
+    {
+      "id": 553335619,
+      "method": "get",
+      "path": "/api/v1/vision/pipeline-tasks/{taskId}/events",
+      "parameters": {
+        "path": [
+          {
+            "name": "taskId",
+            "schema": {}
+          }
+        ]
+      }
+    },
+    {
+      "id": 553335625,
+      "method": "get",
+      "path": "/api/v1/vision/pipeline-tasks/{taskId}/events/{eventId}/original",
+      "parameters": {
+        "path": [
+          {
+            "name": "taskId",
+            "schema": {}
+          },
+          {
+            "name": "eventId",
+            "schema": {}
           }
         ]
       }
@@ -32252,6 +32374,1802 @@
           }
         ]
       }
+    },
+    {
+      "id": 17937703,
+      "apiDetailId": 553335247,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"canManage\":false,\"items\":[{\"releaseId\":\"vrel_01010101010141018101010101010101\",\"templateName\":\"人员出现检测\",\"intervalSeconds\":5,\"canUse\":true,\"canReview\":false}]}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937704,
+      "apiDetailId": 553335528,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":[]}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937705,
+      "apiDetailId": 553335619,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"items\":[{\"taskId\":\"btask_vp_02020202020242028202020202020202\",\"eventId\":\"ve_03030303-0303-3303-8303-030303030304\",\"observedTime\":1798610420000,\"beforeHasPerson\":true,\"afterHasPerson\":false,\"evidenceStatus\":\"READY\"},{\"taskId\":\"btask_vp_02020202020242028202020202020202\",\"eventId\":\"ve_03030303-0303-3303-8303-030303030301\",\"observedTime\":1798610405000,\"beforeHasPerson\":false,\"afterHasPerson\":true,\"evidenceStatus\":\"READY\"}],\"total\":2}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937706,
+      "apiDetailId": 553335540,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"deviceId\":\"device-A\",\"channelId\":\"34020000001320000001\",\"userId\":\"31\",\"canUse\":true,\"canReview\":false}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937707,
+      "apiDetailId": 553335581,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"items\":[],\"total\":0}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937708,
+      "apiDetailId": 553335247,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"canManage\":true,\"items\":[]}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937709,
+      "apiDetailId": 553335619,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"items\":[],\"total\":0}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937710,
+      "apiDetailId": 553335581,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"items\":[{\"taskId\":\"btask_vp_02020202020242028202020202020202\",\"releaseId\":\"vrel_01010101010141018101010101010101\",\"templateName\":\"人员出现检测\",\"deviceId\":\"device-A\",\"channelId\":\"34020000001320000001\",\"deviceName\":\"北站\",\"channelName\":\"东门\",\"status\":\"RUNNING\",\"health\":\"HEALTHY\",\"canControl\":true,\"canReview\":false,\"lastAnalysisTime\":1798610420000,\"hasPerson\":false}],\"total\":1}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937711,
+      "apiDetailId": 553335528,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":[{\"deviceId\":\"device-A\",\"channelId\":\"34020000001320000001\",\"userId\":\"31\",\"canUse\":true,\"canReview\":false}]}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937712,
+      "apiDetailId": 553335540,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"deviceId\":\"device-A\",\"channelId\":\"34020000001320000001\",\"userId\":\"32\",\"canUse\":false,\"canReview\":true}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937713,
+      "apiDetailId": 553335619,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"items\":[{\"taskId\":\"btask_vp_02020202020242028202020202020202\",\"eventId\":\"ve_03030303-0303-3303-8303-030303030304\",\"observedTime\":1798610420000,\"beforeHasPerson\":true,\"afterHasPerson\":false,\"evidenceStatus\":\"PENDING\"},{\"taskId\":\"btask_vp_02020202020242028202020202020202\",\"eventId\":\"ve_03030303-0303-3303-8303-030303030301\",\"observedTime\":1798610405000,\"beforeHasPerson\":false,\"afterHasPerson\":true,\"evidenceStatus\":\"READY\"}],\"total\":2}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937714,
+      "apiDetailId": 553335581,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"items\":[{\"taskId\":\"btask_vp_02020202020242028202020202020202\",\"releaseId\":\"vrel_01010101010141018101010101010101\",\"templateName\":\"人员出现检测\",\"deviceId\":\"device-A\",\"channelId\":\"34020000001320000001\",\"deviceName\":\"北站\",\"channelName\":\"东门\",\"status\":\"ACCEPTED\",\"health\":\"HEALTHY\",\"canControl\":true,\"canReview\":false}],\"total\":1}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937715,
+      "apiDetailId": 553335540,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"deviceId\":\"device-A\",\"channelId\":\"34020000001320000001\",\"userId\":\"31\",\"canUse\":false,\"canReview\":false}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937716,
+      "apiDetailId": 553335528,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":[{\"deviceId\":\"device-A\",\"channelId\":\"34020000001320000001\",\"userId\":\"31\",\"canUse\":true,\"canReview\":false},{\"deviceId\":\"device-A\",\"channelId\":\"34020000001320000001\",\"userId\":\"32\",\"canUse\":false,\"canReview\":true}]}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937717,
+      "apiDetailId": 553335581,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"items\":[{\"taskId\":\"btask_vp_02020202020242028202020202020202\",\"releaseId\":\"vrel_01010101010141018101010101010101\",\"templateName\":\"人员出现检测\",\"deviceId\":\"device-A\",\"channelId\":\"34020000001320000001\",\"deviceName\":\"北站\",\"channelName\":\"东门\",\"status\":\"RUNNING\",\"health\":\"HEALTHY\",\"canControl\":true,\"canReview\":false}],\"total\":1}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937718,
+      "apiDetailId": 553335619,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"items\":[{\"taskId\":\"btask_vp_02020202020242028202020202020202\",\"eventId\":\"ve_03030303-0303-3303-8303-030303030304\",\"observedTime\":1798610420000,\"beforeHasPerson\":true,\"afterHasPerson\":false,\"evidenceStatus\":\"EXPIRED\"},{\"taskId\":\"btask_vp_02020202020242028202020202020202\",\"eventId\":\"ve_03030303-0303-3303-8303-030303030301\",\"observedTime\":1798610405000,\"beforeHasPerson\":false,\"afterHasPerson\":true,\"evidenceStatus\":\"READY\"}],\"total\":2}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937719,
+      "apiDetailId": 553335540,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"deviceId\":\"device-A\",\"channelId\":\"34020000001320000001\",\"userId\":\"32\",\"canUse\":false,\"canReview\":false}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937720,
+      "apiDetailId": 553335528,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":[{\"deviceId\":\"device-A\",\"channelId\":\"34020000001320000001\",\"userId\":\"32\",\"canUse\":false,\"canReview\":true}]}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937721,
+      "apiDetailId": 553335540,
+      "conditions": [],
+      "response": {
+        "code": 400,
+        "bodyType": "json",
+        "bodyData": "{\"code\":400,\"msg\":\"请求参数错误\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937722,
+      "apiDetailId": 553335619,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"items\":[{\"taskId\":\"btask_vp_02020202020242028202020202020202\",\"eventId\":\"ve_03030303-0303-3303-8303-030303030304\",\"observedTime\":1798610420000,\"beforeHasPerson\":true,\"afterHasPerson\":false,\"evidenceStatus\":\"UNAVAILABLE\"},{\"taskId\":\"btask_vp_02020202020242028202020202020202\",\"eventId\":\"ve_03030303-0303-3303-8303-030303030301\",\"observedTime\":1798610405000,\"beforeHasPerson\":false,\"afterHasPerson\":true,\"evidenceStatus\":\"READY\"}],\"total\":2}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937723,
+      "apiDetailId": 553335528,
+      "conditions": [],
+      "response": {
+        "code": 400,
+        "bodyType": "json",
+        "bodyData": "{\"code\":400,\"msg\":\"请求参数错误\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937724,
+      "apiDetailId": 553335581,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"items\":[{\"taskId\":\"btask_vp_02020202020242028202020202020202\",\"releaseId\":\"vrel_01010101010141018101010101010101\",\"templateName\":\"人员出现检测\",\"deviceId\":\"device-A\",\"channelId\":\"34020000001320000001\",\"deviceName\":\"北站\",\"channelName\":\"东门\",\"status\":\"RUNNING\",\"health\":\"DEGRADED\",\"canControl\":true,\"canReview\":false,\"lastAnalysisTime\":1798610420000,\"hasPerson\":false,\"reason\":\"分析暂时不可用\"}],\"total\":1}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937725,
+      "apiDetailId": 553335540,
+      "conditions": [],
+      "response": {
+        "code": 401,
+        "bodyType": "json",
+        "bodyData": "{\"code\":401,\"msg\":\"未登录或 token 已过期\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937726,
+      "apiDetailId": 553335619,
+      "conditions": [],
+      "response": {
+        "code": 400,
+        "bodyType": "json",
+        "bodyData": "{\"code\":400,\"msg\":\"请求参数错误\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937727,
+      "apiDetailId": 553335528,
+      "conditions": [],
+      "response": {
+        "code": 401,
+        "bodyType": "json",
+        "bodyData": "{\"code\":401,\"msg\":\"未登录或 token 已过期\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937728,
+      "apiDetailId": 553335581,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"items\":[{\"taskId\":\"btask_vp_02020202020242028202020202020202\",\"releaseId\":\"vrel_01010101010141018101010101010101\",\"templateName\":\"人员出现检测\",\"deviceId\":\"device-A\",\"channelId\":\"34020000001320000001\",\"deviceName\":\"北站\",\"channelName\":\"东门\",\"status\":\"FAILED\",\"health\":\"BLOCKED\",\"canControl\":false,\"canReview\":false,\"lastAnalysisTime\":1798610420000,\"hasPerson\":false,\"reason\":\"通道不可用\"}],\"total\":1}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937729,
+      "apiDetailId": 553335540,
+      "conditions": [],
+      "response": {
+        "code": 403,
+        "bodyType": "json",
+        "bodyData": "{\"code\":403,\"msg\":\"无权访问\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937730,
+      "apiDetailId": 553335528,
+      "conditions": [],
+      "response": {
+        "code": 403,
+        "bodyType": "json",
+        "bodyData": "{\"code\":403,\"msg\":\"无权访问\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937731,
+      "apiDetailId": 553335581,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"items\":[{\"taskId\":\"btask_vp_02020202020242028202020202020202\",\"releaseId\":\"vrel_01010101010141018101010101010101\",\"templateName\":\"人员出现检测\",\"deviceId\":\"device-A\",\"channelId\":\"34020000001320000001\",\"deviceName\":\"北站\",\"channelName\":\"东门\",\"status\":\"PAUSED\",\"health\":\"HEALTHY\",\"canControl\":true,\"canReview\":false,\"lastAnalysisTime\":1798610420000,\"hasPerson\":false}],\"total\":1}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937732,
+      "apiDetailId": 553335619,
+      "conditions": [],
+      "response": {
+        "code": 401,
+        "bodyType": "json",
+        "bodyData": "{\"code\":401,\"msg\":\"未登录或 token 已过期\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937733,
+      "apiDetailId": 553335540,
+      "conditions": [],
+      "response": {
+        "code": 404,
+        "bodyType": "json",
+        "bodyData": "{\"code\":404,\"msg\":\"资源不存在\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937734,
+      "apiDetailId": 553335528,
+      "conditions": [],
+      "response": {
+        "code": 404,
+        "bodyType": "json",
+        "bodyData": "{\"code\":404,\"msg\":\"资源不存在\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937735,
+      "apiDetailId": 553335581,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"items\":[{\"taskId\":\"btask_vp_02020202020242028202020202020202\",\"releaseId\":\"vrel_01010101010141018101010101010101\",\"templateName\":\"人员出现检测\",\"deviceId\":\"device-A\",\"channelId\":\"34020000001320000001\",\"deviceName\":\"北站\",\"channelName\":\"东门\",\"status\":\"STOPPING\",\"health\":\"HEALTHY\",\"canControl\":false,\"canReview\":false,\"lastAnalysisTime\":1798610420000,\"hasPerson\":false}],\"total\":1}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937740,
+      "apiDetailId": 553335540,
+      "conditions": [],
+      "response": {
+        "code": 503,
+        "bodyType": "json",
+        "bodyData": "{\"code\":503,\"msg\":\"服务暂不可用\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937741,
+      "apiDetailId": 553335528,
+      "conditions": [],
+      "response": {
+        "code": 503,
+        "bodyType": "json",
+        "bodyData": "{\"code\":503,\"msg\":\"服务暂不可用\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937742,
+      "apiDetailId": 553335619,
+      "conditions": [],
+      "response": {
+        "code": 403,
+        "bodyType": "json",
+        "bodyData": "{\"code\":403,\"msg\":\"无权访问\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937743,
+      "apiDetailId": 553335581,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"items\":[{\"taskId\":\"btask_vp_02020202020242028202020202020202\",\"releaseId\":\"vrel_01010101010141018101010101010101\",\"templateName\":\"人员出现检测\",\"deviceId\":\"device-A\",\"channelId\":\"34020000001320000001\",\"deviceName\":\"北站\",\"channelName\":\"东门\",\"status\":\"STOPPED\",\"health\":\"HEALTHY\",\"canControl\":false,\"canReview\":false,\"lastAnalysisTime\":1798610420000,\"hasPerson\":false}],\"total\":1}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937744,
+      "apiDetailId": 553335247,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"canManage\":true,\"items\":[{\"releaseId\":\"vrel_01010101010141018101010101010101\",\"templateName\":\"人员出现检测\",\"intervalSeconds\":5,\"canUse\":false,\"canReview\":false}]}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937745,
+      "apiDetailId": 553335549,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":[{\"deviceId\":\"device-A\",\"channelId\":\"34020000001320000001\",\"deviceName\":\"北站\",\"channelName\":\"东门\",\"online\":true}]}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937746,
+      "apiDetailId": 553335619,
+      "conditions": [],
+      "response": {
+        "code": 503,
+        "bodyType": "json",
+        "bodyData": "{\"code\":503,\"msg\":\"服务暂不可用\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937747,
+      "apiDetailId": 553335581,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"items\":[{\"taskId\":\"btask_vp_02020202020242028202020202020202\",\"releaseId\":\"vrel_01010101010141018101010101010101\",\"templateName\":\"人员出现检测\",\"deviceId\":\"device-A\",\"channelId\":\"34020000001320000001\",\"deviceName\":\"北站\",\"channelName\":\"东门\",\"status\":\"STOPPED\",\"health\":\"HEALTHY\",\"canControl\":false,\"canReview\":true,\"lastAnalysisTime\":1798610420000,\"hasPerson\":false,\"latestEvent\":{\"taskId\":\"btask_vp_02020202020242028202020202020202\",\"eventId\":\"ve_03030303-0303-3303-8303-030303030304\",\"observedTime\":1798610420000,\"beforeHasPerson\":true,\"afterHasPerson\":false,\"evidenceStatus\":\"READY\"}}],\"total\":1}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937748,
+      "apiDetailId": 553335625,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "raw",
+        "bodyData": "/9j/4AAQSkZJRgABAgAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCABAAGADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDwhYvapViq0sXtT1irF1LE06pAsVTLF7VZWKpFi9qt1LHbTqldYqmWL2qysVSLFVOpY7adUgWL2qVYqtLF7VIsXtVOpY7adUrrF7VMsXtVlYvapFi9qt1LHbTqkCxe1SrFVpYvanrFVOpY7adU5JYvapViq0sXtT1irzHUsfldOqVFiqZYvarKxVIsXtXI6ljvp1SNYqmWL2qysVSLFXoOpY66dUqLF7VMsXtVlYvapFirjdSx306pGsXtUyxe1WVi9qkWL2r0XUsddOqVFiqZYvarKxVIsXtXG6ljvp1TlVi9qlWKrSxe1PWKsnUsflNOqQLFUyxe1WViqRYvardSx206pQWL2qZYvarKxe1SLFXiupY9KnVIFiqVYvarSxU9Yqp1LHbTqgsXtUyxe1WVi9qkWL2r33UsdFOqQLF7VKsVWli9qesVU6ljtp1Tkli9qlWKrSxe1PWKvMdSx+V06pUWKpli9qsrFUixe1cbqWO+nVKixe1TLF7VZWL2qRYq5HUsd9OqVFi9qmWKrKxe1SLF7VxupY9CnVHrF7VMsXtVlYvapFi9q+tdSxtTqlRYqmWL2qysVSLF7VxupY76dU//2Q==",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "image/jpeg"
+          },
+          {
+            "key": "Content-Transfer-Encoding",
+            "value": "base64"
+          },
+          {
+            "key": "X-Fixture-SHA256",
+            "value": "5df311301fad16fb25e3b5de49ff9b5462034ee486ead3f843ed94f56dbc730b"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937749,
+      "apiDetailId": 553335549,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":[]}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937750,
+      "apiDetailId": 553335247,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"canManage\":false,\"items\":[{\"releaseId\":\"vrel_01010101010141018101010101010101\",\"templateName\":\"人员出现检测\",\"intervalSeconds\":5,\"canUse\":false,\"canReview\":true}]}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937751,
+      "apiDetailId": 553335581,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"items\":[{\"taskId\":\"btask_vp_02020202020242028202020202020202\",\"releaseId\":\"vrel_01010101010141018101010101010101\",\"templateName\":\"人员出现检测\",\"deviceId\":\"device-A\",\"channelId\":\"34020000001320000001\",\"deviceName\":\"北站\",\"channelName\":\"东门\",\"status\":\"RUNNING\",\"health\":\"HEALTHY\",\"canControl\":false,\"canReview\":true}],\"total\":1}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937753,
+      "apiDetailId": 553335625,
+      "conditions": [],
+      "response": {
+        "code": 401,
+        "bodyType": "json",
+        "bodyData": "{\"code\":401,\"msg\":\"未登录或 token 已过期\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937754,
+      "apiDetailId": 553335549,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":[{\"deviceId\":\"device-A\",\"channelId\":\"34020000001320000001\",\"deviceName\":\"北站\",\"channelName\":\"东门\",\"online\":false}]}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937755,
+      "apiDetailId": 553335247,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"canManage\":false,\"items\":[]}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937756,
+      "apiDetailId": 553335581,
+      "conditions": [],
+      "response": {
+        "code": 400,
+        "bodyType": "json",
+        "bodyData": "{\"code\":400,\"msg\":\"请求参数错误\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937757,
+      "apiDetailId": 553335625,
+      "conditions": [],
+      "response": {
+        "code": 403,
+        "bodyType": "json",
+        "bodyData": "{\"code\":403,\"msg\":\"无权访问\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937758,
+      "apiDetailId": 553335549,
+      "conditions": [],
+      "response": {
+        "code": 400,
+        "bodyType": "json",
+        "bodyData": "{\"code\":400,\"msg\":\"请求参数错误\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937759,
+      "apiDetailId": 553335247,
+      "conditions": [],
+      "response": {
+        "code": 401,
+        "bodyType": "json",
+        "bodyData": "{\"code\":401,\"msg\":\"未登录或 token 已过期\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937760,
+      "apiDetailId": 553335581,
+      "conditions": [],
+      "response": {
+        "code": 401,
+        "bodyType": "json",
+        "bodyData": "{\"code\":401,\"msg\":\"未登录或 token 已过期\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937761,
+      "apiDetailId": 553335549,
+      "conditions": [],
+      "response": {
+        "code": 401,
+        "bodyType": "json",
+        "bodyData": "{\"code\":401,\"msg\":\"未登录或 token 已过期\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937762,
+      "apiDetailId": 553335625,
+      "conditions": [],
+      "response": {
+        "code": 404,
+        "bodyType": "json",
+        "bodyData": "{\"code\":404,\"msg\":\"资源不存在\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937763,
+      "apiDetailId": 553335247,
+      "conditions": [],
+      "response": {
+        "code": 403,
+        "bodyType": "json",
+        "bodyData": "{\"code\":403,\"msg\":\"无权访问\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937764,
+      "apiDetailId": 553335581,
+      "conditions": [],
+      "response": {
+        "code": 403,
+        "bodyType": "json",
+        "bodyData": "{\"code\":403,\"msg\":\"无权访问\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937765,
+      "apiDetailId": 553335549,
+      "conditions": [],
+      "response": {
+        "code": 403,
+        "bodyType": "json",
+        "bodyData": "{\"code\":403,\"msg\":\"无权访问\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937766,
+      "apiDetailId": 553335625,
+      "conditions": [],
+      "response": {
+        "code": 409,
+        "bodyType": "json",
+        "bodyData": "{\"code\":409,\"msg\":\"当前状态不允许该操作\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937767,
+      "apiDetailId": 553335247,
+      "conditions": [],
+      "response": {
+        "code": 503,
+        "bodyType": "json",
+        "bodyData": "{\"code\":503,\"msg\":\"服务暂不可用\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937768,
+      "apiDetailId": 553335581,
+      "conditions": [],
+      "response": {
+        "code": 503,
+        "bodyType": "json",
+        "bodyData": "{\"code\":503,\"msg\":\"服务暂不可用\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937769,
+      "apiDetailId": 553335549,
+      "conditions": [],
+      "response": {
+        "code": 503,
+        "bodyType": "json",
+        "bodyData": "{\"code\":503,\"msg\":\"服务暂不可用\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937770,
+      "apiDetailId": 553335625,
+      "conditions": [],
+      "response": {
+        "code": 410,
+        "bodyType": "json",
+        "bodyData": "{\"code\":410,\"msg\":\"原图已过期\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937771,
+      "apiDetailId": 553335611,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"taskId\":\"btask_vp_02020202020242028202020202020202\"}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937772,
+      "apiDetailId": 553335562,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"taskId\":\"btask_vp_02020202020242028202020202020202\"}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937773,
+      "apiDetailId": 553335625,
+      "conditions": [],
+      "response": {
+        "code": 503,
+        "bodyType": "json",
+        "bodyData": "{\"code\":503,\"msg\":\"服务暂不可用\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937774,
+      "apiDetailId": 553335562,
+      "conditions": [],
+      "response": {
+        "code": 400,
+        "bodyType": "json",
+        "bodyData": "{\"code\":400,\"msg\":\"请求参数错误\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937775,
+      "apiDetailId": 553335611,
+      "conditions": [],
+      "response": {
+        "code": 400,
+        "bodyType": "json",
+        "bodyData": "{\"code\":400,\"msg\":\"请求参数错误\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937776,
+      "apiDetailId": 553335559,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"observedTime\":1798610395000,\"hasPerson\":true,\"elapsedMs\":126,\"confidence\":0.91,\"imageBase64\":\"/9j/4AAQSkZJRgABAgAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCABAAGADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDwhYvapViq0sXtT1irF1LE06pAsVTLF7VZWKpFi9qt1LHbTqldYqmWL2qysVSLFVOpY7adUgWL2qVYqtLF7VIsXtVOpY7adUrrF7VMsXtVlYvapFi9qt1LHbTqkCxe1SrFVpYvanrFVOpY7adU5JYvapViq0sXtT1irzHUsfldOqVFiqZYvarKxVIsXtXI6ljvp1SNYqmWL2qysVSLFXoOpY66dUqLF7VMsXtVlYvapFirjdSx306pGsXtUyxe1WVi9qkWL2r0XUsddOqVFiqZYvarKxVIsXtXG6ljvp1TlVi9qlWKrSxe1PWKsnUsflNOqQLFUyxe1WViqRYvardSx206pQWL2qZYvarKxe1SLFXiupY9KnVIFiqVYvarSxU9Yqp1LHbTqgsXtUyxe1WVi9qkWL2r33UsdFOqQLF7VKsVWli9qesVU6ljtp1Tkli9qlWKrSxe1PWKvMdSx+V06pUWKpli9qsrFUixe1cbqWO+nVKixe1TLF7VZWL2qRYq5HUsd9OqVFi9qmWKrKxe1SLF7VxupY9CnVHrF7VMsXtVlYvapFi9q+tdSxtTqlRYqmWL2qysVSLF7VxupY76dU//2Q==\"}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937777,
+      "apiDetailId": 553335524,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"releaseId\":\"vrel_01010101010141018101010101010101\",\"templateName\":\"人员出现检测\",\"intervalSeconds\":5,\"canUse\":false,\"canReview\":false}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937778,
+      "apiDetailId": 553335562,
+      "conditions": [],
+      "response": {
+        "code": 401,
+        "bodyType": "json",
+        "bodyData": "{\"code\":401,\"msg\":\"未登录或 token 已过期\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937779,
+      "apiDetailId": 553335611,
+      "conditions": [],
+      "response": {
+        "code": 401,
+        "bodyType": "json",
+        "bodyData": "{\"code\":401,\"msg\":\"未登录或 token 已过期\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937780,
+      "apiDetailId": 553335559,
+      "conditions": [],
+      "response": {
+        "code": 400,
+        "bodyType": "json",
+        "bodyData": "{\"code\":400,\"msg\":\"请求参数错误\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937781,
+      "apiDetailId": 553335524,
+      "conditions": [],
+      "response": {
+        "code": 401,
+        "bodyType": "json",
+        "bodyData": "{\"code\":401,\"msg\":\"未登录或 token 已过期\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937782,
+      "apiDetailId": 553335562,
+      "conditions": [],
+      "response": {
+        "code": 403,
+        "bodyType": "json",
+        "bodyData": "{\"code\":403,\"msg\":\"无权访问\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937783,
+      "apiDetailId": 553335611,
+      "conditions": [],
+      "response": {
+        "code": 403,
+        "bodyType": "json",
+        "bodyData": "{\"code\":403,\"msg\":\"无权访问\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937784,
+      "apiDetailId": 553335559,
+      "conditions": [],
+      "response": {
+        "code": 401,
+        "bodyType": "json",
+        "bodyData": "{\"code\":401,\"msg\":\"未登录或 token 已过期\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937785,
+      "apiDetailId": 553335524,
+      "conditions": [],
+      "response": {
+        "code": 403,
+        "bodyType": "json",
+        "bodyData": "{\"code\":403,\"msg\":\"无权访问\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937786,
+      "apiDetailId": 553335562,
+      "conditions": [],
+      "response": {
+        "code": 409,
+        "bodyType": "json",
+        "bodyData": "{\"code\":409,\"msg\":\"当前状态不允许该操作\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937787,
+      "apiDetailId": 553335611,
+      "conditions": [],
+      "response": {
+        "code": 409,
+        "bodyType": "json",
+        "bodyData": "{\"code\":409,\"msg\":\"当前状态不允许该操作\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937788,
+      "apiDetailId": 553335559,
+      "conditions": [],
+      "response": {
+        "code": 403,
+        "bodyType": "json",
+        "bodyData": "{\"code\":403,\"msg\":\"无权访问\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937789,
+      "apiDetailId": 553335524,
+      "conditions": [],
+      "response": {
+        "code": 409,
+        "bodyType": "json",
+        "bodyData": "{\"code\":409,\"msg\":\"当前状态不允许该操作\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937790,
+      "apiDetailId": 553335562,
+      "conditions": [],
+      "response": {
+        "code": 503,
+        "bodyType": "json",
+        "bodyData": "{\"code\":503,\"msg\":\"服务暂不可用\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937791,
+      "apiDetailId": 553335611,
+      "conditions": [],
+      "response": {
+        "code": 503,
+        "bodyType": "json",
+        "bodyData": "{\"code\":503,\"msg\":\"服务暂不可用\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937792,
+      "apiDetailId": 553335559,
+      "conditions": [],
+      "response": {
+        "code": 409,
+        "bodyType": "json",
+        "bodyData": "{\"code\":409,\"msg\":\"当前状态不允许该操作\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937793,
+      "apiDetailId": 553335524,
+      "conditions": [],
+      "response": {
+        "code": 503,
+        "bodyType": "json",
+        "bodyData": "{\"code\":503,\"msg\":\"服务暂不可用\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937794,
+      "apiDetailId": 553335559,
+      "conditions": [],
+      "response": {
+        "code": 503,
+        "bodyType": "json",
+        "bodyData": "{\"code\":503,\"msg\":\"服务暂不可用\"}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937795,
+      "apiDetailId": 468952820,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"id\":31,\"username\":\"vision-operator\",\"roles\":[\"viewer\"],\"homePath\":\"/analytics\"}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937796,
+      "apiDetailId": 468952888,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":[{\"component\":\"\",\"name\":\"Dashboard\",\"path\":\"/dashboard\",\"meta\":{\"title\":\"概览\"},\"children\":[{\"component\":\"/dashboard/analytics/index\",\"meta\":{\"title\":\"分析页\"},\"name\":\"Analytics\",\"path\":\"/analytics\"}]},{\"component\":\"\",\"name\":\"VisionOperations\",\"path\":\"/vision-operations\",\"meta\":{\"title\":\"视觉与地图\"},\"children\":[{\"component\":\"/vision/pipeline/index\",\"meta\":{\"title\":\"人员检测\"},\"name\":\"VisionPipeline\",\"path\":\"/vision/pipeline\"}],\"redirect\":\"/vision/pipeline\"}]}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": 17937797,
+      "apiDetailId": 468952820,
+      "conditions": [],
+      "response": {
+        "code": 200,
+        "bodyType": "json",
+        "bodyData": "{\"code\":0,\"msg\":\"操作成功\",\"data\":{\"id\":32,\"username\":\"vision-reviewer\",\"roles\":[\"viewer\"],\"homePath\":\"/analytics\"}}",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
     }
   ],
   "bindings": {
@@ -35075,7 +36993,140 @@
     "page:Analytics:dashboard": 17933866,
     "page:Analytics:dashboard15m": 17933867,
     "page:Analytics:empty": 17933868,
-    "page:Analytics:dashboardFailed": 17933869
+    "page:Analytics:dashboardFailed": 17933869,
+    "page:VisionPipeline:templatesAdminEmpty": 17937708,
+    "page:VisionPipeline:templatesAdmin": 17937744,
+    "page:VisionPipeline:templates": 17937703,
+    "page:VisionPipeline:templatesReview": 17937750,
+    "page:VisionPipeline:templatesEmpty": 17937755,
+    "page:VisionPipeline:publish": 17937777,
+    "page:VisionPipeline:grantsEmpty": 17937704,
+    "page:VisionPipeline:grants": 17937711,
+    "page:VisionPipeline:grantsBoth": 17937716,
+    "page:VisionPipeline:grantsReview": 17937720,
+    "page:VisionPipeline:grant": 17937706,
+    "page:VisionPipeline:grantReview": 17937712,
+    "page:VisionPipeline:revoke": 17937715,
+    "page:VisionPipeline:revokeReview": 17937719,
+    "page:VisionPipeline:channels": 17937745,
+    "page:VisionPipeline:channelsEmpty": 17937749,
+    "page:VisionPipeline:channelsOffline": 17937754,
+    "page:VisionPipeline:preview": 17937776,
+    "page:VisionPipeline:start": 17937772,
+    "page:VisionPipeline:tasksEmpty": 17937707,
+    "page:VisionPipeline:tasks": 17937710,
+    "page:VisionPipeline:tasksAccepted": 17937714,
+    "page:VisionPipeline:tasksWaiting": 17937717,
+    "page:VisionPipeline:tasksDegraded": 17937724,
+    "page:VisionPipeline:tasksBlocked": 17937728,
+    "page:VisionPipeline:tasksPaused": 17937731,
+    "page:VisionPipeline:tasksStopping": 17937735,
+    "page:VisionPipeline:tasksStopped": 17937743,
+    "page:VisionPipeline:tasksReview": 17937747,
+    "page:VisionPipeline:tasksReviewEmpty": 17937751,
+    "page:VisionPipeline:control": 17937771,
+    "page:VisionPipeline:events": 17937705,
+    "page:VisionPipeline:eventsEmpty": 17937709,
+    "page:VisionPipeline:eventsPending": 17937713,
+    "page:VisionPipeline:eventsExpired": 17937718,
+    "page:VisionPipeline:eventsUnavailable": 17937722,
+    "page:VisionPipeline:original": 17937748,
+    "page:VisionPipeline:templates401": 17937759,
+    "page:VisionPipeline:templates403": 17937763,
+    "page:VisionPipeline:templates503": 17937767,
+    "page:VisionPipeline:publish401": 17937781,
+    "page:VisionPipeline:publish403": 17937785,
+    "page:VisionPipeline:publish409": 17937789,
+    "page:VisionPipeline:publish503": 17937793,
+    "page:VisionPipeline:grants400": 17937723,
+    "page:VisionPipeline:grants401": 17937727,
+    "page:VisionPipeline:grants403": 17937730,
+    "page:VisionPipeline:grants404": 17937734,
+    "page:VisionPipeline:grants503": 17937741,
+    "page:VisionPipeline:grant400": 17937721,
+    "page:VisionPipeline:grant401": 17937725,
+    "page:VisionPipeline:grant403": 17937729,
+    "page:VisionPipeline:grant404": 17937733,
+    "page:VisionPipeline:grant503": 17937740,
+    "page:VisionPipeline:channels400": 17937758,
+    "page:VisionPipeline:channels401": 17937761,
+    "page:VisionPipeline:channels403": 17937765,
+    "page:VisionPipeline:channels503": 17937769,
+    "page:VisionPipeline:preview400": 17937780,
+    "page:VisionPipeline:preview401": 17937784,
+    "page:VisionPipeline:preview403": 17937788,
+    "page:VisionPipeline:preview409": 17937792,
+    "page:VisionPipeline:preview503": 17937794,
+    "page:VisionPipeline:start400": 17937774,
+    "page:VisionPipeline:start401": 17937778,
+    "page:VisionPipeline:start403": 17937782,
+    "page:VisionPipeline:start409": 17937786,
+    "page:VisionPipeline:start503": 17937790,
+    "page:VisionPipeline:tasks400": 17937756,
+    "page:VisionPipeline:tasks401": 17937760,
+    "page:VisionPipeline:tasks403": 17937764,
+    "page:VisionPipeline:tasks503": 17937768,
+    "page:VisionPipeline:control400": 17937775,
+    "page:VisionPipeline:control401": 17937779,
+    "page:VisionPipeline:control403": 17937783,
+    "page:VisionPipeline:control409": 17937787,
+    "page:VisionPipeline:control503": 17937791,
+    "page:VisionPipeline:events400": 17937726,
+    "page:VisionPipeline:events401": 17937732,
+    "page:VisionPipeline:events403": 17937742,
+    "page:VisionPipeline:events503": 17937746,
+    "page:VisionPipeline:original401": 17937753,
+    "page:VisionPipeline:original403": 17937757,
+    "page:VisionPipeline:original404": 17937762,
+    "page:VisionPipeline:original409": 17937766,
+    "page:VisionPipeline:original410": 17937770,
+    "page:VisionPipeline:original503": 17937773,
+    "preview:553335247": 17937703,
+    "preview:553335524": 17937777,
+    "preview:553335528": 17937711,
+    "preview:553335540": 17937706,
+    "preview:553335549": 17937745,
+    "preview:553335559": 17937776,
+    "preview:553335562": 17937772,
+    "preview:553335581": 17937710,
+    "preview:553335611": 17937771,
+    "preview:553335619": 17937705,
+    "preview:553335625": 17937748,
+    "page:VisionPipeline:users": 17926569,
+    "page:VisionPipeline:devices": 17899922,
+    "page:VisionPipeline:deviceChannels": 17899930,
+    "bootstrap:VisionPipeline:admin:POST /api/auth/login": 17899754,
+    "bootstrap:VisionPipeline:admin:GET /api/auth/codes": 17899757,
+    "bootstrap:VisionPipeline:admin:GET /api/user/info": 17899756,
+    "bootstrap:VisionPipeline:admin:GET /api/system/menu/permissions": 17937796,
+    "bootstrap:VisionPipeline:operate:POST /api/auth/login": 17899754,
+    "bootstrap:VisionPipeline:operate:GET /api/auth/codes": 17899757,
+    "bootstrap:VisionPipeline:operate:GET /api/user/info": 17937795,
+    "bootstrap:VisionPipeline:operate:GET /api/system/menu/permissions": 17937796,
+    "bootstrap:VisionPipeline:review:POST /api/auth/login": 17899754,
+    "bootstrap:VisionPipeline:review:GET /api/auth/codes": 17899757,
+    "bootstrap:VisionPipeline:review:GET /api/user/info": 17937797,
+    "bootstrap:VisionPipeline:review:GET /api/system/menu/permissions": 17937796,
+    "bootstrap:VisionPipeline:empty:POST /api/auth/login": 17899754,
+    "bootstrap:VisionPipeline:empty:GET /api/auth/codes": 17899757,
+    "bootstrap:VisionPipeline:empty:GET /api/user/info": 17937795,
+    "bootstrap:VisionPipeline:empty:GET /api/system/menu/permissions": 17937796,
+    "bootstrap:VisionPipeline:retry:POST /api/auth/login": 17899754,
+    "bootstrap:VisionPipeline:retry:GET /api/auth/codes": 17899757,
+    "bootstrap:VisionPipeline:retry:GET /api/user/info": 17937795,
+    "bootstrap:VisionPipeline:retry:GET /api/system/menu/permissions": 17937796,
+    "bootstrap:VisionPipeline:revoke:POST /api/auth/login": 17899754,
+    "bootstrap:VisionPipeline:revoke:GET /api/auth/codes": 17899757,
+    "bootstrap:VisionPipeline:revoke:GET /api/user/info": 17937797,
+    "bootstrap:VisionPipeline:revoke:GET /api/system/menu/permissions": 17937796,
+    "bootstrap:VisionPipeline:access-menu:POST /api/auth/login": 17899754,
+    "bootstrap:VisionPipeline:access-menu:GET /api/auth/codes": 17899757,
+    "bootstrap:VisionPipeline:access-menu:GET /api/user/info": 17937795,
+    "bootstrap:VisionPipeline:access-menu:GET /api/system/menu/permissions": 17937796,
+    "bootstrap:VisionPipeline:access-denied:POST /api/auth/login": 17899754,
+    "bootstrap:VisionPipeline:access-denied:GET /api/auth/codes": 17899757,
+    "bootstrap:VisionPipeline:access-denied:GET /api/user/info": 17899768,
+    "bootstrap:VisionPipeline:access-denied:GET /api/system/menu/permissions": 17899769
   },
   "preview": {
     "login": "preview:468952853",
@@ -37419,6 +39470,72 @@
         "path": "/api/v1/monitoring/metrics/{metricKey}/snapshots",
         "id": 552681968,
         "key": "preview:552681968"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/vision/pipeline-templates",
+        "id": 553335247,
+        "key": "preview:553335247"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/vision/pipeline-templates/publish",
+        "id": 553335524,
+        "key": "preview:553335524"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/vision/pipeline-templates/{releaseId}/grants",
+        "id": 553335528,
+        "key": "preview:553335528"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/vision/pipeline-templates/{releaseId}/grants",
+        "id": 553335540,
+        "key": "preview:553335540"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/vision/pipeline-templates/{releaseId}/channels",
+        "id": 553335549,
+        "key": "preview:553335549"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/vision/pipeline-tasks/preview",
+        "id": 553335559,
+        "key": "preview:553335559"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/vision/pipeline-tasks",
+        "id": 553335562,
+        "key": "preview:553335562"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/vision/pipeline-tasks",
+        "id": 553335581,
+        "key": "preview:553335581"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/vision/pipeline-tasks/{taskId}/control",
+        "id": 553335611,
+        "key": "preview:553335611"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/vision/pipeline-tasks/{taskId}/events",
+        "id": 553335619,
+        "key": "preview:553335619"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/vision/pipeline-tasks/{taskId}/events/{eventId}/original",
+        "id": 553335625,
+        "key": "preview:553335625"
       }
     ],
     "transitions": [
@@ -108127,6 +110244,2682 @@
                   "properties": {}
                 }
               }
+            }
+          }
+        ]
+      },
+      "553335247": {
+        "moduleId": 5669278,
+        "status": "designing",
+        "auth": "bearer",
+        "parameters": {
+          "path": [],
+          "header": [
+            {
+              "name": "Authorization",
+              "required": true,
+              "type": "string",
+              "schema": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          ],
+          "query": []
+        },
+        "requestBody": {
+          "type": "none",
+          "required": false,
+          "parameters": []
+        },
+        "responses": [
+          {
+            "code": 200,
+            "contentType": "json",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    0
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "data": {
+                  "type": "object",
+                  "properties": {
+                    "canManage": {
+                      "type": "boolean"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "releaseId": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "templateName": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "intervalSeconds": {
+                            "type": "integer",
+                            "enum": [
+                              5
+                            ]
+                          },
+                          "canUse": {
+                            "type": "boolean"
+                          },
+                          "canReview": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "releaseId",
+                          "templateName",
+                          "intervalSeconds",
+                          "canUse",
+                          "canReview"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "canManage",
+                    "items"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "code",
+                "msg",
+                "data"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 401,
+            "contentType": "json",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    401
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 403,
+            "contentType": "json",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    403
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 503,
+            "contentType": "json",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    503
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          }
+        ]
+      },
+      "553335524": {
+        "moduleId": 5669278,
+        "status": "designing",
+        "auth": "bearer",
+        "parameters": {
+          "path": [],
+          "header": [
+            {
+              "name": "Authorization",
+              "required": true,
+              "type": "string",
+              "schema": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          ],
+          "query": []
+        },
+        "requestBody": {
+          "type": "none",
+          "required": false,
+          "parameters": []
+        },
+        "responses": [
+          {
+            "code": 200,
+            "contentType": "json",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    0
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "data": {
+                  "type": "object",
+                  "properties": {
+                    "releaseId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "templateName": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "intervalSeconds": {
+                      "type": "integer",
+                      "enum": [
+                        5
+                      ]
+                    },
+                    "canUse": {
+                      "type": "boolean"
+                    },
+                    "canReview": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "releaseId",
+                    "templateName",
+                    "intervalSeconds",
+                    "canUse",
+                    "canReview"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "code",
+                "msg",
+                "data"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 401,
+            "contentType": "json",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    401
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 403,
+            "contentType": "json",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    403
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 409,
+            "contentType": "json",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    409
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 503,
+            "contentType": "json",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    503
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          }
+        ]
+      },
+      "553335528": {
+        "moduleId": 5669278,
+        "status": "designing",
+        "auth": "bearer",
+        "parameters": {
+          "path": [
+            {
+              "name": "releaseId",
+              "required": true,
+              "type": "string",
+              "schema": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          ],
+          "header": [
+            {
+              "name": "Authorization",
+              "required": true,
+              "type": "string",
+              "schema": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          ],
+          "query": []
+        },
+        "requestBody": {
+          "type": "none",
+          "required": false,
+          "parameters": []
+        },
+        "responses": [
+          {
+            "code": 200,
+            "contentType": "json",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    0
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "data": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "userId": {
+                        "type": "string",
+                        "pattern": "^[1-9][0-9]{0,17}$"
+                      },
+                      "deviceId": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "channelId": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "canUse": {
+                        "type": "boolean"
+                      },
+                      "canReview": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "userId",
+                      "deviceId",
+                      "channelId",
+                      "canUse",
+                      "canReview"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "code",
+                "msg",
+                "data"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 400,
+            "contentType": "json",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    400
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 401,
+            "contentType": "json",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    401
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 403,
+            "contentType": "json",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    403
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 404,
+            "contentType": "json",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    404
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 503,
+            "contentType": "json",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    503
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          }
+        ]
+      },
+      "553335540": {
+        "moduleId": 5669278,
+        "status": "designing",
+        "auth": "bearer",
+        "parameters": {
+          "path": [
+            {
+              "name": "releaseId",
+              "required": true,
+              "type": "string",
+              "schema": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          ],
+          "header": [
+            {
+              "name": "Authorization",
+              "required": true,
+              "type": "string",
+              "schema": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          ],
+          "query": []
+        },
+        "requestBody": {
+          "type": "application/json",
+          "required": true,
+          "schema": {
+            "type": "object",
+            "properties": {
+              "userId": {
+                "type": "string",
+                "pattern": "^[1-9][0-9]{0,17}$"
+              },
+              "deviceId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "channelId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "canUse": {
+                "type": "boolean"
+              },
+              "canReview": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "userId",
+              "deviceId",
+              "channelId",
+              "canUse",
+              "canReview"
+            ],
+            "additionalProperties": false
+          },
+          "parameters": []
+        },
+        "responses": [
+          {
+            "code": 200,
+            "contentType": "json",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    0
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "data": {
+                  "type": "object",
+                  "properties": {
+                    "userId": {
+                      "type": "string",
+                      "pattern": "^[1-9][0-9]{0,17}$"
+                    },
+                    "deviceId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "channelId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "canUse": {
+                      "type": "boolean"
+                    },
+                    "canReview": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "userId",
+                    "deviceId",
+                    "channelId",
+                    "canUse",
+                    "canReview"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "code",
+                "msg",
+                "data"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 400,
+            "contentType": "json",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    400
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 401,
+            "contentType": "json",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    401
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 403,
+            "contentType": "json",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    403
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 404,
+            "contentType": "json",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    404
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 503,
+            "contentType": "json",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    503
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          }
+        ]
+      },
+      "553335549": {
+        "moduleId": 5669278,
+        "status": "designing",
+        "auth": "bearer",
+        "parameters": {
+          "path": [
+            {
+              "name": "releaseId",
+              "required": true,
+              "type": "string",
+              "schema": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          ],
+          "header": [
+            {
+              "name": "Authorization",
+              "required": true,
+              "type": "string",
+              "schema": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          ],
+          "query": []
+        },
+        "requestBody": {
+          "type": "none",
+          "required": false,
+          "parameters": []
+        },
+        "responses": [
+          {
+            "code": 200,
+            "contentType": "json",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    0
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "data": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "deviceId": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "channelId": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "deviceName": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "channelName": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "online": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "deviceId",
+                      "channelId",
+                      "deviceName",
+                      "channelName",
+                      "online"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "code",
+                "msg",
+                "data"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 400,
+            "contentType": "json",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    400
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 401,
+            "contentType": "json",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    401
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 403,
+            "contentType": "json",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    403
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 503,
+            "contentType": "json",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    503
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          }
+        ]
+      },
+      "553335559": {
+        "moduleId": 5669278,
+        "status": "designing",
+        "auth": "bearer",
+        "parameters": {
+          "path": [],
+          "header": [
+            {
+              "name": "Authorization",
+              "required": true,
+              "type": "string",
+              "schema": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          ],
+          "query": []
+        },
+        "requestBody": {
+          "type": "application/json",
+          "required": true,
+          "schema": {
+            "type": "object",
+            "properties": {
+              "releaseId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "deviceId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "channelId": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "releaseId",
+              "deviceId",
+              "channelId"
+            ],
+            "additionalProperties": false
+          },
+          "parameters": []
+        },
+        "responses": [
+          {
+            "code": 200,
+            "contentType": "json",
+            "headers": [
+              {
+                "name": "Cache-Control",
+                "required": true,
+                "type": "string",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            ],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    0
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "data": {
+                  "type": "object",
+                  "properties": {
+                    "observedTime": {
+                      "type": "integer",
+                      "format": "int64",
+                      "minimum": 0
+                    },
+                    "hasPerson": {
+                      "type": "boolean"
+                    },
+                    "elapsedMs": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "confidence": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "imageBase64": {
+                      "type": "string",
+                      "format": "byte",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "observedTime",
+                    "hasPerson",
+                    "elapsedMs",
+                    "imageBase64"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "code",
+                "msg",
+                "data"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 400,
+            "contentType": "json",
+            "headers": [
+              {
+                "name": "Cache-Control",
+                "required": true,
+                "type": "string",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            ],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    400
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 401,
+            "contentType": "json",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    401
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 403,
+            "contentType": "json",
+            "headers": [
+              {
+                "name": "Cache-Control",
+                "required": true,
+                "type": "string",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            ],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    403
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 409,
+            "contentType": "json",
+            "headers": [
+              {
+                "name": "Cache-Control",
+                "required": true,
+                "type": "string",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            ],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    409
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 503,
+            "contentType": "json",
+            "headers": [
+              {
+                "name": "Cache-Control",
+                "required": true,
+                "type": "string",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            ],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    503
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          }
+        ]
+      },
+      "553335562": {
+        "moduleId": 5669278,
+        "status": "designing",
+        "auth": "bearer",
+        "parameters": {
+          "path": [],
+          "header": [
+            {
+              "name": "Authorization",
+              "required": true,
+              "type": "string",
+              "schema": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          ],
+          "query": []
+        },
+        "requestBody": {
+          "type": "application/json",
+          "required": true,
+          "schema": {
+            "type": "object",
+            "properties": {
+              "releaseId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "deviceId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "channelId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "idempotencyKey": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^[!-~]{1,128}$"
+              }
+            },
+            "required": [
+              "releaseId",
+              "deviceId",
+              "channelId",
+              "idempotencyKey"
+            ],
+            "additionalProperties": false
+          },
+          "parameters": []
+        },
+        "responses": [
+          {
+            "code": 200,
+            "contentType": "json",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    0
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "data": {
+                  "type": "object",
+                  "properties": {
+                    "taskId": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "taskId"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "code",
+                "msg",
+                "data"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 400,
+            "contentType": "json",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    400
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 401,
+            "contentType": "json",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    401
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 403,
+            "contentType": "json",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    403
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 409,
+            "contentType": "json",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    409
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 503,
+            "contentType": "json",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    503
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          }
+        ]
+      },
+      "553335581": {
+        "moduleId": 5669278,
+        "status": "designing",
+        "auth": "bearer",
+        "parameters": {
+          "path": [],
+          "header": [
+            {
+              "name": "Authorization",
+              "required": true,
+              "type": "string",
+              "schema": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          ],
+          "query": [
+            {
+              "name": "pageNum",
+              "required": false,
+              "type": "integer",
+              "schema": {
+                "type": "integer",
+                "minimum": 1,
+                "default": 1
+              }
+            },
+            {
+              "name": "pageSize",
+              "required": false,
+              "type": "integer",
+              "schema": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100,
+                "default": 20
+              }
+            }
+          ]
+        },
+        "requestBody": {
+          "type": "none",
+          "required": false,
+          "parameters": []
+        },
+        "responses": [
+          {
+            "code": 200,
+            "contentType": "json",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    0
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "data": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "taskId": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "releaseId": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "templateName": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "deviceId": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "channelId": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "deviceName": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "channelName": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "ACCEPTED",
+                              "RUNNING",
+                              "PAUSED",
+                              "STOPPING",
+                              "STOPPED",
+                              "FAILED"
+                            ]
+                          },
+                          "health": {
+                            "type": "string",
+                            "enum": [
+                              "HEALTHY",
+                              "DEGRADED",
+                              "BLOCKED"
+                            ]
+                          },
+                          "lastAnalysisTime": {
+                            "type": "integer",
+                            "format": "int64",
+                            "minimum": 0
+                          },
+                          "hasPerson": {
+                            "type": "boolean"
+                          },
+                          "latestEvent": {
+                            "type": "object",
+                            "properties": {
+                              "eventId": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "taskId": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "observedTime": {
+                                "type": "integer",
+                                "format": "int64",
+                                "minimum": 0
+                              },
+                              "beforeHasPerson": {
+                                "type": "boolean"
+                              },
+                              "afterHasPerson": {
+                                "type": "boolean"
+                              },
+                              "evidenceStatus": {
+                                "type": "string",
+                                "enum": [
+                                  "READY",
+                                  "PENDING",
+                                  "EXPIRED",
+                                  "UNAVAILABLE"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "eventId",
+                              "taskId",
+                              "observedTime",
+                              "beforeHasPerson",
+                              "afterHasPerson",
+                              "evidenceStatus"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "canControl": {
+                            "type": "boolean"
+                          },
+                          "canReview": {
+                            "type": "boolean"
+                          },
+                          "reason": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "required": [
+                          "taskId",
+                          "releaseId",
+                          "templateName",
+                          "deviceId",
+                          "channelId",
+                          "deviceName",
+                          "channelName",
+                          "status",
+                          "health",
+                          "canControl",
+                          "canReview"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "total": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "total"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "code",
+                "msg",
+                "data"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 400,
+            "contentType": "json",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    400
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 401,
+            "contentType": "json",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    401
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 403,
+            "contentType": "json",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    403
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 503,
+            "contentType": "json",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    503
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          }
+        ]
+      },
+      "553335611": {
+        "moduleId": 5669278,
+        "status": "designing",
+        "auth": "bearer",
+        "parameters": {
+          "path": [
+            {
+              "name": "taskId",
+              "required": true,
+              "type": "string",
+              "schema": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          ],
+          "header": [
+            {
+              "name": "Authorization",
+              "required": true,
+              "type": "string",
+              "schema": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          ],
+          "query": []
+        },
+        "requestBody": {
+          "type": "application/json",
+          "required": true,
+          "schema": {
+            "type": "object",
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "PAUSE",
+                  "RESUME",
+                  "STOP"
+                ]
+              }
+            },
+            "required": [
+              "action"
+            ],
+            "additionalProperties": false
+          },
+          "parameters": []
+        },
+        "responses": [
+          {
+            "code": 200,
+            "contentType": "json",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    0
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "data": {
+                  "type": "object",
+                  "properties": {
+                    "taskId": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "taskId"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "code",
+                "msg",
+                "data"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 400,
+            "contentType": "json",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    400
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 401,
+            "contentType": "json",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    401
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 403,
+            "contentType": "json",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    403
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 409,
+            "contentType": "json",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    409
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 503,
+            "contentType": "json",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    503
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          }
+        ]
+      },
+      "553335619": {
+        "moduleId": 5669278,
+        "status": "designing",
+        "auth": "bearer",
+        "parameters": {
+          "path": [
+            {
+              "name": "taskId",
+              "required": true,
+              "type": "string",
+              "schema": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          ],
+          "header": [
+            {
+              "name": "Authorization",
+              "required": true,
+              "type": "string",
+              "schema": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          ],
+          "query": [
+            {
+              "name": "pageNum",
+              "required": false,
+              "type": "integer",
+              "schema": {
+                "type": "integer",
+                "minimum": 1,
+                "default": 1
+              }
+            },
+            {
+              "name": "pageSize",
+              "required": false,
+              "type": "integer",
+              "schema": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100,
+                "default": 20
+              }
+            }
+          ]
+        },
+        "requestBody": {
+          "type": "none",
+          "required": false,
+          "parameters": []
+        },
+        "responses": [
+          {
+            "code": 200,
+            "contentType": "json",
+            "headers": [
+              {
+                "name": "Cache-Control",
+                "required": true,
+                "type": "string",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            ],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    0
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "data": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "eventId": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "taskId": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "observedTime": {
+                            "type": "integer",
+                            "format": "int64",
+                            "minimum": 0
+                          },
+                          "beforeHasPerson": {
+                            "type": "boolean"
+                          },
+                          "afterHasPerson": {
+                            "type": "boolean"
+                          },
+                          "evidenceStatus": {
+                            "type": "string",
+                            "enum": [
+                              "READY",
+                              "PENDING",
+                              "EXPIRED",
+                              "UNAVAILABLE"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "eventId",
+                          "taskId",
+                          "observedTime",
+                          "beforeHasPerson",
+                          "afterHasPerson",
+                          "evidenceStatus"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "total": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "total"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "code",
+                "msg",
+                "data"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 400,
+            "contentType": "json",
+            "headers": [
+              {
+                "name": "Cache-Control",
+                "required": true,
+                "type": "string",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            ],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    400
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 401,
+            "contentType": "json",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    401
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 403,
+            "contentType": "json",
+            "headers": [
+              {
+                "name": "Cache-Control",
+                "required": true,
+                "type": "string",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            ],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    403
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 503,
+            "contentType": "json",
+            "headers": [
+              {
+                "name": "Cache-Control",
+                "required": true,
+                "type": "string",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            ],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    503
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          }
+        ]
+      },
+      "553335625": {
+        "moduleId": 5669278,
+        "status": "designing",
+        "auth": "bearer",
+        "parameters": {
+          "path": [
+            {
+              "name": "taskId",
+              "required": true,
+              "type": "string",
+              "schema": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            {
+              "name": "eventId",
+              "required": true,
+              "type": "string",
+              "schema": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          ],
+          "header": [
+            {
+              "name": "Authorization",
+              "required": true,
+              "type": "string",
+              "schema": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          ],
+          "query": []
+        },
+        "requestBody": {
+          "type": "none",
+          "required": false,
+          "parameters": []
+        },
+        "responses": [
+          {
+            "code": 200,
+            "contentType": "binary",
+            "headers": [
+              {
+                "name": "Cache-Control",
+                "required": true,
+                "type": "string",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              {
+                "name": "Content-Type",
+                "required": true,
+                "type": "string",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "image/jpeg"
+                  ]
+                }
+              },
+              {
+                "name": "X-Content-Type-Options",
+                "required": true,
+                "type": "string",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "nosniff"
+                  ]
+                }
+              }
+            ],
+            "schema": {
+              "type": "string",
+              "format": "binary"
+            }
+          },
+          {
+            "code": 401,
+            "contentType": "json",
+            "headers": [],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    401
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 403,
+            "contentType": "json",
+            "headers": [
+              {
+                "name": "Cache-Control",
+                "required": true,
+                "type": "string",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            ],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    403
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 404,
+            "contentType": "json",
+            "headers": [
+              {
+                "name": "Cache-Control",
+                "required": true,
+                "type": "string",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            ],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    404
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 409,
+            "contentType": "json",
+            "headers": [
+              {
+                "name": "Cache-Control",
+                "required": true,
+                "type": "string",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            ],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    409
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 410,
+            "contentType": "json",
+            "headers": [
+              {
+                "name": "Cache-Control",
+                "required": true,
+                "type": "string",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            ],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    410
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "code": 503,
+            "contentType": "json",
+            "headers": [
+              {
+                "name": "Cache-Control",
+                "required": true,
+                "type": "string",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            ],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    503
+                  ]
+                },
+                "msg": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "msg"
+              ],
+              "additionalProperties": false
             }
           }
         ]
