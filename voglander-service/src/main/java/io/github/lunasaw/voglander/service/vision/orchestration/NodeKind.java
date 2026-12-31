@@ -4,11 +4,12 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
-/** The only node kinds enabled by the first runtime POC. */
+/** Trusted node kinds available to the serial vision runtime. */
 public enum NodeKind {
     ZLM_GET_SNAP("zlm.getSnap", "builtin.zlm.get-snap", "frame", null),
     IMAGE_ASSET_STORE("image.asset.store", "builtin.image.asset.store", "image", "frame"),
     YOLO_PERSON("yolo.person", "lunasaw.yolo-person", "result", "image"),
+    PERSON_CONFIDENCE("person.confidence", "builtin.person.confidence", "result", "result"),
     EVENT_REPORTER("event.reporter", "builtin.event.reporter", null, "result");
 
     private static final Map<String, NodeKind> ALIASES = Map.ofEntries(
@@ -21,6 +22,8 @@ public enum NodeKind {
         Map.entry("yolo.person", YOLO_PERSON),
         Map.entry("lunasaw.yolo-person", YOLO_PERSON),
         Map.entry("builtin.yolo.person", YOLO_PERSON),
+        Map.entry("person.confidence", PERSON_CONFIDENCE),
+        Map.entry("builtin.person.confidence", PERSON_CONFIDENCE),
         Map.entry("event.reporter", EVENT_REPORTER),
         Map.entry("builtin.event.reporter", EVENT_REPORTER)
     );

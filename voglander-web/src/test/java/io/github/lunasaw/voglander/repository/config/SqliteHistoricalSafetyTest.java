@@ -15,6 +15,8 @@ import javax.sql.DataSource;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -106,13 +108,70 @@ class SqliteHistoricalSafetyTest {
 
         start(restoredSource);
         assertEquals(expected, history(restored));
-        assertEquals(SqliteTestSchema.authorityTables(), SqliteTestSchema.userTables(restoredSource));
+        assertEquals(SqliteTestSchema.historicalTables(), SqliteTestSchema.userTables(restoredSource));
         assertIntegrity(restored);
         State upgraded = state(restored);
 
         start(restoredSource);
         assertEquals(upgraded, state(restored));
         assertIntegrity(restored);
+    }
+
+    @Test
+    void unrelatedTableCannotReplaceCurrentUserTable() throws Exception {
+        var source = dataSource(directory.resolve("substitution.db"));
+        start(source);
+        var db = new JdbcTemplate(source);
+        db.execute("DROP TABLE tb_user");
+        db.execute("CREATE TABLE tb_unrelated(id INTEGER PRIMARY KEY)");
+        assertEquals(SqliteTestSchema.authorityTables().size(), SqliteTestSchema.userTables(source).size());
+        assertRefusesWithoutWriting(source, "tb_user");
+    }
+
+    @Test
+    void legacySiteAddsTheCompleteRuntimeOnlyWhenEnabledAndKeepsItOnRestart() throws Exception {
+        DataSource source = legacy();
+        var db = new JdbcTemplate(source);
+        var before = history(db);
+        start(source);
+        var expected = SqliteTestSchema.historicalTables();
+        assertEquals(expected, SqliteTestSchema.userTables(source));
+
+        var runtime = new SqliteVisionRuntimeSchemaMigrator(source, true);
+        var delivery = new SqliteVisionOutboxDeliverySchemaMigrator(source, runtime);
+        runtime.migrate();
+        delivery.migrate();
+        expected.addAll(SqliteTestSchema.visionRuntimeTables());
+        assertEquals(expected, SqliteTestSchema.userTables(source));
+        db.update("INSERT INTO tb_vision_pipeline_task_label(task_id, group_name, label_version) VALUES (?,?,?)",
+            "retained", "history", 3);
+        var upgraded = state(db);
+        start(source);
+        runtime.migrate();
+        delivery.migrate();
+        assertEquals(upgraded, state(db));
+        assertEquals(before, history(db));
+        assertEquals(3L, db.queryForObject(
+            "SELECT label_version FROM tb_vision_pipeline_task_label WHERE task_id='retained'", Long.class));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "tb_vision_template_canvas,tb_vision_pipeline_task_label",
+        "tb_vision_pipeline_task_label,tb_vision_pipeline_task_tag",
+        "tb_vision_pipeline_task_tag,tb_vision_template_canvas"
+    })
+    void refusesEveryPartialCanvasGroupBeforeRepair(String first, String second) throws Exception {
+        var source = dataSource(directory.resolve("partial.db"));
+        start(source);
+        var db = new JdbcTemplate(source);
+        db.execute("DROP TABLE " + first);
+        db.execute("CREATE TABLE tb_unrelated(id INTEGER PRIMARY KEY)");
+        assertEquals(SqliteTestSchema.authorityTables().size(), SqliteTestSchema.userTables(source).size());
+        assertRefusesWithoutWriting(source, first);
+
+        db.execute("DROP TABLE " + second);
+        assertRefusesWithoutWriting(source, first, second);
     }
 
     @Test
@@ -163,7 +222,9 @@ class SqliteHistoricalSafetyTest {
         History before = history(db);
         start(source);
         assertEquals(before, history(db));
-        assertTrue(SqliteTestSchema.userTables(source).containsAll(SqliteTestSchema.authorityTables()));
+        var expected = SqliteTestSchema.historicalTables();
+        expected.addAll(List.of("tb_image_collection_task", "tb_image_collection_execution"));
+        assertEquals(expected, SqliteTestSchema.userTables(source));
         assertEquals(1, db.queryForObject("SELECT id FROM tb_image_collection_task", Integer.class));
 
         // A completed upgrade retains the obsolete tables. Their presence cannot excuse later data loss.
@@ -238,7 +299,7 @@ class SqliteHistoricalSafetyTest {
             db.queryForList("SELECT migration_key FROM schema_migration_history", String.class));
         start(source);
         assertEquals(before, history(db));
-        assertEquals(SqliteTestSchema.authorityTables(), SqliteTestSchema.userTables(source));
+        assertEquals(SqliteTestSchema.historicalTables(), SqliteTestSchema.userTables(source));
         assertIntegrity(db);
     }
 

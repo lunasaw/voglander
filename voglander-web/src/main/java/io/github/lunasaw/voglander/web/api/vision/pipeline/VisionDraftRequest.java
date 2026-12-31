@@ -28,6 +28,17 @@ final class VisionDraftRequest {
 
     private VisionDraftRequest() { }
 
+    static String templateName(String name) {
+        if (name.isEmpty() || name.codePointCount(0, name.length()) > 64 || space(name.codePointAt(0))
+            || space(name.codePointBefore(name.length())) || name.codePoints().anyMatch(code ->
+                Character.isISOControl(code) || Character.getType(code) == Character.SURROGATE)) throw invalid();
+        return name;
+    }
+
+    private static boolean space(int code) {
+        return Character.isWhitespace(code) || Character.isSpaceChar(code) || code == 0xfeff;
+    }
+
     static <T extends Record> T read(HttpServletRequest request, Class<T> type, Validator validator) {
         try {
             var content = MediaType.parseMediaType(request.getContentType());

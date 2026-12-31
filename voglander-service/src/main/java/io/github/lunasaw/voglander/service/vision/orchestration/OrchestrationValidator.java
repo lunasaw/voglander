@@ -4,7 +4,7 @@ import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 
-import java.util.ArrayDeque;
+import java.math.BigDecimal;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -68,6 +68,16 @@ public final class OrchestrationValidator {
                 throw new OrchestrationValidationException(OrchestrationErrorCode.ORCHESTRATION_COMPLEX_GRAPH_UNSUPPORTED,
                     "a node kind may occur only once in the serial POC");
             }
+            if (node.kind() == NodeKind.PERSON_CONFIDENCE) {
+                var config = JSON.parseObject(node.configJson());
+                if (!node.kind().defaultPluginId().equals(node.plugin().id()) || !"1.0.0".equals(node.plugin().version())
+                    || node.plugin().profile() != null || config.size() != 1
+                    || !(config.get("confidenceMin") instanceof Number)
+                    || config.getBigDecimal("confidenceMin").signum() < 0
+                    || config.getBigDecimal("confidenceMin").compareTo(BigDecimal.ONE) > 0) {
+                    throw invalid("invalid confidence filter");
+                }
+            }
             if (node.plugin().id() == null || node.plugin().id().isBlank()) {
                 throw new OrchestrationValidationException(OrchestrationErrorCode.ORCHESTRATION_NODE_KIND_UNSUPPORTED,
                     "node plugin is required");
@@ -76,9 +86,11 @@ public final class OrchestrationValidator {
                 throw invalid("node plugin version is invalid");
             }
         }
-        if (graph.nodes().size() != 4 || kinds.size() != 4 || !kinds.containsAll(Set.of(NodeKind.values()))) {
+        kinds.remove(NodeKind.PERSON_CONFIDENCE);
+        if (!kinds.equals(Set.of(NodeKind.ZLM_GET_SNAP, NodeKind.IMAGE_ASSET_STORE,
+            NodeKind.YOLO_PERSON, NodeKind.EVENT_REPORTER))) {
             throw new OrchestrationValidationException(OrchestrationErrorCode.ORCHESTRATION_COMPLEX_GRAPH_UNSUPPORTED,
-                "the POC requires exactly the four fixed node kinds");
+                "the four required nodes and at most one confidence filter are supported");
         }
     }
 
@@ -96,7 +108,8 @@ public final class OrchestrationValidator {
             if (from == null || to == null || from == to || !edgeKeys.add(edge.from() + "\u0000" + edge.to())) {
                 throw invalid("edge references an unknown or duplicate node");
             }
-            if (!from.kind().outputPort().equals(edge.fromPort()) || !to.kind().inputPort().equals(edge.toPort())) {
+            if (edge.fromPort() == null || edge.toPort() == null || !edge.fromPort().equals(edge.toPort())
+                || !edge.fromPort().equals(from.kind().outputPort()) || !edge.toPort().equals(to.kind().inputPort())) {
                 throw new OrchestrationValidationException(OrchestrationErrorCode.ORCHESTRATION_PORT_INVALID,
                     "edge ports are incompatible");
             }

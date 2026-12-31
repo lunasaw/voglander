@@ -56,7 +56,7 @@ class SqliteImageSchemaMigratorTest {
         assertEquals(SqliteTestSchema.imageTables(), SqliteTestSchema.userTables(dataSource));
 
         newInitializer().initSchemaIfEmpty();
-        assertEquals(SqliteTestSchema.authorityTables(), SqliteTestSchema.userTables(dataSource));
+        assertEquals(SqliteTestSchema.historicalTables(), SqliteTestSchema.userTables(dataSource));
         assertTrue(tableExists("tb_image_asset"));
         assertTrue(tableExists("tb_image_collection_region_scope"));
         assertTrue(tableExists("tb_image_collection_region_setting"));
@@ -79,7 +79,7 @@ class SqliteImageSchemaMigratorTest {
         initializer.initSchemaIfEmpty();
         assertEquals(1, scalar("SELECT count(*) FROM tb_image_collection_region_setting WHERE id=1 AND revision=1 AND contents='[]'"));
 
-        assertEquals(SqliteTestSchema.authorityTables(), SqliteTestSchema.userTables(dataSource));
+        assertEquals(SqliteTestSchema.historicalTables(), SqliteTestSchema.userTables(dataSource));
         assertEquals(1, countMigrationHistory());
     }
 

@@ -1,5 +1,6 @@
 package io.github.lunasaw.voglander.service.vision.runtime;
 
+import java.io.IOException;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
@@ -34,6 +35,7 @@ import io.github.lunasaw.voglander.manager.manager.vision.runtime.VisionPipeline
 import io.github.lunasaw.voglander.client.domain.vision.VisionPipelineRuntimeContext;
 import io.github.lunasaw.voglander.client.domain.vision.VisionStateMutationCommand;
 import io.github.lunasaw.voglander.client.domain.vision.VisionStateMutationResult;
+import io.github.lunasaw.voglander.repository.config.SqliteTestSchema;
 import io.github.lunasaw.voglander.repository.mapper.BizTaskExecutionMapper;
 import io.github.lunasaw.voglander.service.vision.orchestration.OrchestrationValidationException;
 
@@ -475,15 +477,12 @@ class VisionPipelineRuntimeTest extends BaseTest {
     @Autowired private JdbcTemplate jdbc;
 
     @Test
-    void startsWithAllFourRealExecutorsAndRequiredTables() {
+    void startsWithAllFiveRealExecutorsAndRequiredTables() throws IOException {
         assertInstanceOf(VisionPipelineTaskHandler.class, handlers.require("VISION_PIPELINE", 1));
-        assertEquals(List.of("event.reporter", "image.asset.store", "yolo.person", "zlm.getSnap"),
-            nodes.stream().map(VisionNodeExecutor::kind).sorted().toList());
-        for (String table : List.of("plugin_event_sequence", "plugin_event", "plugin_event_outbox",
-            "pipeline_outbox_delivery", "pipeline_task", "pipeline_checkpoint", "pipeline_state",
-            "pipeline_transition", "asset_retention_request", "orchestration", "orchestration_revision", "plugin_contract")) {
-            assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?",
-                Integer.class, "tb_vision_" + table), table);
-        }
+        VisionRuntimeInventoryTest.assertExecutors(nodes);
+        var expected = SqliteTestSchema.visionRuntimeTables();
+        expected.add("tb_vision_plugin_version"); // Installed independently of the runtime.
+        assertEquals(expected.stream().sorted().toList(), jdbc.queryForList(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name GLOB 'tb_vision_*' ORDER BY name", String.class));
     }
 }

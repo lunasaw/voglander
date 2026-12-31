@@ -20,7 +20,7 @@ import io.github.lunasaw.voglander.service.vision.orchestration.CompiledExecutio
 import io.github.lunasaw.voglander.service.vision.orchestration.LiteFlowGraphExecutionEngine;
 import io.github.lunasaw.voglander.service.vision.orchestration.NodeKind;
 
-/** Adapts the four platform node ports to a LiteFlow serial chain. */
+/** Adapts trusted platform node ports to a LiteFlow serial chain. */
 @Component
 @ConditionalOnProperty(name = "voglander.vision-runtime.enabled", havingValue = "true")
 public final class VisionPipelineFrameRuntime implements AutoCloseable {

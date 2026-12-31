@@ -5,12 +5,14 @@ import static io.github.lunasaw.voglander.service.vision.runtime.VisionTemplateS
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 import com.alibaba.fastjson2.JSON;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import io.github.lunasaw.voglander.common.enums.vision.VisionStableErrorCode;
 import io.github.lunasaw.voglander.common.exception.ServiceException;
 import io.github.lunasaw.voglander.common.exception.ServiceExceptionEnum;
 import io.github.lunasaw.voglander.manager.manager.vision.runtime.VisionOrchestrationManager;
@@ -22,7 +24,6 @@ import io.github.lunasaw.voglander.manager.manager.vision.runtime.VisionTemplate
 import io.github.lunasaw.voglander.service.idempotency.IdempotencyKeyValidator;
 import io.github.lunasaw.voglander.service.vision.orchestration.CanonicalJsonHasher;
 import io.github.lunasaw.voglander.service.vision.orchestration.CompiledExecutionPlan;
-import io.github.lunasaw.voglander.service.vision.runtime.VisionTemplateGraph.Settings;
 import io.github.lunasaw.voglander.service.vision.runtime.VisionTemplateTrial.Trial;
 import lombok.RequiredArgsConstructor;
 
@@ -43,6 +44,8 @@ public class VisionTemplateDraftService {
                          Trial trial, String publishedReleaseId) { }
     public record Version(String releaseId, String templateId, String templateName, int revision, boolean current,
                           BigDecimal confidenceMin, String pluginVersion) { }
+    public record DraftCanvas(String draftId, String templateName, int version, String state, VisionTemplateCanvas canvas) { }
+    public record ReleaseCanvas(String releaseId, String templateName, int revision, VisionTemplateCanvas canvas) { }
     public record Page(List<Detail> items, long total, List<Version> versions) { }
 
     @Transactional(readOnly = true)
@@ -62,10 +65,11 @@ public class VisionTemplateDraftService {
         if (source == null || !sourceId.equals(source.releaseId()) || !templates.released(sourceId)) throw missing();
         boolean copy = "COPY".equals(mode);
         var id = copy ? "vtpl_" + UUID.randomUUID().toString().replace("-", "") : source.orchestrationId();
-        var graph = VisionTemplateGraph.compile(id, copy ? 1 : source.revision() + 1,
-            VisionTemplateGraph.settings(source.graph()));
+        var settings = VisionTemplateGraph.settings(source.graph());
+        var canvas = publishedCanvas(source, null);
+        var graph = canvas.graph(id, copy ? 1 : source.revision() + 1, settings.name(), settings.confidenceMin());
         // The manager checks replay before checking that the source is still current.
-        return detail(drafts.copy(actor, sourceId, mode, digest, graph.normalizedGraphJson()));
+        return detail(drafts.copy(actor, sourceId, mode, digest, graph));
     }
 
     public Detail get(long actor, String id) {
@@ -74,8 +78,54 @@ public class VisionTemplateDraftService {
 
     public Detail save(long actor, String id, int expected, String name, BigDecimal confidence) {
         Draft draft = editable(actor, id, expected);
-        var graph = VisionTemplateGraph.compile(draft.templateId(), draft.revision(), new Settings(name, confidence));
-        return detail(drafts.save(actor, id, expected, graph.normalizedGraphJson()));
+        var canvas = VisionTemplateCanvas.read(draft.graphJson(), draft.layoutJson()).withDetector(confidence);
+        return detail(drafts.save(actor, id, expected, canvas.graph(draft.templateId(), draft.revision(), name, confidence)));
+    }
+
+    public DraftCanvas canvas(long actor, String id) {
+        var draft = requireDraft(actor, id);
+        return readStoredCanvas(() -> canvas(draft));
+    }
+
+    public DraftCanvas saveCanvas(long actor, String id, int expected, String name, VisionTemplateCanvas canvas) {
+        var draft = editable(actor, id, expected);
+        var previous = VisionTemplateGraph.settings(draft.graphJson());
+        var graph = canvas.graph(draft.templateId(), draft.revision(), name, previous.confidenceMin());
+        return canvas(drafts.saveCanvas(actor, id, expected, graph, canvas.layout()));
+    }
+
+    private static DraftCanvas canvas(Draft draft) {
+        var settings = VisionTemplateGraph.settings(draft.graphJson());
+        return new DraftCanvas(draft.draftId(), settings.name(), draft.version(), draft.state(),
+            VisionTemplateCanvas.read(draft.graphJson(), draft.layoutJson()));
+    }
+
+    @Transactional(readOnly = true)
+    public ReleaseCanvas releaseCanvas(long actor, String id) {
+        access.requireAdmin(actor);
+        var source = orchestrations.published(id);
+        if (source == null || !id.equals(source.releaseId()) || !templates.released(id)) throw missing();
+        var layout = drafts.layoutForRelease(actor, id);
+        return readStoredCanvas(() -> {
+            var canvas = publishedCanvas(source, layout);
+            return new ReleaseCanvas(id, VisionTemplateGraph.settings(source.graph()).name(), source.revision(), canvas);
+        });
+    }
+
+    // Restrict this mapping to stored graph decoding after authorization and lookup.
+    private static <T> T readStoredCanvas(Supplier<T> decode) {
+        try {
+            return decode.get();
+        } catch (ServiceException failure) {
+            if (failure.getCode() != ServiceExceptionEnum.TASK_STATE_CONFLICT.getCode()) throw failure;
+            throw new VisionRuntimeException(VisionStableErrorCode.ORCHESTRATION_GRAPH_INVALID);
+        }
+    }
+
+    private static VisionTemplateCanvas publishedCanvas(VisionOrchestrationManager.Release release, String layout) {
+        var canvas = VisionTemplateCanvas.read(release.graph(), layout);
+        if (!canvas.complete() || !CanonicalJsonHasher.sha256(release.graph()).equals(release.graphSha256())) throw conflict();
+        return canvas;
     }
 
     public Detail validate(long actor, String id, int expected) {
@@ -122,10 +172,7 @@ public class VisionTemplateDraftService {
     }
 
     private Checked check(Draft draft) {
-        // Rebuild from the editable fields. Extra nodes, plugin overrides and drift in the stored graph are rejected.
-        var plan = VisionTemplateGraph.compile(draft.templateId(), draft.revision(),
-            VisionTemplateGraph.settings(draft.graphJson()));
-        if (!plan.normalizedGraphJson().equals(draft.graphJson())) throw conflict();
+        var plan = VisionTemplateGraph.compile(draft.templateId(), draft.revision(), draft.graphJson());
         var contract = releases.contract(plan);
         if (!orchestrations.matches(contract)) throw conflict();
         var model = JSON.parseObject(contract.capabilities()).getString("modelAssetSha256");

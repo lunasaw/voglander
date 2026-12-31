@@ -207,6 +207,7 @@ class SqliteSchemaInitializerTest {
 
     @Test
     void addsMonitoringToRecordedRuntimeWithoutChangingHistoryOrExistingRows() throws Exception {
+        SqliteTestSchema.prepareLegacy(dataSource);
         var db = new JdbcTemplate(dataSource);
         newInitializer(dataSource).initSchemaIfEmpty();
         db.execute("DROP TABLE tb_monitoring_metric_snapshot");
@@ -217,7 +218,7 @@ class SqliteSchemaInitializerTest {
         var history = db.queryForList("SELECT * FROM schema_migration_history ORDER BY migration_key");
 
         newInitializer(dataSource).initSchemaIfEmpty();
-        assertAuthoritySchema("已登记 1.0.35 的旧库升级");
+        assertAuthoritySchema("已登记 1.0.35 的旧库升级", SqliteTestSchema.historicalTables());
         assertEquals(offer, db.queryForMap("SELECT * FROM tb_cascade_peer_offer"));
         assertEquals(history, db.queryForList("SELECT * FROM schema_migration_history ORDER BY migration_key"));
         assertEquals(0, db.queryForObject("SELECT count(*) FROM tb_monitoring_metric_snapshot", Integer.class));
@@ -945,12 +946,12 @@ class SqliteSchemaInitializerTest {
             """, Integer.class);
     }
 
-    private void assertAuthoritySchema(String scenario) throws Exception {
+    private void assertAuthoritySchema(String scenario, Set<String> expected) throws Exception {
         Set<String> actual = SqliteTestSchema.userTables(dataSource);
         assertTrue(actual.contains(BUSINESS_SETTINGS_TABLE), scenario + "必须包含业务设置表");
         assertTrue(actual.contains("tb_onvif_network_setting"), scenario + "必须包含 ONVIF 运行设置表");
         assertTrue(actual.contains("tb_cascade_media_lifecycle"), scenario + "必须包含级联媒体生命周期表");
-        assertEquals(SqliteTestSchema.authorityTables(), actual, scenario + "的业务表集合必须匹配权威脚本，防止建表中途中断");
+        assertEquals(expected, actual, scenario + "的业务表集合必须匹配权威脚本，防止建表中途中断");
     }
 
     private boolean tableExists(DataSource ds, String table) throws Exception {
@@ -967,7 +968,7 @@ class SqliteSchemaInitializerTest {
     void freshDb_shouldBuildAuthorityTables() throws Exception {
         newInitializer(dataSource).initSchemaIfEmpty();
 
-        assertAuthoritySchema("全新数据库");
+        assertAuthoritySchema("全新数据库", SqliteTestSchema.authorityTables());
     }
 
     @Test

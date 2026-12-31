@@ -74,7 +74,7 @@ public class VisionTemplateService implements VisionPipelineMenuAccess, VisionPi
             var current = releases.requirePublished(release);
             var settings = VisionTemplateGraph.settings(current.graph());
             var expected = current.revision() == 1 ? new OrchestrationCompiler().compile(VisionTemplateGraph.BUILTIN)
-                : VisionTemplateGraph.compile(VisionTemplateGraph.OFFICIAL, current.revision(), settings);
+                : VisionTemplateGraph.compile(VisionTemplateGraph.OFFICIAL, current.revision(), current.graph());
             releases.resolve(release, expected.graphSha256(), expected.planSha256());
             name = displayName(current.orchestrationId(), settings.name(), current.revision());
         } else {

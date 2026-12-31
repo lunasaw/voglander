@@ -14,11 +14,13 @@ import org.apache.ibatis.annotations.Update;
 public interface VisionTemplateDraftMapper {
     record Row(String draftId, String templateId, String sourceReleaseId, String mode, int revision, int version,
                String state, String graphJson, String validationDigest, String trialJson, String trialDigest,
-               String publishedReleaseId) { }
+               String publishedReleaseId, String layoutJson) { }
 
     String READ = """
         SELECT draft_id,template_id,source_release_id,draft_mode,revision,version,state,
-               graph_json,validation_digest,trial_json,trial_digest,published_release_id
+               graph_json,validation_digest,trial_json,trial_digest,published_release_id,
+               (SELECT c.layout_json FROM tb_vision_template_canvas c
+                WHERE c.draft_id=tb_vision_template_draft.draft_id) AS layout_json
         FROM tb_vision_template_draft WHERE owner_id=#{owner}
         """;
 
@@ -50,6 +52,19 @@ public interface VisionTemplateDraftMapper {
     int create(@Param("owner") long owner, @Param("id") String id, @Param("digest") String digest,
         @Param("template") String template, @Param("source") String source, @Param("mode") String mode,
         @Param("revision") int revision, @Param("graph") String graph, @Param("now") LocalDateTime now);
+
+    @Select("""
+        SELECT c.layout_json FROM tb_vision_template_canvas c
+        JOIN tb_vision_template_draft d ON d.draft_id=c.draft_id
+        WHERE d.published_release_id=#{release} AND d.state='PUBLISHED'
+        """)
+    String layoutForRelease(@Param("release") String release);
+
+    @Insert("INSERT INTO tb_vision_template_canvas(draft_id,layout_json) VALUES (#{id},#{layout})")
+    int insertLayout(@Param("id") String id, @Param("layout") String layout);
+
+    @Update("UPDATE tb_vision_template_canvas SET layout_json=#{layout} WHERE draft_id=#{id}")
+    int updateLayout(@Param("id") String id, @Param("layout") String layout);
 
     String CAS = """
         WHERE owner_id=#{owner} AND draft_id=#{id} AND version=#{version} AND published_release_id IS NULL

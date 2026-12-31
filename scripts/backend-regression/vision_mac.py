@@ -18,6 +18,7 @@ import secrets
 import shutil
 import signal
 import socket
+import stat
 import subprocess
 import sys
 import tempfile
@@ -35,6 +36,8 @@ MODEL_RELEASE = "v8.4.0"
 CHECKPOINT_VERSION = "8.3.222"
 MODEL_URL = f"https://github.com/ultralytics/assets/releases/download/{MODEL_RELEASE}/{MODEL_NAME}"
 PRESENT = "c02019c4979c191eb739ddd944445ef408dad5679acab6fd520ef9d434bfbc63"
+ABSENT = "f81cc44945b6cd0edadd97be6fb3fa8535a2a6cb5b6b04be42494d117b436257"
+MAX_SAMPLE_BYTES = 4 * 1024 * 1024  # Simulator JPEG input limit.
 
 
 def private_dir(path):
@@ -68,6 +71,48 @@ def publisher(root):
         raise ValueError("请在模拟器终端输入 1 并回车，等有人画面确认后再启动后端")
     os.kill(pid, 0)
     return device
+
+
+def trial_sample(directory, name, expected):
+    fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+    try:
+        info = os.fstat(fd)
+        if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_nlink != 1
+                or not 0 < info.st_size <= MAX_SAMPLE_BYTES):
+            raise ValueError("试运行样本类型或大小异常")
+        data = os.read(fd, info.st_size + 1)
+    finally:
+        os.close(fd)
+    if len(data) != info.st_size or hashlib.sha256(data).hexdigest() != expected:
+        raise ValueError("试运行样本 SHA-256 不匹配")
+    return data
+
+
+def trial_inputs(run, device):
+    # Pin the original desktop resources, never the switching present.jpg / absent.jpg snapshots.
+    try:
+        directory = os.open(device, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            person = trial_sample(directory, "person-present.jpg", PRESENT)
+            empty = trial_sample(directory, "person-absent.jpg", ABSENT)
+        finally:
+            os.close(directory)
+        private_dir(run)
+        person_path = run / "trial-person.jpg"
+        empty_path = run / "trial-empty.jpg"
+        with contextlib.ExitStack() as cleanup:
+            for path, data in ((person_path, person), (empty_path, empty)):
+                fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o400)
+                cleanup.callback(path.unlink, missing_ok=True)
+                with os.fdopen(fd, "wb") as output:
+                    output.write(data)
+            cleanup.pop_all()
+        # Spring Boot relaxed binding for VisionTemplateTrial.Inputs, scoped to InteractiveIT.
+        return {"VOGLANDER_VISIONRUNTIME_TRIAL_PERSONJPEG": str(person_path),
+                "VOGLANDER_VISIONRUNTIME_TRIAL_EMPTYJPEG": str(empty_path)}
+    except (OSError, ValueError):
+        print("固定样本缺失、校验或复制失败，本次不提供模板试运行，继续启动 P0 演示。", file=sys.stderr)
+        return {}
 
 
 def check_media_ports():
@@ -189,9 +234,11 @@ def serve(run, device, repo):
     password = "Vg7!" + secrets.token_hex(10)
     (run / "ui-input").write_text(password)
     flag = device / "backend.pid"
+    samples = trial_inputs(run, device)
     print(f"正在编译并启动演示站点，首次会下载依赖。日志 {run}/backend.log", flush=True)
     with local_redis(run) as redis, (run / "backend.log").open("w") as log:
-        process = subprocess.Popen(command(run, repo), cwd=ROOT, stdout=log, stderr=log, start_new_session=True)
+        process = subprocess.Popen(command(run, repo), cwd=ROOT, env=os.environ | samples,
+                                   stdout=log, stderr=log, start_new_session=True)
         try:
             device_pid = json.loads((device / "ready.json").read_text())["pid"]
             while process.poll() is None:
@@ -231,7 +278,9 @@ def main():
         if not shutil.which(tool):
             raise ValueError(f"缺少 {tool}")
     for key in list(os.environ):
-        if key.startswith(("SPRING_", "VOG_", "VOGLANDER_", "CHAIN_")) or key in ("PERSON_JPEG", "ABSENT_JPEG"):
+        # Spring also accepts lower-case and dotted property names in the environment.
+        name = key.upper().replace(".", "_")
+        if name.startswith(("SPRING_", "VOG_", "VOGLANDER_", "CHAIN_")) or name in ("PERSON_JPEG", "ABSENT_JPEG"):
             del os.environ[key]
     java = subprocess.check_output(["/usr/libexec/java_home", "-v", "17"], text=True).strip()
     os.environ.update(JAVA_HOME=java, PATH=java + "/bin:" + os.environ["PATH"])

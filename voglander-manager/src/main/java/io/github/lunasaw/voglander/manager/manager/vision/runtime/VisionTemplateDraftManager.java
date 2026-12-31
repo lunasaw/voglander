@@ -26,7 +26,7 @@ public class VisionTemplateDraftManager {
 
     public record Draft(String draftId, String templateId, String sourceReleaseId, String mode,
                         int revision, int version, String state, String graphJson, String validationDigest,
-                        String trialJson, String trialDigest, String publishedReleaseId) { }
+                        String trialJson, String trialDigest, String publishedReleaseId, String layoutJson) { }
     public record Page(List<Draft> items, long total) { }
     public record Publication(String graphJson, String graphSha256, String planJson, String planSha256,
                               VisionOrchestrationManager.Contract contract, String validationDigest, String trialDigest) { }
@@ -55,7 +55,14 @@ public class VisionTemplateDraftManager {
         String id = "vdraft_" + UUID.randomUUID().toString().replace("-", "");
         int written = drafts.create(actor, id, requestDigest, templateId, sourceReleaseId, mode, revision,
             graphJson, LocalDateTime.now());
+        String layout = drafts.layoutForRelease(sourceReleaseId);
+        if (written == 1 && layout != null && drafts.insertLayout(id, layout) != 1) throw conflict();
         return result(actor, id, written);
+    }
+
+    public String layoutForRelease(long actor, String release) {
+        requireAdmin(actor);
+        return drafts.layoutForRelease(release);
     }
 
     public Draft get(long actor, String draftId) {
@@ -77,12 +84,23 @@ public class VisionTemplateDraftManager {
 
     @Transactional
     public Draft save(long actor, String draftId, int expectedVersion, String graphJson) {
+        return saveCanvas(actor, draftId, expectedVersion, graphJson, null);
+    }
+
+    /** Serialize both representations under the same owner/version CAS. A scalar edit preserves the layout. */
+    @Transactional
+    public Draft saveCanvas(long actor, String draftId, int expectedVersion, String graphJson, String layout) {
         var row = editable(actor, draftId, expectedVersion);
         var graph = JSON.parseObject(graphJson);
         if (!row.templateId().equals(graph.getString("id")) || row.revision() != graph.getIntValue("revision")) {
             throw conflict();
         }
-        return result(actor, draftId, drafts.save(actor, draftId, expectedVersion, graphJson, LocalDateTime.now()));
+        int written = drafts.save(actor, draftId, expectedVersion, graphJson, LocalDateTime.now());
+        if (written == 1 && layout != null && !layout.equals(row.layoutJson())) {
+            int changed = row.layoutJson() == null ? drafts.insertLayout(draftId, layout) : drafts.updateLayout(draftId, layout);
+            if (changed != 1) throw conflict();
+        }
+        return result(actor, draftId, written);
     }
 
     @Transactional
@@ -160,7 +178,8 @@ public class VisionTemplateDraftManager {
 
     private static Draft draft(Row row) {
         return new Draft(row.draftId(), row.templateId(), row.sourceReleaseId(), row.mode(), row.revision(), row.version(),
-            row.state(), row.graphJson(), row.validationDigest(), row.trialJson(), row.trialDigest(), row.publishedReleaseId());
+            row.state(), row.graphJson(), row.validationDigest(), row.trialJson(), row.trialDigest(), row.publishedReleaseId(),
+            row.layoutJson());
     }
 
     private static ServiceException conflict() {
