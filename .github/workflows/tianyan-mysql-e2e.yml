@@ -66,7 +66,8 @@ jobs:
         run: |
           if ! command -v ffmpeg >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y ffmpeg; fi
           mvn -B --no-transfer-progress -pl voglander-web -am -DskipTests -Dmaven.javadoc.skip=true package
-          export TY_JAR="$PWD/voglander-web/target/voglander.jar"
+          export TY_JAR="$PWD/voglander-web/target/embedded/voglander.jar"
+          test -s "$TY_JAR"
           export TY_QA_REPO="$PWD"
           export TY_REPORT="$PWD/tianyan-mysql-result.json"
           export TY_BACKEND_SHA="$(git rev-parse HEAD)"
