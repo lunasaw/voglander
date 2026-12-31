@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import java.math.BigDecimal;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
@@ -16,6 +17,7 @@ import java.util.function.Consumer;
 
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
+import io.github.lunasaw.voglander.repository.mapper.vision.VisionOrchestrationRevisionMapper.Snapshot;
 import org.junit.jupiter.api.Test;
 
 class VisionCanvasRejectionTest extends VisionCanvasSupport {
@@ -39,6 +41,43 @@ class VisionCanvasRejectionTest extends VisionCanvasSupport {
         doReturn(1).when(templates).enabled(1);
         read(CANVAS, draft, "draftCanvas");
         assertNull(store.get(1, draft).layoutJson());
+    }
+
+    @Test
+    void unreadableDraftCanvasReturnsUnavailableWithoutChangingStorage() throws Exception {
+        var original = store.get(1, draft);
+        for (String kind : List.of("zlm.getSnap", "yolo.person")) {
+            // Exercise both the invalid node binding and unresolvable detector settings.
+            String broken = original.graphJson().replace(kind, "event.reporter");
+            assertNotEquals(original.graphJson(), broken);
+            store.replaceGraph(draft, broken);
+            rejectStoredCanvas(CANVAS, draft, "draftCanvas503");
+        }
+        store.replaceGraph(draft, original.graphJson());
+        assertEquals(original, store.get(1, draft));
+        read(CANVAS, draft, "draftCanvas");
+    }
+
+    @Test
+    void mismatchedReleaseDigestReturnsUnavailableWithoutChangingStorage() throws Exception {
+        var original = revisions.get(initial);
+        assertNotEquals(original.graphSha(), original.planSha());
+        revisions.put(initial, new Snapshot(original.owner(), original.templateId(), initial, original.revision(),
+            original.graph(), original.planSha(), original.plan(), original.planSha()));
+        rejectStoredCanvas(RELEASE, initial, "releaseCanvas503");
+        revisions.put(initial, original);
+        read(RELEASE, initial, "releaseCanvas");
+    }
+
+    private void rejectStoredCanvas(String path, String id, String binding) throws Exception {
+        var before = store.get(1, draft);
+        var releases = Map.copyOf(revisions);
+        var pointer = current;
+        read(path, id, binding);
+        assertEquals(before, store.get(1, draft));
+        assertEquals(releases, revisions);
+        assertEquals(pointer, current);
+        assertTrue(jobs.isEmpty());
     }
 
     private void reject(Consumer<JSONObject> mutation) throws Exception {

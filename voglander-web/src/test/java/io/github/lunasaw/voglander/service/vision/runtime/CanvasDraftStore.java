@@ -61,6 +61,14 @@ final class CanvasDraftStore extends AbstractPlatformTransactionManager implemen
         return owner == 1 ? visible().get(id) : null;
     }
 
+    // Simulate a damaged persisted graph without changing the owner's version or layout.
+    synchronized void replaceGraph(String id, String graph) {
+        Row row = rows.get(id);
+        rows.put(id, new Row(id, row.templateId(), row.sourceReleaseId(), row.mode(), row.revision(), row.version(),
+            row.state(), graph, row.validationDigest(), row.trialJson(), row.trialDigest(),
+            row.publishedReleaseId(), row.layoutJson()));
+    }
+
     @Override public synchronized Row replay(long owner, String digest) {
         return get(owner, requests.get().get(digest));
     }

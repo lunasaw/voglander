@@ -5,12 +5,14 @@ import static io.github.lunasaw.voglander.service.vision.runtime.VisionTemplateS
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 import com.alibaba.fastjson2.JSON;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import io.github.lunasaw.voglander.common.enums.vision.VisionStableErrorCode;
 import io.github.lunasaw.voglander.common.exception.ServiceException;
 import io.github.lunasaw.voglander.common.exception.ServiceExceptionEnum;
 import io.github.lunasaw.voglander.manager.manager.vision.runtime.VisionOrchestrationManager;
@@ -81,7 +83,8 @@ public class VisionTemplateDraftService {
     }
 
     public DraftCanvas canvas(long actor, String id) {
-        return canvas(requireDraft(actor, id));
+        var draft = requireDraft(actor, id);
+        return readStoredCanvas(() -> canvas(draft));
     }
 
     public DraftCanvas saveCanvas(long actor, String id, int expected, String name, VisionTemplateCanvas canvas) {
@@ -102,8 +105,21 @@ public class VisionTemplateDraftService {
         access.requireAdmin(actor);
         var source = orchestrations.published(id);
         if (source == null || !id.equals(source.releaseId()) || !templates.released(id)) throw missing();
-        var canvas = publishedCanvas(source, drafts.layoutForRelease(actor, id));
-        return new ReleaseCanvas(id, VisionTemplateGraph.settings(source.graph()).name(), source.revision(), canvas);
+        var layout = drafts.layoutForRelease(actor, id);
+        return readStoredCanvas(() -> {
+            var canvas = publishedCanvas(source, layout);
+            return new ReleaseCanvas(id, VisionTemplateGraph.settings(source.graph()).name(), source.revision(), canvas);
+        });
+    }
+
+    // Restrict this mapping to stored graph decoding after authorization and lookup.
+    private static <T> T readStoredCanvas(Supplier<T> decode) {
+        try {
+            return decode.get();
+        } catch (ServiceException failure) {
+            if (failure.getCode() != ServiceExceptionEnum.TASK_STATE_CONFLICT.getCode()) throw failure;
+            throw new VisionRuntimeException(VisionStableErrorCode.ORCHESTRATION_GRAPH_INVALID);
+        }
     }
 
     private static VisionTemplateCanvas publishedCanvas(VisionOrchestrationManager.Release release, String layout) {
