@@ -92,6 +92,12 @@ public final class CanonicalJsonHasher {
         return output.append(']').toString();
     }
 
+    /** Normalize a freshly assembled graph without requiring an incomplete draft to be executable. */
+    public static String canonicalGraph(JSONObject graph) {
+        sortGraphCollections(graph);
+        return canonicalValue(graph);
+    }
+
     /** Sort only graph collections whose order has no semantic meaning. */
     static void sortGraphCollections(JSONObject graph) {
         JSONArray nodes = graph.getJSONArray("nodes");

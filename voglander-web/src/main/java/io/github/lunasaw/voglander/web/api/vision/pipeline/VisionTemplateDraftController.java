@@ -111,15 +111,9 @@ public class VisionTemplateDraftController extends VisionTemplateHttp {
         @PathVariable("draftId") String id, HttpServletRequest request) {
         long actor = actor(bearer);
         var req = VisionDraftRequest.read(request, SaveReq.class, validator);
-        String name = req.templateName();
-        if (name.isEmpty() || name.codePointCount(0, name.length()) > 64 || space(name.codePointAt(0))
-            || space(name.codePointBefore(name.length())) || name.codePoints().anyMatch(code ->
-                Character.isISOControl(code) || Character.getType(code) == Character.SURROGATE)) throw invalid();
-        return ok(new DraftVO(drafts.save(actor, identifier(id), req.expectedVersion(), name, req.confidenceMin())));
-    }
-
-    private static boolean space(int code) {
-        return Character.isWhitespace(code) || Character.isSpaceChar(code) || code == 0xfeff;
+        return ok(new DraftVO(drafts.save(actor, identifier(id), req.expectedVersion(),
+            VisionDraftRequest.templateName(req.templateName()),
+            req.confidenceMin())));
     }
 
     @PostMapping("/{draftId}/validate")
