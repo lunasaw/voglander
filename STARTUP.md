@@ -23,6 +23,8 @@
 
 **自动完成**　模拟器编译自己的控制台、加载 Git 中的 27 张 JPEG 与 23 段 MP4，启动内置 ZLM 和单路 RTSP。后端按[根 POM](pom.xml)直接从 Maven Central 获取正式 SIP SDK，使用演示专用 Maven 缓存，通过 uv 安装 Python 依赖并检查 MPS。它用临时 Redis、SQLite 和文件目录启动 [P0 演示](voglander-web/src/test/java/io/github/lunasaw/voglander/service/task/VisionMacDemoTest.java)，登记 `S1/D1/C1` 对应的 `MPS Camera / MPS stream`，发布「人员出现检测」并授权。无需改 `.env`、YAML、SIP、Redis、媒体节点、素材路径或设备国标编码。
 
+**模板试运行**　管理员校验草稿后，可直接按“无人 → 有人 → 无人”试运行，无需切换模拟器画面。后端启动时只从本轮模拟器私有目录读取 `person-absent.jpg` 和 `person-present.jpg`，校验文件类型、大小与固定 SHA-256 后，将只读副本保存在本轮后端临时目录。互动演示忽略外部 `PERSON_JPEG` 和 `ABSENT_JPEG`。旧版模拟器缺少原图、校验或复制失败时，终端会提示“本次不提供模板试运行”，P0 预览、检测和复核仍可使用。
+
 **两套内置 ZLM 自动启动**　后端每次生成演示密钥并检查 HTTP `28082`、RTSP `28554`、RTMP `21935`（TCP），以及 RTP `21000`、RTC `28000`（均使用 TCP 和 UDP）。媒体端口范围为 `32000–32063`。模拟器在回环地址为 HTTP、RTSP、RTP 各选一个大于 `46063` 的空闲端口，媒体范围为 `33000–33063`。脚本自动交换实际地址，P0 继续使用模拟器发布的流。后端等到 `zlm-embedded` 进入 `RUNNING` 才提示就绪。端口占用时按终端提示释放对应端口，再重启后端。
 
 **登录体验**　四个账号使用本轮同一个临时密码。需要同时登录时用不同浏览器配置文件。
