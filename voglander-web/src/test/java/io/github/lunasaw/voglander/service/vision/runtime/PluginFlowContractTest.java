@@ -445,6 +445,7 @@ class PluginFlowContractTest {
         var actual = send(Route.Catalog, "Catalog", null, null);
         var schema = SharedApifox.responseSchema("page:VisionPlugins:flowCatalog").requiredAt("/properties/data");
         JSONSchema.of(JSON.parseObject(schema.toString())).assertValidate(actual);
+        assertEquals(actual, send(Route.Catalog, "Catalog", null, null));
         for (String field : List.of("creationEnabled", "reason", "channels")) {
             assertEquals(catalog.get(field), actual.get(field), field);
         }
@@ -462,7 +463,10 @@ class PluginFlowContractTest {
         if (id.length() <= 80) assertEquals(id, extra.get("name"));
         for (String design : List.of("Capture", "Metric", "Contrast", "Python")) {
             assertEquals(Route.Validate.data("Valid" + design), send(Route.Validate, "Valid" + design, null, draft(design)));
-            send(Route.Create, "Create" + design, null, submission(design));
+            var created = send(Route.Create, "Create" + design, null, submission(design));
+            var read = send(Route.Detail, "DetailQueued", created.getString("taskId"), null);
+            assertEquals(draft(design).get("graph"), read.get("graph"));
+            assertEquals(created.get("executionId"), read.get("selectedExecutionId"));
         }
         assertEquals(4, saved.size());
         var invalid = submission("Capture");
