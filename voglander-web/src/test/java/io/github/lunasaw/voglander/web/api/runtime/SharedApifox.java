@@ -39,6 +39,17 @@ public final class SharedApifox {
         return new Response(status.intValue(), response.required("bodyData").textValue());
     }
 
+    public static JsonNode responseSchema(String binding) {
+        JsonNode rule = find("mocks", CONTRACT.required("bindings").required(binding).intValue());
+        int endpoint = rule.required("apiDetailId").intValue();
+        for (var item : CONTRACT.requiredAt("/spec/operations/" + endpoint + "/responses")) {
+            if (item.required("code").equals(rule.requiredAt("/response/code"))) {
+                return item.required("schema").deepCopy();
+            }
+        }
+        throw new AssertionError("Undeclared HTTP status for " + binding);
+    }
+
     static byte[] enumRequest(int endpointId, String field, String value) throws IOException {
         JsonNode options = CONTRACT.requiredAt("/spec/operations/" + endpointId
             + "/requestBody/schema/properties/" + field + "/enum");

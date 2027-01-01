@@ -145,7 +145,17 @@ public interface VisionPipelineTaskMapper extends BaseMapper<VisionPipelineTaskD
         """)
     int activeAdministratorTemplate(@Param("taskId") String taskId);
 
+    // A designer task may never fall back to ordinary per-user grants if its root or camera disappears.
+    @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
+    @Select("SELECT CASE WHEN biz_key='VISION_PLUGIN_FLOW' THEN 1 ELSE 0 END FROM tb_biz_task WHERE task_id=#{taskId}")
+    Integer designer(@Param("taskId") String taskId);
+
+    @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
+    @Select("SELECT COUNT(*) " + VisionPluginFlowMapper.FROM + VisionPluginFlowMapper.ACCESS)
+    int activeDesigner(@Param("taskId") String taskId);
+
     default boolean hasAccess(String taskId) {
+        if (Integer.valueOf(1).equals(designer(taskId))) return activeDesigner(taskId) == 1;
         String owner = owner(taskId);
         if ("1".equals(owner) && activeAdministratorTemplate(taskId) == 1) return true;
         // Compare the actual permission strings in Java even when the database collation folds case.
