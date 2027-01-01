@@ -11,7 +11,7 @@ from unittest.mock import patch
 import xml.etree.ElementTree as ET
 
 import summary
-from inventory import mappings
+from inventory import mappings, reviewed_counts
 from summary import summarize
 
 
@@ -54,10 +54,12 @@ class DeviceExportEvidence(unittest.TestCase):
         tmp = TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.out = Path(tmp.name)
-        self.runtime = set(json.loads((summary.HERE / 'runtime.json').read_bytes())['routes'])
-        self.probes = json.loads((summary.WEB / 'src/test/resources/runtime-routes-v1.json').read_bytes())['routes']
+        registered, inputs = summary.reviewed_inventory()
+        self.expected_total = reviewed_counts(registered)['distinct']
+        self.runtime = set(registered['routes'])
+        self.probes = inputs['routes']
         exports = {key for key in self.runtime if '/device-exports' in key}
-        self.assertEqual((len(self.runtime), len(self.probes), len(exports)), (444, 33, 2))
+        self.assertEqual((len(self.runtime), len(self.probes), len(exports)), (self.expected_total, 33, 2))
         self.extras = sorted(self.runtime - self.probes.keys() - exports)
         self.save('routes.json', dict(distinct=len(self.runtime)))
         self.save('main/work/cloud/evidence/summary.json', dict(verifiedOptionalRoutes=self.extras[:2]))
@@ -95,14 +97,14 @@ class DeviceExportEvidence(unittest.TestCase):
 
     def test_disjoint_route_sets(self):
         total, evidence = self.verify(self.suite)
-        self.assertEqual((total, len(evidence['routes']), evidence['tests']), (444, 2, 32))
+        self.assertEqual((total, len(evidence['routes']), evidence['tests']), (self.expected_total, 2, 32))
         self.assertEqual(evidence['sha256'], hashlib.sha256(self.xml.read_bytes()).hexdigest())
 
     def test_reproducible_jar_time_is_independent_of_report_time(self):
         fixed = 318211200_000_000_000  # 1980-02-01 00:00:00 UTC
         os.utime(self.jar, ns=(fixed, fixed))
         total, evidence = self.verify(self.suite)
-        self.assertEqual((total, evidence['tests']), (444, 32))
+        self.assertEqual((total, evidence['tests']), (self.expected_total, 32))
         self.assertEqual(set(evidence), {'routes', 'sha256', 'tests'})
 
     def test_frozen_report_and_build_must_survive_replay(self):

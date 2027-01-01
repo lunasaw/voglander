@@ -1,0 +1,15 @@
+{
+  "reason": "独立审查 #570 路由检查器。按冻结 Apifox 目录复建八条新增路由，离线核对两版完整登记、开关与配置分布，拒绝缺项、同量替换和 Spring 注册差异。",
+  "files": [
+    "scripts/backend-regression/inventory.py",
+    "scripts/backend-regression/test_gates.py",
+    "scripts/backend-regression/test_issue_570.py"
+  ],
+  "assets": [
+    "RouteInventory.test_both_reviewed_inventories",
+    "RouteInventory.test_reject_partial_changes_and_method_replacement",
+    "RouteInventory.test_reject_swapped_roles_flags_and_duplicate_keys",
+    "RouteInventory.test_reject_missing_and_unregistered_probes",
+    "RouteInventory.test_spring_must_match_each_profile_and_selected_version"
+  ]
+}
