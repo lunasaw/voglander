@@ -49,10 +49,21 @@ python3 -B scripts/backend-regression/scope.py plan pull_request "$(git rev-pars
 
 - 根目录的 generate-coverage-report.sh 运行一次 Maven clean verify，检查 Surefire 结果和七个生产模块的 JaCoCo 行、分支统计。聚合口径沿用父 POM 的排除项。未满足外部依赖而跳过的测试单列。JaCoCo 仅测 Maven 测试 JVM，独立 JAR 场景不计入。
 - CI、覆盖率检查、Mac 演示和单站点镜像由 Maven 直接解析根 POM 中的正式 SIP 依赖。CI 使用本轮运行器独立仓库，不再检出或编译 SIP 源码。
-- `runtime.json` 固定两组开关和对应的路由。`inventory.py` 用正式启动脚本比对每组 Spring 注册的请求方法和路径。两组分别有 442 和 401 条，去重后共 444 条。两组都包含内置 ZLM 设置的 GET、PUT。注册表核验只证明入口存在。
+- `runtime.json` 固定两组开关及方法、路径、配置归属。`inventory.py` 先核对整份清单的 SHA-256 和条数，再用正式启动脚本逐组比对 Spring 注册集合。两组都保留内置 ZLM 设置的 GET、PUT。注册表核验只证明入口存在。
 - `RuntimeRoutesHttpTest` 在随机端口核验 33 条 HTTP 探针，包括两个监控 GET。[DeviceExportContractTest](../../voglander-web/src/test/java/io/github/lunasaw/voglander/service/task/DeviceExportContractTest.java) 用同版 Apifox 样例在进程内验证两条导出路由。汇总单独核对 32 个成功实例、报告与构建产物摘要，拒绝缺失、失败、重试、跳过或额外实例。
 - 回放启用 business、media、cloud 和 onvif-repro 共 12 个场景，加上地图 4 个、异常 2 个，合计 325 次请求、981 条断言。已退役的协议实验室套件不计入。HTTP 探针和导出用例单独留证。
 - GitHub 只上传汇总、路由状态、覆盖率文件。测试输出目录可能含运行时凭证，禁止提交或整包上传。不要指向现役站点或复用已有数据库。
+
+### 路由清单的独立审查
+
+| 已审版本 | backend | default-backend | 去重 |
+| --- | ---: | ---: | ---: |
+| 原清单 | 442 | 401 | 444 |
+| #570 增加插件编排的 8 条路由 | 450 | 409 | 452 |
+
+[检查器](inventory.py) 对完整 JSON 的对象键和每条路由的配置列表排序，以紧凑 JSON 的 UTF-8 字节计算摘要。只允许匹配其中一份已审清单，实际注册必须与检出的该版逐组相等。缺项、多项或同数替换均失败。[离线检查](test_issue_570.py) 从已锁定的 Apifox 目录重建差异，不启动服务。
+
+后续变更先对照 Controller、配置条件和冻结契约审查完整差异，按上述规则重算摘要及两组数量。按 FLOW-01 单独提交检查器、两版离线用例和选测清单，保留当前版本，清理过渡结束的旧版本。检查器合入后，业务 PR 再更新 `runtime.json` 并核对业务测试证据。
 
 ### 本地完整复验
 

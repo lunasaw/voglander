@@ -1,4 +1,5 @@
 """Fail on route drift even when additions and removals cancel in the total."""
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -10,6 +11,15 @@ import time
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
+PROFILES = ('backend', 'default-backend')
+
+# Reviewed independently of the application change. Each digest pins all flags, routes and roles.
+REVIEWED = {
+    '41bca03bc2dce66ca81d58fd23aac700b6a2d70773978d0a17b8a5ab5e299469':
+        {'distinct': 444, 'backend': 442, 'default-backend': 401},
+    '78d7c4bf7e5b8ea5332b8810adc38ec7ca40268a1f292901ecdd1e88f7e6a332':
+        {'distinct': 452, 'backend': 450, 'default-backend': 409},
+}
 
 
 def docker(*args, env=None):
@@ -66,31 +76,61 @@ def capture(flags, jar):
         docker('rm', '-fv', owner)
 
 
+def unique_keys(pairs):
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError('Duplicate route inventory key')
+    return result
+
+
+def reviewed_counts(inventory):
+    routes = inventory.get('routes') if isinstance(inventory, dict) else None
+    if not isinstance(routes, dict):
+        raise ValueError('Invalid route inventory')
+    for roles in routes.values():
+        if not isinstance(roles, list) or not all(role in PROFILES for role in roles):
+            raise ValueError('Invalid route profiles')
+    normalized = {**inventory, 'routes': {key: sorted(roles) for key, roles in routes.items()}}
+    data = json.dumps(normalized, sort_keys=True, separators=(',', ':')).encode()
+    approved = REVIEWED.get(hashlib.sha256(data).hexdigest())
+    counts = {name: sum(name in roles for roles in routes.values()) for name in PROFILES}
+    counts['distinct'] = len(routes)
+    if counts != approved:
+        raise ValueError('Review the complete route inventory and profile flags')
+    return approved.copy()
+
+
 def reviewed_inventory():
-    inventory = json.loads((HERE / 'runtime.json').read_bytes())
-    inputs = json.loads((ROOT / 'voglander-web/src/test/resources/runtime-routes-v1.json').read_bytes())
-    expected = inventory['routes']
-    if len(expected) != 444 or len(inputs['routes']) != 33 or not inputs['routes'].keys() <= expected.keys():
+    inventory = json.loads((HERE / 'runtime.json').read_bytes(), object_pairs_hook=unique_keys)
+    reviewed_counts(inventory)
+    probes = ROOT / 'voglander-web/src/test/resources/runtime-routes-v1.json'
+    inputs = json.loads(probes.read_bytes(), object_pairs_hook=unique_keys)
+    if len(inputs['routes']) != 33 or not inputs['routes'].keys() <= inventory['routes'].keys():
         raise ValueError('Review the changed route and scenario inventory together')
     return inventory, inputs
 
 
-def main():
-    inventory, inputs = reviewed_inventory()
+def registered_counts(inventory, jar):
     expected = inventory['routes']
-    report = json.loads((ROOT / 'voglander-web/target/runtime-routes-v1.json').read_bytes())
-    observed = {(s['route'], s['http']) for s in report['requests']}
-    if (report['version'] != inputs['version'] or report['routes'] != inputs['routes']
-            or not set(inputs['routes'].items()) <= observed):
-        raise ValueError('Missing runtime route HTTP evidence')
     counts = {}
-    for name in ('backend', 'default-backend'):
-        actual = capture(inventory[name], Path(os.environ['VGL_JAR']))
+    for name in PROFILES:
+        actual = capture(inventory[name], jar)
         wanted = {key for key, roles in expected.items() if name in roles}
         if actual != wanted:
             raise ValueError(f'{name} missing {sorted(wanted-actual)}, unexpected {sorted(actual-wanted)}')
         counts[name] = len(actual)
     counts['distinct'] = len(expected)
+    return counts
+
+
+def main():
+    inventory, inputs = reviewed_inventory()
+    report = json.loads((ROOT / 'voglander-web/target/runtime-routes-v1.json').read_bytes())
+    observed = {(s['route'], s['http']) for s in report['requests']}
+    if (report['version'] != inputs['version'] or report['routes'] != inputs['routes']
+            or not set(inputs['routes'].items()) <= observed):
+        raise ValueError('Missing runtime route HTTP evidence')
+    counts = registered_counts(inventory, Path(os.environ['VGL_JAR']))
     print('Registered routes', counts)
     Path(sys.argv[1]).write_text(json.dumps(counts) + '\n')
 
