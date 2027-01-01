@@ -140,11 +140,12 @@ public final class VisionPluginOperations {
             records.add(new Operation(op.operationId(), op.action(), op.state(), op.startedAt(), op.durationMs(),
                 op.retryOf(), op.errorCode(), op.operationId().equals(retry)));
         }
-        String state = snapshot.ready() ? "RUNNING" : snapshot.error() != null ? "FAILED"
+        String state = snapshot.error() != null || snapshot.stopped() && snapshot.ready() ? "FAILED" : snapshot.ready() ? "RUNNING"
             : snapshot.stopped() ? "STOPPED" : "IDLE";
         String reason = switch (state) {
             case "STOPPED" -> "已手动停止，后续采样不会自动启动该实例";
-            case "FAILED" -> "实例未就绪";
+            case "FAILED" -> snapshot.stopped() && snapshot.ready() ? "停止失败，进程仍在运行，已暂停接收推理，请重启实例"
+                : "WORKER_STOP_FAILED".equals(snapshot.error()) ? "停止时清理失败，已暂停接收推理" : "实例未就绪";
             default -> null;
         };
         var actions = new ArrayList<Action>();
@@ -212,10 +213,13 @@ public final class VisionPluginOperations {
         Instant start = clock.instant();
         long tick = System.nanoTime();
         Call call = null;
-        String error = null;
+        String error;
+        RuntimeException refusal = null;
         if (inference) {
-            call = history.recompute(command.retryOf(), input, verify);
-            error = call.errorCode();
+            var retry = history.recompute(command.retryOf(), input, verify);
+            call = retry.call();
+            error = retry.error();
+            refusal = retry.refusal();
         } else {
             boolean stop = command.action() == Action.STOP || command.action() == Action.RESTART;
             error = python.worker().change(binding, stop, command.action() != Action.STOP).error();
@@ -224,9 +228,10 @@ public final class VisionPluginOperations {
         var snapshot = python.worker().consumeRevision();
         var operation = new Operation("op-" + UUID.randomUUID(), command.action(), error == null ? "SUCCEEDED" : "FAILED",
             start, (System.nanoTime() - tick) / 1_000_000, command.retryOf(), error,
-            !inference && !snapshot.ready() && "WORKER_NOT_READY".equals(error));
+            command.action() != Action.STOP && !inference && !snapshot.ready() && "WORKER_NOT_READY".equals(error));
         Result result = new Result(operation, project(binding, snapshot, operation), call);
         remember(key, new Accepted(binding, command, result));
+        if (refusal != null) throw refusal;
         return result;
     }
 

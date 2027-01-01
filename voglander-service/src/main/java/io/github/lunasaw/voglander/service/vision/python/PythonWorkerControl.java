@@ -51,7 +51,9 @@ public final class PythonWorkerControl {
             boolean ready = ready(binding.pin());
             if (last.ready() != ready) {
                 if (ready) owner = binding;
-                update(ready, last.stopped(), ready ? null : "WORKER_NOT_READY");
+                String error = last.stopped() && "WORKER_STOP_FAILED".equals(last.error())
+                    ? last.error() : ready ? null : "WORKER_NOT_READY";
+                update(ready, last.stopped(), error);
             }
             return last;
         } finally {
@@ -89,7 +91,14 @@ public final class PythonWorkerControl {
                 }
                 update(false, true, null);
             } catch (RuntimeException failure) {
-                update(last.ready(), true, "WORKER_STOP_FAILED");
+                // Cleanup can throw after the process already exited. Preserve which phase failed.
+                boolean running = last.ready();
+                try {
+                    running = ready(binding.pin());
+                } catch (Unavailable unknown) {
+                    // Keep the last observation and the admission fence until another successful probe.
+                }
+                update(running, true, "WORKER_STOP_FAILED");
                 return last;
             }
         }
@@ -97,10 +106,14 @@ public final class PythonWorkerControl {
         return last;
     }
 
-    boolean ensureStarted(TrustedPlugin binding) {
+    boolean ensureStarted(TrustedPlugin binding, Runnable beforeLaunch) {
         requireOwner(binding);
         if (last.stopped()) return false;
-        snapshot(binding);
+        var observed = snapshot(binding);
+        if (beforeLaunch != null) {
+            if (observed.ready()) return true;
+            beforeLaunch.run();
+        }
         return launch(binding);
     }
 
