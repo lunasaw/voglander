@@ -57,8 +57,8 @@ public record OrchestrationGraph(
             String pluginId = plugin == null ? null : plugin.getString("id");
             String version = plugin == null ? null : plugin.getString("version");
             String profile = plugin == null ? null : plugin.getString("profile");
-            NodeKind kind = NodeKind.resolve(kindValue).orElse(null);
-            if (kind == null) kind = NodeKind.resolve(pluginId).orElse(null);
+            NodeKind kind = NodeKind.resolveLegacy(kindValue).orElse(null);
+            if (kind == null) kind = NodeKind.resolveLegacy(pluginId).orElse(null);
             if (pluginId == null && kind != null) pluginId = kind.defaultPluginId();
             if (version == null && kind != null) version = "1.0.0";
             JSONObject config = raw.getJSONObject("config");

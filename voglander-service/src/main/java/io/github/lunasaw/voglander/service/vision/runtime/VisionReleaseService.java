@@ -17,6 +17,8 @@ import io.github.lunasaw.voglander.service.vision.orchestration.NodeKind;
 import io.github.lunasaw.voglander.service.vision.orchestration.OrchestrationCompiler;
 import io.github.lunasaw.voglander.service.vision.orchestration.OrchestrationErrorCode;
 import io.github.lunasaw.voglander.service.vision.orchestration.OrchestrationValidationException;
+import io.github.lunasaw.voglander.service.vision.orchestration.PluginFlowCompiler;
+import io.github.lunasaw.voglander.service.vision.orchestration.PluginFlowValidationException;
 import io.github.lunasaw.voglander.service.vision.python.TrustedPythonPluginCatalog;
 import lombok.RequiredArgsConstructor;
 
@@ -83,9 +85,41 @@ public class VisionReleaseService implements VisionOrchestrationReleaseResolver 
         return new Binding(release, plan, contract);
     }
 
+    /** Rebuild from the immutable design, never from a submitted plan or the latest template. */
+    CompiledExecutionPlan verifyFlow(Release release, String owner, String releaseId) {
+        if (release == null || !owner.equals(release.owner()) || !releaseId.equals(release.releaseId())
+            || release.revision() != 1 || release.orchestrationId() == null
+            || !release.orchestrationId().startsWith("vflow_")) {
+            throw new VisionRuntimeException(VisionStableErrorCode.ORCHESTRATION_RELEASE_NOT_FOUND);
+        }
+        CompiledExecutionPlan plan;
+        try {
+            plan = new PluginFlowCompiler().compile(release.graph());
+        } catch (PluginFlowValidationException failure) {
+            throw new VisionRuntimeException(VisionStableErrorCode.ORCHESTRATION_GRAPH_INVALID);
+        }
+        if (!plan.normalizedGraphJson().equals(release.graph()) || !plan.graphSha256().equals(release.graphSha256())
+            || !plan.planJson().equals(release.plan()) || !plan.planSha256().equals(release.planSha256())) {
+            throw new VisionRuntimeException(VisionStableErrorCode.ORCHESTRATION_PLAN_HASH_MISMATCH);
+        }
+        return plan;
+    }
+
+    JSONObject flowPins(CompiledExecutionPlan plan) {
+        if (plan.nodes().stream().noneMatch(node -> node.kind() == NodeKind.YOLO_PERSON)) return new JSONObject();
+        var plugin = catalog.flatMap(c -> c.findByInstanceId(PluginFlowCompiler.PYTHON_INSTANCE))
+            .filter(item -> PluginFlowCompiler.PYTHON_INSTANCE.equals(item.pin().pluginInstanceId()))
+            .orElseThrow(() -> new VisionRuntimeException(VisionStableErrorCode.VISION_PLUGIN_PIN_INVALID));
+        return JSON.parseObject(contract(plan, plugin).capabilities());
+    }
+
     Contract contract(CompiledExecutionPlan plan) {
         var plugin = catalog.flatMap(c -> c.findByInstanceId("yolo-person-default"))
             .orElseThrow(() -> new VisionRuntimeException(VisionStableErrorCode.VISION_PLUGIN_PIN_INVALID));
+        return contract(plan, plugin);
+    }
+
+    private Contract contract(CompiledExecutionPlan plan, TrustedPythonPluginCatalog.TrustedPlugin plugin) {
         var pin = plugin.pin();
         for (var node : plan.nodes()) {
             var declared = node.plugin();

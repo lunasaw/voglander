@@ -4,6 +4,7 @@ import java.util.EnumMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.locks.ReentrantReadWriteLock;
 
 import com.yomahub.liteflow.builder.el.LiteFlowChainELBuilder;
 import com.yomahub.liteflow.core.FlowExecutor;
@@ -21,7 +22,10 @@ public final class LiteFlowGraphExecutionEngine implements AutoCloseable {
     private static final java.util.concurrent.atomic.AtomicLong SEQUENCE = new java.util.concurrent.atomic.AtomicLong();
     private final Map<NodeKind, NodeInvoker> invokers = new EnumMap<>(NodeKind.class);
     private final FlowExecutor flowExecutor;
-    private final Map<String, RegisteredChain> chains = new ConcurrentHashMap<>();
+    // A template only knows the step indexes. Every invocation owns its own immutable plan.
+    private final Map<Integer, RegisteredChain> chains = new ConcurrentHashMap<>();
+    private final ReentrantReadWriteLock lifecycle = new ReentrantReadWriteLock();
+    private boolean closed;
 
     public LiteFlowGraphExecutionEngine(Map<NodeKind, NodeInvoker> invokers) {
         if (invokers != null) this.invokers.putAll(invokers);
@@ -32,9 +36,16 @@ public final class LiteFlowGraphExecutionEngine implements AutoCloseable {
 
     public ExecutionResult execute(CompiledExecutionPlan plan, Object initialInput) {
         Objects.requireNonNull(plan, "plan");
-        RegisteredChain chain = chains.computeIfAbsent(plan.chainId(), ignored -> register(plan));
-        ExecutionContext context = new ExecutionContext(initialInput);
+        int count = plan.nodes().size();
+        if (count < 1 || count > 12) throw new IllegalArgumentException("Invalid serial plan length");
+        for (var node : plan.nodes()) {
+            if (!invokers.containsKey(node.kind())) throw new IllegalStateException("No executor for " + node.kind().wireName());
+        }
+        lifecycle.readLock().lock();
         try {
+            if (closed) throw new IllegalStateException("Vision engine is closed");
+            RegisteredChain chain = chains.computeIfAbsent(count, this::register);
+            ExecutionContext context = new ExecutionContext(plan, initialInput);
             var response = flowExecutor.execute2Resp(chain.internalChainId(), context);
             if (!response.isSuccess()) {
                 if (response.getCause() instanceof RuntimeException failure) throw failure;
@@ -45,19 +56,19 @@ public final class LiteFlowGraphExecutionEngine implements AutoCloseable {
             throw failure;
         } catch (Exception failure) {
             throw new IllegalStateException("LiteFlow chain execution failed", failure);
+        } finally {
+            lifecycle.readLock().unlock();
         }
     }
 
-    private RegisteredChain register(CompiledExecutionPlan plan) {
+    private RegisteredChain register(int count) {
         // FlowBus is shared by all engine instances. Keep opaque graph IDs out of the EL grammar.
         String internal = "vision_chain_" + SEQUENCE.incrementAndGet();
         var nodeIds = new java.util.ArrayList<String>();
         try {
-            for (var node : plan.nodes()) {
-                NodeInvoker invoker = invokers.get(node.kind());
-                if (invoker == null) throw new IllegalStateException("No executor for " + node.kind().wireName());
-                String id = internal + "_node_" + nodeIds.size();
-                FlowBus.addManagedNode(id, new DelegatingNode(plan.chainId(), node, invoker));
+            for (int index = 0; index < count; index++) {
+                String id = internal + "_node_" + index;
+                FlowBus.addManagedNode(id, new DelegatingNode(index));
                 nodeIds.add(id);
             }
             LiteFlowChainELBuilder.createChain().setChainId(internal).setChainName(internal)
@@ -72,40 +83,45 @@ public final class LiteFlowGraphExecutionEngine implements AutoCloseable {
 
     @Override
     public void close() {
-        chains.values().forEach(chain -> {
-            FlowBus.removeChain(chain.internalChainId());
-            chain.nodeIds().forEach(FlowBus::removeNode);
-        });
-        chains.clear();
+        lifecycle.writeLock().lock();
+        try {
+            closed = true;
+            chains.values().forEach(chain -> {
+                FlowBus.removeChain(chain.internalChainId());
+                chain.nodeIds().forEach(FlowBus::removeNode);
+            });
+            chains.clear();
+        } finally {
+            lifecycle.writeLock().unlock();
+        }
     }
 
-    private static final class DelegatingNode extends NodeComponent {
-        private final String chainId;
-        private final OrchestrationGraph.Node node;
-        private final NodeInvoker invoker;
+    private final class DelegatingNode extends NodeComponent {
+        private final int index;
 
-        private DelegatingNode(String chainId, OrchestrationGraph.Node node, NodeInvoker invoker) {
-            this.chainId = chainId;
-            this.node = node;
-            this.invoker = invoker;
+        private DelegatingNode(int index) {
+            this.index = index;
             setType(NodeTypeEnum.COMMON);
         }
 
         @Override
         public void process() {
             ExecutionContext context = getRequestData();
-            Object value = invoker.invoke(new NodeInvocation(chainId, node, context.current,
-                Map.copyOf(context.outputs)));
+            var node = context.plan.nodes().get(index);
+            var invocation = new NodeInvocation(context.plan.chainId(), node, context.current, context.outputs);
+            Object value = invokers.get(node.kind()).invoke(invocation);
             context.current = value;
             context.outputs.put(node.id(), value);
         }
     }
 
     private static final class ExecutionContext {
+        private final CompiledExecutionPlan plan;
         private Object current;
         private final Map<String, Object> outputs = new java.util.LinkedHashMap<>();
 
-        private ExecutionContext(Object initialInput) {
+        private ExecutionContext(CompiledExecutionPlan plan, Object initialInput) {
+            this.plan = plan;
             current = initialInput;
         }
     }
