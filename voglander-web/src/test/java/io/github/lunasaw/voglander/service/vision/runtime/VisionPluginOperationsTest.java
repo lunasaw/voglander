@@ -6,6 +6,9 @@ import static org.mockito.Mockito.*;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.security.MessageDigest;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -13,6 +16,7 @@ import java.time.ZoneOffset;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -74,78 +78,185 @@ class VisionPluginOperationsTest {
             id -> Optional.of(TRUSTED).filter(p -> INSTANCE.equals(id)), properties, clock);
     }
 
-    private static VisionPythonRuntimeProperties localSettings() {
+    private static final String SYNTHETIC_MODEL = "synthetic model";
+
+    private static VisionPythonRuntimeProperties localSettings(Path directory) throws Exception {
         var settings = new VisionPythonRuntimeProperties();
         settings.setEnabled(true);
-        settings.setSocket("/synthetic/worker.sock");
-        settings.setWorkerScript(Path.of("..", "plugins", "vision-runtime", "realtime_worker.py")
-            .toAbsolutePath().normalize().toString());
-        settings.setBundleSha256(PIN.bundleSha256());
+        var ownerOnly = PosixFilePermissions.fromString("rwx------");
+        Files.setPosixFilePermissions(directory, ownerOnly);
+        settings.setSocket(directory.resolve("worker.sock").toString());
+        var executable = Files.writeString(directory.resolve("python"), "# synthetic interpreter");
+        settings.setPythonExecutable(Files.setPosixFilePermissions(executable, ownerOnly).toString());
+        var script = Path.of("..", "plugins", "vision-runtime", "realtime_worker.py").toAbsolutePath().normalize();
+        settings.setWorkerScript(script.toString());
+        settings.setBundleSha256(sha256(Files.readAllBytes(script)));
         settings.setModelAssetId(PIN.modelAssetId());
-        settings.setModelAssetSha256(PIN.modelAssetSha256());
+        settings.setModelAssetSha256(sha256(SYNTHETIC_MODEL.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
         settings.setManifestSha256(TRUSTED.manifestSha256());
         return settings;
+    }
+
+    private static String sha256(byte[] contents) throws Exception {
+        return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(contents));
     }
 
     private VisionPluginOperations localOperations(VisionPythonRuntimeProperties settings) {
         var catalog = new ConfiguredTrustedPythonPluginCatalog(settings);
         // The legacy CPU protocol entry remains addressable, independently of designer availability.
-        assertEquals(TRUSTED, catalog.findByInstanceId(INSTANCE).orElseThrow());
+        var legacy = catalog.findByInstanceId(INSTANCE).orElseThrow();
+        assertEquals(settings.getModelAssetSha256(), legacy.pin().modelAssetSha256());
         var local = new VisionPythonPluginExecutor(process, new LocalPythonRuntimeSupervisor(settings),
             catalog, settings, clock);
         return new VisionPluginOperations(local, assets, clock);
     }
 
+    private static List<String> explicitCommand(VisionPythonRuntimeProperties settings, Path model) {
+        return List.of(settings.getPythonExecutable(), settings.getWorkerScript(), "--socket", settings.getSocket(),
+            "--model-path", model.toString(), "--expected-bundle-sha256", settings.getBundleSha256(),
+            "--expected-model-asset-id", settings.getModelAssetId(),
+            "--expected-model-asset-sha256", settings.getModelAssetSha256());
+    }
+
     @Test
     void bundledCpuScriptRequiresAModelForTheDesigner(@TempDir Path directory) throws Exception {
-        var settings = localSettings();
+        var settings = localSettings(directory);
         var local = localOperations(settings);
+        var pin = new ConfiguredTrustedPythonPluginCatalog(settings).findByInstanceId(INSTANCE).orElseThrow();
         assertTrue(local.trusted(INSTANCE).isEmpty());
-        assertEquals("UNAVAILABLE", local.worker(TRUSTED).state());
-        assertTrue(local.worker(TRUSTED).actions().isEmpty());
-        assertThrows(Rejected.class, () -> local.control(TRUSTED, command(Action.START, null),
+        assertEquals("UNAVAILABLE", local.worker(pin).state());
+        assertTrue(local.worker(pin).actions().isEmpty());
+        assertThrows(Rejected.class, () -> local.control(pin, command(Action.START, null),
             (binding, command, target) -> fail()));
         var model = directory.resolve("synthetic.pt");
         settings.setModelPath(model.toString());
         assertTrue(local.trusted(INSTANCE).isEmpty());
-        Files.writeString(model, "synthetic model");
-        assertEquals(TRUSTED, local.trusted(INSTANCE).orElseThrow());
-        assertEquals(sample("flowInstanceIdle").required("state").asText(), local.worker(TRUSTED).state());
-        var explicit = List.of("/synthetic/python", settings.getWorkerScript(), "--socket", settings.getSocket(),
-            "--model-path=" + model, "--expected-bundle-sha256=" + PIN.bundleSha256(),
-            "--expected-model-asset-id", PIN.modelAssetId(), "--expected-model-asset-sha256", PIN.modelAssetSha256());
+        Files.writeString(model, SYNTHETIC_MODEL);
+        assertEquals(pin, local.trusted(INSTANCE).orElseThrow());
+        assertEquals(sample("flowInstanceIdle").required("state").asText(), local.worker(pin).state());
+        var explicit = new ArrayList<>(explicitCommand(settings, model));
+        explicit.set(4, "--model-path=" + model);
+        explicit.remove(5);
         settings.setWorkerCommand(explicit);
-        assertEquals(TRUSTED, local.trusted(INSTANCE).orElseThrow());
-        var fixture = new ArrayList<>(explicit);
-        fixture.add("--fixture");
-        settings.setWorkerCommand(fixture);
+        assertEquals(pin, local.trusted(INSTANCE).orElseThrow());
+        explicit.add("--fixture");
+        settings.setWorkerCommand(explicit);
         assertTrue(local.trusted(INSTANCE).isEmpty());
         assertTrue(process.jobs.isEmpty());
     }
 
     @Test
-    void explicitFixtureAndModelFreeOverridesCannotAdvertiseDetection() {
-        var settings = localSettings();
-        settings.setWorkerCommand(List.of("/synthetic/python", "-I", settings.getWorkerScript(),
+    void bundledCpuModelRechecksRewritesAndReplacementsEvenWithRestoredMtime(@TempDir Path directory) throws Exception {
+        var settings = localSettings(directory);
+        var model = Files.writeString(directory.resolve("synthetic.pt"), SYNTHETIC_MODEL);
+        settings.setModelPath(model.toString());
+        var local = localOperations(settings);
+        var pin = local.trusted(INSTANCE).orElseThrow();
+        assertEquals(pin, local.trusted(INSTANCE).orElseThrow());
+        var mtime = Files.getLastModifiedTime(model);
+        Files.writeString(model, "different model");
+        Files.setLastModifiedTime(model, mtime);
+        assertTrue(local.trusted(INSTANCE).isEmpty());
+        assertTrue(local.worker(pin).actions().isEmpty());
+        Files.writeString(model, SYNTHETIC_MODEL);
+        assertEquals(pin, local.trusted(INSTANCE).orElseThrow());
+        var replacement = Files.writeString(directory.resolve("replacement.pt"), "different model");
+        Files.setLastModifiedTime(replacement, mtime);
+        Files.move(replacement, model, StandardCopyOption.REPLACE_EXISTING);
+        assertTrue(local.trusted(INSTANCE).isEmpty());
+        Files.delete(model);
+        Files.createSymbolicLink(model, Files.writeString(replacement, SYNTHETIC_MODEL));
+        assertTrue(local.trusted(INSTANCE).isEmpty());
+        assertTrue(process.jobs.isEmpty());
+    }
+
+    @Test
+    void explicitBundledCommandChecksItsOwnModelAndArgumentLimit(@TempDir Path directory) throws Exception {
+        var settings = localSettings(directory);
+        var copy = Files.copy(Path.of(settings.getWorkerScript()), directory.resolve("realtime_worker.py"));
+        settings.setWorkerScript(copy.toString());
+        var model = Files.writeString(directory.resolve("synthetic.pt"), SYNTHETIC_MODEL);
+        var other = Files.writeString(directory.resolve("other.pt"), "different model");
+        settings.setModelPath(other.toString());
+        var command = explicitCommand(settings, model);
+        settings.setWorkerCommand(command);
+        var local = localOperations(settings);
+        assertEquals(12, command.size());
+        assertTrue(local.trusted(INSTANCE).isPresent());
+        var oversized = new ArrayList<>(command);
+        oversized.addAll(1, List.of("-I", "-B"));
+        settings.setWorkerCommand(oversized);
+        assertTrue(local.trusted(INSTANCE).isEmpty());
+        settings.setModelPath(model.toString());
+        settings.setWorkerCommand(explicitCommand(settings, other));
+        assertTrue(local.trusted(INSTANCE).isEmpty());
+        settings.setWorkerCommand(command);
+        assertTrue(local.trusted(INSTANCE).isPresent());
+        Files.writeString(copy, "# replaced worker at the same configured path");
+        assertTrue(local.trusted(INSTANCE).isEmpty());
+        Files.delete(copy);
+        assertTrue(local.trusted(INSTANCE).isEmpty());
+        assertTrue(process.jobs.isEmpty());
+    }
+
+    @Test
+    void unusableLocalExecutableScriptAndCommandAreRejectedBeforeLaunch(@TempDir Path directory) throws Exception {
+        var settings = localSettings(directory);
+        settings.setModelPath(Files.writeString(directory.resolve("synthetic.pt"), SYNTHETIC_MODEL).toString());
+        var script = settings.getWorkerScript();
+        var local = localOperations(settings);
+        assertTrue(local.trusted(INSTANCE).isPresent());
+        settings.setWorkerScript(directory.resolve("realtime_worker.py").toString());
+        assertTrue(local.trusted(INSTANCE).isEmpty());
+        settings.setWorkerScript(script);
+        var interpreter = settings.getPythonExecutable();
+        var socket = settings.getSocket();
+        settings.setSocket(directory.resolve("absent").resolve("worker.sock").toString());
+        assertTrue(local.trusted(INSTANCE).isEmpty());
+        settings.setSocket(socket);
+        for (var command : List.of(List.of(interpreter), List.of(interpreter, " "), List.of(interpreter, "--input=bad\0name"),
+            List.of(interpreter, "x".repeat(513)), List.of("relative", "--detect"),
+            List.of(directory.resolve("missing").toString(), "--detect"))) {
+            settings.setWorkerCommand(command);
+            assertTrue(local.trusted(INSTANCE).isEmpty());
+        }
+        settings.setWorkerCommand(List.of());
+        Files.setPosixFilePermissions(Path.of(interpreter), PosixFilePermissions.fromString("rw-------"));
+        assertTrue(local.trusted(INSTANCE).isEmpty());
+        Files.delete(Path.of(interpreter));
+        assertTrue(local.trusted(INSTANCE).isEmpty());
+        assertTrue(process.jobs.isEmpty());
+    }
+
+    @Test
+    void explicitFixtureAndModelFreeOverridesCannotAdvertiseDetection(@TempDir Path directory) throws Exception {
+        var settings = localSettings(directory);
+        settings.setWorkerCommand(List.of(settings.getPythonExecutable(), "-I", settings.getWorkerScript(),
             "--socket", settings.getSocket(), "--fixture"));
         var local = localOperations(settings);
         assertTrue(local.trusted(INSTANCE).isEmpty());
-        settings.setWorkerCommand(List.of("/synthetic/python", settings.getWorkerScript(),
+        settings.setWorkerCommand(List.of(settings.getPythonExecutable(), settings.getWorkerScript(),
             "--socket", settings.getSocket()));
         assertTrue(local.trusted(INSTANCE).isEmpty());
-        assertTrue(local.worker(TRUSTED).actions().isEmpty());
         assertTrue(process.jobs.isEmpty());
     }
 
     @Test
-    void trustedCustomCpuCommandsScriptsAndInjectedSupervisorsKeepTheirOwnModelContract() {
-        var settings = localSettings();
-        settings.setWorkerCommand(List.of("/synthetic/custom", "--detect"));
+    void trustedCustomCpuCommandsScriptsAndInjectedSupervisorsKeepTheirOwnModelContract(@TempDir Path directory)
+        throws Exception {
+        var settings = localSettings(directory);
+        var custom = Files.writeString(directory.resolve("realtime_worker.py"), "# independent detector");
+        var executable = Files.copy(Path.of(settings.getPythonExecutable()), directory.resolve("custom"),
+            StandardCopyOption.COPY_ATTRIBUTES);
+        settings.setBundleSha256(sha256(Files.readAllBytes(custom)));
+        settings.setWorkerCommand(List.of(executable.toString(), "--detect"));
         var local = localOperations(settings);
-        assertEquals(TRUSTED, local.trusted(INSTANCE).orElseThrow());
-        settings.setWorkerScript("/synthetic/custom_detector.py");
+        assertTrue(local.trusted(INSTANCE).isPresent());
+        settings.setWorkerCommand(List.of(executable.toString(), "--metadata", settings.getWorkerScript()));
+        assertTrue(local.trusted(INSTANCE).isPresent());
+        settings.setWorkerScript(custom.toString());
         settings.setWorkerCommand(List.of());
-        assertEquals(TRUSTED, local.trusted(INSTANCE).orElseThrow());
+        assertTrue(local.trusted(INSTANCE).isPresent());
         settings.setSocket("");
         assertTrue(local.trusted(INSTANCE).isEmpty());
         assertEquals(TRUSTED, operations.trusted(INSTANCE).orElseThrow());
