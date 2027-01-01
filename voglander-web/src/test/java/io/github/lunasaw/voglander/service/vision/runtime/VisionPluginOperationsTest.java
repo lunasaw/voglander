@@ -4,6 +4,8 @@ import static io.github.lunasaw.voglander.service.vision.runtime.VisionPluginOpe
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -21,6 +23,7 @@ import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -33,6 +36,8 @@ import io.github.lunasaw.voglander.manager.domaon.dto.image.ImageAssetSourceDTO;
 import io.github.lunasaw.voglander.service.vision.orchestration.CompiledExecutionPlan;
 import io.github.lunasaw.voglander.service.vision.orchestration.NodeKind;
 import io.github.lunasaw.voglander.service.vision.orchestration.OrchestrationGraph;
+import io.github.lunasaw.voglander.service.vision.python.ConfiguredTrustedPythonPluginCatalog;
+import io.github.lunasaw.voglander.service.vision.python.LocalPythonRuntimeSupervisor;
 import io.github.lunasaw.voglander.service.vision.python.TrustedPythonPluginCatalog;
 import io.github.lunasaw.voglander.service.vision.python.VisionPythonPersonNodeExecutor;
 import io.github.lunasaw.voglander.client.vision.PythonRuntimeSupervisor;
@@ -67,6 +72,83 @@ class VisionPluginOperationsTest {
         properties.setEnabled(true);
         return new VisionPythonPluginExecutor(transport, process,
             id -> Optional.of(TRUSTED).filter(p -> INSTANCE.equals(id)), properties, clock);
+    }
+
+    private static VisionPythonRuntimeProperties localSettings() {
+        var settings = new VisionPythonRuntimeProperties();
+        settings.setEnabled(true);
+        settings.setSocket("/synthetic/worker.sock");
+        settings.setWorkerScript(Path.of("..", "plugins", "vision-runtime", "realtime_worker.py")
+            .toAbsolutePath().normalize().toString());
+        settings.setBundleSha256(PIN.bundleSha256());
+        settings.setModelAssetId(PIN.modelAssetId());
+        settings.setModelAssetSha256(PIN.modelAssetSha256());
+        settings.setManifestSha256(TRUSTED.manifestSha256());
+        return settings;
+    }
+
+    private VisionPluginOperations localOperations(VisionPythonRuntimeProperties settings) {
+        var catalog = new ConfiguredTrustedPythonPluginCatalog(settings);
+        // The legacy CPU protocol entry remains addressable, independently of designer availability.
+        assertEquals(TRUSTED, catalog.findByInstanceId(INSTANCE).orElseThrow());
+        var local = new VisionPythonPluginExecutor(process, new LocalPythonRuntimeSupervisor(settings),
+            catalog, settings, clock);
+        return new VisionPluginOperations(local, assets, clock);
+    }
+
+    @Test
+    void bundledCpuScriptRequiresAModelForTheDesigner(@TempDir Path directory) throws Exception {
+        var settings = localSettings();
+        var local = localOperations(settings);
+        assertTrue(local.trusted(INSTANCE).isEmpty());
+        assertEquals("UNAVAILABLE", local.worker(TRUSTED).state());
+        assertTrue(local.worker(TRUSTED).actions().isEmpty());
+        assertThrows(Rejected.class, () -> local.control(TRUSTED, command(Action.START, null),
+            (binding, command, target) -> fail()));
+        var model = directory.resolve("synthetic.pt");
+        settings.setModelPath(model.toString());
+        assertTrue(local.trusted(INSTANCE).isEmpty());
+        Files.writeString(model, "synthetic model");
+        assertEquals(TRUSTED, local.trusted(INSTANCE).orElseThrow());
+        assertEquals(sample("flowInstanceIdle").required("state").asText(), local.worker(TRUSTED).state());
+        var explicit = List.of("/synthetic/python", settings.getWorkerScript(), "--socket", settings.getSocket(),
+            "--model-path=" + model, "--expected-bundle-sha256=" + PIN.bundleSha256(),
+            "--expected-model-asset-id", PIN.modelAssetId(), "--expected-model-asset-sha256", PIN.modelAssetSha256());
+        settings.setWorkerCommand(explicit);
+        assertEquals(TRUSTED, local.trusted(INSTANCE).orElseThrow());
+        var fixture = new ArrayList<>(explicit);
+        fixture.add("--fixture");
+        settings.setWorkerCommand(fixture);
+        assertTrue(local.trusted(INSTANCE).isEmpty());
+        assertTrue(process.jobs.isEmpty());
+    }
+
+    @Test
+    void explicitFixtureAndModelFreeOverridesCannotAdvertiseDetection() {
+        var settings = localSettings();
+        settings.setWorkerCommand(List.of("/synthetic/python", "-I", settings.getWorkerScript(),
+            "--socket", settings.getSocket(), "--fixture"));
+        var local = localOperations(settings);
+        assertTrue(local.trusted(INSTANCE).isEmpty());
+        settings.setWorkerCommand(List.of("/synthetic/python", settings.getWorkerScript(),
+            "--socket", settings.getSocket()));
+        assertTrue(local.trusted(INSTANCE).isEmpty());
+        assertTrue(local.worker(TRUSTED).actions().isEmpty());
+        assertTrue(process.jobs.isEmpty());
+    }
+
+    @Test
+    void trustedCustomCpuCommandsScriptsAndInjectedSupervisorsKeepTheirOwnModelContract() {
+        var settings = localSettings();
+        settings.setWorkerCommand(List.of("/synthetic/custom", "--detect"));
+        var local = localOperations(settings);
+        assertEquals(TRUSTED, local.trusted(INSTANCE).orElseThrow());
+        settings.setWorkerScript("/synthetic/custom_detector.py");
+        settings.setWorkerCommand(List.of());
+        assertEquals(TRUSTED, local.trusted(INSTANCE).orElseThrow());
+        settings.setSocket("");
+        assertTrue(local.trusted(INSTANCE).isEmpty());
+        assertEquals(TRUSTED, operations.trusted(INSTANCE).orElseThrow());
     }
 
     private static JsonNode sample(String name) throws Exception {
@@ -341,6 +423,41 @@ class VisionPluginOperationsTest {
     }
 
     @Test
+    void inferenceAlreadyQueuedDuringStopCannotRelaunchTheWorker() throws Exception {
+        submit(Action.START, null);
+        var stopping = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var waiting = new CountDownLatch(1);
+        process.onStop = () -> {
+            stopping.countDown();
+            try {
+                assertTrue(release.await(5, TimeUnit.SECONDS));
+            } catch (InterruptedException interrupted) {
+                throw new AssertionError(interrupted);
+            }
+        };
+        var request = command(Action.STOP, null);
+        var stop = new FutureTask<>(() -> operations.control(TRUSTED, request, AUTHORIZED));
+        var frame = new FutureTask<>(() -> python.execute(context("queued"), PIN, "image_1", grant(),
+            Map.of(), Duration.ofSeconds(5), waiting::countDown));
+        new Thread(stop, "stop-predictor-test").start();
+        try {
+            assertTrue(stopping.await(3, TimeUnit.SECONDS));
+            new Thread(frame, "queued-inference-test").start();
+            assertTrue(waiting.await(3, TimeUnit.SECONDS));
+            assertFalse(frame.isDone());
+        } finally {
+            release.countDown();
+        }
+        assertEquals("STOPPED", stop.get(3, TimeUnit.SECONDS).worker().state());
+        var blocked = frame.get(3, TimeUnit.SECONDS);
+        assertFalse(blocked.success());
+        assertEquals("VISION_PYTHON_WORKER_UNAVAILABLE", blocked.errorCode().name());
+        assertEquals(List.of("start", "stop"), process.changes);
+        assertTrue(process.jobs.isEmpty());
+    }
+
+    @Test
     void recoveredWorkerInvalidatesFailedStartAndOperationsHaveAnIndependentLimit() {
         process.canStart = false;
         var failed = submit(Action.START, null);
@@ -418,6 +535,8 @@ class VisionPluginOperationsTest {
         var retry = submit(Action.RETRY, failed.runId());
         assertEquals("FAILED", retry.operation().state());
         assertEquals("VISION_GRANT_EXPIRED", retry.operation().errorCode());
+        assertNull(retry.call());
+        assertTrue(calls().stream().noneMatch(c -> "MANUAL".equals(c.origin())));
         assertEquals(2, process.jobs.size());
         assertFalse(calls().get(3).retryable());
     }
@@ -470,6 +589,178 @@ class VisionPluginOperationsTest {
         assertFalse(operations.history("task_1", "unknown").truncated());
     }
 
+    @Test
+    void secondGuardRefusalDoesNotPublishOrSpendAnUnstartedRetry() {
+        allowAsset();
+        var failure = failedFrame();
+        var request = command(Action.RETRY, failure.runId());
+        var before = operations.worker(TRUSTED);
+        var rows = calls();
+        var changes = List.copyOf(process.changes);
+        var checks = new java.util.concurrent.atomic.AtomicInteger();
+        var denied = new SecurityException("revoked");
+        assertSame(denied, assertThrows(SecurityException.class, () -> operations.control(TRUSTED, request,
+            (binding, cmd, target) -> {
+                if (checks.incrementAndGet() == 2) throw denied;
+            })));
+        assertEquals(2, checks.get());
+        assertEquals(changes, process.changes);
+        assertEquals(2, process.jobs.size());
+        assertEquals(rows, calls());
+        assertEquals(before, operations.worker(TRUSTED));
+        assertTrue(operations.result(1, INSTANCE, request.requestId()).isEmpty());
+        assertEquals("SUCCEEDED", operations.control(TRUSTED, request, AUTHORIZED).operation().state());
+        assertEquals(3, process.jobs.size());
+    }
+
+    @Test
+    void warmWorkerRefusalImmediatelyBeforeDispatchPreservesTheSameRetry() {
+        allowAsset();
+        var failed = failedFrame();
+        process.ready = true;
+        var request = command(Action.RETRY, failed.runId());
+        var changes = List.copyOf(process.changes);
+        var rows = calls();
+        var checks = new java.util.concurrent.atomic.AtomicInteger();
+        assertThrows(SecurityException.class, () -> operations.control(TRUSTED, request,
+            (binding, cmd, target) -> {
+                if (checks.incrementAndGet() == 3) throw new SecurityException();
+            }));
+        assertEquals(3, checks.get());
+        assertEquals(rows, calls());
+        assertTrue(operations.result(1, INSTANCE, request.requestId()).isEmpty());
+        assertEquals(2, process.jobs.size());
+        assertEquals("SUCCEEDED", operations.control(TRUSTED, request, AUTHORIZED).operation().state());
+        assertEquals(changes, process.changes);
+        assertEquals(3, process.jobs.size());
+    }
+
+    @Test
+    void lateDenialRecordsSanitizedFailureAndPreventsDuplicateWork() throws Exception {
+        allowAsset();
+        var failure = failedFrame();
+        var request = command(Action.RETRY, failure.runId());
+        var denied = new SecurityException("/private/revoked");
+        assertSame(denied, assertThrows(SecurityException.class, () -> operations.control(TRUSTED, request,
+            (binding, cmd, target) -> {
+                if (process.jobs.size() == 3) throw denied;
+            })));
+        assertEquals(3, process.jobs.size());
+        assertEquals(sample("flowDetailRetried").required("records").size(), calls().size());
+        var last = calls().get(calls().size() - 1);
+        assertEquals("MANUAL", last.origin());
+        assertEquals("FAILED", last.state());
+        assertEquals("VISION_RUNTIME_REVOKED", last.errorCode());
+        assertNull(last.summary());
+        assertFalse(calls().get(3).retryable());
+        var saved = operations.result(1, INSTANCE, request.requestId()).orElseThrow();
+        assertEquals("FAILED", saved.operation().state());
+        assertFalse(saved.operation().retryable());
+        assertEquals(failure.runId(), saved.operation().retryOf());
+        assertEquals(last.errorCode(), saved.operation().errorCode());
+        assertFalse(saved.toString().contains("/private"));
+        assertEquals(List.of(saved.operation()), operations.worker(TRUSTED).operations());
+        assertNotEquals(request.expectedRevision(), revision(operations.worker(TRUSTED), IMPACT));
+        assertEquals(saved, operations.control(TRUSTED, request, AUTHORIZED));
+        assertThrows(Rejected.class, () -> submit(Action.RETRY, failure.runId()));
+        assertEquals(3, process.jobs.size());
+        assertEquals(1, calls().stream().filter(row -> row.origin().equals("MANUAL")).count());
+    }
+
+    @Test
+    void stopCleanupFailureCannotBeRetriedAsAStart() {
+        submit(Action.START, null);
+        process.onStop = () -> { throw new IllegalStateException("/private/socket"); };
+        var stopped = submit(Action.STOP, null);
+        assertEquals("FAILED", stopped.operation().state());
+        assertEquals("WORKER_STOP_FAILED", stopped.operation().errorCode());
+        assertFalse(stopped.operation().retryable());
+        var worker = operations.worker(TRUSTED);
+        assertTrue(worker.stoppedByUser());
+        assertFalse(worker.ready());
+        assertEquals("WORKER_STOP_FAILED", worker.errorCode());
+        assertFalse(worker.operations().get(0).retryable());
+        assertFalse(worker.actions().contains(Action.RETRY));
+        assertThrows(Rejected.class, () -> submit(Action.RETRY, stopped.operation().operationId()));
+        assertFalse(infer("frame_2").success());
+        assertEquals(List.of("start", "stop"), process.changes);
+        assertTrue(submit(Action.START, null).worker().ready());
+    }
+
+    @Test
+    void liveChildAfterFailedStopRemainsFencedWithAnExplicitReasonUntilRestart() {
+        submit(Action.START, null);
+        process.onStop = () -> {
+            process.ready = true;
+            throw new IllegalStateException("/private/socket");
+        };
+        var failure = submit(Action.STOP, null);
+        assertFalse(failure.operation().retryable());
+        var state = operations.worker(TRUSTED);
+        assertEquals("FAILED", state.state());
+        assertTrue(state.ready());
+        assertTrue(state.stoppedByUser());
+        assertTrue(state.reason().contains("停止失败"));
+        assertTrue(state.reason().contains("已暂停接收推理"));
+        assertFalse(state.reason().contains("/private"));
+        assertFalse(infer("frame_2").success());
+        assertThrows(Rejected.class, () -> submit(Action.RETRY, failure.operation().operationId()));
+        assertEquals(List.of("start", "stop"), process.changes);
+        process.onStop = () -> { };
+        var restarted = submit(Action.RESTART, null);
+        assertTrue(restarted.worker().ready());
+        assertFalse(restarted.worker().stoppedByUser());
+        assertTrue(infer("frame_3").success());
+    }
+
+    @Test
+    void expiryInsideTheSecondGuardNeverStartsOrSpendsTheWorkerBudget() {
+        allowAsset();
+        var failure = failedFrame();
+        var request = command(Action.RETRY, failure.runId());
+        var changes = List.copyOf(process.changes);
+        var count = calls().size();
+        var before = operations.worker(TRUSTED);
+        var checks = new java.util.concurrent.atomic.AtomicInteger();
+        assertEquals(409, assertThrows(Rejected.class, () -> operations.control(TRUSTED, request,
+            (binding, cmd, target) -> {
+                if (checks.incrementAndGet() == 2) clock.now = NOW.plusSeconds(40);
+            })).status());
+        assertEquals(2, checks.get());
+        assertEquals(changes, process.changes);
+        assertEquals(2, process.jobs.size());
+        assertEquals(count, calls().size());
+        assertTrue(calls().stream().noneMatch(Call::retryable));
+        assertEquals(before.revision(), operations.worker(TRUSTED).revision());
+        assertTrue(operations.worker(TRUSTED).operations().isEmpty());
+        assertTrue(operations.result(1, INSTANCE, request.requestId()).isEmpty());
+    }
+
+    @Test
+    void refusalAfterWorkerLaunchBeforeTransportKeepsOnlyAFailedOperation() {
+        allowAsset();
+        var failure = failedFrame();
+        var request = command(Action.RETRY, failure.runId());
+        var checks = new java.util.concurrent.atomic.AtomicInteger();
+        var starts = process.changes.size();
+        assertThrows(SecurityException.class, () -> operations.control(TRUSTED, request,
+            (binding, cmd, target) -> {
+                if (checks.incrementAndGet() == 3) throw new SecurityException();
+            }));
+        assertEquals(starts + 1, process.changes.size());
+        assertEquals(2, process.jobs.size());
+        var saved = operations.result(1, INSTANCE, request.requestId()).orElseThrow();
+        assertEquals("FAILED", saved.operation().state());
+        assertEquals("VISION_RUNTIME_REVOKED", saved.operation().errorCode());
+        assertEquals(failure.runId(), saved.operation().retryOf());
+        assertEquals(saved, operations.control(TRUSTED, request, AUTHORIZED));
+        assertEquals(2, process.jobs.size());
+        assertEquals(starts + 1, process.changes.size());
+        assertTrue(calls().stream().noneMatch(Call::retryable));
+        assertNull(saved.call());
+        assertTrue(calls().stream().noneMatch(c -> "MANUAL".equals(c.origin())));
+    }
+
     private static final class TestClock extends Clock {
         Instant now = NOW;
         @Override public Instant instant() { return now; }
@@ -485,6 +776,7 @@ class VisionPluginOperationsTest {
         boolean ready;
         boolean probeFailed;
         Runnable onStart = () -> { };
+        Runnable onStop = () -> { };
 
         @Override public void start(PluginPin pin) {
             assertEquals(PIN, pin);
@@ -500,6 +792,7 @@ class VisionPluginOperationsTest {
             assertEquals(PIN, pin);
             changes.add("stop");
             ready = false;
+            onStop.run();
         }
         @Override public PythonWorkerResponse execute(PythonWorkerJob job, Duration timeout) {
             jobs.add(job);

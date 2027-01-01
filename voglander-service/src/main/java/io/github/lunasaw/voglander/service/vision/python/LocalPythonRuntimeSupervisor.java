@@ -83,6 +83,47 @@ public final class LocalPythonRuntimeSupervisor implements PythonRuntimeSupervis
         }
     }
 
+    /** Only the flow designer requires real detection. Legacy CPU protocol fixtures still use start directly. */
+    boolean supportsDetection(PythonWorkerTransport.PluginPin pin) {
+        if (!"uds".equals(properties.getTransport()) || properties.getSocket().isBlank()) return false;
+        var command = properties.getWorkerCommand();
+        if (command.isEmpty()) {
+            String script = properties.getWorkerScript();
+            return !script.isBlank() && (!bundledScript(script) || readableModel(properties.getModelPath()));
+        }
+        if (command.contains("--fixture")) return false;
+        // An explicit command replaces the generated arguments, including the configured model.
+        if (command.stream().noneMatch(LocalPythonRuntimeSupervisor::bundledScript)) return true;
+        return properties.getSocket().equals(option(command, "--socket"))
+            && pin.bundleSha256().equals(option(command, "--expected-bundle-sha256"))
+            && pin.modelAssetId().equals(option(command, "--expected-model-asset-id"))
+            && pin.modelAssetSha256().equals(option(command, "--expected-model-asset-sha256"))
+            && readableModel(option(command, "--model-path"));
+    }
+
+    private static boolean bundledScript(String value) {
+        return value.equals("realtime_worker.py") || value.endsWith("/realtime_worker.py");
+    }
+
+    private static String option(List<String> command, String name) {
+        for (int i = command.size() - 1; i >= 0; i--) {
+            String arg = command.get(i);
+            if (arg.startsWith(name + "=")) return arg.substring(name.length() + 1);
+            if (arg.equals(name)) return i + 1 < command.size() ? command.get(i + 1) : "";
+        }
+        return "";
+    }
+
+    private static boolean readableModel(String value) {
+        if (value.isBlank()) return false;
+        try {
+            Path path = Path.of(value);
+            return path.isAbsolute() && Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) && Files.isReadable(path);
+        } catch (IllegalArgumentException | SecurityException invalid) {
+            return false;
+        }
+    }
+
     boolean matchesOrIdle(PythonWorkerTransport.PluginPin plugin) {
         synchronized (lock) {
             return process == null || plugin.equals(activePlugin);

@@ -269,34 +269,64 @@ final class VisionInvocationHistory {
         return asset.getChecksum();
     }
 
-    Call recompute(String id, Retry input, Runnable verify) {
+    /** Refusal after a side effect must be propagated only after the command has been journaled. */
+    record Recomputed(Call call, String error, RuntimeException refusal) { }
+
+    Recomputed recompute(String id, Retry input, Runnable verify) {
         var target = input.target();
         var context = new VisionNodeExecutionContext(target.taskId(), target.executionId(), target.attempt(),
             target.frameId(), input.observedAt(), new VisionNodeExecutionContext.Source(target.deviceId(), target.channelId()),
             new VisionNodeExecutionContext.Orchestration(target.releaseId(), target.graphSha256()), target.attempt(),
             java.util.Set.of(), input.ttlSeconds());
         var grant = new ImageAccessGrant(input.asset(), "grant_" + UUID.randomUUID(), input.expires(), target.attempt());
-        if (!available(input)) throw expired();
-        Entry manual;
-        synchronized (this) {
-            Entry original = find(id);
-            if (!eligible(original) || original.retry != input) throw expired();
-            original.retry = null;
-            var node = new Node(target.nodeId(), io.github.lunasaw.voglander.service.vision.orchestration.NodeKind.YOLO_PERSON,
-                null, null);
-            manual = begin(context, node, "MANUAL", id);
-            manual.frameState = original.frameState;
-            manual.frameError = original.frameError;
+
+        // The predictor lock already serializes contenders. Spend the original only at launch or actual dispatch.
+        class Admission {
+            Entry original;
+            Entry manual;
+
+            void accept() {
+                if (!available(input)) throw expired();
+                synchronized (VisionInvocationHistory.this) {
+                    if (!grant.isValid(clock)) throw expired();
+                    if (original == null) {
+                        var row = find(id);
+                        if (!eligible(row) || row.retry != input) throw expired();
+                        row.retry = null;
+                        original = row;
+                    }
+                }
+            }
+
+            void dispatch() {
+                accept();
+                var node = new Node(target.nodeId(), io.github.lunasaw.voglander.service.vision.orchestration.NodeKind.YOLO_PERSON,
+                    null, null);
+                synchronized (VisionInvocationHistory.this) {
+                    manual = begin(context, node, "MANUAL", id);
+                    manual.frameState = original.frameState;
+                    manual.frameError = original.frameError;
+                }
+            }
         }
+        var admission = new Admission();
         try {
-            var result = python.recompute(context, input.binding(), grant, input.confidence(), verify);
+            var result = python.recompute(context, input.binding(), grant, input.confidence(), verify,
+                admission::accept, admission::dispatch);
+            if (admission.original == null) throw expired();
             verify.run();
             if (!grant.isValid(clock)) result = VisionNodeResult.failure(VisionStableErrorCode.VISION_GRANT_EXPIRED, null);
-            complete(manual, result, null);
-            return manual.view(false);
-        } catch (RuntimeException failure) {
-            failed(manual, failure);
-            throw failure;
+            if (admission.manual != null) complete(admission.manual, result, null);
+            return new Recomputed(admission.manual == null ? null : admission.manual.view(false), code(result.errorCode()), null);
+        } catch (RuntimeException refusal) {
+            if (admission.original == null) throw refusal;
+            String error = VisionStableErrorCode.VISION_RUNTIME_REVOKED.name();
+            if (admission.manual != null) {
+                synchronized (this) {
+                    admission.manual.end(clock.instant(), "FAILED", error);
+                }
+            }
+            return new Recomputed(admission.manual == null ? null : admission.manual.view(false), error, refusal);
         }
     }
 
