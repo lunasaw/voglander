@@ -1421,6 +1421,34 @@
       "module" : "voglander-web",
       "signature" : "public org.springframework.http.ResponseEntity<io.github.lunasaw.voglander.common.domain.AjaxResult<java.util.List<io.github.lunasaw.voglander.web.api.vision.pipeline.VisionTemplateController$GrantVO>>> io.github.lunasaw.voglander.web.api.vision.pipeline.VisionTemplateController.grants(java.lang.String,java.lang.String)"
     },
+    "GET /api/v1/vision/plugin-flows/catalog" : {
+      "controller" : "io.github.lunasaw.voglander.web.api.vision.pipeline.PluginFlowController",
+      "inferredAjaxData" : false,
+      "method" : "catalog",
+      "module" : "voglander-web",
+      "signature" : "public org.springframework.http.ResponseEntity<io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.web.api.vision.pipeline.PluginFlowView$Catalog>> io.github.lunasaw.voglander.web.api.vision.pipeline.PluginFlowController.catalog(jakarta.servlet.http.HttpServletRequest)"
+    },
+    "GET /api/v1/vision/plugin-flows/instances/{instanceId}" : {
+      "controller" : "io.github.lunasaw.voglander.web.api.vision.pipeline.PluginFlowController",
+      "inferredAjaxData" : false,
+      "method" : "instance",
+      "module" : "voglander-web",
+      "signature" : "public org.springframework.http.ResponseEntity<io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.web.api.vision.pipeline.PluginFlowView$Instance>> io.github.lunasaw.voglander.web.api.vision.pipeline.PluginFlowController.instance(jakarta.servlet.http.HttpServletRequest,java.lang.String)"
+    },
+    "GET /api/v1/vision/plugin-flows/tasks" : {
+      "controller" : "io.github.lunasaw.voglander.web.api.vision.pipeline.PluginFlowController",
+      "inferredAjaxData" : false,
+      "method" : "tasks",
+      "module" : "voglander-web",
+      "signature" : "public org.springframework.http.ResponseEntity<io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.web.api.vision.pipeline.PluginFlowView$Page>> io.github.lunasaw.voglander.web.api.vision.pipeline.PluginFlowController.tasks(jakarta.servlet.http.HttpServletRequest,int,int,java.lang.String,java.lang.String,java.lang.String)"
+    },
+    "GET /api/v1/vision/plugin-flows/tasks/{taskId}" : {
+      "controller" : "io.github.lunasaw.voglander.web.api.vision.pipeline.PluginFlowController",
+      "inferredAjaxData" : false,
+      "method" : "detail",
+      "module" : "voglander-web",
+      "signature" : "public org.springframework.http.ResponseEntity<io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.web.api.vision.pipeline.PluginFlowView$Detail>> io.github.lunasaw.voglander.web.api.vision.pipeline.PluginFlowController.detail(jakarta.servlet.http.HttpServletRequest,java.lang.String,java.lang.String)"
+    },
     "GET /api/v1/vision/plugin-imports/{ticket}" : {
       "controller" : "io.github.lunasaw.voglander.web.api.vision.plugin.intake.VisionPluginIntakeController",
       "inferredAjaxData" : false,
@@ -2870,6 +2898,34 @@
       "module" : "voglander-web",
       "signature" : "public org.springframework.http.ResponseEntity<io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.web.api.vision.pipeline.VisionTemplateController$GrantVO>> io.github.lunasaw.voglander.web.api.vision.pipeline.VisionTemplateController.assign(java.lang.String,java.lang.String,byte[])"
     },
+    "POST /api/v1/vision/plugin-flows/instances/{instanceId}/control" : {
+      "controller" : "io.github.lunasaw.voglander.web.api.vision.pipeline.PluginFlowController",
+      "inferredAjaxData" : false,
+      "method" : "instanceControl",
+      "module" : "voglander-web",
+      "signature" : "public org.springframework.http.ResponseEntity<io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.web.api.vision.pipeline.PluginFlowView$Result>> io.github.lunasaw.voglander.web.api.vision.pipeline.PluginFlowController.instanceControl(jakarta.servlet.http.HttpServletRequest,java.lang.String)"
+    },
+    "POST /api/v1/vision/plugin-flows/tasks" : {
+      "controller" : "io.github.lunasaw.voglander.web.api.vision.pipeline.PluginFlowController",
+      "inferredAjaxData" : false,
+      "method" : "create",
+      "module" : "voglander-web",
+      "signature" : "public org.springframework.http.ResponseEntity<io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.web.api.vision.pipeline.PluginFlowView$Accepted>> io.github.lunasaw.voglander.web.api.vision.pipeline.PluginFlowController.create(jakarta.servlet.http.HttpServletRequest)"
+    },
+    "POST /api/v1/vision/plugin-flows/tasks/{taskId}/control" : {
+      "controller" : "io.github.lunasaw.voglander.web.api.vision.pipeline.PluginFlowController",
+      "inferredAjaxData" : false,
+      "method" : "taskControl",
+      "module" : "voglander-web",
+      "signature" : "public org.springframework.http.ResponseEntity<io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.web.api.vision.pipeline.PluginFlowView$Controlled>> io.github.lunasaw.voglander.web.api.vision.pipeline.PluginFlowController.taskControl(jakarta.servlet.http.HttpServletRequest,java.lang.String)"
+    },
+    "POST /api/v1/vision/plugin-flows/validate" : {
+      "controller" : "io.github.lunasaw.voglander.web.api.vision.pipeline.PluginFlowController",
+      "inferredAjaxData" : false,
+      "method" : "validate",
+      "module" : "voglander-web",
+      "signature" : "public org.springframework.http.ResponseEntity<io.github.lunasaw.voglander.common.domain.AjaxResult<io.github.lunasaw.voglander.web.api.vision.pipeline.PluginFlowView$Check>> io.github.lunasaw.voglander.web.api.vision.pipeline.PluginFlowController.validate(jakarta.servlet.http.HttpServletRequest)"
+    },
     "POST /api/v1/vision/plugin-imports" : {
       "controller" : "io.github.lunasaw.voglander.web.api.vision.plugin.intake.VisionPluginIntakeController",
       "inferredAjaxData" : false,
@@ -3627,6 +3683,11 @@
       "provision" : [ "SERVICE_UNAVAILABLE" ],
       "rounds" : [ "BAD_REQUEST", "possible status 200" ]
     },
+    "io.github.lunasaw.voglander.web.api.vision.pipeline.PluginFlowController" : {
+      "actor" : [ "AuthenticatedUserResolver.resolveBearer", "Authorization", "TASK_PERMISSION_DENIED" ],
+      "failure" : [ "ResponseEntity.status" ],
+      "status" : [ "IDEMPOTENCY_KEY_REUSED", "LOGIN_REQUIRED", "PARAM_ERROR", "TASK_NOT_FOUND", "TASK_PERMISSION_DENIED", "TASK_STATE_CONFLICT", "possible status 400", "possible status 401", "possible status 403", "possible status 404", "possible status 409", "possible status 503" ]
+    },
     "io.github.lunasaw.voglander.web.api.vision.pipeline.VisionPipelineEventReadController" : {
       "error" : [ "ResponseEntity.status" ],
       "list" : [ "AuthenticatedUserResolver.resolveBearer", "ResponseEntity.ok" ],
@@ -3707,7 +3768,7 @@
     "io.github.lunasaw.voglander.web.interceptor.JwtAuthInterceptor" : {
       "<clinit>" : [ "/api/v1/vision/pipeline-(?:tasks|templates)(?:/.*)?", "/system/role(?:/list|/[0-9]+)?", "System:Role:Create", "System:Role:Delete", "System:Role:Edit" ],
       "extractToken" : [ "Authorization" ],
-      "preHandle" : [ "/api/v1/events", "/api/v1/events/", "/api/v1/media-orchestration/", "/api/v1/onvif", "/api/v1/onvif/", "/api/v1/proxy-playback/", "AuthService.getUserByToken", "AuthService.hasActiveRolePermission", "Authorization", "Device:Device:Query", "HttpServletResponse.getWriter", "HttpServletResponse.setContentType", "HttpServletResponse.setHeader", "HttpServletResponse.setStatus", "Media:Onvif:List", "Media:Onvif:Operate", "Media:StreamProxy:Play", "possible status 401", "possible status 403" ],
+      "preHandle" : [ "/api/v1/events", "/api/v1/events/", "/api/v1/media-orchestration/", "/api/v1/onvif", "/api/v1/onvif/", "/api/v1/proxy-playback/", "/api/v1/vision/plugin-flows/", "/api/v1/vision/plugin-management/capabilities", "AuthService.getUserByToken", "AuthService.hasActiveRolePermission", "Authorization", "Device:Device:Query", "HttpServletResponse.getWriter", "HttpServletResponse.setContentType", "HttpServletResponse.setHeader", "HttpServletResponse.setStatus", "Media:Onvif:List", "Media:Onvif:Operate", "Media:StreamProxy:Play", "possible status 401", "possible status 403", "possible status 503" ],
       "requiredPermission" : [ "/api/v1/cloud-recordings/", "/api/v1/device-cmd/guard", "/api/v1/live/", "/api/v1/media-node-capabilities/", "/api/v1/monitoring/", "/api/v1/playback/", "/api/v1/proxy-playback/", "/api/v1/ptz/preset", "Device:Cmd:Alarm", "Device:Cmd:Live", "Device:Cmd:Ptz", "Media:Node:List", "Media:StreamProxy:Edit" ]
     }
   },
@@ -9818,6 +9879,175 @@
             "items" : {
               "ref" : "fb6d2bca099395764bf9f7f982661010fea83b09e099c2b52d368066ec0424bf"
             }
+          },
+          "msg" : "string"
+        }
+      }
+    },
+    "GET /api/v1/vision/plugin-flows/catalog" : {
+      "consumes" : "[]",
+      "controllerAnnotations" : { },
+      "errors" : {
+        "[java.lang.Exception][]" : {
+          "annotations" : { },
+          "produces" : [ ],
+          "response" : {
+            "envelope" : {
+              "code" : "int",
+              "data" : "java.lang.Void",
+              "msg" : "string"
+            }
+          }
+        }
+      },
+      "headers" : "[]",
+      "methodAnnotations" : { },
+      "parameters" : { },
+      "params" : "[]",
+      "produces" : "[]",
+      "response" : {
+        "envelope" : {
+          "code" : "int",
+          "data" : {
+            "ref" : "bd5f73d296400cc2bcde81d7a6ca12cd4d6c4d03022583e5710707eb953a3da4"
+          },
+          "msg" : "string"
+        }
+      }
+    },
+    "GET /api/v1/vision/plugin-flows/instances/{instanceId}" : {
+      "consumes" : "[]",
+      "controllerAnnotations" : { },
+      "errors" : {
+        "[java.lang.Exception][]" : {
+          "annotations" : { },
+          "produces" : [ ],
+          "response" : {
+            "envelope" : {
+              "code" : "int",
+              "data" : "java.lang.Void",
+              "msg" : "string"
+            }
+          }
+        }
+      },
+      "headers" : "[]",
+      "methodAnnotations" : { },
+      "parameters" : {
+        "PathVariable instanceId" : {
+          "annotations" : { },
+          "required" : true,
+          "type" : "java.lang.String"
+        }
+      },
+      "params" : "[]",
+      "produces" : "[]",
+      "response" : {
+        "envelope" : {
+          "code" : "int",
+          "data" : {
+            "ref" : "d71002b8b8d9f43f0753710945fdfcb1324a9f0aa51ceac558512c185135cd3c"
+          },
+          "msg" : "string"
+        }
+      }
+    },
+    "GET /api/v1/vision/plugin-flows/tasks" : {
+      "consumes" : "[]",
+      "controllerAnnotations" : { },
+      "errors" : {
+        "[java.lang.Exception][]" : {
+          "annotations" : { },
+          "produces" : [ ],
+          "response" : {
+            "envelope" : {
+              "code" : "int",
+              "data" : "java.lang.Void",
+              "msg" : "string"
+            }
+          }
+        }
+      },
+      "headers" : "[]",
+      "methodAnnotations" : { },
+      "parameters" : {
+        "RequestParam keyword" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "RequestParam pageNum" : {
+          "annotations" : { },
+          "default" : "1",
+          "required" : false,
+          "type" : "int"
+        },
+        "RequestParam pageSize" : {
+          "annotations" : { },
+          "default" : "20",
+          "required" : false,
+          "type" : "int"
+        },
+        "RequestParam pluginId" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "RequestParam version" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        }
+      },
+      "params" : "[]",
+      "produces" : "[]",
+      "response" : {
+        "envelope" : {
+          "code" : "int",
+          "data" : {
+            "ref" : "08b086ed06d143760e1e2ae0b43e3e2dba4c2fabba2d85fb053cf023cb6df454"
+          },
+          "msg" : "string"
+        }
+      }
+    },
+    "GET /api/v1/vision/plugin-flows/tasks/{taskId}" : {
+      "consumes" : "[]",
+      "controllerAnnotations" : { },
+      "errors" : {
+        "[java.lang.Exception][]" : {
+          "annotations" : { },
+          "produces" : [ ],
+          "response" : {
+            "envelope" : {
+              "code" : "int",
+              "data" : "java.lang.Void",
+              "msg" : "string"
+            }
+          }
+        }
+      },
+      "headers" : "[]",
+      "methodAnnotations" : { },
+      "parameters" : {
+        "PathVariable taskId" : {
+          "annotations" : { },
+          "required" : true,
+          "type" : "java.lang.String"
+        },
+        "RequestParam executionId" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        }
+      },
+      "params" : "[]",
+      "produces" : "[]",
+      "response" : {
+        "envelope" : {
+          "code" : "int",
+          "data" : {
+            "ref" : "7e49172aa2451e06c5d1da71b9176044a741431ea6a6b28f239b26aa770817ae"
           },
           "msg" : "string"
         }
@@ -17487,6 +17717,142 @@
         }
       }
     },
+    "POST /api/v1/vision/plugin-flows/instances/{instanceId}/control" : {
+      "consumes" : "[]",
+      "controllerAnnotations" : { },
+      "errors" : {
+        "[java.lang.Exception][]" : {
+          "annotations" : { },
+          "produces" : [ ],
+          "response" : {
+            "envelope" : {
+              "code" : "int",
+              "data" : "java.lang.Void",
+              "msg" : "string"
+            }
+          }
+        }
+      },
+      "headers" : "[]",
+      "methodAnnotations" : { },
+      "parameters" : {
+        "PathVariable instanceId" : {
+          "annotations" : { },
+          "required" : true,
+          "type" : "java.lang.String"
+        }
+      },
+      "params" : "[]",
+      "produces" : "[]",
+      "response" : {
+        "envelope" : {
+          "code" : "int",
+          "data" : {
+            "ref" : "7b2bd36b01b8f5f69bf7a7be4bdc452e0b1ddf2d9eec691b38f4e7997806194b"
+          },
+          "msg" : "string"
+        }
+      }
+    },
+    "POST /api/v1/vision/plugin-flows/tasks" : {
+      "consumes" : "[]",
+      "controllerAnnotations" : { },
+      "errors" : {
+        "[java.lang.Exception][]" : {
+          "annotations" : { },
+          "produces" : [ ],
+          "response" : {
+            "envelope" : {
+              "code" : "int",
+              "data" : "java.lang.Void",
+              "msg" : "string"
+            }
+          }
+        }
+      },
+      "headers" : "[]",
+      "methodAnnotations" : { },
+      "parameters" : { },
+      "params" : "[]",
+      "produces" : "[]",
+      "response" : {
+        "envelope" : {
+          "code" : "int",
+          "data" : {
+            "ref" : "67cf2d25916c0be19b19da5ca8782d8269cc29cf645bc7eb6fbcb2d80d305c1b"
+          },
+          "msg" : "string"
+        }
+      }
+    },
+    "POST /api/v1/vision/plugin-flows/tasks/{taskId}/control" : {
+      "consumes" : "[]",
+      "controllerAnnotations" : { },
+      "errors" : {
+        "[java.lang.Exception][]" : {
+          "annotations" : { },
+          "produces" : [ ],
+          "response" : {
+            "envelope" : {
+              "code" : "int",
+              "data" : "java.lang.Void",
+              "msg" : "string"
+            }
+          }
+        }
+      },
+      "headers" : "[]",
+      "methodAnnotations" : { },
+      "parameters" : {
+        "PathVariable taskId" : {
+          "annotations" : { },
+          "required" : true,
+          "type" : "java.lang.String"
+        }
+      },
+      "params" : "[]",
+      "produces" : "[]",
+      "response" : {
+        "envelope" : {
+          "code" : "int",
+          "data" : {
+            "ref" : "bc45ed3cebe7125c6ca718fefda49b31de163cbeefa0d4867efb4e59846673fc"
+          },
+          "msg" : "string"
+        }
+      }
+    },
+    "POST /api/v1/vision/plugin-flows/validate" : {
+      "consumes" : "[]",
+      "controllerAnnotations" : { },
+      "errors" : {
+        "[java.lang.Exception][]" : {
+          "annotations" : { },
+          "produces" : [ ],
+          "response" : {
+            "envelope" : {
+              "code" : "int",
+              "data" : "java.lang.Void",
+              "msg" : "string"
+            }
+          }
+        }
+      },
+      "headers" : "[]",
+      "methodAnnotations" : { },
+      "parameters" : { },
+      "params" : "[]",
+      "produces" : "[]",
+      "response" : {
+        "envelope" : {
+          "code" : "int",
+          "data" : {
+            "ref" : "fab5566d29f0c888da2a8949708243f9b48d223f0040053c3114163f8f2b82a4"
+          },
+          "msg" : "string"
+        }
+      }
+    },
     "POST /api/v1/vision/plugin-imports" : {
       "consumes" : "[application/zip]",
       "controllerAnnotations" : {
@@ -20293,6 +20659,25 @@
         }
       }
     },
+    "08b086ed06d143760e1e2ae0b43e3e2dba4c2fabba2d85fb053cf023cb6df454" : {
+      "annotations" : { },
+      "fields" : {
+        "items" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "items" : {
+              "ref" : "e526232d1a7f037c36f51c9d602e6d13dfcd3f6b7c55ec14272230160798f6fb"
+            }
+          }
+        },
+        "total" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
+        }
+      }
+    },
     "0af76cb0223b0acd775bf15d6b95889331d0bd10817fe74049b158233000d8d2" : {
       "annotations" : { },
       "fields" : {
@@ -21782,6 +22167,30 @@
         }
       }
     },
+    "2a50c8f3d90cb358b593df1ff75c277af0e5ab7cba0d4866cc3ce3cdceb9bf58" : {
+      "annotations" : {
+        "com.fasterxml.jackson.annotation.JsonInclude" : {
+          "value" : "NON_NULL"
+        }
+      },
+      "fields" : {
+        "code" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "message" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "nodeId" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        }
+      }
+    },
     "2a5b97ef4b7f7f6e68377277db4c52bad05e8f0fe85e9822ffdc979e07e267f5" : {
       "annotations" : { },
       "fields" : {
@@ -22846,6 +23255,53 @@
           "annotations" : { },
           "required" : false,
           "type" : "java.lang.Long"
+        }
+      }
+    },
+    "4600ee4375e110c1b89f979f546c3f7e727a1867178935dd2b970b6f52b0ab42" : {
+      "annotations" : { },
+      "fields" : {
+        "config" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "ref" : "73aca2e32df1b31b54990a93605c916b6ba18d2d94697252ec9376dd064834e1"
+          }
+        },
+        "id" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "instanceId" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "kind" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "pluginId" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "version" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "x" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "int"
+        },
+        "y" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "int"
         }
       }
     },
@@ -23915,6 +24371,41 @@
         }
       }
     },
+    "610bab742f388214469a713c2be1441784b0693c9d49a6c83fa52b24c57bacd6" : {
+      "annotations" : { },
+      "fields" : {
+        "defaultValue" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.Number"
+        },
+        "key" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "label" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "max" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.Number"
+        },
+        "min" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.Number"
+        },
+        "step" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.Number"
+        }
+      }
+    },
     "615d20f311b198f903a774d4b539d2b1a743509269c6b3d2545de1552898f7ec" : {
       "annotations" : { },
       "fields" : {
@@ -24177,6 +24668,26 @@
           "type" : "int"
         },
         "templateName" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        }
+      }
+    },
+    "67cf2d25916c0be19b19da5ca8782d8269cc29cf645bc7eb6fbcb2d80d305c1b" : {
+      "annotations" : { },
+      "fields" : {
+        "executionId" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "releaseId" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "taskId" : {
           "annotations" : { },
           "required" : false,
           "type" : "java.lang.String"
@@ -24808,6 +25319,25 @@
         }
       }
     },
+    "73aca2e32df1b31b54990a93605c916b6ba18d2d94697252ec9376dd064834e1" : {
+      "annotations" : {
+        "com.fasterxml.jackson.annotation.JsonInclude" : {
+          "value" : "NON_NULL"
+        }
+      },
+      "fields" : {
+        "confidenceMin" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.Number"
+        },
+        "threshold" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.Number"
+        }
+      }
+    },
     "741240099d4a0789940c071c211327c11379c5a231df5f424a993519c689e9fc" : {
       "annotations" : { },
       "fields" : {
@@ -25190,6 +25720,23 @@
         }
       }
     },
+    "7b2bd36b01b8f5f69bf7a7be4bdc452e0b1ddf2d9eec691b38f4e7997806194b" : {
+      "annotations" : { },
+      "fields" : {
+        "instanceId" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "operation" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "ref" : "7bdf711aec720209a73a201bd46afa69a63a92ecb4bcef69ade19b1b9229aaa0"
+          }
+        }
+      }
+    },
     "7b7e72567d98f93d38fd0c14f23206781e58953a2c8bb5112994bf2bbb705508" : {
       "annotations" : { },
       "fields" : {
@@ -25238,6 +25785,78 @@
           "annotations" : { },
           "required" : false,
           "type" : "java.lang.String"
+        }
+      }
+    },
+    "7bdf711aec720209a73a201bd46afa69a63a92ecb4bcef69ade19b1b9229aaa0" : {
+      "annotations" : {
+        "com.fasterxml.jackson.annotation.JsonInclude" : {
+          "value" : "NON_NULL"
+        }
+      },
+      "fields" : {
+        "action" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "durationMs" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
+        },
+        "errorCode" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "operationId" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "retryOf" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "retryable" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "boolean"
+        },
+        "startedAt" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
+        },
+        "state" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        }
+      }
+    },
+    "7c316c424c166f53dc4fdd5511698ba27c9aa3787337d6ee50726784d14d6bb7" : {
+      "annotations" : { },
+      "fields" : {
+        "edges" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "items" : {
+              "ref" : "7701c284f10aa9d82faeae126327d90dadd4d8a5b4dd1a588c60ab0aa9bf3fa8"
+            }
+          }
+        },
+        "nodes" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "items" : {
+              "ref" : "4600ee4375e110c1b89f979f546c3f7e727a1867178935dd2b970b6f52b0ab42"
+            }
+          }
         }
       }
     },
@@ -25301,6 +25920,67 @@
           "annotations" : { },
           "required" : false,
           "type" : "java.lang.String"
+        }
+      }
+    },
+    "7e49172aa2451e06c5d1da71b9176044a741431ea6a6b28f239b26aa770817ae" : {
+      "annotations" : {
+        "com.fasterxml.jackson.annotation.JsonInclude" : {
+          "value" : "NON_NULL"
+        }
+      },
+      "fields" : {
+        "executions" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "items" : {
+              "ref" : "de7fe629960bc3cbe8b71a428e72554109592c4911774859ea5191e7b2748d0b"
+            }
+          }
+        },
+        "graph" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "ref" : "7c316c424c166f53dc4fdd5511698ba27c9aa3787337d6ee50726784d14d6bb7"
+          }
+        },
+        "recordLimit" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "int"
+        },
+        "records" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "items" : {
+              "ref" : "94f5a8fb7f6bfd167cc1902cb626d910edaa327cb80e56ec54701b415f739b54"
+            }
+          }
+        },
+        "selectedExecutionId" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "task" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "ref" : "e526232d1a7f037c36f51c9d602e6d13dfcd3f6b7c55ec14272230160798f6fb"
+          }
+        },
+        "truncated" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "boolean"
+        },
+        "windowStartedAt" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
         }
       }
     },
@@ -26046,6 +26726,115 @@
           "type" : "java.lang.String"
         },
         "transitionName" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        }
+      }
+    },
+    "94f5a8fb7f6bfd167cc1902cb626d910edaa327cb80e56ec54701b415f739b54" : {
+      "annotations" : {
+        "com.fasterxml.jackson.annotation.JsonInclude" : {
+          "value" : "NON_NULL"
+        }
+      },
+      "fields" : {
+        "attempt" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "int"
+        },
+        "belowThreshold" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.Boolean"
+        },
+        "durationMs" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.Long"
+        },
+        "errorCode" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "executionId" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "frameId" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "instanceId" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "invocationId" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "metric" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "nodeId" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "pluginId" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "retryOf" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "retryable" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "boolean"
+        },
+        "source" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "startedAt" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
+        },
+        "state" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "summary" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "threshold" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.Double"
+        },
+        "value" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.Double"
+        },
+        "version" : {
           "annotations" : { },
           "required" : false,
           "type" : "java.lang.String"
@@ -28100,6 +28889,43 @@
         }
       }
     },
+    "bd5f73d296400cc2bcde81d7a6ca12cd4d6c4d03022583e5710707eb953a3da4" : {
+      "annotations" : {
+        "com.fasterxml.jackson.annotation.JsonInclude" : {
+          "value" : "NON_NULL"
+        }
+      },
+      "fields" : {
+        "channels" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "items" : {
+              "ref" : "8ecc4282faae9dcfbceed509525650836025a22d1da0176ea1c6f47da9f86c8b"
+            }
+          }
+        },
+        "creationEnabled" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "boolean"
+        },
+        "plugins" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "items" : {
+              "ref" : "e5b4ff57543b23400d30624cc454f5894375592cb0331e0ba260bc8dc44c7802"
+            }
+          }
+        },
+        "reason" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        }
+      }
+    },
     "be17e47745d1c1981b364cd3ce101a2f130f5b69be0b0a2749d5d1d67f1b9670" : {
       "annotations" : { },
       "fields" : {
@@ -28582,6 +29408,36 @@
           "annotations" : { },
           "required" : false,
           "type" : "long"
+        }
+      }
+    },
+    "c831c3e36b9f770eb01b5a4acdd611bbe7c52597ccf5e8a79a78c2e4a695b080" : {
+      "annotations" : { },
+      "fields" : {
+        "channelName" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "deviceName" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "state" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "taskId" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "taskName" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
         }
       }
     },
@@ -29312,6 +30168,75 @@
         }
       }
     },
+    "d71002b8b8d9f43f0753710945fdfcb1324a9f0aa51ceac558512c185135cd3c" : {
+      "annotations" : {
+        "com.fasterxml.jackson.annotation.JsonInclude" : {
+          "value" : "NON_NULL"
+        }
+      },
+      "fields" : {
+        "actions" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "items" : "java.lang.String"
+          }
+        },
+        "affected" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "items" : {
+              "ref" : "c831c3e36b9f770eb01b5a4acdd611bbe7c52597ccf5e8a79a78c2e4a695b080"
+            }
+          }
+        },
+        "affectedTotal" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
+        },
+        "instanceId" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "operations" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "items" : {
+              "ref" : "7bdf711aec720209a73a201bd46afa69a63a92ecb4bcef69ade19b1b9229aaa0"
+            }
+          }
+        },
+        "pluginId" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "reason" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "revision" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "state" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "version" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        }
+      }
+    },
     "d72d177d200207084cbca45495913c84bae446c1f52cd076641910257a52ff1e" : {
       "annotations" : { },
       "fields" : {
@@ -29646,6 +30571,45 @@
           "annotations" : { },
           "required" : false,
           "type" : "java.lang.Long"
+        }
+      }
+    },
+    "de7fe629960bc3cbe8b71a428e72554109592c4911774859ea5191e7b2748d0b" : {
+      "annotations" : {
+        "com.fasterxml.jackson.annotation.JsonInclude" : {
+          "value" : "NON_NULL"
+        }
+      },
+      "fields" : {
+        "attempt" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "int"
+        },
+        "errorCode" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "executionId" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "finishedAt" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.Long"
+        },
+        "startedAt" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.Long"
+        },
+        "state" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
         }
       }
     },
@@ -29987,6 +30951,101 @@
         }
       }
     },
+    "e526232d1a7f037c36f51c9d602e6d13dfcd3f6b7c55ec14272230160798f6fb" : {
+      "annotations" : {
+        "com.fasterxml.jackson.annotation.JsonInclude" : {
+          "value" : "NON_NULL"
+        }
+      },
+      "fields" : {
+        "actions" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "items" : "java.lang.String"
+          }
+        },
+        "channelId" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "channelName" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "deviceId" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "deviceName" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "frameCount" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "long"
+        },
+        "health" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "intervalSeconds" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "int"
+        },
+        "lastFrameAt" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.Long"
+        },
+        "plugins" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "items" : {
+              "ref" : "fa9f06909b5ccb75e45652cad1637ac6ac46dea6fe71232c5b61fcbb266bdb0e"
+            }
+          }
+        },
+        "releaseId" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "source" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "state" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "taskId" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "taskName" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "version" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "int"
+        }
+      }
+    },
     "e5781c294c37ff501b5dfff4db57bc1bf083ec2687e4764b61c598063bbeb392" : {
       "annotations" : { },
       "fields" : {
@@ -30072,6 +31131,84 @@
           "annotations" : { },
           "required" : false,
           "type" : "long"
+        }
+      }
+    },
+    "e5b4ff57543b23400d30624cc454f5894375592cb0331e0ba260bc8dc44c7802" : {
+      "annotations" : {
+        "com.fasterxml.jackson.annotation.JsonInclude" : {
+          "value" : "NON_NULL"
+        }
+      },
+      "fields" : {
+        "available" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "boolean"
+        },
+        "category" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "input" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "instanceId" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "kind" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "name" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "output" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "parameters" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "items" : {
+              "ref" : "610bab742f388214469a713c2be1441784b0693c9d49a6c83fa52b24c57bacd6"
+            }
+          }
+        },
+        "pluginId" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "reason" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "runtime" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "terminal" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "boolean"
+        },
+        "version" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
         }
       }
     },
@@ -31167,6 +32304,52 @@
           "annotations" : { },
           "required" : false,
           "type" : "java.lang.Long"
+        }
+      }
+    },
+    "fa9f06909b5ccb75e45652cad1637ac6ac46dea6fe71232c5b61fcbb266bdb0e" : {
+      "annotations" : { },
+      "fields" : {
+        "instanceId" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "pluginId" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        },
+        "version" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "java.lang.String"
+        }
+      }
+    },
+    "fab5566d29f0c888da2a8949708243f9b48d223f0040053c3114163f8f2b82a4" : {
+      "annotations" : { },
+      "fields" : {
+        "issues" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "items" : {
+              "ref" : "2a50c8f3d90cb358b593df1ff75c277af0e5ab7cba0d4866cc3ce3cdceb9bf58"
+            }
+          }
+        },
+        "order" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : {
+            "items" : "java.lang.String"
+          }
+        },
+        "valid" : {
+          "annotations" : { },
+          "required" : false,
+          "type" : "boolean"
         }
       }
     },
