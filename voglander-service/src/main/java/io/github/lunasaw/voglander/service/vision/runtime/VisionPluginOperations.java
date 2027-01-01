@@ -112,15 +112,22 @@ public final class VisionPluginOperations {
             "WORKER_UNAVAILABLE", null, "当前节点未安装可运行的可信版本", List.of(), List.of());
     }
 
+    private static String processRevision(TrustedPlugin binding, PythonWorkerControl.Snapshot snapshot) {
+        var pin = binding.pin();
+        return CanonicalJsonHasher.sha256(String.join("|", snapshot.revision(), pin.pluginId(), pin.pluginInstanceId(),
+            pin.version(), pin.profile(), pin.bundleSha256(), pin.modelAssetId(), pin.modelAssetSha256(), binding.manifestSha256()));
+    }
+
     private Worker project(TrustedPlugin binding, PythonWorkerControl.Snapshot snapshot, Operation current) {
         String id = binding.pin().pluginInstanceId();
+        String revision = processRevision(binding, snapshot);
         var previous = recent(binding);
         String retry = null;
         if (!snapshot.ready() && !snapshot.busy() && snapshot.error() != null) {
             if (current != null && current.retryable()) retry = current.operationId();
             else if (current == null && !previous.isEmpty()) {
                 var latest = previous.get(0);
-                if (latest.operation().retryable() && latest.worker().revision().equals(snapshot.revision())) {
+                if (latest.operation().retryable() && latest.worker().revision().equals(revision)) {
                     retry = latest.operation().operationId();
                 }
             }
@@ -150,7 +157,7 @@ public final class VisionPluginOperations {
             } else actions.add(Action.START);
             if (!snapshot.stopped() && retry == null && history.canRetry(binding)) actions.add(Action.RETRY);
         }
-        return new Worker(id, state, snapshot.generation(), snapshot.revision(), snapshot.ready(), snapshot.stopped(),
+        return new Worker(id, state, snapshot.generation(), revision, snapshot.ready(), snapshot.stopped(),
             snapshot.busy(), clock.instant(), snapshot.error(), retry, reason, List.copyOf(actions), List.copyOf(records));
     }
 
@@ -199,7 +206,7 @@ public final class VisionPluginOperations {
         Runnable verify = () -> guard.verify(binding, command, input == null ? null : input.target());
         verify.run();
         if (trusted(id).filter(binding::equals).isEmpty()
-            || !before.revision().equals(python.worker().snapshot(binding).revision())) {
+            || !before.revision().equals(processRevision(binding, python.worker().snapshot(binding)))) {
             throw new Rejected(409, "实例状态已变化");
         }
         Instant start = clock.instant();
@@ -211,13 +218,10 @@ public final class VisionPluginOperations {
             error = call.errorCode();
         } else {
             boolean stop = command.action() == Action.STOP || command.action() == Action.RESTART;
-            if (!python.worker().change(binding, stop, command.action() != Action.STOP)) {
-                error = python.worker().snapshot(binding).error();
-                if (error == null) error = "WORKER_NOT_READY";
-            }
+            error = python.worker().change(binding, stop, command.action() != Action.STOP).error();
         }
-        python.worker().consumeRevision();
-        var snapshot = python.worker().snapshot(binding);
+        // Persist the locked outcome before any later readiness probe can fail or see another process.
+        var snapshot = python.worker().consumeRevision();
         var operation = new Operation("op-" + UUID.randomUUID(), command.action(), error == null ? "SUCCEEDED" : "FAILED",
             start, (System.nanoTime() - tick) / 1_000_000, command.retryOf(), error,
             !inference && !snapshot.ready() && "WORKER_NOT_READY".equals(error));
