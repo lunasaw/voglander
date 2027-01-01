@@ -64,7 +64,7 @@ public final class VisionPythonPluginExecutor implements PythonPluginExecutor {
     }
 
     public VisionPythonPluginExecutor(PythonWorkerTransport transport, PythonRuntimeSupervisor supervisor,
-                               TrustedPythonPluginCatalog catalog, VisionPythonRuntimeProperties properties, Clock clock) {
+                                      TrustedPythonPluginCatalog catalog, VisionPythonRuntimeProperties properties, Clock clock) {
         this.transport = Objects.requireNonNull(transport);
         this.supervisor = Objects.requireNonNull(supervisor);
         this.worker = new PythonWorkerControl(supervisor);
@@ -89,8 +89,8 @@ public final class VisionPythonPluginExecutor implements PythonPluginExecutor {
         Duration remaining = Duration.between(clock.instant(), grant.expiresAt());
         if (remaining.toMillis() <= 0) return failure(VisionStableErrorCode.VISION_GRANT_EXPIRED);
         Duration timeout = properties.getJobTimeout();
-        return execute(context, binding.pin(), grant.imageAssetRef(), grant, Map.of("confidenceMin", confidenceMin),
-            remaining.compareTo(timeout) < 0 ? remaining : timeout, checkActive);
+        return perform(context, binding.pin(), grant.imageAssetRef(), grant, Map.of("confidenceMin", confidenceMin),
+            remaining.compareTo(timeout) < 0 ? remaining : timeout, checkActive, binding);
     }
 
     @Override
@@ -103,6 +103,12 @@ public final class VisionPythonPluginExecutor implements PythonPluginExecutor {
     @Override
     public VisionNodeResult execute(VisionNodeExecutionContext context, PythonWorkerTransport.PluginPin supplied,
         String imageAssetRef, ImageAccessGrant grant, Map<String, Object> params, Duration timeout, Runnable checkActive) {
+        return perform(context, supplied, imageAssetRef, grant, params, timeout, checkActive, null);
+    }
+
+    private VisionNodeResult perform(VisionNodeExecutionContext context, PythonWorkerTransport.PluginPin supplied,
+        String imageAssetRef, ImageAccessGrant grant, Map<String, Object> params, Duration timeout, Runnable checkActive,
+        TrustedPythonPluginCatalog.TrustedPlugin retryBinding) {
         if (!properties.isEnabled()) return failure(VisionStableErrorCode.VISION_PYTHON_WORKER_UNAVAILABLE);
         if (context == null || supplied == null || !validAsset(imageAssetRef) || grant == null
             || !imageAssetRef.equals(grant.imageAssetRef()) || !grant.isValid(clock)
@@ -112,7 +118,8 @@ public final class VisionPythonPluginExecutor implements PythonPluginExecutor {
                 : VisionStableErrorCode.VISION_PLUGIN_INPUT_INVALID);
         }
         var trusted = catalog.findByInstanceId(supplied.pluginInstanceId()).orElse(null);
-        if (trusted == null || !samePin(supplied, trusted.pin()) || !knownNodePin(supplied)) {
+        if (trusted == null || !samePin(supplied, trusted.pin()) || !knownNodePin(supplied)
+            || retryBinding != null && !retryBinding.equals(trusted)) {
             return failure(VisionStableErrorCode.VISION_PLUGIN_PIN_INVALID);
         }
         Map<String, Object> safeParams = normalizedParams(params);
@@ -143,14 +150,21 @@ public final class VisionPythonPluginExecutor implements PythonPluginExecutor {
             if (cancelled.get()) return failure(VisionStableErrorCode.VISION_RUNTIME_REVOKED);
             if (!grant.isValid(clock)) return failure(VisionStableErrorCode.VISION_GRANT_EXPIRED);
             poll.run();
-            if (!catalog.findByInstanceId(supplied.pluginInstanceId()).filter(trusted::equals).isPresent()) {
+            if (catalog.findByInstanceId(supplied.pluginInstanceId()).filter(trusted::equals).isEmpty()) {
                 return failure(VisionStableErrorCode.VISION_PLUGIN_PIN_INVALID);
             }
             if (!worker.ensureStarted(trusted)) return failure(VisionStableErrorCode.VISION_PYTHON_WORKER_UNAVAILABLE);
             if (!grant.isValid(clock)) return failure(VisionStableErrorCode.VISION_GRANT_EXPIRED);
             poll.run();
             var jobId = "job_" + java.util.UUID.randomUUID().toString().replace("-", "");
-            var deadline = Math.addExact(clock.millis(), timeout.toMillis());
+            // Launch and guard checks can consume most of the remaining original grant.
+            if (retryBinding != null) {
+                Duration remaining = Duration.between(clock.instant(), grant.expiresAt());
+                if (remaining.toMillis() <= 0) return failure(VisionStableErrorCode.VISION_GRANT_EXPIRED);
+                if (remaining.compareTo(timeout) < 0) timeout = remaining;
+            }
+            long deadline = Math.addExact(clock.millis(), timeout.toMillis());
+            if (retryBinding != null) deadline = Math.min(deadline, grant.expiresAt().toEpochMilli());
             var job = new PythonWorkerTransport.PythonWorkerJob(jobId, context, trusted.pin(), imageAssetRef, grant,
                 safeParams, deadline);
             PythonWorkerTransport.PythonWorkerResponse response;

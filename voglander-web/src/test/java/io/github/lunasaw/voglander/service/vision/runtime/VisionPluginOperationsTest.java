@@ -399,6 +399,77 @@ class VisionPluginOperationsTest {
         }
     }
 
+    @Test
+    void startupTimeCannotExtendTheDeadlineOfAManualRetry() {
+        allowAsset();
+        var failed = failedFrame();
+        clock.now = NOW.plusSeconds(35);
+        process.onStart = () -> clock.now = NOW.plusSeconds(39);
+        var retry = submit(Action.RETRY, failed.runId());
+        assertEquals("SUCCEEDED", retry.operation().state());
+        assertEquals(process.jobs.get(2).grant().expiresAt().toEpochMilli(), process.jobs.get(2).deadlineEpochMillis());
+    }
+
+    @Test
+    void authorizationLostDuringStartupNeverSubmitsALateInference() {
+        allowAsset();
+        var failed = failedFrame();
+        process.onStart = () -> clock.now = NOW.plusSeconds(40);
+        var retry = submit(Action.RETRY, failed.runId());
+        assertEquals("FAILED", retry.operation().state());
+        assertEquals("VISION_GRANT_EXPIRED", retry.operation().errorCode());
+        assertEquals(2, process.jobs.size());
+        assertFalse(calls().get(3).retryable());
+    }
+
+    @Test
+    void changingOnlyTheTrustedManifestInvalidatesAnIdleConfirmation() {
+        var binding = new java.util.concurrent.atomic.AtomicReference<>(TRUSTED);
+        var props = new VisionPythonRuntimeProperties();
+        props.setEnabled(true);
+        var executor = new VisionPythonPluginExecutor(process, process, id -> Optional.of(binding.get()), props, clock);
+        var ops = new VisionPluginOperations(executor, assets, clock);
+        var original = revision(ops.worker(TRUSTED), IMPACT);
+        var start = new Command(1, UUID.randomUUID().toString(), Action.START, original, IMPACT, null, true);
+        binding.set(new TrustedPlugin(PIN, "0".repeat(64)));
+        assertNotEquals(original, revision(ops.worker(binding.get()), IMPACT));
+        assertThrows(Rejected.class, () -> ops.control(binding.get(), start, (plugin, command, target) -> fail()));
+        assertTrue(process.changes.isEmpty());
+    }
+
+    @Test
+    void aReadinessProbeFailureAfterLaunchIsRecordedAndDoesNotRepeatTheCommand() {
+        process.onStart = () -> process.probeFailed = true;
+        var start = command(Action.START, null);
+        var result = operations.control(TRUSTED, start, AUTHORIZED);
+        assertEquals("FAILED", result.operation().state());
+        assertEquals("WORKER_NOT_READY", result.operation().errorCode());
+        assertEquals(result, operations.control(TRUSTED, start, AUTHORIZED));
+        assertEquals(List.of("start"), process.changes);
+        process.probeFailed = false;
+        var actual = operations.worker(TRUSTED);
+        assertEquals("RUNNING", actual.state());
+        assertFalse(actual.operations().get(0).retryable());
+        assertFalse(actual.toString().contains("/private"));
+    }
+
+    @Test
+    void globalWindowEvictionSignalsTheMissingExecutionAndNeverMergesItsRows() {
+        var capture = new CompiledExecutionPlan("capture", "d".repeat(64), "e".repeat(64), "", "",
+            NODES.subList(0, 2), List.of());
+        try (var runtime = runtime(grant())) {
+            for (int i = 1; i <= 129; i++) {
+                var c = context("frame_" + i);
+                runtime.execute(capture, new VisionNodeExecutionContext(c.taskId(), "exec_" + i, 1,
+                    c.frameId(), c.observedAt(), c.source(), c.orchestration(), 1, Set.of()));
+            }
+        }
+        assertTrue(operations.history("task_1", "exec_1").truncated());
+        assertTrue(calls().isEmpty());
+        assertEquals(2, operations.history("task_1", "exec_129").calls().size());
+        assertFalse(operations.history("task_1", "unknown").truncated());
+    }
+
     private static final class TestClock extends Clock {
         Instant now = NOW;
         @Override public Instant instant() { return now; }
@@ -412,13 +483,19 @@ class VisionPluginOperationsTest {
         final java.util.Queue<String> failures = new java.util.ArrayDeque<>();
         boolean canStart = true;
         boolean ready;
+        boolean probeFailed;
+        Runnable onStart = () -> { };
 
         @Override public void start(PluginPin pin) {
             assertEquals(PIN, pin);
             changes.add("start");
             ready = canStart;
+            onStart.run();
         }
-        @Override public boolean isReady(PluginPin pin) { return ready && PIN.equals(pin); }
+        @Override public boolean isReady(PluginPin pin) {
+            if (probeFailed) throw new IllegalStateException("/private/socket");
+            return ready && PIN.equals(pin);
+        }
         @Override public void stop(PluginPin pin) {
             assertEquals(PIN, pin);
             changes.add("stop");

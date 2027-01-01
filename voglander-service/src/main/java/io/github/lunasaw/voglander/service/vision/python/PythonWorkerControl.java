@@ -76,7 +76,7 @@ public final class PythonWorkerControl {
     }
 
     /** Must be called in the same critical section as stale-version and authority checks. */
-    public boolean change(TrustedPlugin binding, boolean stop, boolean start) {
+    public Snapshot change(TrustedPlugin binding, boolean stop, boolean start) {
         requireOwner(binding);
         if (stop) {
             // Close admission before teardown. Even a failed teardown must not enable a new automatic launch.
@@ -85,15 +85,16 @@ public final class PythonWorkerControl {
                 supervisor.stop(binding.pin());
                 if (ready(binding.pin())) {
                     update(true, true, "WORKER_STOP_FAILED");
-                    return false;
+                    return last;
                 }
                 update(false, true, null);
             } catch (RuntimeException failure) {
                 update(last.ready(), true, "WORKER_STOP_FAILED");
-                return false;
+                return last;
             }
         }
-        return !start || launch(binding);
+        if (start) launch(binding);
+        return last;
     }
 
     boolean ensureStarted(TrustedPlugin binding) {
@@ -127,9 +128,10 @@ public final class PythonWorkerControl {
         }
     }
 
-    public void consumeRevision() {
+    public Snapshot consumeRevision() {
         if (!predictor.isHeldByCurrentThread()) throw new IllegalStateException("Predictor ownership required");
         update(last.ready(), last.stopped(), last.error());
+        return last;
     }
 
     private void update(boolean ready, boolean stopped, String error) {

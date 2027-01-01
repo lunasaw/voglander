@@ -8,6 +8,7 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.util.ArrayDeque;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -33,6 +34,7 @@ final class VisionInvocationHistory {
     private final VisionPythonPluginExecutor python;
     private final ImageAssetManager assets;
     private final LinkedHashMap<Key, Window> windows = new LinkedHashMap<>();
+    private final LinkedHashSet<Key> evicted = new LinkedHashSet<>();
 
     private record Key(String taskId, String executionId) { }
     private static final class Window {
@@ -86,9 +88,13 @@ final class VisionInvocationHistory {
                 var oldest = windows.entrySet().stream().filter(item -> item.getValue().rows.stream()
                     .noneMatch(row -> row.ended == null)).findFirst();
                 if (oldest.isEmpty()) return new Entry(context, node, origin, parent, clock.instant());
-                windows.remove(oldest.get().getKey());
+                var victim = oldest.get().getKey();
+                windows.remove(victim);
+                evicted.add(victim);
+                if (evicted.size() > EXECUTIONS) evicted.remove(evicted.iterator().next());
             }
             window = new Window();
+            window.truncated = evicted.remove(key);
         }
         windows.put(key, window);
         var entry = new Entry(context, node, origin, parent, clock.instant());
@@ -163,7 +169,7 @@ final class VisionInvocationHistory {
         Retry candidate;
         synchronized (this) {
             var window = windows.get(key);
-            if (window == null) return new History(List.of(), CALLS, false, since);
+            if (window == null) return new History(List.of(), CALLS, evicted.contains(key), since);
             candidate = window.rows.stream().filter(this::eligible).map(r -> r.retry).findFirst().orElse(null);
         }
         boolean allowed = candidate != null && available(candidate);
@@ -391,7 +397,8 @@ final class VisionInvocationHistory {
         }
 
         private static String format(double value) {
-            return BigDecimal.valueOf(value).stripTrailingZeros().toPlainString();
+            BigDecimal rounded = BigDecimal.valueOf(value).setScale(6, java.math.RoundingMode.HALF_UP);
+            return rounded.stripTrailingZeros().toPlainString();
         }
     }
 }
