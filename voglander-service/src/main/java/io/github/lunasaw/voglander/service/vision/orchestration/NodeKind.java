@@ -10,7 +10,11 @@ public enum NodeKind {
     IMAGE_ASSET_STORE("image.asset.store", "builtin.image.asset.store", "image", "frame"),
     YOLO_PERSON("yolo.person", "lunasaw.yolo-person", "result", "image"),
     PERSON_CONFIDENCE("person.confidence", "builtin.person.confidence", "result", "result"),
-    EVENT_REPORTER("event.reporter", "builtin.event.reporter", null, "result");
+    EVENT_REPORTER("event.reporter", "builtin.event.reporter", null, "result"),
+    IMAGE_BRIGHTNESS("image.brightness", "builtin.image.brightness", "metric", "image"),
+    IMAGE_CONTRAST("image.contrast", "builtin.image.contrast", "metric", "image"),
+    METRIC_THRESHOLD("metric.threshold", "builtin.metric.threshold", "metric", "metric"),
+    METRIC_REPORTER("metric.reporter", "builtin.metric.reporter", null, "metric");
 
     private static final Map<String, NodeKind> ALIASES = Map.ofEntries(
         Map.entry("zlm.getsnap", ZLM_GET_SNAP),
@@ -46,6 +50,14 @@ public enum NodeKind {
     public String inputPort() { return inputPort; }
 
     public static Optional<NodeKind> resolve(String value) {
+        for (NodeKind kind : values()) {
+            if (kind.wireName.equals(value)) return Optional.of(kind);
+        }
+        return resolveLegacy(value);
+    }
+
+    // v1 falls back from an unknown kind to the plugin id. Do not expand that vocabulary.
+    static Optional<NodeKind> resolveLegacy(String value) {
         if (value == null) return Optional.empty();
         return Optional.ofNullable(ALIASES.get(value.strip().toLowerCase(Locale.ROOT)));
     }

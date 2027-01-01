@@ -14,6 +14,7 @@ import io.github.lunasaw.voglander.manager.manager.UserManager;
 import io.github.lunasaw.voglander.manager.manager.vision.runtime.VisionPipelineExecutionManager.Binding;
 import io.github.lunasaw.voglander.manager.manager.vision.runtime.VisionTemplateManager;
 import io.github.lunasaw.voglander.service.vision.orchestration.CompiledExecutionPlan;
+import io.github.lunasaw.voglander.service.vision.runtime.VisionPipelineTaskService.FlowRequest;
 import lombok.RequiredArgsConstructor;
 
 /** Rechecks the persisted actor's grants. Worker threads have no authenticated HTTP session. */
@@ -48,6 +49,51 @@ class VisionPipelineBindings {
             "DEVICE_CHANNEL", interval, ttl);
         return new Checked(binding, device.getName(), channel.getName(), release.plan(),
             JSON.parseObject(release.contract().capabilities()));
+    }
+
+    Checked publishFlow(PluginFlowPort port, String owner, String root, String releaseId,
+        FlowRequest request, CompiledExecutionPlan plan) {
+        var camera = requireFlowCamera(owner, request.deviceId(), request.channelId());
+        JSONObject pins = releases.flowPins(plan);
+        var saved = port.publish(owner, root, releaseId, request.taskName(), plan);
+        if (!plan.equals(releases.verifyFlow(saved, owner, releaseId)) || !root.equals(saved.orchestrationId())) {
+            throw new VisionRuntimeException(VisionStableErrorCode.ORCHESTRATION_PLAN_HASH_MISMATCH);
+        }
+        return flowBinding(owner, root, releaseId, camera, request.intervalSeconds(), plan, pins);
+    }
+
+    Checked verifyFlow(PluginFlowPort port, String owner, JSONObject payload) {
+        var source = payload.getJSONObject("source");
+        var ref = payload.getJSONObject("orchestration");
+        var camera = requireFlowCamera(owner, source.getString("deviceId"), source.getString("channelId"));
+        String releaseId = ref.getString("releaseId");
+        var release = port.published(owner, releaseId);
+        var plan = releases.verifyFlow(release, owner, releaseId);
+        if (!plan.graphSha256().equals(ref.get("graphSha256")) || !plan.planSha256().equals(ref.get("planSha256"))) {
+            throw new VisionRuntimeException(VisionStableErrorCode.ORCHESTRATION_PLAN_HASH_MISMATCH);
+        }
+        var pins = releases.flowPins(plan);
+        if (!pins.equals(payload.get("plugin"))) {
+            throw new VisionRuntimeException(VisionStableErrorCode.VISION_PLUGIN_PIN_INVALID);
+        }
+        return flowBinding(owner, release.orchestrationId(), releaseId, camera,
+            payload.getJSONObject("sampling").getIntValue("intervalSeconds"), plan, pins);
+    }
+
+    private VisionTemplateManager.Camera requireFlowCamera(String owner, String deviceId, String channelId) {
+        // This is a direct device/channel lookup. It needs no granted person template or Python release.
+        if (!"1".equals(owner) || !templates.enabled(1L)) throw blocked();
+        var camera = templates.camera(deviceId, channelId);
+        if (camera == null || !camera.online() || !deviceId.equals(camera.deviceId())
+            || !channelId.equals(camera.channelId())) throw blocked();
+        return camera;
+    }
+
+    private static Checked flowBinding(String owner, String root, String releaseId, VisionTemplateManager.Camera camera,
+        int interval, CompiledExecutionPlan plan, JSONObject pins) {
+        var binding = new Binding(owner, root, releaseId, plan.graphSha256(), plan.planSha256(), camera.deviceId(),
+            camera.channelId(), "DEVICE_CHANNEL", interval, VisionPipelineTaskService.FLOW_FRAME_TTL);
+        return new Checked(binding, camera.deviceName(), camera.channelName(), plan, pins);
     }
 
     Checked verify(String owner, JSONObject payload) {
