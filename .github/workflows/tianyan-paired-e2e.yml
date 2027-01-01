@@ -82,7 +82,8 @@ jobs:
         env:
           TY_REDIS_PORT: ${{ job.services.redis.ports[6379] }}
         run: |
-          export TY_JAR="$PWD/voglander-web/target/voglander.jar"
+          export TY_JAR="$PWD/voglander-web/target/embedded/voglander.jar"
+          test -s "$TY_JAR"
           export TY_QA_REPO="$PWD/tianyan-qa"
           export TY_FRONTEND_DIST="$PWD/tianyan-frontend/apps/web-antd/dist"
           export TY_FRONTEND_SHA="$VOG_FRONTEND_SHA"
