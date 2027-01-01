@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Supplier;
+import java.util.function.Predicate;
 
 import io.github.lunasaw.voglander.client.vision.ImageAccessGrant;
 import io.github.lunasaw.voglander.client.vision.VisionNodeExecutionContext;
@@ -188,14 +189,14 @@ final class VisionInvocationHistory {
         return row.retry != null && "FAILED".equals(row.frameState);
     }
 
-    boolean canRetry(TrustedPlugin binding) {
+    boolean canRetry(TrustedPlugin binding, Predicate<RetryTarget> authorized) {
         List<Retry> candidates;
         synchronized (this) {
             candidates = windows.values().stream().flatMap(w -> w.rows.stream())
                 .filter(row -> eligible(row) && binding.equals(row.retry.binding())).map(row -> row.retry).toList();
         }
         // Never perform a worker or storage check while holding the journal monitor.
-        return candidates.stream().anyMatch(this::available);
+        return candidates.stream().anyMatch(input -> available(input) && authorized.test(input.target()));
     }
 
     private Entry find(String id) {

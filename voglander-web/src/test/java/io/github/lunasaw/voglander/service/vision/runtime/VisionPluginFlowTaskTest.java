@@ -258,6 +258,22 @@ class VisionPluginFlowTaskTest {
     }
 
     @Test
+    void recoveredCaptureFinishesOriginalCheckpointWithNewClaimAndNoSecondSnapshot() throws Exception {
+        prepare("Capture");
+        var accepted = create();
+        when(context.attempt()).thenReturn(2);
+        var time = java.time.LocalDateTime.of(2027, 1, 1, 0, 0);
+        var recovery = new VisionPipelineExecutionManager.Recovery("frame_previous", "asset_previous", time);
+        when(executions.start(any())).thenReturn(new Session(binding, recovery, 0));
+        assertThrows(CancellationException.class, () -> handler.execute(context, payload()));
+        verifyNoInteractions(media, storage, assets);
+        verify(port).saveResult(argThat(claim -> claim.attempt() == 2), eq("frame_previous"), eq("store"), any());
+        verify(port).finishFrame(accepted.taskId(), accepted.executionId(), 2, "frame_previous", null);
+        assertEquals(true, summary.get("stored"));
+        assertEquals(time.atZone(java.time.ZoneId.systemDefault()).toInstant().toString(), summary.get("observedAt"));
+    }
+
+    @Test
     void invalidGraphOrRevocationNeverPublishes() throws Exception {
         prepare("Capture");
         var graph = JSON.parseObject(request.graphJson());

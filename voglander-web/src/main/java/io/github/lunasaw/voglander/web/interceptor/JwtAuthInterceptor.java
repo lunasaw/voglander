@@ -69,16 +69,27 @@ public class JwtAuthInterceptor implements HandlerInterceptor {
         Object pattern = req.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
         String matchedPath = pattern instanceof String route ? route : eventPath;
         boolean pipeline = matchedPath != null && PIPELINE_PATH.matcher(matchedPath).matches();
-        if (pipeline) {
+        boolean pluginFlow = matchedPath != null && matchedPath.startsWith("/api/v1/vision/plugin-flows/");
+        boolean capability = "/api/v1/vision/plugin-management/capabilities".equals(matchedPath);
+        if (pipeline || pluginFlow || capability) {
             resp.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
         }
         boolean events = (handler instanceof HandlerMethod method
             && DeviceEventController.class.isAssignableFrom(method.getBeanType()))
             || (eventPath != null && (eventPath.equals("/api/v1/events") || eventPath.startsWith("/api/v1/events/")));
-        String token = role || onvif || orchestration || export || archives || events || pipeline
+        String token = role || onvif || orchestration || export || archives || events || pipeline || pluginFlow
             ? (header != null && header.startsWith("Bearer ") ? header.substring(7) : null)
             : extractToken(req);
-        var user = token == null ? null : authService.getUserByToken(token);
+        io.github.lunasaw.voglander.manager.domaon.dto.UserDTO user;
+        try {
+            user = token == null ? null : authService.getUserByToken(token);
+        } catch (RuntimeException unavailable) {
+            if (!pluginFlow) throw unavailable;
+            resp.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
+            resp.setContentType("application/json;charset=UTF-8");
+            resp.getWriter().write(JSON.toJSONString(AjaxResult.error(503, "服务暂不可用")));
+            return false;
+        }
         JwtUtils.Session eventSession = events && token != null ? JwtUtils.parseSession(token) : null;
         if (user == null || (events && (eventSession == null || user.getId() == null
             || !user.getId().equals(eventSession.userId()) || !Integer.valueOf(1).equals(user.getStatus())))) {
@@ -87,7 +98,7 @@ public class JwtAuthInterceptor implements HandlerInterceptor {
             }
             resp.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
             resp.setContentType("application/json;charset=UTF-8");
-            resp.getWriter().write(JSON.toJSONString(AjaxResult.error(401, "未登录或 token 已过期")));
+            resp.getWriter().write(JSON.toJSONString(AjaxResult.error(401, pluginFlow || capability ? "未登录或登录已过期" : "未登录或 token 已过期")));
             return false;
         }
         String permission = role ? ROLE_WRITE_PERMISSIONS.get(req.getMethod()) : requiredPermission(path);

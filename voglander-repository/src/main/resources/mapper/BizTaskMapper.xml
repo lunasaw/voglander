@@ -177,7 +177,10 @@
         UPDATE tb_biz_task
         SET progress_current=#{progressCurrent},progress_total=#{progressTotal},
             progress_message=#{progressMessage},progress_revision=#{progressRevision},
-            update_time=#{updateTime},version=version+1
+            update_time=#{updateTime},
+            <!-- Designer telemetry advances progress_revision independently of the command CAS. -->
+            version=CASE WHEN task_type='VISION_PIPELINE' AND biz_key='VISION_PLUGIN_FLOW'
+                         THEN version ELSE version+1 END
         WHERE task_id=#{taskId} AND task_mode IN ('ONCE','AT_TIME')
           AND progress_revision &lt; #{progressRevision}
     </update>

@@ -31,6 +31,7 @@
 | --- | --- |
 | 天眼 V11 | [交付目标](tianyan-v11-release-goal.md) → [产品化方案](tianyan-v11-productization.md) → [存储与地图查询](tianyan-v11-storage.md) → [实现评审](tianyan-v11-implementation-review.md) |
 | 合成演练 | [契约说明](../contracts/tianyan/v1/README.md) · [OpenAPI](../contracts/tianyan/v1/openapi.json) · [SSE 事件结构](../contracts/tianyan/v1/feed.schema.json) · [广东合成样本](../contracts/tianyan/v1/fixtures/guangdong.synthetic.json) · [配对样本](../contracts/tianyan/v1/fixtures/paired-lab-v1.json) · [静态检查脚本](../contracts/tianyan/v1/check_contract.py) |
+| 插件管理 | [任务设计器、执行历史与实例控制](vision-plugin-flows.md) |
 | Python 视觉插件 | [运行时计划](../superpowers/plans/2026-12-08-vision-python-plugin-runtime.md) → [P1 注册与发布](vision-plugin-registry-phase-1.md) → [P2 私有制品接收](vision-plugin-intake-p2.md) → [LiteFlow Runtime 设计](../superpowers/specs/2026-12-29-vision-plugin-runtime-liteflow-design.md) |
 
 查阅[视觉插件与天眼阶段记录](../acceptance/README.md#视觉插件与天眼)时，请区分接口契约、合成演练和实际部署的验证范围。

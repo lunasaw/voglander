@@ -392,7 +392,8 @@ public class BizTaskManager {
         }
         if (scope.isExcludePrivateVisionPlugin()) {
             wrapper.and(visible -> visible.isNull(BizTaskDO::getTaskType).or().ne(BizTaskDO::getTaskType, "VISION_PIPELINE")
-                .or().isNull(BizTaskDO::getBizKey).or().ne(BizTaskDO::getBizKey, TaskConstant.VISION_TEMPLATE_KEY));
+                .or().isNull(BizTaskDO::getBizKey).or().notIn(BizTaskDO::getBizKey,
+                    TaskConstant.VISION_TEMPLATE_KEY, TaskConstant.VISION_PLUGIN_FLOW_KEY));
             wrapper.apply("(task_type IS NULL OR UPPER(TRIM(task_type)) <> {0})", TaskConstant.PRIVATE_VISION_PLUGIN_TYPE);
         }
         // SQL three-valued logic must retain the legacy null subject.

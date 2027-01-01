@@ -19,6 +19,7 @@ public interface VisionPipelineEventReadMapper {
           AND t.fencing_token=e.accepted_attempt
         JOIN tb_biz_task_execution x ON x.execution_id=e.execution_id AND x.task_id=e.task_id
         JOIN tb_biz_task b ON b.task_id=e.task_id AND b.task_type='VISION_PIPELINE'
+          AND (b.biz_key IS NULL OR b.biz_key!='VISION_PLUGIN_FLOW')
         JOIN tb_vision_pipeline_task p ON p.task_id=b.task_id
         """;
     String SCOPE = " WHERE e.site_key=#{site} AND e.task_id=#{taskId} ";

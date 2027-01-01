@@ -67,11 +67,11 @@ public class VisionPipelineTaskService {
             || request.intervalSeconds() < 5 || request.intervalSeconds() > 3600) {
             throw new IllegalArgumentException("Invalid flow task");
         }
-        new VisionNodeExecutionContext.Source(request.deviceId(), request.channelId());
         String key = flowKey(idempotencyKey);
         var plan = new PluginFlowCompiler().compile(request.graphJson());
         var port = flowPort.orElseThrow(() -> new VisionRuntimeException(VisionStableErrorCode.VISION_TASK_BLOCKED));
         port.requireAvailable(actorId, request.deviceId(), request.channelId(), request.intervalSeconds(), plan);
+        new VisionNodeExecutionContext.Source(request.deviceId(), request.channelId());
         String owner = Long.toString(actorId);
         // The task engine compares the entire snapshot, including the immutable release reference, on replay.
         String identity = CanonicalJsonHasher.sha256(FLOW_BUSINESS_KEY + ":" + owner + ":" + key).substring(0, 48);

@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Predicate;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -100,10 +101,14 @@ public final class VisionPluginOperations {
     }
 
     public Worker worker(TrustedPlugin binding) {
+        return worker(binding, target -> true);
+    }
+
+    public Worker worker(TrustedPlugin binding, Predicate<RetryTarget> authorized) {
         String id = binding.pin().pluginInstanceId();
         if (trusted(id).filter(binding::equals).isPresent()) {
             try {
-                return project(binding, python.worker().snapshot(binding), null);
+                return project(binding, python.worker().snapshot(binding), null, authorized);
             } catch (PythonWorkerControl.Unavailable unavailable) {
                 // A process with a different pin is never an eligible target.
             }
@@ -118,7 +123,8 @@ public final class VisionPluginOperations {
             pin.version(), pin.profile(), pin.bundleSha256(), pin.modelAssetId(), pin.modelAssetSha256(), binding.manifestSha256()));
     }
 
-    private Worker project(TrustedPlugin binding, PythonWorkerControl.Snapshot snapshot, Operation current) {
+    private Worker project(TrustedPlugin binding, PythonWorkerControl.Snapshot snapshot, Operation current,
+                           Predicate<RetryTarget> authorized) {
         String id = binding.pin().pluginInstanceId();
         String revision = processRevision(binding, snapshot);
         var previous = recent(binding);
@@ -156,7 +162,7 @@ public final class VisionPluginOperations {
                 actions.add(Action.STOP);
                 actions.add(Action.RESTART);
             } else actions.add(Action.START);
-            if (!snapshot.stopped() && retry == null && history.canRetry(binding)) actions.add(Action.RETRY);
+            if (!snapshot.stopped() && retry == null && history.canRetry(binding, authorized)) actions.add(Action.RETRY);
         }
         return new Worker(id, state, snapshot.generation(), revision, snapshot.ready(), snapshot.stopped(),
             snapshot.busy(), clock.instant(), snapshot.error(), retry, reason, List.copyOf(actions), List.copyOf(records));
@@ -229,7 +235,7 @@ public final class VisionPluginOperations {
         var operation = new Operation("op-" + UUID.randomUUID(), command.action(), error == null ? "SUCCEEDED" : "FAILED",
             start, (System.nanoTime() - tick) / 1_000_000, command.retryOf(), error,
             command.action() != Action.STOP && !inference && !snapshot.ready() && "WORKER_NOT_READY".equals(error));
-        Result result = new Result(operation, project(binding, snapshot, operation), call);
+        Result result = new Result(operation, project(binding, snapshot, operation, target -> true), call);
         remember(key, new Accepted(binding, command, result));
         if (refusal != null) throw refusal;
         return result;

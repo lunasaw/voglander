@@ -23,7 +23,8 @@ public class RepeatableFilter implements Filter
     private boolean readsRawBody(HttpServletRequest request) {
         if (!"POST".equals(request.getMethod())) return false;
         String path = UrlPathHelper.defaultInstance.getPathWithinApplication(request);
-        return path.equals(VISION_TASKS) || path.startsWith(VISION_TASKS + "/") || path.startsWith(VISION_TEMPLATES + "/");
+        return path.startsWith("/api/v1/vision/plugin-flows/")
+            || path.equals(VISION_TASKS) || path.startsWith(VISION_TASKS + "/") || path.startsWith(VISION_TEMPLATES + "/");
     }
 
     @Override

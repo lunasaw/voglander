@@ -154,7 +154,7 @@
 
         <if test="condition.excludedPrivateTaskType != null">
             AND (t.task_type IS NULL OR t.task_type &lt;&gt; 'VISION_PIPELINE'
-                 OR t.biz_key IS NULL OR t.biz_key &lt;&gt; 'VISION_PERSON_TEMPLATE')
+                 OR t.biz_key IS NULL OR t.biz_key NOT IN ('VISION_PERSON_TEMPLATE','VISION_PLUGIN_FLOW'))
             AND (t.task_type IS NULL OR UPPER(TRIM(t.task_type)) &lt;&gt; #{condition.excludedPrivateTaskType})
         </if>
         <if test="condition.excludedTaskTypes != null">

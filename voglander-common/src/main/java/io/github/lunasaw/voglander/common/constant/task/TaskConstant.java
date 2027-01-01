@@ -29,11 +29,17 @@ public final class TaskConstant {
         return DATA_EXPORT.equals(type) && DEVICE_CSV.equals(subjectType);
     }
 
+    public static final String VISION_PLUGIN_FLOW_KEY = "VISION_PLUGIN_FLOW";
     public static final String VISION_TEMPLATE_KEY = "VISION_PERSON_TEMPLATE";
     public static final String VISION_TEMPLATE_TASK_PREFIX = "btask_vp_";
 
     public static boolean isTemplatePipeline(String type, String bizKey) {
         return "VISION_PIPELINE".equals(type) && VISION_TEMPLATE_KEY.equals(bizKey);
+    }
+
+    /** Both domains share the existing private frame/SSE namespace, never its authorization. */
+    public static boolean isPrivatePipeline(String type, String bizKey) {
+        return isTemplatePipeline(type, bizKey) || ("VISION_PIPELINE".equals(type) && VISION_PLUGIN_FLOW_KEY.equals(bizKey));
     }
 
     public static final String TASK_ID_PREFIX = "btask_";
