@@ -547,6 +547,22 @@
       "backend",
       "default-backend"
     ],
+    "GET /api/v1/vision/plugin-flows/catalog": [
+      "backend",
+      "default-backend"
+    ],
+    "GET /api/v1/vision/plugin-flows/instances/{instanceId}": [
+      "backend",
+      "default-backend"
+    ],
+    "GET /api/v1/vision/plugin-flows/tasks": [
+      "backend",
+      "default-backend"
+    ],
+    "GET /api/v1/vision/plugin-flows/tasks/{taskId}": [
+      "backend",
+      "default-backend"
+    ],
     "GET /api/v1/vision/plugin-management/capabilities": [
       "backend",
       "default-backend"
@@ -1259,6 +1275,22 @@
       "default-backend"
     ],
     "POST /api/v1/push-proxy/stop/{id}": [
+      "backend",
+      "default-backend"
+    ],
+    "POST /api/v1/vision/plugin-flows/instances/{instanceId}/control": [
+      "backend",
+      "default-backend"
+    ],
+    "POST /api/v1/vision/plugin-flows/tasks": [
+      "backend",
+      "default-backend"
+    ],
+    "POST /api/v1/vision/plugin-flows/tasks/{taskId}/control": [
+      "backend",
+      "default-backend"
+    ],
+    "POST /api/v1/vision/plugin-flows/validate": [
       "backend",
       "default-backend"
     ],
