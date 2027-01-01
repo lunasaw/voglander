@@ -88,10 +88,16 @@ public class PluginFlowAccess implements PluginFlowPort {
         var definitions = new PluginFlowCompiler().definitions();
         var entries = new ArrayList<Entry>();
         String disabled = running() ? null : "视觉任务运行服务未启用";
+        String creationReason = disabled;
         for (var def : definitions) {
             var instance = "yolo.person".equals(def.kind()) ? INSTANCE : def.pluginId();
-            entries.add(new Entry(def, def.pluginId(), def.version(), instance,
-                disabled == null ? reason(def.kind()) : disabled));
+            String reason = disabled == null ? reason(def.kind()) : disabled;
+            entries.add(new Entry(def, def.pluginId(), def.version(), instance, reason));
+            // Only compiler definitions determine whether the common capture chain is installed.
+            if (disabled == null && reason != null && (NodeKind.ZLM_GET_SNAP.wireName().equals(def.kind())
+                || NodeKind.IMAGE_ASSET_STORE.wireName().equals(def.kind()))) {
+                creationReason = "缺少抓图或图像入库执行器";
+            }
         }
         var python = definitions.stream().filter(d -> "yolo.person".equals(d.kind())).findFirst().orElseThrow();
         for (var version : environment.registered()) {
@@ -102,14 +108,11 @@ public class PluginFlowAccess implements PluginFlowPort {
             String reason = disabled != null ? disabled : !environment.python() ? "Python 运行服务未启用"
                 : "版本已登记，当前节点未安装受信任运行实例";
             var def = python.pluginId().equals(version.pluginId()) ? python
-                : new Definition(version.pluginId(), version.pluginId(), version.version(), null, null, false, List.of());
+                : new Definition("registry." + version.pluginId(), version.pluginId(), version.version(),
+                    null, null, false, List.of());
             entries.add(new Entry(def, version.pluginId(), version.version(), "uninstalled", reason));
         }
-        if (disabled == null && entries.stream().anyMatch(e -> e.reason() != null
-            && ("zlm.getSnap".equals(e.definition().kind()) || "image.asset.store".equals(e.definition().kind())))) {
-            disabled = "缺少抓图或图像入库执行器";
-        }
-        return new Catalog(disabled, List.copyOf(entries), disabled == null ? records.channels() : List.of());
+        return new Catalog(creationReason, List.copyOf(entries), creationReason == null ? records.channels() : List.of());
     }
 
     private String reason(String kind) {

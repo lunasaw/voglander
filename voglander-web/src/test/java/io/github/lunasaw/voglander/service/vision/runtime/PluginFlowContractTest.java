@@ -18,6 +18,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
+import com.alibaba.fastjson2.schema.JSONSchema;
 import io.github.lunasaw.voglander.client.vision.PythonRuntimeSupervisor;
 import io.github.lunasaw.voglander.client.vision.PythonWorkerTransport;
 import io.github.lunasaw.voglander.client.vision.PythonWorkerTransport.PluginPin;
@@ -132,6 +133,7 @@ class PluginFlowContractTest {
     private VisionPluginOperations operations;
     private VisionPythonPluginExecutor executor;
     private TrustedPythonPluginCatalog local;
+    private List<VisionNodeExecutor> nodes;
     private MockMvc mvc;
 
     @BeforeEach
@@ -167,7 +169,7 @@ class PluginFlowContractTest {
         props.setEnabled(true);
         executor = new VisionPythonPluginExecutor(transport, process, local, props, clock);
         operations = new VisionPluginOperations(executor, assets, clock);
-        var nodes = new PluginFlowCompiler().definitions().stream().map(def -> {
+        nodes = new PluginFlowCompiler().definitions().stream().map(def -> {
             var node = mock(VisionNodeExecutor.class);
             when(node.kind()).thenReturn(def.kind());
             return node;
@@ -418,6 +420,73 @@ class PluginFlowContractTest {
                 }
             }
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"kind", "builtinVersion", "unrelated", "length80", "length81", "length96"})
+    void registryOnlyExtensionsCannotDisableInstalledChains(String scenario) throws Exception {
+        var before = send(Route.Catalog, "Catalog", null, null);
+        var store = catalog.getJSONArray("plugins").toList(JSONObject.class).stream()
+            .filter(p -> "image.asset.store".equals(p.get("kind"))).findFirst().orElseThrow();
+        var registered = new ArrayList<>(environment.registered());
+        String version = registered.stream().filter(v -> !v.version().equals(store.get("version")))
+            .findFirst().orElseThrow().version();
+        String id = switch (scenario) {
+            case "kind" -> store.getString("kind");
+            case "builtinVersion" -> store.getString("pluginId");
+            case "length80" -> "org." + "a".repeat(76);
+            case "length81" -> "org." + "a".repeat(77);
+            case "length96" -> "org." + "a".repeat(92);
+            default -> "org.unrelated";
+        };
+        registered.add(new PluginFlowEnvironment.Version(id, version));
+        when(environment.registered()).thenReturn(registered);
+
+        var actual = send(Route.Catalog, "Catalog", null, null);
+        var schema = SharedApifox.responseSchema("page:VisionPlugins:flowCatalog").requiredAt("/properties/data");
+        JSONSchema.of(JSON.parseObject(schema.toString())).assertValidate(actual);
+        for (String field : List.of("creationEnabled", "reason", "channels")) {
+            assertEquals(catalog.get(field), actual.get(field), field);
+        }
+        var plugins = actual.getJSONArray("plugins").toList(JSONObject.class);
+        var extra = plugins.stream().filter(p -> id.equals(p.get("pluginId")) && version.equals(p.get("version")))
+            .findFirst().orElseThrow();
+        assertEquals(before.getJSONArray("plugins").toList(JSONObject.class),
+            plugins.stream().filter(p -> p != extra).toList());
+        assertFalse(extra.getBooleanValue("available"));
+        assertFalse(extra.getString("reason").isBlank());
+        assertEquals("PYTHON", extra.get("runtime"));
+        assertEquals("uninstalled", extra.get("instanceId"));
+        assertEquals("ANALYSIS", extra.get("category"));
+        assertNotEquals(store.get("kind"), extra.get("kind"));
+        if (id.length() <= 80) assertEquals(id, extra.get("name"));
+        for (String design : List.of("Capture", "Metric", "Contrast", "Python")) {
+            assertEquals(Route.Validate.data("Valid" + design), send(Route.Validate, "Valid" + design, null, draft(design)));
+            send(Route.Create, "Create" + design, null, submission(design));
+        }
+        assertEquals(4, saved.size());
+        var invalid = submission("Capture");
+        invalid.getJSONObject("task").getJSONObject("graph").getJSONArray("nodes").getJSONObject(1).put("version", version);
+        send(Route.Create, "Create409", null, invalid);
+        assertEquals(4, saved.size());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"image.asset.store", "zlm.getSnap"})
+    void registryCannotReplaceAMissingRequiredExecutor(String kind) throws Exception {
+        var executor = nodes.stream().filter(n -> kind.equals(n.kind())).findFirst().orElseThrow();
+        when(executor.kind()).thenReturn(null);
+        var registered = new ArrayList<>(environment.registered());
+        var required = catalog.getJSONArray("plugins").toList(JSONObject.class).stream()
+            .filter(p -> kind.equals(p.get("kind"))).findFirst().orElseThrow();
+        registered.add(new PluginFlowEnvironment.Version(required.getString("pluginId"), required.getString("version")));
+        when(environment.registered()).thenReturn(registered);
+        var actual = send(Route.Catalog, "Catalog", null, null);
+        assertFalse(actual.getBooleanValue("creationEnabled"));
+        assertTrue(actual.getJSONArray("channels").isEmpty());
+        send(Route.Create, "Create409", null, submission("Capture"));
+        verify(records, never()).publish(any(), any());
+        verify(tasks, never()).create(any(), any());
     }
 
     private String reason() throws Exception {

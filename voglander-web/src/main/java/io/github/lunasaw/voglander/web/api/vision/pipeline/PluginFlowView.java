@@ -82,7 +82,8 @@ public final class PluginFlowView {
             case "yolo.person" -> "人员检测";
             case "person.confidence" -> "置信度过滤";
             case "event.reporter" -> "事件上报";
-            default -> entry.pluginId();
+            // Registry IDs are ASCII and can be 96 characters. Keep the full lookup key in pluginId.
+            default -> entry.pluginId().length() <= 80 ? entry.pluginId() : entry.pluginId().substring(0, 79) + "…";
         };
         String category = switch (d.kind()) {
             case "zlm.getSnap" -> "SOURCE";
