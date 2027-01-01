@@ -11,6 +11,7 @@ import java.nio.file.attribute.FileTime;
 import java.nio.file.attribute.PosixFileAttributes;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.nio.file.attribute.UserPrincipal;
+import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -20,6 +21,9 @@ import java.util.concurrent.TimeUnit;
 
 /** Owns one long-lived same-host worker process. Process arguments are platform configuration, never job input. */
 public final class LocalPythonRuntimeSupervisor implements PythonRuntimeSupervisor {
+    // Matches the worker distributed in deploy/single-site/VISION-RUNTIME.md, including installed copies.
+    private static final String BUNDLED_WORKER_SHA256 = "c4b9ae5cc3df4c95570b3bf01468c1c07f91082a42681f434f2609acf673539b";
+    private final LocalPythonArtifact.ModelCheck cpuModels = new LocalPythonArtifact.ModelCheck();
     private final VisionPythonRuntimeProperties properties;
     private final Object lock = new Object();
     private final Clock clock;
@@ -45,16 +49,7 @@ public final class LocalPythonRuntimeSupervisor implements PythonRuntimeSupervis
         synchronized (lock) {
             if (isReady(plugin)) return;
             if (Thread.currentThread().isInterrupted()) throw new IllegalStateException("Worker startup interrupted");
-            if (!"uds".equals(properties.getTransport()) || properties.getSocket().isBlank()
-                || properties.getWorkerCommand().isEmpty() && properties.getWorkerScript().isBlank()) {
-                throw new IllegalStateException("Python worker is not configured");
-            }
-            if (!properties.getProfile().equals(plugin.profile())) {
-                throw new IllegalStateException("Python worker profile does not match trusted plugin");
-            }
-            if ("mps".equals(properties.getAccelerator()) && properties.getModelPath().isBlank()) {
-                throw new IllegalStateException("MPS worker model path is not configured");
-            }
+            requireConfiguration(plugin);
             // Only the first launch is free. A failed launch clears the process
             // handle but must not turn every subsequent attempt into a cold start.
             String key = restartKey(plugin);
@@ -83,26 +78,67 @@ public final class LocalPythonRuntimeSupervisor implements PythonRuntimeSupervis
         }
     }
 
-    /** Only the flow designer requires real detection. Legacy CPU protocol fixtures still use start directly. */
-    boolean supportsDetection(PythonWorkerTransport.PluginPin pin) {
-        if (!"uds".equals(properties.getTransport()) || properties.getSocket().isBlank()) return false;
-        var command = properties.getWorkerCommand();
-        if (command.isEmpty()) {
-            String script = properties.getWorkerScript();
-            return !script.isBlank() && (!bundledScript(script) || readableModel(properties.getModelPath()));
+    private void requireConfiguration(PythonWorkerTransport.PluginPin plugin) {
+        if (!"uds".equals(properties.getTransport()) || properties.getSocket().isBlank()
+            || properties.getWorkerCommand().isEmpty() && properties.getWorkerScript().isBlank()) {
+            throw new IllegalStateException("Python worker is not configured");
         }
-        if (command.contains("--fixture")) return false;
-        // An explicit command replaces the generated arguments, including the configured model.
-        if (command.stream().noneMatch(LocalPythonRuntimeSupervisor::bundledScript)) return true;
-        return properties.getSocket().equals(option(command, "--socket"))
-            && pin.bundleSha256().equals(option(command, "--expected-bundle-sha256"))
-            && pin.modelAssetId().equals(option(command, "--expected-model-asset-id"))
-            && pin.modelAssetSha256().equals(option(command, "--expected-model-asset-sha256"))
-            && readableModel(option(command, "--model-path"));
+        if (!properties.getProfile().equals(plugin.profile())) {
+            throw new IllegalStateException("Python worker profile does not match trusted plugin");
+        }
+        if ("mps".equals(properties.getAccelerator()) && properties.getModelPath().isBlank()) {
+            throw new IllegalStateException("MPS worker model path is not configured");
+        }
     }
 
-    private static boolean bundledScript(String value) {
-        return value.equals("realtime_worker.py") || value.endsWith("/realtime_worker.py");
+    /** Only the flow designer requires real detection. Legacy CPU protocol fixtures still use start directly. */
+    boolean supportsDetection(PythonWorkerTransport.PluginPin pin) {
+        try {
+            requireConfiguration(pin);
+            verifyDirectory(Path.of(properties.getSocket()));
+            // Use the same generated or explicit arguments and path checks as a launch, without charging its budget.
+            var args = command(pin);
+            if (!Files.isExecutable(Path.of(args.get(0))) || args.contains("--fixture")
+                || args.stream().anyMatch(arg -> arg.indexOf('\0') >= 0)) return false;
+            // The MPS catalog already checks the manifest, worker and model against this pin.
+            if (!"py311-cpu".equals(pin.profile())) return true;
+            Path script = entryScript(args);
+            if (script == null) return true;
+            var worker = LocalPythonArtifact.inspect(script.toString(), "");
+            if (!worker.digestMatches(BUNDLED_WORKER_SHA256)) {
+                // Replacing a pinned copy must not silently reclassify it as a custom implementation.
+                return !BUNDLED_WORKER_SHA256.equals(pin.bundleSha256()) && worker.unchanged();
+            }
+            return properties.getSocket().equals(option(args, "--socket"))
+                && pin.bundleSha256().equals(option(args, "--expected-bundle-sha256"))
+                && pin.modelAssetId().equals(option(args, "--expected-model-asset-id"))
+                && pin.modelAssetSha256().equals(option(args, "--expected-model-asset-sha256"))
+                && cpuModels.matches(LocalPythonArtifact.inspect(option(args, "--model-path"), ""),
+                    pin.modelAssetSha256(), worker);
+        } catch (IOException | NoSuchAlgorithmException | IllegalStateException | IllegalArgumentException
+                 | SecurityException | UnsupportedOperationException invalid) {
+            return false;
+        }
+    }
+
+    /** An argument to a custom program is not necessarily a worker script. */
+    private Path entryScript(List<String> args) {
+        if (properties.getWorkerCommand().isEmpty()) return Path.of(properties.getWorkerScript());
+        Path program = Path.of(args.get(0));
+        if (args.get(0).endsWith(".py")) return program;
+        if (!args.get(0).equals(properties.getPythonExecutable())
+            && !program.getFileName().toString().matches("python(?:[0-9]+(?:[.][0-9]+)?)?")) return null;
+        for (int i = 1; i < args.size(); i++) {
+            String arg = args.get(i);
+            if ("-m".equals(arg) || "-c".equals(arg)) return null;
+            if ("-W".equals(arg) || "-X".equals(arg) || "--check-hash-based-pycs".equals(arg)) {
+                i++;
+                continue;
+            }
+            if (arg.startsWith("-")) continue;
+            return safeExecutable(arg);
+        }
+        return null;
     }
 
     private static String option(List<String> command, String name) {
@@ -112,16 +148,6 @@ public final class LocalPythonRuntimeSupervisor implements PythonRuntimeSupervis
             if (arg.equals(name)) return i + 1 < command.size() ? command.get(i + 1) : "";
         }
         return "";
-    }
-
-    private static boolean readableModel(String value) {
-        if (value.isBlank()) return false;
-        try {
-            Path path = Path.of(value);
-            return path.isAbsolute() && Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) && Files.isReadable(path);
-        } catch (IllegalArgumentException | SecurityException invalid) {
-            return false;
-        }
     }
 
     boolean matchesOrIdle(PythonWorkerTransport.PluginPin plugin) {
