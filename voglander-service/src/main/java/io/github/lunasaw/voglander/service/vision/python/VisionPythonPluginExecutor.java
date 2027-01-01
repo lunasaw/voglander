@@ -12,13 +12,13 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.locks.ReentrantLock;
 import java.util.regex.Pattern;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -45,7 +45,7 @@ public final class VisionPythonPluginExecutor implements PythonPluginExecutor {
     private final ConcurrentMap<String, AtomicBoolean> inFlight = new ConcurrentHashMap<>();
     // The local plugin has exactly one synchronous predictor. Keep ownership through stop(), so
     // a cancelled or timed-out job can never tear down another task's newly started worker.
-    private final ReentrantLock predictor = new ReentrantLock(true);
+    private final PythonWorkerControl worker;
 
     public VisionPythonPluginExecutor(PythonWorkerTransport transport, PythonRuntimeSupervisor supervisor,
                                       ObjectProvider<TrustedPythonPluginCatalog> catalog,
@@ -63,13 +63,34 @@ public final class VisionPythonPluginExecutor implements PythonPluginExecutor {
             catalog, properties);
     }
 
-    VisionPythonPluginExecutor(PythonWorkerTransport transport, PythonRuntimeSupervisor supervisor,
+    public VisionPythonPluginExecutor(PythonWorkerTransport transport, PythonRuntimeSupervisor supervisor,
                                TrustedPythonPluginCatalog catalog, VisionPythonRuntimeProperties properties, Clock clock) {
         this.transport = Objects.requireNonNull(transport);
         this.supervisor = Objects.requireNonNull(supervisor);
+        this.worker = new PythonWorkerControl(supervisor);
         this.catalog = Objects.requireNonNull(catalog);
         this.properties = Objects.requireNonNull(properties);
         this.clock = Objects.requireNonNull(clock);
+    }
+
+    public PythonWorkerControl worker() { return worker; }
+
+    public Optional<TrustedPythonPluginCatalog.TrustedPlugin> trusted(String instanceId) {
+        if (!properties.isEnabled() || !DETECTOR_INSTANCE.equals(instanceId)
+            || supervisor instanceof UnavailableSupervisor || transport instanceof UnavailableTransport
+            || supervisor instanceof LocalPythonRuntimeSupervisor && (!"uds".equals(properties.getTransport())
+                || properties.getSocket().isBlank()
+                || properties.getWorkerCommand().isEmpty() && properties.getWorkerScript().isBlank())) return Optional.empty();
+        return catalog.findByInstanceId(instanceId).filter(plugin -> knownNodePin(plugin.pin()));
+    }
+
+    public VisionNodeResult recompute(VisionNodeExecutionContext context, TrustedPythonPluginCatalog.TrustedPlugin binding,
+                                     ImageAccessGrant grant, double confidenceMin, Runnable checkActive) {
+        Duration remaining = Duration.between(clock.instant(), grant.expiresAt());
+        if (remaining.toMillis() <= 0) return failure(VisionStableErrorCode.VISION_GRANT_EXPIRED);
+        Duration timeout = properties.getJobTimeout();
+        return execute(context, binding.pin(), grant.imageAssetRef(), grant, Map.of("confidenceMin", confidenceMin),
+            remaining.compareTo(timeout) < 0 ? remaining : timeout, checkActive);
     }
 
     @Override
@@ -116,13 +137,17 @@ public final class VisionPythonPluginExecutor implements PythonPluginExecutor {
             do {
                 long remaining = until - System.nanoTime();
                 if (remaining <= 0) return failure(VisionStableErrorCode.VISION_FRAME_BUSY);
-                acquired = predictor.tryLock(Math.min(remaining, TimeUnit.MILLISECONDS.toNanos(200)), TimeUnit.NANOSECONDS);
+                acquired = worker.predictor.tryLock(Math.min(remaining, TimeUnit.MILLISECONDS.toNanos(200)), TimeUnit.NANOSECONDS);
                 if (!acquired) poll.run();
             } while (!acquired);
             if (cancelled.get()) return failure(VisionStableErrorCode.VISION_RUNTIME_REVOKED);
             if (!grant.isValid(clock)) return failure(VisionStableErrorCode.VISION_GRANT_EXPIRED);
-            supervisor.start(trusted.pin());
-            if (!supervisor.isReady(trusted.pin())) return failure(VisionStableErrorCode.VISION_PYTHON_WORKER_UNAVAILABLE);
+            poll.run();
+            if (!catalog.findByInstanceId(supplied.pluginInstanceId()).filter(trusted::equals).isPresent()) {
+                return failure(VisionStableErrorCode.VISION_PLUGIN_PIN_INVALID);
+            }
+            if (!worker.ensureStarted(trusted)) return failure(VisionStableErrorCode.VISION_PYTHON_WORKER_UNAVAILABLE);
+            if (!grant.isValid(clock)) return failure(VisionStableErrorCode.VISION_GRANT_EXPIRED);
             poll.run();
             var jobId = "job_" + java.util.UUID.randomUUID().toString().replace("-", "");
             var deadline = Math.addExact(clock.millis(), timeout.toMillis());
@@ -132,12 +157,12 @@ public final class VisionPythonPluginExecutor implements PythonPluginExecutor {
             try {
                 response = transport.execute(job, timeout, poll);
             } catch (CancellationException aborted) {
-                supervisor.stop(trusted.pin());
+                worker.abort(trusted);
                 throw aborted;
             }
             if (cancelled.get() || Thread.currentThread().isInterrupted()
                 || response != null && !response.succeeded() && "TIMEOUT".equals(response.errorCode())) {
-                supervisor.stop(trusted.pin());
+                worker.abort(trusted);
                 if (cancelled.get()) return failure(VisionStableErrorCode.VISION_RUNTIME_REVOKED);
                 return failure(VisionStableErrorCode.VISION_PYTHON_WORKER_TIMEOUT);
             }
@@ -153,7 +178,7 @@ public final class VisionPythonPluginExecutor implements PythonPluginExecutor {
         } catch (RuntimeException error) {
             return failure(VisionStableErrorCode.VISION_PYTHON_WORKER_UNAVAILABLE);
         } finally {
-            if (acquired) predictor.unlock();
+            if (acquired) worker.predictor.unlock();
             inFlight.remove(flightKey, cancelled);
         }
     }

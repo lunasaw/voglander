@@ -83,6 +83,12 @@ public final class LocalPythonRuntimeSupervisor implements PythonRuntimeSupervis
         }
     }
 
+    boolean matchesOrIdle(PythonWorkerTransport.PluginPin plugin) {
+        synchronized (lock) {
+            return process == null || plugin.equals(activePlugin);
+        }
+    }
+
     @Override
     public boolean isReady(PythonWorkerTransport.PluginPin plugin) {
         synchronized (lock) {

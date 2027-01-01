@@ -26,8 +26,16 @@ import io.github.lunasaw.voglander.service.vision.orchestration.NodeKind;
 public final class VisionPipelineFrameRuntime implements AutoCloseable {
     private final LiteFlowGraphExecutionEngine engine;
 
-    @Autowired
+    private final VisionInvocationHistory history;
+
     public VisionPipelineFrameRuntime(List<VisionNodeExecutor> executors) {
+        this(executors, null);
+    }
+
+    @Autowired
+    public VisionPipelineFrameRuntime(List<VisionNodeExecutor> executors,
+                                      @org.springframework.lang.Nullable VisionPluginOperations operations) {
+        this.history = operations == null ? null : operations.observations();
         Map<NodeKind, LiteFlowGraphExecutionEngine.NodeInvoker> invokers = new EnumMap<>(NodeKind.class);
         for (VisionNodeExecutor executor : executors == null ? List.<VisionNodeExecutor>of() : executors) {
             NodeKind kind = NodeKind.resolve(executor.kind()).orElseThrow(() ->
@@ -41,6 +49,7 @@ public final class VisionPipelineFrameRuntime implements AutoCloseable {
 
     public VisionPipelineFrameRuntime(Map<NodeKind, LiteFlowGraphExecutionEngine.NodeInvoker> invokers) {
         this.engine = new LiteFlowGraphExecutionEngine(invokers);
+        this.history = null;
     }
 
     public FrameResult execute(CompiledExecutionPlan plan, VisionNodeExecutionContext context) {
@@ -61,7 +70,13 @@ public final class VisionPipelineFrameRuntime implements AutoCloseable {
     FrameResult execute(CompiledExecutionPlan plan, VisionNodeExecutionContext context, FrameControl control) {
         Objects.requireNonNull(plan, "plan");
         Objects.requireNonNull(context, "context");
-        var output = engine.execute(plan, new FrameNodeValue(context, Map.of(), control));
+        LiteFlowGraphExecutionEngine.ExecutionResult output;
+        try {
+            output = engine.execute(plan, new FrameNodeValue(context, Map.of(), control));
+        } catch (RuntimeException failure) {
+            if (history != null) history.blocked(context, plan.nodes());
+            throw failure;
+        }
         FrameNodeValue value = output.output() instanceof FrameNodeValue frame ? frame
             : new FrameNodeValue(context, output.output(), control);
         Map<String, Object> finalOutput = value.values() instanceof Map<?, ?> map
@@ -71,7 +86,7 @@ public final class VisionPipelineFrameRuntime implements AutoCloseable {
         return new FrameResult(value.context(), finalOutput, output.nodeOutputs());
     }
 
-    private static Object invoke(VisionNodeExecutor executor, LiteFlowGraphExecutionEngine.NodeInvocation invocation) {
+    private Object invoke(VisionNodeExecutor executor, LiteFlowGraphExecutionEngine.NodeInvocation invocation) {
         FrameNodeValue previous = invocation.input() instanceof FrameNodeValue frame
             ? frame : new FrameNodeValue(null, invocation.input(), FrameControl.NONE);
         Map<String, Object> inputValues = new java.util.LinkedHashMap<>();
@@ -89,6 +104,9 @@ public final class VisionPipelineFrameRuntime implements AutoCloseable {
         }
         var kind = invocation.node().kind();
         String ready = control.readyAsset();
+        if (ready != null && (kind == NodeKind.ZLM_GET_SNAP || kind == NodeKind.IMAGE_ASSET_STORE) && history != null) {
+            history.reused(previous.context(), invocation.node());
+        }
         if (ready != null && kind == NodeKind.ZLM_GET_SNAP) return previous;
         if (ready != null && kind == NodeKind.IMAGE_ASSET_STORE) {
             var grant = new ImageAccessGrant(ready, "grant_" + java.util.UUID.randomUUID(),
@@ -97,11 +115,15 @@ public final class VisionPipelineFrameRuntime implements AutoCloseable {
         }
         Map<String, Object> config = com.alibaba.fastjson2.JSON.parseObject(invocation.node().configJson());
         var input = new VisionNodeInput(inputValues, config);
-        VisionNodeResult result = executor.execute(previous.context(), input, control::pollWhileWaiting);
+        java.util.function.Supplier<VisionNodeResult> call =
+            () -> executor.execute(previous.context(), input, control::pollWhileWaiting);
+        var first = history == null ? null : history.observe(previous.context(), invocation.node(), input, null, call);
+        VisionNodeResult result = first == null ? call.get() : first.result();
         // A transient failure may retry this step once, never the entire chain or an event side effect.
         if (!result.success() && retryable(kind, result.errorCode()) && !Thread.currentThread().isInterrupted()) {
             control.checkActive();
-            result = executor.execute(previous.context(), input, control::pollWhileWaiting);
+            result = first == null ? call.get()
+                : history.observe(previous.context(), invocation.node(), input, first.id(), call).result();
         }
         if (!result.success()) {
             throw new VisionRuntimeException(result.errorCode(), result.diagnostic());
